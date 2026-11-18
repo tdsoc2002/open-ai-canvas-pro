@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { Live2DAvatar } from "./live2d-avatar";
 import { agentAvatarBundleFileURL, live2DModelURL } from "@/services/api/appearance";
 import { AgentAvatarVideo } from "@/components/canvas/agent-avatar-video";
+import { AgentOtterAvatar, playAgentOtterAction } from "./agent-otter-action";
 import { AgentOrb, agentOrbStateForAvatar } from "@/components/ui/agent-orb";
 import { ModelPicker } from "@/components/model-picker";
 import { ArrowDown, BrainCircuit, Check, ChevronDown, Download, Ellipsis, History, LoaderCircle, Maximize2, MessageSquarePlus, Minus, PanelRight, PictureInPicture2, Scaling, Settings2, ShieldCheck, TriangleAlert, X, Blocks } from "lucide-react";
@@ -116,6 +117,7 @@ export const AgentLauncher = memo(function AgentLauncher({
     const [collapsed, setCollapsed] = useState(readAgentLauncherCollapsed);
     const composerInset = useGlobalAgentStore((state) => state.launcherBottomInset);
     const toggleCollapsed = () => {
+        openingAnimation.current?.cancel();
         const next = !collapsed;
         setCollapsed(next);
         if (next) setReadyBundleURL("");

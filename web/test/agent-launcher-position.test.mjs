@@ -106,6 +106,7 @@ function harness(doubleClickOrMinRight = false) {
     const cells = [];
     let cursor = 0;
     let opens = 0;
+    let doubleOpens = 0;
     const stored = new Map();
     const listeners = new Map();
     const window = { innerWidth: 1280, innerHeight: 800, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name) };
@@ -170,6 +171,9 @@ function harness(doubleClickOrMinRight = false) {
         },
         get opens() {
             return opens;
+        },
+        get doubleOpens() {
+            return doubleOpens;
         },
         get saved() {
             return [...stored.values()].map(JSON.parse);
