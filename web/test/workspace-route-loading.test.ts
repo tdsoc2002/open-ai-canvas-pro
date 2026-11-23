@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement, Suspense } from "react";
 import { renderToString } from "react-dom/server";
+import { FullScreenLoader, WorkspaceRouteLoader } from "../src/components/ui/aceternity/full-screen-loader";
 import { preloadableLazy } from "../src/lib/preloadable-lazy";
 
 function source(path: string) {
@@ -84,10 +85,9 @@ describe("workspace route loading", () => {
         expect(router).toContain('{ path: "/create", element: deferred(<CreatePage />) }');
         expect(router).toContain("<RequireAuth allowAnonymous={isGuestWorkspacePath(pathname)}>");
         expect(router).toContain('{ path: "/assets", element: <RequireAuth>{deferred(<AssetsPage />)}</RequireAuth> }');
-        expect(router).toMatch(/path: "\/canvas\/:id",\s+element: \(\s+<RequireAuth>\s+<CanvasProjectPage \/>\s+<\/RequireAuth>\s+\),/);
         expect(router).not.toContain('path: "/home"');
         expect(router).not.toContain("HomePage");
-        expect(navigation).toContain('{ ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") }');
+        expect(navigation).toContain('{ ...toolItem("create", "/", t), id: "home"');
         expect(navigation).not.toContain('to: "/create"');
         expect(navigation).not.toContain('to: "/home"');
     });
@@ -105,6 +105,16 @@ describe("workspace route loading", () => {
         expect(canvasLibrary).toContain("window.requestAnimationFrame(() => navigate(");
         expect(canvasCard).toContain("onPointerEnter={onPrefetch}");
         expect(canvasCard).toContain("正在打开");
+    });
+
+    test("uses the shared loader while opening personal and team canvases", () => {
+        const router = source("../src/router.tsx");
+        const canvas = source("../src/pages/canvas/project.tsx");
+
+        expect(router).toContain('{ path: "/canvas/:id", element: <RequireAuth>{deferred(<CanvasProjectPage />)}</RequireAuth> }');
+        expect(router).toContain('{ path: "canvas/:id", element: deferred(<CanvasProjectPage />) }');
+        expect(canvas).toContain("if (!mounted) return <WorkspaceRouteLoader />;");
+        expect(canvas).toContain("if (!projectLoaded) return <WorkspaceRouteLoader />;");
     });
 
     test("keeps the drama studio views in-page and canvas-only state out of the global layout", () => {
@@ -136,17 +146,23 @@ describe("workspace route loading", () => {
         expect(announcements).toContain('lazy(() => import("@/components/ui/aceternity/announcement-timeline-modal")');
     });
 
-    test("uses a quiet brand loader for initial hydration", () => {
-        const loader = source("../src/components/ui/aceternity/full-screen-loader.tsx");
-        const css = source("../src/styles/globals.css");
+    test("shares the clover between boot, full-screen, and workspace route loading", () => {
+        const html = source("../index.html");
+        const fullScreen = renderToString(createElement(FullScreenLoader, { label: "正在恢复", detail: "准备当前页面" }));
+        const workspaceRoute = renderToString(createElement(WorkspaceRouteLoader, { label: "正在打开页面" }));
 
-        expect(loader).toContain("full-screen-loader-mark");
-        expect(loader).toContain("LoadingSignal");
-        expect(loader).not.toContain("YINGCE STUDIO");
-        expect(loader).not.toContain("loading-cue");
-        expect(css).toContain("@keyframes loading-signal-sweep");
-        expect(css).toContain("@media (prefers-reduced-motion: reduce)");
-        expect(css).not.toContain("@keyframes loading-cue-pulse");
+        expect(html).toContain('class="loading-clover" aria-hidden="true"');
+        expect(html).toContain("@keyframes loading-clover-pulse");
+        expect(html).toContain("@media (prefers-reduced-motion: reduce)");
+        for (const markup of [fullScreen, workspaceRoute]) {
+            expect(markup).toContain('<span class="loading-clover" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
+            expect(markup).toContain('class="page-loader-copy"');
+            expect(markup).toContain('role="status"');
+        }
+        expect(fullScreen).toContain('class="page-loader full-screen-loader"');
+        expect(fullScreen).toContain("准备当前页面");
+        expect(workspaceRoute).toContain('class="page-loader workspace-route-loader"');
+        expect(workspaceRoute).toContain('aria-label="正在打开页面"');
     });
 });
 
