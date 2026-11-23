@@ -13,11 +13,11 @@
 
     .workspace-account-popover,
     body.app-spatial-overlays .workspace-account-popover {
-        border: 0 !important;
+        border: 1px solid var(--user-border) !important;
         border-radius: var(--user-radius-card) !important;
         background: var(--user-surface-raised) !important;
         background-image: none !important;
-        box-shadow: 0 2px 4px rgb(0 0 0 / 0.1) !important;
+        box-shadow: var(--shadow-lg) !important;
         filter: none !important;
         backdrop-filter: none !important;
     }
