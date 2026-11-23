@@ -9,19 +9,32 @@ describe("乐见真实画布编辑器组件合同", () => {
         expect(page).toContain('useThemePack()?.workspaceStyle === "joysee"');
         expect(page).toContain("const combineCanvasTools = joyseeEditor && !focusMode");
         expect(page).toContain("viewControls={combineCanvasTools ? canvasViewControls : undefined}");
-        expect(page).toMatch(/canvas-workspace-zoom-controls[\s\S]+?\{!combineCanvasTools \? canvasViewControls : null\}[\s\S]+?onFollowAgentChange=\{setAgentFollowCamera\}/);
+        expect(page).toContain("const leftCanvasTools = joyseeEditor && showWorkspace");
+        expect(page).toContain("railToolsRef={leftCanvasTools ? setRailToolsHost : undefined}");
+        expect(page).toContain("viewSwitch={leftCanvasTools ? undefined : viewSwitch}");
+        expect(page).toContain("viewSwitch={leftCanvasTools ? viewSwitch : undefined}");
+        expect(page).toContain("!isAssetView && !focusMode && !combineCanvasTools ? (");
+        expect(page).toContain("onFollowAgentChange={dramaCanvas ? undefined : setAgentFollowCamera}");
+        expect(page).not.toContain("CanvasAgentHud");
         expect(page).toContain("vertical={joyseeEditor && focusMode}");
         for (const callback of ["onScaleChange={setZoomScale}", "onFitContent={fitCanvasContent}", "onHideNodeConnectionsChange={setHideNodeConnections}"]) expect(page).toContain(callback);
         const toolbar = source("components/canvas/canvas-toolbar.tsx");
-        expect(toolbar).toMatch(/joysee-canvas-dock pointer-events-auto[\s\S]+?<FloatingDock ref=\{dockRef\} items=\{dockItems\}[\s\S]+?joysee-canvas-dock-divider[\s\S]+?\{viewControls\}/);
-        expect(toolbar).toContain("getPanelX(dockRef.current, panelAnchor.current, width)");
+        expect(toolbar).toMatch(/joysee-canvas-dock pointer-events-auto[\s\S]+?<FloatingDock ref=\{dockRef\} items=\{dockItems\}[\s\S]+?joysee-canvas-dock-divider[\s\S]+?\{viewSwitch\}\s*\{viewControls\}/);
+        expect(toolbar).toContain("getPanelX(rootRef.current, panelAnchor.current, width)");
     });
 
     test("精简顶栏不删除导入、搜索、专注及重命名入口", () => {
         const bar = source("pages/canvas/canvas-project-top-bar.tsx");
         for (const callback of ["onImportLibTV", "onImportTapNow", "onEnterFocusMode", "onOpenSearch", "onStartTitleEditing"]) expect(bar).toContain(callback);
-        expect(bar).toContain("<WorkspaceAccountMenu showThemeSwitch={false} />");
-        expect(source("components/layout/workspace-account-menu.tsx")).toContain("showThemeSwitch = true");
+    });
+
+    test("账户菜单里的主题切换行使用当前画布主题并复用画布外观更新", () => {
+        expect(source("pages/canvas/canvas-project-top-bar.tsx")).toContain("<WorkspaceAccountMenu themePreference={{ theme: colorTheme, onChange: onThemeChange }} />");
+        expect(source("pages/canvas/project.tsx")).toContain("applyCanvasAppearance(switchCanvasAppearanceTheme(canvasAppearance, theme))");
+        const menu = source("components/layout/workspace-account-menu.tsx");
+        expect(menu).toContain("themePreference?.theme ?? workspaceTheme");
+        expect(menu).toContain("themePreference?.onChange ?? setWorkspaceTheme");
+        expect(menu).toContain('<label className="workspace-account-menu-row">');
     });
 
     test("入口登记主题后重新套用已解析外观，专用样式不影响其他主题", () => {
