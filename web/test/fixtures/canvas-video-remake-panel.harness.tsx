@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { CanvasNodeData } from "@/types/canvas";
 
@@ -16,13 +16,22 @@ const { buildVideoRemakeDraft } = await import("@/lib/canvas/canvas-video-remake
 const { buildCanvasNodeMentionReferenceMap } = await import("@/lib/canvas/canvas-resource-references");
 const { createModelChannel, defaultConfig, encodeChannelModel, useConfigStore } = await import("@/stores/use-config-store");
 const { useUserStore } = await import("@/stores/use-user-store");
+const { useAppearanceStore } = await import("@/stores/use-appearance-store");
+const { joyseeMinimalTheme } = await import("@/themes/joysee-minimal");
+const quoteApi = await import("@/services/api/logical-models");
 const { CanvasNodeType } = await import("@/types/canvas");
 
 afterAll(() => dom.happyDOM.abort());
 
 test("空图片位可从实际生成面板补图，补图后仍需手动提交", async () => {
     const model = "seedance-2.0";
-    const channel = createModelChannel({ id: "panel", interfaceType: "volcengine-ark-video", models: [model], modelCosts: [{ model, capability: "video", protocol: "volcengine-ark-video", billingMode: "per_second", unitPriceMicrocredits: 1 }] });
+    const channel = createModelChannel({
+        id: "panel",
+        scope: "system",
+        interfaceType: "volcengine-ark-video",
+        models: [model],
+        modelCosts: [{ model, capability: "video", protocol: "volcengine-ark-video", billingMode: "per_second", unitPriceMicrocredits: 1 }],
+    });
     const config = { ...defaultConfig, channels: [channel], videoModel: encodeChannelModel(channel.id, model) };
     useConfigStore.setState({ config });
     useUserStore.setState((state) => ({ features: { ...state.features, customChannelsEnabled: true, creditsEnabled: false } }));
@@ -53,6 +62,7 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
     document.body.append(host);
     const root = createRoot(host);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const quote = spyOn(quoteApi, "quoteModel").mockResolvedValue({ quote: { logicalModelId: "", billingMode: "per_second", quantity: 6, amountMicrocredits: 16_390_000, estimated: true } });
     const renderPanel = (durationMs: number) =>
         act(async () =>
             root.render(
@@ -66,7 +76,16 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
     try {
         await renderPanel(16000);
         const submit = host.querySelector<HTMLButtonElement>(".canvas-node-generate-button")!;
+        expect(submit.textContent).toBe("提交");
+        expect(submit.previousElementSibling).toBeNull();
         expect(submit.disabled).toBe(true);
+        await act(async () => useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: true } })));
+        const cost = submit.previousElementSibling;
+        expect(cost?.querySelector(".app-workspace-credit-gift.is-compact svg")).toBeTruthy();
+        await act(async () => useAppearanceStore.setState((state) => ({ appearance: { ...state.appearance, activeSkin: joyseeMinimalTheme.skin } })));
+        expect(cost?.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
+        expect(cost?.textContent).toBe("约 16.39 积分");
+        expect(submit.textContent).toBe("提交");
         expect(host.textContent).toContain("缺少参考图片");
         const upload = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("上传参考图"))!;
         await act(async () => upload.click());
@@ -80,6 +99,7 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         expect(submissions).toEqual([draft.target.metadata?.composerContent]);
     } finally {
         await act(async () => root.unmount());
+        quote.mockRestore();
         client.clear();
         host.remove();
     }
