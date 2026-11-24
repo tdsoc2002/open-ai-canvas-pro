@@ -3,7 +3,7 @@ import { Checkbox, Input } from "antd";
 import { Plus, Star, X } from "lucide-react";
 import { videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import type { VideoOutputLimit } from "@/lib/model-protocols";
-import { formatVideoResolutionLabel, VIDEO_RESOLUTION_CAPABILITY_OPTIONS } from "@/lib/video-generation-options";
+import { compareVideoResolutions, formatVideoResolutionLabel, VIDEO_RESOLUTION_CAPABILITY_OPTIONS } from "@/lib/video-generation-options";
 import { ModelCapabilityPreview } from "./model-capability-preview";
 import { VideoProfileControls } from "./video-settings-panel";
 
@@ -121,6 +121,9 @@ function OptionSet({
 }) {
     const [draft, setDraft] = useState("");
     const format = (value: string) => (name === "resolution" ? formatVideoResolutionLabel(value) : value === "adaptive" ? "自适应" : value);
+    const displayedValues = name === "resolution" ? values.toSorted(compareVideoResolutions) : values;
+    const candidates = choices ?? suggestions;
+    const displayedCandidates = name === "resolution" ? candidates.toSorted(compareVideoResolutions) : candidates;
     const supported = (value: string) => (!choices || choices.includes(value)) && (!allowedSeconds || (Number(value) >= allowedSeconds.minSeconds && Number(value) <= allowedSeconds.maxSeconds));
     const canAdd = (value: string) => Boolean(value && supported(value) && !values.some((item) => item.toLowerCase() === value.toLowerCase()) && (name !== "duration" || (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)))));
     const add = (value: string) => {
@@ -135,7 +138,7 @@ function OptionSet({
                 {label} <code className="text-xs text-muted-foreground">{name}</code>
             </legend>
             <div className="flex flex-wrap gap-1.5">
-                {values.map((value) => (
+                {displayedValues.map((value) => (
                     <span key={value} className={`inline-flex items-center rounded-md border ${selected === value ? "border-foreground/50 bg-muted" : "border-border"}`}>
                         <button
                             type="button"
@@ -186,7 +189,7 @@ function OptionSet({
                         </button>
                     </>
                 )}
-                {(choices ?? suggestions).filter(canAdd).map((value) => (
+                {displayedCandidates.filter(canAdd).map((value) => (
                     <button key={value} type="button" className="flex items-center gap-0.5 px-1 py-0.5 text-xs text-muted-foreground focus-visible:ring-2" aria-label={`添加 ${label} ${value}`} onClick={() => add(value)}>
                         <Plus size={12} />
                         {format(value)}

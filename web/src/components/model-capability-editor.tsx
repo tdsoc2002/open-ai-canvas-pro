@@ -1,5 +1,6 @@
 import { ImageSizePresetsEditor } from "./image-size-presets-editor";
 import { imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
+import { compareVideoResolutions } from "@/lib/video-generation-options";
 import { Input, InputNumber } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { Checkbox } from "@/components/ui/base/checkbox";
@@ -889,7 +890,7 @@ function AutoDLScreenSpecFields({ profile, workflow, disabled, onChange }: { pro
         return <p className="text-[var(--fs-label)] text-foreground/60">未读取到 AutoDL 插件的分辨率预设，请刷新页面重新加载协议目录；仍出现时请更新 AutoDL 插件到 2.4.0 及以上。</p>;
     }
     // 预设来自插件；管理员可输入上游工作流支持的其他分辨率标签。
-    const options = cleanVideoScreenSpecValues([...profile.fixedScreenSpec.resolutions, ...profile.resolutions]);
+    const options = cleanVideoScreenSpecValues([...profile.fixedScreenSpec.resolutions, ...profile.resolutions]).sort(compareVideoResolutions);
     return (
         <div className="admin-capability-spec-grid">
             <Field label="输出分辨率">
@@ -915,7 +916,7 @@ function AutoDLScreenSpecFields({ profile, workflow, disabled, onChange }: { pro
                     className="w-full"
                     disabled={disabled}
                     value={profile.defaultResolution || undefined}
-                    options={profile.resolutions.map((item) => ({ label: item, value: item }))}
+                    options={profile.resolutions.toSorted(compareVideoResolutions).map((item) => ({ label: item, value: item }))}
                     onChange={(defaultResolution: string) => onChange(updateWorkflowVideoScreenSpec(profile, workflow, { defaultResolution }))}
                 />
             </Field>
