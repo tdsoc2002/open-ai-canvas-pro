@@ -84,7 +84,8 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         expect(cost?.querySelector(".app-workspace-credit-gift.is-compact svg")).toBeTruthy();
         await act(async () => useAppearanceStore.setState((state) => ({ appearance: { ...state.appearance, activeSkin: joyseeMinimalTheme.skin } })));
         expect(cost?.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
-        expect(cost?.textContent).toBe("约 16.39 积分");
+        expect(cost?.textContent).toBe("16.39 积分");
+        expect(cost?.getAttribute("title")).toContain("预计消耗 16.39 积分");
         expect(submit.textContent).toBe("提交");
         expect(host.textContent).toContain("缺少参考图片");
         const upload = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("上传参考图"))!;

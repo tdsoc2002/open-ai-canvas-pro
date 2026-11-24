@@ -18,6 +18,8 @@ type LogicalModelQuote struct {
 	AmountMicrocredits int64               `json:"amountMicrocredits"`
 	Estimated          bool                `json:"estimated"`
 	VideoTokenEstimate *VideoTokenEstimate `json:"videoTokenEstimate,omitempty"`
+	// VideoUnitPriceMicrocredits is the video price per billable second, before reservation margin.
+	VideoUnitPriceMicrocredits *int64 `json:"videoUnitPriceMicrocredits,omitempty"`
 	// ReferenceVideo 仅在视频请求挂了参考视频时返回。
 	ReferenceVideo *QuoteReferenceVideo `json:"referenceVideo,omitempty"`
 }
@@ -60,7 +62,7 @@ func (s *Service) QuoteChannelModel(userID string, req ChannelModelQuoteRequest)
 	if err != nil {
 		return nil, err
 	}
-	return quoteFromOrder("", order, estimate), nil
+	return quoteFromOrder("", order, estimate)
 }
 
 func validateQuoteIntent(intent ModelRequestIntent) error {
@@ -127,7 +129,7 @@ func quoteReferenceVideo(order *model.BillingOrder, estimate tokenBillingEstimat
 	return detail
 }
 
-func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate tokenBillingEstimate) *LogicalModelQuote {
+func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate tokenBillingEstimate) (*LogicalModelQuote, error) {
 	quote := &LogicalModelQuote{LogicalModelID: logicalModelID, BillingMode: order.BillingMode, Quantity: order.Quantity, AmountMicrocredits: order.AmountMicrocredits, Estimated: order.BillingMode == "token"}
 	if order.BillingMode == "image_usage" {
 		quote.Estimated = true
@@ -144,7 +146,41 @@ func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate t
 	if quote.ReferenceVideo != nil && quote.ReferenceVideo.Estimated {
 		quote.Estimated = true
 	}
-	return quote
+	if order.Capability == "video" {
+		outputPrice := order.OutputTokenPriceMicrocredits
+		if quote.VideoTokenEstimate != nil {
+			prices, _, err := order.TokenPrices(estimate.InputTokens)
+			if err != nil {
+				return nil, err
+			}
+			outputPrice = prices.Output
+		}
+		if err := quote.setVideoUnitPrice(order.UnitPriceMicrocredits, outputPrice, order.MultiplierBasisPoints); err != nil {
+			return nil, err
+		}
+	}
+	return quote, nil
+}
+
+func (q *LogicalModelQuote) setVideoUnitPrice(secondPrice, outputTokenPrice, multiplierBPS int64) error {
+	var amount int64
+	var err error
+	switch q.BillingMode {
+	case "per_second":
+		amount, err = creditAmount(secondPrice, 1, multiplierBPS)
+	case "token":
+		video := q.VideoTokenEstimate
+		// Apply the video Token formula to one billable second, without the reservation margin.
+		tokens := (video.OutputWidth*video.OutputHeight*video.FramesPerSecond + 1023) / 1024
+		amount, err = kernel.TokenBillingAmount(multiplierBPS, kernel.TokenBillingTerm{Tokens: tokens, PriceMicrocredits: outputTokenPrice})
+	default:
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	q.VideoUnitPriceMicrocredits = &amount
+	return nil
 }
 
 func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent ModelRequestIntent) (*LogicalModelQuote, error) {
@@ -187,46 +223,46 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 		if billingErr != nil {
 			return nil, billingErr
 		}
-		return quoteFromOrder(routed.LogicalModel.ID, order, tokenEstimate), nil
+		return quoteFromOrder(routed.LogicalModel.ID, order, tokenEstimate)
 	}
 
 	if routed.LogicalModel.PricePolicy != "unified" {
 		return nil, BadAuthRequest("当前模型价格策略无效")
 	}
-	pricing, err := access.pricing(model.PriceCurrencyCredits, routed.LogicalModel.Code)
+	item, pricing, err := access.logicalGroupPrice(routed.LogicalModel)
 	if err != nil {
 		return nil, err
 	}
 	groupBPS := pricing.MultiplierBPS
 	amount := int64(0)
-	switch routed.LogicalModel.BillingMode {
+	switch item.BillingMode {
 	case imagebilling.Mode:
 		imageInputs, imageOutputs, imageErr := imageBillingReservation(resolvedIntent)
 		if imageErr != nil {
 			return nil, imageErr
 		}
-		amount, err = imagebilling.Reserve(routed.LogicalModel.ImagePricing, imageInputs, imageOutputs, groupBPS)
+		amount, err = imagebilling.Reserve(item.ImagePricing, imageInputs, imageOutputs, groupBPS)
 		quantity = imageOutputs
 	case "fixed_request":
 		quantity = 1
-		amount, err = kernel.UnitBillingAmountRounded(routed.LogicalModel.UnitPriceMicrocredits, 1, groupBPS)
+		amount, err = kernel.UnitBillingAmountRounded(item.UnitPriceMicrocredits, 1, groupBPS)
 	case "per_second":
 		if (capability != "video" && capability != "audio") || quantity <= 0 {
 			return nil, BadAuthRequest("当前模型按时长计费，但请求未提供有效时长")
 		}
-		amount, err = kernel.UnitBillingAmountRounded(routed.LogicalModel.UnitPriceMicrocredits, quantity, groupBPS)
+		amount, err = kernel.UnitBillingAmountRounded(item.UnitPriceMicrocredits, quantity, groupBPS)
 	case "token":
 		if routed.ChannelModel.Capability != capability || !supportsTokenBilling(capability, routed.ChannelModel.Protocol) {
 			return nil, BadAuthRequest("当前供应线路不支持前台模型的 Token 计费方式")
 		}
-		if capability == "video" && (routed.LogicalModel.InputPriceMicrocredits != 0 || routed.LogicalModel.CachedPriceMicrocredits != 0 || routed.LogicalModel.CacheWritePriceMicrocredits != 0) {
+		if capability == "video" && (item.InputPriceMicrocredits != 0 || item.CachedPriceMicrocredits != 0 || item.CacheWritePriceMicrocredits != 0) {
 			return nil, BadAuthRequest("视频 Token 仅按视频用量定价，请将输入与缓存价格设为 0")
 		}
 		tokenPricing := &model.ChannelModel{
-			InputTokenPriceMicrocredits:      routed.LogicalModel.InputPriceMicrocredits,
-			OutputTokenPriceMicrocredits:     routed.LogicalModel.OutputPriceMicrocredits,
-			CachedTokenPriceMicrocredits:     routed.LogicalModel.CachedPriceMicrocredits,
-			CacheWriteTokenPriceMicrocredits: routed.LogicalModel.CacheWritePriceMicrocredits,
+			InputTokenPriceMicrocredits:      item.InputPriceMicrocredits,
+			OutputTokenPriceMicrocredits:     item.OutputPriceMicrocredits,
+			CachedTokenPriceMicrocredits:     item.CachedPriceMicrocredits,
+			CacheWriteTokenPriceMicrocredits: item.CacheWritePriceMicrocredits,
 		}
 		amount, err = tokenEstimateAmountForOrder(tokenPricing, tokenEstimate, groupBPS, true)
 		quantity = tokenEstimate.InputTokens + tokenEstimate.OutputTokens
@@ -256,6 +292,11 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	}
 	if quote.Estimated && capability == "video" {
 		quote.VideoTokenEstimate = tokenEstimate.Video
+	}
+	if capability == "video" {
+		if err := quote.setVideoUnitPrice(item.UnitPriceMicrocredits, item.OutputPriceMicrocredits, groupBPS); err != nil {
+			return nil, err
+		}
 	}
 	return quote, nil
 }
