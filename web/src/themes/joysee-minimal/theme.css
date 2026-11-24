@@ -7,7 +7,6 @@
     --joysee-launchpad-width: 1200px;
     --joysee-prompt-height: 144px;
     --joysee-control-height: var(--button-height-lg);
-    --joysee-control-height-sm: 32px;
     --joysee-home-radius: calc(var(--r-2xl) + var(--space-2));
     --joysee-home-title: clamp(34px, 3.4vw, 52px);
     --joysee-home-edge: color-mix(in srgb, var(--foreground) 15%, transparent);
@@ -145,6 +144,12 @@
     transform: translateY(-50%) rotate(-26deg);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-composer-stage.is-home-mode {
+    --joysee-home-inline-padding: var(--space-5);
+    --joysee-home-reference-height: var(--space-7);
+    --joysee-home-writing-height: calc(var(--joysee-prompt-height) + var(--joysee-home-reference-height) + var(--space-3) + var(--space-8));
+    --joysee-home-dock-control-height: var(--user-control-height);
+    --joysee-home-dock-height: var(--space-16);
+    --joysee-home-panel-height: calc(var(--joysee-home-writing-height) + var(--joysee-home-dock-height));
     display: block;
     margin-bottom: 0;
     padding: 0;
@@ -169,9 +174,9 @@
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-writing-surface {
     display: flex !important;
     flex-direction: column;
-    min-height: calc(var(--joysee-prompt-height) + var(--space-12)) !important;
+    min-height: var(--joysee-home-writing-height) !important;
     gap: var(--space-3) !important;
-    padding: var(--space-4) var(--space-8) !important;
+    padding: var(--space-4) var(--joysee-home-inline-padding) !important;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-mention-editor,
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-editor textarea {
@@ -189,7 +194,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-    min-height: var(--space-7);
+    min-height: var(--joysee-home-reference-height);
     padding: 0 var(--space-3);
     border: var(--control-border-width) solid var(--border);
     border-radius: var(--button-radius);
@@ -218,9 +223,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    min-height: var(--space-16) !important;
+    min-height: var(--joysee-home-dock-height) !important;
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-6) var(--space-2) var(--space-8) !important;
+    padding: var(--space-2) var(--joysee-home-inline-padding) !important;
     border-top: 0 !important;
     background: transparent !important;
 }
@@ -233,8 +238,6 @@
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control,
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-model-picker.canvas-composer-model-picker {
-    min-height: var(--joysee-control-height-sm) !important;
-    height: var(--joysee-control-height-sm) !important;
     padding-inline: var(--space-2);
     border: var(--control-border-width) solid transparent !important;
     border-radius: var(--input-radius) !important;
@@ -257,9 +260,8 @@
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-mode-trigger {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    padding-inline: var(--space-3);
-    border-color: var(--joysee-home-edge) !important;
+    gap: var(--button-gap);
+    padding-inline: var(--space-2);
 }
 :root[data-skin="joysee-minimal"] .creation-mode-trigger > span {
     min-width: 0;
@@ -268,23 +270,18 @@
     white-space: nowrap;
 }
 :root[data-skin="joysee-minimal"] .creation-mode-trigger > svg:last-child {
-    width: var(--button-icon-size-sm);
-    height: var(--button-icon-size-sm);
     color: var(--user-ink-muted);
     transition: transform var(--button-motion);
 }
 :root[data-skin="joysee-minimal"] .creation-mode-trigger[aria-expanded="true"] > svg:last-child {
     transform: rotate(180deg);
 }
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-agent-shell {
-    max-width: 980px;
-    margin-inline: auto;
-}
 :root[data-skin="joysee-minimal"] .creation-agent-shell .creation-agent-entry {
+    min-height: var(--joysee-home-panel-height);
     grid-template-columns: minmax(0, 1fr) minmax(0, 34%);
     grid-template-areas: "mode storyboard" "copy storyboard" "actions storyboard";
     gap: var(--space-3) var(--space-6);
-    padding: var(--space-6) var(--space-8);
+    padding: var(--space-6) var(--joysee-home-inline-padding);
 }
 :root[data-skin="joysee-minimal"] .creation-agent-mode-control {
     grid-area: mode;
@@ -325,13 +322,15 @@
     grid-area: storyboard;
     width: 100%;
     height: auto;
+    max-height: calc(var(--joysee-home-panel-height) - 2 * var(--space-6));
+    object-fit: contain;
     pointer-events: none;
 }
 @container (max-width: 620px) {
     :root[data-skin="joysee-minimal"] .creation-agent-shell .creation-agent-entry {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas: "mode" "copy" "actions";
-        padding: var(--space-5);
+        padding-block: var(--space-5);
     }
     :root[data-skin="joysee-minimal"] .creation-agent-storyboard {
         display: none;
@@ -339,38 +338,29 @@
 }
 @container (max-width: 480px) {
     :root[data-skin="joysee-minimal"] .creation-agent-shell .creation-agent-entry {
-        padding: var(--space-4);
+        padding-block: var(--space-4);
     }
     :root[data-skin="joysee-minimal"] .creation-agent-shell .creation-agent-copy h2 {
         font-size: var(--fs-heading);
     }
-}
-:root[data-skin="joysee-minimal"] .creation-chat-submit-tools.is-empty {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    max-width: 100%;
-    gap: var(--space-3);
-    margin-left: auto;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-chat-submit-tools .creation-voice-trigger {
     background: transparent !important;
     color: var(--user-ink-muted) !important;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-submit {
-    min-width: var(--joysee-control-height);
-    height: var(--joysee-control-height);
+    min-width: var(--user-control-height);
+    height: var(--user-control-height);
     padding: 0;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-submit-action {
     display: inline-flex;
-    width: var(--joysee-control-height) !important;
-    height: var(--joysee-control-height);
+    width: var(--user-control-height) !important;
+    height: var(--user-control-height);
     align-items: center;
     justify-content: center;
     padding: 0 !important;
-    border-radius: var(--r-lg) !important;
+    border-radius: var(--user-radius-button) !important;
     background: color-mix(in srgb, var(--joysee-brand) 22%, var(--user-surface)) !important;
     color: var(--joysee-brand) !important;
     box-shadow: none !important;
@@ -444,27 +434,20 @@
         border-color: transparent !important;
         box-shadow: none !important;
         color: var(--user-ink) !important;
-        height: var(--joysee-control-height-sm) !important;
-        min-height: var(--joysee-control-height-sm) !important;
     }
     :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-model-picker.canvas-composer-model-picker:is(:hover, [aria-expanded="true"]) {
         background: var(--control-selected-bg) !important;
     }
-    @media (pointer: coarse) {
-        :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-model-picker.canvas-composer-model-picker {
-            min-height: 44px !important;
-            height: auto !important;
-        }
-    }
 }
 @media (max-width: 720px) {
-    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-writing-surface {
-        padding: var(--space-4) !important;
+    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-composer-stage.is-home-mode {
+        --joysee-home-inline-padding: var(--space-3);
+        --joysee-home-dock-height: calc(2 * var(--joysee-home-dock-control-height) + 3 * var(--space-3));
     }
     :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-dock {
-        padding: var(--space-3) !important;
+        padding-block: var(--space-3) !important;
     }
-    :root[data-skin="joysee-minimal"] .creation-chat-submit-tools.is-empty {
+    :root[data-skin="joysee-minimal"] .creation-launchpad .creation-chat-submit-tools {
         width: 100%;
     }
     :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-controls {
@@ -478,6 +461,9 @@
     }
 }
 @media (max-width: 480px) {
+    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-composer-stage.is-home-mode {
+        --joysee-home-dock-height: calc(3 * var(--joysee-home-dock-control-height) + 3 * var(--space-3) + var(--space-1));
+    }
     :root[data-skin="joysee-minimal"] .app-user-workspace .creation-start-heading h1 {
         font-size: var(--fs-section);
     }
@@ -487,10 +473,11 @@
     }
 }
 @media (pointer: coarse) {
-    :root[data-skin="joysee-minimal"] .creation-reference-entry,
-    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control,
-    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-model-picker.canvas-composer-model-picker {
-        min-height: 44px !important;
+    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-composer-stage.is-home-mode {
+        --joysee-home-reference-height: var(--joysee-hit-target);
+        --joysee-home-dock-control-height: var(--joysee-hit-target);
+    }
+    :root[data-skin="joysee-minimal"] .creation-reference-entry {
         height: auto !important;
     }
 }
