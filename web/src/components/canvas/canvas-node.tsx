@@ -33,6 +33,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { CanvasImageLayerControls } from "./canvas-image-layer-controls";
+import type { VideoPlaybackRequest } from "@/components/video-player";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
@@ -60,8 +61,7 @@ type CanvasNodeProps = {
     dragOffset?: Position;
     scale: number;
     isSelected: boolean;
-    mediaActive?: boolean;
-    mediaHoverPlayback?: boolean;
+    mediaPlayback?: VideoPlaybackRequest;
     isRelated: boolean;
     isFocusRelated: boolean;
     isConnectionTarget: boolean;
@@ -83,7 +83,7 @@ type CanvasNodeProps = {
     batchRecovering?: boolean;
     batchPrimary?: boolean;
     batchMotion?: { x: number; y: number; index: number };
-    onMouseDown: (event: React.MouseEvent, nodeId: string) => void;
+    onMouseDown: (event: React.MouseEvent, nodeId: string, onActivate?: (nodeId: string) => void) => void;
     onHoverStart: (nodeId: string) => void;
     onHoverEnd: (nodeId: string) => void;
     onConnectStart: (event: React.PointerEvent, nodeId: string, handleType: "source" | "target", handleId?: string, anchorRatio?: number) => void;
@@ -111,8 +111,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     dragOffset,
     scale,
     isSelected,
-    mediaActive = false,
-    mediaHoverPlayback = false,
+    mediaPlayback,
     isRelated,
     isFocusRelated,
     isConnectionTarget,
@@ -161,7 +160,8 @@ export const CanvasNode = React.memo(function CanvasNode({
     const [titleDraft, setTitleDraft] = useState(data.title);
     const { download: downloadNode, duplicate: duplicateNode, deleteNode, openMediaVersions, dramaStaleNodeIds, refreshFromDrama } = useCanvasNodeActions();
     const hasImageContent = data.type === CanvasNodeType.Image && Boolean(data.metadata?.content);
-    const hasVideoContent = data.type === CanvasNodeType.Video && Boolean(data.metadata?.content);
+    const isVideoNode = data.type === CanvasNodeType.Video;
+    const hasVideoContent = isVideoNode && Boolean(data.metadata?.content);
     const hasAudioContent = data.type === CanvasNodeType.Audio && Boolean(data.metadata?.content || data.metadata?.storageKey);
     const mediaDimensionLabel = formatMediaDimensionLabel(data, hasImageContent || hasVideoContent);
     const isComposerNode = data.type === CanvasNodeType.Config;
@@ -172,10 +172,12 @@ export const CanvasNode = React.memo(function CanvasNode({
     const isBatchChild = data.type === CanvasNodeType.Image && Boolean(data.metadata?.batchRootId);
     const showVersionBadge = !readOnly && Boolean(openMediaVersions) && hasMediaVersionHistory(data);
     const dramaStale = !readOnly && Boolean(dramaStaleNodeIds?.has(data.id));
-    const visibleResourceLabel = data.type === CanvasNodeType.Image || data.type === CanvasNodeType.Text ? undefined : resourceLabel;
-    const showStatusTrack = Boolean(visibleResourceLabel || data.metadata?.locked || isBatchRoot || (isBatchChild && !readOnly) || (hasMediaContent && !readOnly) || showVersionBadge || dramaStale);
+    const visibleResourceLabel = isVideoNode || data.type === CanvasNodeType.Image || data.type === CanvasNodeType.Text ? undefined : resourceLabel;
+    const showStorageBadge = !readOnly && (hasImageContent || hasAudioContent);
+    const showStatusTrack = Boolean(visibleResourceLabel || data.metadata?.locked || isBatchRoot || (isBatchChild && !readOnly) || showStorageBadge || showVersionBadge || dramaStale);
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const showConnectionRails = !isConnecting && (hovered || isSelected || isFocusRelated);
+    const mediaActive = Boolean(mediaPlayback);
     const effectiveRenderLOD: CanvasNodeRenderLOD = renderLOD === "full" || hovered || isEditingContent || isEditingTitle || mediaActive ? "full" : renderLOD;
     const showChrome = effectiveRenderLOD === "full";
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
@@ -188,7 +190,9 @@ export const CanvasNode = React.memo(function CanvasNode({
     const resizeMotion = useCanvasNodeResizeStyle(nodeRef, data, dragOffset);
     const handleResizePointerDown = useCanvasNodeResize(data, scale, scriptMinHeight, onResize, readOnly);
     const generationStatus = data.metadata?.status;
-    const canHoverPlay = onMediaHoverChange && data.type === CanvasNodeType.Video && Boolean(data.metadata?.content || data.metadata?.storageKey) && generationStatus !== "loading" && generationStatus !== "error";
+    const canPlayVideo =
+        isVideoNode && Boolean(hasVideoContent || data.metadata?.storageKey) && generationStatus !== "loading" && generationStatus !== "error" && !data.metadata?.fileUpload && !(renderNodeContent && canvasNodeUsesCustomContent(data, isEditingContent));
+    const canHoverPlay = onMediaHoverChange && canPlayVideo;
     const generationRevealing = useGenerationReveal(generationStatus, disableMediaEffects);
     const statusShownInContent = canvasNodeRendersStatusContent(data, { isBatchRoot, isEditingContent, hasCustomRenderer: Boolean(renderNodeContent) });
     const statusBadge = generationStatus === "success" ? (generationRevealing ? generationStatus : undefined) : (generationStatus === "loading" || generationStatus === "error") && !statusShownInContent ? generationStatus : undefined;
@@ -317,8 +321,20 @@ export const CanvasNode = React.memo(function CanvasNode({
                           }
                         : undefined
                 }
-                onPointerLeave={canHoverPlay ? () => onMediaHoverChange(data.id, false) : undefined}
-                onPointerDown={canHoverPlay ? () => onMediaHoverChange(data.id, false) : undefined}
+                onPointerLeave={
+                    canHoverPlay
+                        ? (event) => {
+                              if (event.pointerType !== "touch" && !event.currentTarget.contains(document.fullscreenElement)) onMediaHoverChange(data.id, false);
+                          }
+                        : undefined
+                }
+                onBlur={
+                    canHoverPlay
+                        ? (event) => {
+                              if (!event.currentTarget.contains(event.relatedTarget)) onMediaHoverChange(data.id, false);
+                          }
+                        : undefined
+                }
                 onMouseDown={(event) => onMouseDown(event, data.id)}
                 onDoubleClick={(event) => {
                     if (isBatchRoot) {
@@ -353,6 +369,8 @@ export const CanvasNode = React.memo(function CanvasNode({
             >
                 <div
                     className={`relative flex h-full w-full items-center justify-center rounded-[inherit] ${isBatchRoot || data.type === CanvasNodeType.Script || data.type === CanvasNodeType.BatchTable || isComposerNode ? "overflow-visible" : "overflow-hidden"}`}
+                    tabIndex={canPlayVideo ? -1 : undefined}
+                    onMouseDown={mediaActive && canPlayVideo && !isConnecting && onMediaPlayRequest ? (event) => onMouseDown(event, data.id, onMediaPlayRequest) : undefined}
                     style={
                         {
                             background: hasImageContent || hasVideoContent || hasAudioContent ? "transparent" : theme.node.fill,
@@ -394,10 +412,22 @@ export const CanvasNode = React.memo(function CanvasNode({
                         onOpenTaskDetails={onOpenTaskDetails}
                         onToggleBatch={() => onToggleBatch?.(data.id)}
                         disableMediaEffects={disableMediaEffects}
-                        mediaActive={mediaActive}
-                        mediaHoverPlayback={mediaHoverPlayback}
-                        onMediaPlayRequest={onMediaPlayRequest}
+                        mediaPlayback={mediaPlayback}
                     />
+                    {onMediaPlayRequest && canPlayVideo && !isConnecting && effectiveRenderLOD !== "shell" && !mediaActive ? (
+                        <button
+                            type="button"
+                            className={`absolute inset-0 z-[var(--node-z-overlay)] rounded-[inherit] bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)] ${dragOffset ? "cursor-grabbing" : "cursor-pointer"}`}
+                            aria-label={`播放 ${data.title || "视频"}`}
+                            onMouseDown={(event) => onMouseDown(event, data.id, onMediaPlayRequest)}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                if (event.detail !== 0) return;
+                                event.currentTarget.parentElement?.focus({ preventScroll: true });
+                                onMediaPlayRequest(data.id);
+                            }}
+                        />
+                    ) : null}
                 </div>
 
                 {showChrome && data.type === CanvasNodeType.Text && data.metadata?.workflowKind !== "character" && !readOnly ? (
@@ -426,7 +456,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     <div className="absolute right-3 top-3 z-[var(--node-z-overlay)] flex min-w-0 items-center justify-end gap-1 max-w-[calc(100%-24px)]">
                         {visibleResourceLabel ? <ResourceLabelBadge reference={visibleResourceLabel} theme={theme} /> : null}
                         {data.type === CanvasNodeType.Image && hasImageContent && data.metadata?.assetId ? <ArkCertificationBadge assetId={data.metadata.assetId} storageKey={data.metadata.storageKey} /> : null}
-                        {hasMediaContent && !readOnly ? <ResourceStorageBadge storageKey={data.metadata?.storageKey} active={isActive} theme={theme} /> : null}
+                        {showStorageBadge ? <ResourceStorageBadge storageKey={data.metadata?.storageKey} active={isActive} theme={theme} /> : null}
                         {isBatchRoot ? <BatchToggleBadge count={batchCount} expanded={batchExpanded} theme={theme} onToggle={() => onToggleBatch?.(data.id)} /> : null}
                         {data.metadata?.imageLayerGroup && !readOnly ? <CanvasImageLayerControls node={data} /> : null}
                         {isBatchChild && !data.metadata?.imageLayer && !data.metadata?.layerExtraction && !readOnly ? (
@@ -503,8 +533,7 @@ function areCanvasNodePropsEqual(previous: CanvasNodeProps, next: CanvasNodeProp
         previous.dragOffset?.y === next.dragOffset?.y &&
         previous.scale === next.scale &&
         previous.isSelected === next.isSelected &&
-        previous.mediaActive === next.mediaActive &&
-        previous.mediaHoverPlayback === next.mediaHoverPlayback &&
+        previous.mediaPlayback === next.mediaPlayback &&
         previous.isRelated === next.isRelated &&
         previous.isFocusRelated === next.isFocusRelated &&
         previous.isConnectionTarget === next.isConnectionTarget &&

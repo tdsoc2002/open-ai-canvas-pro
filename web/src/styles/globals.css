@@ -13299,6 +13299,7 @@
             height: var(--canvas-video-composer-control-size) !important;
             gap: var(--space-1);
             padding-inline: var(--space-1) !important;
+            color: var(--cn-text) !important;
             font-size: var(--fs-body) !important;
             line-height: var(--lh-heading);
         }
@@ -14168,15 +14169,11 @@
     }
 
     /* —— 画布节点生成状态（canvas-node-status-content.tsx）——
-       生成中：柔光呼吸 + 斜向光带 + 媒体类型指示 + 排队/生成/保存三段进度；失败：按下一步动作分类。
+       生成中：四叶草、阶段提示与静态背景；失败：按下一步动作分类。
        颜色取画布主题（组件内联 --canvas-gen-*），强调色取 --status-loading，跟随皮肤。 */
     .canvas-gen-state {
         --canvas-gen-accent: var(--status-loading);
         --canvas-gen-tone: var(--canvas-gen-accent);
-        --gen-steps-ink: var(--canvas-gen-ink);
-        --gen-steps-muted: var(--canvas-gen-muted);
-        --gen-steps-track: var(--canvas-gen-track);
-        --gen-steps-accent: var(--canvas-gen-accent);
         position: relative;
         z-index: 0;
         isolation: isolate;
@@ -14214,7 +14211,7 @@
         pointer-events: none;
     }
     /* 柔光保持静态，不再叠加整块尺寸的呼吸与斜向光带动画：每个生成中节点原本有 5 个动画合成层，
-       多节点同时生成时平移缩放掉帧；动感由进度环和三段进度条承担。 */
+       多节点同时生成时平移缩放掉帧；动感由四叶草承担。 */
     .canvas-gen-state::before {
         background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--canvas-gen-tone) 14%, transparent), transparent 58%);
         opacity: 0.8;
@@ -14232,40 +14229,34 @@
         display: none;
     }
 
+    .canvas-gen-backdrop {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        opacity: 0.28;
+        filter: blur(var(--glass-blur));
+        pointer-events: none;
+    }
+
     .canvas-gen-indicator {
-        position: relative;
         display: grid;
         width: 44px;
         height: 44px;
         flex: 0 0 auto;
         place-items: center;
-        border-radius: var(--r-full);
-        background: color-mix(in srgb, var(--canvas-gen-surface) 82%, transparent);
-        box-shadow: inset 0 0 0 1.5px var(--canvas-gen-track);
-        color: var(--canvas-gen-muted);
+        color: var(--canvas-gen-accent);
     }
     .canvas-gen-indicator > svg {
-        position: relative;
         width: 18px;
         height: 18px;
     }
     .canvas-gen-state.is-failure .canvas-gen-indicator,
     .canvas-gen-state[data-phase="uncertain"] .canvas-gen-indicator {
+        border-radius: var(--r-full);
         background: color-mix(in srgb, var(--canvas-gen-tone) 10%, var(--canvas-gen-surface));
         box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--canvas-gen-tone) 36%, transparent);
         color: var(--canvas-gen-tone);
     }
-    /* 彗尾弧线：沿环转动，配合 animate-spin 在减少动态效果下仍保持转动（加载指示例外）。 */
-    .canvas-gen-ring {
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        background: conic-gradient(from 0deg, transparent 0deg 64deg, var(--canvas-gen-accent) 300deg, transparent 300deg);
-        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-        mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-        animation-duration: 1.2s;
-    }
-
     .canvas-gen-copy {
         display: flex;
         min-width: 0;
@@ -14320,10 +14311,6 @@
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 3;
     }
-    .canvas-gen-steps {
-        width: min(188px, 100%);
-    }
-
     .canvas-gen-actions {
         display: flex;
         max-width: 100%;
@@ -14401,20 +14388,18 @@
         outline-offset: 2px;
     }
 
-    /* 节点尺寸不同，信息按优先级逐级收起：先收提示，再收步骤文字与详情，最后只留指示器与标题。 */
+    /* 节点尺寸减小时依次收起提示、详情和次要信息。 */
     @container (max-height: 230px) {
         .canvas-gen-hint {
             display: none;
         }
     }
     @container (max-height: 190px) {
-        .canvas-gen-steps .generation-phase-steps-label,
         .canvas-gen-detail {
             display: none;
         }
     }
     @container (max-height: 140px) {
-        .canvas-gen-steps,
         .canvas-gen-meta,
         .canvas-gen-reason,
         .canvas-gen-diagnostic {
@@ -14436,8 +14421,7 @@
     }
     @container (max-width: 160px) {
         .canvas-gen-hint,
-        .canvas-gen-detail,
-        .canvas-gen-steps .generation-phase-steps-label {
+        .canvas-gen-detail {
             display: none;
         }
         .canvas-gen-action {
@@ -14681,6 +14665,9 @@
         }
     }
 
+    [data-canvas-viewport-interacting="true"] .canvas-gen-indicator {
+        --loading-clover-play-state: paused;
+    }
     [data-canvas-viewport-interacting="true"] .canvas-gen-state::before,
     [data-canvas-viewport-interacting="true"] .canvas-gen-state::after,
     [data-canvas-viewport-interacting="true"] .generation-phase-steps-fill,
@@ -21807,50 +21794,22 @@ html.dark .ai-message-codeblock-pre .shiki span {
     align-items: center;
     gap: var(--space-1);
 }
-.creation-toolbar-action {
-    display: inline-flex;
-    min-height: var(--space-8);
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-1);
-    border: 1px solid transparent;
-    border-radius: var(--r-md);
-    background: transparent;
-    color: var(--creation-muted);
-    padding: 0 var(--space-2);
-    cursor: pointer;
-    transition:
-        background-color var(--motion-state) ease,
-        color var(--motion-state) ease;
-}
-.creation-toolbar-action:hover {
-    background: var(--creation-surface-hover);
-    color: var(--creation-text);
-}
-.creation-toolbar-action:focus-visible {
-    outline: 2px solid var(--creation-accent);
-    outline-offset: 1px;
-}
-.creation-toolbar-action svg {
-    width: var(--space-4);
-    height: var(--space-4);
-}
 .creation-toolbar-shots {
     position: relative;
     display: inline-flex;
 }
 .creation-rail-trigger {
     display: inline-flex;
-    min-height: var(--space-8);
+    height: var(--user-control-height);
     align-items: center;
     gap: var(--space-1);
     border: 1px solid transparent;
-    border-radius: var(--r-md);
+    border-radius: var(--user-radius-button);
     background: transparent;
     color: var(--creation-muted);
     padding: 0 var(--space-2);
-    font-size: var(--fs-caption);
-    font-weight: 500;
+    font-size: var(--user-button-font-size);
+    font-weight: var(--user-button-font-weight);
     cursor: pointer;
     transition:
         background-color var(--motion-state) ease,
@@ -21866,8 +21825,9 @@ html.dark .ai-message-codeblock-pre .shiki span {
     outline-offset: 1px;
 }
 .creation-rail-trigger svg {
-    width: var(--space-4);
-    height: var(--space-4);
+    width: var(--user-button-icon-size);
+    height: var(--user-button-icon-size);
+    stroke-width: var(--user-button-icon-stroke);
 }
 .creation-rail-count {
     display: inline-flex;
@@ -26150,13 +26110,13 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     border-top: 0 !important;
     background: transparent !important;
 }
-/* composer 里的模型、参数、参考内容等触发器是统一的 34px 浅底按钮：8px 圆角、不画边，
+/* composer 里的模型、参数、参考内容等触发器使用工具栏档位，
    悬停只加深表面，不再浮起投影或做成胶囊（docs/ui-design-system.md §3.0）。 */
 .app-user-workspace .creation-chat-controls {
     gap: 8px !important;
 }
 .app-user-workspace .creation-chat-control {
-    min-height: var(--button-height) !important;
+    min-height: var(--user-control-height) !important;
     border-radius: var(--button-radius) !important;
     background: var(--button-tonal-bg) !important;
     color: var(--button-ghost-fg) !important;
@@ -26164,6 +26124,16 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     transition:
         background-color var(--button-motion),
         color var(--button-motion) !important;
+}
+.app-user-workspace .creation-chat-dock .creation-chat-control {
+    height: var(--user-control-height) !important;
+    font-size: var(--user-button-font-size);
+}
+.app-user-workspace .creation-chat-dock .creation-chat-control > svg {
+    width: var(--user-button-icon-size);
+    height: var(--user-button-icon-size);
+    flex-shrink: 0;
+    stroke-width: var(--user-button-icon-stroke);
 }
 .app-user-workspace .creation-chat-control:hover,
 .app-user-workspace .creation-chat-control[aria-expanded="true"] {
@@ -26189,10 +26159,7 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     border-top: 0 !important;
 }
 .app-user-workspace .creation-launchpad .creation-chat-controls .creation-chat-control {
-    min-height: var(--button-height) !important;
-    height: var(--button-height) !important;
     padding-inline: 10px 12px;
-    font-size: var(--button-font-size-sm);
     border: 0 !important;
 }
 .app-user-workspace .creation-launchpad .creation-reference-add-button {
@@ -26421,15 +26388,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
 .app-user-workspace .creation-chat-composer.is-thread .creation-chat-dock {
     min-height: 44px !important;
     padding: 4px 8px 8px !important;
-}
-.app-user-workspace .creation-chat-composer.is-thread .creation-chat-control {
-    min-height: var(--button-height-sm) !important;
-    height: var(--button-height-sm) !important;
-}
-.app-user-workspace .creation-home .creation-chat-composer.is-thread .creation-submit.ant-btn .creation-submit-action,
-.app-product-workspace .creation-home .creation-chat-composer.is-thread .creation-submit.ant-btn .creation-submit-action {
-    height: var(--button-height-sm);
-    padding: 0 12px 0 10px;
 }
 .app-user-workspace .creation-home .creation-user-message {
     width: min(676px, 82%);
@@ -26853,6 +26811,10 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
 .ant-select.app-unified-select.canvas-video-reference-mode .ant-select-content,
 .ant-select.app-unified-select.canvas-video-reference-mode .ant-select-suffix {
     margin-inline-end: 0 !important;
+}
+
+.ant-select.app-unified-select.canvas-video-reference-mode .ant-select-content {
+    color: var(--cn-text);
 }
 
 .ant-select.app-unified-select[data-input-modality="pointer"],

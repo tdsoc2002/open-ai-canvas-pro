@@ -3,6 +3,7 @@ import { BookOpenCheck, FileText, Image as ImageIcon, Music2, Pencil, Video } fr
 
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import type { VideoPlaybackRequest } from "@/components/video-player";
 import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
 import { isMarkdownText } from "@/lib/canvas/canvas-text-format";
 import { canvasTextFontSize } from "@/lib/canvas/canvas-text-scale";
@@ -53,9 +54,7 @@ export type CanvasNodeContentProps = {
     onOpenTaskDetails?: (node: CanvasNodeData) => void;
     onToggleBatch?: () => void;
     disableMediaEffects?: boolean;
-    mediaActive?: boolean;
-    mediaHoverPlayback?: boolean;
-    onMediaPlayRequest?: (nodeId: string) => void;
+    mediaPlayback?: VideoPlaybackRequest;
 };
 
 /** 由页面 renderNodeContent 渲染的节点；CanvasNode 的 memo 只对这些节点比较该回调。 */
@@ -100,7 +99,7 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
     if (props.node.type === ART_CRITIQUE_NODE_TYPE) return <ArtCritiqueNodeContent node={props.node} />;
     if (props.node.type === MEDIA_CONVERSION_NODE_TYPE) return <MediaConversionNodeContent node={props.node} theme={props.theme} />;
     if (props.isBatchRoot) return <ImageNodeContent {...props} />;
-    if (props.node.metadata?.status === "loading") return <LoadingContent node={props.node} theme={props.theme} onOpenTaskDetails={props.onOpenTaskDetails} />;
+    if (props.node.metadata?.status === "loading") return <LoadingContent node={props.node} theme={props.theme} />;
     if (props.node.metadata?.status === "error") return <ErrorContent node={props.node} theme={props.theme} onRetry={props.onRetry} onReloadResource={props.onReloadResource} onOpenTaskDetails={props.onOpenTaskDetails} />;
 
     const pluginDefinition = getNodeDefinition(props.node.type)?.plugin;
@@ -125,6 +124,7 @@ function CanvasNodeShellContent({ node, theme }: { node: CanvasNodeData; theme: 
 }
 
 function CanvasNodePreviewContent({ node, theme }: { node: CanvasNodeData; theme: CanvasTheme }) {
+    if (node.type === CanvasNodeType.Video && node.metadata?.status === "loading") return <LoadingContent node={node} theme={theme} />;
     if (node.type === CanvasNodeType.Image && (node.metadata?.content || node.metadata?.storageKey)) {
         return (
             <CachedResourceImage
