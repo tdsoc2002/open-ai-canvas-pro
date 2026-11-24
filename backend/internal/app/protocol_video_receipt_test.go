@@ -61,15 +61,15 @@ func TestKlingDetachedPollingKeepsCreationReceipt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for range 2 {
+	for _, stage := range []string{"等待上游任务同步", "上游生成中"} {
 		stored, err := service.repo.Task(task.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, runErr := runProtocolAdapterTaskWithPolicy(withProviderAnalytics(t.Context(), service, *stored), input, adapter, fastVideoPollPolicy())
 		var pending providerStatePendingError
-		if !errors.As(runErr, &pending) || !pending.Detached || pending.TaskID != id {
-			t.Fatalf("pending: %v", runErr)
+		if !errors.As(runErr, &pending) || !pending.Detached || pending.TaskID != id || pending.Stage != stage {
+			t.Fatalf("pending stage = %q, want %q (%v)", pending.Stage, stage, runErr)
 		}
 		stored, err = service.repo.Task(task.ID)
 		if err != nil || stored.ProviderRequestID != id || !service.shouldDeferProviderTask(*stored, string(encoded), runErr) {
