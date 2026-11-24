@@ -516,6 +516,17 @@ func addReferenceDuration(totalMs *int64, durationMs int64, limitSeconds *int) b
 	return true
 }
 
+func addReferenceDuration(totalMs *int64, durationMs int64, limitSeconds *int) bool {
+	if limitSeconds == nil || *limitSeconds <= 0 || durationMs <= 0 {
+		return true
+	}
+	if durationMs > int64(*limitSeconds)*1000-*totalMs {
+		return false
+	}
+	*totalMs += durationMs
+	return true
+}
+
 func validateImageTask(profile *ImageCapabilityConfig, input canvasGenerationInput) error {
 	if profile == nil {
 		return nil
