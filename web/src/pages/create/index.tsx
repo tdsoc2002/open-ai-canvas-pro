@@ -9,7 +9,6 @@ import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
-import { PersonalSpaceCreditOverview } from "@/components/layout/team-space-directory";
 import { generationErrorCode, generationErrorMessage } from "@/lib/generation-error";
 import { creationMessageMayHaveExternalVideoResult } from "@/lib/creation-message-recovery";
 import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
@@ -1933,7 +1932,6 @@ export default function CreatePage() {
                                     />
                                 ) : null}
                             </section>
-                            {!workspaceTeamId && <PersonalSpaceCreditOverview />}
                             <CreationRecentCanvases onRequireLogin={() => openAuth()} />
                         </main>
                     </>
