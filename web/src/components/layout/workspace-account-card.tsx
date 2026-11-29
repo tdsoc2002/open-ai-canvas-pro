@@ -19,10 +19,16 @@ export function WorkspaceAccountCard({ children, onWallet, onNavigate }: { child
     const user = useUserStore((state) => state.user);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const referralAvailable = useUserStore((state) => state.referralAvailable);
-    const { availableMicrocredits, refreshing, refresh } = useWalletBalance(user?.id, creditsEnabled);
+    const { availableMicrocredits, account, refreshing, refresh } = useWalletBalance(user?.id, creditsEnabled);
     const { handleLogout, loggingOut } = useWorkspaceLogout();
     const { t } = useTranslation();
     if (!user) return null;
+    const poolParts: string[] = [];
+    if (account && ((account.imageAvailableMicrocredits || 0) > 0 || (account.videoAvailableMicrocredits || 0) > 0)) {
+        poolParts.push(`通用 ${formatCreditDisplay(account.availableMicrocredits, currentLocale())}`);
+        if ((account.imageAvailableMicrocredits || 0) > 0) poolParts.push(`图片 ${formatCreditDisplay(account.imageAvailableMicrocredits || 0, currentLocale())}`);
+        if ((account.videoAvailableMicrocredits || 0) > 0) poolParts.push(`视频 ${formatCreditDisplay(account.videoAvailableMicrocredits || 0, currentLocale())}`);
+    }
     return (
         <section className="workspace-account-card" aria-label={t("shell.account.region")}>
             <header className="workspace-account-card-identity">
@@ -48,6 +54,8 @@ export function WorkspaceAccountCard({ children, onWallet, onNavigate }: { child
                             {t("shell.account.availableCredits")}
                         </span>
                         <strong>{availableMicrocredits === null ? "—" : formatCreditDisplay(availableMicrocredits, currentLocale())}</strong>
+                        <strong>{availableMicrocredits === null ? "—" : formatCreditDisplay(availableMicrocredits, currentLocale())}</strong>
+                        {poolParts.length ? <small className="workspace-account-card-pool-summary">{poolParts.join(" · ")}</small> : null}
                     </div>
                     {availableMicrocredits === null ? (
                         <Button className="workspace-account-card-wallet-action" loading={refreshing} icon={<RefreshCw aria-hidden />} onClick={() => void refresh()}>

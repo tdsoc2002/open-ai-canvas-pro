@@ -96,8 +96,9 @@ export default function PluginsPage() {
         setBackendPluginsLoading(true);
         try {
             const result = await fetchPlugins();
-            setBackendPlugins(result.plugins.filter((plugin) => plugin.management.activationScope === "user"));
-            setPluginStates(result.states);
+            const plugins = Array.isArray(result.plugins) ? result.plugins : [];
+            setBackendPlugins(user?.role === "admin" ? plugins : plugins.filter((plugin) => plugin.management.activationScope === "user" || plugin.management.kind === "application"));
+            setPluginStates(result.states || {});
         } catch (error) {
             message.error(error instanceof Error ? error.message : "读取插件中心失败");
             setBackendPlugins([]);
@@ -479,7 +480,7 @@ export default function PluginsPage() {
                                         </div>
                                         <div>
                                             <span>插件能力</span>
-                                            {settingsPlugin.manifest.permissions.map((permission) => permissionLabels[permission] ?? permission).join("、")}
+                                            {(settingsPlugin.manifest.permissions || []).map((permission) => permissionLabels[permission] ?? permission).join("、") || "未声明"}
                                         </div>
                                     </div>
                                 </div>
@@ -500,11 +501,18 @@ function formatPluginDate(value?: string) {
 }
 
 function toRegisteredPlugin(plugin: BackendPlugin): RegisteredPlugin {
-    return { manifest: plugin.manifest, source: plugin.source };
+    return {
+        manifest: {
+            ...plugin.manifest,
+            permissions: Array.isArray(plugin.manifest?.permissions) ? plugin.manifest.permissions : [],
+            contributes: plugin.manifest?.contributes || {},
+        },
+        source: plugin.source,
+    };
 }
 
 function contributionKindsFor(manifest: PluginManifest): string[] {
-    const contributions = manifest.contributes;
+    const contributions = manifest.contributes || {};
     const kinds: string[] = [];
     if (contributions.providers?.length) kinds.push("provider");
     if (contributions.workflows?.length) kinds.push("workflow");
@@ -519,7 +527,7 @@ function contributionKindsFor(manifest: PluginManifest): string[] {
 }
 
 function providerCapabilitiesFor(manifest: PluginManifest) {
-    return [...new Set((manifest.contributes.providers || []).flatMap((provider) => provider.capabilities))];
+    return [...new Set((manifest.contributes?.providers || []).flatMap((provider) => provider.capabilities || []))];
 }
 
 function capabilityLabel(value: string) {

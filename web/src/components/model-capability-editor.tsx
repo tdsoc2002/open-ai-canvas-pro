@@ -173,7 +173,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
                             </>
                         ) : null}
                     </ReferenceCard>
-                    <ReferenceCard title="视频引用">
+                    <ReferenceCard title="视频引用" description="视频数量、大小与时长限制">
                         <NumberField label="参考视频最多段数" value={profile.references.maxVideos} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxVideos: value || 0 })} />
                         <NumberField label="单个视频上限 MB" value={bytesToMB(profile.references.maxVideoBytes)} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxVideoBytes: mbToBytes(value) })} />
                         <NumberField

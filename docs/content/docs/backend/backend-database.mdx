@@ -5,6 +5,12 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 兑换码单账号限兑与能力池（Schema 113）
+
+版本 113 `redeem_batch_limits_and_capability_pools` 为 `redeem_batches` 增加非空布尔列 `one_per_user`（默认 `false`）和 `allowed_capability`（默认 `''` 无限制，可选 `'image'` / `'video'`），为 `redeem_codes` 增加复合索引 `idx_redeem_codes_batch_status_user`（`batch_id`、`status`、`redeemed_by`）。开启单账号限兑后同一用户在同一批次下仅能成功核销 1 个兑换码，历史批次默认保持不限次数。
+
+同时为 `credit_accounts` 增加图片专享与视频专享余额/冻结分桶列，并为 `billing_orders` 增加对应的预留与实际扣费字段。图片与视频任务优先消耗对应能力专享积分，不足时再扣通用余额，退款按锁定拆分原路返还对应池。Agent 对话步骤优先扣通用余额，Agent 内部触发的图片与视频生成订单仍按媒体能力隔离。
+
 ## 独立站点共享数据库服务
 
 多个独立站点可以共享 PostgreSQL 实例，但每站应使用独立数据库和账号，撤销其他站点及 PUBLIC 的连接权限；应用数据卷和密钥也分别配置。数据库端口不对公网暴露。
@@ -12,7 +18,6 @@ description: 影策后端核心持久化表与状态边界
 共享 Redis 时，各站通过 `REDIS_URL` 选择不同逻辑库（例如 `/1` 和 `/2`）；同站的多个后端实例使用同库。Redis Pub/Sub 不受逻辑库隔离，因此画布实时频道在 `canvas:realtime:v1:` 后加入数据库编号，再拼接用户和画布标识。变更此频道格式时，同站后端实例应一起重启。
 
 Redis 逻辑库不是防御恶意客户端的权限边界，只适合同一信任范围的应用。需要强访问隔离时使用独立 Redis；共享服务故障会影响所有关联站点。源码部署可共用构建镜像，但域名、CORS、公开资源地址、Agent Token 和持久数据分别配置；源码镜像不使用官方 Host Updater 更新。
-
 ## 模型请求插件发行版（Schema 109）
 
 `model_protocol_releases` 增加 `channel_models.protocol_release` 及索引，保存模型绑定的请求包 SHA-256。`tasks.protocol_binding_json` 和 `route_attempts.protocol_binding_json` 在新任务入队、路由尝试时记录版本、上游型号、能力与报价修订，以及渠道连接的 HMAC。快照仅在服务端使用。历史记录的新增列保持空值。

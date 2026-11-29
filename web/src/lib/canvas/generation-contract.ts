@@ -126,6 +126,13 @@ export function readNodeGenerationSpec(node: Pick<CanvasNodeData, "type" | "meta
                 // 历史镜像可能来自预演台的小数时长；忽略单个坏字段，避免整张画布无法打开。
             }
         }
+    } else if (mode === "video" && !Object.prototype.hasOwnProperty.call(options, "durationSeconds")) {
+        // A valid generationSpec written by an older Agent may omit duration
+        // while the compatibility mirror still carries the user's choice.
+        // Migrate only this field so other flat mirrors cannot override the
+        // canonical contract.
+        const legacyDuration = metadata.seconds;
+        if (legacyDuration !== undefined && legacyDuration !== null && legacyDuration !== "") options.durationSeconds = optionValue(legacyDuration, "number", "seconds");
     }
     const modelSelection =
         stored?.modelSelection ||

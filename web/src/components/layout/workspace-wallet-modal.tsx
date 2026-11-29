@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Skeleton } from "antd";
-import { ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, History, RefreshCw, TicketCheck, WalletCards } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, HardDrive, History, RefreshCw, TicketCheck, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -10,8 +10,9 @@ import { WalletHistoryRow } from "@/components/layout/workspace-wallet-history-r
 import { usePaymentOrderFlow } from "@/components/payment/use-payment-order-flow";
 import { PaymentOrdersPanel, paymentOrdersQueryKey } from "@/components/payment/payment-orders-panel";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { formatCredits } from "@/constant/credits";
 import { useAccountFileStorageUsage } from "@/hooks/use-account-file-storage-usage";
-import { accountFileStorageUsageQueryKey } from "@/lib/account-storage-usage";
+import { accountFileStorageUsageQueryKey, accountStorageMeter } from "@/lib/account-storage-usage";
 import { estimatePaymentCharge, paymentOptionsFromProviders, type PaymentOption } from "@/lib/payment-options";
 import { getPaymentSettings, listPaymentProviders, listTopupProducts, type PaymentOrder, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import { listMyStorageGrants } from "@/services/api/storage-grants";
@@ -113,11 +114,13 @@ export function WorkspaceWalletModal({
     const redeemTabRef = useRef<HTMLButtonElement>(null);
     const storageQuery = useAccountFileStorageUsage(open);
     const grantsQuery = useQuery({ queryKey: storageGrantsQueryKey, queryFn: listMyStorageGrants, enabled: open });
+    const storageMeter = accountStorageMeter(storageQuery.data);
 
     const selectedProduct = useMemo(() => products.find((item) => item.id === selectedProductId), [products, selectedProductId]);
     const selectedOption = useMemo(() => paymentOptions.find((item) => item.key === selectedOptionKey), [paymentOptions, selectedOptionKey]);
     const activeTab: WalletModalTab = creditsEnabled || tab === "orders" ? tab : "topup";
     const historyType = activeTab === "income" ? "income" : "expenses";
+    const wallet = walletResult?.data;
     const historyWallet = walletResult?.type === historyType ? walletResult.data : undefined;
 
     const reloadWallet = async (targetPage = page, targetType: WalletHistoryType = historyType) => {
@@ -241,6 +244,19 @@ export function WorkspaceWalletModal({
         await payment.start(selectedProduct.id, selectedOption.providerId, selectedOption.method);
     };
 
+    // 定位到某类套餐：滚动到分组，并在当前选中项不属于该类时改选该类第一个可买套餐。
+    const focusProducts = (kind: TopupProductKind) => {
+        setTab("topup");
+        setFocusKind(kind);
+        if (selectedProduct?.kind === kind) return;
+        const next = products.find((item) => item.kind === kind && item.canPurchase);
+        if (next) setSelectedProductId(next.id);
+    };
+
+    const account = wallet?.account;
+    const available = account ? account.availableMicrocredits + (account.imageAvailableMicrocredits || 0) + (account.videoAvailableMicrocredits || 0) : 0;
+    const reserved = account ? account.reservedMicrocredits + (account.imageReservedMicrocredits || 0) + (account.videoReservedMicrocredits || 0) : 0;
+    const hasRestrictedCredits = Boolean(account && ((account.imageAvailableMicrocredits || 0) > 0 || (account.videoAvailableMicrocredits || 0) > 0));
     const totalPages = Math.max(1, Math.ceil((historyWallet?.total || 0) / 20));
     const title = creditsEnabled ? t("nav.tools.wallet") : t("account.wallet.titleStorage");
 
@@ -263,6 +279,54 @@ export function WorkspaceWalletModal({
                 rootClassName="workspace-wallet-modal"
             >
                 <div className="workspace-wallet-shell">
+                    <header className="workspace-wallet-header">
+                        <div>
+                            <span className="workspace-wallet-kicker">
+                                <Coins />
+                                {creditsEnabled ? t("nav.tools.wallet") : t("account.wallet.topupCenter")}
+                            </span>
+                            <h2>{creditsEnabled ? t("account.wallet.title") : t("account.wallet.titleStorage")}</h2>
+                            <p>{creditsEnabled ? t("account.wallet.description") : t("account.wallet.descriptionStorage")}</p>
+                        </div>
+                        <div className="workspace-wallet-stats">
+                            {creditsEnabled ? (
+                                <div className="workspace-wallet-balance">
+                                    <span>{t("shell.account.availableCredits")}</span>
+                                    <strong>{wallet ? formatCredits(available, 6) : "--"}</strong>
+                                    <small>
+                                        {hasRestrictedCredits && account
+                                            ? [
+                                                  `通用 ${formatCredits(account.availableMicrocredits, 6)}`,
+                                                  (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageAvailableMicrocredits || 0, 6)}` : null,
+                                                  (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoAvailableMicrocredits || 0, 6)}` : null,
+                                              ]
+                                                  .filter(Boolean)
+                                                  .join(" · ")
+                                            : t("account.wallet.reserved", { amount: wallet ? formatCredits(reserved, 6) : "--" })}
+                                    </small>
+                                </div>
+                            ) : null}
+                            <button type="button" className="workspace-wallet-balance is-storage" aria-label={t("account.wallet.viewStorage")} onClick={() => focusProducts("storage")}>
+                                <span>
+                                    <HardDrive className="inline size-3 align-[-1px]" aria-hidden="true" /> {t("account.wallet.storage")}
+                                </span>
+                                <strong>{storageQuery.data ? `${storageMeter.usedLabel} / ${storageMeter.totalLabel}` : "--"}</strong>
+                                <span className="wallet-topup-storage-track" aria-hidden="true">
+                                    <span style={{ width: `${storageMeter.percent}%` }} />
+                                </span>
+                                <small>
+                                    {storageMeter.state === "read_only"
+                                        ? t("account.wallet.storageReadOnly")
+                                        : storageMeter.state === "grace"
+                                          ? t("account.wallet.storageGrace")
+                                          : storageMeter.purchasedLabel
+                                            ? t("account.wallet.storagePurchased", { size: storageMeter.purchasedLabel })
+                                            : t("account.layout.storage.remaining", { size: storageMeter.remainingLabel })}
+                                </small>
+                            </button>
+                        </div>
+                    </header>
+
                     <div className="workspace-wallet-tabs" role="tablist" aria-label={t("nav.tools.wallet")}>
                         <button type="button" role="tab" aria-selected={activeTab === "topup"} onClick={() => setTab("topup")}>
                             <WalletCards />
