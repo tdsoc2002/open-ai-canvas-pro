@@ -8129,6 +8129,250 @@
     color: var(--destructive);
 }
 
+.admin-aigc-quota {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.admin-aigc-quota-heading {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.admin-aigc-quota-title {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+}
+
+.admin-aigc-quota-title-icon,
+.admin-aigc-quota-channel-mark {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--admin-status-info) 22%, var(--admin-card-border));
+    background: color-mix(in srgb, var(--admin-status-info) 9%, var(--admin-layer-1));
+    color: var(--admin-status-info);
+}
+
+.admin-aigc-quota-title-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+}
+
+.admin-aigc-quota-title h2 {
+    color: var(--admin-text-primary);
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 20px;
+}
+
+.admin-aigc-quota-title p {
+    margin-top: 2px;
+    color: var(--admin-text-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.admin-aigc-quota-refresh {
+    min-height: 36px;
+    border-radius: 9px;
+    font-weight: 550;
+}
+
+.admin-aigc-quota-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: 12px;
+}
+
+.admin-aigc-quota-card,
+.admin-aigc-quota-empty {
+    overflow: hidden;
+    border: 1px solid var(--admin-card-border);
+    border-radius: var(--admin-radius-lg);
+    background: var(--admin-layer-1);
+    box-shadow: var(--admin-card-shadow);
+}
+
+.admin-shell .admin-aigc-quota-card .ant-card-body {
+    padding: 0;
+}
+
+.admin-aigc-quota-card-header {
+    display: flex;
+    min-height: 68px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--admin-divider);
+    background: color-mix(in srgb, var(--admin-status-info) 3%, var(--admin-layer-1));
+    padding: 14px 16px;
+}
+
+.admin-aigc-quota-channel {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+}
+
+.admin-aigc-quota-channel-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+}
+
+.admin-aigc-quota-channel h3 {
+    overflow: hidden;
+    color: var(--admin-text-primary);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-aigc-quota-channel > div > span {
+    display: block;
+    margin-top: 1px;
+    color: var(--admin-text-muted);
+    font-size: 11px;
+    line-height: 15px;
+}
+
+.admin-shell .admin-aigc-quota-status {
+    flex: 0 0 auto;
+    margin: 0;
+    border-radius: 999px;
+    padding-inline: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 20px;
+}
+
+.admin-aigc-quota-list {
+    display: grid;
+    padding: 2px 16px 0;
+}
+
+.admin-aigc-quota-row {
+    padding: 13px 0 12px;
+}
+
+.admin-aigc-quota-row + .admin-aigc-quota-row {
+    border-top: 1px solid var(--admin-divider);
+}
+
+.admin-aigc-quota-row-heading,
+.admin-aigc-quota-row-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.admin-aigc-quota-row-heading > span {
+    color: var(--admin-text-secondary);
+    font-size: 12px;
+    font-weight: 550;
+}
+
+.admin-aigc-quota-row-heading strong {
+    color: var(--admin-text-primary);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+}
+
+.admin-aigc-quota-row-heading strong small {
+    color: var(--admin-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.admin-aigc-quota-progress {
+    height: 6px;
+    margin-top: 9px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--admin-layer-2);
+}
+
+.admin-aigc-quota-progress > span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--admin-status-info), color-mix(in srgb, var(--admin-status-success) 75%, var(--admin-status-info)));
+    transition: width 240ms ease-out;
+}
+
+.admin-aigc-quota-row-meta {
+    margin-top: 5px;
+    color: var(--admin-text-muted);
+    font-size: 11px;
+    line-height: 15px;
+}
+
+.admin-aigc-quota-unavailable {
+    margin: 14px 16px 18px;
+    border: 1px dashed var(--admin-card-border);
+    border-radius: 8px;
+    background: var(--admin-layer-2);
+    padding: 14px;
+    color: var(--admin-text-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.admin-aigc-quota-card-footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    border-top: 1px solid var(--admin-divider);
+    padding: 9px 16px;
+    color: var(--admin-text-muted);
+    font-size: 11px;
+    line-height: 16px;
+}
+
+.admin-aigc-quota-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--admin-status-success);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-status-success) 12%, transparent);
+}
+
+.admin-aigc-quota-card-footer[data-status="error"] .admin-aigc-quota-live-dot {
+    background: var(--admin-status-error);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-status-error) 12%, transparent);
+}
+
+.admin-aigc-quota-card-footer[data-status="not_configured"] .admin-aigc-quota-live-dot {
+    background: var(--admin-status-warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-status-warning) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-aigc-quota-progress > span {
+        transition: none;
+    }
+}
+
 .admin-analytics-range-presets,
 .admin-analytics-trend-switch {
     display: inline-flex;
@@ -8546,6 +8790,15 @@
 }
 
 @media (max-width: 720px) {
+    .admin-aigc-quota-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .admin-aigc-quota-refresh {
+        align-self: flex-start;
+    }
+
     .admin-analytics-section-heading,
     .admin-analytics-analysis-heading {
         flex-direction: column;

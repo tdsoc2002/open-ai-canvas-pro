@@ -209,7 +209,6 @@ export default function AnalyticsPanel({ users, channels }: Props) {
 
     return (
         <div className="admin-analytics-panel" aria-busy={loading}>
-            <AigcQuotaPanel />
             <ListToolbar
                 className="admin-analytics-toolbar"
                 active={Boolean(userId || model || channelId || capability)}
@@ -441,6 +440,8 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                     </div>
                 </aside>
             </div>
+
+            <AigcQuotaPanel />
 
             <section id="admin-analytics-analysis" className="admin-analytics-analysis-section">
                 <div className="admin-analytics-analysis-heading">

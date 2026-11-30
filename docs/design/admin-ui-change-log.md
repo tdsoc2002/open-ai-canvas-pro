@@ -1400,3 +1400,49 @@
 修改前副本和逐文件 SHA-256 位于 `.local/ui-change-backups/remove-product-update-log/`。清单 `SHA256SUMS` 的 SHA-256 为 `782e76665ae670f2f199e857984f42fe2d3768daf7510f51b976fbc8470b7689`。
 
 登录实测覆盖创作台账户菜单、后台移动导航、外观设置和系统更新页，确认相关更新日志入口和页签已移除。前端构建和 62 项专项测试通过。
+
+## 批次 148：VOD 渠道额度卡片层级优化
+
+- 目的：改善运行总览首屏 VOD 渠道额度区域的视觉层级和额度可读性。
+- 修改前状况：渠道卡片使用 Ant Design 默认标题栏，额度仅以两列文本显示，渠道类型、同步状态、剩余额度和更新时间缺少稳定的阅读顺序。
+- 具体改动：保留原有额度查询和刷新行为，改为统一的后台额度卡片。卡片增加渠道识别、状态胶囊、额度占比进度条、可用百分比、单位和同步时间层级；无额度或同步失败时使用独立提示块；新增进度条无障碍语义并适配亮暗主题。
+- 涉及文件：`web/src/pages/admin/components/aigc-quota-panel.tsx`、`web/src/styles/admin-ui.css`。
+- 修改前副本：`.local/ui-change-backups/quota-panel/`。
+
+| 文件 | 修改前 SHA-256 |
+| --- | --- |
+| `web/src/pages/admin/components/aigc-quota-panel.tsx` | `2fbebdbbbdeef14b22f2c2456f4163de47b1833f17278568c6d5d15b022401fa` |
+| `web/src/styles/admin-ui.css` | `a6cadce61815a30c2d0252fd6cbf28c31c6024943e1acc09e2d8991460fe43ef` |
+
+- 验证：`cd web && bun run typecheck`、`cd web && bun test test/admin-ui-regressions.test.ts`（21 项）和 `git diff --check` 通过；未做真实登录态浏览器验收。
+- 逐项回滚：恢复上述副本中的两个文件，并删除本批记录。
+
+## 批次 149：运行总览首屏信息顺序调整
+
+- 目的：让运行总览先回答时间范围和核心运营健康度，再展示特定渠道的 VOD 额度。
+- 修改前状况：VOD 额度位于筛选工具栏之前，占据首屏顶部，导致活跃用户、余额、任务和服务质量等总览指标需要向下滚动才能看到。
+- 具体改动：将 `AigcQuotaPanel` 移到筛选工具栏、数据读取提示和运营健康指标之后，趋势分析之前。查询参数、刷新行为和指标计算保持不变。
+- 涉及文件：`web/src/pages/admin/components/analytics-panel.tsx`。
+- 修改前副本：`.local/ui-change-backups/quota-order/analytics-panel.tsx`。
+
+| 文件 | 修改前 SHA-256 |
+| --- | --- |
+| `web/src/pages/admin/components/analytics-panel.tsx` | `4d99db6c92294a57d503f2a408b0ab26e7da0d89ba292e891080c1d021cfbf56` |
+
+- 验证：`cd web && bun run typecheck`、`cd web && bun test test/admin-ui-regressions.test.ts`、`cd web && bun run build` 和 `git diff --check` 通过；未做真实登录态浏览器验收。
+- 逐项回滚：恢复上述副本中的页面文件，并删除本批记录。
+
+## 批次 150：VOD 额度下移至趋势与关注区之后
+
+- 目的：让运行总览先完成健康指标、趋势和异常关注，再进入 VOD 渠道专项信息。
+- 修改前状况：VOD 额度虽然已移到健康指标之后，但仍位于趋势图和“需要关注”之前，专项信息会打断总览分析区的连续阅读。
+- 具体改动：将 `AigcQuotaPanel` 移到趋势与“需要关注”双列区之后、深度分析之前。接口、刷新行为和卡片视觉样式保持不变。
+- 涉及文件：`web/src/pages/admin/components/analytics-panel.tsx`。
+- 修改前副本：`.local/ui-change-backups/quota-order-after-overview/analytics-panel.tsx`。
+
+| 文件 | 修改前 SHA-256 |
+| --- | --- |
+| `web/src/pages/admin/components/analytics-panel.tsx` | `70f5e8cd889a02164fe7602b1a47881fa13b9cec25272a134f1bd24af635dbf9` |
+
+- 验证：`cd web && bun run typecheck`、`cd web && bun run lint`、`cd web && bun test test/admin-ui-regressions.test.ts`、`cd web && bun run build` 和 `git diff --check` 通过；未做真实登录态浏览器验收。
+- 逐项回滚：恢复上述副本中的页面文件，并删除本批记录。
