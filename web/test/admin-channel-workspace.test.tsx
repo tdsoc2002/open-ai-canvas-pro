@@ -94,7 +94,7 @@ test("channel navigation is persistent, keyed and responsive with all server pag
     expect(page).toContain("listAdminChannels({ page: 1, pageSize: 100 })");
     expect(page).toContain("listAdminChannels({ page, pageSize: 100 })");
     expect(page).not.toContain("setManagingChannel");
-    expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 4fr)");
+    expect(css).toContain("grid-template-columns: minmax(248px, 280px) minmax(0, 1fr)");
     expect(css).toContain("@media (max-width: 900px)");
     expect(css).toContain(".admin-channel-item:focus-visible");
 });
