@@ -138,6 +138,7 @@ export function ImageParameterFields({
     showQuality = true,
     showTransparent = true,
     countLimit,
+    compact = false,
 }: {
     profile: ImageCapabilityConfig;
     config: ImageSettings;
@@ -146,6 +147,7 @@ export function ImageParameterFields({
     showSize?: boolean;
     showQuality?: boolean;
     showTransparent?: boolean;
+    compact?: boolean;
     /** 画布与创作页的张数是拆单数，传值时按账号同时任务数取上限，不再受单模型 maxOutputs 限制。 */
     countLimit?: number;
 }) {
@@ -176,16 +178,35 @@ export function ImageParameterFields({
     return (
         <div className="space-y-3" data-canvas-no-zoom onPointerDown={(event) => event.stopPropagation()}>
             {groupedSize ? (
-                <ImageSizePicker
-                    profile={profile}
-                    size={String(values.size ?? profile.size.default)}
-                    imageResolution={String(values.imageResolution ?? profile.resolution.default)}
-                    quality={String(values.quality ?? profile.quality.default)}
-                    onChange={(size, _quality, resolution) => {
-                        onChange("size", size);
-                        if (resolution !== undefined) onChange("imageResolution", resolution);
-                    }}
-                />
+                compact ? (
+                    <details className="image-size-picker-compact">
+                        <summary>
+                            <span>画幅与尺寸</span>
+                            <span className="image-size-picker-compact-value">{values.size === "auto" ? "自动尺寸" : String(values.size ?? profile.size.default)}</span>
+                        </summary>
+                        <ImageSizePicker
+                            profile={profile}
+                            size={String(values.size ?? profile.size.default)}
+                            imageResolution={String(values.imageResolution ?? profile.resolution.default)}
+                            quality={String(values.quality ?? profile.quality.default)}
+                            onChange={(size, _quality, resolution) => {
+                                onChange("size", size);
+                                if (resolution !== undefined) onChange("imageResolution", resolution);
+                            }}
+                        />
+                    </details>
+                ) : (
+                    <ImageSizePicker
+                        profile={profile}
+                        size={String(values.size ?? profile.size.default)}
+                        imageResolution={String(values.imageResolution ?? profile.resolution.default)}
+                        quality={String(values.quality ?? profile.quality.default)}
+                        onChange={(size, _quality, resolution) => {
+                            onChange("size", size);
+                            if (resolution !== undefined) onChange("imageResolution", resolution);
+                        }}
+                    />
+                )
             ) : null}
             {fields.map((field) => {
                 if (field.name === "count") {
@@ -336,7 +357,7 @@ export function ImageParameterSchemaEditor({ definitions, parameters, disabled, 
     const update = (name: string, patch: Partial<ImageParameter>) => onChange(parameters.map((p) => (p.name === name ? { ...p, ...patch } : p)));
     if (!parameters.length) return null;
     return (
-        <div className="space-y-3">
+        <div className="admin-image-parameter-schema">
             {parameters.map((field) => {
                 const declared = definitions.find((p) => p.name === field.name) || field;
                 const common = commonImageParameter(field.name);
@@ -344,7 +365,7 @@ export function ImageParameterSchemaEditor({ definitions, parameters, disabled, 
                 const offersChoices = field.type === "string" || Boolean(definition.values?.length || field.values?.length);
                 const suggestions = declared.values?.length ? declared.values : field.name === "imageResolution" ? ["1k", "1.5k", "2k", "4k"] : [];
                 return (
-                    <section key={field.name} aria-label={field.label} className="min-w-0 space-y-2 border-b border-border pb-4">
+                    <section key={field.name} aria-label={field.label} className="admin-image-parameter-schema-item min-w-0 space-y-2">
                         <div className="flex items-center justify-between gap-3">
                             <div>
                                 <span className="text-sm font-medium">{field.label}</span>

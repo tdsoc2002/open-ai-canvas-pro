@@ -137,6 +137,7 @@ export function TapNowImportDialog({ open, projectId, viewport, viewportSize, on
                     </Button>
                 )
             }
+            centered
         >
             <div className="space-y-4">
                 <div>

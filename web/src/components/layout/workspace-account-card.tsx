@@ -54,7 +54,6 @@ export function WorkspaceAccountCard({ children, onWallet, onNavigate }: { child
                             {t("shell.account.availableCredits")}
                         </span>
                         <strong>{availableMicrocredits === null ? "—" : formatCreditDisplay(availableMicrocredits, currentLocale())}</strong>
-                        <strong>{availableMicrocredits === null ? "—" : formatCreditDisplay(availableMicrocredits, currentLocale())}</strong>
                         {poolParts.length ? <small className="workspace-account-card-pool-summary">{poolParts.join(" · ")}</small> : null}
                     </div>
                     {availableMicrocredits === null ? (

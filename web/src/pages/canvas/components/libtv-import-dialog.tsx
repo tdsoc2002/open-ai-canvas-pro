@@ -131,6 +131,7 @@ export function LibTVImportDialog({ open, projectId, viewport, viewportSize, onC
                     </Button>
                 )
             }
+            centered
         >
             <div className="space-y-4">
                 <div>

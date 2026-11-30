@@ -42,7 +42,7 @@ export function SkillQuickOpen({ open, paths, onClose, onPick }: { open: boolean
     };
 
     return (
-        <AppModal open={open} flush footer={null} closable={false} width="min(560px, calc(100vw - 32px))" style={{ top: 72 }} className="skill-wb-quick-open-modal" onCancel={onClose} destroyOnHidden>
+        <AppModal open={open} flush footer={null} closable={false} centered={false} width="min(560px, calc(100vw - 32px))" style={{ top: 72 }} className="skill-wb-quick-open-modal" onCancel={onClose} destroyOnHidden>
             <div className="skill-wb-quick-open">
                 <label className="skill-wb-quick-open-input">
                     <Search aria-hidden="true" className="size-4" />

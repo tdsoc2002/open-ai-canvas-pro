@@ -25,7 +25,7 @@ export function ModelCapabilityPreview({ capability, model, detail, children }: 
                 画布节点预览
                 <ChevronDown size={14} className={`ml-auto ${expanded ? "rotate-180" : ""}`} />
             </button>
-            <div id={controlsId} className={`${expanded ? "mt-2" : "hidden"} min-w-0 rounded-lg border p-4 md:mt-0 md:block`} style={{ background: theme.node.panel, color: theme.node.text, borderColor: theme.node.stroke }}>
+            <div id={controlsId} className={`${expanded ? "mt-2" : "hidden"} model-capability-preview-panel min-w-0 rounded-lg border p-4 md:mt-0 md:block`} style={{ background: theme.node.panel, color: theme.node.text, borderColor: theme.node.stroke }}>
                 <div className="mb-3 flex min-w-0 items-start gap-2 border-b pb-3" style={{ borderColor: theme.node.stroke }}>
                     <Icon size={16} className="mt-0.5 shrink-0" />
                     <div className="min-w-0">

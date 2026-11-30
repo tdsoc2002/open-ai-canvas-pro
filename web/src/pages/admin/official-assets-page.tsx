@@ -546,12 +546,13 @@ export default function AdminOfficialAssetsPage() {
             <Modal
                 title={editing ? `编辑官方素材` : "上传官方素材"}
                 open={formOpen}
-                destroyOnClose
+                destroyOnHidden
                 footer={null}
                 width={640}
                 onCancel={() => {
                     if (!formSaving && !uploading) setFormOpen(false);
                 }}
+                centered
             >
                 <input ref={fileInputRef} type="file" hidden accept="image/*,video/*" onChange={(event) => void handleUploadFile(event.target.files?.[0] ?? null)} />
                 <Form form={form} layout="vertical" onFinish={(values) => void submitForm(values)} initialValues={{ mediaType: "image", category: "material", sortOrder: 0 }}>
@@ -624,7 +625,7 @@ export default function AdminOfficialAssetsPage() {
                 </Form>
             </Modal>
 
-            <Modal title={preview ? preview.title : ""} open={Boolean(preview)} footer={null} width={720} onCancel={() => setPreview(null)}>
+            <Modal title={preview ? preview.title : ""} open={Boolean(preview)} footer={null} width={720} onCancel={() => setPreview(null)} centered>
                 {preview ? (
                     <div className="grid gap-3">
                         <div className="overflow-hidden rounded-lg bg-muted">

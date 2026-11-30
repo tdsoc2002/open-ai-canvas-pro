@@ -43,7 +43,7 @@ function PlayablePreview({ asset }: { asset: Extract<Asset, { kind: "audio" | "v
 export function CanvasWorkspacePersonalAssetPreview({ asset, onClose }: { asset: Asset | null; onClose: () => void }) {
     if (asset?.kind === "entity") return <AssetPreviewModal asset={asset} onClose={onClose} />;
     return (
-        <Modal open={Boolean(asset)} title={asset?.title || "素材预览"} footer={null} onCancel={onClose} destroyOnHidden>
+        <Modal open={Boolean(asset)} title={asset?.title || "素材预览"} footer={null} onCancel={onClose} destroyOnHidden centered>
             {asset?.kind === "image" ? (
                 <div className="flex min-h-32 justify-center">
                     <CachedResourceImage src={asset.data.dataUrl || asset.coverUrl} storageKey={asset.data.storageKey} alt={asset.title} eager className="max-h-[65vh] max-w-full object-contain" fallback={<p role="alert">图片资源不可用</p>} />

@@ -105,7 +105,7 @@ export function EcommerceModelPicker({ enabled, references, primaryId, uploading
             ) : (
                 <p className="ecommerce-model-hint">关闭时，策划与生成均不使用模特参考图。</p>
             )}
-            <Modal title="模特案例库 · 三视图与细节" open={open} onCancel={() => setOpen(false)} footer={<Button onClick={() => setOpen(false)}>完成</Button>} width={1000} destroyOnHidden>
+            <Modal title="模特案例库 · 三视图与细节" open={open} onCancel={() => setOpen(false)} footer={<Button onClick={() => setOpen(false)}>完成</Button>} width={1000} destroyOnHidden centered>
                 <p className="ecommerce-model-hint">首批覆盖中国、美国、印度、日本和欧洲市场。每张 16:9 角色卡包含正面、侧面、斜侧或背面与细节，可多选。</p>
                 <div className="ecommerce-model-filters">
                     <Select
@@ -178,6 +178,7 @@ export function EcommerceModelPicker({ enabled, references, primaryId, uploading
                     ) : null
                 }
                 width={1120}
+                centered
             >
                 {preview ? <img className="ecommerce-model-preview" src={preview.image} alt={`${preview.name}正面、侧面、斜侧和细节`} /> : null}
             </Modal>

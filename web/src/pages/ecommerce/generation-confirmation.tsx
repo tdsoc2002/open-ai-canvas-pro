@@ -79,6 +79,7 @@ export function GenerationConfirmation({
                 }}
                 closable={!confirming}
                 maskClosable={!confirming}
+                centered
             >
                 <p>以下内容尚未核实，不会自动成为商品事实。你可以补充真实资料后重新策划，或将这些内容作为禁止主张逐张提交。</p>
                 {error ? (

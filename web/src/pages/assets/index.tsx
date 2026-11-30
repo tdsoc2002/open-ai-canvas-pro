@@ -1002,6 +1002,7 @@ export default function AssetsPage() {
                 cancelButtonProps={{ disabled: imageUploading }}
                 closable={!imageUploading}
                 destroyOnHidden
+                centered
             >
                 <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
                     <Form form={form} layout="vertical" requiredMark={false} initialValues={{ kind: "text", category: "other", tags: [] }}>
@@ -1164,6 +1165,7 @@ export default function AssetsPage() {
                 confirmLoading={recommendSaving}
                 okText="提交审核"
                 cancelText="取消"
+                centered
             >
                 <Space direction="vertical" className="w-full">
                     <Typography.Text>推荐「{recommendAsset?.title}」后，原个人素材仍保留；管理员审核通过后，官方库会直接引用同一份资源，不会为每个用户复制文件。</Typography.Text>
@@ -1196,6 +1198,7 @@ export default function AssetsPage() {
                 onOk={() => void saveFolder()}
                 okText={t("common.save")}
                 cancelText={t("common.cancel")}
+                centered
             >
                 <Input autoFocus value={folderName} maxLength={40} placeholder={t("library.assets.folder.namePlaceholder")} onChange={(event) => setFolderName(event.target.value)} onPressEnter={() => void saveFolder()} />
             </Modal>
@@ -1228,6 +1231,7 @@ export default function AssetsPage() {
                 cancelButtonProps={{ disabled: batchWorking }}
                 okText={t("library.assets.archive.ok")}
                 cancelText={t("common.cancel")}
+                centered
             >
                 {t("library.assets.archive.confirm", { name: archivingAsset?.title })}
             </Modal>
@@ -1243,6 +1247,7 @@ export default function AssetsPage() {
                 cancelButtonProps={{ disabled: batchWorking }}
                 okText={t("library.assets.archive.ok")}
                 cancelText={t("common.cancel")}
+                centered
             >
                 {t("library.assets.archive.batchConfirm", { count: selectedIds.length })}
             </Modal>
@@ -1255,6 +1260,7 @@ export default function AssetsPage() {
                 okText={t("library.picker.deletePermanently")}
                 okButtonProps={{ danger: true }}
                 cancelText={t("common.cancel")}
+                centered
             >
                 {t("library.assets.delete.confirm", { name: deletingAsset?.title })}
             </Modal>
@@ -1271,6 +1277,7 @@ export default function AssetsPage() {
                 okText={t("library.picker.deletePermanently")}
                 okButtonProps={{ danger: true }}
                 cancelText={t("common.cancel")}
+                centered
             >
                 {t("library.assets.delete.batchConfirm", { count: selectedIds.length })}
             </Modal>

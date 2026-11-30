@@ -260,7 +260,7 @@ export default function OfficialAssetRecommendationsPage() {
                     },
                 ]}
             />
-            <Modal open={Boolean(publishTarget) || detailLoading} title="查看素材推荐详情" footer={null} onCancel={() => setPublishTarget(null)} destroyOnClose confirmLoading={detailLoading}>
+            <Modal open={Boolean(publishTarget) || detailLoading} title="查看素材推荐详情" footer={null} onCancel={() => setPublishTarget(null)} destroyOnHidden confirmLoading={detailLoading} centered>
                 {publishTarget?.assetPreviewUrl && isImageRecommendation(publishTarget) ? (
                     <div className="mb-4 flex justify-center">
                         <Image src={adminResourceFileUrl(publishTarget.assetResourceId || "")} style={{ maxHeight: 240, maxWidth: "100%", objectFit: "contain", borderRadius: 8 }} />
@@ -377,6 +377,7 @@ export default function OfficialAssetRecommendationsPage() {
                 }}
                 okText="确认"
                 cancelText="取消"
+                centered
             >
                 <Input.TextArea value={note} maxLength={2000} showCount rows={4} placeholder="填写给推荐人的说明（选填）" onChange={(event) => setNote(event.target.value)} />
             </Modal>

@@ -134,6 +134,7 @@ export function PersonalAvatarDialog({ userId, onClose }: { userId: string; onCl
                     </Button>
                 </>
             }
+            centered
         >
             <div className="grid gap-4">
                 <Select

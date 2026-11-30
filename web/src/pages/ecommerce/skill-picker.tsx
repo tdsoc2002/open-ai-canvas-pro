@@ -194,7 +194,7 @@ function AuthorizedEcommerceSkillPicker({ selected, onChange, disabled }: Props)
                 </>
             ) : null}
             {selected.length ? <small className="ecommerce-model-note">策划将按所选技能编写图片方案与提示词；修改后需重新策划。</small> : null}
-            <Modal title="选择策划 Skills" open={open} onCancel={() => setOpen(false)} footer={<Button onClick={() => setOpen(false)}>完成</Button>} width={780} destroyOnHidden>
+            <Modal title="选择策划 Skills" open={open} onCancel={() => setOpen(false)} footer={<Button onClick={() => setOpen(false)}>完成</Button>} width={780} destroyOnHidden centered>
                 <div className="ecommerce-skill-controls">
                     <Segmented
                         value={tab}

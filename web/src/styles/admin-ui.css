@@ -1781,6 +1781,14 @@
     min-height: 0;
 }
 
+[data-admin-root] .admin-table-scroll:has(.ant-table-empty) {
+    overflow-x: hidden;
+}
+
+[data-admin-root] .admin-table-frame:has(.admin-empty) .ant-table-body {
+    overflow-x: hidden !important;
+}
+
 .admin-table-pagination {
     flex: 0 0 auto;
     min-height: 44px;
@@ -8764,6 +8772,91 @@
     border-radius: 0;
     background: transparent;
     padding: 0;
+}
+
+.admin-model-editor-modal .admin-image-parameter-schema {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.admin-model-editor-modal .admin-image-parameter-schema-item {
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--foreground) 2.5%, var(--admin-layer-1));
+    padding: 12px;
+}
+
+.admin-model-editor-modal .admin-image-parameter-schema-item > div:first-child {
+    align-items: flex-start;
+}
+
+.admin-model-editor-modal .image-size-picker-compact {
+    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--foreground) 2.5%, var(--admin-layer-1));
+    padding: 10px 12px;
+}
+
+.admin-model-editor-modal .image-size-picker-compact > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    color: var(--admin-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    list-style: none;
+}
+
+.admin-model-editor-modal .image-size-picker-compact > summary::-webkit-details-marker {
+    display: none;
+}
+
+.admin-model-editor-modal .image-size-picker-compact > summary::after {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    content: "";
+    transform: rotate(45deg);
+    transition: transform 140ms ease;
+}
+
+.admin-model-editor-modal .image-size-picker-compact[open] > summary {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.admin-model-editor-modal .image-size-picker-compact[open] > summary::after {
+    transform: rotate(-135deg);
+}
+
+.admin-model-editor-modal .image-size-picker-compact-value {
+    margin-inline-start: auto;
+    overflow: hidden;
+    color: var(--admin-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-model-editor-modal .model-capability-preview-panel {
+    max-height: min(560px, calc(100dvh - 240px));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+@media (max-width: 760px) {
+    .admin-model-editor-modal .admin-image-parameter-schema {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .admin-model-editor-modal .admin-capability-editor-heading {

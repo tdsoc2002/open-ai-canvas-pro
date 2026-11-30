@@ -141,7 +141,7 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
     };
 
     return (
-        <Modal className="library-modal library-batch-upload-modal" title={t("library.assets.batch.title")} open={open} onCancel={close} footer={null} destroyOnHidden>
+        <Modal className="library-modal library-batch-upload-modal" title={t("library.assets.batch.title")} open={open} onCancel={close} footer={null} destroyOnHidden centered>
             <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-3">
                     <label className="text-xs font-medium text-foreground/65">

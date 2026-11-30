@@ -491,10 +491,10 @@ function ImageCapabilityEditor({
 
     const withPreview = (fields: ReactNode) =>
         section === "protocol" && !templateEditing ? (
-            <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,3fr)_minmax(260px,2fr)]">
+            <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
                 <div className="min-w-0">{fields}</div>
                 <ModelCapabilityPreview capability="image" model={model}>
-                    {(theme) => <ImageProfileControls profile={profile} protocol={protocol} config={{}} theme={theme} showTitle={false} className="min-w-0 space-y-3" onConfigChange={() => {}} />}
+                    {(theme) => <ImageProfileControls profile={profile} protocol={protocol} config={{}} theme={theme} showTitle={false} compact className="min-w-0 space-y-3" onConfigChange={() => {}} />}
                 </ModelCapabilityPreview>
             </div>
         ) : (

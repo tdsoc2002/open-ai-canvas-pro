@@ -62,7 +62,7 @@ function OfficialAssetPreview({ asset, onClose }: { asset: OfficialAsset | null;
             : null;
     if (characterNode) return <CanvasCharacterReferenceModal node={characterNode} open onClose={onClose} />;
     return (
-        <Modal open={Boolean(asset)} title={asset?.title || "素材预览"} footer={null} onCancel={onClose} destroyOnHidden>
+        <Modal open={Boolean(asset)} title={asset?.title || "素材预览"} footer={null} onCancel={onClose} destroyOnHidden centered>
             {asset && loading ? <p role="status">正在加载素材…</p> : null}
             {asset && (reference.isError || media.isError || (playable && media.isSuccess && !media.data)) ? <p role="alert">无法加载素材，请检查文件是否可访问。</p> : null}
             {asset && reference.data && asset.mediaType === "entity" && !character ? <p role="alert">角色卡资料不完整，无法预览详情。</p> : null}

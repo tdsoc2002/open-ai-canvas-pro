@@ -84,7 +84,8 @@ export function ImageProfileControls({
     quickCount = 3,
     countLimit,
     bypassPriceGuard = false,
-}: Omit<ImageSettingsPanelProps, "config"> & { profile: ImageCapabilityConfig; protocol?: string; config: ImageSettings; priceTiers?: ReturnType<typeof imageModelPriceTiers> }) {
+    compact = false,
+}: Omit<ImageSettingsPanelProps, "config"> & { profile: ImageCapabilityConfig; protocol?: string; config: ImageSettings; priceTiers?: ReturnType<typeof imageModelPriceTiers>; compact?: boolean }) {
     const normalized = normalizeImageValue(profile, config, protocol);
     const quality = normalized.quality;
     const transparentBackground = normalized.transparentBackground === "true";
@@ -98,7 +99,7 @@ export function ImageProfileControls({
             <ImageSettingsTheme theme={theme}>
                 <div className={className}>
                     {showTitle ? <div className="mb-3 text-base font-semibold">图像设置</div> : null}
-                    <ImageParameterFields profile={profile} config={config} onChange={onConfigChange} showSize={showSize} showCount={showCount} showQuality={showQuality} showTransparent={showTransparent} countLimit={countLimit} />
+                    <ImageParameterFields profile={profile} config={config} onChange={onConfigChange} showSize={showSize} showCount={showCount} showQuality={showQuality} showTransparent={showTransparent} countLimit={countLimit} compact={compact} />
                 </div>
             </ImageSettingsTheme>
         );
@@ -161,13 +162,29 @@ export function ImageProfileControls({
                     </div>
                 ) : null}
                 {showSize ? (
-                    <ImageSizePicker
-                        profile={profile}
-                        size={activeSize}
-                        quality={quality}
-                        imageResolution={normalized.imageResolution}
-                        onChange={(size, nextQuality, nextResolution) => applyImageSizeSelection(onConfigChange, size, nextQuality, nextResolution)}
-                    />
+                    compact ? (
+                        <details className="image-size-picker-compact">
+                            <summary>
+                                <span>画幅与尺寸</span>
+                                <span className="image-size-picker-compact-value">{activeSize === "auto" ? "自动尺寸" : imageSizeLabel(activeSize)}</span>
+                            </summary>
+                            <ImageSizePicker
+                                profile={profile}
+                                size={activeSize}
+                                quality={quality}
+                                imageResolution={normalized.imageResolution}
+                                onChange={(size, nextQuality, nextResolution) => applyImageSizeSelection(onConfigChange, size, nextQuality, nextResolution)}
+                            />
+                        </details>
+                    ) : (
+                        <ImageSizePicker
+                            profile={profile}
+                            size={activeSize}
+                            quality={quality}
+                            imageResolution={normalized.imageResolution}
+                            onChange={(size, nextQuality, nextResolution) => applyImageSizeSelection(onConfigChange, size, nextQuality, nextResolution)}
+                        />
+                    )
                 ) : null}
             </div>
         </ImageSettingsTheme>

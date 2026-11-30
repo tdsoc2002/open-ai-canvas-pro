@@ -90,8 +90,7 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
                     <Button type="text" onClick={onManualCreate}>从空白创建单文件技能</Button>
                     <div className="flex gap-2"><Button onClick={onClose}>取消</Button><Button type="primary" loading={installing} onClick={() => void install()}>安装技能</Button></div>
                 </div>
-            )}
-        >
+            )} centered>
             <p className="mb-4 text-sm leading-6 text-foreground/55">支持标准 <code>SKILL.md</code>、包含多层目录的 ZIP 技能包，或公开 GitHub 仓库。名称和简介会优先从技能入口自动读取。</p>
 <SegmentedControl className="skill-install-mode" block options={modeOptions} value={mode} onChange={(value) => { setMode(value as InstallMode); setFileList([]); }} />
 

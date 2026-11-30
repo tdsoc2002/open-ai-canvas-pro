@@ -17,6 +17,44 @@
     background: var(--admin-canvas);
 }
 
+/* App.useApp 的确认框挂在 admin-shell 下，但不会经过 AdminModal 包装器。
+ * 统一让后台确认框在视口内居中，并沿用后台表面和边界 token。 */
+.admin-console-light .ant-modal-wrap:has(> .ant-modal-confirm),
+.admin-console-dark .ant-modal-wrap:has(> .ant-modal-confirm) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+:is(.admin-console-light, .admin-console-dark) .ant-modal-confirm {
+    top: 0;
+    width: min(460px, 100%) !important;
+    margin: 0;
+}
+
+:is(.admin-console-light, .admin-console-dark) .ant-modal-confirm .ant-modal-container {
+    border: 1px solid var(--admin-card-border);
+    border-radius: var(--admin-radius-lg);
+    background: var(--admin-layer-1);
+    box-shadow: var(--admin-shadow-overlay);
+    color: var(--admin-text);
+}
+
+:is(.admin-console-light, .admin-console-dark) .ant-modal-confirm .ant-modal-confirm-body {
+    color: var(--admin-text);
+}
+
+:is(.admin-console-light, .admin-console-dark) .ant-modal-confirm .ant-modal-confirm-content {
+    color: var(--admin-text-secondary);
+}
+
+@media (max-width: 560px) {
+    :is(.admin-console-light, .admin-console-dark) .ant-modal-wrap:has(> .ant-modal-confirm) {
+        padding: 16px;
+    }
+}
+
 [data-admin-root] .admin-sidebar {
     width: var(--admin-sidebar-width);
     flex-basis: var(--admin-sidebar-width);
@@ -437,13 +475,21 @@
     display: none;
 }
 
+.admin-overlays .canvas-agent-launcher,
+.admin-overlays .canvas-agent-launcher-toggle {
+    display: none;
+}
+
+[data-admin-root] .admin-agent-entry {
+    display: grid;
+}
+
 @media (max-width: 767px) {
     [data-admin-root] .admin-mobile-agent-entry {
         display: inline-flex;
     }
 
-    .admin-overlays .canvas-agent-launcher,
-    .admin-overlays .canvas-agent-launcher-toggle {
+    [data-admin-root] .admin-agent-entry {
         display: none;
     }
 }

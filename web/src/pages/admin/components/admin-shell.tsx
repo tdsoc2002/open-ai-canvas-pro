@@ -331,6 +331,9 @@ export function AdminPageFrame({ title, description, actions, back, scroll = fal
                     </div>
                     <div className="admin-page-actions flex shrink-0 flex-wrap items-center">
                         {actions}
+                        <button type="button" className="admin-icon-button admin-agent-entry" aria-label="打开 Agent 助手" title="打开 Agent 助手" onClick={() => useGlobalAgentStore.getState().openAgent()}>
+                            <Bot className="size-4" aria-hidden="true" />
+                        </button>
                         <AdminDensityButton />
                         <AdminThemeButton />
                     </div>
