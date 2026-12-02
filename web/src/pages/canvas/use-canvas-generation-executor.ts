@@ -119,12 +119,13 @@ export function useCanvasGenerationExecutor({
                         message.info(translate("canvasPage.generation.mergedNodeNoRegenerate"));
                         return;
                     }
-                    if (mode === "video" && sourceNode?.metadata?.videoDraftStage === "draft_ready" && !options?.videoDraftAction) {
+                    const draftReady = mode === "video" && (sourceNode?.metadata?.videoDraftStage === "draft_ready" || Boolean(sourceNode?.metadata?.videoDraftTaskId?.trim()));
+                    if (draftReady && !options?.videoDraftAction) {
                         message.info("480P 样片已完成，请选择“重新生成 480P 样片”或“生成正式版 1080P”");
                         return;
                     }
                     const draftUpgradeTaskId = mode === "video" && options?.videoDraftAction === "final" ? sourceNode?.metadata?.videoDraftTaskId?.trim() : undefined;
-                    if (mode === "video" && options?.videoDraftAction === "final" && (!sourceNode?.metadata?.videoDraftStage || sourceNode.metadata.videoDraftStage !== "draft_ready" || !draftUpgradeTaskId)) {
+                    if (mode === "video" && options?.videoDraftAction === "final" && (!draftReady || !draftUpgradeTaskId)) {
                         message.warning("样片尚未完成，暂时无法生成 1080P 正式版");
                         return;
                     }
