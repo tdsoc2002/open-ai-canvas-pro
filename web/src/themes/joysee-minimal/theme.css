@@ -348,26 +348,6 @@
     background: transparent !important;
     color: var(--user-ink-muted) !important;
 }
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-submit {
-    min-width: var(--user-control-height);
-    height: var(--user-control-height);
-    padding: 0;
-}
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-submit-action {
-    display: inline-flex;
-    width: var(--user-control-height) !important;
-    height: var(--user-control-height);
-    align-items: center;
-    justify-content: center;
-    padding: 0 !important;
-    border-radius: var(--user-radius-button) !important;
-    background: color-mix(in srgb, var(--joysee-brand) 22%, var(--user-surface)) !important;
-    color: var(--joysee-brand) !important;
-    box-shadow: none !important;
-}
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-submit-action > span {
-    display: none;
-}
 :root[data-skin="joysee-minimal"] .creation-launchpad-footer {
     display: flex;
     justify-content: flex-end;

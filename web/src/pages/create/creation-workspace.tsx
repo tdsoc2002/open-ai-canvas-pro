@@ -5,6 +5,7 @@ import { imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-p
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { Button, Dropdown, Popover } from "antd";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { Check } from "lucide-react";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -13,7 +14,6 @@ import type { Transition } from "motion/react";
 import { type ThinkingLevel, type ThinkingRequest } from "@/lib/text-thinking";
 import { ThinkingLevelSlider } from "@/components/thinking-level-slider";
 import {
-    ArrowUp,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -355,23 +355,19 @@ export function CreationComposer(props: ComposerProps) {
     const showCost = creditsEnabled && generationCredits !== null && generationCredits !== undefined;
     const formattedCredits = generationCredits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     const estimatedCredits = !userId || routeQuote?.estimated;
-    const actionLabel = props.referenceUploadBusy
-        ? "正在上传参考素材"
-        : props.referenceDropBusy
-          ? "正在添加参考图"
-          : props.referenceReplacementBusy
-            ? "正在替换参考图"
-            : interactionBusy || (props.generationActive && !canSubmit)
-              ? "生成中"
-              : showCost
-                ? `${estimatedCredits ? "预估" : "消耗"} ${formattedCredits} 积分，发送`
-                : "发送";
-    // Send-button working state must span the WHOLE generation (not just the
-    // submit-lock window): spinner + glow stay while a message is pending and
-    // the composer is empty; typing a next prompt returns the arrow so the
-    // user knows a new send is possible.
     const showWorkingSpinner = interactionBusy || (props.generationActive && !canSubmit);
     const showWorkingGlow = props.generationActive && !canSubmit;
+    const actionLabel = props.referenceUploadBusy
+        ? "Uploading references"
+        : props.referenceDropBusy
+          ? "Adding reference images"
+          : props.referenceReplacementBusy
+            ? "Replacing a reference image"
+            : showWorkingSpinner
+              ? "Generating"
+              : showCost
+                ? `Submit (${estimatedCredits ? "estimated " : ""}${formattedCredits} credits)`
+                : "Submit";
     const placeholder = props.mode === "text" ? "描述你的故事、角色或想继续讨论的创意" : props.mode === "image" ? "描述画面、人物、场景、构图与风格" : "描述镜头内容、运动、光线与节奏";
     const emptyPlaceholder = "输入你的镜头、画面或故事。也可以添加参考图开始创作";
     const teamTextReferences = Boolean(workspaceTeamId && props.mode === "text");
@@ -761,26 +757,17 @@ export function CreationComposer(props: ComposerProps) {
                             <span className="sr-only">积分</span>
                         </span>
                     ) : null}
-                    <Button
-                        type="text"
-                        className="creation-submit"
-                        disabled={interactionBusy || !canSubmit}
-                        style={
-                            {
-                                position: "relative",
-                                color: "var(--user-ink)",
-                            } as CSSProperties
-                        }
-                        onClick={interactionBusy ? undefined : props.onSubmit}
-                        aria-label={actionLabel}
-                        title={!canSubmit && !interactionBusy ? "输入创作想法后即可生成" : actionLabel}
-                    >
-                        {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}
-                        <span className="creation-submit-action" aria-hidden>
-                            {showWorkingSpinner ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
-                            <span>{showWorkingSpinner ? "生成中" : "开始创作"}</span>
-                        </span>
-                    </Button>
+                    <span className="relative inline-flex">
+                        <SubmitButton
+                            disabled={interactionBusy || !canSubmit}
+                            loading={showWorkingSpinner}
+                            onClick={props.onSubmit}
+                            aria-busy={showWorkingSpinner}
+                            label={actionLabel}
+                            title={!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel}
+                        />
+                        {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--r-full)" /> : null}
+                    </span>
                 </div>
             </footer>
             {props.mode === "image" || props.mode === "video" ? (

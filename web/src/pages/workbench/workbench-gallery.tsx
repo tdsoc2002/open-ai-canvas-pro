@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode }
 
 import { WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskShowsProgress } from "@/lib/generation-task-display";
@@ -259,7 +260,7 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
     const menuItems = [
         ...(counts.active ? [{ key: "cancel", label: "取消未完成的任务" }] : []),
         ...(counts.failed ? [{ key: "retry", label: "重新生成失败项" }] : []),
-        ...(batch.resumable ? [{ key: "resume", label: `继续提交剩余 ${batch.resumable} 个` }] : []),
+        ...(batch.resumable ? [{ key: "resume", label: `Submit remaining tasks (${batch.resumable})` }] : []),
         ...(batch.localOnly && !batch.submitting ? [{ key: "dismiss", label: "移除这组记录" }] : []),
     ];
     return (
@@ -328,9 +329,7 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
                     <span>
                         还有 {batch.resumable} 个任务没有提交{batch.resumeError ? `：${batch.resumeError}` : ""}
                     </span>
-                    <Button size="small" onClick={() => actions.resume(batch)}>
-                        继续提交
-                    </Button>
+                    <SubmitButton size="small" label="Submit remaining tasks" onClick={() => actions.resume(batch)} />
                 </div>
             ) : null}
             <div className="wb-tiles" style={style}>

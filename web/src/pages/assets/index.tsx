@@ -7,6 +7,7 @@ import { exportAssets, readAssetPackage } from "./asset-transfer";
 import { WorkspacePage, CollectionGrid, PaginationBar } from "@/components/layout/workspace-page";
 import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, AlertTriangle, ShieldCheck, HardDrive } from "lucide-react";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { Select } from "@/components/ui/base/select";
 import { AssetFilterGroup, AssetsBatchBar, AssetsEmptyState, AssetPreviewModal } from "./asset-library-panels";
@@ -1161,10 +1162,14 @@ export default function AssetsPage() {
                 onCancel={() => {
                     if (!recommendSaving) setRecommendAsset(null);
                 }}
-                onOk={() => void submitRecommendation()}
                 confirmLoading={recommendSaving}
-                okText="提交审核"
                 cancelText="取消"
+                footer={(_, { CancelBtn }) => (
+                    <>
+                        <CancelBtn />
+                        <SubmitButton label="Submit for review" loading={recommendSaving} onClick={() => void submitRecommendation()} />
+                    </>
+                )}
                 centered
             >
                 <Space direction="vertical" className="w-full">

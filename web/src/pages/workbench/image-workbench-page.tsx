@@ -9,6 +9,7 @@ import { AspectRatioGrid } from "@/components/aspect-ratio-grid";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { ModelPicker } from "@/components/model-picker";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { normalizeCanvasNodeMentionTokens, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -1603,7 +1604,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             {partialBatch ? (
                 <div className="wb-inline-error" role="status">
                     <span>部分任务未提交：{partialBatch.error}</span>
-                    <Button
+                    <SubmitButton
+                        label="Submit remaining tasks"
                         size="small"
                         disabled={busy}
                         onClick={() =>
@@ -1612,18 +1614,13 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                                 partialBatch.states.flatMap((state, index) => (state === "failed" ? [index] : [])),
                             )
                         }
-                    >
-                        继续提交剩余任务
-                    </Button>
+                    />
                 </div>
             ) : null}
             <ComposerFooter
-                kind={kind}
-                count={requestedCount}
                 model={modelInFooter ? modelContent : undefined}
                 estimate={estimateDisplay}
                 roundEstimateUp={studioLayout}
-                compactSubmit={studioLayout}
                 busy={busy}
                 disabledReason={disabledReason}
                 onSubmit={() => void submit()}

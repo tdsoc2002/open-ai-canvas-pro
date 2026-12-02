@@ -1075,11 +1075,7 @@
 }
 .wb-submit.ant-btn {
     flex: 0 0 auto;
-    min-width: 148px;
     white-space: nowrap;
-}
-.wb-footer-actions .wb-submit.ant-btn {
-    min-width: var(--space-20);
 }
 /* ---------- 作品画廊 ---------- */
 .wb-gallery {

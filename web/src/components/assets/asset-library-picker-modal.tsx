@@ -1,6 +1,7 @@
 import { App, Button, Dropdown, Popconfirm } from "antd";
 import { useTranslation } from "react-i18next";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { Check, ChevronDown, FileText, FolderOpen, HardDrive, Image as ImageIcon, Info, LibraryBig, LoaderCircle, Music2, Puzzle, RotateCcw, Search, Trash2, Upload, UserRound, Video, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -158,6 +159,7 @@ type Props = {
     title?: string;
     eyebrow?: string;
     confirmLabel?: (count: number) => string;
+    confirmAsSubmit?: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
     footerNote?: string;
@@ -201,6 +203,7 @@ export function AssetLibraryPickerModal({
     title = translate("library.picker.title"),
     eyebrow = translate("library.picker.eyebrow"),
     confirmLabel = (count) => (count ? translate("library.picker.confirmWithCount", { count }) : translate("library.picker.confirm")),
+    confirmAsSubmit,
     emptyTitle = translate("library.picker.emptyTitle"),
     emptyDescription = translate("library.picker.emptyDescription"),
     footerNote,
@@ -910,9 +913,13 @@ export function AssetLibraryPickerModal({
                                 <Button type="text" onClick={onClose} disabled={working}>
                                     {t("common.cancel")}
                                 </Button>
-                                <Button type="primary" icon={<Check />} disabled={working || !selectedIds.length} loading={working && !uploading} onClick={() => void confirm()}>
-                                    {confirmLabel(selectedIds.length)}
-                                </Button>
+                                {confirmAsSubmit ? (
+                                    <SubmitButton label={confirmLabel(selectedIds.length)} disabled={working || !selectedIds.length} loading={working && !uploading} onClick={() => void confirm()} />
+                                ) : (
+                                    <Button type="primary" icon={<Check />} disabled={working || !selectedIds.length} loading={working && !uploading} onClick={() => void confirm()}>
+                                        {confirmLabel(selectedIds.length)}
+                                    </Button>
+                                )}
                             </>
                         )}
                     </div>

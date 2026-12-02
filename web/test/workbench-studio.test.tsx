@@ -21,18 +21,21 @@ describe("乐见生成工作台呈现合同", () => {
                     parameters={<button>参数控件</button>}
                     references={<button>参考素材</button>}
                     prompt={<textarea aria-label="描述" />}
-                    submit={<ComposerFooter kind={kind} count={1} model={model} compactSubmit busy={false} disabledReason="请填写描述" onSubmit={() => {}} />}
+                    submit={<ComposerFooter model={model} busy={false} disabledReason="请填写描述" onSubmit={() => {}} />}
                     onPaste={() => {}}
                 />,
             );
             const name = kind === "image" ? "图片" : "视频";
             expect(html).toContain(`aria-label="${name}生成工作区"`);
-            for (const text of ["参数控件", "参考素材", "选择模型", "提交"]) expect(html.split(`>${text}<`).length - 1).toBe(1);
+            for (const text of ["参数控件", "参考素材", "选择模型"]) expect(html.split(`>${text}<`).length - 1).toBe(1);
+            expect(html.split('aria-label="Submit"').length - 1).toBe(1);
+            expect(html).toContain("ant-btn-circle");
+            expect(html).not.toContain(">Submit<");
             expect(html).toContain(`<h1 class="sr-only">${name}创作</h1>`);
             expect(html).not.toContain("wb-studio-writing-head");
             expect(html).not.toContain("wb-studio-billing");
             expect(html.indexOf("选择模型")).toBeGreaterThan(html.indexOf('class="wb-studio-dock"'));
-            expect(html.indexOf("选择模型")).toBeLessThan(html.indexOf(">提交<"));
+            expect(html.indexOf("选择模型")).toBeLessThan(html.indexOf('aria-label="Submit"'));
             expect(html).toContain("disabled");
             expect(html.indexOf('class="wb-studio-parameters"')).toBeLessThan(html.indexOf('class="wb-studio-writing"'));
             expect(html.indexOf("参数控件")).toBeLessThan(html.indexOf("描述"));
@@ -366,12 +369,9 @@ test("作品卡片显示真实阶段，只在供应商有生成进度时显示�
     expect(uncertain).not.toContain("wb-tile-progress");
 });
 
-test.each([
-    ["image", "提交"],
-    ["video", "生成视频"],
-] as const)("%s：底栏不重复显示数量，有积分预估时保留", (kind, buttonLabel) => {
-    const render = (estimate: string) => renderToStaticMarkup(<ComposerFooter kind={kind} count={1} estimate={estimate} busy={false} onSubmit={() => {}} />);
-    expect(render("")).toContain(`>${buttonLabel}<`);
+test("底栏不重复显示数量，有积分预估时保留", () => {
+    const render = (estimate: string) => renderToStaticMarkup(<ComposerFooter estimate={estimate} busy={false} onSubmit={() => {}} />);
+    expect(render("")).toContain('aria-label="Submit"');
     expect(render("")).not.toMatch(/1 [张条]|个任务/);
     expect(render("预计 12 积分")).toContain("预计 12 积分");
     expect(render("预计 12 积分")).not.toMatch(/1 [张条]|个任务/);
@@ -381,8 +381,8 @@ test("图片工作台不显示独立结算栏，仍在提交栏展示可用报�
     const source = readFileSync(new URL("../src/pages/workbench/image-workbench-page.tsx", import.meta.url), "utf8");
     expect(source).not.toContain("parameterFooter");
     expect(source).toContain("estimate={estimateDisplay}");
-    const html = renderToStaticMarkup(<ComposerFooter kind="image" count={1} busy={false} onSubmit={() => {}} />);
-    expect(html).toContain(">提交<");
+    const html = renderToStaticMarkup(<ComposerFooter busy={false} onSubmit={() => {}} />);
+    expect(html).toContain('aria-label="Submit"');
     expect(html).not.toContain("wb-estimate");
 });
 
@@ -390,14 +390,16 @@ test("必填素材未上传时，仍在禁用的批量提交按钮旁展示火�
     const window = new Window();
     try {
         const { document } = window;
-        document.body.innerHTML = renderToStaticMarkup(<ComposerFooter kind="image" count={3} estimate={0.36} busy={false} disabledReason="请上传“商品原图”" onSubmit={() => {}} />);
+        document.body.innerHTML = renderToStaticMarkup(<ComposerFooter estimate={0.36} busy={false} disabledReason="请上传“商品原图”" onSubmit={() => {}} />);
         const footer = document.querySelector("footer")!;
         const estimate = footer.querySelector('[aria-live="polite"]')!;
         const button = footer.querySelector("button")!;
         expect(estimate.querySelector('.joysee-credit-mark[aria-hidden="true"] svg')).not.toBeNull();
         expect(estimate.querySelector("strong")?.textContent).toBe("0.36");
         expect(estimate.querySelector(".sr-only")?.textContent).toBe("预计消耗 0.36 积分");
-        expect(button.textContent).toBe("提交");
+        expect(button.getAttribute("aria-label")).toBe("Submit");
+        expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+        expect(button.textContent).toBe("");
         expect(button.disabled).toBe(true);
     } finally {
         await window.happyDOM.abort();
@@ -405,7 +407,7 @@ test("必填素材未上传时，仍在禁用的批量提交按钮旁展示火�
 });
 
 test("零积分正常展示，报价状态不显示火苗", () => {
-    const render = (estimate: number | string) => renderToStaticMarkup(<ComposerFooter kind="image" count={1} estimate={estimate} busy={false} onSubmit={() => {}} />);
+    const render = (estimate: number | string) => renderToStaticMarkup(<ComposerFooter estimate={estimate} busy={false} onSubmit={() => {}} />);
     expect(render(0)).toContain('<strong aria-hidden="true">0</strong>');
     expect(render(0)).toContain("joysee-credit-mark");
     expect(render("报价暂不可用")).toContain("报价暂不可用");
@@ -413,7 +415,7 @@ test("零积分正常展示，报价状态不显示火苗", () => {
 });
 
 test("乐见工作台的数值报价只在展示时向上取两位小数", () => {
-    const render = (estimate: number, roundEstimateUp: boolean) => renderToStaticMarkup(<ComposerFooter kind="image" count={1} estimate={estimate} roundEstimateUp={roundEstimateUp} busy={false} onSubmit={() => {}} />);
+    const render = (estimate: number, roundEstimateUp: boolean) => renderToStaticMarkup(<ComposerFooter estimate={estimate} roundEstimateUp={roundEstimateUp} busy={false} onSubmit={() => {}} />);
     expect(render(1.231, true)).toContain('<strong aria-hidden="true">1.24</strong>');
     expect(render(0, true)).toContain('<strong aria-hidden="true">0.00</strong>');
     expect(render(1.231, false)).toContain('<strong aria-hidden="true">1.231</strong>');
@@ -434,7 +436,7 @@ test("乐见底栏的积分不带底色和外框，保留火苗和数字尺寸",
         }
         document.body.innerHTML = renderToStaticMarkup(
             <div className="app-user-workspace">
-                <WorkbenchStudio kind="image" parameters={null} references={null} prompt={null} submit={<ComposerFooter kind="image" count={1} estimate={0.05} busy={false} onSubmit={() => {}} />} onPaste={() => {}} />
+                <WorkbenchStudio kind="image" parameters={null} references={null} prompt={null} submit={<ComposerFooter estimate={0.05} busy={false} onSubmit={() => {}} />} onPaste={() => {}} />
             </div>,
         );
         const styleFor = (selector: string) => window.getComputedStyle(document.querySelector(selector)!);

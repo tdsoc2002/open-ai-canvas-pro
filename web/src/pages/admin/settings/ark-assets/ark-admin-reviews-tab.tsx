@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { App, Button, Input } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Check, RefreshCw, X } from "lucide-react";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { useState } from "react";
 
 import { approveAdminArkAssets, arkPortraitAssetFileUrl, listAdminArkReviews, rejectAdminArkAssets, type AdminArkReviewResult, type ArkPortraitAsset } from "@/services/api/ark-portraits";
@@ -151,9 +152,7 @@ export function ArkAdminReviewsTab() {
                 batchActions={
                     status === "pending_review" ? (
                         <AdminBatchBar count={selected.length} onClear={() => setSelected([])}>
-                            <Button size="small" type="primary" icon={<Check className="size-3.5" />} loading={working} onClick={() => void approve(selected)}>
-                                通过并提交方舟
-                            </Button>
+                            <SubmitButton size="small" label="Approve and submit to Ark" loading={working} onClick={() => void approve(selected)} />
                             <Button size="small" danger icon={<X className="size-3.5" />} disabled={working} onClick={() => setRejecting(selected)}>
                                 驳回
                             </Button>

@@ -6,7 +6,6 @@
 import type { Skill, SkillPreset } from "@/services/api/skills";
 import {
     ArrowLeft,
-    ArrowUp,
     AtSign,
     Bookmark,
     Check,
@@ -19,6 +18,7 @@ import {
     LoaderCircle,
     Palette,
     Plus,
+    Send,
     Shapes,
     Share2,
     ShoppingBag,
@@ -732,7 +732,7 @@ export function AgentChatComposer({
                                         ) : submitMode === "queue" ? (
                                             <ListPlus className="size-3.5" />
                                         ) : (
-                                            <ArrowUp className="size-4" />
+                                            <Send className="size-4" />
                                         )}
                                         {submitMode !== "send" ? <span>{submitLabel}</span> : null}
                                     </motion.span>

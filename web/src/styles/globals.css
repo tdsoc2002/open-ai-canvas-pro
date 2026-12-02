@@ -1261,6 +1261,7 @@
 
     /* Node 组件：节点首先是内容容器，常态不使用卡片投影或发光。 */
     --node-radius: var(--r-lg); /* 12px */
+    --node-selected-stroke: var(--cn-muted);
     --node-header-height: 24px;
     --node-title-fs: var(--fs-label); /* 11px */
     --node-badge-fs: var(--fs-tiny); /* 10px */
@@ -11978,6 +11979,12 @@
         transition: transform var(--motion-dur-slow-calc) var(--motion-ease-out);
     }
 
+    .canvas-node-shell[data-node-selected="true"] {
+        --node-selected-stroke-width: calc(var(--stroke-1) * var(--canvas-live-inverse-scale, 1));
+        outline: var(--node-selected-stroke-width) solid var(--node-selected-stroke);
+        outline-offset: calc(-1 * var(--node-selected-stroke-width));
+    }
+
     .canvas-video-empty {
         display: flex;
         width: 100%;
@@ -11988,7 +11995,7 @@
         padding: var(--space-3);
     }
 
-    [data-node-lod="full"] > .canvas-node-shell:is([data-node-state="selected"], [data-node-state="focus"]) .canvas-video-empty {
+    [data-node-lod="full"] > .canvas-node-shell[data-node-state="focus"]:not([data-node-selected="true"]) .canvas-video-empty {
         outline: var(--stroke-1) solid var(--control-selected-fg);
         outline-offset: calc(-1 * var(--stroke-1));
     }
@@ -13722,8 +13729,7 @@
     }
 
     .canvas-node-generate,
-    .canvas-node-generate-cost,
-    .canvas-node-generate-button {
+    .canvas-node-generate-cost {
         display: inline-flex;
         align-items: center;
         white-space: nowrap;
@@ -13737,44 +13743,8 @@
         font-variant-numeric: tabular-nums;
         color: var(--cn-muted);
     }
-    .canvas-node-generate-button {
-        justify-content: center;
-        width: var(--space-8);
-        height: var(--space-8);
+    .canvas-node-generate-button.ant-btn {
         flex-shrink: 0;
-        padding: 0;
-        border: 0;
-        border-radius: var(--r-full);
-        background: var(--button-primary-bg);
-        color: var(--button-primary-fg) !important;
-        cursor: pointer;
-        transition:
-            background-color var(--button-motion),
-            color var(--button-motion);
-    }
-    .canvas-node-generate-button.is-draft {
-        width: auto;
-        min-width: 132px;
-        padding-inline: var(--space-3);
-        border-radius: var(--button-radius);
-        font-size: var(--fs-caption);
-        font-weight: 600;
-    }
-    .canvas-node-generate-button > svg {
-        width: var(--space-5);
-        height: var(--space-5);
-    }
-    .canvas-node-generate-button:not(:disabled):hover {
-        background: var(--button-primary-hover-bg);
-    }
-    .canvas-node-generate-button:focus-visible {
-        outline: var(--stroke-2) solid var(--control-focus-ring);
-        outline-offset: 2px;
-    }
-    .canvas-node-generate-button:disabled {
-        cursor: default;
-        color: var(--cn-muted) !important;
-        background: var(--canvas-composer-control-hover);
     }
 
     .canvas-node-draft-actions {
@@ -13884,7 +13854,7 @@
         }
 
         .canvas-node-composer-references {
-            padding-bottom: var(--space-3);
+            padding-bottom: var(--space-half);
         }
 
         .canvas-node-composer-footer {
@@ -13931,15 +13901,6 @@
 
         .canvas-node-composer-reference-tools-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
             background: var(--canvas-composer-control-surface);
-        }
-
-        .canvas-node-generate-button {
-            width: auto;
-            min-width: var(--canvas-video-composer-control-size);
-            height: var(--canvas-video-composer-control-size);
-            padding-inline: var(--space-3);
-            font-size: var(--fs-caption);
-            font-weight: 500;
         }
     }
 

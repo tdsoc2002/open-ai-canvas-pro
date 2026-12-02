@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
-import { ShieldCheck, Sparkles, UserRoundCheck } from "lucide-react";
+import { Sparkles, UserRoundCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Callout } from "@/components/ui/product/callout";
@@ -115,9 +116,7 @@ export function ArkCertifyModal({ asset, onClose }: { asset: ImageAsset | null; 
                         <Button disabled={working} onClick={onClose}>
                             {t("common.cancel")}
                         </Button>
-                        <Button type="primary" icon={<ShieldCheck className="size-4" />} loading={working} disabled={!ready} onClick={() => void submit()}>
-                            {t("library.ark.certify.submit")}
-                        </Button>
+                        <SubmitButton label={t("library.ark.certify.submit")} loading={working} disabled={!ready} onClick={() => void submit()} />
                     </div>
                 </div>
             }

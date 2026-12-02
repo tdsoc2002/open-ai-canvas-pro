@@ -600,12 +600,6 @@
     flex: 1;
 }
 
-.rgn-submit.ant-btn {
-    height: 36px;
-    padding-inline: var(--space-5);
-    font-weight: 600;
-}
-
 @media (max-width: 960px) {
     .rgn {
         --rgn-panel-width: 100%;

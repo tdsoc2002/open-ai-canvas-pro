@@ -81,7 +81,9 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
     try {
         await renderPanel(16000);
         const submit = host.querySelector<HTMLButtonElement>(".canvas-node-generate-button")!;
-        expect(submit.textContent).toBe("提交");
+        expect(submit.getAttribute("aria-label")).toBe("Submit");
+        expect(submit.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+        expect(submit.textContent).toBe("");
         expect(submit.previousElementSibling).toBeNull();
         expect(submit.disabled).toBe(true);
         await act(async () => useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: true } })));
@@ -89,7 +91,7 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         expect(cost?.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
         expect(cost?.textContent).toBe("16.39 积分");
         expect(cost?.getAttribute("title")).toContain("预计消耗 16.39 积分");
-        expect(submit.textContent).toBe("提交");
+        expect(submit.textContent).toBe("");
         expect(host.textContent).toContain("缺少参考图片");
         const uploads = [...host.querySelectorAll("button")].filter((button) => button.textContent.trim() === "上传参考图");
         expect(uploads).toHaveLength(1);

@@ -1,10 +1,11 @@
 import { mediaSettingIssues } from "@/lib/media-settings";
 import { modelCapabilityConfigFor, videoProfileForOperation } from "@/lib/model-capabilities";
 import { InputNumber } from "antd";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowUp, ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, PenLine, Plus, Video, X } from "lucide-react";
+import { ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, PenLine, Plus, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/components/ui/base/select";
 
@@ -615,7 +616,8 @@ export function CanvasNodePromptPanel({
                 </div>
             );
         }
-        const actionLabel = isRunning ? "生成中" : isVideoDraftMode ? "生成 480P 样片" : mode === "video" ? "提交" : showCost ? `${costLabel}，生成` : "生成";
+        const submitLabel = isVideoDraftMode ? "Submit 480P draft" : "Submit";
+        const actionLabel = isRunning ? "Generating" : showCost ? `${submitLabel} (${routeQuote?.estimated ? "estimated " : ""}${formattedCredits} credits)` : submitLabel;
         return (
             <div className="canvas-node-generate">
                 {showCost ? (
@@ -628,9 +630,15 @@ export function CanvasNodePromptPanel({
                         </span>
                     </span>
                 ) : null}
-                <button type="button" className={`canvas-node-generate-button${isVideoDraftMode ? " is-draft" : ""}`} disabled={isSubmitDisabled} aria-busy={isRunning} aria-label={actionLabel} title={videoIssue || actionLabel} onClick={() => (expanded ? submitExpandedPrompt() : submit())}>
-                    {isRunning ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> : isVideoDraftMode ? "生成 480P 样片" : mode === "video" ? "提交" : <ArrowUp aria-hidden />}
-                </button>
+                <SubmitButton
+                    className="canvas-node-generate-button"
+                    disabled={isSubmitDisabled}
+                    loading={isRunning}
+                    aria-busy={isRunning}
+                    label={actionLabel}
+                    title={videoIssue || actionLabel}
+                    onClick={() => (expanded ? submitExpandedPrompt() : submit())}
+                />
             </div>
         );
     };

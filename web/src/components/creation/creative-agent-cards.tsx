@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Dropdown, Input, Popover, Radio, Tag } from "antd";
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { validateCreativeAnswers, type CreativeAnswers, type CreativeAssetOption, type CreativePlan, type CreativeProposal, type CreativeQuestionRequest, type CreativeQuote } from "@/lib/creation/creative-agent-contract";
 import "./creative-agent-cards.css";
 
@@ -53,7 +54,13 @@ export function CreativeQuestionCard({ request, answers, onAnswersChange, onSubm
         {(error || localError) && <Alert type="error" title={error || localError} showIcon />}
         <div className="creative-agent-actions">
             <Button disabled={currentPage === 0} onClick={() => move(currentPage - 1)}>上一题</Button>
-            {currentPage < request.questions.length - 1 ? <Button type={archived ? "default" : "primary"} onClick={() => move(currentPage + 1)}>下一题</Button> : !archived && <Button type="primary" disabled={locked} loading={busy || submitting} onClick={() => void submit()}>提交回答</Button>}
+            {currentPage < request.questions.length - 1 ? (
+                <Button type={archived ? "default" : "primary"} onClick={() => move(currentPage + 1)}>
+                    下一题
+                </Button>
+            ) : !archived ? (
+                <SubmitButton label="Submit answers" disabled={locked} loading={busy || submitting} onClick={() => void submit()} />
+            ) : null}
             {!question.required && !locked && <Button type="text" onClick={() => { change({ selected: [], custom: "" }); if (currentPage < request.questions.length - 1) move(currentPage + 1); }}>跳过</Button>}
         </div>
         {request.status === "submitted" && <p className="creative-agent-muted">{[...answer.selected.map((id) => options.find((option) => option.id === id)?.label ?? "素材已不可用"), answer.custom].filter(Boolean).join("、") || "已跳过"}</p>}

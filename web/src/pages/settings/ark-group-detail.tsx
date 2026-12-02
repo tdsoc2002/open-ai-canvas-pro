@@ -314,6 +314,7 @@ export function ArkGroupDetail({ group, config, progress, onChanged, onDeleted }
                     title={t("library.ark.upload.pickTitle")}
                     eyebrow={group.name}
                     confirmLabel={(count) => (count ? t("library.ark.upload.pickConfirm", { count }) : t("library.ark.upload.pickConfirmEmpty"))}
+                    confirmAsSubmit
                     footerNote={t("library.ark.group.requirements")}
                     onClose={() => setPickerOpen(false)}
                     onConfirm={submitPicked}

@@ -2,9 +2,10 @@ import { useEffect, useState, useCallback, useRef, type ClipboardEvent, type Dra
 import { useTranslation } from "react-i18next";
 import { App, Button, Checkbox, Input, Tag, Image as AntImage, Segmented } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
-import { Archive, Bug, CheckCircle2, Clock, Inbox, Info, Lightbulb, ListChecks, MessageSquare, MessageSquarePlus, MousePointerClick, Paperclip, Play, RefreshCw, Send, UploadCloud, X, type LucideIcon } from "lucide-react";
+import { Archive, Bug, CheckCircle2, Clock, Inbox, Info, Lightbulb, ListChecks, MessageSquare, MessageSquarePlus, MousePointerClick, Paperclip, Play, RefreshCw, UploadCloud, X, type LucideIcon } from "lucide-react";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { submitFeedback, getMyFeedbacks, uploadFeedbackAttachment, type FeedbackItem, type FeedbackType, type FeedbackAttachment } from "@/services/api/feedback";
@@ -497,9 +498,7 @@ export function FeedbackModal({ open, onClose, initialTab = "submit" }: Feedback
                         </div>
                         <div className="feedback-actions">
                             <Button onClick={onClose}>{t("common.cancel")}</Button>
-                            <Button type="primary" loading={submitting} disabled={uploading} onClick={() => void handleSubmit()} icon={<Send className="size-3.5" />}>
-                                {t("account.feedback.submit")}
-                            </Button>
+                            <SubmitButton label={t("account.feedback.submit")} loading={submitting} disabled={uploading} onClick={() => void handleSubmit()} />
                         </div>
                     </footer>
                 ) : null}

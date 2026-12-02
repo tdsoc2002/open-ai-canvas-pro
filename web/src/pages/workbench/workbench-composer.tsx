@@ -1,8 +1,9 @@
 import { Button, Dropdown, Progress, Select, Switch } from "antd";
-import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronUp, Clapperboard, FolderOpen, ImagePlus, Images, Megaphone, Mic, Palette, PenLine, ScanSearch, ShoppingBag, UserRound, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronUp, Clapperboard, FolderOpen, ImagePlus, Images, Megaphone, Mic, Palette, PenLine, ScanSearch, ShoppingBag, UserRound, X } from "lucide-react";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { reserveAgentLauncherSpace } from "@/components/canvas/reserve-agent-launcher-space";
 import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
@@ -581,32 +582,21 @@ function ComposerEstimate({ estimate, roundUp }: { estimate: string | number; ro
 }
 
 export function ComposerFooter({
-    kind,
-    count,
     model,
     estimate,
     roundEstimateUp = false,
-    compactSubmit = false,
     busy,
     disabledReason,
     onSubmit,
 }: {
-    kind: WorkbenchKind;
-    count: number;
     model?: ReactNode;
     estimate?: string | number;
     roundEstimateUp?: boolean;
-    compactSubmit?: boolean;
     busy: boolean;
     disabledReason?: string;
     onSubmit: () => void;
 }) {
-    const label = kind === "image" || compactSubmit ? "提交" : count > 1 ? `生成 ${count} 条` : "生成视频";
-    const button = (
-        <Button className="wb-submit" type="primary" icon={<ArrowUp />} loading={busy} disabled={Boolean(disabledReason)} onClick={onSubmit}>
-            <span>{label}</span>
-        </Button>
-    );
+    const button = <SubmitButton className="wb-submit" aria-busy={busy || undefined} loading={busy} disabled={Boolean(disabledReason)} onClick={onSubmit} />;
     const actions = (
         <>
             {estimate !== undefined ? <ComposerEstimate estimate={estimate} roundUp={roundEstimateUp} /> : null}

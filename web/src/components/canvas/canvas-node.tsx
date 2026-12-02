@@ -302,6 +302,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                 ref={shellRef}
                 className="canvas-node-shell relative h-full w-full overflow-visible rounded-[var(--node-radius)]"
                 data-node-state={nodeState}
+                data-node-selected={isSelected || undefined}
                 data-generation-reveal={generationRevealing ? "true" : undefined}
                 data-connection-tilt={connectionTilt ? "true" : undefined}
                 data-state={data.metadata?.status || (isActive ? "active" : isRelated ? "related" : "idle")}
@@ -310,8 +311,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                         background: hasImageContent || hasVideoContent ? "transparent" : theme.node.fill,
                         // 固定占位但不绘制描边，避免聚焦切换时边框宽度变化造成白边跳动。
                         border: isComposerNode ? "0" : "1px solid transparent",
-                        boxShadow: isComposerNode || !showChrome ? "none" : isSelected || isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
-                        outline: !showChrome && isActive ? `1px solid ${theme.node.activeStroke}` : undefined,
+                        boxShadow: isComposerNode || !showChrome || isSelected ? "none" : isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
+                        outline: !showChrome && isActive && !isSelected ? `1px solid ${theme.node.activeStroke}` : undefined,
                     } as React.CSSProperties
                 }
                 onPointerEnter={
@@ -947,14 +948,12 @@ function ConnectionSideRail({ side, scale, theme, visible, onPointerDown }: { si
     const handleRef = useRef<HTMLSpanElement>(null);
     const [railHovered, setRailHovered] = useState(false);
     const inverseScale = 1 / Math.max(scale, 0.05);
-    const railSize = 80;
-    // Keep the control responsive to zoom, but avoid sub-pixel circles and
-    // strokes at far zoom levels where the plus sign appears visually off-center.
-    const handleSize = Math.max(20, 8 * inverseScale);
-    // LibTV centers the visual quick-add icon in an approximately 80px
-    // circular hit zone, then offsets it toward the node edge. Keep that
-    // visual layer separate from the real centered connection anchor.
-    const sideOffset = side === "left" ? 25 : -25;
+    const railSize = Math.max(80, 40 * inverseScale);
+    const handleSize = Math.max(20, 16 * inverseScale);
+    const edgeGap = 2;
+    // 缩小时让加号的外缘留在节点外侧，连线仍从节点边缘的中点出发。
+    const edgeInset = Math.max(15, handleSize / 2 + edgeGap * inverseScale);
+    const sideOffset = (railSize / 2 - edgeInset) * (side === "left" ? 1 : -1);
 
     const resetHandle = useCallback(() => {
         if (!handleRef.current) return;
@@ -966,14 +965,12 @@ function ConnectionSideRail({ side, scale, theme, visible, onPointerDown }: { si
         const width = Math.max(bounds.width, 1);
         const height = Math.max(bounds.height, 1);
         const followLimit = 30;
+        const followLimitX = Math.min(followLimit, Math.max(0, (width - handleSize / inverseScale) / 2 - edgeGap));
         const deltaX = event.clientX - (bounds.left + width / 2);
         const deltaY = event.clientY - (bounds.top + height / 2);
-        const offsetScreenX = Math.max(-followLimit, Math.min(followLimit, deltaX));
+        const offsetScreenX = Math.max(-followLimitX, Math.min(followLimitX, deltaX));
         const offsetScreenY = Math.max(-followLimit, Math.min(followLimit, deltaY));
         const focus = 1 + Math.max(0, 1 - Math.hypot(offsetScreenX, offsetScreenY) / followLimit) * 0.1;
-        // While the pointer is inside the rail LibTV uses the rail center as
-        // the origin. The side-specific +/-25px offset is only the resting
-        // position used after leaving the rail.
         const offsetX = offsetScreenX * inverseScale;
         const offsetY = offsetScreenY * inverseScale;
         if (handleRef.current) handleRef.current.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${focus})`;
@@ -1028,7 +1025,7 @@ function ConnectionSideRail({ side, scale, theme, visible, onPointerDown }: { si
                 >
                     <circle cx="10" cy="10" r="9.35" fill={theme.spatial.elevated} />
                     <circle cx="10" cy="10" r="9.35" stroke={theme.node.activeStroke} strokeWidth="1.2" />
-                    <path d="M10 6.5v7M6.5 10h7" stroke={theme.node.activeStroke} strokeWidth="1.5" strokeLinecap="round" />
+                    <path d="M10 6v8M6 10h8" stroke={theme.node.activeStroke} strokeWidth="1.7" strokeLinecap="round" />
                 </svg>
             </span>
         </button>
