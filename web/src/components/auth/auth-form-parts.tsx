@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { FileText, LockKeyhole } from "lucide-react";
+import { FileText, LockKeyhole } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal";

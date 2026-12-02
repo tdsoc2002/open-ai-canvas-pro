@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronsUpDown, UserRound, UsersRound } from "lucide-react";
+import { ChevronsUpDown, UserRound, UsersRound } from "@/components/ui/icons";
 import { useLocation } from "react-router";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
 import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";

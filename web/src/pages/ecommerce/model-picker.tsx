@@ -1,5 +1,5 @@
 import { App, Button, Modal, Select, Switch } from "antd";
-import { Check, Images, Search, Trash2, ZoomIn } from "lucide-react";
+import { Check, Images, Search, Trash2, ZoomIn } from "@/components/ui/icons";
 import { useState } from "react";
 import { resourceStorageKey } from "@/services/api/resources";
 import { CachedResourceImage } from "@/components/cached-resource-image";

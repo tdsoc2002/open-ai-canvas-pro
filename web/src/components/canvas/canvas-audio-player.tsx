@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AlertCircle, LoaderCircle, Pause, Play } from "lucide-react";
+import { AlertCircle, LoaderCircle, Pause, Play } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -164,12 +164,7 @@ export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
     const label = node.title || t("canvasA.audioPlayer.defaultTitle");
 
     return (
-        <div
-            role="group"
-            aria-label={t("canvasA.audioPlayer.controls", { label })}
-            className="flex h-full w-full min-w-0 flex-col justify-between p-3 select-none"
-            style={{ color: theme.node.text }}
-        >
+        <div role="group" aria-label={t("canvasA.audioPlayer.controls", { label })} className="flex h-full w-full min-w-0 flex-col justify-between p-3 select-none" style={{ color: theme.node.text }}>
             {/* 上部波形可视与进度拖拽槽 */}
             <div
                 role="slider"
@@ -249,13 +244,7 @@ export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
                             togglePlayback();
                         }}
                     >
-                        {isLoading ? (
-                            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
-                        ) : isPlaying ? (
-                            <Pause className="size-3.5 fill-current" aria-hidden="true" />
-                        ) : (
-                            <Play className="ml-0.5 size-3.5 fill-current" aria-hidden="true" />
-                        )}
+                        {isLoading ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : isPlaying ? <Pause className="size-3.5 fill-current" aria-hidden="true" /> : <Play className="ml-0.5 size-3.5 fill-current" aria-hidden="true" />}
                     </button>
                 </div>
             </div>

@@ -197,11 +197,13 @@ describe("creation thread chrome", () => {
         expect(product).not.toContain("creation-composer-mode-row");
     });
 
-    test("图片参数复用共享浮层，视频参数保留原本的无描边表面", () => {
+    test("视频参数复用画布设置浮层，图片和时长使用各自的浮层样式", () => {
         const css = readFileSync(resolve(import.meta.dir, "../src/pages/create/creation-product.css"), "utf8");
         const overlays = readFileSync(resolve(import.meta.dir, "../src/styles/shared/overlays.css"), "utf8");
+        const workspace = readCreateWorkspaceSource();
 
-        expect(readCreateWorkspaceSource()).toContain('imageMode ? "creation-control-popover is-image-settings" : "creation-control-popover"');
+        expect(workspace).toContain("<CanvasVideoSettingsPopover");
+        expect(workspace).toContain('root: "creation-control-popover is-image-settings"');
         expect(overlays).toContain(".creation-control-popover.is-image-settings .creation-control-popover-surface");
         expect(css).toContain(".creation-control-popover.ant-popover:not(.is-image-settings)");
 

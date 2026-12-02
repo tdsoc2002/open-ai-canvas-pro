@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, App, Button, Input, Select, Space, Table, Tabs, Tag, Typography } from "antd";
-import { Database, RefreshCw, Search } from "lucide-react";
+import { Database, RefreshCw, Search } from "@/components/ui/icons";
 import { AdminStatTile } from "./components/admin-ui";
 import { EcommerceLibraryPanel } from "./ecommerce-library-panel";
 import { commerceKnowledgeDomainRows } from "./knowledge-domain-coverage";

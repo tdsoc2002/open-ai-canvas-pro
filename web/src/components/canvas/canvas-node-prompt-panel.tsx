@@ -5,7 +5,7 @@ import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, PenLine, Plus, Video, X } from "lucide-react";
+import { ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, PenLine, Plus, Video, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/components/ui/base/select";
 
@@ -77,7 +77,6 @@ type CanvasNodePromptPanelProps = {
     onPromptChange: (nodeId: string, prompt: string) => boolean | void;
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onGenerate: (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => void;
-    onVideoDraftAction?: (nodeId: string, action: "draft" | "final", prompt: string) => void;
     mentionReferences?: CanvasResourceReference[];
     onAddReference?: (nodeId: string, reference: CanvasResourceReference) => CanvasResourceReference | undefined;
     onRemoveReference?: (nodeId: string, reference: CanvasResourceReference) => void;
@@ -98,7 +97,9 @@ type CanvasNodePromptPanelProps = {
 export type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
 const PROMPT_REFERENCE_SHELF_HEIGHT = 64;
+const PROMPT_VIDEO_REFERENCE_SHELF_HEIGHT = 56;
 const PROMPT_FRAME_SHELF_HEIGHT = 80;
+const PROMPT_EDITOR_VIDEO_MIN_HEIGHT = 72;
 // Reserve a useful writing area before content grows; references use their own shelf.
 export const PROMPT_EDITOR_MIN_HEIGHT = 104;
 export const PROMPT_EDITOR_EXPANDED_MIN_HEIGHT = 280;
@@ -120,7 +121,6 @@ export function CanvasNodePromptPanel({
     onPromptChange,
     onConfigChange,
     onGenerate,
-    onVideoDraftAction,
     mentionReferences = [],
     onAddReference,
     onRemoveReference,
@@ -148,6 +148,7 @@ export function CanvasNodePromptPanel({
     const promptOptimizerEnabled = usePluginStore((state) => state.pluginStates[PROMPT_OPTIMIZER_PLUGIN_ID]?.effectiveEnabled ?? Boolean(state.installations.find((item) => item.manifest.id === PROMPT_OPTIMIZER_PLUGIN_ID)?.enabled));
     const simpleMode = workspaceMode === "simple";
     const mode = defaultMode(node.type);
+    const promptMinHeight = mode === "video" ? PROMPT_EDITOR_VIDEO_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT;
     const showPromptTemplates = !simpleMode && mode !== "image";
     node = { ...node, metadata: canonicalGenerationMetadata(node, mode) };
     const hasTextContent = node.type === CanvasNodeType.Text && Boolean(node.metadata?.content?.trim());
@@ -173,7 +174,7 @@ export function CanvasNodePromptPanel({
     const [expandedPromptOpen, setExpandedPromptOpen] = useState(false);
     const [expandedModalSize, setExpandedModalSize] = useState<{ width: number; height: number } | null>(null);
     const expandedModalRef = useRef<HTMLDivElement>(null);
-    const [promptContentHeight, setPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, false, fontSize));
+    const [promptContentHeight, setPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, false, fontSize, promptMinHeight));
     const [expandedPromptContentHeight, setExpandedPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, true, fontSize));
     const [manualPromptHeight, setManualPromptHeight] = useState<number | null>(null);
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
@@ -284,9 +285,9 @@ export function CanvasNodePromptPanel({
         "--canvas-composer-edge": theme.node.stroke,
         "--cn-text": theme.node.text,
     } as CSSProperties;
-    // 视频参考模式共用首尾帧所需的空间，切换时只调整框内布局。
-    const shelfHeight = videoMode ? PROMPT_FRAME_SHELF_HEIGHT : hasShelf ? PROMPT_REFERENCE_SHELF_HEIGHT : 0;
-    const promptBounds = promptEditorBounds(false, shelfHeight, fontSize);
+    const referenceShelfHeight = mode === "video" ? PROMPT_VIDEO_REFERENCE_SHELF_HEIGHT : PROMPT_REFERENCE_SHELF_HEIGHT;
+    const shelfHeight = showFrameSlots ? PROMPT_FRAME_SHELF_HEIGHT : hasShelf ? referenceShelfHeight : 0;
+    const promptBounds = promptEditorBounds(false, shelfHeight, fontSize, promptMinHeight);
     const expandedPromptBounds = promptEditorBounds(true, shelfHeight, fontSize);
     const composerHeight = clampPromptHeight(manualPromptHeight ?? promptContentHeight + shelfHeight, promptBounds);
     const expandedComposerHeight = clampPromptHeight(expandedPromptContentHeight + shelfHeight, expandedPromptBounds);
@@ -310,10 +311,7 @@ export function CanvasNodePromptPanel({
     if (!videoIssue && !frameIssue) {
         videoIssue = mentionIssue || (videoMode && config.model ? modelCompatibilityError(config, config.model, resolvedRequirements) : "");
     }
-    const videoDraftStage = mode === "video" ? node.metadata?.videoDraftStage : undefined;
-    const isVideoDraftMode = mode === "video" && node.metadata?.videoDraftMode === true;
-    const isDraftReady = videoDraftStage === "draft_ready" || Boolean(node.metadata?.videoDraftTaskId);
-    const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || !prompt.trim() || isRunning || isDraftReady);
+    const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || !prompt.trim() || isRunning);
     const showRemakeUpload = Boolean(videoIssue && onUploadRemakeImage && !inputSummary.imageCount && !inputSummary.characterCount);
     const uploadReference = videoMode && !showRemakeUpload ? onUploadVideoReference : undefined;
     const videoReferenceDisabled = Boolean(node.metadata?.locked) || isRunning || uploadingReference;
@@ -332,7 +330,7 @@ export function CanvasNodePromptPanel({
         setExpandedPromptOpen(false);
         setExpandedPresetOpen(false);
         setExpandedModalSize(null);
-        setPromptContentHeight(estimatePromptContentHeight(normalizedSavedPrompt, false, fontSize));
+        setPromptContentHeight(estimatePromptContentHeight(normalizedSavedPrompt, false, fontSize, promptMinHeight));
         setExpandedPromptContentHeight(estimatePromptContentHeight(normalizedSavedPrompt, true, fontSize));
         setManualPromptHeight(null);
     }, [node.id]);
@@ -405,12 +403,6 @@ export function CanvasNodePromptPanel({
 
     const removeMotionToolMention = () => updatePromptFromCurrent((currentPrompt) => removeToolMentions(currentPrompt, "motion"));
 
-    const submitVideoDraftAction = (action: "draft" | "final") => {
-        if (!onVideoDraftAction || isRunning) return false;
-        onVideoDraftAction(node.id, action, prompt.trim());
-        return true;
-    };
-
     const changeModel = (model: string) => {
         if (model !== config.model)
             onConfigChange(node.id, {
@@ -465,6 +457,7 @@ export function CanvasNodePromptPanel({
             size="sm"
             appearance="field"
             variant="borderless"
+            prefix={<Video className="canvas-video-composer-control-icon" aria-hidden />}
             suffixIcon={<ChevronDown className="canvas-video-mode-chevron" aria-hidden />}
             virtual={false}
             ariaLabel={t("canvasC.videoPromptTools.mode")}
@@ -600,24 +593,7 @@ export function CanvasNodePromptPanel({
         const showCost = creditsEnabled && credits !== null;
         const formattedCredits = credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
         const costLabel = `${routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分`;
-        const showVideoDraftActions = mode === "video" && isVideoDraftMode && Boolean(node.metadata?.content) && onVideoDraftAction;
-        if (showVideoDraftActions) {
-            return (
-                <div className="canvas-node-draft-actions">
-                    {node.metadata?.videoDraftError ? <span className="canvas-node-draft-error" role="alert">上次升级失败：{node.metadata.videoDraftError}</span> : null}
-                    <div className="canvas-node-draft-action-row">
-                        <button type="button" className="canvas-node-draft-action is-secondary" disabled={isRunning} onClick={() => submitVideoDraftAction("draft")}>
-                            重新生成 480P 样片
-                        </button>
-                        <button type="button" className="canvas-node-draft-action is-primary" disabled={isRunning || !isDraftReady} title={isDraftReady ? "生成正式版 1080P" : "请先生成 480P 样片"} onClick={() => submitVideoDraftAction("final")}>
-                            生成正式版 1080P
-                        </button>
-                    </div>
-                </div>
-            );
-        }
-        const submitLabel = isVideoDraftMode ? "Submit 480P draft" : "Submit";
-        const actionLabel = isRunning ? "Generating" : showCost ? `${submitLabel} (${routeQuote?.estimated ? "estimated " : ""}${formattedCredits} credits)` : submitLabel;
+        const actionLabel = isRunning ? "Generating" : showCost ? `Submit (${routeQuote?.estimated ? "estimated " : ""}${formattedCredits} credits)` : "Submit";
         return (
             <div className="canvas-node-generate">
                 {showCost ? (
@@ -632,6 +608,8 @@ export function CanvasNodePromptPanel({
                 ) : null}
                 <SubmitButton
                     className="canvas-node-generate-button"
+                    shape="default"
+                    size="small"
                     disabled={isSubmitDisabled}
                     loading={isRunning}
                     aria-busy={isRunning}
@@ -737,7 +715,7 @@ export function CanvasNodePromptPanel({
                                 config={config}
                                 countLimit={batchLimit}
                                 placement={expanded ? "topRight" : "topLeft"}
-                                buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
+                                buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
                                 onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
                                 onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                                 onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
@@ -747,9 +725,9 @@ export function CanvasNodePromptPanel({
                         <CanvasVideoSettingsPopover
                             config={config}
                             operation={resolvedRequirements.videoOperation}
+                            composerTrigger
                             placement={expanded ? "topRight" : "topLeft"}
                             getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
-                            buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
                             onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
                         />
                     ) : mode === "audio" ? (
@@ -758,7 +736,7 @@ export function CanvasNodePromptPanel({
                             references={activeReferences}
                             referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
                             onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
-                            buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
+                            buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
                             onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
                         />
                     ) : null}

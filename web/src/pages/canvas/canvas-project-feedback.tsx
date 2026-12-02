@@ -1,7 +1,7 @@
 import { translate } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
-import { CheckCircle2, CloudUpload, Eye, LoaderCircle, RotateCcw, TriangleAlert, X } from "lucide-react";
+import { CheckCircle2, CloudUpload, Eye, LoaderCircle, RotateCcw, TriangleAlert, X } from "@/components/ui/icons";
 
 import type { GenerationTask } from "@/services/api/task-center";
 import { canvasThemes } from "@/lib/canvas-theme";

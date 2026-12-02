@@ -1,4 +1,4 @@
-import { ArrowUpRight, BadgeCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, UsersRound } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { CometCard } from "@/components/ui/aceternity/comet-card";

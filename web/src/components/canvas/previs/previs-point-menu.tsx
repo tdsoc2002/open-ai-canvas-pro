@@ -1,5 +1,5 @@
 import { InputNumber } from "antd";
-import { Copy, MapPin, MoveRight, Trash2, X } from "lucide-react";
+import { Copy, MapPin, MoveRight, Trash2, X } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { PREVIS_TRAVEL_STYLES } from "@/lib/canvas/previs/previs-travel";

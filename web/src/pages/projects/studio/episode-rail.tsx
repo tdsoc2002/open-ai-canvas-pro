@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Dropdown } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { ArrowDownToLine, ArrowUpToLine, BookOpenText, Grid3x3, List, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, BookOpenText, Grid3x3, List, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "@/components/ui/icons";
 
 import type { DramaEpisodeRow } from "@/services/api/drama";
 

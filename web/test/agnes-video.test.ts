@@ -6,7 +6,7 @@ import { createVideoGenerationTask } from "../src/services/api/video";
 import { agnesPollUrl, createAgnesVideoTask, pollAgnesVideoTask } from "../src/services/api/video-provider-agnes";
 import type { VideoProviderDeps } from "../src/services/api/video-provider-deps";
 import { videoResponseTools } from "../src/services/api/video-response";
-import { buildApiUrl, createModelChannel, defaultConfig, normalizeConfigSnapshot, resolveModelRequestConfig, type AiConfig } from "../src/stores/use-config-store";
+import { buildApiUrl, createModelChannel, defaultConfig, resolveModelRequestConfig, type AiConfig } from "../src/stores/use-config-store";
 
 const originalAxiosRequest = axios.request;
 
@@ -26,18 +26,16 @@ function configForAgnes(model = "agnes-video-2.5", input: Partial<AiConfig> = {}
         models: [model],
         modelCosts: [{ model, capability: "video", protocol: "agnes-video", billingMode: "per_second", unitPriceMicrocredits: 1, capabilityConfig }],
     });
-    return normalizeConfigSnapshot({
-        config: {
-            ...defaultConfig,
-            ...input,
-            channels: [channel],
-            model: `agnes::${model}`,
-            videoModel: `agnes::${model}`,
-            videoSeconds: input.videoSeconds || "5",
-            size: input.size || "16:9",
-            vquality: input.vquality || "720",
-        },
-    }).config;
+    return {
+        ...defaultConfig,
+        ...input,
+        channels: [channel],
+        model: `agnes::${model}`,
+        videoModel: `agnes::${model}`,
+        videoSeconds: input.videoSeconds || "5",
+        size: input.size || "16:9",
+        vquality: input.vquality || "720",
+    };
 }
 
 function providerDeps(config: ReturnType<typeof resolveModelRequestConfig>, input?: { created?: unknown; polled?: unknown }) {
@@ -75,11 +73,7 @@ describe("Agnes Video 2.5 request contract", () => {
             return { data: { id: "task-1", video_id: "video-1", status: "queued" } };
         }) as typeof axios.request;
 
-        const task = await createVideoGenerationTask(
-            configForAgnes("agnes-video-2.5", { size: "1280x720" }),
-            "自我介绍图片1",
-            [{ id: "image-1", name: "reference.png", type: "image/png", dataUrl: "", url: "https://cdn.example.com/reference.png" }],
-        );
+        const task = await createVideoGenerationTask(configForAgnes("agnes-video-2.5", { size: "1280x720" }), "自我介绍图片1", [{ id: "image-1", name: "reference.png", type: "image/png", dataUrl: "", url: "https://cdn.example.com/reference.png" }]);
 
         expect(task).toEqual({ id: "video-1", provider: "agnes", model: "agnes::agnes-video-2.5" });
         expect(requestBody).not.toBeInstanceOf(FormData);
@@ -127,16 +121,9 @@ describe("Agnes Video 2.5 request contract", () => {
     test("treats a single storyboard character image as a reference asset", async () => {
         const config = resolveModelRequestConfig(configForAgnes(), "agnes::agnes-video-2.5");
         const { calls, deps } = providerDeps(config);
-        await createAgnesVideoTask(
-            deps,
-            config,
-            "agnes::agnes-video-2.5",
-            "保持角色一致",
-            [{ id: "character-1", name: "character.png", type: "image/png", dataUrl: "", url: "https://cdn.example.com/character.png" }],
-            [],
-            [],
-            { videoEditOperation: "reference_to_video" },
-        );
+        await createAgnesVideoTask(deps, config, "agnes::agnes-video-2.5", "保持角色一致", [{ id: "character-1", name: "character.png", type: "image/png", dataUrl: "", url: "https://cdn.example.com/character.png" }], [], [], {
+            videoEditOperation: "reference_to_video",
+        });
 
         expect(calls[0]?.body).toMatchObject({
             mode: "reference",

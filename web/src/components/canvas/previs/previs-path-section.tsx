@@ -1,5 +1,5 @@
 import { App, Button, InputNumber, Select } from "antd";
-import { Footprints, Plus, Trash2 } from "lucide-react";
+import { Footprints, Plus, Trash2 } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { Switch } from "@/components/ui/base/switch";

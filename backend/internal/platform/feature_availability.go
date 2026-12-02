@@ -19,7 +19,6 @@ const (
 	FeatureTaskCenter            = "taskCenter"
 	FeatureCredits               = "credits"
 	FeatureTeams                 = "teams"
-	FeatureCustomChannels        = "customChannels"
 	FeatureFrontendModels        = "frontendModels"
 	FeaturePluginCenter          = "pluginCenter"
 	FeatureInspirationSources    = "inspirationSourcesVisible"
@@ -37,7 +36,6 @@ type FeatureAvailability struct {
 	TaskCenterEnabled            bool `json:"taskCenterEnabled"`
 	CreditsEnabled               bool `json:"creditsEnabled"`
 	TeamsEnabled                 bool `json:"teamsEnabled"`
-	CustomChannelsEnabled        bool `json:"customChannelsEnabled"`
 	FrontendModelsEnabled        bool `json:"frontendModelsEnabled"`
 	PluginCenterEnabled          bool `json:"pluginCenterEnabled"`
 	InspirationSourcesVisible    bool `json:"inspirationSourcesVisible"`
@@ -64,7 +62,6 @@ func DefaultFeatureAvailability() FeatureAvailability {
 		TaskCenterEnabled:            true,
 		CreditsEnabled:               true,
 		TeamsEnabled:                 false,
-		CustomChannelsEnabled:        true,
 		FrontendModelsEnabled:        false,
 		PluginCenterEnabled:          true,
 		InspirationSourcesVisible:    true,
@@ -130,8 +127,6 @@ func (s *Service) FeatureEnabled(feature string) (bool, error) {
 		return value.CreditsEnabled, nil
 	case FeatureTeams:
 		return value.TeamsEnabled, nil
-	case FeatureCustomChannels:
-		return value.CustomChannelsEnabled, nil
 	case FeatureFrontendModels:
 		return value.FrontendModelsEnabled, nil
 	case FeaturePluginCenter:
@@ -172,8 +167,6 @@ func (s *Service) RequireFeature(feature string) error {
 		err := kernel.Forbidden("团队空间暂未开放")
 		err.Reason = "team_feature_disabled"
 		return err
-	case FeatureCustomChannels:
-		return kernel.Forbidden("自定义渠道暂未开放")
 	case FeatureFrontendModels:
 		return kernel.Forbidden("前台模型目录暂未开放")
 	case FeaturePluginCenter:

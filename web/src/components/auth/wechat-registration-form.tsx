@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Checkbox, Input, Skeleton } from "antd";
-import { Info, TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { authPageURL, clearReferralCode, readReferralCode, safeAuthNext } from "@/lib/auth-entry";

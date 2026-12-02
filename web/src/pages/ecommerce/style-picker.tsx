@@ -1,5 +1,5 @@
 import { Modal } from "antd";
-import { ArrowUpRight, Check, LoaderCircle, PencilLine, Sparkles, Wand2 } from "lucide-react";
+import { ArrowUpRight, Check, LoaderCircle, PencilLine, Sparkles, Wand2 } from "@/components/ui/icons";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { EcommerceCreativeDirection, EcommerceStyleRewrite } from "@/services/api/ecommerce";
 import { DirectionEditor, directionDescription, directionSwatches, rewriteDirection } from "./direction-cards";

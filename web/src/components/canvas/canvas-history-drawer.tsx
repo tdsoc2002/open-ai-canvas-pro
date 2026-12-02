@@ -3,7 +3,7 @@ import { Drawer, Button, Input, Popconfirm } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useMemo, useState } from "react";
 
-import { Clock, Clock3, ExternalLink, History, Search, Trash2, X } from "lucide-react";
+import { Clock, Clock3, ExternalLink, History, Search, Trash2, X } from "@/components/ui/icons";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 

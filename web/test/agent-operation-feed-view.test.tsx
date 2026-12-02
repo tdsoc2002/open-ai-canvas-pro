@@ -44,15 +44,15 @@ test("operations fold into one line that reports only the latest action", () => 
 test("messages and reasoning stay free of decorative side icons", () => {
     const assistant = renderToStaticMarkup(<AgentChatMessage item={{ id: "a1", role: "assistant", text: "已完成。" }} theme={canvasThemes.light} />);
     expect(assistant).not.toContain("agent-message-icon");
-    expect(assistant).not.toContain("lucide-message-circle");
+    expect(assistant).not.toContain('data-icon="message-circle"');
 
     const user = renderToStaticMarkup(<AgentChatMessage item={{ id: "u1", role: "user", text: "继续处理" }} theme={canvasThemes.light} />);
     expect(user).not.toContain("agent-message-icon");
-    expect(user).not.toContain("lucide-user-round");
+    expect(user).not.toContain('data-icon="user"');
 
     const live = renderToStaticMarkup(<AgentActivityFeed items={[{ id: "r1", role: "assistant", text: "正在整理", reasoning: true, streaming: true }]} theme={canvasThemes.light} live />);
     expect(live).not.toContain("agent-reasoning-icon");
-    expect(live).not.toContain("lucide-brain-circuit");
+    expect(live).not.toContain('data-icon="activity"');
     expect(live).toContain("正在思考");
 });
 

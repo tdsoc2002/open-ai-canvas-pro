@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, CircleHelp } from "lucide-react";
+import { Check, ChevronDown, CircleHelp } from "@/components/ui/icons";
 import { Popover } from "antd";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 
@@ -118,12 +118,11 @@ export function ModelPicker({
     const [routeQuote, setRouteQuote] = useState<LogicalModelQuote | undefined>();
     const creationVariant = variant === "creation";
     const compact = layout === "agent-compact";
-    const currentChannel = current ? resolveModelChannel(config, current) : undefined;
-    const isCurrentCustomChannel = Boolean(current && currentChannel && currentChannel.scope !== "system");
     const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.key === current)) : undefined;
-    const selectedOptionName = videoDraftMode && current && isSeedance25DraftModel(current) ? "Seedance 2.5（样片模式）" : selectedProduct?.models.find((item) => item.key === current)?.label;
+    const selectedVideoDraft = videoDraftMode && current && isSeedance25DraftModel(current);
+    const selectedOptionName = selectedVideoDraft ? "Seedance 2.5（样片模式）" : selectedProduct?.models.find((item) => item.key === current)?.label;
     const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
-    const triggerLabel = selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel);
+    const triggerLabel = selectedVideoDraft ? "SD2.5(样片)" : (selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel));
 
     const updateAvailableSpace = useCallback(() => {
         const trigger = triggerRef.current;
@@ -390,9 +389,6 @@ export function ModelPicker({
                                     <span className="canvas-model-picker-brand-copy">
                                         <span className="flex items-center gap-2 min-w-0">
                                             <strong className="truncate">{group.label}</strong>
-                                            {group.scope === "我的模型" ? (
-                                                <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span>
-                                            ) : null}
                                         </span>
                                     </span>
                                     <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
@@ -412,9 +408,6 @@ export function ModelPicker({
                                         <span className="canvas-model-picker-brand-copy">
                                             <span className="flex items-center gap-2 min-w-0">
                                                 <strong className="truncate">{group.label}</strong>
-                                                {group.scope === "我的模型" ? (
-                                                    <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span>
-                                                ) : null}
                                             </span>
                                         </span>
                                         <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
@@ -500,7 +493,6 @@ export function ModelPicker({
                                 triggerLabel
                             )}
                         </span>
-                        {!compact && isCurrentCustomChannel ? <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人</span> : null}
                         {showSelectedPrice && creditsEnabled ? <ModelPrice price={currentPrice} quote={userId ? routeQuote : undefined} /> : null}
                     </span>
                     <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
@@ -583,7 +575,6 @@ export function ModelPickerOption({
                             {name}
                         </span>
                         {inlineChannel && inlineChannel !== name ? <span className="canvas-model-picker-compact-channel">{inlineChannel}</span> : null}
-                        {channel.scope !== "system" ? <span className="canvas-model-picker-personal">个人</span> : null}
                     </span>
                     {reason ? <span className="canvas-model-picker-description">{reason}</span> : null}
                     {selected || tags?.length ? (

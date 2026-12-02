@@ -24,8 +24,12 @@ import (
 )
 
 func isRunningHubInterface(value string) bool {
-	pluginID, ok := workflowPluginIDForInterface(strings.ToLower(strings.TrimSpace(value)))
-	return ok && pluginID == WorkflowPluginRunningHub
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "runninghub-workflow-image", "runninghub-workflow-video", "runninghub-workflow-audio":
+		return true
+	default:
+		return false
+	}
 }
 
 func isWorkflowProviderInterface(value string) bool {

@@ -3,7 +3,7 @@ import { IconButton } from "@/pages/admin/ui/controls";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
-import { Download, Eye, Play, Search, RefreshCw } from "lucide-react";
+import { Download, Eye, Play, Search, RefreshCw } from "@/components/ui/icons";
 import { saveAs } from "file-saver";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";

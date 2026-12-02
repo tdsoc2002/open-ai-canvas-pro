@@ -1,5 +1,5 @@
 import { Button, Popover } from "antd";
-import { Check, Images, LoaderCircle, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Images, LoaderCircle, RotateCcw, Sparkles } from "@/components/ui/icons";
 import { useState } from "react";
 import { parseBackendGenerationResult } from "@/services/api/generation-task";
 import { resolveResourceVariantUrl, resourceIdFromStorageKey } from "@/services/api/resources";

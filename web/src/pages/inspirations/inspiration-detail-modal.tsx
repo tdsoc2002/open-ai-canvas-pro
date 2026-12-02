@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { Copy, ExternalLink, Heart, Pencil, Trash2, ArrowUpRight } from "lucide-react";
+import { Copy, ExternalLink, Heart, Pencil, Trash2, ArrowUpRight } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { Tooltip } from "@/components/ui/base/tooltip";

@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Ellipsis, ListFilter, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Ellipsis, ListFilter, RotateCcw } from "@/components/ui/icons";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";

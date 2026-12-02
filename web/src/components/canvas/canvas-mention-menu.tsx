@@ -7,7 +7,7 @@ import { ASSET_CATEGORY_LABELS } from "@/lib/asset-category";
 import { moveMentionMenuIndex, type MentionMenuDirection } from "@/lib/canvas/canvas-mention-menu-navigation";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ChevronRight, FileText, Folder, Image as ImageIcon, Music2, Pencil, Search, UserRound, Video, Workflow } from "lucide-react";
+import { ArrowLeft, ChevronRight, FileText, Folder, Image as ImageIcon, Music2, Pencil, Search, UserRound, Video, Workflow } from "@/components/ui/icons";
 import { CanvasNodeType } from "@/types/canvas";
 import { primeVideoPreviewFrame } from "./canvas-mention-chips";
 import { pointForOffset } from "./canvas-mention-editable";

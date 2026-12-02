@@ -1,5 +1,5 @@
 import { Button, Popover } from "antd";
-import { Check, Trash2, X } from "lucide-react";
+import { Check, Trash2, X } from "@/components/ui/icons";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

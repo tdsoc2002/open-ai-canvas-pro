@@ -1,6 +1,6 @@
 import { App, Button, Input, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, Eye, ListOrdered, Plus, RefreshCw, RotateCcw, Save, Search, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, Eye, ListOrdered, Plus, RefreshCw, RotateCcw, Save, Search, ShieldAlert, ShieldCheck, Trash2 } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 
@@ -427,7 +427,7 @@ export default function ResponseInterceptionSettingsPage() {
                                         </span>
                                         <div>
                                             <strong>还没有拦截规则</strong>
-                                            <p>用户可见错误会保持原样。添加规则后可先在本地预览，再决定是否保存和启用。</p>
+                                            <p>用户可见的错误文案保持原样。</p>
                                         </div>
                                         <Button icon={<Plus className="size-4" />} disabled={loading || refreshing || saving} onClick={addRule}>
                                             添加第一条规则
@@ -438,11 +438,11 @@ export default function ResponseInterceptionSettingsPage() {
                         </div>
 
                         <div id="admin-intercept-preview" className="admin-settings-anchor">
-                            <SettingsSectionCard className="admin-intercept-section admin-intercept-preview-section" icon={<Eye className="size-4" aria-hidden="true" />} title="3. 本地预览用户最终文案" description="输入仅用于本地预览，不发送或保存。">
+                            <SettingsSectionCard className="admin-intercept-section admin-intercept-preview-section" icon={<Eye className="size-4" aria-hidden="true" />} title="3. 本地预览" description="输入仅用于本地预览，不发送或保存。">
                                 <div className="admin-intercept-preview-grid">
                                     <div className="admin-intercept-preview-input">
                                         <label htmlFor="admin-intercept-preview-input">模拟上游错误文案</label>
-                                        <Input.TextArea id="admin-intercept-preview-input" value={previewInput} autoSize={{ minRows: 4, maxRows: 8 }} placeholder="粘贴一段用于本地预览的错误文案" onChange={(event) => setPreviewInput(event.target.value)} />
+                                        <Input.TextArea id="admin-intercept-preview-input" value={previewInput} autoSize={{ minRows: 4, maxRows: 8 }} placeholder="粘贴上游错误文案" onChange={(event) => setPreviewInput(event.target.value)} />
                                     </div>
                                     <div className="admin-intercept-preview-result" aria-live="polite">
                                         <div className="admin-intercept-preview-heading">

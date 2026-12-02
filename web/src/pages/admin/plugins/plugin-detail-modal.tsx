@@ -1,6 +1,6 @@
 import { Alert } from "antd";
 import dayjs from "dayjs";
-import { BadgeCheck, Boxes, KeyRound, Package, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { BadgeCheck, Boxes, KeyRound, Package, ShieldAlert, SlidersHorizontal } from "@/components/ui/icons";
 import type { ReactNode } from "react";
 
 import type { PluginManifest } from "@/lib/plugins/plugin-types";

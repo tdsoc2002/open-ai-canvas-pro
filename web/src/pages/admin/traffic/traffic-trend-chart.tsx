@@ -1,4 +1,4 @@
-import { ChartNoAxesCombined, Eye, MousePointerClick } from "lucide-react";
+import { ChartNoAxesCombined, Eye, MousePointerClick } from "@/components/ui/icons";
 import { useEffect, useId, useState, type CSSProperties } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 

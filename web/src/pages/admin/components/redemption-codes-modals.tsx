@@ -2,7 +2,7 @@
 
 import { App, Button, Form, Input, InputNumber, Popconfirm, Segmented, Space, Switch } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
-import { Ban, Copy, KeyRound, TicketCheck } from "lucide-react";
+import { Ban, Copy, KeyRound, TicketCheck } from "@/components/ui/icons";
 import { formatCredits } from "@/constant/credits";
 import { disableAdminRedeemCode, listAdminRedeemBatchCodes, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch } from "@/services/api/wallet";
 import { AdminDataTable, AdminExportButton, AdminStatusBadge, AdminTableEmpty } from "./admin-ui";

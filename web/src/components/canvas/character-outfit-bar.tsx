@@ -1,5 +1,5 @@
 import { Button, Input } from "antd";
-import { Check, ChevronDown, Plus, Shirt, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Plus, Shirt, Trash2, X } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 import { useCharacterCoverSrc } from "@/components/canvas/canvas-character-reference-node";

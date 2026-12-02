@@ -47,7 +47,7 @@ import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { useCanvasThemeStore, useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { App, Button, Grid } from "antd";
-import { ArrowLeftRight, Keyboard } from "lucide-react";
+import { ArrowLeftRight, Keyboard } from "@/components/ui/icons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { getNodeSpec } from "@/constant/canvas";
@@ -2374,9 +2374,6 @@ function CanvasViewportPage() {
                     onPromptChange={handleNodePromptChange}
                     onConfigChange={handleConfigNodeChange}
                     onGenerate={handleGenerateNode}
-                    onVideoDraftAction={(nodeId, action, prompt) => {
-                        void handleGenerateNode(nodeId, "video", prompt, { videoDraftAction: action, skipDuplicateConfirmation: true });
-                    }}
                     onRemoveReference={handleRemoveNodeReference}
                     onReorderReferences={handleReorderNodeReferences}
                     onReplaceReference={handleReplaceNodeReference}
@@ -3394,7 +3391,7 @@ function CanvasViewportPage() {
                                     node={dialogNode}
                                     viewport={viewport}
                                     containerRef={containerRef}
-                                    panelWidth={joyseeEditor ? (dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video ? 880 : 720) : undefined}
+                                    panelWidth={joyseeEditor ? (dialogNode.type === CanvasNodeType.Video ? 760 : dialogNode.type === CanvasNodeType.Image ? 880 : 720) : undefined}
                                     allowOverflow={dialogNode.type !== CanvasNodeType.Config}
                                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
@@ -3512,6 +3509,7 @@ function CanvasViewportPage() {
                                 onViewImage={(node) => setPreviewNodeId(node.id)}
                                 onExtractVideoFrames={openVideoFrameExtractor}
                                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
+                                onUpgradeVideoDraft={(node) => void handleGenerateNode(node.id, "video", "", { upgradeVideoDraft: true })}
                                 onRemakeVideo={remakeVideo}
                                 onTrimVideoSegments={openVideoSegmentExtractor}
                                 onEnhanceVideo={videoProcessingModels.enhance.length ? (node) => openVideoProcessing(node, "enhance") : undefined}

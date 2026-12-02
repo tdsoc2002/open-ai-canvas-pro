@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { App, Button, Checkbox, Divider, Input } from "antd";
-import { Info, TriangleAlert, MessageCircle } from "lucide-react";
+import { Info, TriangleAlert, MessageCircle } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { VerificationFields } from "@/components/auth/verification-fields";

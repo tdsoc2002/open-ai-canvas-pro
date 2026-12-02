@@ -2,7 +2,7 @@
 
 import { type AdminAppearance, type AppearanceAssetSlot } from "@/services/api/appearance";
 import { type ReactNode, type RefObject, useEffect, useMemo } from "react";
-import { Image as ImageIcon, MonitorPlay, Upload } from "lucide-react";
+import { Image as ImageIcon, MonitorPlay, Upload } from "@/components/ui/icons";
 import { Button, Skeleton } from "antd";
 import { DEFAULT_PUBLIC_APPEARANCE } from "@/stores/use-appearance-store";
 import { cn } from "@/lib/utils";

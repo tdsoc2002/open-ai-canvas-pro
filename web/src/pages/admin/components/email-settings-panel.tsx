@@ -1,7 +1,7 @@
 import { App, Button, Form, Input, InputNumber, Popover, Skeleton } from "antd";
 import { Select } from "@/pages/admin/ui/controls";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, AtSign, BadgeCheck, KeyRound, MailCheck, RefreshCw, RotateCcw, Save, ScrollText, Send, Server } from "lucide-react";
+import { AlertTriangle, AtSign, BadgeCheck, KeyRound, MailCheck, RefreshCw, RotateCcw, Save, ScrollText, Send, Server } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "react-router";
 

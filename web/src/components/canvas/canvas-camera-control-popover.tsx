@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";

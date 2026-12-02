@@ -2,7 +2,7 @@
 //
 // 视频节点优先展示静态封面，缺图才按需抽帧，悬停或手动播放时启动播放器。
 
-import { Image as ImageIcon, ImageOff, Music2, Play, RotateCw, Video } from "lucide-react";
+import { Image as ImageIcon, ImageOff, Music2, Play, RotateCw, Video } from "@/components/ui/icons";
 import "./canvas-image-state.css";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCanvasNodeActions } from "./canvas-node-action-context";

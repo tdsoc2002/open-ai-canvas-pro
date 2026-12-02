@@ -23,7 +23,7 @@ import { AgentAvatarVideo } from "@/components/canvas/agent-avatar-video";
 import { AgentOtterAvatar, playAgentOtterAction } from "./agent-otter-action";
 import { AgentOrb, agentOrbStateForAvatar } from "@/components/ui/agent-orb";
 import { ModelPicker } from "@/components/model-picker";
-import { ArrowDown, BrainCircuit, Check, ChevronDown, Download, Ellipsis, History, LoaderCircle, Maximize2, MessageSquarePlus, Minus, PanelRight, PictureInPicture2, Scaling, Settings2, ShieldCheck, TriangleAlert, X, Blocks } from "lucide-react";
+import { ArrowDown, BrainCircuit, Check, ChevronDown, Download, Ellipsis, History, LoaderCircle, Maximize2, MessageSquarePlus, Minus, PanelRight, PictureInPicture2, Scaling, Settings2, ShieldCheck, TriangleAlert, X, Blocks } from "@/components/ui/icons";
 import { agentModifierShortcut } from "@/lib/canvas/agent-outbox";
 import { Button, Input, Popover } from "antd";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";

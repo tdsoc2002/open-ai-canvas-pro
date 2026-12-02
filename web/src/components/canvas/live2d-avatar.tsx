@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { translate } from "@/i18n";
 import { installLive2DLoader } from "@/services/live2d-loader";

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
 import { useTranslation } from "react-i18next";
-import { FileAudio, FileText, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Video, Blocks } from "lucide-react";
+import { FileAudio, FileText, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Video, Blocks } from "@/components/ui/icons";
 
 import { CanvasVideoPreviewImage } from "@/components/canvas/canvas-video-preview-image";
 import { CANVAS_FOLDER_THEME_OPTIONS, resolveCanvasFolderTheme, resolveCanvasFolderThemeCover } from "@/lib/canvas/canvas-folder-theme";

@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/ui/icons";
 
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
 import { useUpstreamNodes } from "@/components/canvas/canvas-node-graph-context";

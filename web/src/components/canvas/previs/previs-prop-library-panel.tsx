@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, FileUp } from "lucide-react";
+import { ChevronRight, FileUp } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { PREVIS_PROP_LIBRARY, formatPrevisPropSize, type PrevisPropItem } from "@/lib/canvas/previs/previs-prop-library";

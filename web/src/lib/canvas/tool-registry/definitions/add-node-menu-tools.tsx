@@ -1,4 +1,4 @@
-import { Folder, FolderOpen, Layers3, Palette, PersonStanding, UploadCloud, UserRound, Workflow } from "lucide-react";
+import { Folder, FolderOpen, Layers3, Palette, PersonStanding, UploadCloud, UserRound, Workflow } from "@/components/ui/icons";
 
 import { getNodeIcon, getNodeLabel } from "@/lib/canvas/node-registry";
 import { registerAddNodeMenuCommands, type AddNodeMenuCommand } from "@/lib/canvas/tool-registry";

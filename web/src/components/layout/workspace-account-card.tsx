@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ArrowUpRight, Gift, LogOut, RefreshCw, Settings, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Gift, LogOut, RefreshCw, Settings, ShieldCheck } from "@/components/ui/icons";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";

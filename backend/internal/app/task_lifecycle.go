@@ -77,7 +77,7 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	if err := s.prepareLogicalTaskRetry(task, billingInput); err != nil {
 		return nil, err
 	}
-	if err := s.requireCustomChannelsForTaskInput(billingInput); err != nil {
+	if err := rejectPersonalTaskProvider(billingInput); err != nil {
 		return nil, err
 	}
 	billingOrder, err := s.taskBillingOrder(userID, task, billingInput)

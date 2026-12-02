@@ -229,6 +229,38 @@ paths:
           description: 未登录
         "400":
           description: 分页参数无效
+    post:
+      summary: 确认后创建一笔充值或扩容订单
+      description: 合并订单支持同币种的不同商品。实付金额由服务端按当前价格和渠道汇率重新计算，并与用户确认的金额核对。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [providerId, idempotencyKey]
+              properties:
+                productId: { type: string, description: 旧版单商品请求使用 }
+                productIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  uniqueItems: true
+                  items: { type: string }
+                providerId: { type: string }
+                method: { type: string }
+                idempotencyKey: { type: string, maxLength: 120 }
+                chargeAmountFen: { type: integer, format: int64, minimum: 1 }
+                chargeCurrency: { type: string, enum: [CNY, USD] }
+              oneOf:
+                - required: [productId]
+                - required: [productIds, chargeAmountFen, chargeCurrency]
+      responses:
+        "200":
+          description: data.order 包含订单及结算入口，新订单携带商品明细 items
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /admin/api-logs/{id}:
     get:
       tags: [admin]
@@ -2734,6 +2766,7 @@ paths:
     get:
       tags: [agent]
       summary: 读取当前用户的 Agent 记忆文件
+      description: 第一次访问时创建空文件。
       responses:
         "200":
           {
@@ -2856,365 +2889,6 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { description: 记忆文件已在待确认修改之后变化，须重新查看 }
-  /agent/memories:
-    get:
-      tags: [agent]
-      summary: 列出当前用户的 Agent 记忆
-      parameters:
-        - in: query
-          name: status
-          schema:
-            type: string
-            enum: [pending, approved, rejected, expired]
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 500
-      responses:
-        "200":
-          description: 当前用户的记忆，含可选来源运行与工具执行证据；计数不是有效性评分
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [memories]
-                        properties:
-                          memories:
-                            type: array
-                            items: { $ref: "#/components/schemas/AgentMemory" }
-        "401":
-          $ref: "#/components/responses/Error"
-    post:
-      tags: [agent]
-      summary: 手动添加一条个人记忆（直接批准）
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [topic, category, situation]
-              properties:
-                topic: { type: string }
-                category: { type: string }
-                situation: { type: string }
-                lesson: { type: string }
-                source: { type: string }
-                steps:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      tool: { type: string }
-                      action: { type: string }
-                      note: { type: string }
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/export:
-    get:
-      tags: [agent]
-      summary: 导出当前用户的 Agent 记忆
-      responses:
-        "200":
-          description: 信封 data 为 version/kind/exportedAt/memories
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/import:
-    post:
-      tags: [agent]
-      summary: 导入 Agent 记忆 JSON
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                version: { type: integer }
-                kind: { type: string }
-                memories: { type: array }
-      responses:
-        "200":
-          description: 信封 data 含 imported、merged、skipped
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/settings:
-    get:
-      tags: [agent]
-      summary: 读取当前用户的记忆压缩设置与最近一次压缩状态
-      responses:
-        "200":
-          description: 压缩设置与最新提案状态；awaiting_review 不表示记忆已经修改
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data:
-                        { $ref: "#/components/schemas/AgentMemoryCompactView" }
-        "401":
-          $ref: "#/components/responses/Error"
-    patch:
-      tags: [agent]
-      summary: 更新记忆压缩周期和文本模型
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                compactInterval:
-                  type: string
-                  enum: [off, daily, weekly, monthly]
-                logicalModelId: { type: string }
-                channelId: { type: string }
-                channelModelKey: { type: string }
-                model: { type: string }
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/compact:
-    post:
-      tags: [agent]
-      summary: 生成一次待审批的个人记忆压缩提案（走用户文本模型计费）
-      description: 每批最多80条、输入最多48KiB，按稳定ID公平轮转。模型回调只保存提案，不修改已批准记忆；需由本人带version批准才应用。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                logicalModelId: { type: string }
-                channelId: { type: string }
-                channelModelKey: { type: string }
-                model: { type: string }
-      responses:
-        "200":
-          description: 信封 data 为含 taskId/proposalId 的压缩设置视图；通常为 queued，快速完成时可已进入 awaiting_review
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data:
-                        { $ref: "#/components/schemas/AgentMemoryCompactView" }
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/proposals:
-    get:
-      tags: [agent]
-      summary: 列出当前用户的记忆压缩提案
-      parameters:
-        - in: query
-          name: limit
-          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
-      responses:
-        "200":
-          description: 按创建时间倒序的用户私有压缩提案
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [proposals]
-                        properties:
-                          proposals:
-                            type: array
-                            items:
-                              {
-                                $ref: "#/components/schemas/AgentMemoryProposal",
-                              }
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/proposals/{proposalId}/decide:
-    parameters:
-      - in: path
-        name: proposalId
-        required: true
-        schema: { type: string }
-    post:
-      tags: [agent]
-      summary: 按版本批准或拒绝当前用户的压缩提案
-      description: 批准前锁定全部源记忆并比较输入快照，任一内容或状态变化时整批409且不留下部分修改。批准保留完整恢复版本；拒绝不改变记忆。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AgentMemoryProposalDecision" }
-      responses:
-        "200":
-          description: 操作成功后的压缩提案视图
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data: { $ref: "#/components/schemas/AgentMemoryProposal" }
-        "400":
-          description: 缺少或无效version、决定无效或请求包含未知字段
-        "401":
-          $ref: "#/components/responses/Error"
-        "404":
-          description: 对象不存在或不属于当前用户
-        "409":
-          description: version或记忆内容前置条件不匹配；整批未执行
-  /agent/memories/revisions:
-    get:
-      tags: [agent]
-      summary: 列出当前用户的记忆可恢复版本
-      parameters:
-        - in: query
-          name: limit
-          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
-      responses:
-        "200":
-          description: 按创建时间倒序的用户私有可恢复版本
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [revisions]
-                        properties:
-                          revisions:
-                            type: array
-                            items:
-                              {
-                                $ref: "#/components/schemas/AgentMemoryRevision",
-                              }
-        "401":
-          $ref: "#/components/responses/Error"
-  /agent/memories/revisions/{revisionId}/restore:
-    parameters:
-      - in: path
-        name: revisionId
-        required: true
-        schema: { type: string }
-    post:
-      tags: [agent]
-      summary: 按版本恢复一次已应用压缩前的记忆
-      description: 要求全部保留条目仍匹配应用后快照，且被删除ID未被复用；有后续编辑、删除或ID复用时整批409。不能覆盖他人记录，同一版本只成功恢复一次。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AgentMemoryRevisionRestore" }
-      responses:
-        "200":
-          description: 操作成功后的可恢复版本视图
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Envelope"
-                  - type: object
-                    properties:
-                      data: { $ref: "#/components/schemas/AgentMemoryRevision" }
-        "400":
-          description: 缺少或无效version、决定无效或请求包含未知字段
-        "401":
-          $ref: "#/components/responses/Error"
-        "404":
-          description: 对象不存在或不属于当前用户
-        "409":
-          description: version或记忆内容前置条件不匹配；整批未执行
-  /agent/memories/{id}:
-    parameters:
-      - in: path
-        name: id
-        required: true
-        schema: { type: string }
-    patch:
-      tags: [agent]
-      summary: 更新一条属于当前用户的记忆
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        "401":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-    delete:
-      tags: [agent]
-      summary: 删除一条属于当前用户的记忆
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        "401":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-  /agent/memories/{id}/decide:
-    post:
-      tags: [agent]
-      summary: 批准或拒绝一条属于当前用户的待审记忆
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [decision]
-              properties:
-                decision:
-                  type: string
-                  enum: [approve, reject]
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
   /agent/conversations:
     get:
       tags: [agent]
@@ -4003,55 +3677,6 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
-          $ref: "#/components/responses/Error"
-  /admin/agent-lessons:
-    get:
-      tags: [admin]
-      summary: 按用户筛选查看个人 Agent 记忆
-      parameters:
-        - in: query
-          name: status
-          schema:
-            type: string
-            enum: [pending, approved, rejected]
-        - in: query
-          name: userId
-          schema:
-            type: string
-        - in: query
-          name: keyword
-          schema:
-            type: string
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 200
-      responses:
-        "200":
-          description: 信封 data.lessons 含解析后的 steps、authorUserId、authorUsername、authorDisplayName
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-  /admin/agent-lessons/{id}:
-    delete:
-      tags: [admin]
-      summary: 删除一条用户的 Agent 记忆
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-        "404":
           $ref: "#/components/responses/Error"
   /auth/profile:
     get:
@@ -6353,182 +5978,6 @@ components:
               properties:
                 quote:
                   $ref: "#/components/schemas/LogicalModelQuote"
-    AgentMemoryStep:
-      type: object
-      required: [tool, action]
-      properties:
-        tool: { type: string }
-        action: { type: string }
-        note: { type: string }
-    AgentMemoryEvidence:
-      type: object
-      required: [sequence, tool]
-      properties:
-        sequence: { type: integer, minimum: 0 }
-        callId: { type: string }
-        tool: { type: string }
-    AgentMemory:
-      type: object
-      description: 用户私有记忆；来源事件只说明产生依据，不证明经验已验证有效；计数不是效果评分
-      required:
-        [
-          id,
-          topic,
-          category,
-          situation,
-          status,
-          hits,
-          injected,
-          createdAt,
-          updatedAt,
-        ]
-      properties:
-        id: { type: string }
-        topic: { type: string }
-        category: { type: string }
-        situation: { type: string }
-        lesson: { type: string }
-        steps:
-          type: array
-          items: { $ref: "#/components/schemas/AgentMemoryStep" }
-        source: { type: string }
-        originRunId: { type: string }
-        evidence:
-          type: array
-          maxItems: 8
-          items: { $ref: "#/components/schemas/AgentMemoryEvidence" }
-        status: { type: string, enum: [pending, approved, rejected, expired] }
-        hits:
-          {
-            type: integer,
-            format: int64,
-            minimum: 0,
-            description: 主动查阅次数，不等同成功次数,
-          }
-        injected:
-          {
-            type: integer,
-            format: int64,
-            minimum: 0,
-            description: 含该条目的模型任务实际入队次数,
-          }
-        lastVerifiedAt:
-          {
-            type: string,
-            format: date-time,
-            description: 原始验证时间；新建、去重、压缩及批准不刷新,
-          }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    AgentMemoryCompactSummary:
-      type: object
-      required: [rewritten, merged, removed, skipped]
-      properties:
-        rewritten: { type: integer, minimum: 0 }
-        merged: { type: integer, minimum: 0 }
-        removed: { type: integer, minimum: 0 }
-        skipped: { type: integer, minimum: 0 }
-    AgentMemoryCompactView:
-      type: object
-      required: [compactInterval, lastStatus]
-      properties:
-        compactInterval: { type: string, enum: [off, daily, weekly, monthly] }
-        logicalModelId: { type: string }
-        channelId: { type: string }
-        channelModelKey: { type: string }
-        model: { type: string }
-        taskId: { type: string }
-        proposalId: { type: string }
-        lastCompactAt: { type: string, format: date-time }
-        lastStatus:
-          type: string
-          enum:
-            [
-              idle,
-              queued,
-              running,
-              awaiting_review,
-              applied,
-              rejected,
-              restored,
-              succeeded,
-              failed,
-            ]
-          description: awaiting_review只表示提案生成；applied表示本人批准后已应用；succeeded表示本批无可应用修改
-        lastError: { type: string }
-        summary: { $ref: "#/components/schemas/AgentMemoryCompactSummary" }
-    AgentMemoryChange:
-      type: object
-      required: [kind, before, after]
-      properties:
-        kind: { type: string, enum: [rewrite, merge] }
-        before:
-          type: array
-          minItems: 1
-          maxItems: 80
-          items: { $ref: "#/components/schemas/AgentMemory" }
-        after: { $ref: "#/components/schemas/AgentMemory" }
-    AgentMemoryProposal:
-      type: object
-      required: [id, status, version, summary, changes, createdAt]
-      properties:
-        id: { type: string }
-        status:
-          {
-            type: string,
-            enum: [generating, pending, approved, rejected, no_changes, failed],
-          }
-        version: { type: integer, format: int64, minimum: 1 }
-        taskId: { type: string }
-        summary: { $ref: "#/components/schemas/AgentMemoryCompactSummary" }
-        changes:
-          type: array
-          maxItems: 80
-          items: { $ref: "#/components/schemas/AgentMemoryChange" }
-        createdAt: { type: string, format: date-time }
-        decidedAt: { type: string, format: date-time }
-    AgentMemoryProposalDecision:
-      type: object
-      additionalProperties: false
-      required: [decision, version]
-      properties:
-        decision: { type: string, enum: [approve, reject] }
-        version:
-          {
-            type: integer,
-            format: int64,
-            minimum: 1,
-            description: 列表中读到的提案版本,
-          }
-    AgentMemoryRevision:
-      type: object
-      required: [id, proposalId, version, before, after, createdAt]
-      properties:
-        id: { type: string }
-        proposalId: { type: string }
-        version: { type: integer, format: int64, minimum: 1 }
-        before:
-          type: array
-          maxItems: 80
-          items: { $ref: "#/components/schemas/AgentMemory" }
-        after:
-          type: array
-          maxItems: 80
-          items: { $ref: "#/components/schemas/AgentMemory" }
-        createdAt: { type: string, format: date-time }
-        restoredAt: { type: string, format: date-time }
-    AgentMemoryRevisionRestore:
-      type: object
-      additionalProperties: false
-      required: [version]
-      properties:
-        version:
-          {
-            type: integer,
-            format: int64,
-            minimum: 1,
-            description: 列表中读到的恢复版本；当前内容也必须匹配应用后快照,
-          }
     AgentCanvasUndoReceipt:
       type: object
       required: [runId, canvasId, stepId, expectedSnapshotHash]

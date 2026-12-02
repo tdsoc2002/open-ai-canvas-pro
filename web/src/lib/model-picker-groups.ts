@@ -1,11 +1,10 @@
 import { groupModelsByDisplayName, isDirectSystemModel, type DisplayModelGroup } from "@/lib/model-selection";
-import { modelIcon, modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
+import { modelIcon, modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 
 export type ModelPickerGroup = {
     key: string;
     label: string;
     icon: string;
-    scope: string;
     kind: "product" | "channel";
     models: DisplayModelGroup[];
 };
@@ -50,7 +49,7 @@ export function groupModelsForPicker(config: AiConfig, options: string[], presen
             const key = JSON.stringify(["product", label]);
             let group = groups.get(key);
             if (!group) {
-                group = { key, label, icon: modelIcon(config, value), scope: "平台服务", kind: "product", models: [] };
+                group = { key, label, icon: modelIcon(config, value), kind: "product", models: [] };
                 groups.set(key, group);
             }
             const channelLabel = modelChannelLabel(config, value);
@@ -62,9 +61,8 @@ export function groupModelsForPicker(config: AiConfig, options: string[], presen
             const key = JSON.stringify(["channel", channel.id]);
             groups.set(key, {
                 key,
-                label: channel.scope === "system" ? "系统模型" : channel.name || "未命名渠道",
+                label: channel.scope === "system" ? "可用模型" : channel.name || "未命名渠道",
                 icon: modelIcon(config, otherModels[0]),
-                scope: channel.id === PUBLIC_MODEL_CATALOG_ID ? "" : "我的模型",
                 kind: "channel",
                 models: groupModelsByDisplayName(config, otherModels),
             });

@@ -1,9 +1,9 @@
-import { Button } from "antd";
-import { LoaderCircle, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { MediaPreview } from "@/components/media-preview";
+import { IconButton } from "@/components/ui/base/buttons";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { LoaderCircle, RotateCcw } from "@/components/ui/icons";
 import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
 import type { GenerationTask } from "@/services/api/task-center";
 import { isTaskActive, isTaskFailed, isTaskRetryBlocked, taskAttentionReason, taskKindIcon, taskMediaKind } from "./task-shared";
@@ -50,9 +50,7 @@ export function TaskGridCard({ task, actingId, onOpen, onRetry }: { task: Genera
                     <p>{taskAttentionReason(task)}</p>
                     {!retryBlocked ? (
                         <Tooltip title={task.canRecoverMedia ? t("library.tasks.row.retrySaveHint") : t("library.tasks.row.retryTask")}>
-                            <Button type="text" size="small" icon={<RotateCcw />} loading={actingId === task.id} onClick={onRetry}>
-                                {t(task.canRecoverMedia ? "library.tasks.row.retrySave" : "library.tasks.row.retryTask")}
-                            </Button>
+                            <IconButton size="xs" icon={RotateCcw} aria-label={t(task.canRecoverMedia ? "library.tasks.row.retrySave" : "library.tasks.row.retryTask")} loading={actingId === task.id} onClick={onRetry} />
                         </Tooltip>
                     ) : null}
                 </div>

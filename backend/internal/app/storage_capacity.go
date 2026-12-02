@@ -272,9 +272,9 @@ func (s *Service) AdminRevokeUserStorageGrant(actor *model.User, grantID string,
 
 // afterStorageOrderGranted 让本实例的只读判定立即看到新容量；其它实例依赖短 TTL。
 func (s *Service) afterStorageOrderGranted(order *model.PaymentOrder) {
-	if order == nil || order.ProductKind != model.TopupProductKindStorage || order.Status != model.PaymentOrderCredited {
+	if order == nil || order.StorageBytes <= 0 || order.Status != model.PaymentOrderCredited {
 		return
 	}
 	s.invalidateStorageStatus(order.UserID)
-	slog.Info("storage grant applied", "user", order.UserID, "order", order.ID, "bytes", order.StorageBytes, "days", order.StorageDurationDays)
+	slog.Info("storage grant applied", "user", order.UserID, "order", order.ID, "bytes", order.StorageBytes)
 }

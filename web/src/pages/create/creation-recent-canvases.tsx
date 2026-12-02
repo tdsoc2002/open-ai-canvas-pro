@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useMemo, useRef, useState } from "react";
 import { App } from "antd";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Clock3, LoaderCircle, PanelsTopLeft, Plus } from "lucide-react";
+import { ArrowUpRight, Clock3, LoaderCircle, PanelsTopLeft, Plus } from "@/components/ui/icons";
 import { Link, useNavigate } from "react-router";
 
 import { ProjectPreview } from "@/components/canvas/canvas-project-card";

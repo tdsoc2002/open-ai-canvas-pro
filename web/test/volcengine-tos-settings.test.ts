@@ -51,7 +51,6 @@ describe("Volcengine TOS storage settings", () => {
             hasAccessKeySecret: true,
             hasSessionToken: false,
             pathStyle: false,
-            allowUserStorage: false,
             publicBaseUrl: "",
             pathPrefix: "open-ai-canvas",
         };

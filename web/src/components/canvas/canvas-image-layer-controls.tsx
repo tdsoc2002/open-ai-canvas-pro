@@ -2,7 +2,7 @@ import { Popover } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Layers3, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Layers3, RefreshCw } from "@/components/ui/icons";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import type { CanvasNodeData } from "@/types/canvas";
 

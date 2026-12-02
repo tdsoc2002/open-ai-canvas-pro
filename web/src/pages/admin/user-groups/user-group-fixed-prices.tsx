@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Form, InputNumber, Select } from "antd";
 import type { FormInstance } from "antd";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/icons";
 import { useMemo } from "react";
 
 import { listAdminLogicalModels } from "@/services/api/logical-models";

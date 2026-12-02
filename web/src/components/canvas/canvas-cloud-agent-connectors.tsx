@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Cable, Cloud, Hash, MessageSquareText, PlugZap, RefreshCw, Shapes } from "lucide-react";
+import { ArrowRight, Cable, Cloud, Hash, MessageSquareText, PlugZap, RefreshCw, Shapes } from "@/components/ui/icons";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import GithubLogo from "@lobehub/icons/es/Github/components/Mono";
 import NotionLogo from "@lobehub/icons/es/Notion/components/Mono";

@@ -50,6 +50,43 @@ func TestPeriodicPurchaseLimitCountsUnpaidOrders(t *testing.T) {
 	}
 }
 
+func TestCombinedPaymentOrderCountsEveryItemAndReleasesStock(t *testing.T) {
+	db := openPaymentTestDB(t)
+	repo := New(db)
+	products := []model.TopupProduct{
+		{ID: "limited-stock", Kind: model.TopupProductKindCredits, Currency: "CNY", AmountFen: 100, CreditsMicrocredits: 100_000_000, Enabled: true, SaleStrategy: model.TopupSaleStrategyInventory, StockTotal: 1, StockRemaining: 1},
+		{ID: "weekly", Kind: model.TopupProductKindCredits, Currency: "CNY", AmountFen: 100, CreditsMicrocredits: 100_000_000, Enabled: true, SaleStrategy: model.TopupSaleStrategyPeriodic, PeriodDays: 7, PeriodPurchaseLimit: 1},
+	}
+	if err := db.Create(&products).Error; err != nil {
+		t.Fatal(err)
+	}
+	order := paymentLimitTestOrder("bundle", products[0].ID)
+	order.AmountFen, order.ChargeAmountFen, order.CreditsMicrocredits = 200, 200, 200_000_000
+	for _, product := range products {
+		order.Items = append(order.Items, model.PaymentOrderItemSnapshot{
+			ProductID: product.ID, ProductKind: product.Kind, AmountFen: product.AmountFen,
+			Currency: product.Currency, CreditsMicrocredits: product.CreditsMicrocredits,
+		})
+	}
+	if _, created, err := repo.CreatePaymentOrderWithProductReservation(order); err != nil || !created {
+		t.Fatalf("combined order created=%v err=%v", created, err)
+	}
+	weekly := paymentLimitTestOrder("weekly-order", products[1].ID)
+	if _, _, err := repo.CreatePaymentOrderWithProductReservation(weekly); !errors.Is(err, ErrTopupUnavailable) {
+		t.Fatalf("periodic item in combined order was not counted: %v", err)
+	}
+	if err := repo.MarkPaymentOrderClosed(order.ID, "CLOSED"); err != nil {
+		t.Fatal(err)
+	}
+	stock, err := repo.TopupProduct(products[0].ID)
+	if err != nil || stock.StockRemaining != 1 {
+		t.Fatalf("released stock=%+v err=%v", stock, err)
+	}
+	if _, created, err := repo.CreatePaymentOrderWithProductReservation(weekly); err != nil || !created {
+		t.Fatalf("periodic order after close created=%v err=%v", created, err)
+	}
+}
+
 // 商品更新在锁内按最新库存计算，不能把并发下单扣减的库存写回旧值。
 func TestUpdateTopupProductKeepsConcurrentStockReservation(t *testing.T) {
 	db := openPaymentTestDB(t)

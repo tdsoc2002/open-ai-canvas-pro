@@ -88,28 +88,28 @@ test("ordinary accounts switch avatars while keeping the Joysee site skin", asyn
     await account("creator-b");
     expect(output.dataset.skin).toBe("joysee-minimal");
     expect(output.dataset.bundle).toBe("site-bundle");
-    await act(async () => {
-        useAppearancePreferencesStore.getState().update("creator-b", { avatar: "orb" });
-    });
-    expect(output.dataset.type).toBe("orb");
+    expect(output.dataset.avatar).toBe("site");
     await account("creator-a");
     expect(output.dataset.type).toBe("bundle");
+    expect(output.dataset.bundle).toBe("");
     expect(output.dataset.skin).toBe("joysee-minimal");
     await account(null);
     expect(output.dataset.bundle).toBe("site-bundle");
     expect(output.dataset.skin).toBe("joysee-minimal");
 });
 
-test("reload ignores obsolete skin preferences and keeps the saved avatar", async () => {
+test("reload ignores obsolete skin preferences and replaces the retired orb with the built-in avatar", async () => {
     await account("creator-a");
     const serialized = JSON.stringify({ state: { byUser: { "creator-a": { skinId: "classic", avatar: "orb" } } }, version: 0 });
     dom.localStorage.setItem("canvas:personal-appearance", serialized);
     await useAppearancePreferencesStore.persist.rehydrate();
     const output = await render();
-    expect(output.dataset.avatar).toBe("orb");
+    expect(output.dataset.avatar).toBe("classic");
+    expect(output.dataset.type).toBe("bundle");
+    expect(output.dataset.bundle).toBe("");
     expect(output.dataset.skin).toBe("joysee-minimal");
-    expect(() => useAppearancePreferencesStore.getState().update("", { avatar: "orb" })).toThrow();
-    expect(useAppearancePreferencesStore.getState().byUser["creator-a"]).toEqual({ avatar: "orb" });
+    expect(() => useAppearancePreferencesStore.getState().update("", { avatar: "classic" })).toThrow();
+    expect(useAppearancePreferencesStore.getState().byUser["creator-a"]).toEqual({ avatar: "classic" });
     await act(async () => {
         useAppearancePreferencesStore.getState().update("creator-a", { avatar: "site" });
     });

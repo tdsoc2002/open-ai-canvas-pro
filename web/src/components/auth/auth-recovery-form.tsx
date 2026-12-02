@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { App, Button, Input } from "antd";
-import { ArrowLeft, MailQuestion, TriangleAlert } from "lucide-react";
+import { ArrowLeft, MailQuestion, TriangleAlert } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import type { AuthView } from "@/lib/auth-entry";

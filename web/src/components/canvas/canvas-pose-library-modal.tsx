@@ -1,6 +1,6 @@
 import { App, Button, Input } from "antd";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Check, ImageOff, Maximize2, PersonStanding, Search, X } from "lucide-react";
+import { Check, ImageOff, Maximize2, PersonStanding, Search, X } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type InsertAssetPayload } from "@/components/canvas/asset-picker-modal";

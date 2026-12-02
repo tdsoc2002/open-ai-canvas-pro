@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Select } from "antd";
-import { ArrowRight, Building2, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Building2, Plus, UserPlus, Users } from "@/components/ui/icons";
 import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
 import { PageHeader } from "@/components/layout/workspace-page";
 import { openTeamInvitations } from "@/components/layout/team-invitation-center";

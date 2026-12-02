@@ -1,5 +1,5 @@
 import { App, Button, Input, Skeleton, type InputRef } from "antd";
-import { AlertTriangle, Brush, KeyRound, RefreshCw, RotateCcw, Save, Shapes } from "lucide-react";
+import { AlertTriangle, Brush, KeyRound, RefreshCw, RotateCcw, Save, Shapes } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 

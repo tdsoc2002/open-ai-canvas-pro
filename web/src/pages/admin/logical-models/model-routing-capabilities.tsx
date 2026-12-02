@@ -1,7 +1,7 @@
 import { Button, InputNumber, Tag } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
 import { Callout } from "@/pages/admin/ui/controls";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw } from "@/components/ui/icons";
 import type { ReactNode } from "react";
 
 import type { CapabilityImageSize, CapabilitySpec, OptionConstraint } from "@/services/api/logical-models";

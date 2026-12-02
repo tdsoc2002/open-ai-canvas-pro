@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { CanvasToolPopover } from "./canvas-tool-popover";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { LoaderCircle, Wrench, X, XCircle, Aperture } from "lucide-react";
+import { LoaderCircle, Wrench, X, XCircle, Aperture } from "@/components/ui/icons";
 
 import { listTools, type ToolScope, type ToolSummary } from "@/services/api/tools";
 import { FEED_TABS, toAbsoluteUrl } from "@/lib/canvas/canvas-tool-presentation";

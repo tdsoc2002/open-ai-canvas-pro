@@ -26,6 +26,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
     },
     videoSettings: {
         label: "동영상 설정",
+        outputCount: "{{count}}개",
     },
     workspaceHistory: {
         title: "기록 · 최근 30개(Agent 포함)",

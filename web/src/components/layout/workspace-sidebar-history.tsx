@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "lucide-react";
+import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "@/components/ui/icons";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";

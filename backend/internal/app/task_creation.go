@@ -45,6 +45,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectPersonalTaskProvider(normalizedInput); err != nil {
+		return nil, err
+	}
 	if err := s.requireTaskGenerationFeatures(userID, req.ProjectID, taskType, req.Operation, req.workbenchKind, normalizedInput); err != nil {
 		return nil, err
 	}
@@ -111,28 +114,14 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		}
 	}
 
-	var routed *RoutedModel
 	logicalModelID := strings.TrimSpace(req.LogicalModelID)
-	workflowProviderTask := taskInputUsesWorkflowProvider(normalizedInput)
-	frontendEnabled := false
-	if workflowProviderTask {
-		config, _ := normalizedInput["config"].(map[string]any)
-		if err := s.RequireWorkflowPluginForUser(userID, strings.TrimSpace(fmt.Sprint(config["interfaceType"]))); err != nil {
-			return nil, err
-		}
-	} else {
-		// 工作流是独立执行器；普通模型仍严格使用主线的目录和路由校验。
-		frontendEnabled, err = s.FeatureEnabled(FeatureFrontendModels)
-		if err != nil {
-			return nil, err
-		}
+	frontendEnabled, err := s.FeatureEnabled(FeatureFrontendModels)
+	if err != nil {
+		return nil, err
 	}
-
-	if !workflowProviderTask {
-		routed, normalizedInput, err = s.resolveTaskModelSelection(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled)
-		if err != nil {
-			return nil, err
-		}
+	routed, normalizedInput, err := s.resolveTaskModelSelection(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled)
+	if err != nil {
+		return nil, err
 	}
 
 	if strings.HasPrefix(taskType, "video_") && !hasExecutableProviderVideoConfig(normalizedInput) {
@@ -144,9 +133,6 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	// 前端自管的文本持久化任务：直连模型生成、增量上报 text-deltas，不排入 worker 队列生成。
 	if isTextReplayTaskRequest(normalizedInput) {
 		return s.createTextReplayTask(userID, req, normalizedInput)
-	}
-	if err := s.requireCustomChannelsForTaskInput(normalizedInput); err != nil {
-		return nil, err
 	}
 	if err := s.ValidateTaskCapability(normalizedInput); err != nil {
 		return nil, err
@@ -340,16 +326,12 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 	return nil
 }
 
-// resolveTaskModelSelection 根据请求实际携带的模型选择决定路由方式。
-// 显式系统渠道和用户自定义渠道请求不能被全局前台模型开关误判；
-// 它们仍分别进入系统目录校验或自定义渠道的功能、能力与安全校验。
+// resolveTaskModelSelection 根据请求选择系统渠道模型或逻辑模型。
 func (s *Service) resolveTaskModelSelection(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool) (*RoutedModel, map[string]any, error) {
-	customChannelTask := taskInputUsesCustomChannel(input)
-	if frontendEnabled && !taskInputUsesSystemChannel(input) && !customChannelTask {
+	if frontendEnabled && !taskInputUsesSystemChannel(input) {
 		if logicalModelID == "" {
 			return nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
 		}
-		// 系统渠道和前台模型都按用户分组过滤可用渠道；自定义渠道不受分组约束。
 		access, err := s.userGroupAccess(userID)
 		if err != nil {
 			return nil, input, err
@@ -368,20 +350,12 @@ func (s *Service) resolveTaskModelSelection(userID string, input map[string]any,
 	if logicalModelID != "" {
 		return nil, input, ModelCatalogMismatch("模型目录已更新，请重新选择")
 	}
-	// 自定义渠道没有系统 channelId；它会在后续由自定义渠道功能开关、
-	// 能力校验和 provider 配置校验共同处理，不能误报为“缺少系统渠道”。
-	if !customChannelTask {
-		access, err := s.userGroupAccess(userID)
-		if err != nil {
-			return nil, input, err
-		}
-		resolvedInput, err := s.resolveSystemChannelModelSelection(access, input, taskType, operation)
-		if err != nil {
-			return nil, input, err
-		}
-		return nil, resolvedInput, nil
+	access, err := s.userGroupAccess(userID)
+	if err != nil {
+		return nil, input, err
 	}
-	return nil, input, nil
+	resolvedInput, err := s.resolveSystemChannelModelSelection(access, input, taskType, operation)
+	return nil, resolvedInput, err
 }
 
 func applyRoutedProviderSelection(input map[string]any, routed *RoutedModel) map[string]any {
@@ -552,11 +526,14 @@ func validateTaskType(taskType string) error {
 	return fmt.Errorf("不支持的任务类型：%s", taskType)
 }
 
-func (s *Service) requireCustomChannelsForTaskInput(input map[string]any) error {
-	if !taskInputUsesCustomChannel(input) {
-		return nil
+func rejectPersonalTaskProvider(input map[string]any) error {
+	if taskInputUsesWorkflowProvider(input) {
+		return Forbidden("个人 RunningHub 工作流已移除")
 	}
-	return s.RequireFeature(FeatureCustomChannels)
+	if taskInputUsesCustomChannel(input) {
+		return Forbidden("自定义渠道已移除，请选择可用模型")
+	}
+	return nil
 }
 
 // resolveSystemChannelModelSelection 是系统渠道任务的 admission 边界。

@@ -1,38 +1,31 @@
 import { App, Button } from "antd";
-import { ArrowLeft, Boxes, Bug, Cloud, Inbox, MessageSquareText, RadioTower, ShieldCheck, SlidersHorizontal, UserRound, Workflow, BookMarked } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowLeft, Boxes, Bug, Inbox, MessageSquareText, ShieldCheck, SlidersHorizontal, UserRound, BookMarked } from "@/components/ui/icons";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 
-import { UserOSSSettingsForm } from "@/components/layout/user-oss-settings-form";
-import { secretKeyProtocolIds, useUserProtocolCatalog } from "@/hooks/use-user-protocol-catalog";
 import { refreshSystemChannels } from "@/lib/user-session";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { ChannelSettingsPane, channelValidationError, focusInvalidChannelField, isChannelReady } from "./channel-settings-pane";
 import { ModelDefaultGrid } from "./model-default-grid";
 import { PromptPreferencesPane } from "./prompt-preferences-pane";
 import DiagnosticsPanel from "./diagnostics-panel";
 import AgentMemoryPane from "./agent-memory-pane";
-const RunningHubSettingsPane = lazy(() => import("./runninghub-settings-pane").then((module) => ({ default: module.RunningHubSettingsPane })));
-import { RUNNINGHUB_PLUGIN_ID } from "@/lib/plugins/builtin/workflows";
-import { usePluginStore } from "@/stores/use-plugin-store";
 import { ProfilePane } from "./profile-pane";
 import { FeedbackInboxPane } from "./feedback-inbox-pane";
 import { ArkAssetsPane } from "./ark-assets-pane";
 import { PreferencesPane } from "./preferences-pane";
 import { arkPortraitOverviewQueryKey, getArkPortraitOverview } from "@/services/api/ark-portraits";
-import { getUserOSSSetting } from "@/services/api/resources";
 import "./settings-page.css";
 
-type ConfigSectionKey = "profile" | "channels" | "models" | "runninghub" | "preferences" | "prompts" | "agent-memory" | "storage" | "ark-assets" | "diagnostics" | "feedbacks";
+type ConfigSectionKey = "profile" | "models" | "preferences" | "prompts" | "agent-memory" | "ark-assets" | "diagnostics" | "feedbacks";
 type ConfigSectionGroup = "general" | "creation" | "integrations" | "support";
 
 const configSectionGroups: ConfigSectionGroup[] = ["general", "creation", "integrations", "support"];
 
 /**
- * 分类按用途分组：账户与通用 → 创作 → 渠道与存储 → 帮助与反馈。
+ * 分类按用途分组，名称与说明由翻译字典提供。
  * 分组名在 settings.groups.<group>，分类名称与说明在 settings.sections.<key>。
  */
 const configSections: Array<{ key: ConfigSectionKey; group: ConfigSectionGroup; icon: ReactNode }> = [
@@ -41,17 +34,10 @@ const configSections: Array<{ key: ConfigSectionKey; group: ConfigSectionGroup; 
     { key: "models", group: "creation", icon: <Boxes className="size-4" /> },
     { key: "prompts", group: "creation", icon: <MessageSquareText className="size-4" /> },
     { key: "agent-memory", group: "creation", icon: <BookMarked className="size-4" /> },
-    { key: "channels", group: "integrations", icon: <RadioTower className="size-4" /> },
-    { key: "runninghub", group: "integrations", icon: <Workflow className="size-4" /> },
-    { key: "storage", group: "integrations", icon: <Cloud className="size-4" /> },
     { key: "ark-assets", group: "integrations", icon: <ShieldCheck className="size-4" /> },
     { key: "feedbacks", group: "support", icon: <Inbox className="size-4" /> },
     { key: "diagnostics", group: "support", icon: <Bug className="size-4" /> },
 ];
-
-export function isConfigSection(value: string | null): value is ConfigSectionKey {
-    return configSections.some((section) => section.key === value);
-}
 
 export default function SettingsPage() {
     const { message } = App.useApp();
@@ -60,56 +46,14 @@ export default function SettingsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const requestedSection = searchParams.get("section");
     const userId = useUserStore((state) => state.user?.id);
-    const queryClient = useQueryClient();
-    const storageQueryKey = ["settings", "personal-storage", userId] as const;
-    const storageQuery = useQuery({ queryKey: storageQueryKey, queryFn: ({ signal }) => getUserOSSSetting(signal), enabled: Boolean(userId), staleTime: 0, refetchOnWindowFocus: true });
-    const personalStorage = userId && storageQuery.isSuccess && storageQuery.data.setting?.allowUserStorage === true ? storageQuery.data.setting : undefined;
-    const personalStorageAllowed = Boolean(personalStorage);
-    const storageDenied = storageQuery.isSuccess && !personalStorageAllowed;
-    const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
-    const runtimeStatuses = usePluginStore((state) => state.runtimeStatuses);
-    const runningHubPluginEnabled = runtimeStatuses[RUNNINGHUB_PLUGIN_ID] === "enabled";
-    const requestedSectionEnabled = (requestedSection !== "runninghub" || runningHubPluginEnabled) && (requestedSection !== "storage" || personalStorageAllowed);
-    const initialSection = isConfigSection(requestedSection) && requestedSectionEnabled ? requestedSection : "profile";
-    const [activeTab, setActiveTab] = useState<ConfigSectionKey>(initialSection === "channels" && !customChannelsEnabled ? "models" : initialSection);
-    const config = useConfigStore((state) => state.config);
     const effectiveConfig = useEffectiveConfig();
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const shouldPromptContinue = searchParams.get("continue") === "1";
-    const userChannels = config.channels.filter((channel) => channel.scope !== "system");
-    const protocolCatalog = useUserProtocolCatalog(customChannelsEnabled);
-    const secretKeyProtocols = useMemo(() => secretKeyProtocolIds(protocolCatalog), [protocolCatalog]);
     // 方舟素材库只在管理员开放后显示；读取中或读取失败时，仅在链接直达该分类时保留入口，由分类内展示加载与重试。
     const arkOverviewQuery = useQuery({ queryKey: arkPortraitOverviewQueryKey, queryFn: ({ signal }) => getArkPortraitOverview(signal), enabled: Boolean(userId), staleTime: 60_000 });
     const arkAssetsVisible = arkOverviewQuery.data ? arkOverviewQuery.data.enabled : requestedSection === "ark-assets";
-    const visibleConfigSections = useMemo(
-        () =>
-            (customChannelsEnabled ? configSections : configSections.filter((section) => section.key !== "channels"))
-                .filter((section) => section.key !== "runninghub" || runningHubPluginEnabled)
-                .filter((section) => section.key !== "ark-assets" || arkAssetsVisible)
-                .filter((section) => section.key !== "storage" || personalStorageAllowed),
-        [arkAssetsVisible, customChannelsEnabled, runningHubPluginEnabled, personalStorageAllowed],
-    );
-
-    const isVisibleConfigSection = (value: string | null): value is ConfigSectionKey => isConfigSection(value) && visibleConfigSections.some((section) => section.key === value);
-
-    useEffect(() => {
-        if (requestedSection === "storage" && storageDenied) {
-            setSearchParams(
-                (previous) => {
-                    const next = new URLSearchParams(previous);
-                    next.set("section", "profile");
-                    return next;
-                },
-                { replace: true },
-            );
-        }
-        if (isVisibleConfigSection(requestedSection)) {
-            setActiveTab(requestedSection);
-            return;
-        }
-        setActiveTab(requestedSection === "channels" && !customChannelsEnabled ? "models" : "profile");
-    }, [customChannelsEnabled, requestedSection, setSearchParams, storageDenied, visibleConfigSections]);
+    const visibleConfigSections = configSections.filter((section) => section.key !== "ark-assets" || arkAssetsVisible);
+    const activeTab = visibleConfigSections.find((section) => section.key === requestedSection)?.key ?? (shouldPromptContinue ? "models" : "profile");
 
     useEffect(() => {
         if (!userId) return;
@@ -123,25 +67,15 @@ export default function SettingsPage() {
     }, [message, t, userId]);
 
     const selectSection = (section: ConfigSectionKey) => {
-        if (!isVisibleConfigSection(section)) return;
-        setActiveTab(section);
         const next = new URLSearchParams(searchParams);
         next.set("section", section);
         setSearchParams(next, { replace: true });
     };
 
     const finishConfig = () => {
-        const invalidChannel = customChannelsEnabled ? userChannels.find((channel) => channelValidationError(channel, secretKeyProtocols)) : undefined;
-        if (invalidChannel) {
-            selectSection("channels");
-            message.warning(t("account.settings.channelError", { name: invalidChannel.name || t("account.settings.channels.unnamed"), error: channelValidationError(invalidChannel, secretKeyProtocols) }));
-            focusInvalidChannelField(invalidChannel, secretKeyProtocols);
-            return;
-        }
-        const workflowReady = Boolean(runningHubPluginEnabled && config.runningHub.enabled && config.runningHub.workflowId.trim() && config.runningHub.baseUrl.trim() && config.runningHub.apiKey.trim());
-        if (!effectiveConfig.channels.some((channel) => isChannelReady(channel, secretKeyProtocols)) && !workflowReady) {
-            selectSection(customChannelsEnabled ? "channels" : "models");
-            message.error(customChannelsEnabled ? (shouldPromptContinue ? t("account.settings.needChannel") : t("account.settings.noChannel")) : t("account.settings.noSystemModel"));
+        if (!effectiveConfig.models.length) {
+            selectSection("models");
+            message.error(t("account.settings.noSystemModel"));
             return;
         }
         message.success(t("account.settings.saved"));
@@ -152,11 +86,6 @@ export default function SettingsPage() {
         profile: (
             <SettingsPane>
                 <ProfilePane key={userId} />
-            </SettingsPane>
-        ),
-        channels: (
-            <SettingsPane>
-                <ChannelSettingsPane onOpenModels={() => selectSection("models")} onOpenRunningHub={runningHubPluginEnabled ? () => selectSection("runninghub") : undefined} />
             </SettingsPane>
         ),
         models: (
@@ -171,13 +100,6 @@ export default function SettingsPage() {
                 </div>
             </SettingsPane>
         ),
-        runninghub: runningHubPluginEnabled ? (
-            <SettingsPane>
-                <Suspense fallback={<span role="status">正在加载工作流配置…</span>}>
-                    <RunningHubSettingsPane />
-                </Suspense>
-            </SettingsPane>
-        ) : null,
         preferences: (
             <SettingsPane>
                 <PreferencesPane />
@@ -189,13 +111,8 @@ export default function SettingsPage() {
             </SettingsPane>
         ),
         "agent-memory": (
-            <SettingsPane>
-                <div className="settings-pane-header">
-                    <div className="min-w-0">
-                        <h2>{t("settings.sections.agent-memory.label")}</h2>
-                    </div>
-                </div>
-                <div className="settings-section">
+            <SettingsPane fill>
+                <div className="settings-section h-full">
                     <AgentMemoryPane />
                 </div>
             </SettingsPane>
@@ -205,20 +122,13 @@ export default function SettingsPage() {
                 <DiagnosticsPanel taskId={searchParams.get("taskId") || undefined} projectId={searchParams.get("projectId") || undefined} />
             </SettingsPane>
         ),
-        storage: personalStorage ? (
-            <SettingsPane>
-                <div className="settings-section">
-                    <UserOSSSettingsForm key={userId} initialSetting={personalStorage} onSaved={(setting) => queryClient.setQueryData(storageQueryKey, { setting })} />
-                </div>
-            </SettingsPane>
-        ) : null,
         "ark-assets": (
             <SettingsPane>
                 <ArkAssetsPane />
             </SettingsPane>
         ),
         feedbacks: (
-            <SettingsPane>
+            <SettingsPane fill>
                 <FeedbackInboxPane />
             </SettingsPane>
         ),
@@ -271,7 +181,7 @@ export default function SettingsPage() {
                 </aside>
                 <section className="settings-content flex min-h-0 min-w-0 flex-1 flex-col">
                     <div className="app-workspace-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6 md:py-5">
-                        <div className={`settings-pane-root ${activeTab === "prompts" ? "h-full w-full" : "mx-auto w-full max-w-none"}`}>{panes[activeTab]}</div>
+                        <div className={`settings-pane-root ${activeTab === "prompts" || activeTab === "feedbacks" || activeTab === "agent-memory" ? "h-full w-full" : "mx-auto w-full max-w-none"}`}>{panes[activeTab]}</div>
                     </div>
                 </section>
             </div>

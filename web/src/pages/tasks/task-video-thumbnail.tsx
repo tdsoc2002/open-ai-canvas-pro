@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Video } from "lucide-react";
+import { Video } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { MediaPreview } from "@/components/media-preview";
 import { captureVideoPoster } from "@/lib/video-poster";

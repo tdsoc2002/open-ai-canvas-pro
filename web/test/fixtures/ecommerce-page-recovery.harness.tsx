@@ -1165,11 +1165,11 @@ describe("真实电商页面生命周期", () => {
         expect(sessions.peekEcommerceWorkspace(scope)?.draft).toMatchObject({ platform: "amazon", language: "ru", count: 4 });
         expect(paidSubmissions).toHaveLength(0);
     });
-    test("创作场景区分视频灰度项，主副图和张数步进更新真实草稿", async () => {
+    test("开放商品视频时顶部只显示图片，主副图和张数步进更新真实草稿", async () => {
+        useUserStore.setState(({ features }) => ({ features: { ...features, ecommerceVideoEnabled: true, videoWorkbenchEnabled: true } }));
         await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
         await render();
-        // 未开放商品视频时不放永远点不了的按钮。
-        expect(host.querySelector(".ecs-kind-switch")?.textContent).not.toContain("商品视频");
+        expect(host.querySelector(".ecs-kind-switch")?.textContent?.trim()).toBe("图片");
         const mainSecondary = Array.from(host.querySelectorAll<HTMLButtonElement>(".ecs-scene")).find((button) => button.textContent?.includes("主副图"))!;
         await act(async () => {
             mainSecondary.click();

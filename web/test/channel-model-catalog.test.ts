@@ -48,16 +48,13 @@ function configForCatalog(catalog: ChannelModelCatalogItem[], input: Partial<AiC
         models: catalog.map((item) => item.id),
     });
     const configured = { ...channel, modelCosts: mergeFetchedChannelModelCosts(channel, catalog) };
-    const normalized = normalizeConfigSnapshot({
-        config: {
-            ...defaultConfig,
-            ...input,
-            channels: [configured],
-            model: `flow::${catalog[0]!.id}`,
-            videoModel: `flow::${catalog[0]!.id}`,
-        },
-    }).config;
-    return input.vquality ? { ...normalized, vquality: input.vquality } : normalized;
+    return {
+        ...defaultConfig,
+        ...input,
+        channels: [configured],
+        model: `flow::${catalog[0]!.id}`,
+        videoModel: `flow::${catalog[0]!.id}`,
+    };
 }
 
 function formEntries(body: unknown) {
@@ -335,7 +332,7 @@ describe("public channel model catalog", () => {
         expect(html).toContain("Omni Flash");
     });
 
-    test("builds the creation catalog only from public backend models and user channels", () => {
+    test("rebuilds the creation catalog from public backend models and discards retired personal configuration", () => {
         const platform = createModelChannel({
             id: "public-logical-models",
             name: "平台模型",
@@ -357,13 +354,18 @@ describe("public channel model catalog", () => {
                 channels: [platform, custom, createModelChannel({ id: "default", name: "默认渠道", apiKey: "", models: ["gpt-image-2"] })],
                 models: ["default::gpt-image-2", "ghost-image"],
                 imageModels: ["default::gpt-image-2", "ghost-image"],
-                imageModel: "default::gpt-image-2",
+                apiKey: "legacy-local-key",
+                runningHub: { ...defaultConfig.runningHub, enabled: true, apiKey: "legacy-workflow-key" },
+                imageModel: "custom-channel::custom-image-v1",
             },
         }).config;
         const staleSnapshot = { ...normalized, models: [...normalized.models, "ghost-image"], imageModels: [...normalized.imageModels, "ghost-image"] };
 
-        expect(selectableModelsByCapability(staleSnapshot, "image")).toEqual(["public-logical-models::frontend-image", "custom-channel::custom-image-v1"]);
-        expect(staleSnapshot.channels.some((channel) => channel.id === "default")).toBe(false);
+        expect(selectableModelsByCapability(staleSnapshot, "image")).toEqual(["public-logical-models::frontend-image"]);
+        expect(staleSnapshot.channels.map((channel) => channel.id)).toEqual(["public-logical-models"]);
+        expect(staleSnapshot.imageModel).toBe("public-logical-models::frontend-image");
+        expect(staleSnapshot.apiKey).toBe("");
+        expect(staleSnapshot.runningHub).toMatchObject({ enabled: false, apiKey: "" });
         expect(selectableModelsByCapability(staleSnapshot, "image")).not.toContain("default::gpt-image-2");
         expect(selectableModelsByCapability(staleSnapshot, "image")).not.toContain("ghost-image");
     });

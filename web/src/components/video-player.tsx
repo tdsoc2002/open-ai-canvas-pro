@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
-import { isVideoProvider, MediaPlayer, MediaProvider, type MediaPlayerInstance, type VideoMimeType } from "@vidstack/react";
+import { isVideoProvider, MediaPlayer, MediaProvider, Time, type MediaPlayerInstance, type VideoMimeType } from "@vidstack/react";
 import { DefaultVideoLayout, defaultLayoutIcons, type DefaultLayoutTranslations } from "@vidstack/react/player/layouts/default";
 import { detectVideoAudioTrack, detectVideoAudioTrackFromUrl } from "@/lib/video-poster";
 import "@vidstack/react/player/styles/base.css";
@@ -261,6 +261,12 @@ export function VideoPlayer({
                     // 节点外部已经显示标题，播放器内不再重复渲染章节标题和设置菜单。
                     chapterTitle: null,
                     settingsMenu: null,
+                    smallLayout: compactControls
+                        ? {
+                              beforeTimeSlider: <Time className="vds-time canvas-video-timeline-time" type="current" />,
+                              afterTimeSlider: <Time className="vds-time canvas-video-timeline-time" type="duration" />,
+                          }
+                        : undefined,
                 }}
             />
         </MediaPlayer>

@@ -1,4 +1,4 @@
-import { Scan } from "lucide-react";
+import { Scan } from "@/components/ui/icons";
 import "./image-size-picker.css";
 
 type AspectRatioOption = {

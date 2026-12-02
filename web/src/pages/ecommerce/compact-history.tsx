@@ -1,5 +1,5 @@
 import { App, Modal } from "antd";
-import { Images, MoreHorizontal, Trash2 } from "lucide-react";
+import { Images, MoreHorizontal, Trash2 } from "@/components/ui/icons";
 import { HistoryIcon } from "@/components/ui/ecommerce-icons";
 import { useEffect, useRef, useState } from "react";
 import { deleteEcommerceProjects, listEcommerceProjectPage, projectDraft, type EcommerceProject } from "@/services/api/ecommerce";

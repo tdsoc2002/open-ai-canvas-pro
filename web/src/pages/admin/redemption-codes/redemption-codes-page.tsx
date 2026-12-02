@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { TicketCheck } from "lucide-react";
+import { TicketCheck } from "@/components/ui/icons";
 import { lazy, Suspense, useState } from "react";
 
 import { AdminPageFrame } from "../components/admin-shell";

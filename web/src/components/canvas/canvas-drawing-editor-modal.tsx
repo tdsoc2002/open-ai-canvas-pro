@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { App } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Check, Maximize2, X } from "lucide-react";
+import { Check, Maximize2, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import type { CanvasDrawingEditorHandle } from "@/components/canvas/canvas-drawing-editor-types";

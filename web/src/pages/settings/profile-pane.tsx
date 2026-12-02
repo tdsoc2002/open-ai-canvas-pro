@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Avatar, Button, Form, Input, Skeleton } from "antd";
-import { BadgeCheck, BarChart3, Crop, ImagePlus, KeyRound, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { BadgeCheck, BarChart3, Crop, ImagePlus, KeyRound, Mail, RefreshCw, ShieldCheck } from "@/components/ui/icons";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -44,6 +44,8 @@ export function ProfilePane() {
     const queryKey = ["user-profile", userId];
     const profileQuery = useQuery({ queryKey, queryFn: ({ signal }) => loadProfileSession(userId, signal), enabled: !!userId, retry: false, refetchOnWindowFocus: false, staleTime: 0 });
     const profile = profileQuery.data;
+    const displayName = profile?.user.displayName?.trim() || profile?.user.username;
+    const [avatarInitial] = displayName ?? "";
     const [passwordForm] = Form.useForm<PasswordFields>();
     const [emailForm] = Form.useForm<EmailFields>();
     const [pending, setPending] = useState<PendingAction | null>(null);
@@ -311,20 +313,15 @@ export function ProfilePane() {
                 </Callout>
             ) : profile ? (
                 <div className="profile-sections">
-                    <section className="profile-overview" aria-labelledby="profile-avatar-title">
-                        <div className="profile-overview-heading">
-                            <h3 id="profile-avatar-title">{t("account.settings.profile.avatarTitle")}</h3>
+                    <section className="profile-overview" aria-label={t("account.settings.profile.avatarTitle")}>
+                        <UserAvatar user={profile.user} className="profile-avatar-preview" iconClassName="size-5" personFallback={avatarInitial} />
+                        <div className="profile-overview-identity">
+                            <strong>{displayName}</strong>
+                            {displayName !== profile.user.username ? <span>{t("account.settings.profile.account", { username: profile.user.username })}</span> : null}
                         </div>
-                        <div className="profile-overview-main">
-                            <UserAvatar user={profile.user} className="profile-avatar-preview" />
-                            <div className="profile-overview-identity">
-                                <strong>{profile.user.displayName || profile.user.username}</strong>
-                                <span>{t("account.settings.profile.account", { username: profile.user.username })}</span>
-                            </div>
-                            <Button type="primary" icon={<ImagePlus className="size-4" />} disabled={!!pending} onClick={openAvatarDialog}>
-                                {t("account.settings.profile.changeAvatar")}
-                            </Button>
-                        </div>
+                        <Button icon={<ImagePlus className="size-4" />} disabled={!!pending} onClick={openAvatarDialog}>
+                            {t("account.settings.profile.changeAvatar")}
+                        </Button>
                     </section>
 
                     <PersonalSpaceCreditOverview />

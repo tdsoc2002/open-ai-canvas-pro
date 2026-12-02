@@ -491,8 +491,9 @@ export function CanvasViewport({
             className={`relative h-full w-full select-none overflow-clip touch-none ${isSpacePressed || !boxSelectEnabled ? "cursor-grab" : "canvas-cursor-select"}`}
             style={
                 {
-                    background: resolvedAppearance.background,
+                    background: "var(--canvas-viewport-surround, var(--canvas-viewport-color))",
                     overscrollBehavior: "none",
+                    "--canvas-viewport-color": resolvedAppearance.background,
                     "--canvas-live-scale": viewport.k,
                     "--canvas-live-inverse-scale": 1 / Math.max(viewport.k, 0.05),
                     "--canvas-committed-scale": viewport.k,
@@ -545,7 +546,9 @@ export function CanvasViewport({
                 onDrop?.(event);
             }}
         >
-            <CanvasGrid appearance={appearance} mode={backgroundMode} viewport={viewport} />
+            <div data-canvas-background aria-hidden className="pointer-events-none absolute inset-0">
+                <CanvasGrid appearance={appearance} mode={backgroundMode} viewport={viewport} />
+            </div>
             {graphicsLayer}
             <div data-canvas-world-layer data-popover-anchor-container className="canvas-world-layer absolute origin-top-left" style={{ transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0)` }}>
                 <div data-canvas-world-raster-layer data-popover-anchor-container className="canvas-world-raster-layer absolute origin-top-left">

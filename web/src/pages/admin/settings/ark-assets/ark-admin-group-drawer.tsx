@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, DatePicker, Input, Skeleton } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { ImagePlus, Save, Trash2 } from "lucide-react";
+import { ImagePlus, Save, Trash2 } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { useCopyText } from "@/hooks/use-copy-text";

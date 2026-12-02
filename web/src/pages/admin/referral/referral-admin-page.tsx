@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, InputNumber } from "antd";
-import { Gift, RefreshCw, Save } from "lucide-react";
+import { Gift, RefreshCw, Save } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { PaginationBar } from "@/components/layout/workspace-page";

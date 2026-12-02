@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { LoaderCircle, Pause, Play } from "lucide-react";
+import { LoaderCircle, Pause, Play } from "@/components/ui/icons";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { getCanvasAudioPlaybackSnapshot, getCanvasAudioCurrentTimeMs, seekCanvasAudio, subscribeCanvasAudioNode, toggleCanvasAudio } from "@/services/canvas-audio-playback";
 

@@ -1,5 +1,5 @@
 import { Dropdown, type MenuProps } from "antd";
-import { ChevronDown, Crop, Download, Images, Maximize2, Scissors, X } from "lucide-react";
+import { ChevronDown, Crop, Download, Images, Maximize2, Scissors, X } from "@/components/ui/icons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { commerceArrangeMinimum, type CommerceArrangeKind } from "./canvas-arrange";
 

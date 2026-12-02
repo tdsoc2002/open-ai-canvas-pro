@@ -1,6 +1,6 @@
 import { hasSkillLibraryAccess, useSkillLibraryAccess } from "@/lib/skill-access";
 import { App, Button } from "antd";
-import { BookMarked, Check, Plus, Sparkles, Undo2 } from "lucide-react";
+import { BookMarked, Check, Plus, Sparkles, Undo2 } from "@/components/ui/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

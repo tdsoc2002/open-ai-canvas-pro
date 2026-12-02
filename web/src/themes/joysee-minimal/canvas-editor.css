@@ -31,6 +31,26 @@
     --canvas-edge-navigation: var(--background);
 }
 
+/* 只裁切背景，保持网格原点和节点坐标一致。 */
+:root[data-skin="joysee-minimal"]:not(.dark) .canvas-edge-layout [data-canvas-viewport] {
+    --canvas-viewport-surround: var(--canvas-edge-surface);
+    --canvas-background-inset: var(--canvas-edge-topbar-height) max(var(--space-1), env(safe-area-inset-right)) max(var(--space-1), env(safe-area-inset-bottom)) var(--canvas-workspace-rail-width);
+    --canvas-background-radius: var(--r-2xl);
+}
+
+:root[data-skin="joysee-minimal"]:not(.dark) .canvas-edge-layout [data-canvas-background] {
+    background: var(--canvas-viewport-color);
+    clip-path: inset(var(--canvas-background-inset) round var(--canvas-background-radius));
+}
+
+:root[data-skin="joysee-minimal"]:not(.dark) .canvas-edge-layout [data-canvas-background]::after {
+    position: absolute;
+    inset: var(--canvas-background-inset);
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--canvas-background-radius);
+    content: "";
+}
+
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-corner {
     inset: 0 max(var(--space-2), env(safe-area-inset-right)) 0 0;
 }
@@ -52,7 +72,7 @@
     width: var(--canvas-workspace-rail-width);
     padding-block: 0 max(var(--space-2), env(safe-area-inset-bottom));
     padding-inline: var(--canvas-rail-start-padding) var(--space-1);
-    background: var(--canvas-edge-navigation, var(--joysee-navigation));
+    background: var(--canvas-edge-navigation, var(--canvas-edge-surface));
     pointer-events: auto;
 }
 
@@ -286,6 +306,28 @@
     box-shadow: var(--canvas-video-composer-shadow, var(--joysee-editor-shadow));
 }
 
+:root[data-skin="joysee-minimal"]:not(.dark) .joysee-canvas-editor .canvas-node-composer {
+    border-radius: var(--r-2xl);
+    background: var(--canvas-composer-surface);
+    box-shadow: var(--shadow-md);
+    padding: var(--space-3);
+
+    &[data-generation-mode="video"] {
+        padding-block-end: var(--space-2);
+        box-shadow: var(--shadow-sm);
+    }
+}
+
+:root[data-skin="joysee-minimal"]:not(.dark) .joysee-canvas-editor .canvas-node-composer:not([data-generation-mode="video"]):has(.canvas-node-composer-editor :is([contenteditable="true"], textarea):focus) {
+    border-color: var(--control-focus-ring);
+}
+
+:root[data-skin="joysee-minimal"]:not(.dark) .joysee-canvas-editor .canvas-node-composer-editor [data-placeholder]::after,
+:root[data-skin="joysee-minimal"]:not(.dark) .joysee-canvas-editor .canvas-node-composer-editor textarea::placeholder {
+    color: var(--cn-muted);
+    opacity: 1;
+}
+
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor [data-canvas-context-menu] {
     box-shadow: var(--joysee-editor-shadow);
     -webkit-backdrop-filter: none;
@@ -295,6 +337,11 @@
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor .canvas-node-toolbar {
     border-radius: var(--r-lg);
     box-shadow: var(--joysee-editor-shadow);
+}
+
+:root[data-skin="joysee-minimal"]:not(.dark) .joysee-canvas-editor .canvas-node-toolbar {
+    --dock-shadow: var(--shadow-sm);
+    box-shadow: none;
 }
 
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor .canvas-focus-tool-rail {

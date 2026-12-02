@@ -1,4 +1,4 @@
-import { Coins, FileText, Image as ImageIcon, Music2, Video, type LucideIcon } from "lucide-react";
+import { Coins, FileText, Image as ImageIcon, Music2, Video, type IconComponent } from "@/components/ui/icons";
 
 import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
 import { taskBillingDisplay, taskBillingLabel } from "@/lib/generation-task-billing";
@@ -76,7 +76,7 @@ export function taskMediaKind(task: GenerationTask): "text" | "image" | "video" 
     return task.outputs?.[0]?.mediaType || task.previewKind || "text";
 }
 
-export function taskKindIcon(task: GenerationTask): LucideIcon {
+export function taskKindIcon(task: GenerationTask): IconComponent {
     const kind = taskMediaKind(task);
     return kind === "video" ? Video : kind === "image" ? ImageIcon : kind === "audio" ? Music2 : FileText;
 }

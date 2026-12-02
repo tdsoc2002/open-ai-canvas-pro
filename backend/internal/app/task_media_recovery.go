@@ -231,7 +231,7 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 				}
 			}
 			stage := "local_save"
-			_, _, oss, settingErr := s.activeResourceOSSSetting(task.UserID)
+			_, _, oss, settingErr := s.activeResourceOSSSetting()
 			if settingErr != nil {
 				return nil, &mediaRecoveryError{stage: "upload", cause: settingErr}
 			}

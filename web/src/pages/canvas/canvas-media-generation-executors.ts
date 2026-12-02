@@ -42,25 +42,7 @@ export async function executeVideoGeneration({
     skillMetadata,
     taskContext,
     retryContext,
-    videoDraftUpgradeTaskId,
-    showError,
 }: CanvasGenerationExecution) {
-    if (videoDraftUpgradeTaskId) {
-        await executeVideoDraftUpgrade({
-            nodeId,
-            generationConfig,
-            sourceNode,
-            controller,
-            projectId,
-            taskContext,
-            setNodes,
-            bindGenerationTask,
-            applyGenerationTaskResult,
-            registerPendingNodeIds,
-            showError,
-        }, videoDraftUpgradeTaskId);
-        return;
-    }
     const draftMode = generationConfig.videoDraftMode === true && isSeedance25DraftModel(generationConfig.model) && isVolcengineArkVideoProtocol(resolveModelRequestConfig(generationConfig, generationConfig.model).interfaceType);
     const draftConfig = draftMode ? { ...generationConfig, vquality: "480p" } : generationConfig;
     const spec = nodeSizeFromRatio(draftConfig.size, NODE_DEFAULT_SIZE[CanvasNodeType.Video].width, NODE_DEFAULT_SIZE[CanvasNodeType.Video].height) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
@@ -100,9 +82,7 @@ export async function executeVideoGeneration({
             watermark: draftConfig.videoWatermark,
             references: generationReferenceUrls(generationContext),
             ...videoGenerationMetadata,
-            ...(draftMode
-                ? { videoDraftStage: "draft_generating" as const, videoDraftTaskId: undefined, videoDraftError: undefined }
-                : { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined }),
+            ...(draftMode ? { videoDraftStage: "draft_generating" as const, videoDraftTaskId: undefined, videoDraftError: undefined } : { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined }),
             videoReferenceMode:
                 sourceNode?.metadata?.videoReferenceMode ??
                 (sourceNode?.type === CanvasNodeType.Video && videoGenerationMetadata.videoEditOperation === "reference_to_video" && !videoGenerationMetadata.videoStartFrameNodeId && !videoGenerationMetadata.videoEndFrameNodeId ? "all" : undefined),
@@ -210,7 +190,7 @@ export async function executeVideoGeneration({
     }
 }
 
-async function executeVideoDraftUpgrade(
+export async function executeVideoDraftUpgrade(
     {
         nodeId,
         generationConfig,
@@ -221,14 +201,13 @@ async function executeVideoDraftUpgrade(
         setNodes,
         bindGenerationTask,
         applyGenerationTaskResult,
-        registerPendingNodeIds,
         showError,
-    }: Pick<CanvasGenerationExecution, "nodeId" | "generationConfig" | "sourceNode" | "controller" | "projectId" | "taskContext" | "setNodes" | "bindGenerationTask" | "applyGenerationTaskResult" | "registerPendingNodeIds" | "showError">,
+    }: Pick<CanvasGenerationExecution, "nodeId" | "generationConfig" | "sourceNode" | "controller" | "projectId" | "taskContext" | "setNodes" | "bindGenerationTask" | "applyGenerationTaskResult" | "showError">,
     draftTaskId: string,
 ) {
     const upgradeConfig = { ...generationConfig, vquality: "1080p", videoDraftMode: false };
     const protocol = resolveModelRequestConfig(upgradeConfig, upgradeConfig.model).interfaceType;
-    registerPendingNodeIds([nodeId]);
+    if (protocol !== "volcengine-ark-seedance-25") throw new Error("当前渠道不支持 Seedance 2.5 样片生成 1080P");
     setNodes((current) =>
         current.map((node) =>
             node.id === nodeId
@@ -254,7 +233,7 @@ async function executeVideoDraftUpgrade(
                 projectId,
                 nodeId,
                 mode: "video",
-                prompt: "",
+                prompt: "生成 1080P 正式视频",
                 config: upgradeConfig,
                 referenceImages: [],
                 referenceVideos: [],
@@ -263,9 +242,9 @@ async function executeVideoDraftUpgrade(
                 metadata: {
                     assetTitle: sourceNode?.title || "Generated Video",
                     sourceNodeId: nodeId,
-                    source: "canvas_video_draft_upgrade",
+                    source: "canvas_video",
                     ...taskContext,
-                    providerOptions: { [protocol as string]: { draft_task_id: draftTaskId } },
+                    providerOptions: { [protocol]: { draft_task_id: draftTaskId } },
                 },
             },
             {
@@ -309,6 +288,7 @@ async function executeVideoDraftUpgrade(
                               videoDraftStage: "draft_ready",
                               videoDraftTaskId: draftTaskId,
                               videoDraftError: details,
+                              vquality: "480p",
                               taskStage: "480P 样片已保留，可重试生成 1080P",
                               errorDetails: undefined,
                           },

@@ -142,7 +142,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         },
         suggestLabel: "Démarrage rapide",
         featuredTitle: "Idées à la une",
-        featuredSummary: "{{count}} points de départ · Cliquez pour remplir le prompt, sans génération automatique",
+        featuredSummary: "Cliquez pour remplir le prompt sans lancer de génération.",
         filterLabel: "Type d'idée",
         allInspirations: "Toutes les idées",
         showMore: "Afficher plus d'idées",

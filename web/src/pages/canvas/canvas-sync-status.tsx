@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { CloudCheck, LoaderCircle } from "lucide-react";
+import { CloudCheck } from "@/components/ui/icons";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import "./canvas-sync-status.css";
 
@@ -11,7 +11,7 @@ export function CanvasSyncStatus({ projectId }: { projectId: string }) {
     const label = saving ? t("canvasPage.syncStatus.syncing") : progress?.phase === "done" ? t("canvasPage.syncStatus.synced") : t("canvasPage.syncStatus.notSynced");
     return (
         <span className={`canvas-sync-status-trigger canvas-sync-status-trigger--${tone} inline-flex size-8 items-center justify-center rounded-full`} role="status" aria-label={label} title={label}>
-            {saving ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" /> : <CloudCheck className="size-4" />}
+            {saving ? <span className="canvas-sync-status-spinner size-4 motion-safe:animate-spin" aria-hidden="true" /> : <CloudCheck className="size-4" />}
         </span>
     );
 }

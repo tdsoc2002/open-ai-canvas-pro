@@ -357,7 +357,6 @@ export type AdminOSSSetting = {
     sessionToken?: string;
     hasSessionToken: boolean;
     pathStyle: boolean;
-    allowUserStorage: boolean;
     publicBaseUrl: string;
     pathPrefix: string;
     testedAt?: string;
@@ -557,7 +556,6 @@ export function updateAdminFeatureAvailability(
             | "taskCenterEnabled"
             | "creditsEnabled"
             | "teamsEnabled"
-            | "customChannelsEnabled"
             | "frontendModelsEnabled"
             | "pluginCenterEnabled"
             | "inspirationSourcesVisible"

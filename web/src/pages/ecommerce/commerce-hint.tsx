@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/ui/icons";
 import type { ReactElement } from "react";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 

@@ -1,5 +1,5 @@
 import { Button, Input, Popconfirm, Popover, Select } from "antd";
-import { ArrowDownToLine, Crop, Images, Languages, Layers3, Maximize2, Paintbrush2, RotateCcw, RotateCw, Scissors, Sparkles, Trash2, Type, X } from "lucide-react";
+import { ArrowDownToLine, Crop, Images, Languages, Layers3, Maximize2, Paintbrush2, RotateCcw, RotateCw, Scissors, Sparkles, Trash2, Type, X } from "@/components/ui/icons";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ModelPicker } from "@/components/model-picker";
 import { RollingCreditAmount } from "@/components/rolling-credit-text";

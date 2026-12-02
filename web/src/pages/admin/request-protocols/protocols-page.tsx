@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, Select, Tabs } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Copy, History, Link2, PlugZap, Plus, RefreshCw, Search } from "lucide-react";
+import { Copy, History, Link2, PlugZap, Plus, RefreshCw, Search } from "@/components/ui/icons";
 import { useNavigate } from "react-router";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminDataTable, AdminEmpty, AdminStatusBadge } from "../components/admin-ui";

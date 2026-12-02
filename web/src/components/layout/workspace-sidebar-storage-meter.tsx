@@ -1,4 +1,4 @@
-import { ChevronRight, HardDrive } from "lucide-react";
+import { ChevronRight, HardDrive } from "@/components/ui/icons";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 

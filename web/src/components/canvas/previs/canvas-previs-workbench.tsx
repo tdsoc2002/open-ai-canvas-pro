@@ -60,7 +60,7 @@ import {
     CloudRain,
     CloudFog,
     Snowflake,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PrevisCanvasDock } from "./previs-canvas-dock";
 import { PrevisAddDialog, type PrevisAddKind, type PrevisAddResult } from "./previs-add-dialog";
 import { ConfigProvider, Dropdown } from "antd";

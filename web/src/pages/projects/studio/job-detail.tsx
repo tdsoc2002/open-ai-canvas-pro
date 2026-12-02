@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { App, Button } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { AlertCircle, CheckCircle2, Clock3, Copy, Crosshair, Loader2, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, Copy, Crosshair, Loader2, XCircle } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getDramaJob, type DramaJob, type DramaJobAttempt, type DramaJobTask } from "@/services/api/drama";

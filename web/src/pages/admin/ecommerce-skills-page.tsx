@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, App, Button, Input, Progress, Select, Space, Switch, Table, Tag, Typography, Upload } from "antd";
-import { Download, RefreshCw, Sparkles } from "lucide-react";
+import { Download, RefreshCw, Sparkles } from "@/components/ui/icons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { EcommerceLibraryPanel } from "./ecommerce-library-panel";
 import { installEcommerceSkillFile, installEcommerceSkillGitHub, renameEcommerceSkill, listEcommerceManagedSkills, setEcommerceManagedSkillEnabled, type EcommerceManagedSkill } from "@/services/api/ecommerce-skills";

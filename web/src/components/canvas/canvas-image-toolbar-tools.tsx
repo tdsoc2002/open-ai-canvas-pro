@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Brush, Camera, Copy, Crop, Eraser, FileText, Globe2, Grid2x2, Layers3, Lock, LockOpen, Maximize2, PencilLine, Scaling, SlidersHorizontal, Smile, SquareDashed, Sun, Upload } from "lucide-react";
+import { Brush, Camera, Copy, Crop, Eraser, FileText, Globe2, Grid2x2, Layers3, Lock, LockOpen, Maximize2, PencilLine, Scaling, SlidersHorizontal, Smile, SquareDashed, Sun, Upload } from "@/components/ui/icons";
 
 import type { CanvasNodeData } from "@/types/canvas";
 import { CANVAS_IMAGE_PRESETS } from "@/lib/canvas/canvas-image-presets";

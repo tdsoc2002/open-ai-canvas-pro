@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Input } from "antd";
-import { Check, LoaderCircle, Plus, Search, Users, Blocks } from "lucide-react";
+import { Check, LoaderCircle, Plus, Search, Users, Blocks } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { currentLocale } from "@/i18n";
 

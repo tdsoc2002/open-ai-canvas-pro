@@ -2,7 +2,7 @@
 
 import { type GenerationTask } from "@/services/api/task-center";
 import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, type GenerationMediaKind, type GenerationPhase } from "@/lib/generation-task-display";
-import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, type LucideIcon } from "lucide-react";
+import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, type IconComponent } from "@/components/ui/icons";
 import { type CSSProperties, type MouseEvent } from "react";
 import { useTaskElapsed } from "@/hooks/use-task-elapsed";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
@@ -122,7 +122,7 @@ function taskTerminalStatus(status?: string) {
 }
 
 type CanvasFailureKind = "uncertain" | "moderation" | "recover-media" | "resync" | "failed";
-type CanvasFailureView = { kind: CanvasFailureKind; tone: "error" | "warning"; icon: LucideIcon; title: string; description: string; detail?: string };
+type CanvasFailureView = { kind: CanvasFailureKind; tone: "error" | "warning"; icon: IconComponent; title: string; description: string; detail?: string };
 
 /**
  * 失败态按“用户下一步该做什么”分类，而不是只回显错误原文：

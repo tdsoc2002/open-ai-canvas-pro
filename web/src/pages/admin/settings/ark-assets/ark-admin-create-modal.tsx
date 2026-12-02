@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { App, Button, Form, Input } from "antd";
-import { CheckCircle2, Copy, ExternalLink } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { PaymentCheckoutCode } from "@/components/payment-checkout-code";

@@ -2,7 +2,7 @@ import { workspacePath } from "@/lib/workspace-routes";
 import { useTranslation } from "react-i18next";
 import { useRef, useState, type ReactNode } from "react";
 import { App, Button } from "antd";
-import { ArrowRight, FolderOpen } from "lucide-react";
+import { ArrowRight, FolderOpen } from "@/components/ui/icons";
 import { useNavigate } from "react-router";
 import { useAuthEntry } from "@/hooks/use-auth-entry";
 import { AgentOrb } from "@/components/ui/agent-orb";

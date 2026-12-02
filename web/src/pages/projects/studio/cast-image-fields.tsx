@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { App, Button, Input, Switch } from "antd";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/ui/icons";
 
 import { DEFAULT_DRAMA_STYLE_ID, findDramaStyle } from "@/lib/drama/drama-styles";
 import { rebuildDramaCastImagePrompt, type DramaCastImageStyle } from "@/services/api/drama";

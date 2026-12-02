@@ -1,6 +1,6 @@
 import { App, Input } from "antd";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
-import { Download, FolderInput, Layers3, LoaderCircle, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Download, FolderInput, Layers3, LoaderCircle, MoreHorizontal, Pencil, Trash2 } from "@/components/ui/icons";
 import type { DragEventHandler, KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 

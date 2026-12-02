@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import { Link } from "react-router";
-import { AlignLeft, Check, ChevronUp, Clapperboard, FolderKanban, Images, LayoutGrid, Palette, Pencil, Plus, Type, X } from "lucide-react";
+import { AlignLeft, Check, ChevronUp, Clapperboard, FolderKanban, Images, LayoutGrid, Palette, Pencil, Plus, Type, X } from "@/components/ui/icons";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasShortDramaProgress, CanvasShortDramaStepId } from "@/lib/canvas/canvas-short-drama";

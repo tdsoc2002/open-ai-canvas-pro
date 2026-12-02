@@ -59,6 +59,47 @@ func TestCompletePaymentOrderGrantsCreditsExactlyOnce(t *testing.T) {
 	}
 }
 
+func TestCompleteCombinedPaymentGrantsEachStorageDurationAndCreditsOnce(t *testing.T) {
+	db := openPaymentTestDB(t)
+	if err := db.AutoMigrate(&model.UserStorageGrant{}); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	order := paymentLimitTestOrder("mixed-order", "credits")
+	order.ProductKind = model.TopupProductKindMixed
+	order.AmountFen, order.ChargeAmountFen, order.StorageBytes = 300, 300, 3<<30
+	order.Items = []model.PaymentOrderItemSnapshot{
+		{ProductID: "credits", ProductKind: model.TopupProductKindCredits, CreditsMicrocredits: order.CreditsMicrocredits},
+		{ProductID: "month-storage", ProductKind: model.TopupProductKindStorage, StorageBytes: 1 << 30, StorageDurationDays: 30},
+		{ProductID: "permanent-storage", ProductKind: model.TopupProductKindStorage, StorageBytes: 2 << 30},
+	}
+	if err := db.Create(order).Error; err != nil {
+		t.Fatal(err)
+	}
+	evidence := PaymentEvidence{AmountFen: order.ChargeAmountFen, Currency: order.ChargeCurrency, ProviderTradeNo: "mixed-trade"}
+	for _, wantGranted := range []bool{true, false} {
+		got, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, evidence)
+		if err != nil || granted != wantGranted || got.Status != model.PaymentOrderCredited {
+			t.Fatalf("combined completion granted=%v, want %v, order=%+v, err=%v", granted, wantGranted, got, err)
+		}
+	}
+	var grants []model.UserStorageGrant
+	if err := db.Where("payment_order_id = ?", order.ID).Order("product_id").Find(&grants).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(grants) != 2 || grants[0].Bytes != 1<<30 || grants[0].ExpiresAt == nil || grants[0].ExpiresAt.Sub(grants[0].StartsAt) != 30*24*time.Hour ||
+		grants[1].Bytes != 2<<30 || grants[1].ExpiresAt != nil {
+		t.Fatalf("storage grants = %+v", grants)
+	}
+	var account model.CreditAccount
+	if err := db.First(&account, "user_id = ?", order.UserID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if account.AvailableMicrocredits != order.CreditsMicrocredits {
+		t.Fatalf("available credits = %d, want %d", account.AvailableMicrocredits, order.CreditsMicrocredits)
+	}
+}
+
 func TestActivePaymentOrderCountForPluginScopesVersionAndState(t *testing.T) {
 	db := openPaymentTestDB(t)
 	repo := New(db)

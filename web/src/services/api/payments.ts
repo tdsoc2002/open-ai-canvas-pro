@@ -64,7 +64,7 @@ export type PaymentOrder = {
     merchantOrderNo: string;
     productId: string;
     productName: string;
-    productKind: TopupProductKind;
+    productKind: TopupProductKind | "mixed";
     providerId: string;
     paymentMethod?: string;
     /** 商品售价快照。 */
@@ -77,6 +77,16 @@ export type PaymentOrder = {
     creditsMicrocredits: number;
     storageBytes?: number;
     storageDurationDays?: number;
+    items?: Array<{
+        productId: string;
+        productName: string;
+        productKind: TopupProductKind;
+        amountFen: number;
+        currency: string;
+        creditsMicrocredits: number;
+        storageBytes?: number;
+        storageDurationDays?: number;
+    }>;
     status: PaymentOrderStatus;
     providerStatus?: string;
     providerTradeNo?: string;
@@ -124,7 +134,9 @@ export function listTopupProducts() {
     return http.get<{ products: TopupProduct[] }>("/payments/products");
 }
 
-export function createPaymentOrder(input: { productId: string; providerId: string; method?: string; idempotencyKey: string }) {
+export type PaymentOrderCheckout = { productIds: string[]; providerId: string; method?: string; chargeAmountFen: number; chargeCurrency: string };
+
+export function createPaymentOrder(input: PaymentOrderCheckout & { idempotencyKey: string }) {
     return http.post<{ order: PaymentOrder }>("/payments/orders", input);
 }
 

@@ -28,6 +28,7 @@ export type CanvasAppearancePreset = {
     id: CanvasAppearancePresetId;
     label: string;
     values: CanvasCustomAppearance;
+    fixedGridOpacity?: number;
     previousBackgroundColor?: string;
 };
 
@@ -100,6 +101,7 @@ export function updateCustomCanvasAppearance(appearance: CanvasAppearance, patch
 }
 
 export function customCanvasAppearanceFromTheme(theme: CanvasColorTheme): CanvasAppearance {
+    const fixedGridOpacity = CANVAS_APPEARANCE_PRESETS.find((preset) => preset.id === theme)?.fixedGridOpacity;
     return {
         mode: "custom",
         custom: {
@@ -107,7 +109,7 @@ export function customCanvasAppearanceFromTheme(theme: CanvasColorTheme): Canvas
             backgroundColor: canvasThemes[theme].canvas.background.toUpperCase(),
             backgroundBrightness: 0,
             gridColor: CUSTOM_GRID_COLOR[theme],
-            gridOpacity: CUSTOM_GRID_OPACITY[theme],
+            gridOpacity: fixedGridOpacity ?? CUSTOM_GRID_OPACITY[theme],
         },
     };
 }

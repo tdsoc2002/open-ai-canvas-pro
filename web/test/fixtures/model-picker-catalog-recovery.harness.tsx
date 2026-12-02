@@ -52,7 +52,7 @@ const roots: ReturnType<typeof createRoot>[] = [];
 beforeEach(() => {
     reloads = 0;
     missingConfigurations = 0;
-    useUserStore.setState((state) => ({ user, hydrated: true, features: { ...state.features, creditsEnabled: false, customChannelsEnabled: false } }));
+    useUserStore.setState((state) => ({ user, hydrated: true, features: { ...state.features, creditsEnabled: false } }));
     useModelCatalogStore.setState({ status: "ready" });
 });
 

@@ -1,4 +1,4 @@
-import { ListChecks, RefreshCw } from "lucide-react";
+import { ListChecks, RefreshCw } from "@/components/ui/icons";
 
 import { useTranslation } from "react-i18next";
 import { WorkspaceState } from "@/components/layout/workspace-state";

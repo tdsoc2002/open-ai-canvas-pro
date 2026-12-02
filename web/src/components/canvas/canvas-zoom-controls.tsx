@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Eye, EyeOff, Focus, Grip, HelpCircle, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw, Search } from "lucide-react";
+import { Eye, EyeOff, Focus, Grip, HelpCircle, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw, Search } from "@/components/ui/icons";
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { canvasBottomRowLayout, canvasOverlayBounds } from "@/lib/canvas/canvas-overlay-layout";
 import { CanvasZoomReadout, useCanvasZoomPercent } from "./canvas-zoom-readout";

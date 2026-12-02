@@ -26,7 +26,7 @@ import {
     Type,
     UserRound,
     Video,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { translate } from "@/i18n";
 import { arkAssetMatchesImage, arkCertificationBadgeKey, arkCertificationExpired } from "@/lib/ark-assets";
 import { useAssetStore } from "@/stores/use-asset-store";

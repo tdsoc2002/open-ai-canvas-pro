@@ -1,7 +1,7 @@
 import { Tooltip } from "@/components/ui/base/tooltip";
 import type { ReactNode, Ref } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { PanelBottom, PanelLeft, X, ZoomIn, ZoomOut } from "lucide-react";
+import { PanelBottom, PanelLeft, X, ZoomIn, ZoomOut } from "@/components/ui/icons";
 import { CanvasZoomReadout, useCanvasZoomPercent } from "./canvas-zoom-readout";
 import { useTranslation } from "react-i18next";
 

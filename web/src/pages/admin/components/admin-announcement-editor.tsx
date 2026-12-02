@@ -4,7 +4,7 @@ import { type AnnouncementLevel, type SystemAnnouncement } from "@/services/api/
 import { Button, Form, Input, type InputRef } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import { type ChangeEvent, useEffect, useRef } from "react";
-import { Pin, Send, Upload, X } from "lucide-react";
+import { Pin, Send, Upload, X } from "@/components/ui/icons";
 import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/pages/admin/ui/controls";
 import { AdminStatusBadge } from "./admin-ui";

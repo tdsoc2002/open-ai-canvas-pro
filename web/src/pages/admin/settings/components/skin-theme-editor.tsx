@@ -1,6 +1,6 @@
 import { Form, Input, InputNumber } from "antd";
 import { SegmentedControl, Select } from "@/pages/admin/ui/controls";
-import { Moon, Sun, Palette } from "lucide-react";
+import { Moon, Sun, Palette } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { SKIN_COLOR_GROUPS, SKIN_COMPONENT_NUMBER_FIELDS, SKIN_BUTTON_COLOR_FIELDS, getSkinButtonAppearance, type SkinButtonFill, type SkinComponentTokens, type SkinDefinition, type SkinModeTokens, type SkinThemeMode } from "@/lib/skin-themes";

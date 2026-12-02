@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { Switch } from "@/components/ui/base/switch";
 import { ToolButton } from "@/components/ui/base/buttons";
-import { ListFilter, ListPlus, Power, PowerOff } from "lucide-react";
+import { ListFilter, ListPlus, Power, PowerOff } from "@/components/ui/icons";
 
 import type { WorkflowFieldMapping } from "@/stores/use-config-store";
 import { workflowFieldChoiceValues, workflowFieldConfigurationError, workflowFieldNumberBounds, workflowFieldPresetOptions } from "@/lib/model-capabilities";

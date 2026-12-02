@@ -1,5 +1,5 @@
 import { AdminPageFrame } from "../components/admin-shell";
-import { AlertTriangle, RefreshCw, Database, RotateCcw, HardDrive, Cloud, Check, ShieldCheck, Server, Save, Globe2, LocateFixed, KeyRound, Wifi } from "lucide-react";
+import { AlertTriangle, RefreshCw, Database, RotateCcw, HardDrive, Cloud, Check, Server, Save, Globe2, LocateFixed, KeyRound, Wifi } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { Select, Switch } from "@/pages/admin/ui/controls";
 import { App, Form, Skeleton, Button, Input } from "antd";
@@ -625,12 +625,6 @@ export default function StorageSettingsPage() {
                                     </div>
                                 </>
                             )}
-                            <div className="admin-storage-form-section">
-                                <FormSectionTitle icon={<ShieldCheck className="size-4" />} title="用户自有存储" />
-                                <Form.Item name="allowUserStorage" label="允许用户自有存储" tooltip="关闭后，用户不能保存或测试个人存储，新增文件按平台设置存储。已有文件仍从原位置读取。" valuePropName="checked">
-                                    <Switch checkedChildren="允许" unCheckedChildren="不允许" />
-                                </Form.Item>
-                            </div>
                         </Form>
                     </SettingsSectionCard>
                 </div>

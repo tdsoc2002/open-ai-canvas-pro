@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, PencilLine, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Check, PencilLine, Sparkles, X } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import { NavCreateIcon, RefreshIcon, StyleLibraryIcon } from "@/components/ui/ecommerce-icons";
 import type { EcommerceCreativeDirection, EcommerceStyleRewrite } from "@/services/api/ecommerce";

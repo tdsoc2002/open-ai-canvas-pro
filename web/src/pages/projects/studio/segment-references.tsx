@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { App, Button, Input } from "antd";
-import { ArrowDown, ArrowUp, Check, Library, Plus, RotateCcw, Search, Upload, ZoomIn } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Library, Plus, RotateCcw, Search, Upload, ZoomIn } from "@/components/ui/icons";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";

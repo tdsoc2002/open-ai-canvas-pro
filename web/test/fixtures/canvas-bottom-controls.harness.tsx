@@ -427,12 +427,12 @@ test("真实视图控制保留缩放、快速比例、连线、小地图及快�
         expect(host.querySelector('[aria-label="关闭小地图"]')?.getAttribute("aria-pressed")).toBe("true");
         const connectionToggle = host.querySelector<HTMLButtonElement>('[aria-label="隐藏节点连线"]')!;
         expect(connectionToggle.getAttribute("aria-pressed")).toBe("false");
-        expect(connectionToggle.querySelector(".lucide-eye")).not.toBeNull();
+        expect(connectionToggle.querySelector('[data-icon="visibility"][data-icon-active="false"]')).not.toBeNull();
         await click("隐藏节点连线");
         expect(host.querySelector('[aria-label="隐藏节点连线"]')).toBe(connectionToggle);
         expect(connectionToggle.getAttribute("aria-pressed")).toBe("true");
         expect(connectionToggle.title).toBe("显示全部连线");
-        expect(connectionToggle.querySelector(".lucide-eye-off")).not.toBeNull();
+        expect(connectionToggle.querySelector('[data-icon="visibility"][data-icon-active="true"]')).not.toBeNull();
         await click("隐藏节点连线");
         expect(connectionToggle.getAttribute("aria-pressed")).toBe("false");
         expect(connectionToggle.title).toBe("隐藏节点连线");

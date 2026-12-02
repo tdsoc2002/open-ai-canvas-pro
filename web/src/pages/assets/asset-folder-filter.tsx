@@ -1,5 +1,5 @@
 import { Button, Popover } from "antd";
-import { ChevronDown, FolderOpen, FolderPlus, PencilLine } from "lucide-react";
+import { ChevronDown, FolderOpen, FolderPlus, PencilLine } from "@/components/ui/icons";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

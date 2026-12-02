@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Inbox, type LucideIcon } from "lucide-react";
+import { Inbox, type IconComponent } from "@/components/ui/icons";
 
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  *   （搜索零结果、资源为空、列表为空等页面私有实现）。
  * token：图标圈底 bg-secondary 半透明、图标色 text-muted-foreground、标题
  *   text-foreground、说明 text-muted-foreground、字号 fs-body/fs-caption；间距走 --space-*。
- * 图标契约：`icon` 传 lucide 组件引用（默认 Inbox），尺寸/颜色由本组件用 token 决定，
+ * `icon` 传图标组件引用（默认 Inbox），尺寸和颜色由本组件用 token 决定，
  *   禁止调用方传 icon className 改尺寸。
  * 对标：AntD Empty；形态参考 BoardUI empty-state。
  * 明暗：全部颜色走 token，明暗双主题自动适配。
@@ -30,8 +30,8 @@ export const emptyStateVariants = cva("flex flex-col items-center justify-center
 
 export type EmptyStateProps = HTMLAttributes<HTMLDivElement> &
     VariantProps<typeof emptyStateVariants> & {
-        /** lucide 图标组件引用；默认 Inbox */
-        icon?: LucideIcon;
+        /** 图标组件引用，默认 Inbox */
+        icon?: IconComponent;
         title?: ReactNode;
         description?: ReactNode;
         /** 操作区（按钮/链接等），非必须 */

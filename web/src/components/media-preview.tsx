@@ -1,4 +1,4 @@
-import { ImageOff } from "lucide-react";
+import { ImageOff } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -13,6 +13,8 @@ export function MediaPreview({
     fallbackClassName,
     fallbackLabel = DEFAULT_UNAVAILABLE_LABEL,
     controls = false,
+    autoPlay = false,
+    poster,
     loading,
     width,
     height,
@@ -25,6 +27,8 @@ export function MediaPreview({
     fallbackClassName?: string;
     fallbackLabel?: string;
     controls?: boolean;
+    autoPlay?: boolean;
+    poster?: string;
     loading?: "eager" | "lazy";
     width?: number;
     height?: number;
@@ -48,7 +52,7 @@ export function MediaPreview({
     }
 
     if (kind === "video") {
-        return <video src={src} width={width} height={height} muted={!controls} playsInline controls={controls} preload="metadata" className={className} onError={handleUnavailable} />;
+        return <video src={src} width={width} height={height} muted={!controls} playsInline controls={controls} autoPlay={autoPlay} poster={poster} preload="metadata" className={className} onError={handleUnavailable} />;
     }
 
     return <img src={src} alt={alt} width={width} height={height} loading={loading} className={className} onError={handleUnavailable} />;

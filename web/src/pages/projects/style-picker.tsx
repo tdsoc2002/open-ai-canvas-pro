@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Flame, Info, Search, X } from "lucide-react";
+import { Check, Flame, Info, Search, X } from "@/components/ui/icons";
 
 import {
     DRAMA_STYLE_CATEGORIES,

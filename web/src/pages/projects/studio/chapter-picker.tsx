@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { App, Button, InputNumber } from "antd";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, X } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { DEFAULT_SELECTED_CHAPTERS, groupChapterEpisodes } from "@/lib/drama/chapter-selection";

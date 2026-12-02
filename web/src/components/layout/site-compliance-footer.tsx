@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";

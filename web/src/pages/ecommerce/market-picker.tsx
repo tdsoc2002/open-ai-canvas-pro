@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, X } from "@/components/ui/icons";
 import { GlobeIcon } from "@/components/ui/ecommerce-icons";
 import { useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";

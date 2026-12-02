@@ -1,4 +1,4 @@
-import { Bot, Command, Home, Search, X } from "lucide-react";
+import { Bot, Command, Home, Search, X } from "@/components/ui/icons";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";

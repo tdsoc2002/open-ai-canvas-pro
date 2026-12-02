@@ -105,13 +105,13 @@ describe("system avatar catalog and shared rendering", () => {
     });
 
     test("renders the selected icon globally and overrides inherited image URLs", () => {
-        const iconClasses = ["lucide-circle-user-round", "lucide-clapperboard", "lucide-camera", "lucide-cat", "lucide-rabbit", "lucide-bot", "lucide-rocket", "lucide-sparkles"];
+        const icons = ["user", "film", "camera", "cat", "rabbit", "bot", "rocket", "star"];
         for (const [index, preset] of DEFAULT_USER_AVATARS.entries()) {
             const markup = renderToStaticMarkup(
                 <UserAvatar user={{ ...user, avatarMode: "default", avatarPreset: preset.id, avatarUrl: "https://example.com/inherited.png" }} className="creation-user-avatar" iconClassName="size-6 app-workspace-account-icon" />,
             );
             expect(markup).not.toContain("<img");
-            expect(markup).toContain(iconClasses[index]);
+            expect(markup).toContain(`data-icon="${icons[index]}"`);
             expect(markup).toContain("creation-user-avatar");
             expect(markup).toContain("app-workspace-account-icon");
         }
@@ -120,8 +120,8 @@ describe("system avatar catalog and shared rendering", () => {
     test("keeps custom images after remembering a preset preference", () => {
         const markup = renderToStaticMarkup(<UserAvatar user={{ ...user, avatarMode: "custom", avatarPreset: "cat", avatarUrl: "/api/auth/profile/avatar/user-1?v=012abc" }} />);
         expect(markup).toContain("<img");
-        expect(markup).not.toContain("lucide-cat");
+        expect(markup).not.toContain('data-icon="cat"');
         const legacyDefault = renderToStaticMarkup(<UserAvatar user={{ ...user, avatarMode: "default" }} />);
-        expect(legacyDefault).toContain("lucide-circle-user-round");
+        expect(legacyDefault).toContain('data-icon="user"');
     });
 });

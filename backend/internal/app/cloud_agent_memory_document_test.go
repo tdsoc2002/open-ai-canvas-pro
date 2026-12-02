@@ -18,10 +18,12 @@ func memoryUpdateCall(id, arguments string) cloudAgentCall {
 func TestUserMemoryMutationRequiresAuthenticatedOwner(t *testing.T) {
 	s := &Service{}
 	checks := []func() error{
-		func() error { _, err := s.UpdateUserAgentMemory("", "memory", AgentMemoryRequest{}); return err },
-		func() error { return s.DecideUserAgentMemory("", "memory", "approve") },
-		func() error { return s.DeleteUserAgentMemory("", "memory") },
-		func() error { _, err := s.ExportUserAgentMemories(""); return err },
+		func() error { _, err := s.UpdateAgentMemoryDocument("", AgentMemoryDocUpdateRequest{}); return err },
+		func() error { _, err := s.UpdateAgentMemoryDocumentSettings("", AgentMemoryDocSettingsRequest{Mode: "auto"}); return err },
+		func() error {
+			_, err := s.DecideAgentMemoryRevision("", "revision", AgentMemoryDocDecisionRequest{Decision: "approve"})
+			return err
+		},
 		func() error { _, err := s.AgentMemoryDocument(""); return err },
 		func() error { _, err := s.AgentMemoryDocumentRevisions("", "", 10); return err },
 		func() error { _, err := s.UndoAgentMemoryRevision("", "revision"); return err },
@@ -115,42 +117,32 @@ func TestAgentMemorySnapshotShowsUsageEmptyHintAndNudge(t *testing.T) {
 	}
 }
 
-func TestAgentMemoryDocumentSeedsFromApprovedLessons(t *testing.T) {
+func TestAgentMemoryDocumentStartsEmptyEvenWithLegacyLessons(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
 	if sqlDB, err := db.DB(); err == nil {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
-	now := time.Now()
-	for _, lesson := range []*model.AgentLesson{
-		{ID: newID(), Topic: "用户称呼偏好", Category: "other", Situation: "每次首次回答用户时", Lesson: "称呼用户为长官", Source: "user_preference", Status: model.AgentLessonStatusApproved, AuthorUserID: "user", CreatedAt: now, UpdatedAt: now},
-		{ID: newID(), Topic: "image.photoreal", Category: "image", Situation: "要真人写实角色定妆", Lesson: "用实拍摄影语言，避免设定图术语", Status: model.AgentLessonStatusApproved, AuthorUserID: "user", CreatedAt: now, UpdatedAt: now},
-		{ID: newID(), Topic: "pending", Category: "other", Situation: "未批准", Lesson: "不应导入", Status: model.AgentLessonStatusPending, AuthorUserID: "user", CreatedAt: now, UpdatedAt: now},
-	} {
-		if err := s.repo.Create(lesson); err != nil {
-			t.Fatal(err)
-		}
+	lesson := &model.AgentLesson{
+		ID: newID(), Topic: "用户称呼偏好", Situation: "首次回答用户时", Lesson: "称呼用户为长官",
+		Source: "user_preference", Status: model.AgentLessonStatusApproved, AuthorUserID: "user",
+	}
+	if err := s.repo.Create(lesson); err != nil {
+		t.Fatal(err)
 	}
 	view, err := s.AgentMemoryDocument("user")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Mode != model.AgentMemoryDocumentModeAuto || view.Capacity != agentMemoryDefaultCapacity || len(view.Entries) != 2 {
-		t.Fatalf("seeded document mismatch: %+v", view)
-	}
-	sections := map[string]string{}
-	for _, entry := range view.Entries {
-		sections[entry.Section] = entry.Text
-	}
-	if sections["user"] != "每次首次回答用户时：称呼用户为长官" || !strings.Contains(sections["notes"], "实拍摄影语言") {
-		t.Fatalf("lessons were not converted into the right sections: %+v", view.Entries)
+	if view.Mode != model.AgentMemoryDocumentModeAuto || view.Capacity != agentMemoryDefaultCapacity || len(view.Entries) != 0 || view.CharCount != 0 || view.Revision != 1 {
+		t.Fatalf("initial document mismatch: %+v", view)
 	}
 	revisions, err := s.AgentMemoryDocumentRevisions("user", "", 10)
-	if err != nil || len(revisions) != 1 || revisions[0].Actor != model.AgentMemoryActorSeed || !revisions[0].CanUndo {
-		t.Fatalf("seed import must be an undoable revision: %+v err=%v", revisions, err)
+	if err != nil || len(revisions) != 0 {
+		t.Fatalf("an empty document should have no revisions: %+v err=%v", revisions, err)
 	}
 	again, err := s.AgentMemoryDocument("user")
-	if err != nil || len(again.Entries) != 2 || again.Revision != view.Revision {
-		t.Fatalf("second read must not re-import: %+v err=%v", again, err)
+	if err != nil || len(again.Entries) != 0 || again.Revision != view.Revision {
+		t.Fatalf("second read should return the same empty document: %+v err=%v", again, err)
 	}
 }
 

@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, Popconfirm, Segmented } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { Pencil, Plus, RefreshCw, Trash2, Workflow } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2, Workflow } from "@/components/ui/icons";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -178,7 +178,9 @@ export function ChannelSettingsPane({ onOpenModels, onOpenRunningHub }: ChannelS
             <div className="settings-pane-header">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                     <h2>{t("settings.sections.channels.label")}</h2>
-                    <Button type="link" size="small" className="h-auto p-0 text-xs font-semibold" onClick={onOpenModels}>{t("account.layout.modelGuide.open")}</Button>
+                    <Button type="link" size="small" className="h-auto p-0 text-xs font-semibold" onClick={onOpenModels}>
+                        {t("account.layout.modelGuide.open")}
+                    </Button>
                 </div>
                 <div className="flex w-full gap-2 sm:w-auto sm:shrink-0">
                     <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all")} onClick={() => void refreshAllModels()}>
@@ -189,23 +191,31 @@ export function ChannelSettingsPane({ onOpenModels, onOpenRunningHub }: ChannelS
                     </Button>
                 </div>
             </div>
-            {onOpenRunningHub ? <section className="settings-section mb-3">
-                <div className="mb-3">
-                    <h3 className="text-sm font-semibold">{t("account.settings.channels.workflowTitle")}</h3>
-                </div>
-                <div className="grid gap-2 lg:grid-cols-2">
-                    {onOpenRunningHub ? (
-                        <WorkflowChannelEntry
-                            icon={<Workflow className="size-4" />}
-                            title="RunningHub"
-                            description={t("account.settings.channels.runningHubDescription")}
-                            status={runningHubReady ? t("account.settings.channels.workflowsConfigured", { count: config.runningHub.workflows.length }) : config.runningHub.enabled ? t("account.settings.channels.workflowPending") : t("account.settings.channels.disabled")}
-                            ready={runningHubReady}
-                            onOpen={onOpenRunningHub}
-                        />
-                    ) : null}
-                </div>
-            </section> : null}
+            {onOpenRunningHub ? (
+                <section className="settings-section mb-3">
+                    <div className="mb-3">
+                        <h3 className="text-sm font-semibold">{t("account.settings.channels.workflowTitle")}</h3>
+                    </div>
+                    <div className="grid gap-2 lg:grid-cols-2">
+                        {onOpenRunningHub ? (
+                            <WorkflowChannelEntry
+                                icon={<Workflow className="size-4" />}
+                                title="RunningHub"
+                                description={t("account.settings.channels.runningHubDescription")}
+                                status={
+                                    runningHubReady
+                                        ? t("account.settings.channels.workflowsConfigured", { count: config.runningHub.workflows.length })
+                                        : config.runningHub.enabled
+                                          ? t("account.settings.channels.workflowPending")
+                                          : t("account.settings.channels.disabled")
+                                }
+                                ready={runningHubReady}
+                                onOpen={onOpenRunningHub}
+                            />
+                        ) : null}
+                    </div>
+                </section>
+            ) : null}
             {userChannels.length ? (
                 <div className="settings-channel-list space-y-2">
                     {userChannels.map((channel) => {

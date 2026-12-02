@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Input, Tag } from "antd";
-import { Layers3, Plus, RotateCcw, X } from "lucide-react";
+import { Layers3, Plus, RotateCcw, X } from "@/components/ui/icons";
 
 import { ModelPicker } from "@/components/model-picker";
 import { AppModal } from "@/components/ui/product/app-modal";

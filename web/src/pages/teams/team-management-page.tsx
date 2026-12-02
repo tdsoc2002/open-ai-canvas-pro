@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { ConfigProvider, Tabs, type TabsProps } from "antd";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/ui/icons";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ export function TeamTableTabs({ items }: { items: NonNullable<TabsProps["items"]
     return <Tabs className="grow [&_.ant-tabs-body-holder]:grid" classNames={{ body: "grid grid-cols-1", content: "aria-[hidden=false]:grid" }} animated={false} destroyOnHidden={false} items={items} />;
 }
 
-export function TeamTableSection({ title, children, className, emptyState }: { title?: string; children: ReactNode; className?: string; emptyState?: { title: string; icon?: LucideIcon } }) {
+export function TeamTableSection({ title, children, className, emptyState }: { title?: string; children: ReactNode; className?: string; emptyState?: { title: string; icon?: IconComponent } }) {
     const headingId = useId();
     return (
         <section aria-labelledby={title ? headingId : undefined} className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card [&_.ant-table-placeholder]:hidden", className)}>

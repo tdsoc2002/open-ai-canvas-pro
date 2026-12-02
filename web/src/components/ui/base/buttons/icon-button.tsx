@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Loader2, type LucideIcon } from "lucide-react";
+import { Loader2, type IconComponent } from "@/components/ui/icons";
 
 import { cn } from "@/lib/utils";
 
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * token：底 bg-surface-hover（ghost 悬停）/bg-surface-active（active 按压）、
  *   图标 text-muted-foreground（danger 用 text-status-error）、焦点环 ring-ring；
  *   hover/active 态全用语义 token，无裸色。
- * 图标契约：`icon` 传 lucide 组件引用，尺寸按 `size` 档位由本组件决定；禁止调用方
+ * `icon` 传图标组件引用，尺寸按 `size` 档位由本组件决定；禁止调用方
  *   传 icon className 改尺寸。必须传 `aria-label`（纯图标无文本）。
  * 对标：dbx ui/button variants（ghost/outline/destructive、icon-xs/sm/lg）；
  *   AntD Button icon-only。
@@ -47,8 +47,8 @@ export const iconButtonVariants = cva(["inline-flex shrink-0 items-center justif
 
 export type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
     VariantProps<typeof iconButtonVariants> & {
-        /** lucide 图标组件引用 */
-        icon: LucideIcon;
+        /** 图标组件引用 */
+        icon: IconComponent;
         /** loading：替换为 spinner 并禁用 */
         loading?: boolean;
         /** data-active 语义高亮（如开关组内当前项），仅装饰，不改变 aria-pressed */

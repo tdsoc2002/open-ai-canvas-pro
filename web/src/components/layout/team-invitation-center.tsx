@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Tag } from "antd";
 import { Link } from "react-router";
-import { UserPlus } from "lucide-react";
+import { UserPlus } from "@/components/ui/icons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { teamKeys } from "@/lib/team-query-keys";
 import { ApiError } from "@/services/api/request";

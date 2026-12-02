@@ -1,4 +1,4 @@
-import { Check, Minus, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Minus, Plus, RotateCcw, Sparkles, X } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import type { EcommerceDraft } from "@/services/api/ecommerce";
 import { imageSizeLabel } from "./catalog";

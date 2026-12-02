@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/ui/icons";
 import type { ClipboardEvent, ReactNode } from "react";
 import type { WorkbenchKind } from "@/services/api/workbench";
 

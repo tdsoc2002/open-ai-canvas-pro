@@ -11,7 +11,7 @@
 // 再调创建/编辑接口；`resourceId` 也可手动填写已上传资源的 ID。
 import { App, Button, Form, Input, InputNumber, Modal, Progress } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { AudioLines, Box, CloudUpload, Eye, Image as ImageIcon, Pencil, RefreshCw, Search, Trash2, Video } from "lucide-react";
+import { AudioLines, Box, CloudUpload, Eye, Image as ImageIcon, Pencil, RefreshCw, Search, Trash2, Video } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";

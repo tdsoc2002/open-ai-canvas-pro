@@ -1,7 +1,7 @@
 import { App, Button, Form, Input, InputNumber, Skeleton } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { AdminSegmented, Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, CloudUpload, Coins, KeyRound, RefreshCw, RotateCcw, Save, UsersRound } from "lucide-react";
+import { AlertTriangle, CloudUpload, Coins, KeyRound, RefreshCw, RotateCcw, Save, UsersRound } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker, useSearchParams } from "react-router";
 

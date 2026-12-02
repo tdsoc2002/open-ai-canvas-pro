@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Checkbox, Input } from "antd";
-import { AlertTriangle, FileUp, X } from "lucide-react";
+import { AlertTriangle, FileUp, X } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { decodeNovelText } from "@/lib/canvas/canvas-document";

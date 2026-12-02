@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { App, Button, Modal } from "antd";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { FileText, Images, Plus, RefreshCw } from "lucide-react";
+import { FileText, Images, Plus, RefreshCw } from "@/components/ui/icons";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { ASSET_CATEGORY_LABELS, type AssetCategory } from "@/lib/asset-category";

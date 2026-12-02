@@ -104,7 +104,7 @@ func TestResolveTaskModelSelectionAllowsExplicitSystemChannelWhenFrontendModelsE
 	}
 }
 
-func TestResolveTaskModelSelectionAllowsCustomImageChannelWhenFrontendModelsEnabled(t *testing.T) {
+func TestResolveTaskModelSelectionDoesNotRouteCustomImageChannel(t *testing.T) {
 	input := map[string]any{
 		"mode": "image",
 		"config": map[string]any{
@@ -115,12 +115,9 @@ func TestResolveTaskModelSelectionAllowsCustomImageChannelWhenFrontendModelsEnab
 		},
 	}
 
-	routed, resolvedInput, err := (&Service{}).resolveTaskModelSelection("", input, "", "canvas_image", "image", true)
-	if err != nil {
-		t.Fatalf("resolveTaskModelSelection() error = %v", err)
-	}
-	if routed != nil || resolvedInput["config"] == nil {
-		t.Fatalf("resolveTaskModelSelection() routed = %#v, input = %#v", routed, resolvedInput)
+	routed, _, err := (&Service{}).resolveTaskModelSelection("", input, "", "canvas_image", "image", true)
+	if routed != nil || err == nil {
+		t.Fatalf("resolveTaskModelSelection() routed = %#v, error = %v", routed, err)
 	}
 }
 

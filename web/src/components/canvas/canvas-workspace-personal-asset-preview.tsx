@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal } from "antd";
-import { AudioLines, Box, FileText, Image as ImageIcon, UserRound, Video } from "lucide-react";
+import { AudioLines, Box, FileText, Image as ImageIcon, UserRound, Video } from "@/components/ui/icons";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { AssetPreviewModal } from "@/pages/assets/asset-library-panels";
 import { resolveMediaUrl } from "@/services/file-storage";

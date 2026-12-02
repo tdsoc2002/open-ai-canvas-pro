@@ -28,9 +28,8 @@ const { createRoot } = await import("react-dom/client");
 const { App } = await import("antd");
 const { apiClient } = await import("../src/services/api/request");
 const { useUserStore } = await import("../src/stores/use-user-store");
-const { UserOSSSettingsForm } = await import("../src/components/layout/user-oss-settings-form");
 const { default: SettingsPage } = await import("../src/pages/settings");
-const { MemoryRouter, useLocation } = await import("react-router");
+const { MemoryRouter } = await import("react-router");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const originalAdapter = apiClient.defaults.adapter;
 const originalUser = useUserStore.getState().user;
@@ -53,43 +52,14 @@ afterAll(() => {
     }
 });
 
-function LocationProbe() {
-    return <output data-location>{useLocation().search}</output>;
-}
-
-async function renderPolicy(allowed: boolean, settingsPage = false, legacyOnly = false) {
-    const setting = {
-        enabled: false,
-        provider: "aliyun",
-        s3Preset: "custom",
-        allowUserStorage: allowed,
-        ...(legacyOnly ? { allowUserS3: true } : {}),
-        bucket: "",
-        endpoint: "",
-        region: "",
-        accessKeyId: "",
-        pathPrefix: "",
-        cdnBaseUrl: "",
-        cdnAuthMode: "",
-        requireCDN: false,
-        allowPrivateProxy: false,
-        hasAccessKeySecret: false,
-        hasSessionToken: false,
-        pathStyle: false,
-        publicBaseUrl: "",
-    } as const;
+test("a legacy personal-storage link opens settings without loading a personal configuration", async () => {
+    const requests: string[] = [];
     apiClient.defaults.adapter = async (config) => {
-        if (config.method !== "get") throw new Error("Unexpected storage write");
-        const data = config.url === "/settings/oss" ? { setting } : { enabled: false, channels: [], models: [], settings: { consumptionReportEnabled: false }, user: useUserStore.getState().user };
-        return {
-            config,
-            status: 200,
-            statusText: "OK",
-            headers: {},
-            data: { code: 0, data },
-        };
+        requests.push(config.url ?? "");
+        const data = { enabled: false, source: "system", channels: [], settings: { consumptionReportEnabled: false }, user: useUserStore.getState().user };
+        return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data } };
     };
-    useUserStore.setState({ user: { id: "storage-user", username: "storage-user", displayName: "Storage user", role: "user", status: "active" }, features: { ...originalFeatures, customChannelsEnabled: false } });
+    useUserStore.setState({ user: { id: "storage-user", username: "storage-user", displayName: "Storage user", role: "user", status: "active" } });
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -97,63 +67,16 @@ async function renderPolicy(allowed: boolean, settingsPage = false, legacyOnly =
     await act(async () =>
         root!.render(
             <App>
-                {settingsPage ? (
-                    <MemoryRouter initialEntries={["/settings?section=storage"]}>
-                        <QueryClientProvider client={client}>
-                            <SettingsPage />
-                            <LocationProbe />
-                        </QueryClientProvider>
-                    </MemoryRouter>
-                ) : (
-                    <UserOSSSettingsForm initialSetting={setting} onSaved={() => {}} />
-                )}
+                <MemoryRouter initialEntries={["/settings?section=storage"]}>
+                    <QueryClientProvider client={client}>
+                        <SettingsPage />
+                    </QueryClientProvider>
+                </MemoryRouter>
             </App>,
         ),
     );
-    await act(async () => {
-        await Promise.resolve();
-    });
-    if (settingsPage)
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-        });
-}
-
-test("a disabled personal-storage policy removes all provider configuration and write controls", async () => {
-    await renderPolicy(false);
-    expect(host.textContent).toContain("平台管理员尚未允许个人");
-    expect(host.querySelector("input")).toBeNull();
-    expect(host.querySelector("form")).toBeNull();
-    expect(host.textContent).not.toContain("保存个人对象存储");
-    expect(host.textContent).not.toContain("测试连接");
-});
-
-test("an enabled policy still allows configuring personal storage", async () => {
-    await renderPolicy(true);
-    expect(host.querySelector("form")).not.toBeNull();
-    expect(host.querySelector("input")).not.toBeNull();
-    expect(host.textContent).toContain("保存个人对象存储");
-});
-
-test("legacy S3 allowance does not enable personal object storage", async () => {
-    await renderPolicy(false, true, true);
-    expect(host.querySelector("nav")?.textContent).not.toContain("我的对象存储");
-    expect(host.querySelector("[data-location]")?.textContent).toBe("?section=profile");
-});
-
-test("disabled storage has no menu or empty integrations group, and direct links return to profile", async () => {
-    await renderPolicy(false, true);
-    const nav = host.querySelector("nav[aria-label='配置分类']")!;
-    expect(nav).not.toBeNull();
-    expect(nav.textContent).not.toContain("我的对象存储");
-    expect(nav.textContent).not.toContain("渠道与存储");
-    expect(host.querySelector("[data-location]")?.textContent).toBe("?section=profile");
-});
-
-test("enabled storage keeps its menu, integrations group and direct link", async () => {
-    await renderPolicy(true, true);
-    const nav = host.querySelector("nav[aria-label='配置分类']")!;
-    expect(nav.textContent).toContain("我的对象存储");
-    expect(nav.textContent).toContain("渠道与存储");
-    expect(host.querySelector("[data-location]")?.textContent).toBe("?section=storage");
+    const nav = host.querySelector("nav[aria-label='配置分类']");
+    expect(nav?.querySelector("[aria-current='page']")?.textContent).toContain("个人信息");
+    expect(nav?.textContent).not.toContain("我的对象存储");
+    expect(requests.some((url) => url.startsWith("/settings/oss"))).toBe(false);
 });

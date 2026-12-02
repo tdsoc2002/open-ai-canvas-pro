@@ -122,9 +122,10 @@ test("storage settings keep generic S3 controls and connection validation", asyn
 
     expect(compacted).toContain('{ mode: "s3", label: "S3 兼容存储"');
     expect(compacted).toContain("testAdminOSSConnection(connectionInput(values))");
-    for (const field of ["s3Preset", "sessionToken", "pathStyle", "allowUserStorage"]) {
+    for (const field of ["s3Preset", "sessionToken", "pathStyle"]) {
         expect(compacted).toContain(`name="${field}"`);
     }
+    expect(compacted).not.toContain('name="allowUserStorage"');
     expect(compacted).toContain('["aliyun", "tencent", "qiniu", "volcengine", "s3"].includes(setting.provider || "")');
 });
 

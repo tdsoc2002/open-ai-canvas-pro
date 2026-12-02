@@ -1,4 +1,5 @@
-import { ChevronRight, Coins, PanelLeftClose, PanelLeftOpen, UserPlus } from "lucide-react";
+import chevronRight from "react-useanimations/lib/chevronRight";
+import userPlus from "react-useanimations/lib/userPlus";
 import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { currentLocale } from "@/i18n";
@@ -21,6 +22,8 @@ import { workspacePageTitleKey } from "@/lib/workspace-page-title";
 import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
 import { openTeamInvitations } from "./team-invitation-center";
 import { openSpaceDirectory } from "./team-space-directory";
+import { AnimatedIcon } from "@/components/ui/animated-icon";
+import { Coins, PanelLeftClose, PanelLeftOpen } from "@/components/ui/icons";
 
 export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
@@ -48,13 +51,13 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     return (
         <header className="app-workspace-topbar">
             <button type="button" className="app-workspace-mobile-menu app-workspace-topbar-icon-button" aria-expanded={sidebarOpen} aria-label={sidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")} onClick={onToggleSidebar}>
-                {sidebarOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+                {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
             </button>
             <nav className="app-workspace-topbar-breadcrumb" aria-label={t("shell.breadcrumb")}>
                 <Link to="/" className="font-medium text-foreground/65 transition-colors hover:text-foreground">
                     {brandName}
                 </Link>
-                <ChevronRight aria-hidden />
+                <AnimatedIcon animation={chevronRight} size={16} />
                 <span className="truncate" aria-current="page">
                     {pageTitle}
                 </span>
@@ -66,7 +69,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                         {teamsEnabled && user ? (
                             <button type="button" className="app-workspace-topbar-credit-pill space-credit-pill" aria-haspopup="dialog" aria-label={spaceLabel} title={spaceLabel} onClick={openSpaceDirectory}>
                                 <BalanceMark aria-hidden />
-                                <span>{spaceTitle}</span>
+                                {teamId ? <span>{spaceTitle}</span> : null}
                                 <strong>{spaceBalance}</strong>
                             </button>
                         ) : (
@@ -92,7 +95,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                     {user ? <TopbarFeedbackButton /> : null}
                     {user && teamsEnabled ? (
                         <button type="button" className="app-workspace-topbar-icon-button" aria-label="团队邀请" title="团队邀请" onClick={openTeamInvitations}>
-                            <UserPlus />
+                            <AnimatedIcon animation={userPlus} size={18} />
                         </button>
                     ) : null}
                     {user ? <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button" autoOpen /> : null}

@@ -12,7 +12,7 @@ export type PersonalAssistantAvatar = {
     entry?: string;
     clipStates?: Partial<Record<AgentAvatarState, string>>;
 };
-export type PersonalAppearancePreferences = { avatar: "site" | "classic" | "orb" | "custom"; customAvatar?: PersonalAssistantAvatar };
+export type PersonalAppearancePreferences = { avatar: "site" | "classic" | "custom"; customAvatar?: PersonalAssistantAvatar };
 const DEFAULT_PREFERENCES: PersonalAppearancePreferences = { avatar: "site" };
 
 type AppearancePreferencesStore = {
@@ -36,10 +36,10 @@ function normalizeCustomAvatar(value: unknown): PersonalAssistantAvatar | undefi
 }
 
 function normalizePreferences(value: unknown): PersonalAppearancePreferences {
-    const candidate = value && typeof value === "object" ? (value as Partial<PersonalAppearancePreferences>) : {};
+    const candidate = value && typeof value === "object" ? (value as { avatar?: unknown; customAvatar?: unknown }) : {};
     const customAvatar = normalizeCustomAvatar(candidate.customAvatar);
     return {
-        avatar: candidate.avatar === "custom" && customAvatar ? "custom" : candidate.avatar === "classic" || candidate.avatar === "orb" ? candidate.avatar : "site",
+        avatar: candidate.avatar === "custom" && customAvatar ? "custom" : candidate.avatar === "classic" || candidate.avatar === "orb" ? "classic" : "site",
         ...(customAvatar ? { customAvatar } : {}),
     };
 }
@@ -50,7 +50,7 @@ export const useAppearancePreferencesStore = create<AppearancePreferencesStore>(
             byUser: {},
             update: (userId, patch) => {
                 if (!userId) throw new Error("An account is required to save appearance preferences");
-                if (patch.avatar && !["site", "classic", "orb", "custom"].includes(patch.avatar)) throw new Error("Unknown assistant appearance");
+                if (patch.avatar && !["site", "classic", "custom"].includes(patch.avatar)) throw new Error("Unknown assistant appearance");
                 if (patch.customAvatar && !normalizeCustomAvatar(patch.customAvatar)) throw new Error("Invalid assistant appearance");
                 set((state) => {
                     const next = { ...state.byUser[userId], ...patch };
@@ -95,7 +95,6 @@ export function resolvePersonalCanvasAppearance(site: CanvasAppearance, avatar: 
             live2dEntry: uploaded.entry ?? "",
         };
     }
-    if (avatar === "orb") return { ...site, avatarType: "orb" };
     return { ...site, avatarType: "bundle", avatarBundleResourceId: "", avatarClipStates: DEFAULT_CANVAS_APPEARANCE.avatarClipStates };
 }
 

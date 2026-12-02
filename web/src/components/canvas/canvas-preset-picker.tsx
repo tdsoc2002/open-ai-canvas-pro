@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Input, Popover } from "antd";
-import { LayoutTemplate, Search } from "lucide-react";
+import { LayoutTemplate, Search } from "@/components/ui/icons";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";

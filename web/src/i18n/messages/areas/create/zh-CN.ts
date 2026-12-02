@@ -139,7 +139,7 @@ export const zhCN = {
         },
         suggestLabel: "快捷创作入口",
         featuredTitle: "精选灵感",
-        featuredSummary: "{{count}} 个创意起点 · 点击填入提示词，不自动生成",
+        featuredSummary: "点击填入提示词，不会自动生成。",
         filterLabel: "灵感类型",
         allInspirations: "全部灵感",
         showMore: "展开更多灵感",

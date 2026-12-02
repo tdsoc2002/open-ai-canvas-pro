@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { App, Input } from "antd";
-import { Folder, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Folder, MoreHorizontal, Pencil, Trash2 } from "@/components/ui/icons";
 
 import { CanvasAnchoredDropdown } from "@/components/canvas/canvas-anchored-dropdown";
 import { Select } from "@/components/ui/base/select";

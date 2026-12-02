@@ -1,6 +1,6 @@
 import { App, Button, InputNumber, Spin } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
-import { ArrowDown, ArrowUp, GripVertical, ListOrdered } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, ListOrdered } from "@/components/ui/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { AdminEmpty } from "@/pages/admin/components/admin-ui";
 import { getChannelOrder, saveChannelOrder, type ChannelOrderItem } from "@/services/api/channel-order";

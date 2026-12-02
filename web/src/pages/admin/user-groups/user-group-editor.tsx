@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, InputNumber, Select } from "antd";
 import { AdminDrawer } from "@/pages/admin/ui/overlays";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 
 import { UserGroupBadge } from "@/components/layout/user-group-badge";

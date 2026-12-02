@@ -1,5 +1,5 @@
 import type { ColumnsType } from "antd/es/table";
-import { Activity, ChevronDown, Info, Users } from "lucide-react";
+import { Activity, ChevronDown, Info, Users } from "@/components/ui/icons";
 
 import type { SiteTrafficOperations } from "@/services/api/site-traffic";
 import { AdminDataTable, AdminEmpty } from "../components/admin-ui";

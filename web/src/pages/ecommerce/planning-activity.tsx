@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, Sparkles } from "lucide-react";
+import { Check, LoaderCircle, Sparkles } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import type { GenerationTask } from "@/services/api/task-center";
 import "./planning-activity.css";

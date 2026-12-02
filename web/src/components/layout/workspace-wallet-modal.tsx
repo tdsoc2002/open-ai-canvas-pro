@@ -1,20 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Skeleton } from "antd";
-import { ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, HardDrive, History, RefreshCw, TicketCheck, WalletCards } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, HardDrive, History, RefreshCw, TicketCheck, WalletCards } from "@/components/ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
-import { WalletTopupPanel, type TopupCategory } from "@/components/layout/workspace-wallet-topup";
+import { topupProductValue, WalletTopupPanel, type TopupCategory } from "@/components/layout/workspace-wallet-topup";
 import { WalletHistoryRow } from "@/components/layout/workspace-wallet-history-row";
 import { usePaymentOrderFlow } from "@/components/payment/use-payment-order-flow";
 import { PaymentOrdersPanel, paymentOrdersQueryKey } from "@/components/payment/payment-orders-panel";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { formatCredits } from "@/constant/credits";
 import { useAccountFileStorageUsage } from "@/hooks/use-account-file-storage-usage";
-import { accountFileStorageUsageQueryKey, accountStorageMeter } from "@/lib/account-storage-usage";
+import { accountFileStorageUsageQueryKey, accountStorageMeter, formatStorageDuration } from "@/lib/account-storage-usage";
 import { estimatePaymentCharge, paymentOptionsFromProviders, type PaymentOption } from "@/lib/payment-options";
-import { getPaymentSettings, listPaymentProviders, listTopupProducts, type PaymentOrder, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
+import { formatPaymentAmount, getPaymentSettings, listPaymentProviders, listTopupProducts, type PaymentOrder, type PaymentOrderCheckout, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import { listMyStorageGrants } from "@/services/api/storage-grants";
 import { getWallet, redeemCredits, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
 import { openWorkspaceWallet, WORKSPACE_WALLET_OPEN_EVENT, type WorkspaceWalletOpenDetail } from "@/lib/workspace-wallet";
@@ -24,6 +24,7 @@ import { useUserStore } from "@/stores/use-user-store";
 type WalletModalTab = "topup" | "redeem" | "income" | "history" | "orders";
 
 const storageGrantsQueryKey = ["account-storage-grants"] as const;
+const maxSelectedProducts = 20;
 
 export function WorkspaceWalletHost() {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
@@ -106,8 +107,9 @@ export function WorkspaceWalletModal({
     const [paymentOptions, setPaymentOptions] = useState<PaymentOption[]>([]);
     const [usdCnyRate, setUsdCnyRate] = useState("");
     const [paymentsLoading, setPaymentsLoading] = useState(false);
-    const [selectedProductId, setSelectedProductId] = useState("");
+    const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
     const [selectedOptionKey, setSelectedOptionKey] = useState("");
+    const [checkout, setCheckout] = useState<{ products: TopupProduct[]; paymentName: string; request: PaymentOrderCheckout } | null>(null);
     const [code, setCode] = useState("");
     const [redeeming, setRedeeming] = useState(false);
     const requestSequence = useRef(0);
@@ -116,8 +118,11 @@ export function WorkspaceWalletModal({
     const storageMeter = accountStorageMeter(storageQuery.data);
     const grantsQuery = useQuery({ queryKey: storageGrantsQueryKey, queryFn: listMyStorageGrants, enabled: open });
 
-    const selectedProduct = useMemo(() => products.find((item) => item.id === selectedProductId), [products, selectedProductId]);
+    const selectedProducts = useMemo(() => products.filter((item) => selectedProductIds.includes(item.id)), [products, selectedProductIds]);
+    const selectedCurrency = selectedProducts[0]?.currency;
+    const selectedTotal = selectedProducts.reduce((sum, product) => sum + product.amountFen, 0);
     const selectedOption = useMemo(() => paymentOptions.find((item) => item.key === selectedOptionKey), [paymentOptions, selectedOptionKey]);
+    const selectedCharge = selectedCurrency && selectedOption ? estimatePaymentCharge(selectedTotal, selectedCurrency, selectedOption.settlementCurrency, usdCnyRate) : null;
     const activeTab: WalletModalTab = creditsEnabled || tab === "orders" ? tab : "topup";
     const historyType = activeTab === "income" ? "income" : "expenses";
     const wallet = walletResult?.data;
@@ -159,11 +164,7 @@ export function WorkspaceWalletModal({
                 setProducts(enabledProducts);
                 setPaymentOptions(options);
                 setUsdCnyRate(settingsResult.settings.usdCnyRate || "");
-                // 从容量入口进入时优先选中存储空间套餐。
-                const preferred = enabledProducts.filter((item) => !initialCategory || initialCategory === "all" || item.kind === initialCategory);
-                setSelectedProductId((current) =>
-                    current && enabledProducts.some((item) => item.id === current) && !initialCategory ? current : preferred.find((item) => item.canPurchase)?.id || enabledProducts.find((item) => item.canPurchase)?.id || "",
-                );
+                setSelectedProductIds([]);
                 setSelectedOptionKey((current) => (current && options.some((item) => item.key === current) ? current : options[0]?.key || ""));
             })
             .catch((error) => message.error(error instanceof Error ? error.message : t("account.wallet.configLoadFailed")))
@@ -182,9 +183,9 @@ export function WorkspaceWalletModal({
     };
 
     const announceGranted = async (order: PaymentOrder) => {
-        if (order.productKind === "storage") {
+        if (order.productKind === "storage" || order.productKind === "mixed") {
             await Promise.all([queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey }), queryClient.invalidateQueries({ queryKey: storageGrantsQueryKey })]);
-            return;
+            if (order.productKind === "storage") return;
         }
         await announceWalletUpdated();
     };
@@ -197,16 +198,14 @@ export function WorkspaceWalletModal({
 
     useEffect(() => {
         payment.resetIdempotency();
-    }, [selectedProductId, selectedOptionKey]);
+    }, [selectedProductIds, selectedOptionKey]);
 
-    // 换了套餐后，当前支付入口可能因币种无法换算而不可用，改选第一个可用入口。
+    // 合计换算后可能低于支付渠道的最小货币单位。
     useEffect(() => {
-        if (!selectedProduct || !paymentOptions.length) return;
-        const payable = (option: PaymentOption) => Boolean(estimatePaymentCharge(selectedProduct.amountFen, selectedProduct.currency, option.settlementCurrency, usdCnyRate));
-        if (selectedOption && payable(selectedOption)) return;
-        const next = paymentOptions.find(payable);
+        if (!selectedCurrency || selectedCharge) return;
+        const next = paymentOptions.find((option) => estimatePaymentCharge(selectedTotal, selectedCurrency, option.settlementCurrency, usdCnyRate));
         if (next) setSelectedOptionKey(next.key);
-    }, [selectedProduct, paymentOptions, selectedOption, usdCnyRate]);
+    }, [selectedCurrency, selectedTotal, selectedCharge, paymentOptions, usdCnyRate]);
 
     useEffect(() => {
         if (!open || !pendingPaymentOrderId) return;
@@ -232,25 +231,52 @@ export function WorkspaceWalletModal({
         }
     };
 
-    const startPayment = async () => {
-        if (!selectedProduct || !selectedOption) {
-            message.error(t("account.wallet.selectRequired"));
+    const toggleProduct = (id: string) => {
+        if (payment.creating) return;
+        if (selectedProductIds.includes(id)) {
+            setSelectedProductIds((current) => current.filter((item) => item !== id));
             return;
         }
-        if (!selectedProduct.canPurchase) {
+        const product = products.find((item) => item.id === id);
+        if (selectedCurrency && selectedCurrency !== product?.currency) {
+            message.info(t("account.wallet.topup.sameCurrency"));
+            return;
+        }
+        if (selectedProductIds.length >= maxSelectedProducts) {
+            message.info(t("account.wallet.topup.selectionLimit", { count: maxSelectedProducts }));
+            return;
+        }
+        setSelectedProductIds((current) => [...current, id]);
+    };
+
+    const reviewPayment = () => {
+        if (!selectedProducts.length || !selectedOption || !selectedCharge || payment.creating) return;
+        if (selectedProducts.some((item) => !item.canPurchase)) {
             message.error(t("account.wallet.productUnavailable"));
             return;
         }
-        await payment.start(selectedProduct.id, selectedOption.providerId, selectedOption.method);
+        setCheckout({
+            products: selectedProducts,
+            paymentName: selectedOption.name,
+            request: {
+                productIds: selectedProducts.map((item) => item.id),
+                providerId: selectedOption.providerId,
+                method: selectedOption.method,
+                chargeAmountFen: selectedCharge.amountFen,
+                chargeCurrency: selectedCharge.currency,
+            },
+        });
     };
 
-    // 定位到某类套餐：滚动到分组，并在当前选中项不属于该类时改选该类第一个可买套餐。
+    const confirmPayment = async () => {
+        if (!checkout) return;
+        setCheckout(null);
+        if (await payment.start(checkout.request)) setSelectedProductIds([]);
+    };
+
     const focusProducts = (kind: TopupProductKind) => {
         setTab("topup");
         setFocusKind(kind);
-        if (selectedProduct?.kind === kind) return;
-        const next = products.find((item) => item.kind === kind && item.canPurchase);
-        if (next) setSelectedProductId(next.id);
     };
 
     const account = wallet?.account;
@@ -275,7 +301,10 @@ export function WorkspaceWalletModal({
                 footer={null}
                 centered
                 width="min(1080px, calc(100vw - 28px))"
-                onCancel={onClose}
+                onCancel={() => {
+                    setCheckout(null);
+                    onClose();
+                }}
                 rootClassName="workspace-wallet-modal"
             >
                 <div className="workspace-wallet-shell">
@@ -286,7 +315,7 @@ export function WorkspaceWalletModal({
                                 {creditsEnabled ? t("nav.tools.wallet") : t("account.wallet.topupCenter")}
                             </span>
                             <h2>{creditsEnabled ? t("account.wallet.title") : t("account.wallet.titleStorage")}</h2>
-                            <p>{creditsEnabled ? t("account.wallet.description") : t("account.wallet.descriptionStorage")}</p>
+                            {creditsEnabled ? null : <p>{t("account.wallet.descriptionStorage")}</p>}
                         </div>
                         <div className="workspace-wallet-stats">
                             {creditsEnabled ? (
@@ -363,12 +392,12 @@ export function WorkspaceWalletModal({
                             paymentOptions={paymentOptions}
                             usdCnyRate={usdCnyRate}
                             focusKind={focusKind}
-                            selectedProduct={selectedProduct}
-                            onSelectProduct={setSelectedProductId}
+                            selectedProducts={selectedProducts}
+                            onToggleProduct={toggleProduct}
                             selectedOptionKey={selectedOptionKey}
                             onSelectOption={setSelectedOptionKey}
                             creating={payment.creating}
-                            onPay={() => void startPayment()}
+                            onPay={reviewPayment}
                             onRedeem={
                                 creditsEnabled
                                     ? () => {
@@ -473,6 +502,45 @@ export function WorkspaceWalletModal({
                 </div>
             </AppModal>
 
+            <AppModal
+                open={open && checkout !== null}
+                title={t("account.wallet.topup.reviewOrder")}
+                centered
+                width={470}
+                onCancel={() => setCheckout(null)}
+                onOk={() => void confirmPayment()}
+                okText={t("account.wallet.topup.confirmPayment")}
+                cancelText={t("account.wallet.topup.editSelection")}
+            >
+                {checkout ? (
+                    <div className="grid gap-4">
+                        <ul className="grid max-h-[min(40vh,20rem)] gap-3 overflow-y-auto">
+                            {checkout.products.map((product) => (
+                                <li key={product.id} className="flex justify-between gap-3">
+                                    <span className="min-w-0 break-words">
+                                        {product.name}
+                                        <small className="block text-muted-foreground">
+                                            {topupProductValue(product)}
+                                            {product.kind === "storage" ? ` · ${formatStorageDuration(product.storageDurationDays)}` : ""}
+                                        </small>
+                                    </span>
+                                    <span className="shrink-0 tabular-nums">{formatPaymentAmount(product.amountFen, product.currency)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <dl className="grid gap-2 border-t border-border pt-3">
+                            <div className="flex justify-between gap-3">
+                                <dt>{t("account.wallet.topup.paymentMethod")}</dt>
+                                <dd>{checkout.paymentName}</dd>
+                            </div>
+                            <div className="flex justify-between gap-3 font-semibold">
+                                <dt>{t("account.wallet.topup.amountDue")}</dt>
+                                <dd className="tabular-nums">{formatPaymentAmount(checkout.request.chargeAmountFen, checkout.request.chargeCurrency)}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                ) : null}
+            </AppModal>
             {payment.dialog}
         </>
     );

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { LoaderCircle, ScanFace, SquareDashedMousePointer, X } from "lucide-react";
+import { LoaderCircle, ScanFace, SquareDashedMousePointer, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { CanvasNodeEmotionPanel, type CanvasEmotionCharacter, type CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";

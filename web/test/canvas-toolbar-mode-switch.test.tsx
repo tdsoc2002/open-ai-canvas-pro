@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Hand, MousePointer2 } from "lucide-react";
+import { Hand, MousePointer2 } from "@/components/ui/icons";
 
 import { FloatingDock } from "@/components/ui/aceternity/floating-dock";
 import { resolveMainToolbarLayout, resolveToolbarEntries, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";

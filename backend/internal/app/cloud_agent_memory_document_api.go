@@ -82,7 +82,7 @@ func (s *Service) agentMemoryDocumentView(doc *model.AgentMemoryDocument) (Agent
 	}, nil
 }
 
-// AgentMemoryDocument 返回当前用户的记忆文件，第一次访问时创建并导入旧版经验。
+// AgentMemoryDocument 返回当前用户的记忆文件，第一次访问时创建空文件。
 func (s *Service) AgentMemoryDocument(userID string) (AgentMemoryDocumentView, error) {
 	doc, err := s.ensureAgentMemoryDocument(userID)
 	if err != nil {

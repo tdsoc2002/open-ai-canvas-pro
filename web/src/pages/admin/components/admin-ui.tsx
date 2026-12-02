@@ -1,7 +1,7 @@
 import { App, Button, Dropdown, Table } from "antd";
 import type { ButtonProps, MenuProps, TableProps } from "antd";
 import { saveAs } from "file-saver";
-import { CheckSquare2, ChevronDown, Download, Inbox, ListFilter, RotateCcw, SearchX, X } from "lucide-react";
+import { CheckSquare2, ChevronDown, Download, Inbox, ListFilter, RotateCcw, SearchX, X } from "@/components/ui/icons";
 import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";

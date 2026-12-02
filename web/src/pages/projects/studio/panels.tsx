@@ -28,7 +28,7 @@ import {
     Link2,
     Shirt,
     Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { dramaChoiceKey, dramaResolutionAfterModelChange, dramaVideoRatioIssue, dramaVideoResolutionIssue } from "@/lib/drama/model-choice";

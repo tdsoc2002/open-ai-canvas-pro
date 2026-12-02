@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 113
+const CurrentSchemaVersion int64 = 114
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -410,6 +410,12 @@ var schemaMigrations = []migration{
 	{version: 111, name: "canvas_folders", checksum: "sha256:canvas-folders-v111", apply: migrateCanvasFolders},
 	{version: 112, name: "canvas_folder_owner_keys", checksum: "sha256:canvas-folder-owner-keys-v112", apply: migrateCanvasFolderOwnerKeys},
 	{version: 113, name: "redeem_batch_limits_and_capability_pools", checksum: "sha256:redeem-batch-limits-and-capability-pools-v113-20261125", apply: migrateRedeemBatchLimitsAndCapabilityPools},
+	{version: 114, name: "payment_order_items", checksum: "sha256:payment-order-items-v114-20261202", apply: func(tx *gorm.DB) error {
+		if tx.Migrator().HasColumn(&model.PaymentOrder{}, "Items") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.PaymentOrder{}, "Items")
+	}},
 }
 
 func migrateCanvasFolders(tx *gorm.DB) error {

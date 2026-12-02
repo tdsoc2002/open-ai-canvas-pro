@@ -3,7 +3,7 @@ import axios from "axios";
 
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { createVideoGenerationTask } from "../src/services/api/video";
-import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "../src/stores/use-config-store";
+import { createModelChannel, defaultConfig } from "../src/stores/use-config-store";
 
 const originalRequest = axios.request;
 afterEach(() => {
@@ -26,7 +26,7 @@ test("explicit newapi uses multipart for Seedance, preserves nine references and
         models: [model],
         modelCosts: [{ model, capability: "video", protocol: "newapi", billingMode: "per_second", unitPriceMicrocredits: 1, capabilityConfig }],
     });
-    const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: `video::${model}`, videoModel: `video::${model}`, videoSeconds: "5", size: "16:9", vquality: "720p" } }).config;
+    const config = { ...defaultConfig, channels: [channel], model: `video::${model}`, videoModel: `video::${model}`, videoSeconds: "5", size: "16:9", vquality: "720p" };
     const bodies: FormData[] = [];
     axios.request = (async (request) => {
         expect(request.data).toBeInstanceOf(FormData);

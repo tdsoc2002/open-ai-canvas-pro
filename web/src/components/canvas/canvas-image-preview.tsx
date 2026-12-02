@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, LoaderCircle } from "lucide-react";
+import { Image as ImageIcon, LoaderCircle } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal";

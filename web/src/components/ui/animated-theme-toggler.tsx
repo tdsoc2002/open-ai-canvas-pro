@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import { flushSync } from "react-dom";
-import { Moon, Sun } from "lucide-react";
+import moon from "react-useanimations/lib/moon";
+import sun from "react-useanimations/lib/sun";
 import { useTranslation } from "react-i18next";
 
+import { AnimatedIcon } from "@/components/ui/animated-icon";
 import { cn } from "@/lib/utils";
 
 export type TransitionVariant = "circle" | "square" | "triangle" | "diamond" | "hexagon" | "rectangle" | "star";
@@ -217,7 +219,7 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
 
     return (
         <button type="button" ref={buttonRef} onClick={changeTheme} className={cn(className)} {...buttonProps}>
-            {children ?? (dark ? <Sun /> : <Moon />)}
+            {children ?? <AnimatedIcon animation={dark ? sun : moon} size={16} />}
             <span className="sr-only">{buttonProps["aria-label"] || t("shell.toggleTheme")}</span>
         </button>
     );

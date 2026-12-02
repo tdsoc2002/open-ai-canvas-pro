@@ -1,5 +1,5 @@
 import { App, Button, InputNumber, Select } from "antd";
-import { Clapperboard, Plus, Route, Trash2 } from "lucide-react";
+import { Clapperboard, Plus, Route, Trash2 } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { addPrevisCameraMoves, buildPrevisCameraRecipeMoves, createPrevisCameraMove } from "@/lib/canvas/previs/previs-camera-moves";

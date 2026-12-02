@@ -235,7 +235,7 @@ func (c *pluginRuntime) bootstrapBuiltInPlugins() error {
 		record.PackagePath, record.PackageSHA256, record.UpdatedAt = packageName, hash, now
 		byID[id] = record
 	}
-	bundledManifests := append(bundledWorkflowPluginManifests(), bundledPaymentPluginManifests()...)
+	bundledManifests := bundledPaymentPluginManifests()
 	bundledManifests = append(bundledManifests, bundledSMSPluginManifests()...)
 	for _, bundled := range bundledManifests {
 		builtInIDs[bundled.Metadata.ID] = struct{}{}

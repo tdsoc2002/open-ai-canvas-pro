@@ -28,7 +28,7 @@ import {
     Undo2,
     Upload,
     UserRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 import { CanvasCreateMenu, type CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
 import { ASSET_ASSIGNABLE_CATEGORY_OPTIONS } from "@/lib/asset-category";

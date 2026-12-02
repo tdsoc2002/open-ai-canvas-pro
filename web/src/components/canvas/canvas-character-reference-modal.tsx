@@ -1,5 +1,5 @@
 import { App, Button, Input } from "antd";
-import { AudioLines, IdCard, ImageIcon, Mic, Pause, Play } from "lucide-react";
+import { AudioLines, IdCard, ImageIcon, Mic, Pause, Play } from "@/components/ui/icons";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

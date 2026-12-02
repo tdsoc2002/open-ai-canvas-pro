@@ -1,7 +1,7 @@
 import { useUserStore } from "@/stores/use-user-store";
 import { useSkillAdministrationAccess, useSkillLibraryAccess } from "@/lib/skill-access";
 import { App, Button, Checkbox, Input, Modal, Segmented } from "antd";
-import { BookOpen, RefreshCw, Search, Upload } from "lucide-react";
+import { BookOpen, RefreshCw, Search, Upload } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addSkill, installSkillUpload, listAddedSkills, listSkills, type Skill } from "@/services/api/skills";
 import { curationQuery, matchesCuration, useSkillCuration } from "@/components/skills/skill-curation-browser";

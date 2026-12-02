@@ -17,7 +17,7 @@ import {
     Link2,
     PanelTop,
     Workflow,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 import { registerToolbarTools, type ToolDefinition } from "@/lib/canvas/tool-registry";
 

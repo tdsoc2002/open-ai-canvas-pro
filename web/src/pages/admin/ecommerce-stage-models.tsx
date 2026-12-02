@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, App, Button, Select, Typography } from "antd";
-import { ArrowUpRight, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, RefreshCw, X } from "@/components/ui/icons";
 import { useNavigate } from "react-router";
 import { ModelPicker } from "@/components/model-picker";
 import { getModelCatalog } from "@/services/api/logical-models";

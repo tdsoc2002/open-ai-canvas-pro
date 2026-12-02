@@ -1,5 +1,5 @@
 import { Button, Dropdown, Progress, Select, Switch } from "antd";
-import { ArrowRight, Check, ChevronDown, ChevronUp, Clapperboard, FolderOpen, ImagePlus, Images, Megaphone, Mic, Palette, PenLine, ScanSearch, ShoppingBag, UserRound, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronUp, Clapperboard, FolderOpen, ImagePlus, Images, Megaphone, Mic, Palette, PenLine, ScanSearch, ShoppingBag, UserRound, X } from "@/components/ui/icons";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
@@ -581,21 +581,7 @@ function ComposerEstimate({ estimate, roundUp }: { estimate: string | number; ro
     );
 }
 
-export function ComposerFooter({
-    model,
-    estimate,
-    roundEstimateUp = false,
-    busy,
-    disabledReason,
-    onSubmit,
-}: {
-    model?: ReactNode;
-    estimate?: string | number;
-    roundEstimateUp?: boolean;
-    busy: boolean;
-    disabledReason?: string;
-    onSubmit: () => void;
-}) {
+export function ComposerFooter({ model, estimate, roundEstimateUp = false, busy, disabledReason, onSubmit }: { model?: ReactNode; estimate?: string | number; roundEstimateUp?: boolean; busy: boolean; disabledReason?: string; onSubmit: () => void }) {
     const button = <SubmitButton className="wb-submit" aria-busy={busy || undefined} loading={busy} disabled={Boolean(disabledReason)} onClick={onSubmit} />;
     const actions = (
         <>

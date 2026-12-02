@@ -1,5 +1,5 @@
 import { Input, type InputProps } from "antd";
-import { Search, X } from "lucide-react";
+import { Search, X } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";

@@ -1,5 +1,5 @@
 import type { ColumnsType } from "antd/es/table";
-import { Coins, Eye, Pencil, Power } from "lucide-react";
+import { Coins, Eye, Pencil, Power } from "@/components/ui/icons";
 
 import { formatCredits } from "@/constant/credits";
 import { IdentityProviderBadge } from "@/components/layout/identity-provider-badge";

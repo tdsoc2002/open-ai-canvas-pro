@@ -35,7 +35,7 @@ export type AgentMemoryDocChange = {
 
 export type AgentMemoryDocRevision = {
     id: string;
-    actor: "agent" | "user" | "restore" | "seed" | string;
+    actor: string;
     runId?: string;
     status: "applied" | "pending" | "rejected";
     summary: string;
@@ -50,15 +50,15 @@ export type AgentMemoryDocRevision = {
 
 export type AgentMemoryEntryInput = { id?: string; section: AgentMemorySection; text: string };
 
-export const AGENT_MEMORY_SECTIONS: Array<{ key: AgentMemorySection; label: string; hint: string }> = [
-    { key: "user", label: "关于用户", hint: "称呼、偏好、习惯、常用规格" },
-    { key: "notes", label: "工作笔记", hint: "验证过的做法、踩过的坑、项目约定" },
+export const AGENT_MEMORY_SECTIONS: Array<{ key: AgentMemorySection; label: string }> = [
+    { key: "user", label: "关于用户" },
+    { key: "notes", label: "工作笔记" },
 ];
 
-export const AGENT_MEMORY_MODES: Array<{ value: AgentMemoryMode; label: string; description: string }> = [
-    { value: "auto", label: "自动生效", description: "Agent 记下的内容立即生效，可随时撤销" },
-    { value: "review", label: "需我确认", description: "Agent 的修改先等你确认" },
-    { value: "off", label: "关闭", description: "不使用也不修改记忆，已有内容保留" },
+export const AGENT_MEMORY_MODES: Array<{ value: AgentMemoryMode; label: string }> = [
+    { value: "auto", label: "自动生效" },
+    { value: "review", label: "需我确认" },
+    { value: "off", label: "关闭" },
 ];
 
 export function getAgentMemory(signal?: AbortSignal) {

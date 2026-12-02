@@ -1,6 +1,6 @@
 import { App, Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { UserGroupBadge } from "@/components/layout/user-group-badge";

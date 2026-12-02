@@ -5,6 +5,10 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 合并支付订单（Schema 114）
+
+版本 114 `payment_order_items` 为 `payment_orders` 增加 `items_json`，保存各商品的价格、权益和库存预留快照。历史订单继续使用原有单商品字段。合并订单在同一事务中预留各商品库存，关单时按预留记录释放库存。支付成功时，积分合计入账，每份存储按各自有效期发放，全部权益与订单状态在同一事务提交。
+
 ## 兑换码单账号限兑与能力池（Schema 113）
 
 版本 113 `redeem_batch_limits_and_capability_pools` 为 `redeem_batches` 增加非空布尔列 `one_per_user`（默认 `false`）和 `allowed_capability`（默认 `''` 无限制，可选 `'image'` / `'video'`），为 `redeem_codes` 增加复合索引 `idx_redeem_codes_batch_status_user`（`batch_id`、`status`、`redeemed_by`）。开启单账号限兑后同一用户在同一批次下仅能成功核销 1 个兑换码，历史批次默认保持不限次数。
@@ -171,7 +175,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | 表 / 列 | 用途 | 边界 |
 | --- | --- | --- |
 | `channel_websites` | 网站名称、完整 Base URL、目录格式、代理和公共请求头 | 不存 Key；只有 `Anthropic-Version`、`OpenAI-Beta` 可作为公共头跨组共享 |
-| `model_channels.website_id` | 系统渠道所属网站；渠道继续作为独立 Key 分组和生成路由 | 用户自定义渠道不参与系统网站归组；原凭据、启停和并发配置保留 |
+| `model_channels.website_id` | 系统渠道所属网站；渠道继续作为独立 Key 分组和生成路由 | 渠道由管理员统一维护，原凭据、启停和并发配置保留 |
 | `channel_catalog_snapshots` | 每个 Key 最近一次成功读取的目录、来源摘要和读取时间 | 读取失败不覆盖成功快照；来源变化后重新建立比较基准 |
 | `channel_protocol_selections` | 网站、上游型号、能力类型、明确选择的协议及操作者 | 用于协议建议，不保存能力模板或价格模板 |
 
@@ -294,11 +298,11 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | 表 / 列 | 用途 | 关键边界 |
 | --- | --- | --- |
 | `agent_memory_documents` | 每个用户一份长期记忆文件：`entries_json`（条目数组，每条含 `id`、`section`（`user` 关于用户 / `notes` 工作笔记）、`text`、`source`、`originRunId` 和时间）、`next_entry_seq`、`revision`、`hash`、`char_count`、`mode`（`auto` / `review` / `off`）、`capacity`（默认 5000 字） | 主键 `user_id`；写入按 `revision` CAS；条目 ID 由单调序号生成，删除后不复用；单条最多 400 字、全文最多 80 条；正文只是参考数据，不授予工具、预算或审批权限 |
-| `agent_memory_document_revisions` | 每次修改的前后快照：`actor`（`agent` / `user` / `restore` / `seed`）、`status`（`applied` / `pending` / `rejected`）、`run_id`、`call_id`、`summary`、`ops_json`、`before_json` / `after_json`、`decided_at`、`restored_at` | `(user_id, created_at)` 复合索引；同一工具调用的 `call_id` 重放时返回已有结果，不重复写入；每个用户只保留最近 100 条已结束的修订，待确认修订不裁剪且最多 20 条 |
+| `agent_memory_document_revisions` | 每次修改的前后快照：`actor`（新修订为 `agent` / `user` / `restore`）、`status`（`applied` / `pending` / `rejected`）、`run_id`、`call_id`、`summary`、`ops_json`、`before_json` / `after_json`、`decided_at`、`restored_at` | `(user_id, created_at)` 复合索引；同一工具调用的 `call_id` 重放时返回已有结果，不重复写入；每个用户只保留最近 100 条已结束的修订，待确认修订不裁剪且最多 20 条 |
 | `user_skill_states.agent_mode` | `auto`（默认，空串视同）或 `manual` | `manual` 不进 Agent 的自动发现目录，只在用户点名或为对话固定时可用 |
 | `user_skill_states.agent_use_count` / `agent_last_used_at` | Agent 成功读取该技能文件的次数与最近时间 | 只用于预算不够时决定目录里谁先列出，不是效果评分 |
 
-第一次读取某用户的记忆文件（打开设置或 Agent 运行）时创建文档，并把该用户已批准的旧版 `agent_lessons` 导入为一次 `seed` 修订，用户可以撤销。旧表、导出接口和管理员巡查暂时保留，Agent 不再读写；旧版压缩调度不再启动。
+第一次读取某用户的记忆文件（打开设置或 Agent 运行）时创建空文档。旧经验库的表保留在历史迁移中，应用已停用旧表的读写和导入。
 
 ## 乐见 VOD 额度快照（扩展账本 v6）
 
@@ -325,7 +329,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | `topup_products.currency` | 充值商品售价货币 `CNY` / `USD`；`amount_fen` 统一表示该货币最小单位 | 列默认值保持 `CNY`（Schema 75 用它归类升级前的旧商品）；新建商品总是显式写入货币，未传时取默认充值货币。支付订单 `currency` 取自商品；默认充值货币（缺省 `USD`）和 USD/CNY 汇率 `usdCnyRate` 保存在 `system_settings` 的 `payment_settings` 键 |
 | `billing_orders.user_group` / `price_currency` / `currency_rate_microcredits` | 下单时的分组、计价货币与兑换比例快照 | 单价字段已是换算后的微积分，`multiplier_basis_points` 为全局积分倍率 × 分组倍率 × 模型倍率；结算只读快照 |
 
-扣费 = 价格档售价（货币计价时 × 兑换比例 ÷ 10⁶，向上取整）× 合成倍率。模型级倍率和兑换比例按渠道模型标识匹配（统一价前台模型按前台模型编码），配置为 0 时沿用分组值。管理员账号可见全部系统渠道，价格仍按其所属分组计算。用户自定义渠道不受分组约束。
+扣费 = 价格档售价（货币计价时 × 兑换比例 ÷ 10⁶，向上取整）× 合成倍率。模型级倍率和兑换比例按渠道模型标识匹配（统一价前台模型按前台模型编码），配置为 0 时沿用分组值。管理员账号可见全部系统渠道，价格仍按其所属分组计算。
 
 分组的模型专属单价也存于 `model_overrides_json`。专属单价项由 `fixedPrice` 标识，按前台统一价模型 ID 或渠道模型与价格档 ID 匹配。订单直接快照专属微积分价格和 10000 基点倍率。已有倍率记录可直接读取，无需迁移。
 
@@ -412,7 +416,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | `revoked_at`、`revoked_by`、`revoke_reason` | 管理员撤销；撤销后不再计入容量 |
 | `reference_key`（唯一） | 支付发放为 `payment:<providerId>:<merchantOrderNo>`，与积分流水同一幂等口径 |
 
-支付成功时 `CompletePaymentOrder` 在同一事务内按订单类型写积分流水或扩容记录，然后把订单置为 `credited`（表示“权益已发放”）。到期不需要后台任务，查询时按 `revoked_at IS NULL AND starts_at <= now AND (expires_at IS NULL OR expires_at > now)` 过滤。
+支付成功时 `CompletePaymentOrder` 在同一事务内写入订单对应的积分流水、扩容记录并将订单置为 `credited`（表示“权益已发放”）。到期不需要后台任务，查询时按 `revoked_at IS NULL AND starts_at <= now AND (expires_at IS NULL OR expires_at > now)` 过滤。
 
 `user_storage_states`（主键 `user_id`）只有 `over_limit_since`：首次观察到已用容量超过有效容量时写入，回落到容量以内时清空。观察点是用量接口和只读守卫，管理端查看不写入。超额后立即暂停上传和媒体生成；`over_limit_since` 起 7 天后账号进入只读，见 [HTTP API](/docs/backend/http-api) 的“存储容量与只读”。
 
@@ -470,7 +474,7 @@ Schema 67 `drama_segment_production` 从逐镜流程迁到剧情段流程：先�
 
 Schema 60 新增 `user_feedbacks`，保存用户 ID、用户名/邮箱快照、联系方式、类型、标题、正文、附件与环境 JSON 字符串、处理状态、管理员答复、归档标志及创建/更新时间；用户 ID、类型、状态、归档标志和创建时间有索引。附件文件通过既有 `resources` 服务保存，反馈表只保存附件元数据，不存媒体正文。新库初始化、正式迁移及 SQLite → PostgreSQL 搬迁均包含该表。
 
-## Agent 记忆审批与恢复（Schema 58）
+## 旧版 Agent 经验审批与恢复（历史 Schema 58）
 
 迁移 `agent_memory_proposals`（Schema 58）保留既有记忆内容，给 `agent_lessons` 增加 `origin_run_id`（来源运行、带索引）和 `evidence_json`（事件序号、调用 ID、工具名数组）；给 `agent_memory_settings` 增加 `compact_proposal_id` 和 `compact_cursor`，并创建下列两张表。新库初始化、正式迁移和 SQLite → PostgreSQL 搬迁均注册这些模型。
 
@@ -578,8 +582,8 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 | `cloud_agent_history_archives` | 保存已结束 Agent 轮次的 gzip 冷归档 | `(run_id, user_id)` 归属受服务端校验；归档不计入账号热 Agent 历史账本，读取接口按需回退；删除对话时连同归档删除，任务、画布、素材和账务记录不受影响 |
 | `agent_profiles` | 保存用户、项目和画布层的 Agent 常驻偏好、哈希和独立 revision | `(user_id, scope, project_id, canvas_id)` 唯一；归属由 service 校验，写入使用 revision CAS；正文不能授权新能力 |
 | `agent_memory_documents` / `agent_memory_document_revisions` | 用户长期记忆文件及其修订（Schema 76） | 见本页首节；每轮开始时冻结快照，以带来源的 user 数据消息注入，不进 system |
-| `agent_lessons` | 旧版用户经验（Schema 16/58） | Agent 已不再注入、召回或写入；首次打开记忆文件时已批准条目导入为可撤销修订；表与导出、管理员巡查暂留，计划后续移除 |
-| `agent_memory_settings` | 旧版经验的压缩周期、文本模型、最近任务/提案及轮转游标 | 压缩调度已不再启动；手动压缩接口仍按原提案审批合同工作，计划随旧经验一起移除 |
+| `agent_lessons` | 旧版用户经验（Schema 16/58） | 历史迁移保留的表 |
+| `agent_memory_settings` | 旧版经验的压缩周期、文本模型、最近任务/提案及轮转游标 | 历史迁移保留的表 |
 
 版本 110 `cloud_agent_history_archives` 为终态 Agent 运行增加 gzip 冷归档、压缩标记和归档时间，并回填升级前尚未初始化的 Agent 热历史账本。归档不计入账号热 Agent 历史账本，读取接口按需回退；`resource.agentHistoryGlobalMB` 通过全局存储锁限制所有账号热账本总量，超限先整理旧终态。用户删除对话时删除全部热、冷历史，但保留任务、画布、素材和账务记录。
 
@@ -799,7 +803,7 @@ schema v27 为 `channel_model_price_tiers` 和 `billing_orders` 添加 `cost_con
 | `plugin_platform_states` | 保存管理员设置的平台可用状态 | `plugin_id` 为主键；平台停用是所有用户的硬上限，管理员变更写入审计日志 |
 | `user_plugin_states` | 保存用户对官方应用插件的个人启用状态 | `(user_id, plugin_id)` 唯一；系统协议和管理员上传插件不得写入用户级状态 |
 
-有效状态由服务端计算为 `platform_available AND user_enabled`。官方应用插件没有平台状态记录时默认可用；用户没有个人记录时默认停用，历史上全局启用的工作流插件在用户首次保存个人选择前沿用旧状态。管理员上传包的来源和作用域由宿主覆盖，不能通过 Manifest 提权。
+有效状态由服务端计算为 `platform_available AND user_enabled`。官方应用插件没有平台状态记录时默认可用；用户没有个人记录时按各官方应用的默认值计算。管理员上传包的来源和作用域由宿主覆盖，不能通过 Manifest 提权。
 
 ## 系统公告
 
@@ -822,7 +826,7 @@ schema v27 为 `channel_model_price_tiers` 和 `billing_orders` 添加 `cost_con
 
 ## 资源存储
 
-平台存储设置的 `system_settings.oss` JSON 增加 `allowUserStorage`，缺省关闭，不新增数据表或列。关闭时不删除 `user_oss_settings` 或历史存储位置，原 `resources.storage_setting_id` 继续用于历史资源读写定位；旧的 `allowUserS3` 不自动转为全供应商授权。
+新文件使用平台存储。历史 `system_settings.oss` 中的 `allowUserStorage` 和 `allowUserS3` 字段已失效。`user_oss_settings` 与历史存储位置保留，`resources.storage_setting_id` 继续用于历史资源读取和删除时定位原存储。
 
 新增的平台对象存储资源固定引用平台 `storage_locations` 记录；非 S3 平台配置没有已绑定位置时，沿用现有表创建或复用与当前连接和凭据对应的加密位置。当前有效平台配置与绑定位置完全一致时，读取、删除和补传使用轮换后的平台凭据。迁到不同位置时仍用原绑定，旧资源不回填。
 

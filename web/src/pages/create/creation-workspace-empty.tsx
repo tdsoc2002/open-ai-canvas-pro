@@ -2,7 +2,7 @@
 
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import type { CreationMode } from "./creation-assets";
-import { ArrowUp, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark } from "lucide-react";
+import { ArrowUp, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark } from "@/components/ui/icons";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { aceternityMotion } from "@/lib/aceternity-motion";
@@ -155,7 +155,7 @@ export function CreationFeaturedWorks({ onStartPrompt }: { onStartPrompt: (mode:
                 <div>
                     <h2 id="creation-featured-title">{t("create.empty.featuredTitle")}</h2>
                 </div>
-                <p>{t("create.empty.featuredSummary", { count: curatedInspirations.length })}</p>
+                <p>{t("create.empty.featuredSummary")}</p>
             </div>
             <div className="creation-inspiration-filters" role="group" aria-label={t("create.empty.filterLabel")}>
                 {(["all", "video", "image", "text"] as const).map((value) => (

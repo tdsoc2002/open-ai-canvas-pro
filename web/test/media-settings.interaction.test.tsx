@@ -31,7 +31,6 @@ const { ImageSettingsPanel } = await import("../src/components/image-settings-pa
 const { VideoSettingsPanel, videoResolutionLabel } = await import("../src/components/video-settings-panel");
 const { VideoCapabilityOptions, VideoCapabilityPreview, VideoDurationOptions } = await import("../src/components/video-capability-options");
 const { defaultConfig, createModelChannel, encodeChannelModel, useConfigStore } = await import("../src/stores/use-config-store");
-const { useUserStore } = await import("../src/stores/use-user-store");
 const { CanvasConfigNodePanel } = await import("../src/components/canvas/canvas-config-node-panel");
 const { CanvasVideoSettingsPopover } = await import("../src/components/canvas/canvas-video-settings-popover");
 const { CanvasNodeType } = await import("../src/types/canvas");
@@ -104,9 +103,7 @@ test("独立配置节点重开 high 旧值时显示可用生成入口，提交�
     });
     const config = { ...defaultConfig, channels: [channel], model: "target::nano-banana-2", imageModel: "target::nano-banana-2", imageModels: ["target::nano-banana-2"], quality: "high", imageResolution: "2K", size: "9:16" };
     const previousConfig = useConfigStore.getState().config;
-    const previousFeatures = useUserStore.getState().features;
     useConfigStore.setState({ config });
-    useUserStore.setState({ features: { ...previousFeatures, customChannelsEnabled: true } });
     const node: CanvasNodeData = {
         id: "config-node",
         type: CanvasNodeType.Config,
@@ -145,7 +142,6 @@ test("独立配置节点重开 high 旧值时显示可用生成入口，提交�
         await act(async () => root.unmount());
         host.remove();
         useConfigStore.setState({ config: previousConfig });
-        useUserStore.setState({ features: previousFeatures });
     }
 });
 

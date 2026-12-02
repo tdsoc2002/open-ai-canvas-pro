@@ -39,7 +39,6 @@ const (
 	ErrCodeProviderRequestFailed       = app.ErrCodeProviderRequestFailed
 	FeatureCredits                     = app.FeatureCredits
 	FeatureTeams                       = app.FeatureTeams
-	FeatureCustomChannels              = app.FeatureCustomChannels
 	FeatureFrontendModels              = app.FeatureFrontendModels
 	FeatureImageWorkbench              = app.FeatureImageWorkbench
 	FeaturePluginCenter                = app.FeaturePluginCenter
@@ -88,5 +87,4 @@ const (
 	SessionCookieName                  = app.SessionCookieName
 	SkillPackageUploadMaxBytes         = app.SkillPackageUploadMaxBytes
 	SkillPackageEditMaxBytes           = app.SkillPackageEditMaxBytes
-	WorkflowPluginRunningHub           = app.WorkflowPluginRunningHub
 )

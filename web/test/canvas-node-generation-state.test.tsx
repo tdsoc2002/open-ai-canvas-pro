@@ -49,7 +49,8 @@ const occurrences = (markup: string, text: string) => markup.split(text).length 
 test("视频节点缩小时沿用未生成空态，并保留已有视频封面", () => {
     const full = renderNode({}, CanvasNodeType.Video);
     const emptyContent = full.match(/<div class="canvas-video-empty".*?<\/div>/)?.[0] ?? "";
-    expect(emptyContent).toContain("lucide-play");
+    expect(emptyContent).toContain('data-icon="play-pause"');
+    expect(emptyContent).toContain('data-icon-active="true"');
     for (const lod of ["preview", "shell"] as const) {
         const markup = renderNode({}, CanvasNodeType.Video, undefined, lod);
         expect(markup).toContain(`data-node-lod="${lod}"`);
@@ -119,7 +120,7 @@ describe("画布节点生成中", () => {
     test("提交结果待确认时显示警告图标", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "submission_unknown" }, CanvasNodeType.Video);
         expect(markup).toContain("提交结果待确认");
-        expect(markup).toContain("lucide-triangle-alert");
+        expect(markup).toContain('data-icon="alert-triangle"');
         expect(markup).not.toContain("loading-clover");
     });
 

@@ -20,7 +20,6 @@ const (
 	AgentMemoryActorAgent   = "agent"
 	AgentMemoryActorUser    = "user"
 	AgentMemoryActorRestore = "restore"
-	AgentMemoryActorSeed    = "seed"
 	AgentMemoryActorAdmin   = "admin"
 )
 

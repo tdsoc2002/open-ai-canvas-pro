@@ -1,12 +1,15 @@
 import type { ThemeCanvasPatch, ThemePack } from "../types";
 
-// 参考 LJCanvas 当前中性画布，仅覆盖目标已有字段，时间轴语义色保留。
+const LIGHT_GRID_OPACITY = 24;
+const LIGHT_GRID_COLOR = `rgba(0,0,0,${LIGHT_GRID_OPACITY / 100})`;
+const LIGHT_NODE_STROKE = "#ededed";
+
 export const JOYSEE_CANVAS_THEMES: Record<"light" | "dark", ThemeCanvasPatch> = {
     light: {
         canvas: {
             background: "#f5f5f5",
-            dot: "rgba(0,0,0,.80)",
-            line: "rgba(0,0,0,.80)",
+            dot: LIGHT_GRID_COLOR,
+            line: LIGHT_GRID_COLOR,
             selectionFill: "rgba(17,17,17,.10)",
         },
         connection: {
@@ -14,17 +17,17 @@ export const JOYSEE_CANVAS_THEMES: Record<"light" | "dark", ThemeCanvasPatch> = 
             beam: "#404040",
         },
         node: {
-            label: "#737373",
+            label: "#595959",
             agentUserMessage: "#f2f2f2",
             fill: "#ffffff",
             panel: "#ffffff",
-            stroke: "#e5e5e5",
+            stroke: LIGHT_NODE_STROKE,
             edge: "rgba(15,23,42,.16)",
-            shadow: "none",
-            hoverShadow: "none",
+            shadow: `0 0 0 1px ${LIGHT_NODE_STROKE}`,
+            hoverShadow: `0 0 0 1px ${LIGHT_NODE_STROKE}`,
             activeStroke: "#1a1a1a",
-            placeholder: "#a3a3a3",
-            text: "#1a1a1a",
+            placeholder: "#919191",
+            text: "#181818",
             muted: "#737373",
             faint: "#606060",
         },
@@ -37,11 +40,11 @@ export const JOYSEE_CANVAS_THEMES: Record<"light" | "dark", ThemeCanvasPatch> = 
         },
         toolbar: {
             panel: "#ffffff",
-            border: "rgba(17,24,39,.10)",
-            item: "#737373",
-            itemHover: "rgba(17,24,39,.06)",
-            activeBg: "rgba(17,24,39,.10)",
-            activeText: "#1a1a1a",
+            border: "rgba(0,0,0,.07)",
+            item: "#595959",
+            itemHover: "rgba(0,0,0,.04)",
+            activeBg: "rgba(0,0,0,.08)",
+            activeText: "#181818",
         },
         spatial: {
             surface: "#ffffff",
@@ -117,6 +120,6 @@ export const JOYSEE_CANVAS_THEMES: Record<"light" | "dark", ThemeCanvasPatch> = 
 };
 
 export const JOYSEE_CANVAS_PRESETS = {
-    light: { label: "乐见浅色", values: { baseTheme: "light", backgroundColor: "#F5F5F5", backgroundBrightness: 0, gridColor: "#000000", gridOpacity: 24 } },
+    light: { label: "乐见浅色", fixedGridOpacity: LIGHT_GRID_OPACITY, values: { baseTheme: "light", backgroundColor: "#F5F5F5", backgroundBrightness: 0, gridColor: "#000000", gridOpacity: LIGHT_GRID_OPACITY } },
     dark: { label: "乐见深色", previousBackgroundColor: "#121212", values: { baseTheme: "dark", backgroundColor: "#191919", backgroundBrightness: 0, gridColor: "#FFFFFF", gridOpacity: 32 } },
 } satisfies NonNullable<NonNullable<ThemePack["canvas"]>["presets"]>;

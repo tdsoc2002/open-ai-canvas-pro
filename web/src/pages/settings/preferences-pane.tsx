@@ -1,6 +1,6 @@
 import { Button, InputNumber, Select } from "antd";
 import { lazy, Suspense, useState } from "react";
-import { Moon, Sun, Volume2 } from "lucide-react";
+import { Moon, Sun, Volume2 } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { LanguageOptionGrid } from "@/components/layout/language-menu";
@@ -74,8 +74,7 @@ export function PreferencesPane() {
                                     onChange={(avatar: PersonalAppearancePreferences["avatar"]) => updateAppearance({ avatar })}
                                     options={[
                                         { value: "site", label: t("personalAppearance.site") },
-                                        { value: "classic", label: t("personalAppearance.whale") },
-                                        { value: "orb", label: t("personalAppearance.orb") },
+                                        { value: "classic", label: t("personalAppearance.builtIn") },
                                         ...(preferences.customAvatar ? [{ value: "custom", label: t("personalAvatar.custom") }] : []),
                                     ]}
                                 />
@@ -121,17 +120,7 @@ export function PreferencesPane() {
                     </div>
                     <SettingsRow
                         label={t("settings.preferences.imageCount")}
-                        control={
-                            <InputNumber
-                                min={1}
-                                max={15}
-                                precision={0}
-                                className="w-full"
-                                value={Number(config.canvasImageCount)}
-                                onChange={(value) => updateConfig("canvasImageCount", normalizeImageCount(String(value ?? defaultConfig.canvasImageCount)))}
-                            />
-                        }
-                        controlClassName="w-[200px]"
+                        control={<InputNumber min={1} max={15} precision={0} value={Number(config.canvasImageCount)} onChange={(value) => updateConfig("canvasImageCount", normalizeImageCount(String(value ?? defaultConfig.canvasImageCount)))} />}
                     />
                 </section>
             </div>

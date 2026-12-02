@@ -18,7 +18,7 @@
 }
 :root[data-skin="joysee-minimal"] .wb-studio-layout {
     display: grid;
-    grid-template-columns: var(--wb-studio-parameter-width) minmax(0, 1fr);
+    grid-template-columns: minmax(var(--wb-studio-parameter-width), 1fr) minmax(0, 2.5fr);
     flex: 0 0 auto;
     width: 100%;
     min-width: 0;

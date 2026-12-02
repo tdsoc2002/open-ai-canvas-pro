@@ -1,12 +1,12 @@
 import { useDeferredValue, useEffect, useRef, useState, type DragEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Dropdown } from "antd";
-import { ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Plus, Trash2 } from "@/components/ui/icons";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { Link, useNavigate } from "react-router";
 
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
-import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
+import { PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceNoResultsState } from "@/components/layout/workspace-state";
 import { deleteDrama, listDramas, type DramaListItem, type DramaStatus } from "@/services/api/drama";
 
@@ -103,48 +103,45 @@ export default function DramaListPage() {
             </WorkspacePage>
         );
 
-    const actions = (
-        <div className="collection-header-actions">
-            <Button icon={<ClipboardPaste />} onClick={() => navigate("/projects/new?paste=1")}>
-                粘贴正文
-            </Button>
-            <Button type="primary" icon={<Plus />} onClick={() => fileRef.current?.click()}>
-                上传小说
-            </Button>
-        </div>
-    );
-
     return (
         <WorkspacePage className="studio-collection-page drama-library">
             <div className="drama-root workspace-pagination-flow" {...dragProps}>
-                <div className="studio-band">
-                    <PageHeader title="短剧" meta={<span className="app-projects-header-meta">{total} 部</span>} actions={total ? actions : undefined} />
-                    {total ? (
-                        <CollectionToolbar
-                            label="短剧浏览工具"
-                            active={filtered}
-                            onReset={() => {
-                                setKeyword("");
-                                setStatus("all");
-                            }}
-                        >
-                            <ListSearchInput value={keyword} placeholder="搜索作品名" aria-label="搜索作品名" onValueChange={setKeyword} />
-                            <div className="drama-library-status" role="radiogroup" aria-label="按状态筛选">
-                                {STATUS_FILTERS.map((item) => {
-                                    const count = item.value === "all" ? total : counts[item.value] || 0;
-                                    if (item.value !== "all" && !count && status !== item.value) return null;
-                                    return (
-                                        <button key={item.value} type="button" role="radio" aria-checked={status === item.value} className={`drama-library-status-item is-${item.value}`} onClick={() => setStatus(item.value)}>
-                                            {item.value !== "all" ? <span className="drama-dot" /> : null}
-                                            {item.label}
-                                            <b>{count}</b>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </CollectionToolbar>
-                    ) : null}
-                </div>
+                <h1 className="sr-only">短剧</h1>
+                {total ? (
+                    <CollectionToolbar
+                        label="短剧浏览工具"
+                        active={filtered}
+                        onReset={() => {
+                            setKeyword("");
+                            setStatus("all");
+                        }}
+                        trailing={
+                            <>
+                                <Button icon={<ClipboardPaste />} onClick={() => navigate("/projects/new?paste=1")}>
+                                    粘贴正文
+                                </Button>
+                                <Button type="primary" icon={<Plus />} onClick={() => fileRef.current?.click()}>
+                                    上传小说
+                                </Button>
+                            </>
+                        }
+                    >
+                        <ListSearchInput value={keyword} placeholder="搜索作品名" aria-label="搜索作品名" onValueChange={setKeyword} />
+                        <div className="drama-library-status" role="radiogroup" aria-label="按状态筛选">
+                            {STATUS_FILTERS.map((item) => {
+                                const count = item.value === "all" ? total : counts[item.value] || 0;
+                                if (item.value !== "all" && !count && status !== item.value) return null;
+                                return (
+                                    <button key={item.value} type="button" role="radio" aria-checked={status === item.value} className={`drama-library-status-item is-${item.value}`} onClick={() => setStatus(item.value)}>
+                                        {item.value !== "all" ? <span className="drama-dot" /> : null}
+                                        {item.label}
+                                        <b>{count}</b>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </CollectionToolbar>
+                ) : null}
 
                 {!total ? (
                     <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />

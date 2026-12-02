@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "antd";
-import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, Loader2, RotateCcw } from "@/components/ui/icons";
 
 import { listDramaJobs, type DramaJob, type DramaSummary } from "@/services/api/drama";
 

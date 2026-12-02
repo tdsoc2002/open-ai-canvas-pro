@@ -1,5 +1,5 @@
 import { Button, Input, Modal } from "antd";
-import { Check, Library, Search, X } from "lucide-react";
+import { Check, Library, Search, X } from "@/components/ui/icons";
 import { useMemo, useState } from "react";
 
 import { CanvasProjectAssetModal } from "@/components/canvas/canvas-project-asset-modal";

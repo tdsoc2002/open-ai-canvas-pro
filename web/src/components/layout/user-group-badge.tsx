@@ -1,4 +1,4 @@
-import { Crown, Gem } from "lucide-react";
+import { Crown, Gem } from "@/components/ui/icons";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";

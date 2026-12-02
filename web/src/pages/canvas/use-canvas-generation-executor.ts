@@ -29,7 +29,7 @@ import type { Asset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasBatchInputSnapshot, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 import { executeImageGeneration } from "./canvas-image-generation-executor";
-import { executeAudioGeneration, executeVideoGeneration } from "./canvas-media-generation-executors";
+import { executeAudioGeneration, executeVideoDraftUpgrade, executeVideoGeneration } from "./canvas-media-generation-executors";
 import { executeTextGeneration } from "./canvas-text-generation-executor";
 
 type UseCanvasGenerationExecutorOptions = {
@@ -62,7 +62,7 @@ export type CanvasNodeGenerationOptions = {
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     onTaskUpdate?: (task: GenerationTask) => void;
     skipDuplicateConfirmation?: boolean;
-    videoDraftAction?: "draft" | "final";
+    upgradeVideoDraft?: boolean;
     inputSnapshot?: CanvasBatchInputSnapshot;
 };
 
@@ -119,16 +119,6 @@ export function useCanvasGenerationExecutor({
                         message.info(translate("canvasPage.generation.mergedNodeNoRegenerate"));
                         return;
                     }
-                    const draftReady = mode === "video" && (sourceNode?.metadata?.videoDraftStage === "draft_ready" || Boolean(sourceNode?.metadata?.videoDraftTaskId?.trim()));
-                    if (draftReady && !options?.videoDraftAction) {
-                        message.info("480P 样片已完成，请选择“重新生成 480P 样片”或“生成正式版 1080P”");
-                        return;
-                    }
-                    const draftUpgradeTaskId = mode === "video" && options?.videoDraftAction === "final" ? sourceNode?.metadata?.videoDraftTaskId?.trim() : undefined;
-                    if (mode === "video" && options?.videoDraftAction === "final" && (!draftReady || !draftUpgradeTaskId)) {
-                        message.warning("样片尚未完成，暂时无法生成 1080P 正式版");
-                        return;
-                    }
                     // 与提示词面板同一来源：第一张上游参考图决定未选尺寸时的默认比例。
                     const referenceImageSize = mode === "image" ? canvasReferenceImageDimensions(nodeId, nodesRef.current, connectionsRef.current) : undefined;
                     let generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode, undefined, false, referenceImageSize);
@@ -153,6 +143,27 @@ export function useCanvasGenerationExecutor({
                     }
                     if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                         navigateToSettings({ continueCreation: true });
+                        return;
+                    }
+                    if (mode === "video" && options?.upgradeVideoDraft) {
+                        const draftTaskId = sourceNode?.metadata?.videoDraftTaskId?.trim();
+                        if (sourceNode?.metadata?.videoDraftStage !== "draft_ready" || !draftTaskId) {
+                            message.warning("样片尚未完成，暂时无法生成 1080P 正式版");
+                            return;
+                        }
+                        const controller = startGenerationRequest(nodeId, nodeId, nodeId, options?.controller);
+                        setRunningNodeId(nodeId);
+                        try {
+                            await executeVideoDraftUpgrade(
+                                { nodeId, generationConfig, sourceNode, controller, projectId, taskContext: options?.context, setNodes, bindGenerationTask, applyGenerationTaskResult, showError: (content) => message.error(content) },
+                                draftTaskId,
+                            );
+                        } catch (error) {
+                            if (!isGenerationCanceled(error)) message.error(generationErrorMessage(error));
+                        } finally {
+                            finishGenerationRequest(nodeId, controller);
+                            setRunningNodeId(null);
+                        }
                         return;
                     }
 
@@ -335,7 +346,7 @@ export function useCanvasGenerationExecutor({
                         promptTemplateVariables: sourceNode?.metadata?.promptTemplateVariables,
                         context: generationContext,
                     });
-                    const duplicateConfirmationRequired = !draftUpgradeTaskId && !options?.skipDuplicateConfirmation && !options?.retryContext && sourceNode?.metadata?.lastGenerationRequestFingerprint === requestFingerprint;
+                    const duplicateConfirmationRequired = !options?.skipDuplicateConfirmation && !options?.retryContext && sourceNode?.metadata?.lastGenerationRequestFingerprint === requestFingerprint;
                     if (duplicateConfirmationRequired && !(await confirmDuplicateSubmission())) {
                         resetUnsubmittedNode();
                         finishGenerationRequest(nodeId, preparationController);
@@ -414,7 +425,6 @@ export function useCanvasGenerationExecutor({
                         skillMetadata: skillExecution.metadata,
                         taskContext: options?.context,
                         retryContext: options?.retryContext,
-                        videoDraftUpgradeTaskId: draftUpgradeTaskId,
                         setNodes,
                         setConnections,
                         setSelectedNodeIds,

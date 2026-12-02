@@ -1,5 +1,5 @@
 import { Input, Popover, Button } from "antd";
-import { SmilePlus, Search } from "lucide-react";
+import { SmilePlus, Search } from "@/components/ui/icons";
 import { useMemo, useState } from "react";
 
 import { BANNER_NOTICE_EMOJI_GROUPS, searchBannerNoticeEmojis } from "@/lib/announcements/banner-notice";

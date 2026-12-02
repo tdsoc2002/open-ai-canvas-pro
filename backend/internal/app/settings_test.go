@@ -27,11 +27,6 @@ func TestMissingOSSSettingsReturnNormalizedDefaults(t *testing.T) {
 	}
 	assertDefaultOSSSetting(t, platformSetting)
 
-	userSetting, err := svc.UserOSSSetting(&model.User{ID: "user-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertDefaultOSSSetting(t, userSetting)
 }
 
 func assertDefaultOSSSetting(t *testing.T, value *PublicOSSSetting) {

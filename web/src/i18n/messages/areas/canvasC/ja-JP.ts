@@ -26,6 +26,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
     },
     videoSettings: {
         label: "動画設定",
+        outputCount: "{{count}}本",
     },
     workspaceHistory: {
         title: "履歴 · 直近 30 件（Agent を含む）",

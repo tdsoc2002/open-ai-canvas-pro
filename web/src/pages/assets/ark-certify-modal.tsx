@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
-import { Sparkles, UserRoundCheck } from "lucide-react";
+import { Sparkles, UserRoundCheck } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";

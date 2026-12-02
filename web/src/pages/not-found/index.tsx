@@ -1,4 +1,4 @@
-import { Home } from "lucide-react";
+import { Home } from "@/components/ui/icons";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 

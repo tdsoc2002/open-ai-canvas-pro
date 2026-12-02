@@ -2,7 +2,7 @@ import { Alert, App, Button, Form, Input, InputNumber, Segmented, Switch, Table,
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Archive, FlaskConical, GitBranch, Layers3, Pencil, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Archive, FlaskConical, GitBranch, Layers3, Pencil, Plus, Search, SlidersHorizontal } from "@/components/ui/icons";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 

@@ -30,9 +30,9 @@ describe("workspace route loading", () => {
         }
         expect(modules).toContain('projectDetail: preloadableLazy(() => import("@/pages/projects/detail"))');
         expect(modules).toContain('slug === "projects" && segments.length > 1');
-        expect(navigation).toContain("onPointerEnter={() => preloadWorkspaceRoute(linkTo)}");
+        expect(navigation).toMatch(/onPointerEnter=\{\(event\) => \{\s*events\?\.onPointerEnter\(event\);\s*preloadWorkspaceRoute\(linkTo\);/);
         expect(navigation).toContain("onPointerDown={() => preloadWorkspaceRoute(linkTo)}");
-        expect(navigation).toContain("onFocus={() => preloadWorkspaceRoute(linkTo)}");
+        expect(navigation).toMatch(/onFocus=\{\(event\) => \{\s*events\?\.onFocus\(event\);\s*preloadWorkspaceRoute\(linkTo\);/);
     });
 
     test("moves inspiration browsing to a sidebar route and hands prompts back to creation", () => {
@@ -143,24 +143,24 @@ describe("workspace route loading", () => {
         expect(announcements).toContain('lazy(() => import("@/components/ui/aceternity/announcement-timeline-modal")');
     });
 
-    test("shares the clover between boot, full-screen, and workspace route loading", () => {
+    test("uses only the ribbon for full-screen and workspace route loading", () => {
         const html = source("../index.html");
         const css = source("../src/styles/globals.css");
         const fullScreen = renderToStaticMarkup(createElement(FullScreenLoader, { label: "正在恢复", detail: "准备当前页面" }));
         const workspaceRoute = renderToStaticMarkup(createElement(WorkspaceRouteLoader, { label: "正在打开页面" }));
 
-        expect(html).toContain('class="loading-clover" aria-hidden="true"');
         expect(html).toContain("@keyframes loading-clover-pulse");
         expect(html).toContain("@media (prefers-reduced-motion: reduce)");
         expect(fullScreen).toContain('class="page-loader full-screen-loader"');
         expect(workspaceRoute).toContain('class="page-loader workspace-route-loader"');
         for (const markup of [fullScreen, workspaceRoute]) {
             expect(markup).toContain('role="status"');
-            expect(markup).toContain('<span class="loading-clover" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
+            expect(markup).toContain('<canvas class="page-loader-ribbon" aria-hidden="true"></canvas>');
+            expect(markup).not.toContain("loading-clover");
         }
         expect(fullScreen).toContain("准备当前页面");
         expect(workspaceRoute).toContain('aria-label="正在打开页面"');
-        expect(css).toContain(".page-loader > .loading-clover");
+        expect(css).toContain(".page-loader-ribbon");
         expect(css).not.toContain("@keyframes loading-signal-sweep");
     });
 });

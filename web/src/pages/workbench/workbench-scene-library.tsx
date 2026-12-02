@@ -1,5 +1,5 @@
 import { Button, Input } from "antd";
-import { Check, Search, X } from "lucide-react";
+import { Check, Search, X } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 
 import { WorkspaceNoResultsState } from "@/components/layout/workspace-state";

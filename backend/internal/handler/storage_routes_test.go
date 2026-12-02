@@ -8,25 +8,34 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestStorageConnectionTestRoutesAreRegistered(t *testing.T) {
+func TestPersonalConfigurationRoutesAreRemoved(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	group := router.Group("/api")
-	RegisterAdminRoutes(group, &service.Service{})
-	RegisterUserDataRoutes(group, &service.Service{})
-	wanted := map[string]bool{
-		"POST /api/admin/settings/oss/test": false,
-		"POST /api/settings/oss/test":       false,
+	RegisterCanvasAPI(group, &service.Service{})
+	retired := map[string]bool{
+		"/api/settings/oss":             true,
+		"/api/settings/oss/test":        true,
+		"/api/runninghub/workflow-info": true,
+		"/api/runninghub/app-info":      true,
+		"/api/ai/models":                true,
+		"/api/ai/custom":                true,
 	}
+	foundPlatformTest := false
 	for _, route := range router.Routes() {
-		key := route.Method + " " + route.Path
-		if _, exists := wanted[key]; exists {
-			wanted[key] = true
+		if retired[route.Path] {
+			t.Errorf("retired route %s %s is still registered", route.Method, route.Path)
+		}
+		if route.Method == "POST" && route.Path == "/api/admin/settings/oss/test" {
+			foundPlatformTest = true
 		}
 	}
-	for route, found := range wanted {
-		if !found {
-			t.Errorf("route %s is not registered", route)
+	if !foundPlatformTest {
+		t.Fatal("platform storage connection test is not registered")
+	}
+	for route := range retired {
+		if _, _, ok := shortSystemProxyPath(route); ok {
+			t.Errorf("retired route %s can fall through to the system proxy", route)
 		}
 	}
 }

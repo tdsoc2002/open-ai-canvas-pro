@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { App, Button, Checkbox, Input, Select } from "antd";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, Search } from "@/components/ui/icons";
 
 import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";

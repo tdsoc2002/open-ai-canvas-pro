@@ -1,7 +1,7 @@
 import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { App, Button } from "antd";
-import { Check, Film, Landmark, LoaderCircle, Megaphone, Palette, Plus, Shapes, ShoppingBag, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Film, Landmark, LoaderCircle, Megaphone, Palette, Plus, Shapes, ShoppingBag, Users, Wrench, type IconComponent } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 import { WorkspaceErrorState } from "@/components/layout/workspace-state";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { installSkillRecommendations, listSkillRecommendations, type SkillRecommendationIndustry, type SkillRecommendationList } from "@/services/api/skills";
 import { selectAgentName, useAppearanceStore } from "@/stores/use-appearance-store";
 
-const INDUSTRY_ICONS: Record<string, LucideIcon> = { shapes: Shapes, film: Film, "shopping-bag": ShoppingBag, megaphone: Megaphone, landmark: Landmark, palette: Palette, users: Users, wrench: Wrench };
+const INDUSTRY_ICONS: Record<string, IconComponent> = { shapes: Shapes, film: Film, "shopping-bag": ShoppingBag, megaphone: Megaphone, landmark: Landmark, palette: Palette, users: Users, wrench: Wrench };
 
 type SkillRecommendationsModalProps = {
     open: boolean;

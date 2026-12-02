@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { App, Button, Checkbox, Select } from "antd";
-import { Link2 } from "lucide-react";
+import { Link2 } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { importDramaCast, listDramas, type DramaCast } from "@/services/api/drama";

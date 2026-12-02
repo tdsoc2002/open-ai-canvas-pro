@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Mic } from "lucide-react";
+import { Image as ImageIcon, Mic } from "@/components/ui/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

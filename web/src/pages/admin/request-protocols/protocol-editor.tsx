@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, Form, Input, Select, Switch, Tabs } from "antd";
-import { Check, Code2, Plus, Trash2 } from "lucide-react";
+import { Check, Code2, Plus, Trash2 } from "@/components/ui/icons";
 import { AdminDrawer, AdminModal } from "../ui/overlays";
 import {
     checkRequestProtocol,

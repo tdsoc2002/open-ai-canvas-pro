@@ -1,5 +1,5 @@
 import { App, Button, Input, Modal, Tag } from "antd";
-import { CircleAlert, ExternalLink, Import, LoaderCircle } from "lucide-react";
+import { CircleAlert, ExternalLink, Import, LoaderCircle } from "@/components/ui/icons";
 import { useMemo, useRef, useState } from "react";
 
 import { formatTapNowBatchTime, parseTapNowShareID } from "@/lib/canvas/tapnow-import";

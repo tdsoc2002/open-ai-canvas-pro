@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Video } from "lucide-react";
+import { Video } from "@/components/ui/icons";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { resolveVideoMediaUrl } from "@/services/file-storage";

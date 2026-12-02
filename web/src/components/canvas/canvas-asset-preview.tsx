@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AudioLines, FileText, Image as ImageIcon, LoaderCircle, Video } from "lucide-react";
+import { AudioLines, FileText, Image as ImageIcon, LoaderCircle, Video } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";

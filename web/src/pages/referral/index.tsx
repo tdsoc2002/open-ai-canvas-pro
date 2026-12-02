@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { App, Button, Input, Skeleton } from "antd";
-import { Copy, RefreshCw } from "lucide-react";
+import { Copy, RefreshCw } from "@/components/ui/icons";
 import { useState } from "react";
 import { Navigate } from "react-router";
 import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";

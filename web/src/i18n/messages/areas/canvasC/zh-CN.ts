@@ -25,6 +25,7 @@ export const zhCN = {
     },
     videoSettings: {
         label: "视频设置",
+        outputCount: "{{count}}个",
     },
     workspaceHistory: {
         title: "历史 · 最近 30 条（含 Agent）",

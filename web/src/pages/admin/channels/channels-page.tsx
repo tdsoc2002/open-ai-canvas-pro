@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, InputNumber, Segmented, Spin, Switch } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
-import { ChevronRight, Copy, Download, GripVertical, ListOrdered, Pencil, Plus, Power, Search, Trash2, Upload } from "lucide-react";
+import { ChevronRight, Copy, Download, GripVertical, ListOrdered, Pencil, Plus, Power, Search, Trash2, Upload } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { AdminSearchInput } from "../components/admin-search-input";

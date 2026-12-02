@@ -3,7 +3,7 @@ import { CanvasWorkspaceHistoryPanel } from "./canvas-workspace-history-panel";
 import type { InsertAssetPayload } from "./asset-picker-modal";
 import { useDeferredValue, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Button, Grid } from "antd";
-import { Home, Layers3, Images, ListChecks, History, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Home, Layers3, Images, ListChecks, History, PanelLeftClose, PanelLeftOpen, X } from "@/components/ui/icons";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { searchCanvasNodes } from "@/lib/canvas/canvas-node-search";
 import { useEffectiveConfig } from "@/stores/use-config-store";

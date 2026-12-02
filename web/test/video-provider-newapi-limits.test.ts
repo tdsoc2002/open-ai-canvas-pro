@@ -4,7 +4,7 @@ import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { createVideoGenerationsTask } from "../src/services/api/video-provider-newapi";
 import type { VideoProviderDeps } from "../src/services/api/video-provider-deps";
 import { videoResponseTools } from "../src/services/api/video-response";
-import { buildApiUrl, createModelChannel, defaultConfig, normalizeConfigSnapshot, resolveModelRequestConfig } from "../src/stores/use-config-store";
+import { buildApiUrl, createModelChannel, defaultConfig, resolveModelRequestConfig } from "../src/stores/use-config-store";
 
 function configForNewApiVideo(model: string, maxImages: number, maxVideos: number, maxAudios: number) {
     const capabilityConfig = defaultModelCapabilityConfig("newapi-channel-2", model);
@@ -21,17 +21,15 @@ function configForNewApiVideo(model: string, maxImages: number, maxVideos: numbe
         models: [model],
         modelCosts: [{ model, capability: "video", protocol: "newapi-channel-2", billingMode: "per_second", unitPriceMicrocredits: 1, capabilityConfig }],
     });
-    return normalizeConfigSnapshot({
-        config: {
-            ...defaultConfig,
-            channels: [channel],
-            model: `newapi-video::${model}`,
-            videoModel: `newapi-video::${model}`,
-            videoSeconds: "5",
-            size: "16:9",
-            vquality: "720p",
-        },
-    }).config;
+    return {
+        ...defaultConfig,
+        channels: [channel],
+        model: `newapi-video::${model}`,
+        videoModel: `newapi-video::${model}`,
+        videoSeconds: "5",
+        size: "16:9",
+        vquality: "720p",
+    };
 }
 
 function providerDeps(config: ReturnType<typeof resolveModelRequestConfig>) {
@@ -97,9 +95,7 @@ describe("NewAPI Video Generations per-model reference limits", () => {
             url: `https://cdn.example.com/${index}.png`,
         }));
 
-        await expect(createVideoGenerationsTask(deps, requestConfig, aiConfig.model, "too many images", images, [], [])).rejects.toThrow(
-            "最多支持 40 张参考图、10 个参考视频和 10 个参考音频",
-        );
+        await expect(createVideoGenerationsTask(deps, requestConfig, aiConfig.model, "too many images", images, [], [])).rejects.toThrow("最多支持 40 张参考图、10 个参考视频和 10 个参考音频");
         expect(calls).toHaveLength(0);
     });
 });

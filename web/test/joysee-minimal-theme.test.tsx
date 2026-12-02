@@ -4,7 +4,7 @@ import { Window } from "happy-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { canvasThemes } from "@/lib/canvas-theme";
-import { CANVAS_APPEARANCE_PRESETS, canvasAppearanceValues, resolveCanvasAppearance, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
+import { CANVAS_APPEARANCE_PRESETS, canvasAppearanceForPreset, canvasAppearanceValues, resolveCanvasAppearance, resolveCanvasGridColor, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { applySkinTheme, normalizeSkinDefinition } from "@/lib/skin-themes";
 import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applyThemePackCanvas } from "@/themes/apply";
@@ -104,6 +104,12 @@ describe("乐见极简主题合同", () => {
         applyThemePackCanvas(JOYSEE_MINIMAL_SKIN_ID);
         applyThemePackCanvas(JOYSEE_MINIMAL_SKIN_ID);
         expect(canvasThemes.light.canvas.background).toBe("#f5f5f5");
+        const lightPreset = canvasAppearanceForPreset("light");
+        expect(canvasAppearanceValues({ mode: "light" }, "dark")).toEqual(canvasAppearanceValues(lightPreset, "dark"));
+        for (const mode of ["dots", "lines"] as const) {
+            expect(resolveCanvasGridColor({ mode: "light" }, "dark", mode)).toBe("rgba(0,0,0,0.24)");
+            expect(resolveCanvasGridColor(lightPreset, "dark", mode)).toBe("rgba(0,0,0,0.24)");
+        }
         expect(canvasThemes.dark.canvas.background).toBe("#191919");
         expect(canvasThemes.dark.toolbar.panel).toBe("#242424");
         expect(canvasThemes.light.timeline).toEqual(before.light.timeline);

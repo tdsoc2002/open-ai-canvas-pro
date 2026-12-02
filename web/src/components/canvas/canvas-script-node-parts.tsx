@@ -6,7 +6,7 @@ import { type CanvasGenerationBatch, type CanvasGenerationBatchItem, type Canvas
 import { Fragment } from "react";
 import { generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/ui/icons";
 
 export function storyboardStepState(stage: StoryboardPipelineStage): "done" | "current" | "error" | "idle" {
     if (stage.failed > 0 && stage.success === 0) return "error";

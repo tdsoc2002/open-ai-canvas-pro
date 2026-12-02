@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { CreditCard } from "lucide-react";
+import { CreditCard } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,14 +8,14 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { translate } from "@/i18n";
 import { createClientUUID } from "@/lib/client-id";
 import { paymentOrderGrantLabel } from "@/lib/payment-order-grant";
-import { closePaymentOrder, createPaymentOrder, formatPaymentAmount, getPaymentOrder, queryPaymentOrder, refreshPaymentCheckout, type PaymentOrder } from "@/services/api/payments";
+import { closePaymentOrder, createPaymentOrder, formatPaymentAmount, getPaymentOrder, queryPaymentOrder, refreshPaymentCheckout, type PaymentOrder, type PaymentOrderCheckout } from "@/services/api/payments";
 
 function grantedText(order: PaymentOrder) {
-    return order.productKind === "storage" ? translate("account.payment.grantedStorage") : translate("account.payment.grantedCredits");
+    return order.productKind === "storage" ? translate("account.payment.grantedStorage") : order.productKind === "mixed" ? translate("account.payment.grantedMixed") : translate("account.payment.grantedCredits");
 }
 
 function notGrantedText(order: PaymentOrder) {
-    return order.productKind === "storage" ? translate("account.payment.closedStorage") : translate("account.payment.closedCredits");
+    return order.productKind === "storage" ? translate("account.payment.closedStorage") : order.productKind === "mixed" ? translate("account.payment.closedMixed") : translate("account.payment.closedCredits");
 }
 
 /**
@@ -31,6 +31,7 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
     const [querying, setQuerying] = useState(false);
     const [clock, setClock] = useState(Date.now());
     const idempotencyKey = useRef("");
+    const creatingRef = useRef(false);
     const grantedOrderId = useRef("");
     const onGrantedRef = useRef(onGranted);
     onGrantedRef.current = onGranted;
@@ -60,22 +61,27 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
         idempotencyKey.current = "";
     };
 
-    const start = async (productId: string, providerId: string, method?: string) => {
+    const start = async (checkout: PaymentOrderCheckout) => {
+        if (creatingRef.current) return false;
+        creatingRef.current = true;
         setCreating(true);
         try {
             if (!idempotencyKey.current) idempotencyKey.current = createClientUUID();
-            const result = await createPaymentOrder({ productId, providerId, ...(method ? { method } : {}), idempotencyKey: idempotencyKey.current });
+            const result = await createPaymentOrder({ ...checkout, idempotencyKey: idempotencyKey.current });
             idempotencyKey.current = "";
             setOrder(result.order);
             await settle(result.order);
             if (result.order.checkout.mode === "redirect" && result.order.checkout.url) {
                 window.location.assign(result.order.checkout.url);
-                return;
+                return true;
             }
             setOpen(true);
+            return true;
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("account.payment.createFailed"));
+            return false;
         } finally {
+            creatingRef.current = false;
             setCreating(false);
         }
     };
@@ -145,7 +151,15 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
         <AppModal
             open={open}
             title={
-                order?.status === "credited" ? (order.productKind === "storage" ? t("account.payment.storageDone") : t("account.payment.topupDone")) : order?.checkout.mode === "qr_code" ? t("account.payment.scanTitle") : t("account.payment.confirmTitle")
+                order?.status === "credited"
+                    ? order.productKind === "storage"
+                        ? t("account.payment.storageDone")
+                        : order.productKind === "mixed"
+                          ? t("account.payment.mixedDone")
+                          : t("account.payment.topupDone")
+                    : order?.checkout.mode === "qr_code"
+                      ? t("account.payment.scanTitle")
+                      : t("account.payment.confirmTitle")
             }
             centered
             width={430}
@@ -165,9 +179,23 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
                                 : t("account.payment.charge", { amount: formatPaymentAmount(order.chargeAmountFen, order.chargeCurrency) })}
                         </span>
                     ) : null}
-                    <p>
-                        {order.productName} · {paymentOrderGrantLabel(order)}
-                    </p>
+                    {order.items && order.items.length > 1 ? (
+                        <ul className="grid max-h-52 w-full gap-2 overflow-y-auto text-left">
+                            {order.items.map((item) => (
+                                <li key={item.productId} className="flex justify-between gap-3">
+                                    <span className="min-w-0 break-words">
+                                        {item.productName}
+                                        <small className="block text-muted-foreground">{paymentOrderGrantLabel(item)}</small>
+                                    </span>
+                                    <span className="shrink-0 tabular-nums">{formatPaymentAmount(item.amountFen, item.currency)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p>
+                            {order.productName} · {paymentOrderGrantLabel(order)}
+                        </p>
+                    )}
                     {order.status === "pending" && order.checkout.mode === "qr_code" && order.checkout.value ? (
                         <>
                             <PaymentCheckoutCode value={order.checkout.value} />

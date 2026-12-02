@@ -1,6 +1,6 @@
 import { createClientUUID } from "@/lib/client-id";
 import { App, Button, Input, Select } from "antd";
-import { AlertCircle, ArrowDownToLine, ArrowUp, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowDownToLine, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "@/components/ui/icons";
 import { HistoryIcon, LightbulbIcon } from "@/components/ui/ecommerce-icons";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
@@ -2411,17 +2411,8 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                         <nav className="ecs-kind-switch" aria-label="创作类型">
                             <button type="button" className="is-active" aria-pressed="true">
                                 <ImageIcon size={15} />
-                                商品图片
+                                图片
                             </button>
-                            {/* 没开放商品视频时不放一个永远点不了的按钮；开放后带着已完成的作品去视频生成。 */}
-                            {productVideoAvailable ? (
-                                <AntTooltip title={firstDeliveredResource ? "用本轮第一张作品做首帧，去视频生成制作商品视频" : "去视频生成制作商品视频；出图后可在作品上点「做成视频」"}>
-                                    <button type="button" aria-pressed="false" onClick={() => makeProductVideo(firstDeliveredResource)}>
-                                        <Clapperboard size={15} />
-                                        商品视频
-                                    </button>
-                                </AntTooltip>
-                            ) : null}
                         </nav>
                         <div className="ecs-head-actions">
                             <AntTooltip title="保存草稿">
@@ -2698,7 +2689,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             aria-label={busyIndicator ? "正在准备" : "开始创作"}
                             aria-busy={busyIndicator}
                             disabled={submitDisabled || adminBlocked}
-                            icon={busyIndicator ? <LoaderCircle className="commerce-planning-spin" size={15} /> : <ArrowUp size={15} />}
+                            icon={busyIndicator ? <LoaderCircle className="commerce-planning-spin" size={15} /> : undefined}
                             onClick={() => void requestGenerationConfirmation()}
                         >
                             开始创作

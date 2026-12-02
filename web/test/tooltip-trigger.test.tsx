@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/ui/icons";
 
 import { IconButton } from "../src/components/ui/base/buttons";
 import { Tooltip } from "../src/components/ui/base/tooltip";

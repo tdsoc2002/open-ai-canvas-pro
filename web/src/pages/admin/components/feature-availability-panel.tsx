@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { App, Button, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, ArrowUpRight, Boxes, Clapperboard, Coins, CornerDownRight, History, ImageIcon, Languages, MonitorCog, PlugZap, Quote, RadioTower, RefreshCw, ShieldCheck, ShoppingBag, SlidersHorizontal, Video, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Boxes, Clapperboard, Coins, CornerDownRight, History, ImageIcon, Languages, MonitorCog, PlugZap, Quote, RefreshCw, ShieldCheck, ShoppingBag, SlidersHorizontal, Video, Wallet } from "@/components/ui/icons";
 
 import { Link } from "react-router";
 
@@ -18,7 +18,6 @@ type FeatureKey =
     | "taskCenterEnabled"
     | "creditsEnabled"
     | "teamsEnabled"
-    | "customChannelsEnabled"
     | "inspirationSourcesVisible"
     | "frontendModelsEnabled"
     | "pluginCenterEnabled"
@@ -56,7 +55,6 @@ const editableFeatureKeys: FeatureKey[] = [
     "taskCenterEnabled",
     "creditsEnabled",
     "teamsEnabled",
-    "customChannelsEnabled",
     "inspirationSourcesVisible",
     "imageWorkbenchEnabled",
     "videoWorkbenchEnabled",
@@ -148,13 +146,6 @@ const featureGroups: FeatureGroup[] = [
         title: "模型与计费",
         icon: <Wallet className="size-4" aria-hidden="true" />,
         rows: [
-            {
-                key: "customChannelsEnabled",
-                title: "自定义渠道",
-                location: "设置 · 渠道",
-                description: "允许用户添加自己的模型渠道和 API Key。",
-                icon: <RadioTower className="size-4" aria-hidden="true" />,
-            },
             {
                 key: "creditsEnabled",
                 title: "积分计费",
@@ -534,7 +525,6 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         taskCenterEnabled: record.taskCenterEnabled as boolean,
         creditsEnabled: record.creditsEnabled as boolean,
         teamsEnabled: record.teamsEnabled as boolean,
-        customChannelsEnabled: record.customChannelsEnabled as boolean,
         inspirationSourcesVisible: record.inspirationSourcesVisible as boolean,
         imageWorkbenchEnabled: record.imageWorkbenchEnabled as boolean,
         videoWorkbenchEnabled: record.videoWorkbenchEnabled as boolean,

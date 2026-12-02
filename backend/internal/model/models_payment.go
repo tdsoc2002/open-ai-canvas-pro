@@ -14,7 +14,21 @@ type TopupProductKind string
 const (
 	TopupProductKindCredits TopupProductKind = "credits"
 	TopupProductKindStorage TopupProductKind = "storage"
+	TopupProductKindMixed   TopupProductKind = "mixed"
 )
+
+// PaymentOrderItemSnapshot freezes the price and benefits of a product at checkout.
+type PaymentOrderItemSnapshot struct {
+	ProductID           string           `json:"productId"`
+	ProductName         string           `json:"productName"`
+	ProductKind         TopupProductKind `json:"productKind"`
+	AmountFen           int64            `json:"amountFen"`
+	Currency            string           `json:"currency"`
+	CreditsMicrocredits int64            `json:"creditsMicrocredits"`
+	StorageBytes        int64            `json:"storageBytes"`
+	StorageDurationDays int              `json:"storageDurationDays"`
+	StockReserved       bool             `json:"stockReserved,omitempty"`
+}
 
 const (
 	TopupSaleStrategyUnlimited TopupSaleStrategy = "unlimited"
@@ -118,25 +132,26 @@ type PaymentOrder struct {
 	// ChargeAmountFen / ChargeCurrency 是下单时向渠道实际收取的金额快照。渠道结算货币与商品货币不同时
 	// 按 ExchangeRateMicros（1 USD 兑换的 CNY × 1e6）换算；同币种时与 AmountFen / Currency 相同。
 	// 回调、查单和对账都按实收金额校验，汇率调整不影响已创建的订单。
-	ChargeAmountFen     int64              `json:"chargeAmountFen" gorm:"not null;default:0"`
-	ChargeCurrency      string             `json:"chargeCurrency" gorm:"size:8;not null;default:''"`
-	ExchangeRateMicros  int64              `json:"exchangeRateMicros" gorm:"not null;default:0"`
-	PaymentMethod       string             `json:"paymentMethod" gorm:"size:40;not null;default:''"`
-	CreditsMicrocredits int64              `json:"creditsMicrocredits"`
-	Status              PaymentOrderStatus `json:"status" gorm:"size:24;index;index:idx_payment_order_status_expiry,priority:1"`
-	ProviderTradeNo     *string            `json:"providerTradeNo,omitempty" gorm:"size:96;uniqueIndex:idx_payment_provider_trade,priority:2"`
-	ProviderStatus      string             `json:"providerStatus,omitempty" gorm:"size:40;index"`
-	CheckoutMode        string             `json:"checkoutMode,omitempty" gorm:"size:24"`
-	CheckoutValue       string             `json:"-" gorm:"type:text"`
-	CheckoutExpiresAt   *time.Time         `json:"checkoutExpiresAt,omitempty"`
-	ExpiresAt           time.Time          `json:"expiresAt" gorm:"index:idx_payment_order_status_expiry,priority:2"`
-	ProviderPaidAt      *time.Time         `json:"providerPaidAt,omitempty" gorm:"index"`
-	CreditedAt          *time.Time         `json:"creditedAt,omitempty" gorm:"index"`
-	ClosedAt            *time.Time         `json:"closedAt,omitempty" gorm:"index"`
-	LastQueriedAt       *time.Time         `json:"lastQueriedAt,omitempty"`
-	LastError           string             `json:"lastError,omitempty" gorm:"size:1000"`
-	CreatedAt           time.Time          `json:"createdAt" gorm:"index"`
-	UpdatedAt           time.Time          `json:"updatedAt"`
+	ChargeAmountFen     int64                      `json:"chargeAmountFen" gorm:"not null;default:0"`
+	ChargeCurrency      string                     `json:"chargeCurrency" gorm:"size:8;not null;default:''"`
+	ExchangeRateMicros  int64                      `json:"exchangeRateMicros" gorm:"not null;default:0"`
+	PaymentMethod       string                     `json:"paymentMethod" gorm:"size:40;not null;default:''"`
+	CreditsMicrocredits int64                      `json:"creditsMicrocredits"`
+	Items               []PaymentOrderItemSnapshot `json:"-" gorm:"column:items_json;serializer:json;type:text"`
+	Status              PaymentOrderStatus         `json:"status" gorm:"size:24;index;index:idx_payment_order_status_expiry,priority:1"`
+	ProviderTradeNo     *string                    `json:"providerTradeNo,omitempty" gorm:"size:96;uniqueIndex:idx_payment_provider_trade,priority:2"`
+	ProviderStatus      string                     `json:"providerStatus,omitempty" gorm:"size:40;index"`
+	CheckoutMode        string                     `json:"checkoutMode,omitempty" gorm:"size:24"`
+	CheckoutValue       string                     `json:"-" gorm:"type:text"`
+	CheckoutExpiresAt   *time.Time                 `json:"checkoutExpiresAt,omitempty"`
+	ExpiresAt           time.Time                  `json:"expiresAt" gorm:"index:idx_payment_order_status_expiry,priority:2"`
+	ProviderPaidAt      *time.Time                 `json:"providerPaidAt,omitempty" gorm:"index"`
+	CreditedAt          *time.Time                 `json:"creditedAt,omitempty" gorm:"index"`
+	ClosedAt            *time.Time                 `json:"closedAt,omitempty" gorm:"index"`
+	LastQueriedAt       *time.Time                 `json:"lastQueriedAt,omitempty"`
+	LastError           string                     `json:"lastError,omitempty" gorm:"size:1000"`
+	CreatedAt           time.Time                  `json:"createdAt" gorm:"index"`
+	UpdatedAt           time.Time                  `json:"updatedAt"`
 }
 
 // PaymentNotification is a durable, verified inbox. NormalizedJSON contains

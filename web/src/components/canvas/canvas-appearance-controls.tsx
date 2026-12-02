@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Button, ColorPicker, Input, Segmented, Slider } from "antd";
-import { ChevronDown, CircleDot, Grid2x2, Moon, Paintbrush, RotateCcw, Square, Sun } from "lucide-react";
+import { ChevronDown, CircleDot, Grid2x2, Moon, Paintbrush, RotateCcw, Square, Sun } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import {

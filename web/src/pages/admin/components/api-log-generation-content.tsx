@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { Typography } from "antd";
-import { FileImage, Film, ImageOff, Music2 } from "lucide-react";
+import { FileImage, Film, ImageOff, Music2 } from "@/components/ui/icons";
 
 import { adminApiLogReferenceMediaURL, type ApiLogGenerationContent as GenerationContent, type ApiLogGenerationReference } from "@/services/api/auth";
 import { AdminModal } from "@/pages/admin/ui/overlays";

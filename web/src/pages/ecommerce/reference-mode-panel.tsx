@@ -1,5 +1,5 @@
 import { Select } from "antd";
-import { Images, LoaderCircle, Upload, X } from "lucide-react";
+import { Images, LoaderCircle, Upload, X } from "@/components/ui/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import type { EcommerceDraft, EcommerceReference, EcommerceReferenceMode, EcommerceReferenceScreen } from "@/services/api/ecommerce";
 import { resourceStorageKey } from "@/services/api/resources";

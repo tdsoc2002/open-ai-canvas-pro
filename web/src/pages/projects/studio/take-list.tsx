@@ -1,6 +1,6 @@
 import { App, Button, Popconfirm } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History } from "lucide-react";
+import { History } from "@/components/ui/icons";
 
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { formatRelativeTime } from "@/lib/relative-time";

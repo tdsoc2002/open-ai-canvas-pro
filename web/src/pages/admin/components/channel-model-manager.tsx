@@ -3,7 +3,7 @@ import { App, Button, Checkbox, Grid, Input, Popconfirm, Space } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import type { ColumnsType } from "antd/es/table";
-import { Copy, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Copy, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from "@/components/ui/icons";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import { ModelIcon } from "@/components/model-picker";

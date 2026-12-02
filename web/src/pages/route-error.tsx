@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { Home, RefreshCw } from "lucide-react";
+import { Home, RefreshCw } from "@/components/ui/icons";
 import { useNavigate, useRouteError } from "react-router";
 
 import { WorkspaceSignalIcon } from "@/components/ui/aceternity/workspace-signal-icon";

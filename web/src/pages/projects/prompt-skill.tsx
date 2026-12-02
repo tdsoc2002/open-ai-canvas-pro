@@ -3,7 +3,7 @@ import { useSkillAdministrationAccess, useSkillLibraryAccess } from "@/lib/skill
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Input } from "antd";
-import { BookMarked, FileText, PenLine, Search, X } from "lucide-react";
+import { BookMarked, FileText, PenLine, Search, X } from "@/components/ui/icons";
 import { Link } from "react-router";
 
 import { AppModal } from "@/components/ui/product/app-modal";

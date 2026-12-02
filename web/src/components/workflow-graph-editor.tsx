@@ -1,7 +1,7 @@
 import { Button } from "antd";
 import { IconButton } from "@/components/ui/base/buttons";
 import { EmptyState } from "@/components/ui/product/empty-state";
-import { Maximize, Power, PowerOff, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize, Power, PowerOff, ZoomIn, ZoomOut } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { WorkflowFieldMappingEditor } from "@/components/workflow-field-mapping-editor";

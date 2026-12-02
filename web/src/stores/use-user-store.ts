@@ -38,7 +38,6 @@ export type FeatureAvailability = {
     taskCenterEnabled: boolean;
     creditsEnabled: boolean;
     teamsEnabled: boolean;
-    customChannelsEnabled: boolean;
     frontendModelsEnabled: boolean;
     pluginCenterEnabled: boolean;
     inspirationSourcesVisible: boolean;
@@ -58,7 +57,6 @@ export const defaultFeatureAvailability: FeatureAvailability = {
     taskCenterEnabled: true,
     creditsEnabled: true,
     teamsEnabled: false,
-    customChannelsEnabled: true,
     frontendModelsEnabled: false,
     pluginCenterEnabled: true,
     inspirationSourcesVisible: true,

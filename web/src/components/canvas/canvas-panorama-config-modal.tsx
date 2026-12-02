@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Input, Switch } from "antd";
-import { Check, Compass, Copy, Globe, Image as ImageIcon, Info, Plus, Search, X, PenLine } from "lucide-react";
+import { Check, Compass, Copy, Globe, Image as ImageIcon, Info, Plus, Search, X, PenLine } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -299,9 +299,7 @@ const PanoramaSetupForm = memo(
                                         aria-pressed={sourceMode === "ai"}
                                         onClick={() => setSourceMode("ai")}
                                         className={`flex items-center gap-2 rounded-[var(--r-md)] px-2 py-2 text-left transition-colors duration-150 ${
-                                            sourceMode === "ai"
-                                                ? "bg-accent text-white"
-                                                : "bg-foreground/5 text-foreground hover:bg-foreground/10"
+                                            sourceMode === "ai" ? "bg-accent text-white" : "bg-foreground/5 text-foreground hover:bg-foreground/10"
                                         }`}
                                     >
                                         <PenLine className="size-4 shrink-0" />
@@ -315,9 +313,7 @@ const PanoramaSetupForm = memo(
                                         aria-pressed={sourceMode === "image"}
                                         onClick={() => setSourceMode("image")}
                                         className={`flex items-center gap-2 rounded-[var(--r-md)] px-2 py-2 text-left transition-colors duration-150 ${
-                                            sourceMode === "image"
-                                                ? "bg-accent text-white"
-                                                : "bg-foreground/5 text-foreground hover:bg-foreground/10"
+                                            sourceMode === "image" ? "bg-accent text-white" : "bg-foreground/5 text-foreground hover:bg-foreground/10"
                                         }`}
                                     >
                                         <ImageIcon className="size-4 shrink-0" />
@@ -348,12 +344,7 @@ const PanoramaSetupForm = memo(
                             {sourceMode === "ai" && (
                                 <div>
                                     <div className="mb-2 text-[var(--fs-label)] font-semibold text-foreground">场景描述</div>
-                                    <Input.TextArea
-                                        value={prompt}
-                                        onChange={(event) => setPrompt(event.target.value)}
-                                        placeholder="例如：黄昏的海边木屋，能看到天空、地面和四周环境"
-                                        autoSize={{ minRows: 2, maxRows: 4 }}
-                                    />
+                                    <Input.TextArea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="例如：黄昏的海边木屋，能看到天空、地面和四周环境" autoSize={{ minRows: 2, maxRows: 4 }} />
                                 </div>
                             )}
 
@@ -375,11 +366,7 @@ const PanoramaSetupForm = memo(
                                                 type="button"
                                                 aria-pressed={selected}
                                                 onClick={() => setProjection(option.value)}
-                                                className={`flex items-center gap-2 rounded-[var(--r-md)] px-2 py-2 text-left transition-colors duration-150 ${
-                                                    selected
-                                                        ? "bg-accent text-white"
-                                                        : "bg-foreground/5 text-foreground hover:bg-foreground/10"
-                                                }`}
+                                                className={`flex items-center gap-2 rounded-[var(--r-md)] px-2 py-2 text-left transition-colors duration-150 ${selected ? "bg-accent text-white" : "bg-foreground/5 text-foreground hover:bg-foreground/10"}`}
                                             >
                                                 <Icon className="size-4 shrink-0" />
                                                 <div className="min-w-0 flex-1">
@@ -438,9 +425,7 @@ const PanoramaSetupForm = memo(
                             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-3">
                                 <div className="min-w-0">
                                     <div className="text-sm font-semibold text-foreground">{sourceMode === "image" ? "选择源图" : "选择参考图"}</div>
-                                    <div className="mt-0.5 text-[var(--fs-label)] text-foreground/45">
-                                        {sourceMode === "image" ? "只选一张作为全景源" : `已选 ${draftSelectedIds.length} 张`}
-                                    </div>
+                                    <div className="mt-0.5 text-[var(--fs-label)] text-foreground/45">{sourceMode === "image" ? "只选一张作为全景源" : `已选 ${draftSelectedIds.length} 张`}</div>
                                 </div>
                                 <button
                                     type="button"

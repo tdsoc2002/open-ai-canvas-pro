@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Checkbox, Form, Input, InputNumber, Switch, type FormInstance } from "antd";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/icons";
 import { Select } from "@/components/ui/base/select";
 import { priceCurrencyUnit } from "@/services/api/user-groups";
 import type { ChannelModelFormValues as FormValues } from "./channel-model-editor-form";

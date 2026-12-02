@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { Coins } from "lucide-react";
+import { Coins } from "@/components/ui/icons";
 
 export { requestCreditCost } from "@/lib/model-pricing";
 export { formatCreditDisplay } from "@/lib/credit-format";

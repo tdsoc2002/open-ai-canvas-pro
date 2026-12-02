@@ -30,7 +30,7 @@ import {
     X,
     Blocks,
     Aperture,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { createPortal } from "react-dom";

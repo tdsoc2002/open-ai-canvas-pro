@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, Info, X, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, X, XCircle, type IconComponent } from "@/components/ui/icons";
 
 import { IconButton } from "@/components/ui/base/buttons";
 
@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  */
 export type CalloutTone = "info" | "success" | "warning" | "error";
 
-const calloutIconByTone: Record<CalloutTone, LucideIcon> = {
+const calloutIconByTone: Record<CalloutTone, IconComponent> = {
     info: Info,
     success: CheckCircle2,
     warning: AlertTriangle,
@@ -31,7 +31,7 @@ export interface CalloutProps extends Omit<HTMLAttributes<HTMLDivElement>, "titl
     tone?: CalloutTone | "default";
     title?: ReactNode;
     /** 自定义图标组件引用；默认按 tone 取 Info/CheckCircle2/AlertTriangle/XCircle */
-    icon?: LucideIcon;
+    icon?: IconComponent;
     action?: ReactNode;
     /** 显示右上角关闭按钮（closable）；点击后由调用方移除自身 */
     onClose?: () => void;

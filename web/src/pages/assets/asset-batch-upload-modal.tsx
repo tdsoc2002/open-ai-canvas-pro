@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Modal, Progress } from "antd";
 import { useTranslation } from "react-i18next";
 import { StatusBadge } from "@/components/ui/base/badges";
-import { FileImage, UploadCloud, X } from "lucide-react";
+import { FileImage, UploadCloud, X } from "@/components/ui/icons";
 
 import { ASSET_ASSIGNABLE_CATEGORY_OPTIONS, type AssetCategory } from "@/lib/asset-category";
 import { getActiveUserScope } from "@/lib/user-scope";

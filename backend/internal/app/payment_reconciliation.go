@@ -226,7 +226,7 @@ func (s *Service) comparePaymentReconciliation(ctx context.Context, provider pay
 		s.grantReferralCommission(recoveredOrder)
 		item.Result = model.PaymentReconciliationRecovered
 		item.Resolved = true
-		item.Detail = "已根据渠道账单自动补发积分"
+		item.Detail = "已根据渠道账单自动补发订单权益"
 		items = append(items, item)
 		recovered++
 	}

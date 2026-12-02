@@ -1,4 +1,4 @@
-import { AudioLines, Check, Film, Flame, Image, MessageSquareText, Network, Settings2, Aperture } from "lucide-react";
+import { AudioLines, Check, Film, Flame, Image, MessageSquareText, Network, Settings2, Aperture } from "@/components/ui/icons";
 import { Button, Modal } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 

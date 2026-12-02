@@ -1,5 +1,5 @@
 import { Button, InputNumber, Select } from "antd";
-import { Route, Trash2 } from "lucide-react";
+import { Route, Trash2 } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { applyPrevisActorTravel, describePrevisTravel, PREVIS_TRAVEL_STYLES, removePrevisActorTravel, resolvePrevisTravelStyle } from "@/lib/canvas/previs/previs-travel";

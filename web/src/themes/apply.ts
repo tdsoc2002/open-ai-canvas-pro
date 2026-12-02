@@ -21,6 +21,7 @@ function restoreUpstream() {
     for (const preset of CANVAS_APPEARANCE_PRESETS) {
         const original = upstream.presets.get(preset.id);
         if (original) Object.assign(preset, { label: original.label, values: original.values });
+        delete preset.fixedGridOpacity;
         delete preset.previousBackgroundColor;
     }
 }

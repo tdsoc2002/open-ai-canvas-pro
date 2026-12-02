@@ -1,5 +1,5 @@
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { AlertCircle, Check, Film, Loader2 } from "lucide-react";
+import { AlertCircle, Check, Film, Loader2 } from "@/components/ui/icons";
 
 import type { DramaCast, DramaSegment } from "@/services/api/drama";
 

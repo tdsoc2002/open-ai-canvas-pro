@@ -36,36 +36,36 @@ func TestApplicationPluginUsesUserStateUnderPlatformAvailability(t *testing.T) {
 	if _, exists := states["editor-shell"]; exists {
 		t.Fatal("retired manual editor is still offered as an application")
 	}
-	initial := states[WorkflowPluginRunningHub]
+	initial := states[PluginEagleAssetConnector]
 	if !initial.PlatformAvailable || initial.UserEnabled || initial.EffectiveEnabled || !initial.CanToggle {
-		t.Fatalf("initial RunningHub state = %#v", initial)
+		t.Fatalf("initial Eagle state = %#v", initial)
 	}
 
-	enabled, err := svc.SetUserPluginEnabled(user, WorkflowPluginRunningHub, true)
+	enabled, err := svc.SetUserPluginEnabled(user, PluginEagleAssetConnector, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !enabled.UserConfigured || !enabled.UserEnabled || !enabled.EffectiveEnabled {
-		t.Fatalf("enabled RunningHub state = %#v", enabled)
+		t.Fatalf("enabled Eagle state = %#v", enabled)
 	}
-	if _, err := svc.SetPluginPlatformAvailability(user, WorkflowPluginRunningHub, false); err == nil {
+	if _, err := svc.SetPluginPlatformAvailability(user, PluginEagleAssetConnector, false); err == nil {
 		t.Fatal("ordinary user changed platform plugin availability")
 	}
-	disabled, err := svc.SetPluginPlatformAvailability(admin, WorkflowPluginRunningHub, false)
+	disabled, err := svc.SetPluginPlatformAvailability(admin, PluginEagleAssetConnector, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if disabled.PlatformAvailable || disabled.EffectiveEnabled || disabled.EnabledUserCount != 1 {
-		t.Fatalf("platform-disabled RunningHub state = %#v", disabled)
+		t.Fatalf("platform-disabled Eagle state = %#v", disabled)
 	}
-	if err := svc.RequireWorkflowPluginForUser(user.ID, "runninghub-workflow-image"); err == nil {
-		t.Fatal("platform-disabled workflow was accepted for a new user request")
+	if err := svc.RequirePluginForUser(user.ID, PluginEagleAssetConnector); err == nil {
+		t.Fatal("platform-disabled plugin was accepted for a new user request")
 	}
-	if _, err := svc.SetPluginPlatformAvailability(admin, WorkflowPluginRunningHub, true); err != nil {
+	if _, err := svc.SetPluginPlatformAvailability(admin, PluginEagleAssetConnector, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RequireWorkflowPluginForUser(user.ID, "runninghub-workflow-video"); err != nil {
-		t.Fatalf("restored user workflow rejected: %v", err)
+	if err := svc.RequirePluginForUser(user.ID, PluginEagleAssetConnector); err != nil {
+		t.Fatalf("restored user plugin rejected: %v", err)
 	}
 }
 

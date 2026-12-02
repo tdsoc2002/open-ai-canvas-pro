@@ -1,5 +1,5 @@
 import { InputNumber, Slider, Switch } from "antd";
-import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Globe2, Shuffle, Snowflake, Sun, type LucideIcon } from "lucide-react";
+import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Globe2, Shuffle, Snowflake, Sun, type IconComponent } from "@/components/ui/icons";
 
 import { formatPrevisSize, PREVIS_LAYOUT_TEMPLATES, resolvePrevisCatalogProp, resolvePrevisLayoutTemplate, resolvePrevisPropParams, resolvePrevisPropSize } from "@/lib/canvas/previs/previs-prop-catalog";
 import { formatPrevisTimeOfDay, PREVIS_DEFAULT_WORLD, PREVIS_GROUND_OPTIONS, PREVIS_GROUND_SIZES, PREVIS_TIME_PRESETS, PREVIS_WEATHER_OPTIONS } from "@/lib/canvas/previs/previs-world";
@@ -7,7 +7,7 @@ import type { PrevisLayout, PrevisObject, PrevisPropParams, PrevisWeather, Previ
 import { InspectorGroup } from "./previs-inspectors";
 import "./previs-world-panel.css";
 
-const WEATHER_ICONS: Record<PrevisWeather, LucideIcon> = { clear: Sun, cloudy: CloudSun, overcast: Cloud, rain: CloudRain, storm: CloudLightning, snow: Snowflake, fog: CloudFog };
+const WEATHER_ICONS: Record<PrevisWeather, IconComponent> = { clear: Sun, cloudy: CloudSun, overcast: Cloud, rain: CloudRain, storm: CloudLightning, snow: Snowflake, fog: CloudFog };
 
 /** 右侧「世界」页：光照时刻、天气、远景、地面范围。未开启时只给一个开启入口。 */
 export function PrevisWorldPanel({ world, onChange }: { world?: PrevisWorld; onChange: (world: PrevisWorld | undefined) => void }) {

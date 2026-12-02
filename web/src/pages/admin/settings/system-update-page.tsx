@@ -1,5 +1,5 @@
 import { App, Button, Input, Skeleton } from "antd";
-import { AlertTriangle, Archive, BadgeCheck, Circle, History, RefreshCw, RotateCcw, ServerCog, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Archive, BadgeCheck, Circle, History, RefreshCw, RotateCcw, ServerCog, ShieldCheck } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { checkSystemUpdate, getSystemUpdateStatus, rollbackSystemUpdate, startSystemUpdate, type SystemUpdateStatus, type UpdatePhase } from "@/services/api/system-update";

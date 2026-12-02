@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Loader2, PauseCircle } from "lucide-react";
+import { CheckCircle2, Circle, Loader2, PauseCircle } from "@/components/ui/icons";
 
 import type { DramaSummary } from "@/services/api/drama";
 

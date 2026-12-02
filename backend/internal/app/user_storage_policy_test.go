@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -16,39 +17,22 @@ import (
 	"yingce/backend/internal/model"
 )
 
-func permitPersonalStorage(t *testing.T, svc *Service) {
+func saveHistoricalUserOSSSetting(t *testing.T, svc *Service, userID string, req OSSSettingRequest) {
 	t.Helper()
-	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"allowUserStorage":true}`}); err != nil {
+	value, err := ossSettingFromRequest(req, ossSettingValue{})
+	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-func TestPlatformOnlyStorageRejectsAllPersonalProviders(t *testing.T) {
-	svc, db := newResourceFallbackTestService(t)
-	actor := &model.User{ID: "user-1", Role: model.UserRoleUser}
-	// 旧开关只授权 S3，不能用来放宽所有供应商。
-	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"allowUserS3":true}`}); err != nil {
+	stored, err := svc.encryptOSSSettingSecrets(value)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, provider := range []string{aliyunOSSProvider, tencentCOSProvider, qiniuKodoProvider, volcengineTOSProvider, s3Provider} {
-		t.Run(provider, func(t *testing.T) {
-			req := OSSSettingRequest{Provider: provider, Enabled: true}
-			_, saveErr := svc.UpdateUserOSSSetting(actor, req)
-			_, testErr := svc.TestUserOSSSetting(actor, req)
-			for _, err := range []error{saveErr, testErr} {
-				var appErr *AppError
-				if !errors.As(err, &appErr) || appErr.Status != http.StatusForbidden {
-					t.Errorf("个人存储操作应返回 403，实际为 %v", err)
-				}
-			}
-		})
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{Provider: aliyunOSSProvider}); err == nil {
-		t.Fatal("关闭时不应接受停用形式的配置写入")
-	}
-	var count int64
-	if err := db.Model(&model.UserOSSSetting{}).Count(&count).Error; err != nil || count != 0 {
-		t.Fatalf("拒绝后不应保存配置：count=%d, err=%v", count, err)
+	if err := svc.repo.CreateUserOSSSetting(&model.UserOSSSetting{ID: newID(), UserID: userID, Enabled: value.Enabled, ValueJSON: string(encoded)}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -62,9 +46,6 @@ func TestPlatformOnlyStorageDoesNotRebindHistoricalResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := model.Resource{Provider: aliyunOSSProvider, Endpoint: endpoint, Bucket: "test-bucket", StorageSettingID: historical.ID}
-	if public, err := svc.UserOSSSetting(actor); err != nil || public.AllowUserStorage || public.Enabled || public.Bucket != "" {
-		t.Fatalf("关闭时不应返回个人配置：%v", err)
-	}
 	resolved, err := svc.ossSettingForResource(actor.ID, &old)
 	if err != nil || resolved.Bucket != old.Bucket || resolved.Endpoint != endpoint {
 		t.Fatalf("历史资源应按原位置解析：%v", err)
@@ -77,10 +58,10 @@ func TestPlatformOnlyStorageDoesNotRebindHistoricalResources(t *testing.T) {
 	if err != nil || resource.Provider != "local" || resource.StorageSettingID != "" {
 		t.Fatalf("平台本地模式不应再使用个人桶：%v", err)
 	}
-	if err := db.Create(&model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"enabled":true,"provider":"aliyun","endpoint":"https://oss-cn-hangzhou.aliyuncs.com","bucket":"platform-bucket","accessKeyId":"test","accessKeySecret":"test"}`}).Error; err != nil {
+	if err := db.Create(&model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"enabled":true,"provider":"aliyun","endpoint":"https://oss-cn-hangzhou.aliyuncs.com","bucket":"platform-bucket","accessKeyId":"test","accessKeySecret":"test","allowUserStorage":true}`}).Error; err != nil {
 		t.Fatal(err)
 	}
-	active, binding, enabled, err := svc.activeResourceOSSSetting(actor.ID)
+	active, binding, enabled, err := svc.activeResourceOSSSetting()
 	if err != nil || !enabled || active.Bucket != "platform-bucket" || binding == historical.ID {
 		t.Fatalf("应选择平台对象存储：enabled=%v, err=%v", enabled, err)
 	}
@@ -98,10 +79,7 @@ func TestPersonalStoragePolicyBlocksBoundRetriesAfterRevocation(t *testing.T) {
 	svc, db := newMediaRecoveryTestService(t)
 	task := seedMediaTask(t, db, providerConfig{})
 	actor := &model.User{ID: task.UserID}
-	permitPersonalStorage(t, svc)
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{Enabled: true, Provider: aliyunOSSProvider, Endpoint: server.URL, Bucket: "personal", AccessKeyID: "test-id", AccessKeySecret: "test-secret"}); err != nil {
-		t.Fatal(err)
-	}
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{Enabled: true, Provider: aliyunOSSProvider, Endpoint: server.URL, Bucket: "personal", AccessKeyID: "test-id", AccessKeySecret: "test-secret"})
 	legacy, _, err := svc.readUserOSSSetting(actor.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +88,7 @@ func TestPersonalStoragePolicyBlocksBoundRetriesAfterRevocation(t *testing.T) {
 	if err := svc.repo.CreateStorageLocation(location); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"allowUserStorage":false}`}); err != nil {
+	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"allowUserStorage":true}`}); err != nil {
 		t.Fatal(err)
 	}
 	picture := mediaTestPNG(t)

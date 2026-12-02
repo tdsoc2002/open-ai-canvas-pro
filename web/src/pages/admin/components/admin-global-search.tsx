@@ -1,5 +1,5 @@
 import { AutoComplete, Input } from "antd";
-import { Search } from "lucide-react";
+import { Search } from "@/components/ui/icons";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 

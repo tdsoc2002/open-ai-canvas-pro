@@ -1,4 +1,4 @@
-import { Type } from "lucide-react";
+import { Type } from "@/components/ui/icons";
 import { Popover } from "antd";
 import { useTranslation } from "react-i18next";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";

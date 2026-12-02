@@ -319,7 +319,7 @@ func (s *Service) storeResourceWithWriter(userID string, kind string, fileName s
 	var useOSS bool
 	var err error
 	if !forceLocal {
-		setting, storageSettingID, useOSS, err = s.activeResourceOSSSetting(userID)
+		setting, storageSettingID, useOSS, err = s.activeResourceOSSSetting()
 		if err != nil {
 			return nil, false, err
 		}

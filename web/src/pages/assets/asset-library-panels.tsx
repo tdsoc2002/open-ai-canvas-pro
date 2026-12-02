@@ -1,7 +1,7 @@
 // 素材库的批量操作条、空态、筛选组、预览弹窗与图片放大。
 
 import { Button, Tag } from "antd";
-import { Box, CheckCheck, Clapperboard, Copy, Download, FileUp, Link2, Mic, Plus, RotateCcw, ShieldCheck, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { Box, CheckCheck, Clapperboard, Copy, Download, FileUp, Link2, Mic, Plus, RotateCcw, ShieldCheck, Trash2, ZoomIn, ZoomOut, type IconComponent } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { AudioPlayButton, CharacterAssetCover } from "@/components/assets/asset-rich-cover";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -169,7 +169,7 @@ export function AssetFilterGroup({
     value: string;
     counts: Map<string, number>;
     /** 选项图标，按 option.value 取；缺省的选项只显示文字。 */
-    icons?: Partial<Record<string, LucideIcon>>;
+    icons?: Partial<Record<string, IconComponent>>;
     onChange: (value: string) => void;
     className?: string;
 }) {

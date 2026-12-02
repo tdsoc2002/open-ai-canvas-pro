@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { MenuProps } from "antd";
-import { ChevronDown, Grid3x3, Ratio } from "lucide-react";
+import { ChevronDown, Grid3x3, Ratio } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useParams } from "react-router";
-import { PencilLine } from "lucide-react";
+import { PencilLine } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { canvasEditLeases } from "@/services/canvas-edit-leases";
 

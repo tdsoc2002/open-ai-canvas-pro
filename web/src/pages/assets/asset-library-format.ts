@@ -7,13 +7,13 @@ import { assetCategoryLabel, type AssetCategory } from "@/lib/asset-category";
 import { type AssetKind } from "@/stores/use-asset-store";
 import { type AssetGridDensity, parseAssetGridDensity } from "./asset-grid-density";
 import { type Asset } from "@/stores/use-asset-store";
-import { type LucideIcon, FileText, Image as ImageIcon, Clapperboard, AudioLines, Box, UserRound, Mountain, Package, Layers, Shapes, ShieldCheck } from "lucide-react";
+import { type IconComponent, FileText, Image as ImageIcon, Clapperboard, AudioLines, Box, UserRound, Mountain, Package, Layers, Shapes, ShieldCheck } from "@/components/ui/icons";
 
 export type LibraryAsset = Asset;
 
 export const ASSET_GRID_DENSITY_KEY = "yingce:asset-grid-density";
 
-export const assetKindIcons: Record<LibraryAsset["kind"], LucideIcon> = {
+export const assetKindIcons: Record<LibraryAsset["kind"], IconComponent> = {
     text: FileText,
     image: ImageIcon,
     video: Clapperboard,
@@ -23,7 +23,7 @@ export const assetKindIcons: Record<LibraryAsset["kind"], LucideIcon> = {
 };
 
 /** 业务分类图标；方舟认证用盾牌，与素材卡片、画布节点上的认证标识一致。 */
-export const assetCategoryIcons: Record<AssetCategory, LucideIcon> = {
+export const assetCategoryIcons: Record<AssetCategory, IconComponent> = {
     character: UserRound,
     environment: Mountain,
     prop: Package,

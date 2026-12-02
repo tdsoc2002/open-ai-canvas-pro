@@ -38,17 +38,6 @@ const (
 
 const unsupportedOSSProviderMessage = "仅支持阿里云 OSS、腾讯云 COS、七牛云 Kodo、火山引擎 TOS 和通用 S3"
 
-func (s *Service) requireUserStorageAllowed() error {
-	_, platform, err := s.readOSSSetting()
-	if err != nil {
-		return err
-	}
-	if !platform.AllowUserStorage {
-		return Forbidden("平台未开放用户自有存储")
-	}
-	return nil
-}
-
 func supportedOSSProvider(provider string) bool {
 	return oneOf(provider, aliyunOSSProvider, tencentCOSProvider, qiniuKodoProvider, volcengineTOSProvider, s3Provider)
 }
@@ -67,7 +56,6 @@ type OSSSettingRequest struct {
 	S3Preset          string `json:"s3Preset"`
 	PathStyle         bool   `json:"pathStyle"`
 	SessionToken      string `json:"sessionToken"`
-	AllowUserStorage  bool   `json:"allowUserStorage"`
 	CDNAuthMode       string `json:"cdnAuthMode"`
 	RequireCDN        bool   `json:"requireCDN"`
 	AllowPrivateProxy bool   `json:"allowPrivateProxy"`
@@ -92,7 +80,6 @@ type PublicOSSSetting struct {
 	TestedDigest            string     `json:"testedDigest,omitempty"`
 	HistoryCount            int64      `json:"historyCount"`
 	ReferencedResourceCount int64      `json:"referencedResourceCount"`
-	AllowUserStorage        bool       `json:"allowUserStorage"`
 	CDNAuthMode             string     `json:"cdnAuthMode"`
 	RequireCDN              bool       `json:"requireCDN"`
 	AllowPrivateProxy       bool       `json:"allowPrivateProxy"`
@@ -128,7 +115,6 @@ func (s *Service) UpdateOSSSetting(actor *model.User, req OSSSettingRequest) (*P
 	if err != nil {
 		return nil, err
 	}
-	next.AllowUserStorage = req.AllowUserStorage
 	if !next.Enabled {
 		if next.PublicBaseURL == "" {
 			return nil, BadAuthRequest("服务器本地存储需要填写服务器访问地址")
@@ -176,82 +162,6 @@ func (s *Service) UpdateOSSSetting(actor *model.User, req OSSSettingRequest) (*P
 		}
 	}
 	public, err := s.publicOSSSetting(&setting, next, "platform", "")
-	if err != nil {
-		return nil, err
-	}
-	return &public, nil
-}
-
-func (s *Service) UserOSSSetting(actor *model.User) (*PublicOSSSetting, error) {
-	if actor == nil {
-		return nil, Unauthorized("请先登录")
-	}
-	_, platform, err := s.readOSSSetting()
-	if err != nil {
-		return nil, err
-	}
-	if !platform.AllowUserStorage {
-		public, err := s.publicUserOSSSetting(nil, normalizeOSSSetting(ossSettingValue{}), actor.ID, false)
-		return &public, err
-	}
-	setting, value, err := s.readUserOSSSetting(actor.ID)
-	if err != nil {
-		return nil, err
-	}
-	public, err := s.publicUserOSSSetting(setting, value, actor.ID, true)
-	if err != nil {
-		return nil, err
-	}
-	return &public, nil
-}
-
-func (s *Service) UpdateUserOSSSetting(actor *model.User, req OSSSettingRequest) (*PublicOSSSetting, error) {
-	if actor == nil {
-		return nil, Unauthorized("请先登录")
-	}
-	if err := s.requireUserStorageAllowed(); err != nil {
-		return nil, err
-	}
-	_, currentValue, err := s.readUserOSSSetting(actor.ID)
-	if err != nil {
-		return nil, err
-	}
-	next, err := ossSettingFromRequest(req, currentValue)
-	if err != nil {
-		return nil, err
-	}
-	if next.Provider == s3Provider && next.Enabled {
-		location, err := s.requireTestedS3Location("user", actor.ID, next)
-		if err != nil {
-			return nil, err
-		}
-		next.StorageLocationID = location.ID
-	} else if next.Provider == s3Provider && storageLocationDigest(next) == storageLocationDigest(currentValue) {
-		next.StorageLocationID = currentValue.StorageLocationID
-	}
-	stored, err := s.encryptOSSSettingSecrets(next)
-	if err != nil {
-		return nil, err
-	}
-	valueJSON, err := json.Marshal(stored)
-	if err != nil {
-		return nil, err
-	}
-	// 配置按版本追加而不是覆盖，资源会固定引用创建时的版本。
-	setting := model.UserOSSSetting{ID: newID(), UserID: actor.ID, Enabled: next.Enabled, ValueJSON: string(valueJSON)}
-	if err := s.repo.CreateUserOSSSetting(&setting); err != nil {
-		return nil, err
-	}
-	if next.Provider == s3Provider && next.StorageLocationID != "" {
-		if err := s.repo.ActivateStorageLocation("user", actor.ID, next.StorageLocationID, next.Enabled); err != nil {
-			return nil, err
-		}
-	} else if currentValue.Provider == s3Provider && currentValue.StorageLocationID != "" {
-		if err := s.repo.ActivateStorageLocation("user", actor.ID, "", false); err != nil {
-			return nil, err
-		}
-	}
-	public, err := s.publicUserOSSSetting(&setting, next, actor.ID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -729,7 +639,6 @@ func (s *Service) publicOSSSetting(setting *model.SystemSetting, value ossSettin
 		PathStyle:          value.PathStyle,
 		HasSessionToken:    value.SessionToken != "",
 		StorageLocationID:  value.StorageLocationID,
-		AllowUserStorage:   value.AllowUserStorage,
 		CDNAuthMode:        value.Delivery.CDNAuthMode,
 		RequireCDN:         value.Delivery.RequireCDN,
 		AllowPrivateProxy:  value.Delivery.AllowPrivateProxy,
@@ -740,38 +649,6 @@ func (s *Service) publicOSSSetting(setting *model.SystemSetting, value ossSettin
 		result.UpdatedAt = setting.UpdatedAt
 	}
 	if err := s.populateStorageLocationPublic(&result, scope, ownerID, value.StorageLocationID); err != nil {
-		return PublicOSSSetting{}, err
-	}
-	return result, nil
-}
-
-func (s *Service) publicUserOSSSetting(setting *model.UserOSSSetting, value ossSettingValue, ownerID string, allowUserStorage bool) (PublicOSSSetting, error) {
-	result := PublicOSSSetting{
-		Enabled:            value.Enabled,
-		Provider:           value.Provider,
-		Region:             value.Region,
-		Endpoint:           value.Endpoint,
-		CDNBaseURL:         value.CDNBaseURL,
-		Bucket:             value.Bucket,
-		AccessKeyID:        value.AccessKeyID,
-		HasAccessKeySecret: strings.TrimSpace(value.AccessKeySecret) != "",
-		PublicBaseURL:      value.PublicBaseURL,
-		PathPrefix:         value.PathPrefix,
-		S3Preset:           value.S3Preset,
-		PathStyle:          value.PathStyle,
-		HasSessionToken:    value.SessionToken != "",
-		StorageLocationID:  value.StorageLocationID,
-		AllowUserStorage:   allowUserStorage,
-		CDNAuthMode:        value.Delivery.CDNAuthMode,
-		RequireCDN:         value.Delivery.RequireCDN,
-		AllowPrivateProxy:  value.Delivery.AllowPrivateProxy,
-	}
-	if setting != nil {
-		result.UpdatedBy = setting.UserID
-		result.CreatedAt = setting.CreatedAt
-		result.UpdatedAt = setting.UpdatedAt
-	}
-	if err := s.populateStorageLocationPublic(&result, "user", ownerID, value.StorageLocationID); err != nil {
 		return PublicOSSSetting{}, err
 	}
 	return result, nil

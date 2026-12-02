@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Breadcrumb, Button, Input, Space, Table, Tag, Typography } from "antd";
-import { FolderTree, RefreshCw } from "lucide-react";
+import { FolderTree, RefreshCw } from "@/components/ui/icons";
 import { EcommerceLibraryPanel } from "./ecommerce-library-panel";
 import { getIndustryCategories, type IndustryCategoryPage, type IndustryCategoryMatch } from "@/services/api/ecommerce-categories";
 

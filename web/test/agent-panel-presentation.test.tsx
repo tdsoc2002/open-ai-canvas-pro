@@ -185,9 +185,9 @@ test("permission modes have distinct icons, not just distinct colors", () => {
         return renderToStaticMarkup(<Icon />);
     });
     expect(new Set(icons).size).toBe(3);
-    expect(icons[0]).toContain("lucide-lock-keyhole");
-    expect(icons[1]).toContain("lucide-shield-check");
-    expect(icons[2]).toContain("lucide-circle-play");
+    expect(icons[0]).toContain('data-icon="lock"');
+    expect(icons[1]).toContain('data-icon="shield"');
+    expect(icons[2]).toContain('data-icon="play-pause-circle"');
 });
 
 test("compact send button preserves empty-draft and sending guards", () => {

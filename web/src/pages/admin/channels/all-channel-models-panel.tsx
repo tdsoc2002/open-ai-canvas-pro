@@ -1,6 +1,6 @@
 import { App, Button, Grid, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Pencil, Power, Search } from "lucide-react";
+import { Pencil, Power, Search } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 

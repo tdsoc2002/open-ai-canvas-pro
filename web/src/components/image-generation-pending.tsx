@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/ui/icons";
 import { formatDuration } from "@/lib/image-utils";
 import { cn } from "@/lib/utils";
 

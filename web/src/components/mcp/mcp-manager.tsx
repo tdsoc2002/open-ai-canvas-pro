@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
-import { ExternalLink, Pencil, PlugZap, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, PlugZap, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from "@/components/ui/icons";
 
 import { WorkspaceErrorState, WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";

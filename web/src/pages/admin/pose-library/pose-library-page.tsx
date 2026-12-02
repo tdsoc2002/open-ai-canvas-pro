@@ -1,7 +1,7 @@
 import { App, AutoComplete, Button, Form, Input, Progress } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CloudDownload, FileJson, Pencil, Plus, RefreshCw, RotateCcw, Search, Square, Trash2, Upload } from "lucide-react";
+import { CloudDownload, FileJson, Pencil, Plus, RefreshCw, RotateCcw, Search, Square, Trash2, Upload } from "@/components/ui/icons";
 import { useMemo, useRef, useState } from "react";
 
 import { Select } from "@/components/ui/base/select";

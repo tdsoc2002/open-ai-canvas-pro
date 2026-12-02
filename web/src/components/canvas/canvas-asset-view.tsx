@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { App, Button, Input } from "antd";
-import { ArrowLeft, Crosshair, Download, Pencil, Play, Search, Star, Upload } from "lucide-react";
+import { ArrowLeft, Crosshair, Download, Pencil, Play, Search, Star, Upload } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { buildCanvasAssetCatalog, CANVAS_ASSET_KIND_LABELS, type CanvasAssetEntry, type CanvasAssetKind, type CanvasAssetVersion } from "@/lib/canvas/canvas-asset-catalog";

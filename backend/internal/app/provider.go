@@ -207,22 +207,7 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		defer textPublisher.Close()
 	}
 	if isWorkflowProviderInterface(input.Config.InterfaceType) {
-		if err := s.RequireWorkflowPluginForInterface(input.Config.InterfaceType); err != nil {
-			return nil, err
-		}
-		if err := validateWorkflowProviderPromptLength(input); err != nil {
-			return nil, err
-		}
-		if err := validateWorkflowProviderConfig(input.Mode, input.Config); err != nil {
-			return nil, err
-		}
-		// 工作流参数由工作流字段定义校验，普通模型能力配置不能覆盖它们。
-		if submitting {
-			if err := s.hydrateGenerationMedia(userID, &input, providerMediaHydrationPolicy{}); err != nil {
-				return nil, err
-			}
-		}
-		return s.runWorkflowProviderTask(ctx, input)
+		return nil, Forbidden("个人 RunningHub 工作流已移除")
 	}
 	if input.Mode == "image" && input.Metadata != nil {
 		if err := s.applyGenerationStyleProfile(userID, taskProjectID, &input); err != nil {

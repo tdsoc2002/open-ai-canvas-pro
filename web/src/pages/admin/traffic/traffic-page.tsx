@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Input, Select } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Activity, CalendarDays, ChevronDown, Clock, Compass, Eye, Info, MousePointerClick, RefreshCw, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Activity, CalendarDays, ChevronDown, Clock, Compass, Eye, Info, MousePointerClick, RefreshCw, ShieldCheck, Sparkles, Users } from "@/components/ui/icons";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { siteTrafficActionLabels, siteTrafficPageLabels } from "@/lib/site-traffic";

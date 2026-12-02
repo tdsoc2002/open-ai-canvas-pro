@@ -1,6 +1,6 @@
 import { App } from "antd";
 import { useState } from "react";
-import { Gift, LoaderCircle } from "lucide-react";
+import { Gift, LoaderCircle } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { formatCreditDisplay } from "@/constant/credits";

@@ -1,4 +1,4 @@
-import { Building2, Camera, Clapperboard, Film, Globe2, Keyboard, Layers, ListTree, Map as MapIcon, Shapes, Trees, UserRound, Video, type LucideIcon } from "lucide-react";
+import { Building2, Camera, Clapperboard, Film, Globe2, Keyboard, Layers, ListTree, Map as MapIcon, Shapes, Trees, UserRound, Video, type IconComponent } from "@/components/ui/icons";
 
 /**
  * 世界引擎左侧悬浮工具条：按工作流分组「搭世界 → 拍戏 → 出片」，每个入口直达对应面板或添加页。
@@ -6,7 +6,7 @@ import { Building2, Camera, Clapperboard, Film, Globe2, Keyboard, Layers, ListTr
  */
 export type PrevisWorldToolbarAction = "world" | "building" | "nature" | "base" | "layout" | "actor" | "camera" | "shot" | "animate" | "clay" | "depth" | "list" | "shortcuts";
 
-type ToolbarItem = { action: PrevisWorldToolbarAction; label: string; icon: LucideIcon; hint: string };
+type ToolbarItem = { action: PrevisWorldToolbarAction; label: string; icon: IconComponent; hint: string };
 
 const GROUPS: Array<{ title: string; items: ToolbarItem[] }> = [
     {

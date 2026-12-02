@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
-import { Check, Copy, FolderOpen, ImagePlus, LibraryBig, PencilLine, RefreshCw, Trash2, X } from "lucide-react";
+import { Check, Copy, FolderOpen, ImagePlus, LibraryBig, PencilLine, RefreshCw, Trash2, X } from "@/components/ui/icons";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

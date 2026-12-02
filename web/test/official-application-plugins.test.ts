@@ -14,7 +14,7 @@ describe("official application plugin classification", () => {
         expect(isOfficialApplicationPluginId("ai-art-critique")).toBe(true);
         expect(isOfficialApplicationPluginId("prompt-optimizer")).toBe(true);
         expect(isOfficialApplicationPluginId("eagle-asset-connector")).toBe(true);
-        expect(isOfficialApplicationPluginId("runninghub-workflow-provider")).toBe(true);
+        expect(isOfficialApplicationPluginId("runninghub-workflow-provider")).toBe(false);
         expect(isOfficialApplicationPluginId("media-conversion")).toBe(true);
     });
 

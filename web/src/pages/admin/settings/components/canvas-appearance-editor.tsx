@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Form, Input, InputNumber, Radio, Select } from "antd";
-import { ExternalLink, Upload } from "lucide-react";
+import { ExternalLink, Upload } from "@/components/ui/icons";
 import { useReducedMotion } from "motion/react";
 import { Live2DAvatar } from "@/components/canvas/live2d-avatar";
 import { AgentOrb } from "@/components/ui/agent-orb";

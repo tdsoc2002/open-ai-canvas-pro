@@ -1,6 +1,6 @@
 import { App, Popover } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { ChevronRight, LogIn, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
+import { ChevronRight, LogIn, LogOut, Moon, ShieldCheck, Sun } from "@/components/ui/icons";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 

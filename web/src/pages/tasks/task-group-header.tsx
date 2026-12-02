@@ -1,4 +1,4 @@
-import { FolderKanban, RotateCcw } from "lucide-react";
+import { FolderKanban, RotateCcw } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import type { GenerationTask } from "@/services/api/task-center";

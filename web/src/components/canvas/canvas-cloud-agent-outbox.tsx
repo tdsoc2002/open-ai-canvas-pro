@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ListOrdered, LoaderCircle, Pause, Pencil, Play, RotateCcw, Send, X, Zap } from "lucide-react";
+import { ListOrdered, LoaderCircle, Pause, Pencil, Play, RotateCcw, Send, X, Zap } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { agentOutboxItemEditable, agentOutboxPauseLabel, agentOutboxPreview, type AgentOutbox, type AgentOutboxItem } from "@/lib/canvas/agent-outbox";

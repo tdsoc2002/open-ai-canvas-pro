@@ -1,6 +1,6 @@
 import { Tooltip } from "@/components/ui/base/tooltip";
 
-import { Bone, Box, Camera, Compass, Crosshair, Layers, Lightbulb, Move3D, Palette, Rotate3D, Scaling, UserRound } from "lucide-react";
+import { Bone, Box, Camera, Compass, Crosshair, Layers, Lightbulb, Move3D, Palette, Rotate3D, Scaling, UserRound } from "@/components/ui/icons";
 import type { ReactNode } from "react";
 
 import { releasePrevisFocusAfterPointer } from "@/lib/canvas/previs/previs-shortcuts";

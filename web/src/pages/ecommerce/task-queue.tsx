@@ -1,5 +1,5 @@
 import { Button, Popover, Progress, Segmented, Spin } from "antd";
-import { CheckCircle2, Clock3 } from "lucide-react";
+import { CheckCircle2, Clock3 } from "@/components/ui/icons";
 import { QueueIcon } from "@/components/ui/ecommerce-icons";
 import { useCallback, useEffect, useState } from "react";
 import { parseBackendGenerationResult } from "@/services/api/generation-task";

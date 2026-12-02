@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Select, Table } from "antd";
-import { ArrowDownLeft, ArrowUpRight, Layers, Lock, ReceiptText, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Layers, Lock, ReceiptText, Wallet } from "@/components/ui/icons";
 import { PageHeader } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { parseTeamCreditAmount, teamCredits, teamKeys } from "@/lib/team-query-keys";

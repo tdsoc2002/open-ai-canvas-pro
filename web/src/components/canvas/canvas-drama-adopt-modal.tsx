@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { App } from "antd";
-import { ArrowRight, Image as ImageIcon } from "lucide-react";
+import { ArrowRight, Image as ImageIcon } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { translate } from "@/i18n";
 

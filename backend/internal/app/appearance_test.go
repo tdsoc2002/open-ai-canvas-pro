@@ -435,14 +435,13 @@ func TestAppearanceFallsBackWhenLocalLogoFileIsMissing(t *testing.T) {
 
 func TestUploadAppearanceLogoAlwaysUsesServerLocalStorage(t *testing.T) {
 	svc, db, dataDir, admin := newAppearanceTestService(t)
-	permitPersonalStorage(t, svc)
 	requests := make(chan struct{}, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests <- struct{}{}
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
-	seedOSSEnabled(t, db, admin.ID, server.URL)
+	seedPlatformOSS(t, db, server.URL)
 	pngBytes := append([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}, bytes.Repeat([]byte{0}, 32)...)
 
 	for _, slot := range []string{AppearanceAssetLogo, AppearanceAssetDarkLogo} {

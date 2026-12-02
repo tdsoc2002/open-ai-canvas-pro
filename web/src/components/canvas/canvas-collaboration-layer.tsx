@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Monitor, ChevronDown } from "lucide-react";
+import { Monitor, ChevronDown } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { translate } from "@/i18n";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";

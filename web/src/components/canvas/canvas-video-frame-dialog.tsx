@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { App, Button, InputNumber, Modal } from "antd";
-import { Check, Image as ImageIcon, SkipBack, SkipForward, Trash2 } from "lucide-react";
+import { Check, Image as ImageIcon, SkipBack, SkipForward, Trash2 } from "@/components/ui/icons";
 import { nanoid } from "nanoid";
 
 import { canvasThemes } from "@/lib/canvas-theme";

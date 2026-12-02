@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
-import { CheckCircle2, Copy, ExternalLink, UserRoundPlus, X } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, UserRoundPlus, X } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

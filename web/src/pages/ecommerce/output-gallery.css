@@ -68,14 +68,15 @@
 }
 .commerce-output-scroll:has(> .commerce-output-empty) {
     align-content: stretch;
+    padding-block-end: 0;
+    scrollbar-gutter: stable both-edges;
 }
 .commerce-output-empty {
     display: grid;
-    align-content: start;
+    align-content: center;
     justify-items: center;
     gap: var(--space-2);
-    min-height: 100%;
-    padding: max(var(--space-8), 10vh) var(--space-4) var(--space-8);
+    padding: var(--space-4);
     border-radius: var(--r-2xl);
     background: transparent;
     text-align: center;
@@ -319,6 +320,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: var(--space-2) var(--space-4);
     margin: 0;
     padding: 0;

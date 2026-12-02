@@ -2,7 +2,7 @@ import { Button } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { lazy, Suspense, useEffect, useState } from "react";
 
-import { Mic } from "lucide-react";
+import { Mic } from "@/components/ui/icons";
 
 const VoiceRecordingInline = lazy(() => import("./voice-recording-inline").then((module) => ({ default: module.VoiceRecordingInline })));
 import { canvasThemes } from "@/lib/canvas-theme";

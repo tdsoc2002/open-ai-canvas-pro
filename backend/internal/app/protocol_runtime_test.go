@@ -175,29 +175,13 @@ func TestSeedanceUpgradeRetainsInstalledRelease(t *testing.T) {
 	}
 }
 
-func TestBundledWorkflowPluginsControlAvailability(t *testing.T) {
+func TestPersonalRunningHubPluginIsNotRegistered(t *testing.T) {
 	center, err := newPluginRuntime(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := &Service{pluginRuntime: center}
-	if err := svc.RequireWorkflowPluginForInterface("runninghub-workflow-image"); err == nil {
-		t.Fatal("bundled RunningHub plugin was enabled by default")
-	}
-	if _, err := center.setEnabled(WorkflowPluginRunningHub, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.RequireWorkflowPluginForInterface("runninghub-workflow-image"); err != nil {
-		t.Fatalf("enabled RunningHub plugin rejected: %v", err)
-	}
-	if _, err := center.setEnabled(WorkflowPluginRunningHub, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.RequireWorkflowPluginForInterface("runninghub-workflow-video"); err == nil {
-		t.Fatal("disabled RunningHub plugin remained available")
-	}
-	if got := svc.WorkflowPluginStatuses()[WorkflowPluginRunningHub]; got != "disabled" {
-		t.Fatalf("RunningHub status = %q, want disabled", got)
+	if _, exists := center.plugins["runninghub-workflow-provider"]; exists {
+		t.Fatal("personal RunningHub workflow is still registered")
 	}
 }
 

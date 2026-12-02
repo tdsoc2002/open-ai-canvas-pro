@@ -3,7 +3,7 @@ import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessC
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { History, Maximize2, PenLine } from "lucide-react";
+import { History, Maximize2, PenLine } from "@/components/ui/icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -1749,7 +1749,6 @@ export default function CreatePage() {
             rememberImageSettings({ model: selectedModel, imageParameters: value });
         },
         setTransparentBackground: (value: string) => useConfigStore.getState().updateConfig("transparentBackground", value),
-        videoQuality,
         setVideoQuality: setComposerVideoQuality,
         count,
         setCount: setComposerCount,

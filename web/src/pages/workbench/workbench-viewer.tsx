@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ChevronLeft, ChevronRight, Clapperboard, Copy, Download, ImageOff, ImagePlus, SquarePen, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clapperboard, Copy, Download, ImageOff, ImagePlus, SquarePen, X } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 import { RelativeTime } from "@/components/ui/product/relative-time";

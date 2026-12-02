@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/base/select";
 import { commonImageParameter, imageHostControls, imageParameterAccepts, parseImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
 import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronUp, Plus, Star } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Plus, Star } from "@/components/ui/icons";
 import { preserveImageSettings, type ImageSettings } from "@/lib/media-settings";
 
 export function ImageParameterInput({

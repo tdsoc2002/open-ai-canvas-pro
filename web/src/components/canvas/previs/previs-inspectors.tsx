@@ -22,7 +22,7 @@ import { PREVIS_ASPECT_RATIOS, previsAspectOption, previsHorizontalFov } from "@
 import { Button, ColorPicker, Dropdown, Input, InputNumber, type MenuProps, Slider } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
-import { Camera, Check, Copy, Focus, Pause, Play, Plus, Route, Trash2, TriangleAlert } from "lucide-react";
+import { Camera, Check, Copy, Focus, Pause, Play, Plus, Route, Trash2, TriangleAlert } from "@/components/ui/icons";
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Euler, Quaternion } from "three";
 import { releasePrevisFocusAfterPointer } from "@/lib/canvas/previs/previs-shortcuts";

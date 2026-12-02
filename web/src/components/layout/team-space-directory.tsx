@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Input, type InputRef } from "antd";
-import { ArrowUpRight, Building2, Check, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "lucide-react";
+import { ArrowUpRight, Building2, Check, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "@/components/ui/icons";
 import { Link, useLocation, useNavigate } from "react-router";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";

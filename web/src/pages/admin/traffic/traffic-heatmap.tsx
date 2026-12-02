@@ -1,4 +1,4 @@
-import { CalendarDays } from "lucide-react";
+import { CalendarDays } from "@/components/ui/icons";
 import { Fragment, useId, useState } from "react";
 
 import type { SiteTrafficHeatmapCell } from "@/services/api/site-traffic";

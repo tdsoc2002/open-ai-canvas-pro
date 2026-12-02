@@ -18,20 +18,10 @@ func (s *Service) activeOSSSetting() (ossSettingValue, error) {
 	return validateActiveOSSSetting(setting, "管理员尚未启用 OSS", "平台 OSS 配置不完整，请联系管理员")
 }
 
-func (s *Service) activeResourceOSSSetting(userID string) (ossSettingValue, string, bool, error) {
+func (s *Service) activeResourceOSSSetting() (ossSettingValue, string, bool, error) {
 	_, systemValue, err := s.readOSSSetting()
 	if err != nil {
 		return ossSettingValue{}, "", false, err
-	}
-	if systemValue.AllowUserStorage {
-		userSetting, value, err := s.readUserOSSSetting(userID)
-		if err != nil {
-			return ossSettingValue{}, "", false, err
-		}
-		if userSetting != nil && value.Enabled {
-			value, err = validateActiveOSSSetting(value, "用户 OSS 尚未启用", "你的 OSS 配置不完整")
-			return value, firstNonEmpty(value.StorageLocationID, userSetting.ID), true, err
-		}
 	}
 	if !systemValue.Enabled {
 		return ossSettingValue{}, "", false, nil
@@ -67,9 +57,7 @@ func (s *Service) resolveResourceOSSSetting(userID string, resource *model.Resou
 			personal = true
 		}
 		if err == nil && write && personal {
-			if err := s.requireUserStorageAllowed(); err != nil {
-				return ossSettingValue{}, err
-			}
+			return ossSettingValue{}, Forbidden("个人对象存储已停止写入")
 		}
 		platformRotation := location != nil && location.Scope == "platform" && setting.Provider != s3Provider
 		if err == nil && (!write || platformRotation) {
@@ -106,9 +94,7 @@ func (s *Service) resolveResourceOSSSetting(userID string, resource *model.Resou
 		// 先从用户 OSS 历史版本中按存储位置反查，不能把当前七牛配置猜给历史阿里云对象。
 		setting, err = s.userOSSSettingForResource(userID, resource)
 		if err == nil && write {
-			if err := s.requireUserStorageAllowed(); err != nil {
-				return ossSettingValue{}, err
-			}
+			return ossSettingValue{}, Forbidden("个人对象存储已停止写入")
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			_, setting, err = s.readOSSSetting()

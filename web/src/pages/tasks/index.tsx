@@ -3,7 +3,7 @@ import { App, Button, Form, Input } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, SlidersHorizontal } from "@/components/ui/icons";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -529,11 +529,16 @@ export default function TasksPage() {
                                     setPage(1);
                                 }}
                             />
-                            <Button type="text" icon={<SlidersHorizontal />} aria-expanded={filtersOpen} aria-controls={filtersId} onClick={() => setFiltersOpen((open) => !open)}>
+                            <Button icon={<SlidersHorizontal />} aria-expanded={filtersOpen} aria-controls={filtersId} onClick={() => setFiltersOpen((open) => !open)}>
                                 {t("account.layout.list.filter")}
-                                {filtersActive ? <span className="history-filter-dot" aria-label={t("account.layout.list.filterActive")} /> : null}
+                                {filtersActive ? (
+                                    <>
+                                        <span className="history-filter-dot" aria-hidden />
+                                        <span className="sr-only">{t("account.layout.list.filterActive")}</span>
+                                    </>
+                                ) : null}
                             </Button>
-                            <Button type="text" icon={<Plus />} onClick={() => setCreateOpen(true)}>
+                            <Button type={visibleTasks.length ? "primary" : "default"} icon={<Plus />} onClick={() => setCreateOpen(true)}>
                                 {t("library.tasks.page.newTask")}
                             </Button>
                         </CollectionToolbar>
@@ -575,6 +580,7 @@ export default function TasksPage() {
                                 }}
                             />
                             <Select
+                                ariaLabel={t("library.tasks.detail.canvas")}
                                 className="task-center-filter is-wide"
                                 value={projectFilter}
                                 onChange={(value) => {
@@ -584,6 +590,7 @@ export default function TasksPage() {
                                 options={[{ label: t("library.tasks.page.allCanvases"), value: "all" }, ...projectOptions]}
                             />
                             <Select
+                                ariaLabel={t("library.tasks.detail.model")}
                                 className="task-center-filter is-wide"
                                 value={modelFilter}
                                 onChange={(value) => {

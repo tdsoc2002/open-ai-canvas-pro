@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Popconfirm } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { Check, Copy, ImageOff, LoaderCircle, Maximize2, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
+import { Check, Copy, ImageOff, LoaderCircle, Maximize2, SquareArrowOutUpRight, Trash2, X } from "@/components/ui/icons";
 import copyToClipboard from "copy-to-clipboard";
 import { useTranslation } from "react-i18next";
 

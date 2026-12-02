@@ -1,7 +1,7 @@
 // 节点生成配置的默认值与补丁：按节点类型推导生成模式，合并全局模型配置。纯函数。
 
 import { type CanvasNodeData, CanvasNodeType } from "@/types/canvas";
-import { Video } from "lucide-react";
+import { Video } from "@/components/ui/icons";
 import { type AiConfig, defaultConfig } from "@/stores/use-config-store";
 import { type ModelRequirements, resolveCompatibleModel, resolveModelGenerationDefaults } from "@/lib/model-selection";
 import { canonicalGenerationMetadata } from "@/lib/canvas/generation-contract";

@@ -16,7 +16,8 @@ describe("index.html boot recovery", () => {
         const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((source) => source.includes("bootTimer"))!;
         const dom = new Window({ url: "https://canvas.example/canvas?mode=recent" });
         dom.document.body.innerHTML = html.slice(html.indexOf('<div id="root">'), html.indexOf("<script>", html.indexOf('<div id="root">')));
-        expect(dom.document.querySelectorAll("#boot-recovery .loading-clover i")).toHaveLength(4);
+        expect(dom.document.querySelector("#boot-recovery canvas.boot-ribbon")).not.toBeNull();
+        expect(dom.document.querySelector("#boot-recovery .loading-clover")).toBeNull();
         const entry = dom.document.createElement("script");
         entry.type = "module";
         entry.src = "/assets/index-old.js";

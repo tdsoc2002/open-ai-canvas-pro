@@ -1,5 +1,5 @@
 import { App, Button, Input } from "antd";
-import { Image as ImageIcon, Plus, Search, UserRound, Volume2 } from "lucide-react";
+import { Image as ImageIcon, Plus, Search, UserRound, Volume2 } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";

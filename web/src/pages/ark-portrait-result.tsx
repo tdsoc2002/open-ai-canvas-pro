@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ArrowLeft, CheckCircle2, CircleSlash, Clock3, LoaderCircle, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleSlash, Clock3, LoaderCircle, XCircle, type IconComponent } from "@/components/ui/icons";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const RESULT_STATUSES = ["verified", "failed", "expired", "cancelled", "pending", "invalid"] as const;
 type ResultStatus = (typeof RESULT_STATUSES)[number];
 
-const STATUS_ICON: Record<ResultStatus, { icon: LucideIcon; className: string }> = {
+const STATUS_ICON: Record<ResultStatus, { icon: IconComponent; className: string }> = {
     verified: { icon: CheckCircle2, className: "text-status-success" },
     failed: { icon: XCircle, className: "text-status-error" },
     invalid: { icon: XCircle, className: "text-status-error" },

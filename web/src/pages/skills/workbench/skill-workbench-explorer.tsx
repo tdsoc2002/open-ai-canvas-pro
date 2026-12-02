@@ -1,5 +1,27 @@
 import { Dropdown, type MenuProps } from "antd";
-import { BookOpen, ChevronRight, ChevronsDownUp, File, FileArchive, FileAudio, FileBraces, FileCode2, FileImage, FilePlus, FileText, FileVideo, Folder, FolderOpen, FolderPlus, MoreHorizontal, PencilLine, Search, Trash2, Undo2, X } from "lucide-react";
+import {
+    BookOpen,
+    ChevronRight,
+    ChevronsDownUp,
+    File,
+    FileArchive,
+    FileAudio,
+    FileBraces,
+    FileCode2,
+    FileImage,
+    FilePlus,
+    FileText,
+    FileVideo,
+    Folder,
+    FolderOpen,
+    FolderPlus,
+    MoreHorizontal,
+    PencilLine,
+    Search,
+    Trash2,
+    Undo2,
+    X,
+} from "@/components/ui/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

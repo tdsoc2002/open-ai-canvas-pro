@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { BookmarkPlus, FileText, Maximize2, Music2 } from "lucide-react";
+import { BookmarkPlus, FileText, Maximize2, Music2 } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MediaPreview } from "@/components/media-preview";

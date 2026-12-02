@@ -2,7 +2,7 @@ import { createClientUUID } from "@/lib/client-id";
 import { App, Button, Form, Input, InputNumber, Select, Switch, Upload } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import type { ColumnsType } from "antd/es/table";
-import { CloudUpload, Edit3, Plus, RefreshCw, Search, Trash2, Shapes } from "lucide-react";
+import { CloudUpload, Edit3, Plus, RefreshCw, Search, Trash2, Shapes } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AdminPageFrame } from "@/pages/admin/components/admin-shell";

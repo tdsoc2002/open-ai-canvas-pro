@@ -2,7 +2,7 @@ import { App, Button, Form, Input } from "antd";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
-import { Minus, Plus, Save, PenLine } from "lucide-react";
+import { Minus, Plus, Save, PenLine } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 import { fallbackSkillCategories } from "@/pages/skills/skill-catalog";

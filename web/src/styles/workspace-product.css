@@ -33,6 +33,7 @@
 }
 .collection-toolbar-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
 }
@@ -136,9 +137,6 @@
 }
 .app-user-workspace .canvas-list-page .collection-toolbar-controls {
     justify-content: flex-start;
-}
-.app-user-workspace .canvas-list-page .collection-toolbar-actions {
-    flex-wrap: wrap;
 }
 .canvas-list-project-filter {
     min-width: 0;
@@ -426,12 +424,6 @@
     background: color-mix(in srgb, var(--status-error) 12%, var(--user-surface));
     color: var(--status-error);
 }
-.product-delete-trigger .lucide-trash-2 > path {
-    transform-origin: 12px 6px;
-    transition: transform var(--user-motion);
-}
-.product-delete-trigger[aria-expanded="true"] .lucide-trash-2 > path:first-child {
-}
 .product-delete-confirm {
     width: min(280px, calc(100vw - 64px));
     padding: var(--space-1);
@@ -704,15 +696,13 @@
         height: 14px;
     }
 
-    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-affix-wrapper, .ant-select, input.ant-input:not(.ant-input-affix-wrapper > *)) {
+    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper > *)) {
         border: var(--control-border-width) solid var(--button-secondary-border) !important;
         border-radius: var(--user-radius-button) !important;
         background: transparent !important;
         box-shadow: none !important;
     }
-    :is(.app-product-workspace, .app-product-overlays)
-        :is(.collection-toolbar, .workspace-toolbar)
-        :is(.ant-input-affix-wrapper, .ant-select, input.ant-input:not(.ant-input-affix-wrapper > *)):not(.ant-select-disabled, .ant-input-affix-wrapper-disabled, :disabled):hover {
+    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper > *)):not(.ant-input-affix-wrapper-disabled, :disabled):hover {
         border-color: var(--button-secondary-hover-border) !important;
     }
     :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper > *)):focus-within {
@@ -722,7 +712,7 @@
     :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) .ant-btn-icon-only {
         width: var(--user-control-height);
     }
-    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-prefix, .ant-select-prefix, .ant-select-suffix, .ant-btn-icon, .ant-btn) > svg.lucide {
+    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-prefix, .ant-select-prefix, .ant-select-suffix, .ant-btn-icon, .ant-btn) > svg[data-useanimations] {
         width: var(--user-button-icon-size);
         height: var(--user-button-icon-size);
         flex-shrink: 0;
@@ -742,9 +732,14 @@
     .app-user-workspace .collection-toolbar .ant-select {
         outline: none !important;
     }
-    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) .ant-select:not(.ant-select-disabled):is(.ant-select-focused, .ant-select-open) {
-        border-color: var(--button-secondary-hover-border) !important;
+    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) .ant-select {
+        border: 0 !important;
+        border-radius: var(--user-radius-button) !important;
         background: var(--user-surface-muted) !important;
+        box-shadow: none !important;
+    }
+    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) .ant-select:not(.ant-select-disabled):is(:hover, .ant-select-open) {
+        background: var(--user-surface-hover) !important;
     }
     .app-user-workspace .collection-toolbar[data-input-modality="keyboard"] .ant-select:not(.ant-select-disabled):focus-within,
     :root:not([data-pointer-focus]) :is(.app-product-workspace, .app-product-overlays) .workspace-toolbar :is(.ant-select:not(.ant-select-disabled), .ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper > *)):focus-within {
@@ -803,8 +798,7 @@
 @media (prefers-reduced-motion: reduce) {
     .app-user-workspace .product-collection-card,
     .product-icon-button,
-    :is(.canvas-collection-select, .canvas-collection-rename, .canvas-collection-actions),
-    .product-delete-trigger .lucide-trash-2 > path {
+    :is(.canvas-collection-select, .canvas-collection-rename, .canvas-collection-actions) {
         transition: none;
         transform: none;
     }

@@ -103,6 +103,10 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 			if source != "drama_production" && source != "canvas_video" {
 				return nil, errors.New("Seedance Draft 升级缺少受支持的任务来源")
 			}
+			if source == "canvas_video" && adapter.Metadata().ID == string(model.ChannelInterfaceVolcengineArkSeedance25) {
+				// 画布任务标题用于任务中心，Seedance 升级只接收样片任务 ID。
+				request.Prompt = ""
+			}
 		}
 		if err := uploadProtocolMedia(ctx, input, adapter, &request); err != nil {
 			return nil, err

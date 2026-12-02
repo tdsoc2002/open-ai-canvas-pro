@@ -3,14 +3,13 @@ import { Switch } from "@/pages/admin/ui/controls";
 import { AlipayCircleFilled, WechatFilled } from "@ant-design/icons";
 import { ZHIFUFM_LOGO_SRC } from "@/components/payment-brand-icons";
 import type { ColumnsType } from "antd/es/table";
-import { CloudUpload, FileText, PlugZap, RefreshCw, Search, SlidersHorizontal, Trash2, UsersRound } from "lucide-react";
+import { CloudUpload, FileText, PlugZap, RefreshCw, Search, SlidersHorizontal, Trash2, UsersRound } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import "@/lib/plugins/builtin";
 import { EAGLE_PLUGIN_ID } from "@/lib/plugins/builtin/eagle";
-import { RUNNINGHUB_PLUGIN_ID } from "@/lib/plugins/builtin/workflows";
 import { isOfficialApplicationPluginId } from "@/lib/plugins/official-applications";
 import { listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
 import { fetchAdminPlugins, setPluginPlatformAvailability, uninstallPlugin, uploadPlugin, type AdminPluginState, type BackendPlugin, type PluginManagement } from "@/services/api/plugins";
@@ -395,7 +394,7 @@ function mergePlugins(remote: BackendPlugin[]): AdminPluginItem[] {
                 origin: "official",
                 kind: application ? "application" : "protocol",
                 activationScope: application ? "user" : "system",
-                configurationScope: application ? (plugin.manifest.id === EAGLE_PLUGIN_ID || plugin.manifest.id === RUNNINGHUB_PLUGIN_ID ? "user" : "none") : "system",
+                configurationScope: application ? (plugin.manifest.id === EAGLE_PLUGIN_ID ? "user" : "none") : "system",
             },
         });
     }

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { Camera, ChartGantt, Check, ChevronUp, Focus, MousePointer2, Move3d, Rotate3d, Route, Scale3d, Scan, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Camera, ChartGantt, Check, ChevronUp, Focus, MousePointer2, Move3d, Rotate3d, Route, Scale3d, Scan, SlidersHorizontal, type IconComponent } from "@/components/ui/icons";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { PREVIS_VIEW_MODES, type PrevisViewMode } from "@/lib/canvas/previs/previs-view-modes";
@@ -40,7 +40,7 @@ export type PrevisCanvasDockProps = {
     onToggleShortcutHelp: () => void;
 };
 
-const TOOLS: Array<{ mode: TransformMode; label: string; icon: LucideIcon }> = [
+const TOOLS: Array<{ mode: TransformMode; label: string; icon: IconComponent }> = [
     { mode: "select", label: "选择", icon: MousePointer2 },
     { mode: "translate", label: "移动", icon: Move3d },
     { mode: "rotate", label: "旋转", icon: Rotate3d },

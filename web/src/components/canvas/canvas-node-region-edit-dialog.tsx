@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
-import { Redo2, RotateCcw, SquareDashed, Undo2, X } from "lucide-react";
+import { Redo2, RotateCcw, SquareDashed, Undo2, X } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";

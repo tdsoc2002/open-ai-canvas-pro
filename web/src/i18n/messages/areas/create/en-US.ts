@@ -142,7 +142,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         },
         suggestLabel: "Quick start",
         featuredTitle: "Featured ideas",
-        featuredSummary: "{{count}} starting points · Click to fill the prompt; nothing is generated automatically",
+        featuredSummary: "Click to fill the prompt without generating.",
         filterLabel: "Idea type",
         allInspirations: "All ideas",
         showMore: "Show more ideas",

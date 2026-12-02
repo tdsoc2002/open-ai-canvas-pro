@@ -5,7 +5,7 @@ import { readFileAsDataUrl, readImageMeta, formatBytes } from "@/lib/image-utils
 import { uploadMediaFile } from "@/services/file-storage";
 import { exportAssets, readAssetPackage } from "./asset-transfer";
 import { WorkspacePage, CollectionGrid, PaginationBar } from "@/components/layout/workspace-page";
-import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, AlertTriangle, ShieldCheck, HardDrive } from "lucide-react";
+import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, AlertTriangle, ShieldCheck, HardDrive } from "@/components/ui/icons";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";

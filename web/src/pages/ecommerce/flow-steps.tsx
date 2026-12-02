@@ -1,4 +1,4 @@
-import { Check, LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "@/components/ui/icons";
 import type { CommerceFlowStep } from "./flow";
 
 /** 作品区顶部的流程进度：每一步一个圆点，当前步写明正在做什么、下一步做什么。 */

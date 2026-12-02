@@ -1,5 +1,5 @@
 import { App, Button, Card, Tag } from "antd";
-import { Database, RefreshCw } from "lucide-react";
+import { Database, RefreshCw } from "@/components/ui/icons";
 import { useCallback, useEffect, useState } from "react";
 
 import { EmptyState } from "@/components/ui/product/empty-state";

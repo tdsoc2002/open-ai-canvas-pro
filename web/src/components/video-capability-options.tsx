@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Checkbox, Input } from "antd";
-import { Plus, Star, X } from "lucide-react";
+import { Plus, Star, X } from "@/components/ui/icons";
 import { videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import type { VideoOutputLimit } from "@/lib/model-protocols";
 import { compareVideoResolutions, formatVideoResolutionLabel, VIDEO_RESOLUTION_CAPABILITY_OPTIONS } from "@/lib/video-generation-options";

@@ -259,7 +259,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 | 普通参考图、参考视频，或包含普通参考图的组合 | `reference_to_video` |
 | 仅音频 | `audio_to_video` |
 
-图片的 `role=first_frame/last_frame` 表示帧约束；`reference` 或未指定角色表示普通参考，不能静默改成首帧。模式、素材数量和参数共同参与模型能力校验及价格档选择；不支持的组合在创建任务和计费前拒绝。执行输入的 `metadata.videoEditOperation` 与任务操作保持一致，并保留帧素材标识。浏览器自定义渠道的工作台任务使用同一模式规则，其他入口沿用各自的意图解析。
+图片的 `role=first_frame/last_frame` 表示帧约束；`reference` 或未指定角色表示普通参考，不能静默改成首帧。模式、素材数量和参数共同参与模型能力校验及价格档选择；不支持的组合在创建任务和计费前拒绝。执行输入的 `metadata.videoEditOperation` 与任务操作保持一致，并保留帧素材标识。
 
 后台渠道模型可分别设置参考视频（`video.references.maxVideos`、`video.references.maxTotalVideoDurationSeconds`）和参考音频（`video.references.maxAudios`、`video.references.maxTotalAudioDurationSeconds`）的最多段数与合计时长上限。提交前对视频和音频各自累加已知毫秒数，超过对应的段数或合计时长上限返回 400。省略合计上限时使用该模型的官方预设或协议默认值，显式设置 `0` 表示不设合计上限。已有上游任务 ID 的执行继续按原任务回查，旧配置的单段时长需要通过新的合计时长字段重新设置。
 
@@ -271,7 +271,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 { "batch": { "id": "3f6c…", "index": 0, "count": 3 } }
 ```
 
-`id` 为 8–64 位字母、数字、`-` 或 `_`，`count` 为 1–20，`index` 从 0 开始且小于 `count`；字段非法时 `POST /api/workbench/tasks` 返回 400。批次只写入任务输入的 `metadata.workbench.batch`，用于列表分组，不参与调度、准入和计费，每个任务仍各自校验、预占积分与结算。浏览器自定义渠道走 `POST /api/tasks` 时把同样的对象放在 `input.metadata.workbench.batch`；该入口不校验批次，非法批次在列表中按单任务展示。
+`id` 为 8–64 位字母、数字、`-` 或 `_`，`count` 为 1–20，`index` 从 0 开始且小于 `count`；字段非法时 `POST /api/workbench/tasks` 返回 400。批次只写入任务输入的 `metadata.workbench.batch`，用于列表分组，不参与调度、准入和计费，每个任务仍各自校验、预占积分与结算。
 
 `GET /api/workbench/tasks` 与 `GET /api/tasks` 的列表项对 `metadata.source=workbench` 且批次合法的任务返回 `clientContext.batchId`、`batchIndex`、`batchCount`（`batchIndex` 为 0 时省略）；任务详情的 `inputJson.workbench.batch` 保留同一批次。旧任务没有批次，页面按单任务展示。
 
@@ -409,7 +409,7 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 超额后的行为：
 
 - 宽限期内：上传、分片上传、生成资源落库和媒体生成任务准入返回 `storage_capacity_exceeded`，其它写入照常。
-- 宽限期结束：`/api` 下的非 GET 请求先经过只读守卫，返回 HTTP 403、`code=40302`、`reason=storage_read_only`。放行的请求：所有 `GET`/`HEAD`/`OPTIONS`/`DELETE`；路径前缀 `/auth/`、`/payments/`、`/wallet/`、`/admin/`、`/settings/`、`/diagnostics/`、`/model-catalog/`；以及 `POST /assets/batch-delete`、`/assets/batch`、`/resources/access`、`/announcements/read`、`/models/available`、`/models/:id/quote`、`/ai/models`、`/runninghub/*-info`、`/canvas-projects/:id/edit-lease`、`/feedbacks`、`/feedbacks/attachments`、`/tasks/:id/{cancel,query-provider,recover-media,text-deltas,text-replay-complete}`、`/agent/runs/:id/cancel`、`/dramas/:id/pause`、`/creation-runs/:id/{release,heartbeat}`。新增的写接口默认受只读约束，确需放行时在 `backend/internal/handler/storage_guard.go` 登记。
+- 宽限期结束：`/api` 下的非 GET 请求先经过只读守卫，返回 HTTP 403、`code=40302`、`reason=storage_read_only`。放行的请求：所有 `GET`/`HEAD`/`OPTIONS`/`DELETE`；路径前缀 `/auth/`、`/payments/`、`/wallet/`、`/admin/`、`/settings/`、`/diagnostics/`、`/model-catalog/`；以及 `POST /assets/batch-delete`、`/assets/batch`、`/resources/access`、`/announcements/read`、`/models/available`、`/models/:id/quote`、`/canvas-projects/:id/edit-lease`、`/feedbacks`、`/feedbacks/attachments`、`/tasks/:id/{cancel,query-provider,recover-media,text-deltas,text-replay-complete}`、`/agent/runs/:id/cancel`、`/dramas/:id/pause`、`/creation-runs/:id/{release,heartbeat}`。新增的写接口默认受只读约束，确需放行时在 `backend/internal/handler/storage_guard.go` 登记。
 
 扩容相关接口：
 
@@ -422,15 +422,11 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 存储空间商品与积分商品共用 `/api/payments/*` 和 `/api/admin/payments/products`。商品和订单增加 `kind`/`productKind`（`credits`|`storage`）、`storageBytes`、`storageDurationDays`。`/payments/providers` 与下单不再要求积分功能；积分功能关闭时，`/payments/products` 只返回存储空间商品，积分商品下单返回功能未开启。商品类型创建后不能修改。
 
-## 个人对象存储开关
+## 个人配置退役
 
-平台对象存储配置中的 `allowUserStorage`（默认 `false`）统一控制所有个人对象存储类型，包括阿里云 OSS、腾讯云 COS、七牛云 Kodo、火山引擎 TOS 和 S3 兼容存储。旧的 `allowUserS3` 不再授予许可；需要开放时须由管理员显式保存新开关。
+模型及请求渠道由管理员通过平台目录维护。原个人渠道接口 `POST /api/ai/models`、`/api/ai/custom` 和个人 RunningHub 工作流查询接口 `POST /api/runninghub/{workflow-info,app-info}` 已移除。任务创建、重试和 worker 拒绝个人渠道与个人 RunningHub 工作流。用户可在设置中从可用模型选择各用途的默认项。
 
-- 管理员通过 `GET/PATCH /api/admin/settings/oss` 查询和保存策略。
-- 关闭时，`PATCH /api/settings/oss` 和 `POST /api/settings/oss/test` 均返回 HTTP 403，任何类型及启用/停用请求都不能保存；连接测试不会发出上游请求。
-- `GET /api/settings/oss` 返回 `allowUserStorage=false`、`enabled=false`，不返回个人存储地址和凭据摘要；前端隐藏“我的对象存储”菜单，分类下没有其他可见项目时也隐藏整个分类。直接访问存储分类链接会转到个人信息，不提供配置表单。
-- 新上传和生成媒体使用平台存储；未启用平台对象存储时使用平台本地存储。已有个人存储绑定的补传任务及媒体写入也会被禁止，补传保留本地文件并按既有机制等待重试。
-- 历史个人存储文件仍按资源绑定的位置和凭据读取、删除，关闭开关不迁移或删除历史文件。
+个人对象存储接口 `GET/PATCH /api/settings/oss`、`POST /api/settings/oss/test` 和平台设置中的 `allowUserStorage` 字段已移除。新上传和生成媒体使用平台配置的对象存储或服务器本地存储。已绑定个人对象存储的素材继续按原位置读取和删除，个人存储的写入重试停止。平台存储配置和连接测试继续使用 `/api/admin/settings/oss` 下的接口。
 
 ## AutoDL 视频画面规格配置
 
@@ -782,7 +778,7 @@ MiniMax 视频协议的标准版 `MiniMax-H3` 规格可在「Context-IR 每次�
 
 文字任务带参考图、而所选文字模型未声明图片输入（`text.references.maxImages <= 0`）时，在预授权扣费前返回 `referenceNodeIds` / `unsupported_value`「当前文字模型不支持图片输入，请选择支持看图的文字模型」。系统渠道直连路径在模型选择阶段已用通用提示「所选模型不支持当前请求」拒绝。
 
-文字任务带参考视频时同样在预授权前校验：模型未开启视频识别（`text.references.maxVideos <= 0`，后台「支持视频识别」未勾选）返回 `referenceNodeIds` / `unsupported_value`「当前文字模型未开启视频识别，请选择支持视频识别的文字模型」；视频数超过 `maxVideos` 返回 `item_count`；单个视频超过 `maxVideoBytes` 返回 `unsupported_value`。自定义渠道只在请求附带文字能力配置时校验。Claude Messages 协议没有视频内容块，带参考视频时任务失败并说明原因，不再静默丢弃视频。
+文字任务带参考视频时同样在预授权前校验：模型未开启视频识别（`text.references.maxVideos <= 0`，后台「支持视频识别」未勾选）返回 `referenceNodeIds` / `unsupported_value`「当前文字模型未开启视频识别，请选择支持视频识别的文字模型」；视频数超过 `maxVideos` 返回 `item_count`；单个视频超过 `maxVideoBytes` 返回 `unsupported_value`。Claude Messages 协议没有视频内容块，带参考视频时任务失败并说明原因，不再静默丢弃视频。
 
 ## 短剧内部合成规格与来源标识
 
@@ -1008,6 +1004,8 @@ Agent 的聊天列表缓存只负责 UI 恢复；运行、技能快照、审批�
 
 ## 管理员支付订单
 
+积分中心可同时选择 1 到 20 个同币种的积分或存储套餐，每个套餐选一次。用户核对明细、支付方式和实付金额后，`POST /api/payments/orders` 提交 `productIds`、`providerId`、`idempotencyKey`、`chargeAmountFen`、`chargeCurrency` 及可选 `method`。服务端按商品价格和渠道汇率重新计算实付，金额或币种变更时返回 409。订单响应的 `items` 保留各套餐的售价和权益快照，积分与存储混合订单的 `productKind` 为 `mixed`。原 `productId` 请求仍可创建单商品订单。
+
 普通用户可通过 `GET /api/payments/orders?page=1&pageSize=20` 分页读取自己的充值与扩容订单，返回 `orders`、`total`、`page`、`pageSize`，按创建时间倒序排列。归属由登录会话确定，不接受用户 ID 参数。充值弹窗的「我的订单」在刷新后仍可恢复未支付订单，使用既有单笔查询、继续支付和关单接口；创建失败订单也可关闭。积分功能关闭时仍保留存储订单入口。
 
 `GET /api/admin/payments/orders` 需要管理员权限，支持 `status`、`keyword`、`providerId`、`timeField`、`from`、`to`、`page`、`pageSize`。关键词匹配订单号、渠道交易号、用户名称、用户名或邮箱，也支持完整用户 ID 精确匹配。用户名和邮箱搜索忽略大小写；所有筛选同时生效，返回匹配总数和当前页订单。`timeField` 为 `created`（默认创建时间）、`paid`（渠道支付时间）、`credited`（入账时间）。`from`、`to` 为 `YYYY-MM-DD`，包含起止日期，按北京时间转换为左闭右开的时间区间；未填写的边界不限制，倒置日期或无效状态/时间口径返回 400。
@@ -1044,11 +1042,11 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 ## 用户 Agent 记忆
 
-每个用户一份长期记忆文件，Agent 在对话中用 `memory_update` 维护（见上文“云端 Agent”）。以下接口都要求登录 Cookie，只操作当前用户自己的文件，客户端不能指定其他用户。视图字段为 `{ mode, capacity, charCount, revision, entries: [{ id, section, text, source?, originRunId?, createdAt, updatedAt }], pendingCount, updatedAt }`，`source` 为 `agent`、`user` 或 `lesson_import`。
+每个用户一份长期记忆文件，Agent 在对话中用 `memory_update` 维护（见上文“云端 Agent”）。以下接口都要求登录 Cookie，只操作当前用户自己的文件，客户端不能指定其他用户。视图字段为 `{ mode, capacity, charCount, revision, entries: [{ id, section, text, source?, originRunId?, createdAt, updatedAt }], pendingCount, updatedAt }`。新条目的 `source` 为 `agent` 或 `user`。
 
 | 路径 | 请求与结果 |
 | --- | --- |
-| `GET /api/agent/memory` | 读取记忆文件；第一次访问时创建，并把已批准的旧版经验导入为一次可撤销的 `seed` 修订 |
+| `GET /api/agent/memory` | 读取记忆文件。第一次访问时创建空文件 |
 | `PUT /api/agent/memory` | `{ revision, entries: [{ id?, section: "user" \| "notes", text }] }` 用完整条目列表替换；带已有 `id` 的条目保留来源，其余为新增。`revision` 不是当前版本返回 409；单条最多 400 字、最多 80 条，超出容量、含链接/节点或任务 ID/密钥的条目返回 400 |
 | `PATCH /api/agent/memory/settings` | `{ mode: "auto" \| "review" \| "off" }`；关闭后不注入、不开放写入工具，已有内容保留 |
 | `GET /api/agent/memory/revisions?status=&limit=` | `{ revisions }`，每项含 `id/actor/runId?/status/summary/baseRevision/revision/changes/canUndo/createdAt/decidedAt?/restoredAt?`；`status` 可选 `applied/pending/rejected` |
@@ -1057,35 +1055,9 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 每个用户只保留最近 100 条已结束的修订；待确认修订最多 20 条，不参与裁剪。表结构见 [后端数据库](./backend-database)。
 
-### 旧版经验接口（保留供历史与导出）
-
-Agent 已不再注入、召回或写入下列经验条目，记忆设置页只保留“导出旧版经验”入口。接口暂时保留，计划随旧表一起移除。它们按 `author_user_id` 或提案/版本的 `user_id` 校验归属，其余合同如下。
-
-| 路径 | 请求与结果 |
-| --- | --- |
-| `GET/POST /api/agent/memories` | 按状态读取 / 手工添加；状态含 `pending/approved/rejected/expired`，新增正文按受控字段校验 |
-| `PATCH/DELETE /api/agent/memories/:id` | 编辑 / 删除自己的条目；`POST .../:id/decide` 的 `{ decision: "approve" \| "reject" }` 决定待审经验是否以后可用 |
-| `GET /api/agent/memories/export`、`POST /api/agent/memories/import` | `kind=agent-memories` 的个人记忆 JSON；一次导入最多 200 条，仍校验内容与归属 |
-| `GET/PATCH /api/agent/memories/settings` | 读取压缩设置或更新 `compactInterval: off/daily/weekly/monthly` 与受管文本模型 |
-| `POST /api/agent/memories/compact` | 按文本模型计费生成压缩提案，返回设置视图的 `taskId/proposalId/lastStatus/summary`；模型完成不直接改删记忆 |
-| `GET /api/agent/memories/proposals?limit=30` | 返回 `{ proposals }`；每项含 `id/status/version/taskId?/summary/changes/createdAt/decidedAt?`，change 含 `kind`、全部 `before` 和拟保留的 `after` |
-| `POST /api/agent/memories/proposals/:proposalId/decide` | 必填 `{ decision: "approve" \| "reject", version }`；批准原子应用整份提案，拒绝不改原记忆；返回更新后的提案 |
-| `GET /api/agent/memories/revisions?limit=30` | 返回 `{ revisions }`；每项含 `id/proposalId/version/before/after/createdAt/restoredAt?` |
-| `POST /api/agent/memories/revisions/:revisionId/restore` | 必填 `{ version }`；原子恢复该批次压缩前的内容，返回更新后的版本视图 |
-
-提案和历史列表默认最近 30 项、最多 100 项。`version` 是读到的对象版本，不能用条目数量或更新时间替代。未登录为 401；缺少/无效 version、错误枚举或未知请求字段为 400；资源不存在或属于他人为 404；提案版本、源记忆内容或恢复后置状态不匹配为 409。批准会在同一事务锁定全部源记忆并比较内容版本，再改写/合并、保存完整 before/after 历史；任一项冲突整批回滚，没有部分批准。拒绝同样校验提案版本，但不要求已失效的源内容仍匹配。
-
-恢复只允许一次成功恢复；它要求当前所有保留条目仍等于应用后的内容/状态版本，且被合并删除的 ID 仍未被任何用户的新记录复用。后续编辑、删除、ID 复用都使恢复返回冲突，不覆盖新内容。压缩和恢复都保留原始来源、来源运行和工具证据，不把改写或去重当作新的验证成功。
-
-旧条目返回可选 `originRunId`、`evidence: [{ sequence, callId?, tool }]`。`hits`、`injected` 是旧版召回与注入计数，Agent 下线旧工具后不再增长，也不证明经验带来了成功。
-
-压缩任务为 `canvas_text`、`operation=agent_memory_compact`，每批最多 80 条并受 48 KiB 输入预算限制，只能手动触发；周期调度已不再启动。生成的是待审批提案，`memoryProposalId`、任务 ID 与生成中提案版本绑定，重复或迟到回调不覆盖已决定提案或新任务。提案结构和来源字段由 Schema 58 持久化。
-
 ## 管理员查看 Agent 记忆
 
-`GET /api/admin/agent-memory-documents?userId=&limit=` 需要管理员权限，只读返回 `{ documents }`：按最近更新排序，`userId` 为空时列出全部用户，`limit` 默认 50、最多 200。每项是记忆文件视图加 `userId`、`username`、`displayName`；接口不会替用户创建文件，修改、撤销和确认都只能由用户本人完成。后台「Agent 记忆」页的“记忆文件”标签使用这个接口。
-
-`GET /api/admin/agent-lessons`、`DELETE /api/admin/agent-lessons/:id` 是旧版经验的巡查接口（“旧版经验”标签），列表支持 `status`、`userId`、`keyword`（主题/内容/用户名）与 `limit`；删除只清理历史记录，不改动用户的记忆文件。
+`GET /api/admin/agent-memory-documents?userId=&limit=` 需要管理员权限，只读返回 `{ documents }`。结果按最近更新排序，`userId` 为空时列出全部用户，`limit` 默认 50、最多 200。每项是记忆文件视图加 `userId`、`username`、`displayName`。后台「Agent 记忆」页使用这个接口，修改、撤销和确认都由用户本人完成。
 
 ## 技能权限
 
@@ -1345,7 +1317,7 @@ install 的 Base URL、协议、能力和成本全部从服务端快照读取，
 两个导出接口只读取已有资源，账号超出存储容量进入只读时仍可调用；`draftRoot` 走表单 POST，不进入访问日志的 URL。
 | `DELETE /dramas/:id` | 删除作品与全部制作记录 |
 
-编排由后端调度循环推进，浏览器只提交意图；制作台目前按 3 秒轮询摘要和当前集详情，没有新增 SSE，也不需要调整代理缓冲配置。模型选择只接受逻辑模型或系统渠道模型；浏览器自定义渠道密钥无法驱动无人值守流水线。
+编排由后端调度循环推进，浏览器只提交意图；制作台目前按 3 秒轮询摘要和当前集详情，没有新增 SSE，也不需要调整代理缓冲配置。模型选择只接受逻辑模型或系统渠道模型。
 
 ### 剧情段参考与音色选择
 

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { Link2 } from "lucide-react";
+import { Link2 } from "@/components/ui/icons";
 import { CANVAS_CONNECTION_STROKE_WIDTH, canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
@@ -103,21 +103,18 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
         clearTimeout(hoverTimer.current);
         setActiveMedia((current) => (current && (!nodeId || current.nodeId === nodeId) ? { ...current, paused: true } : current));
     }, []);
-    const handleMediaHoverChange = useCallback(
-        (nodeId: string, hovering: boolean) => {
-            if (!hovering) {
-                clearTimeout(hoverTimer.current);
-                setActiveMedia((current) => (current?.nodeId === nodeId && current.source === "hover" ? { ...current, paused: true } : current));
-                return;
-            }
+    const handleMediaHoverChange = useCallback((nodeId: string, hovering: boolean) => {
+        if (!hovering) {
             clearTimeout(hoverTimer.current);
-            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelector("html.no-motion, body.no-motion")) return;
-            hoverTimer.current = setTimeout(() => {
-                setActiveMedia((current) => (current?.nodeId === nodeId && !current.paused ? current : { nodeId, paused: false, muted: true, source: "hover" }));
-            }, 350);
-        },
-        [],
-    );
+            setActiveMedia((current) => (current?.nodeId === nodeId && current.source === "hover" ? { ...current, paused: true } : current));
+            return;
+        }
+        clearTimeout(hoverTimer.current);
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelector("html.no-motion, body.no-motion")) return;
+        hoverTimer.current = setTimeout(() => {
+            setActiveMedia((current) => (current?.nodeId === nodeId && !current.paused ? current : { nodeId, paused: false, muted: true, source: "hover" }));
+        }, 350);
+    }, []);
     const handleMediaPlayRequest = useCallback((nodeId: string) => {
         clearTimeout(hoverTimer.current);
         setActiveMedia({ nodeId, paused: false, muted: false, source: "click" });

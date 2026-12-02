@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef, type ClipboardEvent, type Dra
 import { useTranslation } from "react-i18next";
 import { App, Button, Checkbox, Input, Tag, Image as AntImage, Segmented } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
-import { Archive, Bug, CheckCircle2, Clock, Inbox, Info, Lightbulb, ListChecks, MessageSquare, MessageSquarePlus, MousePointerClick, Paperclip, Play, RefreshCw, UploadCloud, X, type LucideIcon } from "lucide-react";
+import { Archive, Bug, CheckCircle2, Clock, Inbox, Info, Lightbulb, ListChecks, MessageSquare, MessageSquarePlus, MousePointerClick, Paperclip, Play, RefreshCw, UploadCloud, X, type IconComponent } from "@/components/ui/icons";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
@@ -26,7 +26,7 @@ const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 
 type FeedbackTypeOption = {
     value: FeedbackType;
-    icon: LucideIcon;
+    icon: IconComponent;
     labelKey: string;
     hintKey: string;
     /** 选中类型后展示的「写清楚这几点」清单和一键套用的模板。 */

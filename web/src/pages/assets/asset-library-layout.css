@@ -83,7 +83,7 @@
     max-width: min(100%, 168px);
 }
 
-.assets-folder-trigger > .lucide-chevron-down {
+.assets-folder-trigger > svg[data-icon="chevron-down"] {
     color: var(--user-ink-soft);
 }
 

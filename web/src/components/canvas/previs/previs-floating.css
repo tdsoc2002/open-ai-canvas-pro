@@ -218,8 +218,8 @@
     width: 92px;
 }
 /* 白膜与深度已在左侧「出片」组，顶栏不再重复。 */
-.previs-desk.is-floating .pv-float-group--right .previs-desk-header-action:has(.lucide-video),
-.previs-desk.is-floating .pv-float-group--right .previs-desk-header-action:has(.lucide-layers) {
+.previs-desk.is-floating .pv-float-group--right .previs-desk-header-action:has(svg[data-icon="video"]),
+.previs-desk.is-floating .pv-float-group--right .previs-desk-header-action:has(svg[data-icon="layers"]) {
     display: none;
 }
 @media (max-width: 1360px) {

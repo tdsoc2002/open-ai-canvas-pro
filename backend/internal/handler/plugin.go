@@ -27,12 +27,7 @@ func RegisterPluginRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		statuses, err := svc.WorkflowPluginStatusesForUser(user.ID)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, gin.H{"statuses": statuses, "states": states})
+		ok(c, gin.H{"statuses": gin.H{}, "states": states})
 	})
 	adminRoutes := r.Group("/admin/plugins")
 	adminRoutes.GET("", func(c *gin.Context) {

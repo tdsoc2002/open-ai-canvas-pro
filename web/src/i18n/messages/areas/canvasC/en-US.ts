@@ -26,6 +26,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
     },
     videoSettings: {
         label: "Video settings",
+        outputCount: "{{count}} video",
     },
     workspaceHistory: {
         title: "History · last 30 (including Agent)",

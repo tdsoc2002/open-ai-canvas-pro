@@ -57,7 +57,6 @@ func TestBoundS3ResourcesUseCurrentCDNPolicyFromTheirScope(t *testing.T) {
 			if test.otherScope {
 				opposite := historical
 				opposite.CDNBaseURL = "https://other-scope.example.com"
-				opposite.AllowUserStorage = true
 				opposite.Delivery.CDNAuthMode = "public"
 				encoded, err := json.Marshal(opposite)
 				if err != nil {
@@ -80,7 +79,7 @@ func TestBoundS3ResourcesUseCurrentCDNPolicyFromTheirScope(t *testing.T) {
 			if scope == "platform" {
 				_, err = svc.UpdateOSSSetting(actor, req)
 			} else {
-				_, err = svc.UpdateUserOSSSetting(actor, req)
+				saveHistoricalUserOSSSetting(t, svc, actor.ID, req)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -111,7 +110,7 @@ func TestBoundS3ResourcesUseCurrentCDNPolicyFromTheirScope(t *testing.T) {
 			if scope == "platform" {
 				_, err = svc.UpdateOSSSetting(actor, req)
 			} else {
-				_, err = svc.UpdateUserOSSSetting(actor, req)
+				saveHistoricalUserOSSSetting(t, svc, actor.ID, req)
 			}
 			if err != nil {
 				t.Fatal(err)

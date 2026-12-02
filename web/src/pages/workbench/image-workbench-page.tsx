@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { Clapperboard, Image as ImageIcon, RotateCcw } from "lucide-react";
+import { Clapperboard, Image as ImageIcon, RotateCcw } from "@/components/ui/icons";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
@@ -1617,14 +1617,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     />
                 </div>
             ) : null}
-            <ComposerFooter
-                model={modelInFooter ? modelContent : undefined}
-                estimate={estimateDisplay}
-                roundEstimateUp={studioLayout}
-                busy={busy}
-                disabledReason={disabledReason}
-                onSubmit={() => void submit()}
-            />
+            <ComposerFooter model={modelInFooter ? modelContent : undefined} estimate={estimateDisplay} roundEstimateUp={studioLayout} busy={busy} disabledReason={disabledReason} onSubmit={() => void submit()} />
         </>
     );
     const galleryContent = (

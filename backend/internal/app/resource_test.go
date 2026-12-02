@@ -668,14 +668,11 @@ func TestCurrentUserCDNSettingAppliesToHistoricalResourcesInSameStorage(t *testi
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
 	svc := newResourceTestService(t)
-	permitPersonalStorage(t, svc)
 	actor := &model.User{ID: "user-1"}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{
 		Enabled: true, Provider: aliyunOSSProvider, Endpoint: server.URL, Bucket: "private-bucket",
 		AccessKeyID: "access-id", AccessKeySecret: "secret-value",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	historical, _, err := svc.readUserOSSSetting(actor.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -688,12 +685,10 @@ func TestCurrentUserCDNSettingAppliesToHistoricalResourcesInSameStorage(t *testi
 	if err := svc.repo.CreateResource(&resource); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{
 		Enabled: true, Provider: aliyunOSSProvider, Endpoint: server.URL, CDNBaseURL: server.URL, Bucket: "private-bucket",
 		AccessKeyID: "access-id", AccessKeySecret: "secret-value", CDNAuthMode: "public",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	delivery, err := svc.PrepareResourceDelivery(actor.ID, resource.ID, ResourceAccessOptions{Purpose: assets.PurposeDisplay}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -718,24 +713,19 @@ func TestBoundHistoricalUserResourceDoesNotFollowCurrentProviderCDN(t *testing.T
 	defer qiniuCDN.Close()
 
 	svc := newResourceTestService(t)
-	permitPersonalStorage(t, svc)
 	actor := &model.User{ID: "user-1"}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{
 		Enabled: true, Provider: aliyunOSSProvider, Endpoint: aliyunEndpoint.URL, CDNBaseURL: aliyunCDN.URL, Bucket: "aliyun-bucket",
 		AccessKeyID: "aliyun-access", AccessKeySecret: "aliyun-secret", CDNAuthMode: "public",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	historical, _, err := svc.readUserOSSSetting(actor.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{
 		Enabled: true, Provider: qiniuKodoProvider, Endpoint: qiniuEndpoint.URL, CDNBaseURL: qiniuCDN.URL, Bucket: "qiniu-bucket",
 		AccessKeyID: "qiniu-access", AccessKeySecret: "qiniu-secret", CDNAuthMode: "public",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	resource := model.Resource{
 		ID: "resource-bound-historical-storage", UserID: actor.ID, Kind: "image", Status: model.ResourceStatusReady,
 		Provider: aliyunOSSProvider, Endpoint: aliyunEndpoint.URL, Bucket: "aliyun-bucket", StorageSettingID: historical.ID,
@@ -768,20 +758,15 @@ func TestHistoricalUserResourceWithoutStorageSettingIDKeepsItsProviderCDN(t *tes
 	defer qiniuEndpoint.Close()
 	defer qiniuCDN.Close()
 	svc := newResourceTestService(t)
-	permitPersonalStorage(t, svc)
 	actor := &model.User{ID: "user-1"}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{
 		Enabled: true, Provider: aliyunOSSProvider, Endpoint: aliyunEndpoint.URL, CDNBaseURL: aliyunCDN.URL, Bucket: "aliyun-bucket",
 		AccessKeyID: "aliyun-access", AccessKeySecret: "aliyun-secret", CDNAuthMode: "public",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{
+	})
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{
 		Enabled: true, Provider: qiniuKodoProvider, Endpoint: qiniuEndpoint.URL, CDNBaseURL: qiniuCDN.URL, Bucket: "qiniu-bucket",
 		AccessKeyID: "qiniu-access", AccessKeySecret: "qiniu-secret", CDNAuthMode: "public",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	resource := model.Resource{
 		ID: "resource-legacy-user-storage", UserID: actor.ID, Kind: "image", Status: model.ResourceStatusReady,
 		Provider: aliyunOSSProvider, Endpoint: aliyunEndpoint.URL, Bucket: "aliyun-bucket",
@@ -990,46 +975,18 @@ func TestUpdateOSSSettingRequiresLocalServerAddress(t *testing.T) {
 	}
 }
 
-func TestActiveResourceOSSSettingPrefersUserVersion(t *testing.T) {
-	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
-	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer server.Close()
-	svc := newResourceTestService(t)
-	systemJSON, _ := json.Marshal(ossSettingValue{Enabled: true, Provider: "aliyun", Endpoint: server.URL, Bucket: "system", AccessKeyID: "system-id", AccessKeySecret: "system-secret", AllowUserStorage: true})
-	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: string(systemJSON)}); err != nil {
-		t.Fatal(err)
-	}
-	actor := &model.User{ID: "user-1"}
-	created, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{Enabled: true, Provider: "aliyun", Endpoint: server.URL, Bucket: "user", AccessKeyID: "user-id", AccessKeySecret: "user-secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	setting, settingID, useOSS, err := svc.activeResourceOSSSetting(actor.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !useOSS || settingID == "" || setting.Bucket != "user" || !created.Enabled {
-		t.Fatalf("activeResourceOSSSetting() = %#v, %q, %v", setting, settingID, useOSS)
-	}
-}
-
 func TestUserOSSSettingVersionsKeepHistoricalSecrets(t *testing.T) {
 	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
 	svc := newResourceTestService(t)
-	permitPersonalStorage(t, svc)
 	actor := &model.User{ID: "user-1"}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{Enabled: true, Provider: "aliyun", Endpoint: server.URL, Bucket: "old", AccessKeyID: "old-id", AccessKeySecret: "old-secret"}); err != nil {
-		t.Fatal(err)
-	}
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{Enabled: true, Provider: "aliyun", Endpoint: server.URL, Bucket: "old", AccessKeyID: "old-id", AccessKeySecret: "old-secret"})
 	oldSetting, _, err := svc.readUserOSSSetting(actor.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateUserOSSSetting(actor, OSSSettingRequest{Enabled: true, Provider: "aliyun", Endpoint: server.URL, Bucket: "new", AccessKeyID: "new-id", AccessKeySecret: "new-secret"}); err != nil {
-		t.Fatal(err)
-	}
+	saveHistoricalUserOSSSetting(t, svc, actor.ID, OSSSettingRequest{Enabled: true, Provider: "aliyun", Endpoint: server.URL, Bucket: "new", AccessKeyID: "new-id", AccessKeySecret: "new-secret"})
 	_, oldValue, err := svc.readUserOSSSettingByID(actor.ID, oldSetting.ID)
 	if err != nil {
 		t.Fatal(err)

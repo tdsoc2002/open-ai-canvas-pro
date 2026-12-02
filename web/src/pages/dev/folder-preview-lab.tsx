@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, FolderOpen, ImagePlus, Moon, MousePointer2, Sun } from "lucide-react";
+import { ChevronLeft, FolderOpen, ImagePlus, Moon, MousePointer2, Sun } from "@/components/ui/icons";
 
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
 import { CANVAS_FOLDER_THEME_OPTIONS } from "@/lib/canvas/canvas-folder-theme";

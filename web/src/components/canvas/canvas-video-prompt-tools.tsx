@@ -1,6 +1,6 @@
 import { type CSSProperties, type DragEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Check, ChevronDown, Image as ImageIcon, Plus } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, Image as ImageIcon, Plus } from "@/components/ui/icons";
 import { observeMovablePopupAnchor } from "@/lib/movable-popup-anchor";
 
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";

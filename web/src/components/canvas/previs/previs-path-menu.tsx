@@ -1,4 +1,4 @@
-import { Camera, Footprints, Plus, Route, Trash2, X } from "lucide-react";
+import { Camera, Footprints, Plus, Route, Trash2, X } from "@/components/ui/icons";
 import { useEffect, useRef } from "react";
 
 /**

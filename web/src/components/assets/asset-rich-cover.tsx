@@ -1,4 +1,4 @@
-import { Mic, Pause, Play } from "lucide-react";
+import { Mic, Pause, Play } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { getResourceAccess, resolveResourceAccessURL } from "@/services/api/resources";

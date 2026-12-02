@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Card, message } from "antd";
-import { Mic, Send } from "lucide-react";
+import { Mic, Send } from "@/components/ui/icons";
 
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -33,7 +33,6 @@ export default function TestVoiceRecording() {
             setSending(false);
         }
     };
-
 
     return (
         <div className="min-h-screen p-8" style={{ background: theme.spatial.surface }}>

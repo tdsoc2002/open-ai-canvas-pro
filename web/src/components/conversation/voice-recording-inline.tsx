@@ -1,6 +1,6 @@
 import { Button, Spin } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Square, X } from "lucide-react";
+import { Mic, Square, X } from "@/components/ui/icons";
 
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { canvasThemes } from "@/lib/canvas-theme";

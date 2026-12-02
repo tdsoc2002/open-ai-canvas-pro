@@ -1,5 +1,5 @@
 import { App, Button, Select } from "antd";
-import { Network } from "lucide-react";
+import { Network } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 import { getSystemUpdateStatus, saveSystemUpdateSources, testSystemUpdateSources, type SystemUpdateSources, type SystemUpdateStatus } from "@/services/api/system-update";

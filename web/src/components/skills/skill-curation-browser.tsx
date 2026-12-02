@@ -7,7 +7,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { getSkillCuration, type SkillCuration } from "@/services/api/skill-curation";
 import type { Skill } from "@/services/api/skills";
-import { Film, ShoppingBag, Megaphone, Landmark, Palette, Users, Wrench, Shapes } from "lucide-react";
+import { Film, ShoppingBag, Megaphone, Landmark, Palette, Users, Wrench, Shapes } from "@/components/ui/icons";
 
 export const curationIconKeys = ["shapes", "film", "shopping-bag", "megaphone", "landmark", "palette", "users", "wrench"];
 export const curationIconLabels: Record<string, string> = Object.defineProperties({} as Record<string, string>, Object.fromEntries(curationIconKeys.map((key) => [key, { enumerable: true, get: () => translate(`library.skills.curation.icons.${key}`) }])));

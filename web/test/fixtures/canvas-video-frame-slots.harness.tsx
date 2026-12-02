@@ -32,7 +32,7 @@ function mountPromptPanel() {
     const model = "seedance-2.0";
     const channel = createModelChannel({ id: "video-frames", interfaceType: "volcengine-ark-video", models: [model] });
     useConfigStore.setState({ config: { ...defaultConfig, channels: [channel], videoModel: encodeChannelModel(channel.id, model) } });
-    useUserStore.setState((state) => ({ features: { ...state.features, customChannelsEnabled: true, creditsEnabled: false } }));
+    useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: false } }));
     const target: CanvasNodeData = { id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { videoReferenceMode: "frames", prompt: "镜头拉远" } };
     const image: CanvasNodeData = { ...target, id: "start", type: CanvasNodeType.Image, title: "山景", metadata: { content: "/start.png" } };
     const uploadTargets: Array<CanvasVideoFrameKey | undefined> = [];

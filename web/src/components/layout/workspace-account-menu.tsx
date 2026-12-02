@@ -1,10 +1,13 @@
 import { Popover } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { CircleUserRound, Moon, Sun } from "lucide-react";
+import moon from "react-useanimations/lib/moon";
+import sun from "react-useanimations/lib/sun";
+import user from "react-useanimations/lib/user";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AuthLoginLink } from "@/components/auth/auth-login-link";
+import { AnimatedIcon } from "@/components/ui/animated-icon";
 import { WorkspaceAccountCard } from "./workspace-account-card";
 import { UserAvatar } from "./user-avatar";
 import { UserGroupAvatarRing } from "./user-group-badge";
@@ -45,7 +48,7 @@ export function WorkspaceAccountMenu({ themePreference }: { themePreference?: { 
                     >
                         <div className="workspace-account-menu-footer">
                             <label className="workspace-account-menu-row">
-                                {theme === "dark" ? <Moon aria-hidden /> : <Sun aria-hidden />}
+                                <AnimatedIcon animation={theme === "dark" ? moon : sun} size={18} />
                                 <span className="workspace-account-menu-label">{t(themePreference ? "canvasC.toolbar.appearance" : "shell.darkMode")}</span>
                                 {themePreference ? <span className="workspace-account-menu-theme-state">{t(theme === "dark" ? "settings.preferences.themeDark" : "settings.preferences.themeLight")}</span> : null}
                                 <Switch size="sm" checked={theme === "dark"} onChange={(checked) => setTheme(checked ? "dark" : "light")} aria-label={t("shell.darkMode")} />
@@ -56,14 +59,14 @@ export function WorkspaceAccountMenu({ themePreference }: { themePreference?: { 
             >
                 <button type="button" className="app-workspace-topbar-icon-button app-workspace-account-trigger" aria-label={t("shell.accountMenu")} aria-expanded={menuOpen} title={user.displayName || user.username}>
                     <UserGroupAvatarRing>
-                        <UserAvatar user={user} className="size-6" />
+                        <UserAvatar user={user} className="size-6 rounded-[var(--r-md)]" />
                     </UserGroupAvatarRing>
                 </button>
             </Popover>
         </>
     ) : (
         <AuthLoginLink className="inline-flex items-center gap-2 px-2 text-xs text-foreground/55" aria-label={t("shell.login")} title={t("shell.login")}>
-            <CircleUserRound className="size-5" />
+            <AnimatedIcon animation={user} size={20} />
             <span className="hidden sm:inline">{t("shell.guestShort")}</span>
         </AuthLoginLink>
     );

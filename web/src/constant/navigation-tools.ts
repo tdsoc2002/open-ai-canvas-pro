@@ -1,5 +1,5 @@
 // label 是中文源文案（用于搜索与兜底），界面显示用 labelKey 经 i18n 翻译。
-import { CircleDollarSign, Clapperboard, Images, LibraryBig, ListTodo, PanelsTopLeft, Settings, PenTool } from "lucide-react";
+import { CircleDollarSign, Clapperboard, Images, LibraryBig, ListTodo, PanelsTopLeft, PenLine as PenTool, Settings } from "@/components/ui/icons";
 
 export const navigationTools = [
     {

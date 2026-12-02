@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, Tag } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { Cloud, ShieldCheck } from "lucide-react";
+import { Cloud, ShieldCheck } from "@/components/ui/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

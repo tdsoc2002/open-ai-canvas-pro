@@ -107,7 +107,7 @@
     padding: var(--space-4);
     border: 1px solid var(--workspace-border);
     border-radius: var(--r-xl);
-    background: var(--workspace-surface);
+    background: var(--user-surface);
 }
 .space-credit-home header {
     display: flex;

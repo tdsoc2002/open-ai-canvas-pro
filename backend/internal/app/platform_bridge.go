@@ -27,7 +27,6 @@ const (
 	FeatureTaskCenter            = platform.FeatureTaskCenter
 	FeatureCredits               = platform.FeatureCredits
 	FeatureTeams                 = platform.FeatureTeams
-	FeatureCustomChannels        = platform.FeatureCustomChannels
 	FeatureFrontendModels        = platform.FeatureFrontendModels
 	FeaturePluginCenter          = platform.FeaturePluginCenter
 	FeatureInspirationSources    = platform.FeatureInspirationSources

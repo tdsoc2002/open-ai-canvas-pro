@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Search, X } from "lucide-react";
+import { Search, X } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/base/kbd";
 
 import { CANVAS_SHORTCUT_CATEGORIES, filterCanvasShortcuts, type CanvasShortcutItem } from "@/lib/canvas/canvas-shortcuts";

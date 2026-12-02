@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon } from "@/components/ui/icons";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { primeVideoPreviewFrame, referencePreviewUrl } from "./canvas-mention-chips";
 import { clamp } from "./canvas-mention-menu";

@@ -1,7 +1,7 @@
 import { createClientUUID } from "@/lib/client-id";
 import { Tooltip } from "antd";
 import { motion, useReducedMotion } from "motion/react";
-import { Check, Eye, Pencil, Trash2 } from "lucide-react";
+import { Check, Eye, Pencil, Trash2 } from "@/components/ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { CanvasViewport } from "@/components/canvas/canvas-viewport";
 import { HandIcon, ImagePlusIcon, LayersIcon, PointerIcon, RedoIcon, TextToolIcon, UndoIcon } from "@/components/ui/ecommerce-icons";

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { App, Button } from "antd";
-import { Check, ChevronLeft, ChevronRight, Copy, Flame, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Flame, X } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { DRAMA_STYLE_CATEGORIES, DRAMA_STYLE_FORMS, findDramaStyle, parseDramaStyleId, styleCoverBackground } from "@/lib/drama/drama-styles";

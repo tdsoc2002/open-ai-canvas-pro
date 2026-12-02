@@ -1,7 +1,7 @@
 import { App, Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { ArchiveRestore, ArchiveX, Code2, Eye, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ArchiveRestore, ArchiveX, Code2, Eye, Pencil, RefreshCw, Search, Trash2 } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 

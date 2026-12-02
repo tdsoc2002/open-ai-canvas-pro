@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight } from "@/components/ui/icons";
 
 /** 临时对比视图，位置只属于当前预览，不写入画布或媒体版本。 */
 export function CanvasImageComparison({ before, after, beforeLabel, afterLabel, label = "图片对比分隔线" }: { before: ReactNode; after: ReactNode; beforeLabel: ReactNode; afterLabel: ReactNode; label?: string }) {

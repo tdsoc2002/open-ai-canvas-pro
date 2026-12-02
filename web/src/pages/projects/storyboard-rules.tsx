@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dropdown, Input, InputNumber, Slider } from "antd";
-import { ChevronDown, Film, TriangleAlert } from "lucide-react";
+import { ChevronDown, Film, TriangleAlert } from "@/components/ui/icons";
 
 import {
     averageShotSeconds,

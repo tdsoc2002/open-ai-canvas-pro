@@ -1,5 +1,5 @@
 import { Dropdown } from "antd";
-import { Check, ChevronDown, Languages } from "lucide-react";
+import { Check, ChevronDown, Languages } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { isMultilingualEnabled, switchLocale } from "@/i18n";

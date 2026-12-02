@@ -1,7 +1,9 @@
 package repository
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -100,74 +102,42 @@ func (r *Repository) PaymentProviderConfig(id string) (*model.PaymentProviderCon
 	return &config, r.db.First(&config, "id = ?", strings.TrimSpace(id)).Error
 }
 
-// CreatePaymentOrderWithProductReservation claims the user's idempotency key and,
-// for inventory products, reserves one unit in the same transaction.
+// CreatePaymentOrderWithProductReservation claims the idempotency key and reserves
+// the inventory of all order items in one transaction.
 func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.PaymentOrder) (*model.PaymentOrder, bool, error) {
+	if order.CreditsMicrocredits > maxPaymentCreditBalance {
+		return nil, false, ErrPaymentCreditOverflow
+	}
 	var existing model.PaymentOrder
 	created := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		var product model.TopupProduct
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ?", order.ProductID).Error; err != nil {
-			return err
-		}
-		strategy := product.SaleStrategy
-		if strategy == "" {
-			strategy = model.TopupSaleStrategyUnlimited
-		}
-		// 同一幂等键的重试直接返回原订单：不能被下面的限购/库存检查拦下，
-		// 尤其是周期限购已把这笔待付款订单计入名额。
-		if err := tx.First(&existing, "user_id = ? AND idempotency_key = ?", order.UserID, order.IdempotencyKey).Error; err == nil {
-			return nil
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		now := time.Now()
-		if !product.Enabled {
-			return ErrTopupUnavailable
-		}
-		if strategy == model.TopupSaleStrategyTimed && ((product.SaleStartAt != nil && now.Before(*product.SaleStartAt)) || (product.SaleEndAt != nil && !now.Before(*product.SaleEndAt))) {
-			return ErrTopupUnavailable
-		}
-		if strategy == model.TopupSaleStrategyPeriodic && product.PeriodDays > 0 && product.PeriodPurchaseLimit > 0 {
-			// 未关闭的订单都占用周期名额：只数已入账订单的话，用户可以先建多笔
-			// 待付款订单再逐笔付款，全部入账。订单关闭（含超时关单）后名额释放。
-			// 商品行已加锁，同一商品的下单在这里串行。
-			var count int64
-			if err := tx.Model(&model.PaymentOrder{}).Where("user_id = ? AND product_id = ? AND status IN ? AND created_at >= ?", order.UserID, order.ProductID, []model.PaymentOrderStatus{
-				model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderClosing, model.PaymentOrderCreateFailed, model.PaymentOrderCredited,
-			}, now.Add(-time.Duration(product.PeriodDays)*24*time.Hour)).Count(&count).Error; err != nil {
-				return err
-			}
-			if count >= int64(product.PeriodPurchaseLimit) {
-				return ErrTopupUnavailable
-			}
-		}
-		if strategy == model.TopupSaleStrategyInventory {
-			updated := tx.Model(&model.TopupProduct{}).Where("id = ? AND stock_remaining > 0", product.ID).Updates(map[string]any{"stock_remaining": gorm.Expr("stock_remaining - 1"), "updated_at": now})
-			if updated.Error != nil {
-				return updated.Error
-			}
-			if updated.RowsAffected != 1 {
-				return ErrTopupUnavailable
-			}
-			order.StockReserved = true
-		}
 		result := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}, {Name: "idempotency_key"}}, DoNothing: true}).Create(order)
 		if result.Error != nil {
 			return result.Error
 		}
-		if result.RowsAffected == 1 {
-			created = true
-			return nil
+		if result.RowsAffected == 0 {
+			return tx.First(&existing, "user_id = ? AND idempotency_key = ?", order.UserID, order.IdempotencyKey).Error
 		}
-		if err := tx.First(&existing, "user_id = ? AND idempotency_key = ?", order.UserID, order.IdempotencyKey).Error; err != nil {
-			return err
+		items := order.Items
+		if len(items) == 0 {
+			items = []model.PaymentOrderItemSnapshot{{ProductID: order.ProductID}}
+		}
+		// 下单与关单按相同的商品 ID 顺序获取行锁，避免交叉组合死锁。
+		now := time.Now()
+		for i := range items {
+			reserved, err := reservePaymentItem(tx, order, &items[i], now)
+			if err != nil {
+				return err
+			}
+			items[i].StockReserved = reserved
+			order.StockReserved = order.StockReserved || reserved
 		}
 		if order.StockReserved {
-			if err := tx.Model(&model.TopupProduct{}).Where("id = ?", order.ProductID).Updates(map[string]any{"stock_remaining": gorm.Expr("stock_remaining + 1"), "updated_at": now}).Error; err != nil {
+			if err := tx.Model(order).Select("Items", "StockReserved").Updates(order).Error; err != nil {
 				return err
 			}
 		}
+		created = true
 		return nil
 	})
 	if err != nil {
@@ -177,6 +147,67 @@ func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.Payme
 		return &existing, false, nil
 	}
 	return order, true, nil
+}
+
+func reservePaymentItem(tx *gorm.DB, order *model.PaymentOrder, item *model.PaymentOrderItemSnapshot, now time.Time) (bool, error) {
+	var product model.TopupProduct
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ?", item.ProductID).Error; err != nil {
+		return false, err
+	}
+	if !product.Enabled {
+		return false, ErrTopupUnavailable
+	}
+	if len(order.Items) > 0 {
+		kind := product.Kind
+		if kind == "" {
+			kind = model.TopupProductKindCredits
+		}
+		currency := product.Currency
+		if currency == "" {
+			currency = model.PriceCurrencyCNY
+		}
+		if product.AmountFen != item.AmountFen || currency != item.Currency || kind != item.ProductKind ||
+			product.CreditsMicrocredits != item.CreditsMicrocredits || product.StorageBytes != item.StorageBytes || product.StorageDurationDays != item.StorageDurationDays {
+			return false, ErrTopupUnavailable
+		}
+	}
+	switch product.SaleStrategy {
+	case model.TopupSaleStrategyTimed:
+		if (product.SaleStartAt != nil && now.Before(*product.SaleStartAt)) || (product.SaleEndAt != nil && !now.Before(*product.SaleEndAt)) {
+			return false, ErrTopupUnavailable
+		}
+	case model.TopupSaleStrategyPeriodic:
+		if product.PeriodDays > 0 && product.PeriodPurchaseLimit > 0 {
+			// 对商品明细匹配完整 JSON 字符串，旧订单按原商品列计数。
+			encoded, err := json.Marshal(product.ID)
+			if err != nil {
+				return false, err
+			}
+			pattern := `%"productId":` + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(string(encoded)) + ",%"
+			var count int64
+			if err := tx.Model(&model.PaymentOrder{}).
+				Where("user_id = ? AND id <> ? AND status IN ? AND created_at >= ?", order.UserID, order.ID,
+					[]model.PaymentOrderStatus{model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderClosing, model.PaymentOrderCreateFailed, model.PaymentOrderCredited},
+					now.Add(-time.Duration(product.PeriodDays)*24*time.Hour)).
+				Where("(product_id = ? OR items_json LIKE ? ESCAPE '!')", product.ID, pattern).
+				Count(&count).Error; err != nil {
+				return false, err
+			}
+			if count >= int64(product.PeriodPurchaseLimit) {
+				return false, ErrTopupUnavailable
+			}
+		}
+	case model.TopupSaleStrategyInventory:
+		updated := tx.Model(&model.TopupProduct{}).Where("id = ? AND stock_remaining > 0", product.ID).Updates(map[string]any{"stock_remaining": gorm.Expr("stock_remaining - 1"), "updated_at": now})
+		if updated.Error != nil {
+			return false, updated.Error
+		}
+		if updated.RowsAffected != 1 {
+			return false, ErrTopupUnavailable
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 func (r *Repository) SetPaymentOrderCheckout(id string, checkoutMode, checkoutValue string, checkoutExpiresAt time.Time) error {
@@ -310,8 +341,9 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		if order.ChargeAmountFen != evidence.AmountFen || order.ChargeCurrency != evidence.Currency || strings.TrimSpace(evidence.ProviderTradeNo) == "" {
 			return ErrPaymentEvidenceMismatch
 		}
-		storageOrder := order.ProductKind == model.TopupProductKindStorage
-		if order.AmountFen <= 0 || (storageOrder && order.StorageBytes <= 0) || (!storageOrder && order.CreditsMicrocredits <= 0) {
+		hasStorage := order.ProductKind == model.TopupProductKindStorage || order.ProductKind == model.TopupProductKindMixed
+		hasCredits := order.ProductKind != model.TopupProductKindStorage
+		if order.AmountFen <= 0 || (hasStorage && order.StorageBytes <= 0) || (hasCredits && order.CreditsMicrocredits <= 0) {
 			return ErrPaymentOrderStateConflict
 		}
 		if order.Status == model.PaymentOrderCredited {
@@ -329,12 +361,15 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		}
 		referenceKey := "payment:" + providerID + ":" + merchantOrderNo
 		now := time.Now()
-		if storageOrder {
+		if hasStorage {
 			if err := grantPaymentStorage(tx, &order, referenceKey, now); err != nil {
 				return err
 			}
-		} else if err := creditPaymentTopup(tx, &order, referenceKey, now); err != nil {
-			return err
+		}
+		if hasCredits {
+			if err := creditPaymentTopup(tx, &order, referenceKey, now); err != nil {
+				return err
+			}
 		}
 		paidAt := evidence.PaidAt
 		if paidAt.IsZero() {
@@ -363,25 +398,37 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 	return &order, granted, err
 }
 
-// grantPaymentStorage 按订单快照写一笔扩容记录；有效期从发放时刻起算。
+// grantPaymentStorage 按商品写扩容记录，每份权益各自计算有效期。
 func grantPaymentStorage(tx *gorm.DB, order *model.PaymentOrder, referenceKey string, now time.Time) error {
-	grant := model.UserStorageGrant{
-		ID: newRepositoryID(), UserID: order.UserID, Source: model.UserStorageGrantSourcePayment,
-		PaymentOrderID: order.ID, ProductID: order.ProductID, ProductName: order.ProductName,
-		Bytes: order.StorageBytes, DurationDays: order.StorageDurationDays, StartsAt: now,
-		ReferenceKey: &referenceKey, Note: order.ProductName + " · 在线购买存储空间", CreatedAt: now,
+	items := order.Items
+	if len(items) == 0 {
+		items = []model.PaymentOrderItemSnapshot{{ProductID: order.ProductID, ProductName: order.ProductName, ProductKind: order.ProductKind, StorageBytes: order.StorageBytes, StorageDurationDays: order.StorageDurationDays}}
 	}
-	if order.StorageDurationDays > 0 {
-		expires := now.Add(time.Duration(order.StorageDurationDays) * 24 * time.Hour)
-		grant.ExpiresAt = &expires
-	}
-	created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(&grant)
-	if created.Error != nil {
-		return created.Error
-	}
-	if created.RowsAffected == 0 {
-		// 与积分分支一致：订单未到终态却已有发放记录，说明状态不一致，不能当作成功。
-		return ErrPaymentOrderStateConflict
+	for _, item := range items {
+		if item.ProductKind != model.TopupProductKindStorage {
+			continue
+		}
+		itemReference := referenceKey
+		if len(items) > 1 {
+			itemReference = fmt.Sprintf("payment-storage:%s:%s", order.ID, item.ProductID)
+		}
+		grant := model.UserStorageGrant{
+			ID: newRepositoryID(), UserID: order.UserID, Source: model.UserStorageGrantSourcePayment,
+			PaymentOrderID: order.ID, ProductID: item.ProductID, ProductName: item.ProductName,
+			Bytes: item.StorageBytes, DurationDays: item.StorageDurationDays, StartsAt: now,
+			ReferenceKey: &itemReference, Note: item.ProductName + " · 在线购买存储空间", CreatedAt: now,
+		}
+		if item.StorageDurationDays > 0 {
+			expires := now.Add(time.Duration(item.StorageDurationDays) * 24 * time.Hour)
+			grant.ExpiresAt = &expires
+		}
+		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(&grant)
+		if created.Error != nil {
+			return created.Error
+		}
+		if created.RowsAffected == 0 {
+			return ErrPaymentOrderStateConflict
+		}
 	}
 	return nil
 }
@@ -450,7 +497,7 @@ func (r *Repository) MarkPaymentOrderClosed(id, providerStatus string) error {
 			return ErrPaymentOrderStateConflict
 		}
 		if order.StockReserved {
-			if err := tx.Model(&model.TopupProduct{}).Where("id = ?", order.ProductID).Updates(map[string]any{"stock_remaining": gorm.Expr("stock_remaining + 1"), "updated_at": now}).Error; err != nil {
+			if err := releasePaymentOrderStock(tx, &order, now); err != nil {
 				return err
 			}
 		}
@@ -459,6 +506,22 @@ func (r *Repository) MarkPaymentOrderClosed(id, providerStatus string) error {
 			"closed_at": &now, "last_error": "", "updated_at": now,
 		}).Error
 	})
+}
+
+func releasePaymentOrderStock(tx *gorm.DB, order *model.PaymentOrder, now time.Time) error {
+	items := order.Items
+	if len(items) == 0 {
+		items = []model.PaymentOrderItemSnapshot{{ProductID: order.ProductID, StockReserved: true}}
+	}
+	for _, item := range items {
+		if !item.StockReserved {
+			continue
+		}
+		if err := tx.Model(&model.TopupProduct{}).Where("id = ?", item.ProductID).Updates(map[string]any{"stock_remaining": gorm.Expr("stock_remaining + 1"), "updated_at": now}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Repository) RestoreClosingPaymentOrder(id, message string) error {

@@ -1,4 +1,4 @@
-import { ScanSearch, Shapes } from "lucide-react";
+import { ScanSearch, Shapes } from "@/components/ui/icons";
 import { createElement } from "react";
 
 import type { FloatingDockCommand, FloatingDockEntry, FloatingDockSwitch } from "@/components/ui/aceternity/floating-dock";

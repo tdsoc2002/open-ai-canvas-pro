@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { App, Button } from "antd";
-import { Clapperboard, Download, Film } from "lucide-react";
+import { Clapperboard, Download, Film } from "@/components/ui/icons";
 
 import type { DramaEpisodeDetail } from "@/services/api/drama";
 

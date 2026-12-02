@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Collapse, Modal, Select, Spin } from "antd";
-import { Upload } from "lucide-react";
+import { Upload } from "@/components/ui/icons";
 import { useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 

@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudioLines, Clock3, FileText, Image, Layers, Pencil, Search, X } from "lucide-react";
+import { AudioLines, Clock3, FileText, Image, Layers, Pencil, Search, X } from "@/components/ui/icons";
 
 import { CanvasVideoPreviewImage } from "@/components/canvas/canvas-video-preview-image";
 import { WorkspaceState } from "@/components/layout/workspace-state";
@@ -9,7 +9,7 @@ import type { AiConfig } from "@/stores/use-config-store";
 import { getNodeListLabel } from "@/lib/canvas/node-registry";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { currentLocale, translate } from "@/i18n";
-import { Video as CanvasVideoIcon } from "lucide-react";
+import { Video as CanvasVideoIcon } from "@/components/ui/icons";
 
 export function CanvasWorkspaceNodeListPanel({
     nodes,

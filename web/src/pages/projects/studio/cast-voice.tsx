@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Select } from "antd";
-import { Mic, MicOff, Pause, Play, Square, Upload, X } from "lucide-react";
+import { Mic, MicOff, Pause, Play, Square, Upload, X } from "@/components/ui/icons";
 
 import { useVoiceRecording } from "@/hooks/use-voice-recording";
 import { clearDramaCastVoice, setDramaCastVoice, type DramaCast } from "@/services/api/drama";

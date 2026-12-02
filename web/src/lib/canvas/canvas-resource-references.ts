@@ -19,6 +19,8 @@ export type CanvasResourceReference = {
     previewUrl?: string;
     /** 仅素材库视频在没有静态封面时使用的首帧回退源。 */
     mediaUrl?: string;
+    /** 画布视频打开播放预览时使用的原始地址。 */
+    videoSourceUrl?: string;
     durationMs?: number;
     storageKey?: string;
     /** 视频首帧是独立的图片资源，不能用视频 storageKey 解析。 */
@@ -41,7 +43,7 @@ export type CanvasResourceReference = {
     toolId?: number;
     /** 仅 kind === "tool" 时使用，对应工具类型（style/nine_grid/effect/motion）。 */
     toolType?: string;
-    /** 仅 kind === "tool" 时使用，lucide 图标名称。 */
+    /** 仅 kind === "tool" 时使用，表示画布工具的图标名称。 */
     toolIcon?: string;
 };
 
@@ -609,6 +611,7 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
                 drawingId: node.type === CanvasNodeType.Drawing ? node.metadata?.drawingId : undefined,
                 drawingRevision: node.type === CanvasNodeType.Drawing ? node.metadata?.drawingRevision : undefined,
                 mediaUrl: kind === "audio" ? node.metadata?.content : undefined,
+                videoSourceUrl: kind === "video" ? node.metadata?.content : undefined,
                 durationMs: kind === "audio" || kind === "video" ? node.metadata?.durationMs : undefined,
                 text:
                     node.metadata?.workflowKind === "character"

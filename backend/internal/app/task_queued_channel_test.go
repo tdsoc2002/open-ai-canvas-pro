@@ -23,12 +23,12 @@ func (p *queuedChannelExecutionProbe) processTask(context.Context, model.Task) (
 
 func TestQueuedCustomChannelRecheck(t *testing.T) {
 	for _, tc := range []struct {
-		name                              string
-		retry, enabled, system, uncertain bool
-		dispatch                          string
+		name                     string
+		retry, system, uncertain bool
+		dispatch                 string
 	}{
 		{name: "new"}, {name: "retry", retry: true},
-		{name: "enabled", enabled: true}, {name: "system", system: true},
+		{name: "system", system: true},
 		{name: "accepted", dispatch: "accepted", uncertain: true},
 		{name: "submission_unknown", dispatch: "submission_unknown", uncertain: true},
 		{name: "billing_review", uncertain: true},
@@ -36,16 +36,13 @@ func TestQueuedCustomChannelRecheck(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, db := newMediaRecoveryTestService(t)
 			actor := &model.User{ID: "admin", Role: "admin"}
-			features := FeatureAvailability{CustomChannelsEnabled: true, TaskCenterEnabled: true, CreditsEnabled: true}
+			features := FeatureAvailability{TaskCenterEnabled: true, CreditsEnabled: true}
 			if _, err := s.UpdateFeatureAvailability(actor, features); err != nil {
 				t.Fatal(err)
 			}
 			input := map[string]any{"mode": "text", "config": map[string]any{"baseUrl": "https://provider.example", "apiKey": "test-key", "model": "test"}}
 			if tc.system {
 				input["config"].(map[string]any)["channelId"] = "system-channel"
-			}
-			if err := s.requireCustomChannelsForTaskInput(input); err != nil {
-				t.Fatal(err)
 			}
 			if err := s.protectTaskSecrets(input); err != nil {
 				t.Fatal(err)
@@ -84,10 +81,6 @@ func TestQueuedCustomChannelRecheck(t *testing.T) {
 			if err := db.Model(task).Update("billing_order_id", order.ID).Error; err != nil {
 				t.Fatal(err)
 			}
-			features.CustomChannelsEnabled = tc.enabled
-			if _, err := s.UpdateFeatureAvailability(actor, features); err != nil {
-				t.Fatal(err)
-			}
 			claimed, err := s.repo.ClaimNextTask("worker", time.Minute)
 			if err != nil || claimed == nil {
 				t.Fatalf("claim: %v %v", claimed, err)
@@ -100,7 +93,7 @@ func TestQueuedCustomChannelRecheck(t *testing.T) {
 				t.Fatal(readErr)
 			}
 			wantCalls, wantError := 0, "自定义渠道"
-			if tc.enabled || tc.system {
+			if tc.system {
 				wantCalls, wantError = 1, "execution probe reached"
 			}
 			if err == nil || !strings.Contains(stored.Error, wantError) || stored.Status != model.TaskStatusFailed || probe.calls != wantCalls || stored.CompletedAt == nil || stored.LeaseOwner != "" {

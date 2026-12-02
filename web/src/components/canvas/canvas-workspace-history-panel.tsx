@@ -1,4 +1,4 @@
-import { History, RefreshCw } from "lucide-react";
+import { History, RefreshCw } from "@/components/ui/icons";
 
 import { useTranslation } from "react-i18next";
 import { WorkspaceState } from "@/components/layout/workspace-state";

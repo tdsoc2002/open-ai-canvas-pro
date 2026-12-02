@@ -1,7 +1,8 @@
-import { Clapperboard, LayoutGrid, ShoppingBag, Sparkles, type LucideIcon } from "lucide-react";
+import { Clapperboard, LayoutGrid, ShoppingBag, Sparkles, type IconComponent } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { AnimatedBrandMark } from "@/components/ui/animated-icon";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useAuthDialogStore } from "@/stores/use-auth-dialog-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -9,7 +10,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { AuthPanel } from "./auth-panel";
 import "./auth-dialog.css";
 
-const STAGE_FEATURES: Array<{ key: "drama" | "ecommerce" | "canvas" | "agent"; icon: LucideIcon }> = [
+const STAGE_FEATURES: Array<{ key: "drama" | "ecommerce" | "canvas" | "agent"; icon: IconComponent }> = [
     { key: "drama", icon: Clapperboard },
     { key: "ecommerce", icon: ShoppingBag },
     { key: "canvas", icon: LayoutGrid },
@@ -70,7 +71,7 @@ function AuthDialogStage() {
     return (
         <aside className="auth-dialog-stage">
             <div className="auth-dialog-brand">
-                <BrandLogo className="auth-dialog-brand-logo" alt="" fallback={<span className="auth-dialog-brand-logo auth-dialog-brand-mark" aria-hidden />} />
+                <BrandLogo className="auth-dialog-brand-logo" alt="" fallback={<AnimatedBrandMark size={32} />} />
                 <span>{appearance.brandName}</span>
             </div>
             <div className="auth-dialog-stage-copy">

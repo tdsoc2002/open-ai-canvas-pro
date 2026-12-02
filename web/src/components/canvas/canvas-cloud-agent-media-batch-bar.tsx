@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Layers, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Layers, X } from "@/components/ui/icons";
 
 import type { canvasThemes } from "@/lib/canvas-theme";
 import { agentMediaBatchCounts, agentMediaBatchPhaseLabel, type CloudAgentMediaBatchItemStatus, type CloudAgentMediaBatchProgress } from "@/lib/canvas/cloud-agent-media-batch";

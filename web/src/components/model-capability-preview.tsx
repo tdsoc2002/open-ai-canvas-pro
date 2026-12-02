@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronDown, Eye, Film, Image as ImageIcon } from "lucide-react";
+import { ChevronDown, Eye, Film, Image as ImageIcon } from "@/components/ui/icons";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 

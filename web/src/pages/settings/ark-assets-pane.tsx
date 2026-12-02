@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input } from "antd";
-import { BadgeCheck, Plus, RefreshCw, Search, Sparkles, UserRoundCheck } from "lucide-react";
+import { BadgeCheck, Plus, RefreshCw, Search, Sparkles, UserRoundCheck } from "@/components/ui/icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

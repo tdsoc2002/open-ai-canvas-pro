@@ -157,7 +157,7 @@ describe("audio canvas interaction", () => {
 });
 
 describe("video canvas controls", () => {
-    test("keeps the compact video's volume control visible", async () => {
+    test("lays out the compact video timeline and keeps volume visible", async () => {
         const playerCSS = await Bun.file(new URL("../src/components/video-player.css", import.meta.url)).text();
         expect(playerCSS).toContain('data-player-variant="compact"');
         expect(playerCSS).toContain(".vds-controls-group:has(.vds-time-slider)");
@@ -172,15 +172,17 @@ describe("video canvas controls", () => {
         expect(playerCSS).toContain(".canvas-video-player:is([data-fullscreen], :fullscreen, :-webkit-full-screen) .vds-video-layout .vds-controls-group:has(.vds-time-group)");
         expect(playerCSS).toContain("min-height: 82px;");
         expect(playerCSS).toContain("margin: 0;");
-        expect(playerCSS).toContain("right: calc(var(--canvas-video-control-size) + var(--canvas-video-control-gap) + 22px)");
+        expect(playerCSS).toContain("right: calc(var(--canvas-video-control-size) + var(--canvas-video-control-gap) + var(--space-2))");
         expect(playerCSS).toContain(".vds-controls-group:has(.vds-time-group) .vds-fullscreen-button");
         expect(playerCSS).toContain("margin-left: auto;");
         expect(playerCSS).toContain(".vds-controls-group:has(.vds-time-slider) .vds-time-slider");
         expect(playerCSS).toContain("pointer-events: auto !important;");
         expect(playerCSS).toContain("touch-action: none;");
         expect(playerCSS).toContain("z-index: 11;");
-        expect(playerCSS).toContain("left: calc(var(--canvas-video-control-size) * 3 + var(--canvas-video-control-gap) + 40px)");
-        expect(playerCSS).toContain("padding: 0 0 0 calc(var(--canvas-video-control-size) + var(--canvas-video-control-gap) + 2px)");
+        expect(playerCSS).toContain("left: calc(var(--canvas-video-control-size) + var(--canvas-video-control-gap) + var(--space-2))");
+        expect(playerCSS).toContain("flex: 1 1 0;");
+        expect(videoPlayerSource).toContain('beforeTimeSlider: <Time className="vds-time canvas-video-timeline-time" type="current" />');
+        expect(videoPlayerSource).toContain('afterTimeSlider: <Time className="vds-time canvas-video-timeline-time" type="duration" />');
         expect(playerCSS).toContain("pointer-events: none !important;");
         expect(playerCSS).toContain(".vds-controls-group:has(> .vds-play-button) > .vds-controls-spacer");
         expect(playerCSS).toContain(".vds-controls-group:has(> .vds-play-button) .vds-play-button");

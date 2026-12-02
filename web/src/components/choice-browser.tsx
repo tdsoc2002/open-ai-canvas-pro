@@ -1,5 +1,5 @@
 import { Input } from "antd";
-import { Search } from "lucide-react";
+import { Search } from "@/components/ui/icons";
 import { useId, useState, type ReactNode } from "react";
 import "./choice-browser.css";
 

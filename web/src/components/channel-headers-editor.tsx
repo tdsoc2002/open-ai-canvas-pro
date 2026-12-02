@@ -1,7 +1,7 @@
 import { Button, Input } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/icons";
 import type { ChangeEvent } from "react";
 
 import type { ChannelHeader } from "@/stores/use-config-store";

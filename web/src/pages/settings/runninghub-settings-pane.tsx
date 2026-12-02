@@ -2,7 +2,7 @@ import { App, AutoComplete, Button, Form, Input, Popconfirm } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { Select } from "@/components/ui/base/select";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 

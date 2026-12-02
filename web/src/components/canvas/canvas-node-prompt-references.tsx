@@ -1,13 +1,20 @@
 // 节点提示词面板的参考素材区：已连接参考的缩略图货架、自动 @ 引用工具与拖拽排序。
 
 import { Image as AntImage, Popover, Switch } from "antd";
-import { AtSign, FileText, GripVertical, ImageIcon, Link2, Maximize2, Music2, Pencil, Plus, SlidersHorizontal, UserRound, Video, X } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import { MediaPreview } from "@/components/media-preview";
+import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
+import { AtSign, FileText, GripVertical, ImageIcon, Link2, Music2, Pencil, Play, Plus, UserRound, Video, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { type ReactNode, useState } from "react";
+import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
+import { type ReactNode, useEffect, useState } from "react";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
+import { resolveVideoMediaUrl } from "@/services/file-storage";
 import { CanvasNodeType } from "@/types/canvas";
 import type { CanvasTheme } from "./canvas-node-prompt-panel";
+
+const referenceHoverMediaClassName = "block max-h-[var(--canvas-mention-hover-preview-size)] max-w-[var(--canvas-mention-hover-preview-size)] rounded-[var(--r-md)] object-contain";
 
 export function ReferenceToolsPopover({
     canAutoMention,
@@ -74,7 +81,7 @@ export function ReferenceToolsPopover({
                 aria-expanded={open}
                 title="智能引用"
             >
-                <SlidersHorizontal aria-hidden className="size-3.5" />
+                <Link2 aria-hidden className="size-3.5" />
                 {!compact ? <span>引用</span> : null}
             </button>
         </Popover>
@@ -140,13 +147,56 @@ export function ConnectedReferenceShelf({
                 <div className="canvas-node-composer-references-track thin-scrollbar">
                     {frameSlots}
                     {activeReferences.map((reference, index) => {
-                        const canPreview = Boolean(reference.previewUrl) && (reference.kind === "image" || reference.kind === "character" || reference.kind === "video");
+                        const isVideo = reference.kind === "video";
+                        const previewUrl = isVideo || reference.kind === "image" || reference.kind === "character" ? reference.previewUrl : undefined;
+                        const videoSourceUrl = reference.videoSourceUrl || reference.mediaUrl;
+                        const canPlayVideo = isVideo && Boolean(reference.storageKey || videoSourceUrl);
+                        const canPreviewImage = Boolean(previewUrl) && !isVideo;
+                        const hasPreview = Boolean(previewUrl) || canPlayVideo;
+                        const duration = isVideo && reference.durationMs && reference.durationMs > 0 ? (reference.durationMs / 1000).toFixed(1) : "";
+                        const previewStyle = { background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.activeStroke };
                         const isDropTarget = dropTargetReferenceId === reference.id;
+                        const previewLabel = canPreviewImage ? `预览 ${reference.title}` : `插入 @${reference.label}`;
+                        const thumbnail =
+                            hasPreview && isVideo ? (
+                                <span
+                                    className="canvas-node-reference-preview"
+                                    style={previewStyle}
+                                    role="img"
+                                    aria-label={duration ? `${reference.title || reference.label}，${duration} 秒` : reference.title || reference.label}
+                                    tabIndex={0}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                >
+                                    <ReferenceThumbnail reference={reference} />
+                                    {canPlayVideo ? (
+                                        <span className="canvas-node-reference-play" aria-hidden="true">
+                                            <Play className="size-3 fill-current" />
+                                        </span>
+                                    ) : null}
+                                    {duration ? (
+                                        <span className="canvas-node-reference-duration" aria-hidden="true">
+                                            {duration}s
+                                        </span>
+                                    ) : null}
+                                </span>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="canvas-node-reference-preview"
+                                    style={previewStyle}
+                                    title={previewUrl ? undefined : previewLabel}
+                                    aria-label={previewLabel}
+                                    onClick={() => (canPreviewImage ? setImagePreview(reference) : onInsert(reference))}
+                                >
+                                    <ReferenceThumbnail reference={reference} />
+                                </button>
+                            );
                         return (
                             <span
                                 key={reference.id}
                                 className="canvas-node-reference-chip relative"
                                 data-reference-chip="true"
+                                data-reference-kind={reference.kind}
                                 data-reference-id={reference.id}
                                 data-reference-node-id={reference.nodeId}
                                 data-reference-label={reference.label}
@@ -232,21 +282,32 @@ export function ConnectedReferenceShelf({
                                 <span className="canvas-node-reference-order" aria-hidden>
                                     {index + 1}
                                 </span>
-                                <button
-                                    type="button"
-                                    className="canvas-node-reference-preview"
-                                    style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.activeStroke }}
-                                    title={canPreview ? `预览 ${reference.title}` : `插入 @${reference.label}`}
-                                    aria-label={canPreview ? `预览 ${reference.title}` : `插入 @${reference.label}`}
-                                    onClick={() => (canPreview ? setImagePreview(reference) : onInsert(reference))}
-                                >
-                                    <ReferenceThumbnail reference={reference} />
-                                    {canPreview ? (
-                                        <span className="canvas-node-reference-preview-hint" aria-hidden="true">
-                                            <Maximize2 className="size-3" />
-                                        </span>
-                                    ) : null}
-                                </button>
+                                {hasPreview ? (
+                                    <AntTooltip
+                                        placement="top"
+                                        align={{ offset: [0, -8] }}
+                                        trigger={["hover", "focus"]}
+                                        arrow={false}
+                                        destroyOnHidden
+                                        motion={{ motionName: "" }}
+                                        getPopupContainer={() => document.body}
+                                        styles={{
+                                            root: { zIndex: "var(--z-tooltip)", pointerEvents: "none" },
+                                            container: { padding: "var(--space-1)", borderRadius: "var(--r-lg)", boxShadow: "var(--shadow-md)" },
+                                        }}
+                                        title={
+                                            imagePreview || draggedReferenceId ? null : canPlayVideo ? (
+                                                <ReferenceVideoHoverPreview storageKey={reference.storageKey} sourceUrl={videoSourceUrl} poster={previewUrl} />
+                                            ) : (
+                                                <MediaPreview src={previewUrl || ""} kind="image" className={referenceHoverMediaClassName} />
+                                            )
+                                        }
+                                    >
+                                        {thumbnail}
+                                    </AntTooltip>
+                                ) : (
+                                    thumbnail
+                                )}
                                 <button type="button" className="canvas-node-reference-label" aria-label={`插入 @${reference.label}`} title={`插入 @${reference.label}`} onClick={() => onInsert(reference)}>
                                     <span className="opacity-55">@</span>
                                     <span className="truncate">{reference.displayLabel || reference.title || reference.label}</span>
@@ -294,6 +355,32 @@ export function ConnectedReferenceShelf({
             ) : null}
         </>
     );
+}
+
+function ReferenceVideoHoverPreview({ storageKey, sourceUrl, poster }: { storageKey?: string; sourceUrl?: string; poster?: string }) {
+    const [src, setSrc] = useState<string | null>(null);
+    const reducedMotion = useReducedMotion();
+
+    useEffect(() => {
+        let cancelled = false;
+        setSrc(null);
+        void resolveVideoMediaUrl(storageKey, sourceUrl ? buildLibTVVideoSourceUrl(sourceUrl) : "").then(
+            (url) => {
+                if (!cancelled) setSrc(url);
+            },
+            () => {
+                if (!cancelled) setSrc("");
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [storageKey, sourceUrl]);
+
+    if (src === null) {
+        return poster ? <MediaPreview src={poster} kind="image" className={referenceHoverMediaClassName} /> : <span>正在加载视频预览…</span>;
+    }
+    return <MediaPreview src={src} kind="video" poster={poster} autoPlay={!reducedMotion} className={referenceHoverMediaClassName} fallbackLabel="视频预览不可用" />;
 }
 
 export function ReferenceThumbnail({ reference }: { reference: CanvasResourceReference }) {

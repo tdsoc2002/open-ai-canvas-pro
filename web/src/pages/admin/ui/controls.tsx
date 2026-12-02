@@ -1,7 +1,7 @@
 import { Button, Checkbox as AntCheckbox, Segmented, Switch as AntSwitch, Tooltip as AntTooltip } from "antd";
 import type { CheckboxChangeEvent } from "antd/es/checkbox";
 import type { ButtonProps } from "antd";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/ui/icons";
 import type { CSSProperties, InputHTMLAttributes, ReactNode } from "react";
 
 import { Select as UnifiedSelect } from "@/components/ui/base/select";
@@ -100,7 +100,7 @@ export function AdminIconButton({
     variant: _variant,
     ...props
 }: {
-    icon: LucideIcon;
+    icon: IconComponent;
     size?: "sm" | "md";
     variant?: "ghost" | "default";
     className?: string;

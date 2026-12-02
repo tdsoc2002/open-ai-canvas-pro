@@ -40,20 +40,6 @@ func (s *Service) TestAdminOSSSetting(actor *model.User, req OSSSettingRequest) 
 	return s.testOSSSetting("platform", "", actor.ID, req, current)
 }
 
-func (s *Service) TestUserOSSSetting(actor *model.User, req OSSSettingRequest) (*OSSConnectionTestResult, error) {
-	if actor == nil {
-		return nil, Unauthorized("请先登录")
-	}
-	if err := s.requireUserStorageAllowed(); err != nil {
-		return nil, err
-	}
-	_, current, err := s.readUserOSSSetting(actor.ID)
-	if err != nil {
-		return nil, err
-	}
-	return s.testOSSSetting("user", actor.ID, actor.ID, req, current)
-}
-
 func (s *Service) testOSSSetting(scope string, ownerID string, actorID string, req OSSSettingRequest, current ossSettingValue) (*OSSConnectionTestResult, error) {
 	req.Enabled = true
 	value, err := ossSettingFromRequest(req, current)

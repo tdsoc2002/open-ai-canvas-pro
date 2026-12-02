@@ -338,7 +338,7 @@ func (s *Service) tryBindReferral(inviteeID, code string) error {
 // 支付回调、主动查询和对账补发都会走到这里，由 payment_order_id 唯一约束去重。
 // 返佣失败只记录日志，不回滚已入账的充值。
 func (s *Service) grantReferralCommission(order *model.PaymentOrder) {
-	if order == nil || order.Status != model.PaymentOrderCredited || topupProductKind(order.ProductKind) != model.TopupProductKindCredits || order.CreditsMicrocredits <= 0 {
+	if order == nil || order.Status != model.PaymentOrderCredited || order.CreditsMicrocredits <= 0 {
 		return
 	}
 	if err := s.tryGrantReferralCommission(order); err != nil {
@@ -372,9 +372,18 @@ func (s *Service) tryGrantReferralCommission(order *model.PaymentOrder) error {
 	if amount <= 0 {
 		return nil
 	}
+	orderAmount := order.AmountFen
+	if order.ProductKind == model.TopupProductKindMixed {
+		orderAmount = 0
+		for _, item := range order.Items {
+			if item.ProductKind == model.TopupProductKindCredits {
+				orderAmount += item.AmountFen
+			}
+		}
+	}
 	_, err = s.repo.GrantReferralCommission(&model.ReferralCommission{
 		ID: newID(), InviterUserID: inviter.ID, InviteeUserID: order.UserID, PaymentOrderID: order.ID,
-		OrderAmountFen: order.AmountFen, OrderCreditsMicrocredits: order.CreditsMicrocredits,
+		OrderAmountFen: orderAmount, OrderCreditsMicrocredits: order.CreditsMicrocredits,
 		RateBasisPoints: setting.CommissionRateBasisPoints, CommissionMicrocredits: amount,
 	}, "推广返佣 · 邀请用户充值")
 	return err

@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { AlertCircle, Bug, Copy, RefreshCw, RotateCcw, X } from "lucide-react";
+import { AlertCircle, Bug, Copy, RefreshCw, RotateCcw, X } from "@/components/ui/icons";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 

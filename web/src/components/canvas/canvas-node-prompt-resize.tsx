@@ -188,20 +188,20 @@ export function PromptModalResizeHandle({
     );
 }
 
-export function promptEditorBounds(expanded: boolean, shelfHeight: number, fontSize = 16) {
-    const min = (expanded ? PROMPT_EDITOR_EXPANDED_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT) + shelfHeight;
+export function promptEditorBounds(expanded: boolean, shelfHeight: number, fontSize = 16, minContentHeight = expanded ? PROMPT_EDITOR_EXPANDED_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT) {
+    const min = minContentHeight + shelfHeight;
     const lineHeight = Math.ceil(fontSize * 1.6);
     const max = Math.max(min, (expanded ? lineHeight * PROMPT_EDITOR_EXPANDED_MAX_LINES + PROMPT_EDITOR_EXPANDED_VERTICAL_PADDING : lineHeight * PROMPT_EDITOR_MAX_LINES + PROMPT_EDITOR_VERTICAL_PADDING) + shelfHeight);
     return { min, max };
 }
 
-export function estimatePromptContentHeight(value: string, expanded: boolean, fontSize = 16) {
-    if (!value.trim()) return expanded ? PROMPT_EDITOR_EXPANDED_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT;
+export function estimatePromptContentHeight(value: string, expanded: boolean, fontSize = 16, minContentHeight = expanded ? PROMPT_EDITOR_EXPANDED_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT) {
+    if (!value.trim()) return minContentHeight;
     const charsPerLine = Math.max(1, Math.floor(((expanded ? 34 : 38) * 16) / fontSize));
     const lineCount = value.split("\n").reduce((total, line) => total + Math.max(1, Math.ceil(Array.from(line).length / charsPerLine)), 0);
     const lineHeight = fontSize === 16 ? (expanded ? PROMPT_EDITOR_EXPANDED_LINE_HEIGHT : PROMPT_EDITOR_LINE_HEIGHT) : Math.ceil(fontSize * 1.6);
     const verticalPadding = expanded ? PROMPT_EDITOR_EXPANDED_VERTICAL_PADDING : PROMPT_EDITOR_VERTICAL_PADDING;
-    return Math.max(expanded ? PROMPT_EDITOR_EXPANDED_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT, lineCount * lineHeight + verticalPadding);
+    return Math.max(minContentHeight, lineCount * lineHeight + verticalPadding);
 }
 
 export function clampPromptHeight(height: number, bounds: { min: number; max: number }) {

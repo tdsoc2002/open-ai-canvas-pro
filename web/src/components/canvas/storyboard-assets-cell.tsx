@@ -2,7 +2,7 @@ import { Modal } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useState } from "react";
 
-import { Image as ImageIcon, Music2, Play, Plus, UserRound } from "lucide-react";
+import { Image as ImageIcon, Music2, Play, Plus, UserRound } from "@/components/ui/icons";
 
 import { CanvasVideoPreviewImage } from "@/components/canvas/canvas-video-preview-image";
 import { isStoryboardPreviewAsset } from "@/lib/canvas/canvas-storyboard-materializer";

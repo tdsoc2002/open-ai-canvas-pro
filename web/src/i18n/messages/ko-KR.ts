@@ -290,7 +290,7 @@ export const koKR: Messages = {
         groups: {
             general: "계정 및 일반",
             creation: "창작",
-            integrations: "채널 및 스토리지",
+            integrations: "연동",
             support: "도움말 및 피드백",
         },
         sections: {
@@ -300,7 +300,7 @@ export const koKR: Messages = {
             models: { label: "모델 선택", description: "분야별 기본 모델" },
             preferences: { label: "환경설정", description: "외관, 언어, 알림과 생성 기본값" },
             prompts: { label: "프롬프트 설정", description: "작업별 템플릿 맞춤 설정" },
-            "agent-memory": { label: "에이전트 기억", description: "승인, 추가, 내보내기, 가져오기, 압축" },
+            "agent-memory": { label: "에이전트 기억" },
             "ark-assets": { label: "Ark 소재 라이브러리", description: "실제 인물 인증과 소재 그룹 관리" },
             storage: { label: "내 오브젝트 스토리지", description: "개인 미디어 스토리지 관리" },
             diagnostics: { label: "문제 진단", description: "로그를 내보내 문제 해결 지원" },

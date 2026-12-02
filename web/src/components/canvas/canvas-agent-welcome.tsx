@@ -1,5 +1,5 @@
 import { useSkillLibraryAccess } from "@/lib/skill-access";
-import { ArrowUpRight, Clapperboard, Layers3, Orbit, Sparkles } from "lucide-react";
+import { ArrowUpRight, Clapperboard, Layers3, Orbit, Sparkles } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { agentCopy, agentWelcomeCopy, DEFAULT_AGENT_AVATAR, usesDefaultAgentAvatar, type CanvasAppearance } from "@/lib/canvas/agent-appearance";
 

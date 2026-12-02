@@ -1,5 +1,5 @@
 import { App, Modal, Upload } from "antd";
-import { CloudUpload, FileText, ShieldCheck } from "lucide-react";
+import { CloudUpload, FileText, ShieldCheck } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import type { RegisteredPlugin } from "@/lib/plugins/plugin-types";

@@ -39,8 +39,7 @@ func newResourceFallbackTestService(t *testing.T) (*Service, *gorm.DB) {
 func TestStoreResourceFailsWhenOSSUnavailable(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	service, db := newResourceFallbackTestService(t)
-	permitPersonalStorage(t, service)
-	seedOSSEnabled(t, db, "user-1", "http://127.0.0.1:1")
+	seedPlatformOSS(t, db, "http://127.0.0.1:1")
 
 	resource, created, err := service.storeResource(
 		"user-1", "video", "intro.mp4", "video/mp4", 1024,
@@ -74,7 +73,6 @@ func TestStoreResourceFailsWhenOSSUnavailable(t *testing.T) {
 // TestStoreResourceLocalPathUnaffectedByOSS 未启用 OSS 时上传仍走本地存储，不受其他用户 OSS 设置影响。
 func TestStoreResourceLocalPathUnaffectedByOSS(t *testing.T) {
 	service, db := newResourceFallbackTestService(t)
-	permitPersonalStorage(t, service)
 	seedOSSEnabled(t, db, "user-other", "http://127.0.0.1:1")
 
 	resource, created, err := service.storeResource(
@@ -107,6 +105,14 @@ func seedOSSEnabled(t *testing.T, db *gorm.DB, userID string, endpoint string) {
 		Enabled:   true,
 		ValueJSON: `{"provider":"aliyun","endpoint":"` + endpoint + `","bucket":"test-bucket","accessKeyId":"ak-test","accessKeySecret":"sk-plaintext","region":"cn-shenzhen"}`,
 	}
+	if err := db.Create(&setting).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedPlatformOSS(t *testing.T, db *gorm.DB, endpoint string) {
+	t.Helper()
+	setting := model.SystemSetting{Key: ossSettingKey, ValueJSON: `{"enabled":true,"provider":"aliyun","endpoint":"` + endpoint + `","bucket":"test-bucket","accessKeyId":"ak-test","accessKeySecret":"sk-plaintext","region":"cn-shenzhen"}`}
 	if err := db.Create(&setting).Error; err != nil {
 		t.Fatal(err)
 	}

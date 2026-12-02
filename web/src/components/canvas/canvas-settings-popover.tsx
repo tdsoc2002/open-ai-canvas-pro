@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { Button, Popover } from "antd";
-import { Settings2 } from "lucide-react";
+import { Settings2 } from "@/components/ui/icons";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
@@ -13,6 +13,7 @@ type SettingsPopoverProps = {
     children: ReactNode;
     placement?: CanvasSettingsPlacement;
     buttonClassName?: string;
+    renderTrigger?: (props: { "aria-expanded": boolean; "aria-controls": string | undefined; "aria-label": string }, summary: string) => ReactElement;
     triggerStatus?: { icon: ReactNode; label: string };
     width?: number;
     onOpenChange?: (open: boolean) => void;
@@ -20,12 +21,13 @@ type SettingsPopoverProps = {
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
+export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, renderTrigger, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
     const [open, setOpen] = useState(false);
     const popoverRef = usePopoverAnchorAlign(open);
     const id = useId();
     const theme = canvasThemes[useActiveTheme()];
     const triggerSummary = triggerStatus ? `${summary} · ${triggerStatus.label}` : summary;
+    const triggerProps = { "aria-expanded": open, "aria-controls": open ? id : undefined, "aria-label": `${label}：${triggerSummary}` };
     const change = (next: boolean) => {
         setOpen(next);
         onOpenChange?.(next);
@@ -43,6 +45,7 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "t
             align={autoAdjustOverflow ? { offset: [0, 0], overflow: { shiftX: true, shiftY: true } } : undefined}
             arrow={false}
             destroyOnHidden
+            classNames={{ container: "canvas-settings-popover-surface" }}
             // shift 只会把浮层推到视口边缘；外层上下留 12px 透明内边距作为与视口、触发按钮的间距，内边距不接收指针。
             styles={{ root: { zIndex: "var(--z-dialog-popover)", paddingBlock: SETTINGS_POPOVER_VIEWPORT_GAP, pointerEvents: "none" }, container: { background: theme.canvas.background, color: theme.node.text, padding: 12, pointerEvents: "auto" } }}
             content={
@@ -66,24 +69,26 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "t
                 </section>
             }
         >
-            <Button
-                type="text"
-                size="small"
-                aria-expanded={open}
-                aria-controls={open ? id : undefined}
-                aria-label={`${label}：${triggerSummary}`}
-                title={`${label} · ${triggerSummary}`}
-                data-has-trigger-status={triggerStatus ? true : undefined}
-                className={`canvas-generation-settings-trigger ${buttonClassName || "!h-8 !max-w-[180px] !justify-start !rounded-full !px-2"}`}
-                icon={<Settings2 className="size-3.5" />}
-            >
-                <span className="truncate">{summary}</span>
-                {triggerStatus ? (
-                    <span data-trigger-status className="inline-flex shrink-0" aria-hidden="true">
-                        {triggerStatus.icon}
-                    </span>
-                ) : null}
-            </Button>
+            {renderTrigger ? (
+                renderTrigger(triggerProps, summary)
+            ) : (
+                <Button
+                    {...triggerProps}
+                    type="text"
+                    size="small"
+                    title={`${label} · ${triggerSummary}`}
+                    data-has-trigger-status={triggerStatus ? true : undefined}
+                    className={`canvas-generation-settings-trigger ${buttonClassName || "!h-8 !max-w-[180px] !justify-start !rounded-full !px-2"}`}
+                    icon={<Settings2 className="size-3.5" />}
+                >
+                    <span className="truncate">{summary}</span>
+                    {triggerStatus ? (
+                        <span data-trigger-status className="inline-flex shrink-0" aria-hidden="true">
+                            {triggerStatus.icon}
+                        </span>
+                    ) : null}
+                </Button>
+            )}
         </Popover>
     );
 }

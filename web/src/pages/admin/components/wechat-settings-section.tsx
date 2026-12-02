@@ -1,5 +1,5 @@
 import { App, Button, Form, Input } from "antd";
-import { MessageCircle, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { MessageCircle, RefreshCw, RotateCcw, Save } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import { Switch } from "@/pages/admin/ui/controls";
 import { updateAdminWechatSetting, type WechatSetting, type WechatSettingDraft } from "@/services/api/wechat";

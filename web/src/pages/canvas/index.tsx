@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Dropdown, Modal } from "antd";
 import { Select } from "@/components/ui/base/select";
-import { ArrowDownAZ, ArrowLeft, Clock3, Download, FileUp, FolderInput, FolderPlus, History, ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowDownAZ, ArrowLeft, Clock3, Download, FileUp, FolderInput, FolderPlus, History, ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "@/components/ui/icons";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 
 import { CollectionGrid, WorkspacePage } from "@/components/layout/workspace-page";

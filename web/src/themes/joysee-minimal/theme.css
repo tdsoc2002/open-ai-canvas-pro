@@ -148,7 +148,7 @@
     --joysee-home-reference-height: var(--space-7);
     --joysee-home-writing-height: calc(var(--joysee-prompt-height) + var(--joysee-home-reference-height) + var(--space-3) + var(--space-8));
     --joysee-home-dock-control-height: var(--user-control-height);
-    --joysee-home-dock-height: var(--space-16);
+    --joysee-home-dock-height: calc(var(--joysee-home-dock-control-height) + 2 * var(--space-4));
     --joysee-home-panel-height: calc(var(--joysee-home-writing-height) + var(--joysee-home-dock-height));
     display: block;
     margin-bottom: 0;
@@ -225,7 +225,7 @@
     align-items: center;
     min-height: var(--joysee-home-dock-height) !important;
     gap: var(--space-3);
-    padding: var(--space-2) var(--joysee-home-inline-padding) !important;
+    padding: var(--space-4) var(--joysee-home-inline-padding) !important;
     border-top: 0 !important;
     background: transparent !important;
 }

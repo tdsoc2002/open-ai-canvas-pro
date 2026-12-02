@@ -7,10 +7,9 @@ import { nanoid } from "nanoid";
 import { modelProtocolCapability, normalizeModelProtocol, type ModelProtocol, type TextWire } from "@/lib/model-protocols";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { type ModelCapabilityConfig } from "@/lib/model-capabilities";
-import { useUserStore } from "@/stores/use-user-store";
 import { workspaceTeamId } from "@/lib/workspace-routes";
 import type { CapabilitySpec, PublicChannelModelAvailability, PublicLogicalModelPriceTier } from "@/services/api/logical-models";
-import { type WorkflowFieldMapping, normalizeRunningHubCapability, normalizeRunningHubWorkflowKind, normalizeSavedWorkflowFields, mergeWorkflowFieldMappings, normalizeWorkflowFieldMappings } from "./config-workflow-fields";
+import type { WorkflowFieldMapping } from "./config-workflow-fields";
 import {
     decodeChannelModel,
     modelOptionName,
@@ -190,14 +189,13 @@ export const CONFIG_STORE_KEY = "open_ai_canvas:ai_config_store";
 export type ModelCapability = "image" | "video" | "text" | "audio";
 const OPENAI_BASE_URL = "https://api.openai.com";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
-const LEGACY_DEFAULT_MODEL_NAMES = new Set(["gpt-image-2", "grok-imagine-video", "gpt-5.5", "gpt-4o-mini-tts"]);
 
 export const defaultConfig: AiConfig = {
     channelMode: "remote",
     baseUrl: OPENAI_BASE_URL,
     apiKey: "",
     apiFormat: "openai",
-    // 创作端模型目录只能来自后台公开逻辑模型和用户自定义渠道，不能内置供应商模型。
+    // 创作端模型目录来自后台发布的模型。
     channels: [],
     runningHub: { enabled: false, baseUrl: "https://www.runninghub.cn", apiKey: "", walletApiKey: "", uploadApiKey: "", useWallet: false, capability: "image", selectedKind: "workflow", workflowId: "", workflows: [] },
     taskWorkflowProvider: "model",
@@ -383,20 +381,7 @@ export const useConfigStore = create<ConfigStore>()(
                     },
                 })),
             replaceConfig: (config) => set({ config }),
-            mergeSystemChannels: (channels) =>
-                set((state) => {
-                    const systemChannels = channels.map((channel, index) =>
-                        createModelChannel({
-                            ...channel,
-                            id: channel.id || `system-${index + 1}`,
-                            name: "系统模型",
-                            scope: "system",
-                            apiKey: channel.apiKey || "system",
-                        }),
-                    );
-                    const userChannels = state.config.channels.filter((channel) => channel.scope !== "system");
-                    return normalizeConfigSnapshot({ config: { ...state.config, channels: [...systemChannels, ...userChannels] } });
-                }),
+            mergeSystemChannels: (channels) => set((state) => normalizeConfigSnapshot({ config: { ...state.config, channels } })),
             isAiConfigReady: (config, model) => isAiConfigReady(config, model),
         }),
         {
@@ -417,40 +402,18 @@ export const useConfigStore = create<ConfigStore>()(
 export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefined = {}) {
     // 坏存储/旧版本快照可能是 undefined 或缺 config，兜底为 defaultConfig，保证渲染不崩溃
     const persistedConfig = (snapshot?.config || {}) as Partial<AiConfig>;
-    const persistedRunningHub = persistedConfig.runningHub;
-    const runningHubCapability = normalizeRunningHubCapability(persistedRunningHub?.capability, defaultConfig.runningHub.capability);
-    const runningHubWorkflows = Array.isArray(persistedRunningHub?.workflows)
-        ? persistedRunningHub.workflows
-              .filter((item): item is RunningHubWorkflow => Boolean(item && typeof item === "object" && String(item.workflowId || "").trim()))
-              .map((item) => {
-                  const capability = normalizeRunningHubCapability(item.capability, runningHubCapability);
-                  return {
-                      ...item,
-                      kind: normalizeRunningHubWorkflowKind(item.kind),
-                      workflowId: String(item.workflowId || "").trim(),
-                      capability,
-                      fields: normalizeSavedWorkflowFields(item, capability),
-                  };
-              })
-        : [];
-    const runningHubWorkflowID = String(persistedRunningHub?.workflowId || "").trim();
-    const runningHubSelectedKind = persistedRunningHub?.selectedKind ? normalizeRunningHubWorkflowKind(persistedRunningHub.selectedKind) : normalizeRunningHubWorkflowKind(runningHubWorkflows.find((item) => item.workflowId === runningHubWorkflowID)?.kind);
     const config = {
         ...defaultConfig,
         ...persistedConfig,
+        baseUrl: defaultConfig.baseUrl,
+        apiKey: defaultConfig.apiKey,
+        apiFormat: defaultConfig.apiFormat,
         taskWorkflowProvider: "model" as const,
-        runningHub: {
-            ...defaultConfig.runningHub,
-            ...(persistedRunningHub || {}),
-            capability: runningHubCapability,
-            selectedKind: runningHubSelectedKind,
-            workflowId: runningHubWorkflowID,
-            workflows: runningHubWorkflows,
-        },
+        runningHub: defaultConfig.runningHub,
     };
-    const hasPersistedChannels = Array.isArray(persistedConfig.channels);
-    if (!hasPersistedChannels) config.channels = [];
-    const channels = normalizeChannels(config, !hasPersistedChannels);
+    const channels = (Array.isArray(config.channels) ? config.channels : [])
+        .filter((channel) => channel.scope === "system" && channel.id)
+        .map((channel) => createModelChannel({ ...channel, baseUrl: `/api/${channel.id}`, apiKey: "system", secretKey: "", headers: [] }));
     const models = modelOptionsFromChannels(channels);
     const imageModels = filterModelsByCapability(models, "image", channels);
     const videoModels = filterModelsByCapability(models, "video", channels);
@@ -461,7 +424,6 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
         config: {
             ...config,
             channelMode: "remote" as const,
-            apiFormat: normalizeApiFormat(config.apiFormat),
             channels,
             models,
             model,
@@ -509,31 +471,22 @@ function normalizeSelectedModel(value: string, channels: ModelChannel[], options
 
 export function useEffectiveConfig() {
     const config = useConfigStore((state) => state.config);
-    const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
     return useMemo(() => {
-        if (!workspaceTeamId) return effectiveConfigForCustomChannels(config, customChannelsEnabled);
-        const channels = config.channels
-            .filter((channel) => channel.scope === "system")
-            .map((channel) => ({
-                ...channel,
-                models: channel.models.filter((name) =>
-                    channel.modelCosts?.some((cost) => {
-                        if (cost.model !== name || cost.available === false) return false;
-                        const standardBilling = cost.billingMode === "fixed_request" || cost.billingMode === "token";
-                        if (cost.capability === "image") return standardBilling || cost.billingMode === "image_usage";
-                        if (cost.capability === "video") return standardBilling || cost.billingMode === "per_second";
-                        return cost.capability === "text" && standardBilling;
-                    }),
-                ),
-            }));
+        if (!workspaceTeamId) return config;
+        const channels = config.channels.map((channel) => ({
+            ...channel,
+            models: channel.models.filter((name) =>
+                channel.modelCosts?.some((cost) => {
+                    if (cost.model !== name || cost.available === false) return false;
+                    const standardBilling = cost.billingMode === "fixed_request" || cost.billingMode === "token";
+                    if (cost.capability === "image") return standardBilling || cost.billingMode === "image_usage";
+                    if (cost.capability === "video") return standardBilling || cost.billingMode === "per_second";
+                    return cost.capability === "text" && standardBilling;
+                }),
+            ),
+        }));
         return normalizeConfigSnapshot({ config: { ...config, taskWorkflowProvider: "model", channels } }).config;
-    }, [config, customChannelsEnabled]);
-}
-
-export function effectiveConfigForCustomChannels(config: AiConfig, customChannelsEnabled: boolean): AiConfig {
-    if (customChannelsEnabled) return config;
-    const channels = config.channels.filter((channel) => channel.scope === "system");
-    return normalizeConfigSnapshot({ config: { ...config, channels } }).config;
+    }, [config]);
 }
 
 export function createModelChannel(channel?: Partial<ModelChannel>): ModelChannel {
@@ -593,44 +546,6 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         textWire: modelCost?.textWire,
         channelId: channel.scope === "system" ? channel.id : "",
     };
-}
-
-function normalizeChannels(config: AiConfig, ensureDefault = true) {
-    const persistedChannels = Array.isArray(config.channels) ? config.channels : [];
-    const channels = persistedChannels
-        .map((channel, index) =>
-            createModelChannel({
-                ...channel,
-                id: channel.id || (index === 0 ? "default" : `channel-${index + 1}`),
-                name: channel.name || (index === 0 ? "默认渠道" : `渠道 ${index + 1}`),
-                models: uniqueRawModels(channel.models || []),
-            }),
-        )
-        .filter((channel) => !isEmptyDefaultChannel(channel));
-    if (!channels.length && ensureDefault && config.apiKey.trim()) {
-        channels.push(
-            createModelChannel({
-                id: "default",
-                name: "默认渠道",
-                baseUrl: config.baseUrl || defaultConfig.baseUrl,
-                apiKey: config.apiKey || "",
-                apiFormat: config.apiFormat || defaultConfig.apiFormat,
-                models: uniqueRawModels([...(config.models || []), config.model, config.imageModel, config.videoModel, config.textModel, config.audioModel]),
-            }),
-        );
-    }
-    return channels.map((channel) => ({ ...channel, models: uniqueRawModels(channel.models) }));
-}
-
-function isEmptyDefaultChannel(channel: ModelChannel) {
-    if (channel.scope === "system") return false;
-    if (channel.id !== "default" || channel.name.trim() !== "默认渠道" || channel.apiKey.trim()) return false;
-    const baseUrl = channel.baseUrl.trim().replace(/\/+$/, "");
-    const defaultBaseUrl = defaultConfig.baseUrl.trim().replace(/\/+$/, "");
-    if (baseUrl && baseUrl !== defaultBaseUrl) return false;
-    // 只清理旧版本写入浏览器的无密钥“默认渠道”和内置模型；没有 API Key 但已填写自定义模型时仍保留，
-    // 让用户可以先保存模型目录再补充密钥，而不是把真实自定义配置误判为空。
-    return !channel.models.length || channel.models.every((model) => LEGACY_DEFAULT_MODEL_NAMES.has(modelOptionName(model)));
 }
 
 export function defaultBaseUrlForApiFormat(apiFormat: ApiCallFormat) {

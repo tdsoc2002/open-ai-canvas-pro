@@ -1,6 +1,6 @@
 import { preserveVideoSettings } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
-import { Scan } from "lucide-react";
+import { Scan } from "@/components/ui/icons";
 import { useId, type ReactNode } from "react";
 import { Switch } from "@/components/ui/base/switch";
 
@@ -9,7 +9,7 @@ import { boolConfig, isSeedance25DraftModel, isSeedanceFastModel, isSeedanceVide
 import { isVolcengineArkVideoProtocol } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { compareVideoResolutions, formatVideoResolutionLabel, isVideoResolutionMatch, normalizeVideoDuration, videoResolutionComparisonKey, VIDEO_DURATION_MIN } from "@/lib/video-generation-options";
-import { modelCapabilityConfigFor, resolveVideoRatioValue, resolveVideoResolutionValue, videoDurationOptions, videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, videoDurationOptions, videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 const sizeOptions = [
@@ -30,24 +30,25 @@ type VideoSettingsPanelProps = {
     onConfigChange: (key: "vquality" | "size" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoArkPrivateAssetUpload", value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
+    compact?: boolean;
     className?: string;
 };
 
 export function VideoSettingsPanel(props: VideoSettingsPanelProps) {
     return (
         <>
-            <MediaSettingsNotice config={props.config} capability="video" onChange={(field, value) => props.onConfigChange(field as Parameters<VideoSettingsPanelProps["onConfigChange"]>[0], value)} />
+            {props.compact ? null : <MediaSettingsNotice config={props.config} capability="video" onChange={(field, value) => props.onConfigChange(field as Parameters<VideoSettingsPanelProps["onConfigChange"]>[0], value)} />}
             <VideoSettingsControls {...props} />
         </>
     );
 }
 
-function VideoSettingsControls({ config, operation, showTitle = true, className = "w-[292px] space-y-3", ...props }: VideoSettingsPanelProps) {
+function VideoSettingsControls({ config, operation, compact = false, showTitle = !compact, className = "w-[292px] space-y-3", ...props }: VideoSettingsPanelProps) {
     const modelProfile = modelCapabilityConfigFor(config, config.model).video!;
     const profile = operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
     const priceTiers = modelPriceTiers(config);
     const protocol = resolveModelRequestConfig(config, config.model).interfaceType;
-    const panelProps = { ...props, config, profile, priceTiers, showTitle, className };
+    const panelProps = { ...props, config, profile, priceTiers, compact, showTitle, className };
     if (protocol === "volcengine-jimeng-video") {
         return <JiMengVideoSettingsPanel {...panelProps} />;
     }
@@ -66,6 +67,7 @@ export function VideoProfileControls({
     theme,
     onConfigChange,
     showTitle,
+    compact = false,
     className,
 }: Omit<VideoSettingsPanelProps, "config"> & {
     profile: VideoCapabilityConfig;
@@ -97,27 +99,39 @@ export function VideoProfileControls({
                     </SettingGroup>
                 ) : null}
                 <VideoRatioOptions ratios={profile.ratios} selected={ratio} theme={theme} onChange={(value) => onConfigChange("size", value)} />
-                <VideoDurationControl profile={profile} value={Number(seconds)} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
-                <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+                {compact ? null : (
+                    <>
+                        <VideoDurationControl
+                            profile={profile}
+                            value={Number(seconds)}
+                            theme={theme}
+                            disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)}
+                            onChange={(value) => onConfigChange("videoSeconds", String(value))}
+                        />
+                        <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+                    </>
+                )}
             </div>
         </ImageSettingsTheme>
     );
 }
 
-function JiMengVideoSettingsPanel({ config, profile, priceTiers, onConfigChange, theme, showTitle, className }: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
+function JiMengVideoSettingsPanel({ config, profile, priceTiers, onConfigChange, theme, showTitle, compact, className }: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
     const { seconds, ratio } = preserveVideoSettings(profile, { seconds: config.videoSeconds, ratio: config.size });
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
                 {showTitle ? <div className="text-sm font-semibold">视频设置</div> : null}
                 <VideoRatioOptions ratios={profile.ratios} selected={ratio} theme={theme} onChange={(value) => onConfigChange("size", value)} />
-                <VideoDurationControl profile={profile} value={Number(seconds)} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, "*", value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
+                {compact ? null : (
+                    <VideoDurationControl profile={profile} value={Number(seconds)} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, "*", value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
+                )}
             </div>
         </ImageSettingsTheme>
     );
 }
 
-function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChange, theme, showTitle, className }: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
+function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChange, theme, showTitle, compact, className }: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
     const model = modelOptionName(config.model || config.videoModel);
     const { resolution, ratio, seconds } = preserveVideoSettings(profile, { resolution: config.vquality, ratio: config.size, seconds: config.videoSeconds }, resolveModelRequestConfig(config, config.model || config.videoModel).interfaceType);
     const duration = Number(seconds);
@@ -131,26 +145,33 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
                 {showTitle ? <div className="text-sm font-semibold">视频设置</div> : null}
                 <SettingGroup title="分辨率">
                     <div className={optionGrid}>
-                        {profile.resolutions.toSorted(compareVideoResolutions).filter((value) => !draftMode || isVideoResolutionMatch(value, "480p")).map((value) => {
-                            const item = { value, label: formatVideoResolutionLabel(value) };
-                            const disabled = (draftMode && item.value !== "480p") || (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
-                            return (
-                                <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
-                                    {item.label}
-                                </OptionPill>
-                            );
-                        })}
+                        {profile.resolutions
+                            .toSorted(compareVideoResolutions)
+                            .filter((value) => !draftMode || isVideoResolutionMatch(value, "480p"))
+                            .map((value) => {
+                                const item = { value, label: formatVideoResolutionLabel(value) };
+                                const disabled = (draftMode && item.value !== "480p") || (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
+                                return (
+                                    <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
+                                        {item.label}
+                                    </OptionPill>
+                                );
+                            })}
                     </div>
                     {isSeedanceFastModel(model) ? <div className="text-[var(--fs-tiny)] leading-4 opacity-55">fast 模型自动使用 720P</div> : null}
                 </SettingGroup>
                 <VideoRatioOptions ratios={profile.ratios} selected={ratio} theme={theme} onChange={(value) => onConfigChange("size", value)} />
-                <VideoDurationControl profile={profile} value={duration} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
-                <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
-                {isArkSeedance ? (
-                    <SettingGroup title="参考图">
-                        <SwitchRow label="自动同步可信素材（确认拥有使用权）" checked={useArkPrivateAssets} theme={theme} onChange={(checked) => onConfigChange("videoArkPrivateAssetUpload", String(checked))} />
-                    </SettingGroup>
-                ) : null}
+                {compact ? null : (
+                    <>
+                        <VideoDurationControl profile={profile} value={duration} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
+                        <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+                        {isArkSeedance ? (
+                            <SettingGroup title="参考图">
+                                <SwitchRow label="自动同步可信素材（确认拥有使用权）" checked={useArkPrivateAssets} theme={theme} onChange={(checked) => onConfigChange("videoArkPrivateAssetUpload", String(checked))} />
+                            </SettingGroup>
+                        ) : null}
+                    </>
+                )}
             </div>
         </ImageSettingsTheme>
     );

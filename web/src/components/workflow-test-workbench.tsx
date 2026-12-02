@@ -2,7 +2,7 @@ import { createClientUUID } from "@/lib/client-id";
 import { App, Button, Input, InputNumber, Progress } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { EmptyState } from "@/components/ui/product/empty-state";
-import { FileAudio, FileImage, Film, Grip, Play, RotateCcw, Square, Upload, PenLine } from "lucide-react";
+import { FileAudio, FileImage, Film, Grip, Play, RotateCcw, Square, Upload, PenLine } from "@/components/ui/icons";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { generationErrorMessage } from "@/lib/generation-error";
@@ -195,9 +195,7 @@ export function WorkflowTestWorkbench({ provider, workflowId, workflowKind = "wo
             <div className="workflow-test-toolbar">
                 <div className="min-w-0">
                     <strong>{title || workflowId || "未选择工作流"}</strong>
-                    <span>
-                        RunningHub · {capabilityName(capability)}工作流 · 测试值不会覆盖保存配置
-                    </span>
+                    <span>RunningHub · {capabilityName(capability)}工作流 · 测试值不会覆盖保存配置</span>
                 </div>
                 <div className="workflow-test-toolbar-actions">
                     <Button icon={<RotateCcw className="size-4" />} disabled={running} onClick={resetTest}>

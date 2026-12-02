@@ -142,7 +142,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         },
         suggestLabel: "Schnellstart",
         featuredTitle: "Ausgewählte Ideen",
-        featuredSummary: "{{count}} Ausgangspunkte · Klicken füllt den Prompt, ohne automatisch zu generieren",
+        featuredSummary: "Ein Klick füllt den Prompt aus, ohne die Generierung zu starten.",
         filterLabel: "Ideentyp",
         allInspirations: "Alle Ideen",
         showMore: "Mehr Ideen anzeigen",

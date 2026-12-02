@@ -3,7 +3,7 @@ import { App, Button, Input, Popover, Tag, Typography } from "antd";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
 import { Callout } from "@/components/ui/product/callout";
 import { Bubble, Sender, type BubbleItemType } from "@ant-design/x";
-import { Check, ChevronDown, FileText, Image as ImageIcon, LoaderCircle, Music2, Send, UserRound, Video, X, PenLine } from "lucide-react";
+import { Check, ChevronDown, FileText, Image as ImageIcon, LoaderCircle, Music2, Send, UserRound, Video, X, PenLine } from "@/components/ui/icons";
 
 import { ModelPicker } from "@/components/model-picker";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";

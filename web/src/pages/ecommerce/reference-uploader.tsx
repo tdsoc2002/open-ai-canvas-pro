@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react";
+import { Plus, X } from "@/components/ui/icons";
 import { Popover, Select } from "antd";
 import { useRef, useState } from "react";
 import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";

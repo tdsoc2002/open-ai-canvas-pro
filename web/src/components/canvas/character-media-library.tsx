@@ -1,5 +1,5 @@
 import { Input } from "antd";
-import { Check, ImagePlus, Loader2, Pause, Play, Search, Upload } from "lucide-react";
+import { Check, ImagePlus, Loader2, Pause, Play, Search, Upload } from "@/components/ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 

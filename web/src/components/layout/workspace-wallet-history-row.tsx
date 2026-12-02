@@ -1,4 +1,4 @@
-import { Coins, CreditCard } from "lucide-react";
+import { Coins, CreditCard } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { formatCreditDisplay, formatCredits } from "@/constant/credits";

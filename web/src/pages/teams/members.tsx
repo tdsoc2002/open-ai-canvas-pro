@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Popconfirm, Table } from "antd";
-import { Mail, UserPlus, UserRound, Users } from "lucide-react";
+import { Mail, UserPlus, UserRound, Users } from "@/components/ui/icons";
 import { useNavigate, useOutletContext } from "react-router";
 import { PageHeader } from "@/components/layout/workspace-page";
 import { StatusBadge } from "@/components/ui/base/badges";

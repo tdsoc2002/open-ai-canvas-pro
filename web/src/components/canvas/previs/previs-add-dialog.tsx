@@ -1,7 +1,7 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import { Grid, OrbitControls } from "@react-three/drei";
 import { ColorPicker, Modal, Slider } from "antd";
-import { Box, Building2, Camera, FileUp, Lightbulb, Shuffle, UserRound, Users } from "lucide-react";
+import { Box, Building2, Camera, FileUp, Lightbulb, Shuffle, UserRound, Users } from "@/components/ui/icons";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Color, Object3D, type PerspectiveCamera } from "three";
 

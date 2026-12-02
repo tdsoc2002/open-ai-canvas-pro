@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { ArrowRight, ClipboardCheck, Copyright, FolderPlus, Plus, RefreshCw, Search, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Copyright, FolderPlus, Plus, RefreshCw, Search, Sparkles, UserRound, type IconComponent } from "@/components/ui/icons";
 import { useState, type ReactNode } from "react";
 
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -17,7 +17,7 @@ type ExpiryFilter = Exclude<ArkExpiryStatus, "none">;
 
 export const adminArkGroupsQueryKey = ["admin-ark-groups"] as const;
 
-const ARK_KIND_ICON: Record<ArkGroupKind, LucideIcon> = { real: UserRound, virtual: Sparkles, ip: Copyright };
+const ARK_KIND_ICON: Record<ArkGroupKind, IconComponent> = { real: UserRound, virtual: Sparkles, ip: Copyright };
 
 /** 全部素材组：用户自建与平台素材组统一管理；类型卡片即类型筛选，归属与授权状态在工具栏筛选。 */
 export function ArkAdminGroupsTab({ onOpenReviews }: { onOpenReviews: () => void }) {
@@ -296,7 +296,7 @@ export function ArkAdminGroupsTab({ onOpenReviews }: { onOpenReviews: () => void
 }
 
 /** 概览卡片：传 active 时是类型筛选开关（aria-pressed），否则是跳转按钮。 */
-function ArkStatCard({ icon: Icon, label, value, detail, active, tone, onClick }: { icon: LucideIcon; label: string; value?: number; detail?: ReactNode; active?: boolean; tone?: "warning"; onClick: () => void }) {
+function ArkStatCard({ icon: Icon, label, value, detail, active, tone, onClick }: { icon: IconComponent; label: string; value?: number; detail?: ReactNode; active?: boolean; tone?: "warning"; onClick: () => void }) {
     return (
         <button type="button" className={cn("admin-ark-stat", active && "is-active", tone && `is-${tone}`)} aria-pressed={active} onClick={onClick}>
             <span className="admin-ark-stat-head">

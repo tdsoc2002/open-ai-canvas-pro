@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button } from "antd";
-import { AlertTriangle, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, RefreshCw, Sparkles } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { RelativeTime } from "@/components/ui/product/relative-time";

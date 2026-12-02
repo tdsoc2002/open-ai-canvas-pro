@@ -1,4 +1,4 @@
-import { AudioLines, Check, Film, Image, MessageSquareText } from "lucide-react";
+import { AudioLines, Check, Film, Image, MessageSquareText } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { ModelIcon } from "@/components/model-picker";
@@ -79,16 +79,12 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
                                                     <span className="block break-words text-xs font-semibold" title={modelName}>
                                                         {modelName}
                                                     </span>
-                                                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[var(--fs-tiny)] text-foreground/45">
-                                                        <span className="max-w-full truncate">{channel.scope === "system" ? t("account.settings.models.systemModel") : channel.name || t("account.settings.channels.unnamed")}</span>
-                                                        <span className="model-default-option-scope">{channel.scope === "system" ? t("account.settings.models.scopeSystem") : t("account.settings.models.scopeCustom")}</span>
-                                                        {creditsEnabled && cost ? (
-                                                            <span className="model-default-price">
-                                                                {formatPrice(cost.billingMode === "token" ? cost.outputTokenPriceMicrocredits || 0 : cost.unitPriceMicrocredits)} /
-                                                                {cost.billingMode === "token" ? t("account.settings.models.unitToken") : cost.billingMode === "per_second" ? t("account.settings.models.unitSecond") : t("account.settings.models.unitCall")}
-                                                            </span>
-                                                        ) : null}
-                                                    </span>
+                                                    {creditsEnabled && cost ? (
+                                                        <span className="model-default-price block text-[var(--fs-tiny)] text-foreground/45">
+                                                            {formatPrice(cost.billingMode === "token" ? cost.outputTokenPriceMicrocredits || 0 : cost.unitPriceMicrocredits)} /
+                                                            {cost.billingMode === "token" ? t("account.settings.models.unitToken") : cost.billingMode === "per_second" ? t("account.settings.models.unitSecond") : t("account.settings.models.unitCall")}
+                                                        </span>
+                                                    ) : null}
                                                 </span>
                                                 <span className={cn("model-default-option-check grid size-5 shrink-0 place-items-center rounded-full", selected ? "is-selected" : "text-transparent")}>
                                                     <Check className="size-3" strokeWidth={2.5} />

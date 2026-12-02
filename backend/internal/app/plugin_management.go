@@ -63,10 +63,6 @@ var officialApplicationPolicies = map[string]PluginManagementView{
 		Origin: PluginOriginOfficial, Kind: PluginKindApplication,
 		ActivationScope: PluginScopeSystem, ConfigurationScope: PluginConfigurationSystem,
 	},
-	WorkflowPluginRunningHub: {
-		Origin: PluginOriginOfficial, Kind: PluginKindApplication,
-		ActivationScope: PluginScopeUser, ConfigurationScope: PluginConfigurationUser,
-	},
 	PluginEagleAssetConnector: {
 		Origin: PluginOriginOfficial, Kind: PluginKindApplication,
 		ActivationScope: PluginScopeUser, ConfigurationScope: PluginConfigurationUser,
@@ -238,15 +234,8 @@ func (s *Service) pluginStateForUser(actor *model.User, pluginID string, items [
 				userEnabled, userConfigured = userState.Enabled, true
 			}
 		}
-		// Preserve the old globally-enabled workflow behavior until each user
-		// explicitly saves a personal choice. Other official applications were
-		// already controlled by each user's local installation state.
-		if !userConfigured {
-			if pluginID == PluginMediaConversion || pluginID == PluginUserFeedback {
-				userEnabled = true
-			} else if hasRuntime && pluginID == WorkflowPluginRunningHub {
-				userEnabled = runtimePlugin.Status == "enabled"
-			}
+		if !userConfigured && (pluginID == PluginMediaConversion || pluginID == PluginUserFeedback) {
+			userEnabled = true
 		}
 	}
 	effective := platformAvailable

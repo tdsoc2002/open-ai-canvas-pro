@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Check, RefreshCw, X } from "lucide-react";
+import { Check, RefreshCw, X } from "@/components/ui/icons";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { useState } from "react";
 

@@ -6,7 +6,7 @@ import { applyGeneratedMediaResultMetadata, videoMetadata } from "@/lib/canvas/c
 import { commitProducedModel, producedModelCandidateForGeneration, producedModelLabel, submittedProducedModel } from "@/lib/canvas/produced-model";
 import { searchCanvasNodes } from "@/lib/canvas/canvas-node-search";
 import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
-import { effectiveConfigForCustomChannels, type AiConfig } from "@/stores/use-config-store";
+import { normalizeConfigSnapshot, type AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const config = {
@@ -89,7 +89,7 @@ describe("produced model", () => {
     });
 
     test("resolves a display name and otherwise shows the model id", () => {
-        const resolved = effectiveConfigForCustomChannels(config, true);
+        const resolved = normalizeConfigSnapshot({ config }).config;
         expect(producedModelLabel(resolved, "system-1::gpt-image-1")).toBe("图像 Pro");
         expect(producedModelLabel(resolved, "user-1::flux-dev")).toBe("flux-dev");
         expect(producedModelLabel(resolved, "logical-image")).toBe("图像 Pro");

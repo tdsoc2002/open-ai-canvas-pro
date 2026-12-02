@@ -1,5 +1,5 @@
 import type { ColumnsType } from "antd/es/table";
-import { ArrowRight, ChevronDown, Filter, Flag, Info, LogIn, LogOut, Route } from "lucide-react";
+import { ArrowRight, ChevronDown, Filter, Flag, Info, LogIn, LogOut, Route } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { siteTrafficPageLabels } from "@/lib/site-traffic";
