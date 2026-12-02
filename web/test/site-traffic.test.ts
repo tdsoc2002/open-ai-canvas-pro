@@ -608,7 +608,7 @@ describe("site traffic explicit production wiring", () => {
         expect(create.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
         const composer = await source("pages/create/creation-workspace.tsx");
         expect(composer).toContain("onSubmit={props.onSubmit}");
-        expect(composer).toContain("onClick={interactionBusy ? undefined : props.onSubmit}");
+        expect(composer).toMatch(/<SubmitButton\b[^>]*disabled=\{interactionBusy \|\| !canSubmit\}[^>]*onClick=\{props\.onSubmit\}/);
     });
 
     test("new-canvas explicit handlers count once and destination auto-create effects do not count", async () => {

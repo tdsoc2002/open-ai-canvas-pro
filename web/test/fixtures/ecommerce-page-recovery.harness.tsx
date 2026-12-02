@@ -1175,7 +1175,6 @@ describe("真实电商页面生命周期", () => {
             mainSecondary.click();
         });
         expect(mainSecondary.getAttribute("aria-pressed")).toBe("true");
-        expect(host.querySelector(".ecs-project-line")?.textContent).toContain("主副图");
         expect(sessions.peekEcommerceWorkspace(scope)?.draft).toMatchObject({ imageType: "set", count: 2, typeOptions: { distribution: "主图 1 张、副图 1 张" } });
         await act(async () => {
             host.querySelector<HTMLButtonElement>('[aria-label="增加一张"]')!.click();

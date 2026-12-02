@@ -6,6 +6,13 @@
  */
 
 @layer utilities {
+    [data-generation-mode="video"] .canvas-node-composer-footer .canvas-model-picker-trigger-icon,
+    [data-generation-mode="video"] .canvas-node-composer-footer .canvas-model-picker-trigger-icon > :is(img, svg) {
+        width: var(--space-4);
+        height: var(--space-4);
+        flex: none;
+    }
+
     .creation-model-picker.canvas-composer-model-picker {
         width: min(210px, 25vw);
         height: 36px;

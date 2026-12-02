@@ -129,7 +129,8 @@ async function clickButton(label: string) {
 test("the empty top-up view keeps storage visible and offers direct redemption", async () => {
     const modal = await renderWallet("topup");
     try {
-        expect(document.querySelector(".wallet-topup-group.is-storage")?.textContent).toContain("已用 0 B / 1.0 GB");
+        expect(document.querySelector(".workspace-wallet-balance.is-storage strong")?.textContent).toBe("0 B / 1.0 GB");
+        expect(document.querySelector(".wallet-topup-group.is-storage h3")?.textContent).toBe("存储空间套餐");
         const notice = document.querySelector(".wallet-topup-unavailable");
         expect(notice?.textContent).toContain("在线充值暂不可用");
         expect(document.body.textContent).not.toContain("暂未上架存储空间套餐");
@@ -138,7 +139,7 @@ test("the empty top-up view keeps storage visible and offers direct redemption",
         await act(async () => redeem?.click());
         expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("兑换");
         expect(document.querySelector(".workspace-wallet-redeem-row input")).toBeTruthy();
-        expect(document.querySelector(".wallet-topup-storage-usage")).toBeNull();
+        expect(document.querySelector(".wallet-topup-group.is-storage")).toBeNull();
     } finally {
         await modal.close();
     }

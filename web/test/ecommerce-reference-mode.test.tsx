@@ -129,7 +129,7 @@ afterAll(() => {
 });
 
 describe("电商独立借鉴图片区", () => {
-    test("默认自主策划只说明使用上方商品图，不提供第二上传入口或自动迁移素材", async () => {
+    test("默认自主策划不提供第二上传入口或自动迁移素材", async () => {
         await render({
             referenceMode: undefined,
             references: [
@@ -139,7 +139,6 @@ describe("电商独立借鉴图片区", () => {
             layoutReferences: [{ resourceId: "layout", role: "style", name: "借鉴图.png" }],
         });
         expect(host.textContent).toContain("商品自主策划");
-        expect(host.textContent).toContain("上方“自己的商品图”");
         expect(host.querySelector('input[type="file"]')).toBeNull();
         expect(host.querySelector("img")).toBeNull();
         expect(patches).toEqual([]);

@@ -13419,8 +13419,6 @@
             box-shadow: none;
         }
 
-        .canvas-node-composer-footer .canvas-model-picker-trigger-icon,
-        .canvas-node-composer-footer .canvas-model-picker-trigger-icon > :is(img, svg),
         .canvas-video-composer-control-icon {
             width: var(--space-4);
             height: var(--space-4);

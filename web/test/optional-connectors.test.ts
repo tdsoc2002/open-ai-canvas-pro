@@ -107,11 +107,11 @@ test("a connector opened under another account cannot import or write", async ()
     expect(h.context.runtimeLoads).toBe(0);
 });
 
-test("skill editor and RunningHub settings use executable dynamic-import boundaries", async () => {
-    for (const [source, heavy] of [
-        ["pages/skills/skill-workbench-route.tsx", "./workbench"],
-        ["pages/settings/index.tsx", "./runninghub-settings-pane"],
-    ]) {
+test("the skill editor stays lazy and settings do not load the retired RunningHub pane", async () => {
+    for (const [source, heavy, expectedKinds] of [
+        ["pages/skills/skill-workbench-route.tsx", "./workbench", ["dynamic-import"]],
+        ["pages/settings/index.tsx", "./runninghub-settings-pane", []],
+    ] as const) {
         const kinds: string[] = [];
         const built = await Bun.build({
             entrypoints: [fileURLToPath(new URL(`../src/${source}`, import.meta.url))],
@@ -130,6 +130,6 @@ test("skill editor and RunningHub settings use executable dynamic-import boundar
             ],
         });
         expect(built.success).toBe(true);
-        expect(kinds).toEqual(["dynamic-import"]);
+        expect(kinds).toEqual([...expectedKinds]);
     }
 });

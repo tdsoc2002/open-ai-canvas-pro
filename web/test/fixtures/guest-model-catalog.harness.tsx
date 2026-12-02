@@ -141,7 +141,7 @@ for (const component of ["picker", "composer"] as const) {
             );
             expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe("游客可见视频模型");
             expect(requests).toEqual([]);
-            if (component === "composer") expect(host.querySelector('button[aria-label^="预估"]')).not.toBeNull();
+            if (component === "composer") expect(host.querySelector(".creation-submit-cost")?.textContent).toMatch(/^约 .+积分$/);
             await act(async () => useUserStore.setState({ user: { id: "member", username: "member", displayName: "会员", role: "user", status: "active" } }));
             expect(requests.length).toBeGreaterThan(0);
             expect(requests.every((url) => url === "/model-catalog/quote")).toBe(true);
@@ -149,7 +149,7 @@ for (const component of ["picker", "composer"] as const) {
             await act(async () => useUserStore.setState({ user: null }));
             expect(requests).toHaveLength(count);
             expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe("游客可见视频模型");
-            if (component === "composer") expect(host.querySelector('button[aria-label^="预估"]')).not.toBeNull();
+            if (component === "composer") expect(host.querySelector(".creation-submit-cost")?.textContent).toMatch(/^约 .+积分$/);
         } finally {
             await act(async () => root.unmount());
             apiClient.defaults.adapter = originalAdapter;

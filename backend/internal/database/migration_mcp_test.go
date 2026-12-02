@@ -37,7 +37,7 @@ func agentMCPMigrationFixture(t *testing.T) (*gorm.DB, migration, []schemaMigrat
 	if err := db.AutoMigrate(&schemaMigration{}); err != nil {
 		t.Fatal(err)
 	}
-	seedHistoricalBillingOrders(t, db)
+	seedHistoricalOrderTables(t, db)
 	createCanvasTableBeforeFolders(t, db)
 	// Record the published v99 ledger without rerunning unrelated historical
 	// business conversions. No MCP table exists before this upgrade.

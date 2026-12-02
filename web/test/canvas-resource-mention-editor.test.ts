@@ -65,7 +65,7 @@ describe("canvas resource mention editor", () => {
 
         expect(editor).toContain("useResolvedCanvasResourceReferences");
         expect(panel).toContain("<LoaderCircle className=");
-        expect(panel).toContain("animate-spin motion-reduce:animate-none");
+        expect(panel).toContain("motion-safe:animate-spin");
         expect(panel).not.toContain("isRunning ? theme.accent.danger");
         expect(configComposer).toContain("CanvasResourceMentionTextarea");
         expect(configComposer).toContain("composerReferences(inputs, skillReferences)");
