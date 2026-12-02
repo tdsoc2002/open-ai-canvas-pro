@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
 )
 
@@ -95,6 +96,14 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 			key = uuid.NewString()
 		}
 		request.Extra["idempotencyKey"] = key
+		seedanceOptions := request.ProviderOptions[string(model.ChannelInterfaceVolcengineArkSeedance25)]
+		draftTaskID, _ := seedanceOptions["draft_task_id"].(string)
+		if strings.TrimSpace(draftTaskID) != "" {
+			source := metadataString(input.Metadata, "source")
+			if source != "drama_production" && source != "canvas_video" {
+				return nil, errors.New("Seedance Draft 升级缺少受支持的任务来源")
+			}
+		}
 		if err := uploadProtocolMedia(ctx, input, adapter, &request); err != nil {
 			return nil, err
 		}

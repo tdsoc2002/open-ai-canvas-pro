@@ -274,7 +274,7 @@ export function WorkspaceWalletModal({
                 styles={{ header: { margin: 0, background: "transparent" } }}
                 footer={null}
                 centered
-                width="min(820px, calc(100vw - 28px))"
+                width="min(1080px, calc(100vw - 28px))"
                 onCancel={onClose}
                 rootClassName="workspace-wallet-modal"
             >

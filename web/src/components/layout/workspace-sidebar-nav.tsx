@@ -146,7 +146,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
     const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
     const user = useUserStore((state) => state.user);
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
-    // 未上传自定义 Logo 时用内置取景框字形（与欢迎页、登录框、加载页同一个 /logo.svg），放在墨色实底方块里；
+    // 未上传自定义 Logo 时使用内置 Lucide Infinity 图标（与欢迎页、登录框、加载页同一个 /logo.svg），放在墨色实底方块里；
     // 自定义 Logo 的配色不可预知，改用中性浅底方块承托。
     const mark = (
         <BrandLogoFrame

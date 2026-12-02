@@ -10,6 +10,7 @@ import { withReferenceImageSize, type ImageDimensions } from "@/lib/canvas/canva
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { resolvedMediaConfig } from "@/lib/media-settings";
 import { tack2aiAudioNodeParameters } from "@/lib/audio-generation";
+import { isSeedance25DraftModel } from "@/lib/seedance-video";
 import type { CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
 import type { CanvasNodeGenerationMode } from "./canvas-node-prompt-panel";
 
@@ -75,7 +76,8 @@ export function buildNodeConfig(globalConfig: AiConfig, node: CanvasNodeData, mo
         size: defaults.size ?? globalConfig.size ?? defaultConfig.size,
         transparentBackground: defaults.transparentBackground ?? "false",
         videoSeconds: defaults.videoSeconds ?? normalizeVideoDuration(globalConfig.videoSeconds ?? defaultConfig.videoSeconds),
-        vquality: defaults.vquality ?? normalizeVideoResolution(globalConfig.vquality || defaultConfig.vquality),
+        vquality: mode === "video" && isSeedance25DraftModel(model) && node.metadata?.videoDraftMode ? "480p" : (defaults.vquality ?? normalizeVideoResolution(globalConfig.vquality || defaultConfig.vquality)),
+        videoDraftMode: mode === "video" && isSeedance25DraftModel(model) ? Boolean(node.metadata?.videoDraftMode) : false,
         videoGenerateAudio: defaults.videoGenerateAudio ?? globalConfig.videoGenerateAudio ?? defaultConfig.videoGenerateAudio,
         videoWatermark: defaults.videoWatermark ?? globalConfig.videoWatermark ?? defaultConfig.videoWatermark,
         audioMode: node.metadata?.audioMode || "auto",

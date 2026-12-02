@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, CircleHelp } from "lucide-react";
 import { Popover } from "antd";
@@ -12,7 +12,7 @@ import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
 import { compatibleModelInGroup, configuredModelDisplayName, modelCompatibilityError, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
 import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel, type ModelPickerGroup } from "@/lib/model-picker-groups";
-import { isSeedanceVideoModel } from "@/lib/seedance-video";
+import { isSeedance25DraftModel, isSeedanceVideoModel } from "@/lib/seedance-video";
 import { compareVideoResolutions, formatVideoResolutionLabel, videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { cn } from "@/lib/utils";
 import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
@@ -48,6 +48,9 @@ type ModelPickerProps = {
     modelDisabledReason?: (model: string) => string;
     /** 窄宽度时渐进收纳触发器文案（全量→只留分组名→只留图标），由容器查询实现；仅画布 Agent 输入框启用。 */
     adaptiveTrigger?: boolean;
+    /** 仅视频节点使用：Seedance 2.5 的 480p Draft → 1080p 模式。 */
+    videoDraftMode?: boolean;
+    onVideoDraftModeChange?: (enabled: boolean) => void;
 };
 
 export function ModelPicker({
@@ -71,6 +74,8 @@ export function ModelPicker({
     catalogSource = "session",
     modelDisabledReason,
     adaptiveTrigger = false,
+    videoDraftMode = false,
+    onVideoDraftModeChange,
 }: ModelPickerProps) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const userId = useUserStore((state) => state.user?.id);
@@ -116,7 +121,7 @@ export function ModelPicker({
     const currentChannel = current ? resolveModelChannel(config, current) : undefined;
     const isCurrentCustomChannel = Boolean(current && currentChannel && currentChannel.scope !== "system");
     const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.key === current)) : undefined;
-    const selectedOptionName = selectedProduct?.models.find((item) => item.key === current)?.label;
+    const selectedOptionName = videoDraftMode && current && isSeedance25DraftModel(current) ? "Seedance 2.5（样片模式）" : selectedProduct?.models.find((item) => item.key === current)?.label;
     const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
     const triggerLabel = selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel);
 
@@ -253,7 +258,7 @@ export function ModelPicker({
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
         const displayModel = model || (selected ? current : modelGroup.models[0]);
         const disabledReason = model ? "" : usable.length ? modelCompatibilityError(config, usable[0], selectionRequirements) || "当前输入不符合该模型能力" : modelDisabledReason?.(modelGroup.models[0]) || "该模型不可用";
-        return (
+        const regularOption = (
             <ModelPickerOption
                 key={modelGroup.key}
                 config={config}
@@ -266,15 +271,42 @@ export function ModelPicker({
                 quoteUserId={open && !catalogPending && model ? userId : undefined}
                 requirements={requirements}
                 disabledReason={disabledReason}
-                selected={selected}
+                selected={selected && !videoDraftMode}
                 owner={pickerId}
                 popoverClassName={popoverClassName}
                 onSelect={() => {
                     if (!model) return;
                     onChange(model);
+                    onVideoDraftModeChange?.(false);
                     if (compact) closePickerAndRestoreFocus();
                 }}
             />
+        );
+        if (capability !== "video" || !model || !isSeedance25DraftModel(model) || !onVideoDraftModeChange) return regularOption;
+        return (
+            <Fragment key={`${modelGroup.key}:draft`}>
+                {regularOption}
+                <ModelPickerOption
+                    config={config}
+                    model={model}
+                    capability={capability}
+                    showConfiguredModelName={showConfiguredModelName}
+                    label="Seedance 2.5（样片模式）"
+                    inlineChannel={compact ? modelChannelLabel(config, model) : undefined}
+                    showPrice={showOptionPrices && creditsEnabled}
+                    quoteUserId={open && !catalogPending ? userId : undefined}
+                    requirements={requirements}
+                    disabledReason={disabledReason}
+                    selected={selected && videoDraftMode}
+                    owner={pickerId}
+                    popoverClassName={popoverClassName}
+                    onSelect={() => {
+                        onChange(model);
+                        onVideoDraftModeChange(true);
+                        if (compact) closePickerAndRestoreFocus();
+                    }}
+                />
+            </Fragment>
         );
     };
     const content = (

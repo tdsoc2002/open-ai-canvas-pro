@@ -37,6 +37,10 @@ const ratios = Object.keys(rasterRows).map((label) => {
 export function isSeedanceVideoModel(model: string): boolean {
     return /seedance/i.test(model);
 }
+export function isSeedance25DraftModel(model: string): boolean {
+    const value = modelOptionName(model).toLowerCase();
+    return value === "doubao-seedance-2-5-260628" || value.includes("seedance-2-5-260628");
+}
 export function isSeedanceFastModel(model: string): boolean {
     return isSeedanceVideoModel(model) && /fast/i.test(model);
 }

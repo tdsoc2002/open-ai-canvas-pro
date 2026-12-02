@@ -36,5 +36,7 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     skillMetadata: SkillRuntimeMetadata;
     taskContext?: { conversationId?: string; messageId?: string };
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
+    /** Seedance 2.5 样片完成后的用户确认升级请求。 */
+    videoDraftUpgradeTaskId?: string;
     registerPendingNodeIds: (nodeIds: string[]) => void;
 };

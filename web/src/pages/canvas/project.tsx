@@ -2374,6 +2374,9 @@ function CanvasViewportPage() {
                     onPromptChange={handleNodePromptChange}
                     onConfigChange={handleConfigNodeChange}
                     onGenerate={handleGenerateNode}
+                    onVideoDraftAction={(nodeId, action, prompt) => {
+                        void handleGenerateNode(nodeId, "video", prompt, { videoDraftAction: action, skipDuplicateConfirmation: true });
+                    }}
                     onRemoveReference={handleRemoveNodeReference}
                     onReorderReferences={handleReorderNodeReferences}
                     onReplaceReference={handleReplaceNodeReference}

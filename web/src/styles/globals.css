@@ -13240,6 +13240,14 @@
             background-color var(--button-motion),
             color var(--button-motion);
     }
+    .canvas-node-generate-button.is-draft {
+        width: auto;
+        min-width: 132px;
+        padding-inline: var(--space-3);
+        border-radius: var(--button-radius);
+        font-size: var(--fs-caption);
+        font-weight: 600;
+    }
     .canvas-node-generate-button > svg {
         width: var(--space-5);
         height: var(--space-5);
@@ -13255,6 +13263,83 @@
         cursor: default;
         color: var(--cn-muted) !important;
         background: var(--canvas-composer-control-hover);
+    }
+
+    .canvas-node-draft-actions {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: var(--space-1);
+    }
+
+    .canvas-node-draft-hint {
+        max-width: 250px;
+        color: var(--cn-muted);
+        font-size: var(--fs-tiny);
+        line-height: var(--lh-tight);
+        text-align: right;
+    }
+
+    .canvas-node-draft-status {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 2px;
+        color: var(--cn-muted);
+        font-size: var(--fs-tiny);
+        line-height: var(--lh-tight);
+        text-align: right;
+    }
+
+    .canvas-node-draft-status strong {
+        color: var(--cn-text);
+        font-size: var(--fs-caption);
+        font-weight: 600;
+    }
+
+    .canvas-node-draft-error {
+        max-width: 260px;
+        color: var(--button-danger-fg);
+        overflow-wrap: anywhere;
+    }
+
+    .canvas-node-draft-action-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-1);
+    }
+
+    .canvas-node-draft-action {
+        min-height: var(--space-8);
+        padding-inline: var(--space-3);
+        border: 1px solid transparent;
+        border-radius: var(--button-radius);
+        font-size: var(--fs-caption);
+        font-weight: 500;
+        cursor: pointer;
+    }
+
+    .canvas-node-draft-action.is-secondary {
+        border-color: var(--canvas-composer-border);
+        background: transparent;
+        color: var(--cn-text);
+    }
+
+    .canvas-node-draft-action.is-primary {
+        background: var(--button-primary-bg);
+        color: var(--button-primary-fg);
+    }
+
+    .canvas-node-draft-action:not(:disabled):hover {
+        filter: brightness(1.06);
+    }
+
+    .canvas-node-draft-action:disabled {
+        cursor: default;
+        opacity: 0.55;
     }
 
     [data-generation-mode="video"] {
@@ -24389,7 +24474,7 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
 /* 顶栏积分中心：真实余额、充值、兑换与流水集中在一个消费型弹窗中。 */
 .workspace-wallet-modal .ant-modal-container {
     display: flex;
-    height: min(560px, calc(100dvh - 32px));
+    height: min(700px, calc(100dvh - 32px));
     flex-direction: column;
     border: 1px solid var(--user-border);
     border-radius: var(--radius-2xl);

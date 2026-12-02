@@ -1,7 +1,7 @@
 import { Button, Skeleton } from "antd";
 import { ArrowRight, Check, CircleAlert, Coins, FolderOpen, HardDrive } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 
 import { PaymentBrandIcon } from "@/components/payment-brand-icons";
 import { Callout } from "@/components/ui/product/callout";
@@ -120,20 +120,9 @@ function StorageSummary({ usage, grants, onCleanAssets }: { usage?: AccountFileS
     const meter = accountStorageMeter(usage);
     const stateMessage = accountStorageStateMessage(meter);
     const activeGrants = grants.filter((grant) => storageGrantActive(grant));
-    if (!usage && !activeGrants.length) return null;
+    if (!meter.purchasedLabel && !stateMessage && !activeGrants.length) return null;
     return (
         <div className="wallet-topup-storage">
-            {usage ? (
-                <div className="wallet-topup-storage-usage">
-                    <span>
-                        <Trans i18nKey="account.wallet.topup.used" values={{ used: meter.usedLabel, total: meter.totalLabel }} components={{ b: <b /> }} />
-                    </span>
-                    <span className={cn("wallet-topup-storage-track", `is-${meter.tone}`)} aria-hidden="true">
-                        <span style={{ width: `${meter.percent}%` }} />
-                    </span>
-                    <span>{t("account.layout.storage.remaining", { size: meter.remainingLabel })}</span>
-                </div>
-            ) : null}
             {meter.purchasedLabel ? <span className="wallet-topup-storage-split">{t("account.wallet.topup.basePurchased", { base: meter.baseLabel, purchased: meter.purchasedLabel })}</span> : null}
             {stateMessage ? (
                 <div className={cn("wallet-topup-storage-alert", meter.state === "read_only" && "is-read-only")} role="status">

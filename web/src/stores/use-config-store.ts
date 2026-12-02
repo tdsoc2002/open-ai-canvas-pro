@@ -167,6 +167,7 @@ export type AiConfig = {
     audioEmotionCalm: string;
     videoSeconds: string;
     vquality: string;
+    videoDraftMode?: boolean;
     videoGenerateAudio: string;
     videoWatermark: string;
     videoArkPrivateAssetUpload: string;
@@ -223,6 +224,7 @@ export const defaultConfig: AiConfig = {
     audioEmotionCalm: "0",
     videoSeconds: "6",
     vquality: "720",
+    videoDraftMode: false,
     videoGenerateAudio: "true",
     videoWatermark: "false",
     videoArkPrivateAssetUpload: "true",

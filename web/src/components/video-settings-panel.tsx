@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
 import { Switch } from "@/components/ui/base/switch";
 
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
-import { boolConfig, isSeedanceFastModel, isSeedanceVideoConfig, normalizeSeedanceRatio } from "@/lib/seedance-video";
+import { boolConfig, isSeedance25DraftModel, isSeedanceFastModel, isSeedanceVideoConfig, normalizeSeedanceRatio } from "@/lib/seedance-video";
 import { isVolcengineArkVideoProtocol } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { compareVideoResolutions, formatVideoResolutionLabel, isVideoResolutionMatch, normalizeVideoDuration, videoResolutionComparisonKey, VIDEO_DURATION_MIN } from "@/lib/video-generation-options";
@@ -123,6 +123,7 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
     const duration = Number(seconds);
     const useArkPrivateAssets = boolConfig(config.videoArkPrivateAssetUpload, true);
     const isArkSeedance = isVolcengineArkVideoProtocol(resolveModelRequestConfig(config, config.model).interfaceType);
+    const draftMode = Boolean(config.videoDraftMode) && isSeedance25DraftModel(model);
 
     return (
         <ImageSettingsTheme theme={theme}>
@@ -130,9 +131,9 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
                 {showTitle ? <div className="text-sm font-semibold">视频设置</div> : null}
                 <SettingGroup title="分辨率">
                     <div className={optionGrid}>
-                        {profile.resolutions.toSorted(compareVideoResolutions).map((value) => {
+                        {profile.resolutions.toSorted(compareVideoResolutions).filter((value) => !draftMode || isVideoResolutionMatch(value, "480p")).map((value) => {
                             const item = { value, label: formatVideoResolutionLabel(value) };
-                            const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
+                            const disabled = (draftMode && item.value !== "480p") || (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
                             return (
                                 <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
                                     {item.label}

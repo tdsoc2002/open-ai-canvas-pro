@@ -18,6 +18,7 @@ import { generationErrorMessage, generationFailureMetadata } from "@/lib/generat
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelCompatibilityError, modelGroupReferenceLimits, modelPromptLengthError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import { navigateToSettings } from "@/lib/settings-navigation";
+import { isSeedance25DraftModel } from "@/lib/seedance-video";
 import type { Skill } from "@/services/api/skills";
 import { skillRuntime } from "@/services/skill-runtime";
 import { loadPromptMentionedAssets } from "@/services/user-data-sync";
@@ -60,6 +61,7 @@ export type CanvasNodeGenerationOptions = {
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     onTaskUpdate?: (task: GenerationTask) => void;
     skipDuplicateConfirmation?: boolean;
+    videoDraftAction?: "draft" | "final";
     inputSnapshot?: CanvasBatchInputSnapshot;
 };
 
@@ -116,9 +118,19 @@ export function useCanvasGenerationExecutor({
                         message.info(translate("canvasPage.generation.mergedNodeNoRegenerate"));
                         return;
                     }
+                    if (mode === "video" && sourceNode?.metadata?.videoDraftStage === "draft_ready" && !options?.videoDraftAction) {
+                        message.info("480P 样片已完成，请选择“重新生成 480P 样片”或“生成正式版 1080P”");
+                        return;
+                    }
+                    const draftUpgradeTaskId = mode === "video" && options?.videoDraftAction === "final" ? sourceNode?.metadata?.videoDraftTaskId?.trim() : undefined;
+                    if (mode === "video" && options?.videoDraftAction === "final" && (!sourceNode?.metadata?.videoDraftStage || sourceNode.metadata.videoDraftStage !== "draft_ready" || !draftUpgradeTaskId)) {
+                        message.warning("样片尚未完成，暂时无法生成 1080P 正式版");
+                        return;
+                    }
                     // 与提示词面板同一来源：第一张上游参考图决定未选尺寸时的默认比例。
                     const referenceImageSize = mode === "image" ? canvasReferenceImageDimensions(nodeId, nodesRef.current, connectionsRef.current) : undefined;
                     let generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode, undefined, false, referenceImageSize);
+                    if (mode === "video" && isSeedance25DraftModel(generationConfig.model)) generationConfig = { ...generationConfig, videoDraftMode: sourceNode?.metadata?.videoDraftMode === true };
                     const hasLiveBatchChildren =
                         sourceNode?.type === CanvasNodeType.Image && (sourceNode.metadata?.batchChildIds || []).some((childId) => nodesRef.current.some((node) => node.id === childId && node.metadata?.batchRootId === sourceNode.id));
                     const hasStaleImageBatchState =
@@ -185,12 +197,14 @@ export function useCanvasGenerationExecutor({
                         const baseContext = resolveCanvasBatchInputContext(options?.inputSnapshot, () => buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, contextPrompt, contextAssets, promptOnly));
                         const requirements = generationModelRequirements(mode, baseContext, sourceNode, generationConfig, true);
                         generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode, requirements, false, referenceImageSize);
+                        if (mode === "video" && isSeedance25DraftModel(generationConfig.model)) generationConfig = { ...generationConfig, videoDraftMode: sourceNode?.metadata?.videoDraftMode === true };
                         const compatibilityError = usesWorkflowProvider ? "" : modelCompatibilityError(generationConfig, generationConfig.model, requirements);
                         if (compatibilityError) throw new Error(translate("canvasPage.generation.modelIncompatible", { error: compatibilityError }));
                         const referenceLimits = usesWorkflowProvider ? undefined : modelGroupReferenceLimits(effectiveConfig, generationConfig.model, mode, requirements);
                         rawGenerationContext = await hydrateNodeGenerationContext(baseContext, projectId, domainProjectId, mode, mode === "video" && Boolean(referenceLimits?.maxAudios), !promptOnly, referenceLimits, false);
                         const hydratedRequirements = generationModelRequirements(mode, rawGenerationContext, sourceNode, generationConfig);
                         generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode, hydratedRequirements, false, referenceImageSize);
+                        if (mode === "video" && isSeedance25DraftModel(generationConfig.model)) generationConfig = { ...generationConfig, videoDraftMode: sourceNode?.metadata?.videoDraftMode === true };
                         const hydratedCompatibilityError = usesWorkflowProvider ? "" : modelCompatibilityError(generationConfig, generationConfig.model, hydratedRequirements);
                         if (hydratedCompatibilityError) throw new Error(translate("canvasPage.generation.modelIncompatible", { error: hydratedCompatibilityError }));
                     } catch (error) {
@@ -302,7 +316,7 @@ export function useCanvasGenerationExecutor({
                         promptTemplateVariables: sourceNode?.metadata?.promptTemplateVariables,
                         context: generationContext,
                     });
-                    const duplicateConfirmationRequired = !options?.skipDuplicateConfirmation && !options?.retryContext && sourceNode?.metadata?.lastGenerationRequestFingerprint === requestFingerprint;
+                    const duplicateConfirmationRequired = !draftUpgradeTaskId && !options?.skipDuplicateConfirmation && !options?.retryContext && sourceNode?.metadata?.lastGenerationRequestFingerprint === requestFingerprint;
                     if (duplicateConfirmationRequired && !(await confirmDuplicateSubmission())) {
                         finishGenerationRequest(nodeId, preparationController);
                         setRunningNodeId(null);
@@ -379,6 +393,7 @@ export function useCanvasGenerationExecutor({
                         skillMetadata: skillExecution.metadata,
                         taskContext: options?.context,
                         retryContext: options?.retryContext,
+                        videoDraftUpgradeTaskId: draftUpgradeTaskId,
                         setNodes,
                         setConnections,
                         setSelectedNodeIds,

@@ -76,6 +76,7 @@ type CanvasNodePromptPanelProps = {
     onPromptChange: (nodeId: string, prompt: string) => boolean | void;
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onGenerate: (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => void;
+    onVideoDraftAction?: (nodeId: string, action: "draft" | "final", prompt: string) => void;
     mentionReferences?: CanvasResourceReference[];
     onAddReference?: (nodeId: string, reference: CanvasResourceReference) => CanvasResourceReference | undefined;
     onRemoveReference?: (nodeId: string, reference: CanvasResourceReference) => void;
@@ -118,6 +119,7 @@ export function CanvasNodePromptPanel({
     onPromptChange,
     onConfigChange,
     onGenerate,
+    onVideoDraftAction,
     mentionReferences = [],
     onAddReference,
     onRemoveReference,
@@ -307,7 +309,10 @@ export function CanvasNodePromptPanel({
     if (!videoIssue && !frameIssue) {
         videoIssue = mentionIssue || (videoMode && config.model ? modelCompatibilityError(config, config.model, resolvedRequirements) : "");
     }
-    const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || !prompt.trim() || isRunning);
+    const videoDraftStage = mode === "video" ? node.metadata?.videoDraftStage : undefined;
+    const isVideoDraftMode = mode === "video" && node.metadata?.videoDraftMode === true;
+    const isDraftReady = videoDraftStage === "draft_ready";
+    const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || !prompt.trim() || isRunning || isDraftReady);
     const showRemakeUpload = Boolean(videoIssue && onUploadRemakeImage && !inputSummary.imageCount && !inputSummary.characterCount);
     const uploadReference = videoMode && !showRemakeUpload ? onUploadVideoReference : undefined;
     const videoReferenceDisabled = Boolean(node.metadata?.locked) || isRunning || uploadingReference;
@@ -399,8 +404,18 @@ export function CanvasNodePromptPanel({
 
     const removeMotionToolMention = () => updatePromptFromCurrent((currentPrompt) => removeToolMentions(currentPrompt, "motion"));
 
+    const submitVideoDraftAction = (action: "draft" | "final") => {
+        if (!onVideoDraftAction || isRunning) return false;
+        onVideoDraftAction(node.id, action, prompt.trim());
+        return true;
+    };
+
     const changeModel = (model: string) => {
-        if (model !== config.model) onConfigChange(node.id, { model });
+        if (model !== config.model)
+            onConfigChange(node.id, {
+                model,
+                ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
+            });
     };
 
     const chooseVideoReferenceFile = (frame?: CanvasVideoFrameKey) => {
@@ -584,7 +599,26 @@ export function CanvasNodePromptPanel({
         const showCost = creditsEnabled && credits !== null;
         const formattedCredits = credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
         const costLabel = `${routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分`;
-        const actionLabel = isRunning ? "生成中" : mode === "video" ? "提交" : showCost ? `${costLabel}，生成` : "生成";
+        if (mode === "video" && isDraftReady && onVideoDraftAction) {
+            return (
+                <div className="canvas-node-draft-actions">
+                    <div className="canvas-node-draft-status" role="status">
+                        <strong>480P 样片已完成</strong>
+                        <span>确认画面后再生成 1080P 正式视频</span>
+                        {node.metadata?.videoDraftError ? <span className="canvas-node-draft-error">上次升级失败：{node.metadata.videoDraftError}</span> : null}
+                    </div>
+                    <div className="canvas-node-draft-action-row">
+                        <button type="button" className="canvas-node-draft-action is-secondary" disabled={isRunning} onClick={() => submitVideoDraftAction("draft")}>
+                            重新生成 480P 样片
+                        </button>
+                        <button type="button" className="canvas-node-draft-action is-primary" disabled={isRunning} onClick={() => submitVideoDraftAction("final")}>
+                            生成正式版 1080P
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+        const actionLabel = isRunning ? "生成中" : isVideoDraftMode ? "生成 480P 样片" : mode === "video" ? "提交" : showCost ? `${costLabel}，生成` : "生成";
         return (
             <div className="canvas-node-generate">
                 {showCost ? (
@@ -597,8 +631,8 @@ export function CanvasNodePromptPanel({
                         </span>
                     </span>
                 ) : null}
-                <button type="button" className="canvas-node-generate-button" disabled={isSubmitDisabled} aria-busy={isRunning} aria-label={actionLabel} title={videoIssue || actionLabel} onClick={() => (expanded ? submitExpandedPrompt() : submit())}>
-                    {isRunning ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> : mode === "video" ? "提交" : <ArrowUp aria-hidden />}
+                <button type="button" className={`canvas-node-generate-button${isVideoDraftMode ? " is-draft" : ""}`} disabled={isSubmitDisabled} aria-busy={isRunning} aria-label={actionLabel} title={videoIssue || actionLabel} onClick={() => (expanded ? submitExpandedPrompt() : submit())}>
+                    {isRunning ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> : isVideoDraftMode ? "生成 480P 样片" : mode === "video" ? "提交" : <ArrowUp aria-hidden />}
                 </button>
             </div>
         );
@@ -612,6 +646,7 @@ export function CanvasNodePromptPanel({
                 </span>
                 {videoModeControl}
                 <ReferenceToolsPopover canAutoMention={canAutoMention} autoLinkEnabled={autoLinkEnabled} onAutoMention={() => updatePrompt(autoMentionedPrompt)} onAutoLinkEnabledChange={setAutoLinkEnabled} compact />
+                {isVideoDraftMode && !isDraftReady && !isRunning ? <span className="canvas-node-draft-hint">先生成 480P 样片，确认后可生成 1080P 正式版</span> : null}
                 {renderSubmitButton(expanded)}
             </div>
         ) : (
@@ -630,6 +665,16 @@ export function CanvasNodePromptPanel({
                         showOptionPrices={creditsEnabled}
                         variant="creation"
                         showConfiguredModelName
+                        videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
+                        onVideoDraftModeChange={
+                            mode === "video"
+                                ? (enabled) =>
+                                      onConfigChange(node.id, {
+                                          videoDraftMode: enabled,
+                                          ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
+                                      })
+                                : undefined
+                        }
                     />
                 </div>
                 {videoModeControl}
@@ -716,6 +761,7 @@ export function CanvasNodePromptPanel({
                 </div>
                 <div className="canvas-node-composer-send-tools">
                     <ReferenceToolsPopover canAutoMention={canAutoMention} autoLinkEnabled={autoLinkEnabled} onAutoMention={() => updatePrompt(autoMentionedPrompt)} onAutoLinkEnabledChange={setAutoLinkEnabled} compact />
+                    {isVideoDraftMode && !isDraftReady && !isRunning ? <span className="canvas-node-draft-hint">先生成 480P 样片，确认后可生成 1080P 正式版</span> : null}
                     {renderSubmitButton(expanded)}
                 </div>
             </div>
