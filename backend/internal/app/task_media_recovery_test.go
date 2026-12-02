@@ -158,6 +158,11 @@ func TestMediaRecoveryUploadFailureReusesStagedFileAndResource(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	s, db := newMediaRecoveryTestService(t)
 	seedPlatformOSS(t, db, "http://127.0.0.1:1")
+	// Platform OSS failure normally falls back to local storage. Block that write to exercise recovery.
+	localResourceDir := filepath.Join(s.dataDir, "resources")
+	if err := os.WriteFile(localResourceDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	task := seedMediaTask(t, db, providerConfig{})
 	temp, err := s.stageInlineMedia(mediaTestPNG(t))
 	if err != nil {
@@ -178,6 +183,9 @@ func TestMediaRecoveryUploadFailureReusesStagedFileAndResource(t *testing.T) {
 	}
 	if _, err := os.Stat(s.mediaTempPath(temp)); err != nil {
 		t.Fatal("upload failure discarded download", err)
+	}
+	if err := os.Remove(localResourceDir); err != nil {
+		t.Fatal(err)
 	}
 	// Simulate fixing storage configuration on the same existing object identity.
 	resource.Provider, resource.ObjectKey = "local", "recovered/picture.png"
