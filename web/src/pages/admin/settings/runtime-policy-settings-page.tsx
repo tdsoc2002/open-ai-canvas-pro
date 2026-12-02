@@ -23,16 +23,16 @@ type PolicySectionDefinition = {
 };
 
 const resourceFields: PolicyField[] = [
-    { group: "resource", name: "resourceUploadMB", label: "普通资源单文件", extra: "素材上传和远程导入的单文件业务上限。", unit: "MB", max: 999 },
-    { group: "resource", name: "generatedFileMB", label: "单个生成资源", extra: "上游生成响应和落库资源的单文件上限。", unit: "MB", max: 999 },
-    { group: "resource", name: "dailyUploadMB", label: "每日上传总量", extra: "按 UTC 自然日累计资源与附件上传。", unit: "MB", max: 999_999 },
+    { group: "resource", name: "resourceUploadMB", label: "普通资源单文件", extra: "业务层单文件限制，0 表示关闭。系统仍受传输和临时文件预算约束。", unit: "MB", min: 0, max: 999 },
+    { group: "resource", name: "generatedFileMB", label: "单个生成资源", extra: "业务层生成文件限制，0 表示关闭。上游协议和系统响应预算仍然有效。", unit: "MB", min: 0, max: 999 },
+    { group: "resource", name: "dailyUploadMB", label: "每日上传总量", extra: "按 UTC 自然日统计，0 表示关闭业务层每日总量限制。", unit: "MB", min: 0, max: 999_999 },
     { group: "resource", name: "storedFileGB", label: "账号文件总量", extra: "资源文件与 Agent 会话附件合计。", unit: "GB", max: 999 },
-    { group: "resource", name: "structuredDataMB", label: "结构化数据总量", extra: "仅计入画布和素材。Agent 历史单独设置；MCP 配置与调用记录另有每账号 64 MiB 上限。", unit: "MB", max: 999_999 },
-    { group: "resource", name: "taskDataGB", label: "任务数据总量", extra: "任务历史、结果和上游请求日志合计。", unit: "GB", max: 999 },
-    { group: "resource", name: "assetCount", label: "素材数量", extra: "单账号可保存的素材记录数。", unit: "条", max: 999_999_999 },
-    { group: "resource", name: "canvasCount", label: "画布数量", extra: "单账号可保存的画布数量。", unit: "个", max: 999_999_999 },
-    { group: "resource", name: "taskCount", label: "任务历史数量", extra: "单账号保留的任务历史记录数。", unit: "条", max: 999_999_999 },
-    { group: "resource", name: "apiCallLogCount", label: "请求日志数量", extra: "单账号保留的上游请求日志数。", unit: "条", max: 999_999_999 },
+    { group: "resource", name: "structuredDataMB", label: "结构化数据总量", extra: "仅计入画布和素材，0 表示关闭业务层容量限制。Agent 历史单独设置；MCP 配置与调用记录另有每账号 64 MiB 上限。", unit: "MB", min: 0, max: 999_999 },
+    { group: "resource", name: "taskDataGB", label: "任务数据总量", extra: "任务历史、结果和上游请求日志合计，0 表示关闭业务层容量限制。", unit: "GB", min: 0, max: 999 },
+    { group: "resource", name: "assetCount", label: "素材数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断素材写入。", unit: "条", max: 999_999_999 },
+    { group: "resource", name: "canvasCount", label: "画布数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断画布写入。", unit: "个", max: 999_999_999 },
+    { group: "resource", name: "taskCount", label: "任务历史数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断任务写入。", unit: "条", max: 999_999_999 },
+    { group: "resource", name: "apiCallLogCount", label: "请求日志数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断请求日志写入。", unit: "条", max: 999_999_999 },
     { group: "resource", name: "recycleBinRetentionDays", label: "回收站自动清理时间", extra: "素材移入回收站后自动彻底删除的天数，0 表示不自动清理。", unit: "天", min: 0, max: 365 },
 ];
 
@@ -67,8 +67,8 @@ const timeoutFields: PolicyField[] = [
 ];
 
 const agentFields: PolicyField[] = [
-    { group: "resource", name: "agentHistoryMB", label: "每账号 Agent 历史容量", extra: "包括会话、消息、事件和撤销快照。调低不会删除历史；购买文件空间不改变此上限。", unit: "MiB", max: 999_999 },
-    { group: "resource", name: "agentHistoryGlobalMB", label: "平台 Agent 热历史池", extra: "所有账号热 Agent 历史合计上限。旧终态会优先压缩归档，仍不足时拒绝新的历史写入。", unit: "MiB", max: 16_777_216 },
+    { group: "resource", name: "agentHistoryMB", label: "每账号 Agent 历史参考值", extra: "仅用于管理员查看会话、消息、事件和撤销快照用量，不再阻断历史写入。", unit: "MiB", max: 999_999 },
+    { group: "resource", name: "agentHistoryGlobalMB", label: "平台 Agent 热历史参考值", extra: "仅用于管理员查看所有账号热 Agent 历史用量，不再阻断历史写入。", unit: "MiB", max: 16_777_216 },
     {
         group: "task",
         name: "agentStepMaxOutputTokens",
@@ -107,21 +107,21 @@ const agentFields: PolicyField[] = [
 ];
 
 const rateFields: PolicyField[] = [
-    { group: "request", name: "taskCreatePerMinute", label: "任务创建", extra: "每账号每分钟允许创建的任务数。", unit: "次/分钟", max: 999_999 },
-    { group: "request", name: "resourceUploadPerMinute", label: "资源上传", extra: "每账号每分钟上传资源的次数。", unit: "次/分钟", max: 999_999 },
-    { group: "request", name: "resourceImportPerMinute", label: "资源导入", extra: "每账号每分钟导入远程资源的次数。", unit: "次/分钟", max: 999_999 },
-    { group: "request", name: "assetWritePerMinute", label: "素材写入", extra: "每账号每分钟写入素材的次数。", unit: "次/分钟", max: 999_999 },
-    { group: "request", name: "canvasWritePerMinute", label: "画布写入", extra: "每账号每分钟写入画布的次数。", unit: "次/分钟", max: 999_999 },
+    { group: "request", name: "taskCreatePerMinute", label: "任务创建", extra: "每账号每分钟允许创建的任务数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "resourceUploadPerMinute", label: "资源上传", extra: "每账号每分钟上传资源的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "resourceImportPerMinute", label: "资源导入", extra: "每账号每分钟导入远程资源的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "assetWritePerMinute", label: "素材写入", extra: "每账号每分钟写入素材的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "canvasWritePerMinute", label: "画布写入", extra: "每账号每分钟写入画布的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
     { group: "request", name: "registerPerHour", label: "账号注册", extra: "每 IP 每小时允许的注册请求次数，包含失败尝试；多人共用网络时建议至少 30 次。", unit: "次/小时", max: 999_999 },
     { group: "request", name: "emailCodePerHour", label: "邮箱验证码", extra: "每 IP 每小时的验证码请求次数，建议至少 60 次；单邮箱另限每小时 10 次，发送后需间隔 60 秒。", unit: "次/小时", max: 999_999 },
     { group: "request", name: "loginIPPerTenMinutes", label: "登录 IP", extra: "每 IP 每 10 分钟允许登录的次数。", unit: "次/10分钟", max: 999_999 },
     { group: "request", name: "loginAccountPerTenMinutes", label: "登录账号组合", extra: "同一 IP 与账号组合每 10 分钟的登录次数。", unit: "次/10分钟", max: 999_999 },
-    { group: "request", name: "systemRelayPerMinute", label: "系统渠道中转", extra: "每账号每分钟使用系统渠道的请求数。", unit: "次/分钟", max: 999_999 },
-    { group: "request", name: "customRelayPerMinute", label: "自定义渠道中转", extra: "每账号每分钟使用自定义渠道的请求数。", unit: "次/分钟", max: 999_999 },
+    { group: "request", name: "systemRelayPerMinute", label: "系统渠道中转", extra: "每账号每分钟使用系统渠道的请求数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "customRelayPerMinute", label: "自定义渠道中转", extra: "每账号每分钟使用自定义渠道的请求数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
 ];
 
 const relayFields: PolicyField[] = [
-    { group: "request", name: "customRelayConcurrency", label: "自定义渠道并发", extra: "单账号同时进行的自定义渠道请求数。", unit: "个", max: 999 },
+    { group: "request", name: "customRelayConcurrency", label: "自定义渠道并发", extra: "单账号同时进行的自定义渠道请求数，0 表示关闭并发限制。", unit: "个", min: 0, max: 999 },
     { group: "request", name: "customRelayRequestMB", label: "自定义渠道请求体", extra: "中转到自定义上游的请求体上限。", unit: "MB", max: 999 },
     { group: "request", name: "customRelayResponseMB", label: "自定义渠道响应体", extra: "自定义上游 JSON 与流式响应的读取上限。", unit: "MB", max: 999 },
     { group: "request", name: "customRelayTimeoutMinutes", label: "自定义渠道超时", extra: "自定义渠道连接与响应的最长等待时间。", unit: "分钟", max: 9_999 },

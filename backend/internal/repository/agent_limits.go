@@ -125,15 +125,7 @@ func (r *Repository) changeAgentStoredBytes(userID string, delta int64) error {
 		return nil
 	}
 	q := r.db.Model(&model.AgentStorageUsage{}).Where("user_id = ?", userID)
-	var limit int64
-	if delta > 0 {
-		var err error
-		limit, err = r.agentHistoryLimitBytes()
-		if err != nil {
-			return err
-		}
-		q = q.Where("stored_bytes <= ?", limit-delta)
-	} else {
+	if delta < 0 {
 		q = q.Where("stored_bytes >= ?", -delta)
 	}
 	result := q.Updates(map[string]any{"stored_bytes": gorm.Expr("stored_bytes + ?", delta), "updated_at": time.Now()})
@@ -141,28 +133,7 @@ func (r *Repository) changeAgentStoredBytes(userID string, delta int64) error {
 		return result.Error
 	}
 	if result.RowsAffected != 1 {
-		if delta < 0 {
-			return fmt.Errorf("Agent storage accounting is inconsistent")
-		}
-		// Make room from old terminal runs before rejecting a new write. The
-		// current run is excluded by the age cutoff, so its checkpoint transaction
-		// cannot compact its own rows while they are still being assembled.
-		if _, compactErr := r.compactOldestCloudAgentHistoryLocked(userID, time.Now().Add(-time.Minute), delta); compactErr != nil {
-			return compactErr
-		} else {
-			result = q.Updates(map[string]any{"stored_bytes": gorm.Expr("stored_bytes + ?", delta), "updated_at": time.Now()})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 1 {
-				return r.enforceGlobalAgentStorageLimit()
-			}
-		}
-		return &kernel.AppError{Status: kernel.CodeForbidden, Code: kernel.CodeQuotaExceeded, Reason: kernel.ReasonAgentHistoryCapacityExceeded,
-			Message: fmt.Sprintf("本次写入将超过账号 Agent 历史的 %d MiB 上限。请联系管理员调高 Agent 历史额度或清理历史；购买文件空间不会增加此额度。", limit>>20)}
-	}
-	if delta > 0 {
-		return r.enforceGlobalAgentStorageLimit()
+		return fmt.Errorf("Agent storage accounting is inconsistent")
 	}
 	return nil
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 )
 
 // 产出媒体文件的任务类型：这些任务成功后必须把结果回存为资源文件。
@@ -56,16 +55,6 @@ func (s *Service) requireStoredFileCapacityWhileLocked(userID string, taskType s
 		return err
 	}
 
-	day := time.Now().UTC().Format("2006-01-02")
-	dailyBytes, err := s.repo.DailyUploadBytes(userID, day)
-	if err != nil {
-		return err
-	}
-	dailyLimit := megabytes(policy.Resource.DailyUploadMB)
-	generatedFileBytes := megabytes(policy.Resource.GeneratedFileMB)
-	if dailyLimit-dailyBytes <= generatedFileBytes {
-		return QuotaExceeded(fmt.Sprintf("每个账号 UTC 自然日上传额度不足以容纳一个最大生成文件（%dMB）", policy.Resource.GeneratedFileMB))
-	}
 	return nil
 }
 

@@ -191,7 +191,7 @@ func TestRuntimePolicyDefaultsAndSelfUseModeValidate(t *testing.T) {
 	if err := validateRuntimePolicy(selfUse); err != nil {
 		t.Fatalf("self-use runtime policy error = %v", err)
 	}
-	if selfUse.Task.WorkerConcurrency != 999 || selfUse.Resource.ResourceUploadMB != 999 {
+	if selfUse.Task.WorkerConcurrency != 999 || selfUse.Resource.ResourceUploadMB != 0 {
 		t.Fatalf("self-use maxima = worker %d, upload %d", selfUse.Task.WorkerConcurrency, selfUse.Resource.ResourceUploadMB)
 	}
 }

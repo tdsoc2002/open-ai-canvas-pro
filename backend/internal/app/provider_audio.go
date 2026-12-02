@@ -273,15 +273,7 @@ func decodeProviderDataURL(value string) (string, []byte, error) {
 }
 
 func providerGeneratedFileLimit(ctx context.Context) (int64, error) {
-	metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext)
-	if !ok || metadata.Service == nil {
-		return maxProviderResponseBytes, nil
-	}
-	policy, err := metadata.Service.RuntimePolicy()
-	if err != nil {
-		return 0, fmt.Errorf("读取生成资源限制失败：%w", err)
-	}
-	return megabytes(policy.Resource.GeneratedFileMB), nil
+	return maxProviderResponseBytes, nil
 }
 
 func validateGeneratedAudio(declared string, data []byte, format string) (string, error) {

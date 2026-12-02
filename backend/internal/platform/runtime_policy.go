@@ -152,12 +152,12 @@ func DefaultRuntimePolicy() RuntimePolicySetting {
 	return RuntimePolicySetting{
 		Resource: RuntimeResourcePolicy{
 			AgentHistoryQuota:       model.AgentHistoryQuota{AgentHistoryMB: model.DefaultAgentHistoryMB, AgentHistoryGlobalMB: model.DefaultAgentHistoryGlobalMB},
-			ResourceUploadMB:        50,
-			GeneratedFileMB:         64,
-			DailyUploadMB:           2048,
+			ResourceUploadMB:        0,
+			GeneratedFileMB:         0,
+			DailyUploadMB:           0,
 			StoredFileGB:            20,
-			StructuredDataMB:        256,
-			TaskDataGB:              1,
+			StructuredDataMB:        0,
+			TaskDataGB:              0,
 			AssetCount:              2_000,
 			CanvasCount:             1_000,
 			TaskCount:               20_000,
@@ -187,18 +187,18 @@ func DefaultRuntimePolicy() RuntimePolicySetting {
 			AgentMaxRunsPerUser:      5,
 		},
 		Request: RuntimeRequestPolicy{
-			TaskCreatePerMinute:        30,
-			ResourceUploadPerMinute:    30,
-			ResourceImportPerMinute:    30,
-			AssetWritePerMinute:        120,
-			CanvasWritePerMinute:       120,
+			TaskCreatePerMinute:        0,
+			ResourceUploadPerMinute:    0,
+			ResourceImportPerMinute:    0,
+			AssetWritePerMinute:        0,
+			CanvasWritePerMinute:       0,
 			RegisterPerHour:            30,
 			EmailCodePerHour:           60,
 			LoginIPPerTenMinutes:       50,
 			LoginAccountPerTenMinutes:  10,
-			SystemRelayPerMinute:       120,
-			CustomRelayPerMinute:       120,
-			CustomRelayConcurrency:     4,
+			SystemRelayPerMinute:       0,
+			CustomRelayPerMinute:       0,
+			CustomRelayConcurrency:     0,
 			CustomRelayRequestMB:       32,
 			CustomRelayResponseMB:      32,
 			CustomRelayTimeoutMinutes:  10,
@@ -214,9 +214,9 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 	value := DefaultRuntimePolicy()
 	value.Resource = RuntimeResourcePolicy{
 		AgentHistoryQuota: model.AgentHistoryQuota{AgentHistoryMB: model.MaxAgentHistoryMB, AgentHistoryGlobalMB: model.MaxAgentHistoryGlobalMB},
-		ResourceUploadMB:  maxRuntimeUploadMB, GeneratedFileMB: maxRuntimeUploadMB,
-		DailyUploadMB: maxRuntimeDataMB, StoredFileGB: maxRuntimeStorageGB, StructuredDataMB: maxRuntimeDataMB,
-		TaskDataGB: maxRuntimeStorageGB, AssetCount: maxRuntimeCount, CanvasCount: maxRuntimeCount,
+		ResourceUploadMB:  0, GeneratedFileMB: 0,
+		DailyUploadMB: 0, StoredFileGB: maxRuntimeStorageGB, StructuredDataMB: 0,
+		TaskDataGB: 0, AssetCount: maxRuntimeCount, CanvasCount: maxRuntimeCount,
 		TaskCount: maxRuntimeCount, APICallLogCount: maxRuntimeCount,
 		RecycleBinRetentionDays: 0,
 	}
@@ -230,13 +230,13 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 		AgentMaxRunsPerUser: MaxRuntimeAgentSessions,
 	}
 	value.Request = RuntimeRequestPolicy{
-		TaskCreatePerMinute:     maxRuntimeRate,
-		ResourceUploadPerMinute: maxRuntimeRate, ResourceImportPerMinute: maxRuntimeRate,
-		AssetWritePerMinute: maxRuntimeRate, CanvasWritePerMinute: maxRuntimeRate,
+		TaskCreatePerMinute:     0,
+		ResourceUploadPerMinute: 0, ResourceImportPerMinute: 0,
+		AssetWritePerMinute: 0, CanvasWritePerMinute: 0,
 		RegisterPerHour: maxRuntimeRate, EmailCodePerHour: maxRuntimeRate,
 		LoginIPPerTenMinutes: maxRuntimeRate, LoginAccountPerTenMinutes: maxRuntimeRate,
-		SystemRelayPerMinute: maxRuntimeRate, CustomRelayPerMinute: maxRuntimeRate,
-		CustomRelayConcurrency: maxRuntimeConcurrency, CustomRelayRequestMB: maxRuntimeUploadMB,
+		SystemRelayPerMinute: 0, CustomRelayPerMinute: 0,
+		CustomRelayConcurrency: 0, CustomRelayRequestMB: maxRuntimeUploadMB,
 		CustomRelayResponseMB: maxRuntimeUploadMB, CustomRelayTimeoutMinutes: maxRuntimeTimeoutMinutes,
 		SystemRelayRequestMB: maxRuntimeUploadMB, SystemRelayResponseMB: maxRuntimeUploadMB,
 		ChannelCircuitFailureCount: maxRuntimeConcurrency, ChannelCircuitOpenSeconds: 1,
@@ -309,6 +309,7 @@ func (s *Service) UpdateRuntimePolicySetting(actor *model.User, value RuntimePol
 	if err := s.requireAdmin(actor); err != nil {
 		return nil, err
 	}
+	disableUserRateLimits(&value)
 	if err := validateRuntimePolicy(value); err != nil {
 		return nil, err
 	}
@@ -375,11 +376,23 @@ func (s *Service) readRuntimePolicy() (*model.SystemSetting, RuntimePolicySettin
 	if strings.TrimSpace(setting.ValueJSON) == "" || json.Unmarshal([]byte(setting.ValueJSON), &value) != nil {
 		return nil, RuntimePolicySetting{}, errors.New("资源与请求策略配置格式无效")
 	}
+	disableUserRateLimits(&value)
 	value.Resource.AgentHistoryGlobalMB = value.Resource.EffectiveGlobalMB()
 	if err := validateRuntimePolicy(value); err != nil {
 		return nil, RuntimePolicySetting{}, err
 	}
 	return setting, value, nil
+}
+
+func disableUserRateLimits(value *RuntimePolicySetting) {
+	value.Request.TaskCreatePerMinute = 0
+	value.Request.ResourceUploadPerMinute = 0
+	value.Request.ResourceImportPerMinute = 0
+	value.Request.AssetWritePerMinute = 0
+	value.Request.CanvasWritePerMinute = 0
+	value.Request.SystemRelayPerMinute = 0
+	value.Request.CustomRelayPerMinute = 0
+	value.Request.CustomRelayConcurrency = 0
 }
 
 func validateRuntimePolicy(value RuntimePolicySetting) error {
@@ -399,21 +412,21 @@ func validateRuntimePolicy(value RuntimePolicySetting) error {
 		"普通资源单文件": resource.ResourceUploadMB,
 		"单个生成资源":  resource.GeneratedFileMB,
 	} {
-		if item < 1 || item > maxRuntimeUploadMB {
-			return kernel.BadAuthRequest(fmt.Sprintf("%s必须是 1-%d MB 的整数", label, maxRuntimeUploadMB))
+		if item < 0 || item > maxRuntimeUploadMB {
+			return kernel.BadAuthRequest(fmt.Sprintf("%s必须是 0-%d MB 的整数（0 表示关闭业务限制）", label, maxRuntimeUploadMB))
 		}
 	}
-	if resource.DailyUploadMB < 1 || resource.DailyUploadMB > maxRuntimeDataMB {
-		return kernel.BadAuthRequest(fmt.Sprintf("每日上传量必须是 1-%d MB 的整数", maxRuntimeDataMB))
+	if resource.DailyUploadMB < 0 || resource.DailyUploadMB > maxRuntimeDataMB {
+		return kernel.BadAuthRequest(fmt.Sprintf("每日上传量必须是 0-%d MB 的整数（0 表示关闭业务限制）", maxRuntimeDataMB))
 	}
-	if resource.StoredFileGB < 1 || resource.StoredFileGB > maxRuntimeStorageGB || resource.TaskDataGB < 1 || resource.TaskDataGB > maxRuntimeStorageGB {
-		return kernel.BadAuthRequest(fmt.Sprintf("账号文件与任务数据容量必须是 1-%d GB 的整数", maxRuntimeStorageGB))
+	if resource.StoredFileGB < 1 || resource.StoredFileGB > maxRuntimeStorageGB || resource.TaskDataGB < 0 || resource.TaskDataGB > maxRuntimeStorageGB {
+		return kernel.BadAuthRequest(fmt.Sprintf("账号文件容量必须是 1-%d GB，任务数据容量必须是 0-%d GB", maxRuntimeStorageGB, maxRuntimeStorageGB))
 	}
-	if resource.StructuredDataMB < 1 || resource.StructuredDataMB > maxRuntimeDataMB {
-		return kernel.BadAuthRequest(fmt.Sprintf("结构化数据容量必须是 1-%d MB 的整数", maxRuntimeDataMB))
+	if resource.StructuredDataMB < 0 || resource.StructuredDataMB > maxRuntimeDataMB {
+		return kernel.BadAuthRequest(fmt.Sprintf("结构化数据容量必须是 0-%d MB 的整数（0 表示关闭业务限制）", maxRuntimeDataMB))
 	}
 	storedMB := resource.StoredFileGB * 1024
-	if resource.ResourceUploadMB > storedMB || resource.GeneratedFileMB > storedMB {
+	if (resource.ResourceUploadMB > 0 && resource.ResourceUploadMB > storedMB) || (resource.GeneratedFileMB > 0 && resource.GeneratedFileMB > storedMB) {
 		return kernel.BadAuthRequest("单文件上限不能大于账号文件总容量")
 	}
 	for label, item := range map[string]int64{
@@ -482,12 +495,16 @@ func validateRuntimePolicy(value RuntimePolicySetting) error {
 		"登录账号频控": request.LoginAccountPerTenMinutes, "系统渠道频控": request.SystemRelayPerMinute,
 		"自定义渠道频控": request.CustomRelayPerMinute,
 	} {
-		if item < 1 || item > maxRuntimeRate {
-			return kernel.BadAuthRequest(fmt.Sprintf("%s必须是 1-%d 的整数", label, maxRuntimeRate))
+		minValue := 1
+		if label == "任务创建频控" || label == "资源上传频控" || label == "资源导入频控" || label == "素材写入频控" || label == "画布写入频控" || label == "系统渠道频控" || label == "自定义渠道频控" {
+			minValue = 0
+		}
+		if item < minValue || item > maxRuntimeRate {
+			return kernel.BadAuthRequest(fmt.Sprintf("%s必须是 %d-%d 的整数（0 表示关闭频控）", label, minValue, maxRuntimeRate))
 		}
 	}
-	if request.CustomRelayConcurrency < 1 || request.CustomRelayConcurrency > maxRuntimeConcurrency {
-		return kernel.BadAuthRequest(fmt.Sprintf("自定义渠道并发必须是 1-%d 的整数", maxRuntimeConcurrency))
+	if request.CustomRelayConcurrency < 0 || request.CustomRelayConcurrency > maxRuntimeConcurrency {
+		return kernel.BadAuthRequest(fmt.Sprintf("自定义渠道并发必须是 0-%d 的整数（0 表示关闭限制）", maxRuntimeConcurrency))
 	}
 	for label, item := range map[string]int64{
 		"自定义渠道请求体": request.CustomRelayRequestMB, "自定义渠道响应体": request.CustomRelayResponseMB,

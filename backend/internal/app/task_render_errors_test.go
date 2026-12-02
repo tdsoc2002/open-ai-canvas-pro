@@ -27,7 +27,7 @@ func TestRenderSaveFailureMessages(t *testing.T) {
 		{"database", errors.New("database is locked"), "保存成片失败：数据库正忙"},
 		{"sqlite busy", fmt.Errorf("create resource: %w", errors.New("database is locked (5) (SQLITE_BUSY)")), "保存成片失败：数据库正忙"},
 		{"storage capacity", fmt.Errorf("保存资源就绪状态失败：%w", StorageCapacityExceeded("账号文件容量不足，请清理素材或购买存储空间")), "保存成片失败：账号文件容量不足，请清理素材或购买存储空间。已有镜头"},
-		{"daily quota", QuotaExceeded("每个账号 UTC 自然日上传总量必须小于 2GB。"), "保存成片失败：每个账号 UTC 自然日上传总量必须小于 2GB。已有镜头"},
+		{"storage quota", StorageCapacityExceeded("账号文件容量不足，请清理素材或购买存储空间"), "保存成片失败：账号文件容量不足，请清理素材或购买存储空间。已有镜头"},
 		{"missing record", nil, "存储未返回有效的成片记录"},
 		{"opaque storage error", errors.New("Put https://private.example/video?token=secret: Authorization=secret"), "存储返回未分类的错误"},
 	} {

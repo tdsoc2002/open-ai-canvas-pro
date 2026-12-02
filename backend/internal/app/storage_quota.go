@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -18,63 +17,28 @@ func agentStorageCapacityError(err error) bool {
 	return errors.As(err, &appErr) && appErr.Reason == kernel.ReasonAgentHistoryCapacityExceeded
 }
 
-func structuredBytes(usage repository.UserStorageUsage) int64 {
-	return usage.AssetBytes + usage.CanvasBytes
-}
-
-func validateStructuredStorageQuotaWithPolicy(usage repository.UserStorageUsage, kind string, creating bool, deltaBytes int64, policy RuntimeResourcePolicy) error {
-	if structuredBytes(usage)+deltaBytes > megabytes(policy.StructuredDataMB) {
-		return QuotaExceeded(fmt.Sprintf("账号画布和素材数据已达到 %dMB 上限，请先删除不需要的内容", policy.StructuredDataMB))
-	}
-	if !creating {
-		return nil
-	}
-	switch kind {
-	case "asset":
-		if usage.AssetCount >= policy.AssetCount {
-			return QuotaExceeded(fmt.Sprintf("账号素材数量已达到 %d 个上限", policy.AssetCount))
-		}
-	case "canvas":
-		if usage.CanvasCount >= policy.CanvasCount {
-			return QuotaExceeded(fmt.Sprintf("账号画布数量已达到 %d 个上限", policy.CanvasCount))
-		}
-	}
+func validateStructuredStorageQuotaWithPolicy(usage repository.UserStorageUsage, _ string, _ bool, deltaBytes int64, policy RuntimeResourcePolicy) error {
 	return nil
 }
 
 func validateTaskStorageQuotaWithPolicy(usage repository.UserStorageUsage, incomingBytes int64, policy RuntimeResourcePolicy) error {
-	if usage.TaskCount >= policy.TaskCount {
-		return QuotaExceeded(fmt.Sprintf("账号任务历史已达到 %d 条上限，请联系管理员归档", policy.TaskCount))
-	}
 	return validateTaskDataGrowthQuotaWithPolicy(usage, incomingBytes, policy)
 }
 
 func validateTaskDataGrowthQuotaWithPolicy(usage repository.UserStorageUsage, incomingBytes int64, policy RuntimeResourcePolicy) error {
-	if usage.TaskBytes+incomingBytes > gigabytes(policy.TaskDataGB) {
-		return QuotaExceeded(fmt.Sprintf("账号任务历史数据已达到 %dGB 上限，请联系管理员归档", policy.TaskDataGB))
-	}
 	return nil
 }
 
 func validateAPICallLogQuotaWithPolicy(usage repository.UserStorageUsage, incomingBytes int64, policy RuntimeResourcePolicy) error {
-	if usage.APICallCount >= policy.APICallLogCount {
-		return QuotaExceeded(fmt.Sprintf("账号上游请求日志已达到 %d 条上限，请联系管理员归档", policy.APICallLogCount))
-	}
-	return validateTaskDataGrowthQuotaWithPolicy(usage, incomingBytes, policy)
+	return nil
 }
 
-func validateStructuredReplacementQuotaWithPolicy(usage repository.UserStorageUsage, kind string, count int, bytes int64, policy RuntimeResourcePolicy) error {
+func validateStructuredReplacementQuotaWithPolicy(usage repository.UserStorageUsage, kind string, _ int, bytes int64, policy RuntimeResourcePolicy) error {
 	deltaBytes := bytes
 	switch kind {
 	case "asset":
-		if int64(count) > policy.AssetCount {
-			return QuotaExceeded(fmt.Sprintf("账号素材数量不能超过 %d 个", policy.AssetCount))
-		}
 		deltaBytes -= usage.AssetBytes
 	case "canvas":
-		if int64(count) > policy.CanvasCount {
-			return QuotaExceeded(fmt.Sprintf("账号画布数量不能超过 %d 个", policy.CanvasCount))
-		}
 		deltaBytes -= usage.CanvasBytes
 	}
 	return validateStructuredStorageQuotaWithPolicy(usage, kind, false, deltaBytes, policy)

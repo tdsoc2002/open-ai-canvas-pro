@@ -118,8 +118,11 @@ func (r *Repository) ReserveDailyUpload(userID string, day string, size int64, l
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&usage).Error; err != nil {
 			return err
 		}
-		result := tx.Model(&model.UserDailyUploadUsage{}).
-			Where("id = ? AND bytes + ? < ?", usage.ID, size, limit).
+		query := tx.Model(&model.UserDailyUploadUsage{}).Where("id = ?", usage.ID)
+		if limit > 0 {
+			query = query.Where("bytes + ? < ?", size, limit)
+		}
+		result := query.
 			Updates(map[string]any{"bytes": gorm.Expr("bytes + ?", size), "updated_at": time.Now()})
 		if result.Error != nil {
 			return result.Error

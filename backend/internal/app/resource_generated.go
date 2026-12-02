@@ -156,13 +156,6 @@ func (s *Service) decodeDataURL(value string) (string, []byte, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("%w：base64 解码失败：%v", errInvalidGeneratedDataURL, err)
 	}
-	policy, err := s.RuntimePolicy()
-	if err != nil {
-		return "", nil, err
-	}
-	if int64(len(data)) > megabytes(policy.Resource.GeneratedFileMB) {
-		return "", nil, fmt.Errorf("单个生成资源超过 %dMB", policy.Resource.GeneratedFileMB)
-	}
 	return mimeType, data, nil
 }
 
@@ -188,6 +181,7 @@ type remoteResourcePayload struct {
 }
 
 func downloadRemoteResource(rawURL string, maxBytes int64) (remoteResourcePayload, error) {
+	_ = maxBytes
 	parsed, err := validateRemoteResourceURL(rawURL)
 	if err != nil {
 		return remoteResourcePayload{}, err
@@ -210,15 +204,12 @@ func downloadRemoteResource(rawURL string, maxBytes int64) (remoteResourcePayloa
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return remoteResourcePayload{}, WrapAppError(http.StatusBadGateway, fmt.Sprintf("远程资源下载失败：%s", resp.Status), nil)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return remoteResourcePayload{}, WrapAppError(http.StatusGatewayTimeout, "远程资源下载超时，请检查地址是否可访问或稍后重试", err)
 		}
 		return remoteResourcePayload{}, WrapAppError(http.StatusBadGateway, "远程资源读取失败，请检查地址是否可访问", err)
-	}
-	if int64(len(data)) >= maxBytes {
-		return remoteResourcePayload{}, BadAuthRequest(fmt.Sprintf("远程资源必须小于 %s", formatStorageLimit(maxBytes)))
 	}
 	mimeType := strings.TrimSpace(resp.Header.Get("Content-Type"))
 	if idx := strings.Index(mimeType, ";"); idx >= 0 {

@@ -124,52 +124,44 @@ func TestAgentStorageCountsLegacyDataAndTransactionalDeltas(t *testing.T) {
 	}
 }
 
-func TestAgentStorageQuotaRollsBackAndAllowsCancellation(t *testing.T) {
+func TestAgentStorageWritesAllowGrowthAndCancellation(t *testing.T) {
 	repo, other := agentLifecycleRepositories(t, "sqlite")
 	run := &model.CloudAgentExecution{ID: "run", UserID: "user", Revision: 1, Status: "waiting_approval", CheckpointVersion: 2, StateJSON: `{}`}
 	if err := repo.EnsureCloudAgent(run); err != nil {
 		t.Fatal(err)
 	}
-	// Seed only the accounting boundary: avoid allocating a 256 MiB fixture.
+	// Seed the former accounting boundary without allocating a large fixture.
 	if err := repo.db.Model(&model.AgentStorageUsage{}).Where("user_id = ?", "user").Update("stored_bytes", model.DefaultAgentHistoryMB<<20-1).Error; err != nil {
 		t.Fatal(err)
 	}
-	start, results := make(chan struct{}), make(chan error, 2)
 	for i, writer := range []*Repository{repo, other} {
-		go func() {
-			<-start
-			results <- writer.SaveCloudAgentPiSession(&model.CloudAgentPiSession{RunID: fmt.Sprintf("session-%d", i), UserID: "user", SessionJSONL: "x"}, 0)
-		}()
-	}
-	close(start)
-	accepted := 0
-	for range 2 {
-		if err := <-results; err == nil {
-			accepted++
+		if err := writer.SaveCloudAgentPiSession(&model.CloudAgentPiSession{RunID: fmt.Sprintf("session-%d", i), UserID: "user", SessionJSONL: "x"}, 0); err != nil {
+			t.Fatalf("snapshot %d: %v", i, err)
 		}
 	}
-	if accepted != 1 {
-		t.Fatalf("quota race admitted %d snapshots", accepted)
+	var sessions int64
+	if err := repo.db.Model(&model.CloudAgentPiSession{}).Where("user_id = ?", "user").Count(&sessions).Error; err != nil || sessions != 2 {
+		t.Fatalf("snapshots=%d err=%v", sessions, err)
 	}
 	if err := repo.MutateCloudAgent("user", "run", 1, func(current *model.CloudAgentExecution, _ *Repository) error {
 		current.StateJSON = `{"larger":true}`
 		return nil
-	}); err == nil {
-		t.Fatal("quota allowed checkpoint growth")
+	}); err != nil {
+		t.Fatalf("history growth blocked: %v", err)
 	}
 	stored, err := repo.CloudAgent("user", "run")
-	if err != nil || stored.Revision != 1 || stored.StateJSON != `{}` {
-		t.Fatalf("partial checkpoint committed: %+v %v", stored, err)
+	if err != nil || stored.Revision != 2 || stored.StateJSON != `{"larger":true}` {
+		t.Fatalf("checkpoint not committed: %+v %v", stored, err)
 	}
-	if err := repo.MarkCloudAgentCancelled("user", "run", 1); err != nil {
-		t.Fatalf("quota blocked cancellation: %v", err)
+	if err := repo.MarkCloudAgentCancelled("user", "run", 2); err != nil {
+		t.Fatalf("cancellation failed: %v", err)
 	}
 	if err := repo.SaveCloudAgentPiSession(&model.CloudAgentPiSession{RunID: "independent", UserID: "other", SessionJSONL: "x"}, 0); err != nil {
-		t.Fatalf("quota blocked other user: %v", err)
+		t.Fatalf("other user write failed: %v", err)
 	}
 }
 
-func TestAgentStorageGlobalHotPoolRejectsWithoutReclaimableHistory(t *testing.T) {
+func TestAgentStorageIgnoresGlobalHistoryLimit(t *testing.T) {
 	repo, _ := agentLifecycleRepositories(t, "sqlite")
 	if err := repo.db.Create(&model.SystemSetting{Key: model.RuntimePolicySettingKey, ValueJSON: `{"resource":{"agentHistoryMB":1,"agentHistoryGlobalMB":1}}`}).Error; err != nil {
 		t.Fatal(err)
@@ -181,13 +173,12 @@ func TestAgentStorageGlobalHotPoolRejectsWithoutReclaimableHistory(t *testing.T)
 		t.Fatal(err)
 	}
 	err := repo.SaveCloudAgentPiSession(&model.CloudAgentPiSession{RunID: "writer-run", UserID: "writer", SessionJSONL: "x"}, 0)
-	var appErr *kernel.AppError
-	if !errors.As(err, &appErr) || appErr.Code != kernel.CodeQuotaExceeded {
-		t.Fatalf("global hot pool error = %v", err)
+	if err != nil {
+		t.Fatalf("global history limit blocked write: %v", err)
 	}
 	var sessionCount int64
-	if err := repo.db.Model(&model.CloudAgentPiSession{}).Where("user_id = ?", "writer").Count(&sessionCount).Error; err != nil || sessionCount != 0 {
-		t.Fatalf("global rejection committed session count=%d err=%v", sessionCount, err)
+	if err := repo.db.Model(&model.CloudAgentPiSession{}).Where("user_id = ?", "writer").Count(&sessionCount).Error; err != nil || sessionCount != 1 {
+		t.Fatalf("global write committed session count=%d err=%v", sessionCount, err)
 	}
 }
 
@@ -212,7 +203,7 @@ func TestAgentStorageQuotaUsesLegacyAccountLimitOnlyForMissingPool(t *testing.T)
 	}
 }
 
-func TestAgentFailedReservationDoesNotBlockContinuation(t *testing.T) {
+func TestAgentHistoryGrowthAllowsContinuationState(t *testing.T) {
 	repo, _ := agentLifecycleRepositories(t, "sqlite")
 	parent := &model.CloudAgentExecution{ID: "parent", UserID: "user", ConversationID: "parent", Status: "completed", Revision: 1, StateJSON: `{}`}
 	if err := repo.EnsureCloudAgent(parent); err != nil {
@@ -225,19 +216,18 @@ func TestAgentFailedReservationDoesNotBlockContinuation(t *testing.T) {
 	if err := repo.CreateTaskWithActiveLimit(child, 5); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.EnsureCloudAgent(&model.CloudAgentExecution{ID: child.ID, UserID: "user", ParentID: "parent", Status: "running", StateJSON: `{}`}); err == nil {
-		t.Fatal("initial checkpoint should exceed quota")
+	if err := repo.EnsureCloudAgent(&model.CloudAgentExecution{ID: child.ID, UserID: "user", ParentID: "parent", Status: "running", StateJSON: `{}`}); err != nil {
+		t.Fatalf("initial checkpoint blocked: %v", err)
 	}
-	if err := repo.FailCloudAgentReservation("user", child.ID, "storage quota"); err != nil {
+	stored, err := repo.CloudAgent("user", child.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	// Reclaiming quota must permit a new child of the last successful parent.
-	if err := repo.db.Model(&model.AgentStorageUsage{}).Where("user_id = ?", "user").Update("stored_bytes", 2).Error; err != nil {
-		t.Fatal(err)
-	}
-	child.ID = "retry-child"
-	if err := repo.CreateTaskWithActiveLimit(child, 5); err != nil {
-		t.Fatalf("failed reservation retained conversation ownership: %v", err)
+	if err := repo.MutateCloudAgent("user", child.ID, stored.Revision, func(current *model.CloudAgentExecution, _ *Repository) error {
+		current.StateJSON = `{"larger":true}`
+		return nil
+	}); err != nil {
+		t.Fatalf("checkpoint growth blocked: %v", err)
 	}
 }
 

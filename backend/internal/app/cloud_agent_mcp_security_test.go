@@ -101,42 +101,29 @@ func TestMCPPlatformGrantAndArgumentPolicyAreIndependentOfApproval(t *testing.T)
 	assertMCPErrorStatus(t, err, http.StatusForbidden)
 }
 
-func TestMCPQuotaReservesBeforeExternalIOAndExpiredReceiptNeverReplays(t *testing.T) {
+func TestMCPReceiptReservesBeforeExternalIOAndExpiredReceiptNeverReplays(t *testing.T) {
 	remote := newAgentMCPTestServer(t)
 	s, db, _, _ := creationTestService(t)
 	view := enabledAgentMCPConnection(t, s, remote, &model.User{ID: "user"}, false, "")
 	call := agentMCPToolCall(t, view, "quota-call", "saved result")
 	state := approvedAgentMCPState(t, s, call)
-	initial, err := s.repo.MCPStoredBytes("user")
-	if err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Model(&model.MCPStorageUsage{}).Where("user_id = ?", "user").UpdateColumn("bytes", repository.MCPStorageLimitBytes-100).Error; err != nil {
 		t.Fatal(err)
 	}
+	fullBytes := int64(repository.MCPStorageLimitBytes - 100)
 	before := remote.requests.Load()
-	_, err = cloudAgentHandleMCPCall(s.repo, "user", state, call, s)
-	assertMCPErrorStatus(t, err, http.StatusForbidden)
-	var count int64
-	if err := db.Model(&model.MCPToolExecution{}).Count(&count).Error; err != nil || count != 0 || remote.requests.Load() != before {
-		t.Fatalf("quota rejection executed or retained a receipt: count=%d err=%v", count, err)
-	}
-	free, acquired, err := s.coordinator.Acquire(t.Context(), "mcp:connection:"+view.ID, 1, time.Minute)
-	if err != nil || !acquired {
-		t.Fatalf("quota failure leaked a connection lease: %v", err)
-	}
-	free()
-	if err := db.Model(&model.MCPStorageUsage{}).Where("user_id = ?", "user").UpdateColumn("bytes", initial).Error; err != nil {
-		t.Fatal(err)
-	}
 	result, err := cloudAgentHandleMCPCall(s.repo, "user", state, call, s)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var count int64
+	if err := db.Model(&model.MCPToolExecution{}).Count(&count).Error; err != nil || count != 1 || remote.requests.Load() <= before {
+		t.Fatalf("receipt was not persisted and executed: count=%d requests=%d err=%v", count, remote.requests.Load(), err)
+	}
 	raw, _ := json.Marshal(result)
 	used, err := s.repo.MCPStoredBytes("user")
-	if err != nil || used != initial+1024+int64(len(raw)) {
-		t.Fatalf("receipt budget not settled: initial=%d used=%d result=%d err=%v", initial, used, len(raw), err)
+	if err != nil || used != fullBytes+1024+int64(len(raw)) {
+		t.Fatalf("receipt storage not settled: used=%d result=%d err=%v", used, len(raw), err)
 	}
 	// Durable replay remains available even when admission is unavailable.
 	s.coordinator = nil
@@ -153,8 +140,8 @@ func TestMCPQuotaReservesBeforeExternalIOAndExpiredReceiptNeverReplays(t *testin
 	}
 	_, err = cloudAgentHandleMCPCall(s.repo, "user", state, call, s)
 	assertMCPErrorStatus(t, err, http.StatusConflict)
-	if remaining, err := s.repo.MCPStoredBytes("user"); err != nil || remaining != initial+1024 || remote.requests.Load() != before {
-		t.Fatalf("expired receipt lost idempotency or quota: %d %v", remaining, err)
+	if remaining, err := s.repo.MCPStoredBytes("user"); err != nil || remaining != fullBytes+1024 || remote.requests.Load() != before {
+		t.Fatalf("expired receipt lost idempotency or storage accounting: %d %v", remaining, err)
 	}
 }
 

@@ -172,7 +172,11 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
                                                         <span className="text-foreground/60">{item.label}</span>
                                                         <span className="shrink-0 tabular-nums text-foreground/75">{item.display}</span>
                                                     </div>
-                                                    <Progress percent={Math.min(100, item.limit > 0 ? Math.round((item.value / item.limit) * 100) : 0)} size="small" showInfo={false} status={item.value >= item.limit ? "exception" : "normal"} />
+                                                    {item.referenceOnly ? (
+                                                        <div className="text-xs text-foreground/45">仅统计，不阻断写入</div>
+                                                    ) : (
+                                                        <Progress percent={Math.min(100, item.limit > 0 ? Math.round((item.value / item.limit) * 100) : 0)} size="small" showInfo={false} status={item.value >= item.limit ? "exception" : "normal"} />
+                                                    )}
                                                     {item.agentHistory && item.value > 0 ? (
                                                         <Button danger size="small" icon={<Trash2 size={14} />} onClick={() => confirmClearHistory(detail)}>
                                                             清理 Agent 历史
@@ -301,12 +305,13 @@ function quotaUsageItems(detail: AdminUserDetail) {
             label: "Agent 会话与撤销历史",
             value: detail.storageUsage.agentBytes,
             limit: detail.storageUsage.agentLimitBytes,
-            display: `${(detail.storageUsage.agentBytes / 1024 ** 2).toFixed(2)} / ${detail.storageUsage.agentLimitBytes / 1024 ** 2} MiB`,
+            display: `${(detail.storageUsage.agentBytes / 1024 ** 2).toFixed(2)} MiB`,
+            referenceOnly: true,
         },
-        { label: "MCP 配额占用", value: detail.storageUsage.mcpBytes, limit: detail.storageUsage.mcpLimitBytes, display: `${bytes(detail.storageUsage.mcpBytes)} / ${bytes(detail.storageUsage.mcpLimitBytes)}` },
-        { label: "素材数量", value: detail.storageUsage.assetCount, limit: detail.quota.assetCount, display: `${number(detail.storageUsage.assetCount)} / ${number(detail.quota.assetCount)}` },
-        { label: "画布数量", value: detail.storageUsage.canvasCount, limit: detail.quota.canvasCount, display: `${number(detail.storageUsage.canvasCount)} / ${number(detail.quota.canvasCount)}` },
-        { label: "任务历史数量", value: detail.storageUsage.taskCount, limit: detail.quota.taskCount, display: `${number(detail.storageUsage.taskCount)} / ${number(detail.quota.taskCount)}` },
-        { label: "上游请求日志数量", value: detail.storageUsage.apiCallCount, limit: detail.quota.apiCallLogCount, display: `${number(detail.storageUsage.apiCallCount)} / ${number(detail.quota.apiCallLogCount)}` },
+        { label: "MCP 数据占用", value: detail.storageUsage.mcpBytes, limit: detail.storageUsage.mcpLimitBytes, display: bytes(detail.storageUsage.mcpBytes), referenceOnly: true },
+        { label: "素材数量参考", value: detail.storageUsage.assetCount, limit: detail.quota.assetCount, display: number(detail.storageUsage.assetCount), referenceOnly: true },
+        { label: "画布数量参考", value: detail.storageUsage.canvasCount, limit: detail.quota.canvasCount, display: number(detail.storageUsage.canvasCount), referenceOnly: true },
+        { label: "任务历史数量参考", value: detail.storageUsage.taskCount, limit: detail.quota.taskCount, display: number(detail.storageUsage.taskCount), referenceOnly: true },
+        { label: "上游请求日志数量参考", value: detail.storageUsage.apiCallCount, limit: detail.quota.apiCallLogCount, display: number(detail.storageUsage.apiCallCount), referenceOnly: true },
     ];
 }

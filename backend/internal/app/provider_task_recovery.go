@@ -158,11 +158,7 @@ func (s *Service) AdminRecoverVideoByURL(ctx context.Context, actor *model.User,
 	}
 	task.LeaseOwner = owner
 	defer func() { _ = s.repo.ReleaseTaskProviderRecovery(task.ID, owner) }()
-	policy, err := s.RuntimePolicy()
-	if err != nil {
-		return nil, err
-	}
-	payload, err := downloadRemoteResource(parsed.String(), megabytes(policy.Resource.GeneratedFileMB)+1)
+	payload, err := downloadRemoteResource(parsed.String(), 0)
 	if err != nil {
 		return nil, err
 	}

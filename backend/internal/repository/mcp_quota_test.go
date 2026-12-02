@@ -1,14 +1,13 @@
 package repository
 
 import (
-	"errors"
 	"sync"
 	"testing"
 
 	"yingce/backend/internal/model"
 )
 
-func TestMCPReceiptBudgetAcrossDatabaseConnections(t *testing.T) {
+func TestMCPReceiptStorageAllowsGrowthAcrossDatabaseConnections(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
 			a, b := agentLifecycleRepositories(t, driver)
@@ -37,12 +36,10 @@ func TestMCPReceiptBudgetAcrossDatabaseConnections(t *testing.T) {
 			close(start)
 			wg.Wait()
 			close(results)
-			var succeeded, rejected int
+			var succeeded int
 			for err := range results {
 				if err == nil {
 					succeeded++
-				} else if errors.Is(err, ErrMCPStorageQuota) {
-					rejected++
 				} else {
 					t.Fatal(err)
 				}
@@ -52,8 +49,9 @@ func TestMCPReceiptBudgetAcrossDatabaseConnections(t *testing.T) {
 				t.Fatal(err)
 			}
 			used, err := a.MCPStoredBytes("user")
-			if err != nil || succeeded != 1 || rejected != 1 || count != 1 || used != MCPStorageLimitBytes {
-				t.Fatalf("budget race: successful=%d rejected=%d count=%d used=%d err=%v", succeeded, rejected, count, used, err)
+			want := initial + 2*(1024+MCPResultLimitBytes)
+			if err != nil || succeeded != 2 || count != 2 || used != want {
+				t.Fatalf("storage growth: successful=%d count=%d used=%d want=%d err=%v", succeeded, count, used, want, err)
 			}
 		})
 	}

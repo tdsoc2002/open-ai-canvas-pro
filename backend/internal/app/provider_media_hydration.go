@@ -133,11 +133,7 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	}
 	body := stream.Body
 	defer body.Close()
-	runtimePolicy, err := s.RuntimePolicy()
-	if err != nil {
-		return err
-	}
-	resourceLimit := megabytes(runtimePolicy.Resource.ResourceUploadMB)
+	resourceLimit := maxProviderResponseBytes
 	if !policy.imageOnly && policy.maxBytes > 0 {
 		resourceLimit = min(resourceLimit, policy.maxBytes)
 	}

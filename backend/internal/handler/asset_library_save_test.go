@@ -136,11 +136,11 @@ func TestSaveAssetToLibraryHTTP(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects structured quota overflow for existing records", func(t *testing.T) {
-		patch(t, "quota-asset", "other-session", `{}`, http.StatusForbidden)
+	t.Run("allows structured payload growth for existing records", func(t *testing.T) {
+		patch(t, "quota-asset", "other-session", `{}`, http.StatusOK)
 		var stored model.Asset
-		if err := db.First(&stored, "id = ?", "quota-asset").Error; err != nil || stored.PayloadJSON != fullPayload {
-			t.Fatalf("quota failure changed payload (bytes=%d): %v", len(stored.PayloadJSON), err)
+		if err := db.First(&stored, "id = ?", "quota-asset").Error; err != nil || !strings.Contains(stored.PayloadJSON, `"librarySaved":true`) || !strings.Contains(stored.PayloadJSON, strings.Repeat("x", 32)) {
+			t.Fatalf("structured payload was not saved (bytes=%d): %v", len(stored.PayloadJSON), err)
 		}
 	})
 

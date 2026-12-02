@@ -169,11 +169,7 @@ func (s *Service) ImportResourceURL(userID string, rawURL string, kind string, w
 	if existing != nil && existing.Status == model.ResourceStatusPending {
 		return nil, resourceUploadInProgress()
 	}
-	policy, err := s.RuntimePolicy()
-	if err != nil {
-		return nil, err
-	}
-	payload, err := downloadRemoteResource(rawURL, megabytes(policy.Resource.ResourceUploadMB))
+	payload, err := downloadRemoteResource(rawURL, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +177,7 @@ func (s *Service) ImportResourceURL(userID string, rawURL string, kind string, w
 }
 
 // storeFetchedResource 保存服务端已取得的字节（远程导入、姿势库选用），
-// 与普通上传共用媒体探测、上传幂等键和每日上传额度。
+// 与普通上传共用媒体探测、上传幂等键和账号文件容量统计。
 func (s *Service) storeFetchedResource(userID string, existing *model.Resource, uploadKey *string, fileName string, data []byte, width int, height int, durationMs int64) (*model.Resource, error) {
 	mimeType, err := detectUploadedMimeType(bytes.NewReader(data))
 	if err != nil {

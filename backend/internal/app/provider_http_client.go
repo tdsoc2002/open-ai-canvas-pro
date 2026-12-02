@@ -265,13 +265,12 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 		coordinator = metadata.Service.coordinator
 		channelID = metadata.ChannelID
 		channelProxyURL = metadata.ProxyURL
-		policy, err := metadata.Service.RuntimePolicy()
+		_, err := metadata.Service.RuntimePolicy()
 		if err != nil {
 			err = fmt.Errorf("读取生成资源限制失败：%w", err)
 			recordProviderRequest(req, startedAt, 0, nil, err)
 			return nil, "", err
 		}
-		responseLimit = megabytes(policy.Resource.GeneratedFileMB)
 		if !cacheManagementRequest {
 			open, err := coordinator.CircuitOpen(req.Context(), channelID)
 			if err != nil {

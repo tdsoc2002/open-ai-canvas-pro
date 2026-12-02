@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-func TestChunkQuotaRejectsSingleFileLimit(t *testing.T) {
+func TestChunkQuotaAllowsLargeFileWithinAccountCapacity(t *testing.T) {
 	svc := newResourceTestService(t)
-	if _, err := svc.reserveChunkedUploadQuota("user-1", megabytes(defaultRuntimePolicy().Resource.ResourceUploadMB)); err == nil {
-		t.Fatal("chunked upload accepted a file at the exclusive single-file limit")
+	if _, err := svc.reserveChunkedUploadQuota("user-1", 128<<20); err != nil {
+		t.Fatalf("chunked upload rejected a large file: %v", err)
 	}
 }
 

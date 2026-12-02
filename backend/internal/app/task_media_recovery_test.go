@@ -397,7 +397,7 @@ func TestMediaRecoveryVideoDownloadDoesNotRewriteGenerationLog(t *testing.T) {
 	}
 }
 
-func TestMediaRecoveryExpiredLeaseAndStagingLimits(t *testing.T) {
+func TestMediaRecoveryExpiredLeaseAndStagingFiles(t *testing.T) {
 	s, db := newMediaRecoveryTestService(t)
 	task := seedMediaTask(t, db, providerConfig{})
 	checkpoint := &mediaCheckpoint{Mode: "image", StartedAt: time.Now(), Items: []mediaCheckpointItem{{}}}
@@ -412,16 +412,13 @@ func TestMediaRecoveryExpiredLeaseAndStagingLimits(t *testing.T) {
 			t.Fatalf("unsafe staging name %s", name)
 		}
 	}
-	if _, err := s.newMediaTemp(mediaStagingBudget + 1); err == nil {
-		t.Fatal("oversized reservation accepted")
-	}
-	file, err := s.newMediaTemp(mediaStagingBudget)
+	file, err := s.newMediaTemp(0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	if _, err := s.newMediaTemp(1); err == nil || !errors.Is(err, errMediaStagingFull) || !retryableMediaRecovery(err) {
-		t.Fatalf("staging budget error is not retryable: %v", err)
+	if _, err := s.newMediaTemp(0); err != nil {
+		t.Fatalf("second staging file rejected: %v", err)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 )
 
@@ -71,7 +70,7 @@ func TestCloudAgentFullStorageStillCancelsAndFails(t *testing.T) {
 	}
 }
 
-func TestCloudAgentFailedInitialCheckpointReleasesAdmission(t *testing.T) {
+func TestCloudAgentInitialCheckpointAllowsHistoryGrowth(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
 	s.disablePiRuntime = true
 	s.legacyCloudAgentRootTask = false
@@ -79,16 +78,17 @@ func TestCloudAgentFailedInitialCheckpointReleasesAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := unboundAgentTestRequest("no-room-for-first-checkpoint")
-	if _, err := s.CreateCloudAgentRun("user", req, ""); !agentStorageCapacityError(err) {
-		t.Fatalf("expected storage quota rejection: %v", err)
+	run, err := s.CreateCloudAgentRun("user", req, "")
+	if err != nil {
+		t.Fatalf("history quota blocked initial checkpoint: %v", err)
 	}
-	task, err := s.repo.TaskForUser("user", cloudAgentID("user", req.IdempotencyKey))
-	if err != nil || task.Status != model.TaskStatusFailed || task.AgentExecutionReady {
-		t.Fatalf("reservation not released: %+v %v", task, err)
+	task, err := s.repo.TaskForUser("user", run.ID)
+	if err != nil || task.Status != model.TaskStatusTextReplay {
+		t.Fatalf("initial checkpoint did not remain available: %+v %v", task, err)
 	}
 }
 
-func TestAgentHistoryPolicyRestoresAdmissionWithoutDeletingData(t *testing.T) {
+func TestAgentHistoryPolicyDoesNotBlockAdmissionOrDeleteData(t *testing.T) {
 	svc, db, _, _ := creationTestService(t)
 	svc.legacyCloudAgentRootTask = false
 	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
@@ -113,21 +113,19 @@ func TestAgentHistoryPolicyRestoresAdmissionWithoutDeletingData(t *testing.T) {
 	if _, err := svc.UpdateRuntimePolicySetting(admin, policy); err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.CreateCloudAgentRun("user", unboundAgentTestRequest("no-space"), "")
-	var quota *kernel.AppError
-	if !errors.As(err, &quota) || quota.Reason != kernel.ReasonAgentHistoryCapacityExceeded || quota.Status != 403 || !strings.Contains(quota.Message, "1 MiB") {
-		t.Fatalf("wrong admission error: %+v", err)
+	if _, err := svc.CreateCloudAgentRun("user", unboundAgentTestRequest("no-space"), ""); err != nil {
+		t.Fatalf("history quota blocked admission: %v", err)
 	}
 	policy.Resource.AgentHistoryMB = 2
 	if _, err := svc.UpdateRuntimePolicySetting(admin, policy); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := svc.AdminUserDetail(admin, "user")
-	if err != nil || detail.StorageUsage.AgentBytes != 1<<20 || detail.StorageUsage.AgentLimitBytes != 2<<20 {
+	if err != nil || detail.StorageUsage.AgentBytes < 1<<20 || detail.StorageUsage.AgentLimitBytes != 2<<20 {
 		t.Fatalf("admin usage: %+v, %v", detail, err)
 	}
 	if _, err := svc.CreateCloudAgentRun("user", unboundAgentTestRequest("room-again"), ""); err != nil {
-		t.Fatalf("raised quota must restore admission: %v", err)
+		t.Fatalf("updated history policy blocked admission: %v", err)
 	}
 	old, err := svc.repo.CloudAgentPiSession("user", "old")
 	if err != nil || old.SessionJSONL != session.SessionJSONL {

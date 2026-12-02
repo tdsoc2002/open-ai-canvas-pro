@@ -7,25 +7,16 @@ import (
 	"yingce/backend/internal/model"
 )
 
-func TestReserveUserUploadQuotaRejectsSingleFileAtLimit(t *testing.T) {
+func TestReserveUserUploadQuotaAllowsLargeFileWithinAccountCapacity(t *testing.T) {
 	svc := newResourceTestService(t)
-	_, err := svc.reserveUserUploadQuota("user-1", megabytes(defaultRuntimePolicy().Resource.ResourceUploadMB))
-	if err == nil || !strings.Contains(err.Error(), "小于 50MB") {
+	if _, err := svc.reserveUserUploadQuota("user-1", 128<<20); err != nil {
 		t.Fatalf("reserveUserUploadQuota() error = %v", err)
 	}
 }
 
-func TestReserveUserUploadQuotaRejectsDailyTotalAtLimit(t *testing.T) {
+func TestReserveUserUploadQuotaAllowsDailyTotalGrowth(t *testing.T) {
 	svc := newResourceTestService(t)
-	daily := megabytes(defaultRuntimePolicy().Resource.DailyUploadMB)
-	chunk := int64(49 << 20)
-	for used := int64(0); used+chunk <= daily; used += chunk {
-		if _, err := svc.reserveUserUploadQuota("user-1", chunk); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// 单文件限(50MB)未命中、今日额度已满 → 拒绝并提示每日上限。
-	if _, err := svc.reserveUserUploadQuota("user-1", chunk); err == nil || !strings.Contains(err.Error(), "小于 2GB") {
+	if _, err := svc.reserveUserUploadQuota("user-1", 3<<30); err != nil {
 		t.Fatalf("reserveUserUploadQuota() error = %v", err)
 	}
 }

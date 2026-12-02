@@ -19,10 +19,7 @@ import (
 	"yingce/backend/internal/model"
 )
 
-const mediaStagingBudget int64 = 512 << 20
 const mediaStagingTTL = 24 * time.Hour
-
-var errMediaStagingFull = errors.New("作品暂存空间不足")
 
 // 单次结果下载的时限：上游慢但一直在传输时允许跑完，长时间收不到任何字节才判定卡住。
 // 原来的固定 3 分钟总时限会让慢速结果服务器上的大图永远下载不完——每次重试都从零开始，
@@ -75,8 +72,7 @@ const mediaStagingRetainedTTL = 7 * 24 * time.Hour
 
 var mediaStagingMu sync.Mutex
 
-// Reserve the maximum response size before opening a file. Temporary files are
-// sparse reservations, so concurrent downloads cannot oversubscribe this budget.
+// newMediaTemp creates a temporary media file and removes stale staging files.
 func (s *Service) newMediaTemp(limit int64) (*os.File, error) {
 	mediaStagingMu.Lock()
 	defer mediaStagingMu.Unlock()
@@ -88,7 +84,6 @@ func (s *Service) newMediaTemp(limit int64) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	var used int64
 	var referenced func(string) bool
 	for _, entry := range entries {
 		if !strings.HasPrefix(entry.Name(), "result-") || !entry.Type().IsRegular() {
@@ -111,22 +106,17 @@ func (s *Service) newMediaTemp(limit int64) (*os.File, error) {
 				continue
 			}
 		}
-		used += info.Size()
-	}
-	if limit <= 0 || limit > mediaStagingBudget {
-		return nil, errors.New("作品暂存空间不足，请稍后重试保存")
-	}
-	if used > mediaStagingBudget-limit {
-		return nil, errMediaStagingFull
 	}
 	file, err := os.CreateTemp(dir, "result-*")
 	if err != nil {
 		return nil, err
 	}
-	if err := file.Truncate(limit); err != nil {
-		file.Close()
-		os.Remove(file.Name())
-		return nil, err
+	if limit > 0 {
+		if err := file.Truncate(limit); err != nil {
+			file.Close()
+			os.Remove(file.Name())
+			return nil, err
+		}
 	}
 	return file, nil
 }
@@ -155,11 +145,6 @@ func (s *Service) stageInlineMedia(data []byte) (string, error) {
 }
 
 func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, url, mode string) (name, mimeType string, err error) {
-	policy, err := s.RuntimePolicy()
-	if err != nil {
-		return "", "", err
-	}
-	limit := min(megabytes(policy.Resource.GeneratedFileMB), mediaStagingBudget)
 	deadlineCtx, cancelDeadline := context.WithTimeout(withProviderRequestKind(ctx, "download"), mediaDownloadMaxDuration)
 	defer cancelDeadline()
 	downloadCtx, cancelStalled := context.WithCancelCause(deadlineCtx)
@@ -215,13 +200,7 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 	if statusCode < 200 || statusCode >= 300 {
 		return "", "", providerHTTPError{StatusCode: statusCode, Status: response.Status, RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"), time.Now())}
 	}
-	if response.ContentLength > limit {
-		return "", "", errors.New("生成文件超过大小限制")
-	}
-	if response.ContentLength > 0 {
-		limit = response.ContentLength
-	}
-	file, err := s.newMediaTemp(limit)
+	file, err := s.newMediaTemp(0)
 	if err != nil {
 		return "", "", err
 	}
@@ -231,12 +210,12 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 			_ = os.Remove(file.Name())
 		}
 	}()
-	size, err := io.Copy(file, io.LimitReader(mediaDownloadProgress{reader: response.Body, stall: stall}, limit+1))
+	size, err := io.Copy(file, mediaDownloadProgress{reader: response.Body, stall: stall})
 	if err != nil {
 		return "", "", mediaDownloadError(downloadCtx, err)
 	}
-	if size == 0 || size > limit {
-		return "", "", errors.New("生成文件为空或超过大小限制")
+	if size == 0 {
+		return "", "", errors.New("生成文件为空")
 	}
 	if response.ContentLength >= 0 && size != response.ContentLength {
 		return "", "", io.ErrUnexpectedEOF

@@ -70,15 +70,12 @@ func (r *Repository) adjustMCPStoredBytes(userID string, delta int64) error {
 		return nil
 	}
 	q := r.db.Model(&model.MCPStorageUsage{}).Where("user_id = ? AND bytes + ? >= 0", userID, delta)
-	if delta > 0 {
-		q = q.Where("bytes + ? <= ?", delta, MCPStorageLimitBytes)
-	}
 	result := q.UpdateColumn("bytes", gorm.Expr("bytes + ?", delta))
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected != 1 {
-		return ErrMCPStorageQuota
+		return gorm.ErrInvalidData
 	}
 	return nil
 }

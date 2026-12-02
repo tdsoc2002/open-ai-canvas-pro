@@ -145,12 +145,8 @@ func recoverProtocolMedia(ctx context.Context, config providerConfig, mode strin
 			if decodeErr != nil {
 				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: decodeErr}
 			}
-			policy, policyErr := s.RuntimePolicy()
-			if policyErr != nil {
-				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: policyErr}
-			}
-			if int64(len(data)) > min(megabytes(policy.Resource.GeneratedFileMB), mediaStagingBudget) || !strings.HasPrefix(mimeType, mode+"/") {
-				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("生成文件类型或大小不符合限制")}
+			if !strings.HasPrefix(mimeType, mode+"/") {
+				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("生成文件类型不符合限制")}
 			}
 			item.TempName, err = s.stageInlineMedia(data)
 			if err != nil {
@@ -298,9 +294,6 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 var errMediaRecoveryBusy = errors.New("作品保存并发已满")
 
 func retryableMediaRecovery(err error) bool {
-	if errors.Is(err, errMediaStagingFull) {
-		return true
-	}
 	// 作品暂停、租约轮换等会取消 worker context；上游已出图时必须重试下载，不能当成不可恢复失败。
 	// 用户主动取消时任务状态已是 cancelled，handleMediaRecoveryFailure 会因状态冲突退出，不会误重试。
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || retryableProtocolMediaDownload(err) {

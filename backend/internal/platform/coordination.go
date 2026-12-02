@@ -126,6 +126,9 @@ func NewCoordinatorWithRedis(client *redis.Client, instanceID string) *Coordinat
 }
 
 func (c *Coordinator) Allow(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
+	if limit <= 0 {
+		return true, nil
+	}
 	if c.redis != nil {
 		count, err := fixedWindowScript.Run(ctx, c.redis, []string{"canvas:rate:" + key}, window.Milliseconds(), limit).Int64()
 		return count <= int64(limit), err
@@ -147,6 +150,9 @@ func (c *Coordinator) Allow(ctx context.Context, key string, limit int, window t
 }
 
 func (c *Coordinator) Acquire(ctx context.Context, scope string, limit int, ttl time.Duration) (func(), bool, error) {
+	if limit <= 0 {
+		return func() {}, true, nil
+	}
 	lease, acquired, err := c.AcquireLease(ctx, scope, limit, ttl)
 	if err != nil || !acquired {
 		return nil, acquired, err
@@ -157,6 +163,9 @@ func (c *Coordinator) Acquire(ctx context.Context, scope string, limit int, ttl 
 func (c *Coordinator) AcquireLease(ctx context.Context, scope string, limit int, ttl time.Duration) (*SlotLease, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
+	}
+	if limit <= 0 {
+		return nil, true, nil
 	}
 	if limit <= 0 || ttl <= 0 {
 		return nil, false, errors.New("并发租约参数无效")

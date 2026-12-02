@@ -31,7 +31,7 @@ func TestAuthErrorAliasRemainsCompatible(t *testing.T) {
 }
 
 func TestQuotaExceededUsesStableCodeAndReason(t *testing.T) {
-	err := QuotaExceeded("账号素材数量已达到 1 个上限")
+	err := QuotaExceeded("账号请求配额已用尽")
 	if err.Status != 403 || err.Code != CodeQuotaExceeded || err.Reason != ReasonQuotaExceeded {
 		t.Fatalf("QuotaExceeded = %#v", err)
 	}

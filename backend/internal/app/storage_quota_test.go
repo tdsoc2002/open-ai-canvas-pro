@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -11,15 +10,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestValidateStructuredStorageQuotaRejectsBytesAndCounts(t *testing.T) {
+func TestValidateStructuredStorageQuotaAllowsBytesAndCounts(t *testing.T) {
 	policy := defaultRuntimePolicy().Resource
 	usage := repository.UserStorageUsage{AssetBytes: megabytes(policy.StructuredDataMB) - 8, AssetCount: policy.AssetCount}
-	if err := validateStructuredStorageQuotaWithPolicy(usage, "asset", false, 9, policy); err == nil {
-		t.Fatal("validateStructuredStorageQuota() byte error = nil")
+	if err := validateStructuredStorageQuotaWithPolicy(usage, "asset", false, 9, policy); err != nil {
+		t.Fatalf("validateStructuredStorageQuota() byte error = %v", err)
 	}
-	err := validateStructuredStorageQuotaWithPolicy(usage, "asset", true, 0, policy)
-	var quota *AppError
-	if err == nil || !errors.As(err, &quota) || quota.Code != CodeQuotaExceeded || quota.Status != CodeForbidden {
+	if err := validateStructuredStorageQuotaWithPolicy(usage, "asset", true, 0, policy); err != nil {
 		t.Fatalf("validateStructuredStorageQuota() count error = %v", err)
 	}
 }
@@ -32,16 +29,24 @@ func TestValidateStructuredStorageQuotaAllowsReplacementThatShrinksData(t *testi
 	}
 }
 
-func TestValidateTaskStorageQuotaRejectsHistoryGrowth(t *testing.T) {
+func TestValidateStructuredReplacementQuotaAllowsCountAboveReference(t *testing.T) {
 	policy := defaultRuntimePolicy().Resource
-	if err := validateTaskStorageQuotaWithPolicy(repository.UserStorageUsage{TaskCount: policy.TaskCount}, 0, policy); err == nil {
-		t.Fatal("validateTaskStorageQuota() count error = nil")
+	usage := repository.UserStorageUsage{CanvasBytes: 32, CanvasCount: policy.CanvasCount}
+	if err := validateStructuredReplacementQuotaWithPolicy(usage, "canvas", int(policy.CanvasCount)+1, 32, policy); err != nil {
+		t.Fatalf("validateStructuredReplacementQuota() count error = %v", err)
 	}
-	if err := validateTaskStorageQuotaWithPolicy(repository.UserStorageUsage{TaskBytes: gigabytes(policy.TaskDataGB)}, 1, policy); err == nil {
-		t.Fatal("validateTaskStorageQuota() byte error = nil")
+}
+
+func TestValidateTaskStorageQuotaAllowsHistoryCountAndGrowth(t *testing.T) {
+	policy := defaultRuntimePolicy().Resource
+	if err := validateTaskStorageQuotaWithPolicy(repository.UserStorageUsage{TaskCount: policy.TaskCount}, 0, policy); err != nil {
+		t.Fatalf("validateTaskStorageQuota() count error = %v", err)
 	}
-	if err := validateAPICallLogQuotaWithPolicy(repository.UserStorageUsage{APICallCount: policy.APICallLogCount}, 0, policy); err == nil {
-		t.Fatal("validateAPICallLogQuota() count error = nil")
+	if err := validateTaskStorageQuotaWithPolicy(repository.UserStorageUsage{TaskBytes: gigabytes(policy.TaskDataGB)}, 1, policy); err != nil {
+		t.Fatalf("validateTaskStorageQuota() byte error = %v", err)
+	}
+	if err := validateAPICallLogQuotaWithPolicy(repository.UserStorageUsage{APICallCount: policy.APICallLogCount}, 0, policy); err != nil {
+		t.Fatalf("validateAPICallLogQuota() count error = %v", err)
 	}
 }
 

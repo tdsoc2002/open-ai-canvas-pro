@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -80,8 +79,9 @@ func TestDownloadRemoteResourceEnforcesVideoImportBounds(t *testing.T) {
 	if payload.mimeType != "video/mp4" || string(payload.data) != "video" {
 		t.Fatalf("payload = %#v, want video/mp4 body", payload)
 	}
-	if _, err := downloadRemoteResource(server.URL+"/large", 5); err == nil || !strings.Contains(err.Error(), "远程资源必须小于") {
-		t.Fatalf("oversized download error = %v", err)
+	large, err := downloadRemoteResource(server.URL+"/large", 5)
+	if err != nil || string(large.data) != "12345" {
+		t.Fatalf("large download = %#v, error = %v", large, err)
 	}
 	if _, err := downloadRemoteResource("file:///tmp/video.mp4", 16); err == nil {
 		t.Fatal("downloadRemoteResource() accepted a non-http URL")

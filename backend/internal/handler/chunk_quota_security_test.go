@@ -60,8 +60,8 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 		return w
 	}
 	w := call("POST", "/api/resources/uploads", `{"fileName":"large.txt","size":1048576}`)
-	if w.Code != 400 {
-		t.Fatalf("oversize admission status=%d body=%s", w.Code, w.Body.String())
+	if w.Code != 200 {
+		t.Fatalf("large-file admission status=%d body=%s", w.Code, w.Body.String())
 	}
 	w = call("POST", "/api/resources/uploads", `{"fileName":"test.txt","size":7}`)
 	if w.Code != 200 {
@@ -83,8 +83,8 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 			sess.mu.Unlock()
 		}
 	})
-	if used, _ := repo.DailyUploadBytes("chunk-user", time.Now().UTC().Format("2006-01-02")); used != 7 {
-		t.Fatalf("before first chunk daily bytes=%d want 7", used)
+	if used, _ := repo.DailyUploadBytes("chunk-user", time.Now().UTC().Format("2006-01-02")); used != (1<<20)+7 {
+		t.Fatalf("before first chunk daily bytes=%d want %d", used, (1<<20)+7)
 	}
 	var count int64
 	if err := db.Model(&model.UploadReservation{}).Where("id = ?", id).Count(&count).Error; err != nil || count != 1 {
@@ -98,7 +98,7 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"resource"`)) {
 		t.Fatalf("complete status=%d body=%s", w.Code, w.Body.String())
 	}
-	if err := db.Model(&model.UploadReservation{}).Count(&count).Error; err != nil || count != 0 {
+	if err := db.Model(&model.UploadReservation{}).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("remaining reservations=%d err=%v", count, err)
 	}
 	w = call("POST", fmt.Sprintf("/api/resources/uploads/%s/complete", id), "")
