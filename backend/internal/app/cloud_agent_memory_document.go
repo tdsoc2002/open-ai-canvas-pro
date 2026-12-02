@@ -416,58 +416,7 @@ func agentMemoryNudge(prompt string) bool {
 	return agentMemoryNudgePattern.MatchString(cloudAgentSkillMentionPattern.ReplaceAllString(prompt, " "))
 }
 
-// agentMemorySeedEntries 在用户第一次启用记忆文件时导入旧版经验库里已批准的条目（按命中次数优先），
-// 不超过容量；无法通过新规则校验的条目跳过。导入作为一条可撤销的修订保留。
-func (s *Service) agentMemorySeedEntries(userID string, capacity int, now time.Time) ([]model.AgentMemoryEntry, int64, error) {
-	entries := []model.AgentMemoryEntry{}
-	lessons, err := s.repo.ApprovedAgentLessons(userID, 0)
-	if err != nil {
-		return nil, 1, err
-	}
-	seq := int64(1)
-	used := 0
-	for _, lesson := range lessons {
-		text := strings.TrimSpace(lesson.Situation)
-		body := strings.TrimSpace(lesson.Lesson)
-		if body == "" && strings.TrimSpace(lesson.StepsJSON) != "" {
-			var steps []model.AgentLessonStep
-			if json.Unmarshal([]byte(lesson.StepsJSON), &steps) == nil {
-				actions := make([]string, 0, len(steps))
-				for _, step := range steps {
-					if action := strings.TrimSpace(step.Action); action != "" {
-						actions = append(actions, action)
-					}
-				}
-				body = strings.Join(actions, " → ")
-			}
-		}
-		if body != "" {
-			if text != "" {
-				text += "：" + body
-			} else {
-				text = body
-			}
-		}
-		text, err := agentMemoryValidateText(cloudAgentTruncateRunes(text, agentMemoryEntryMaxRunes-1), "导入的经验")
-		if err != nil || agentMemoryDuplicate(entries, text, "") {
-			continue
-		}
-		size := utf8.RuneCountInString(text)
-		if used+size > capacity || len(entries) >= agentMemoryEntriesMax {
-			continue
-		}
-		section := model.AgentMemorySectionNotes
-		if strings.TrimSpace(lesson.Source) == "user_preference" {
-			section = model.AgentMemorySectionUser
-		}
-		entries = append(entries, model.AgentMemoryEntry{ID: agentMemoryEntryID(section, seq), Section: section, Text: text, Source: "lesson_import", CreatedAt: now, UpdatedAt: now})
-		seq++
-		used += size
-	}
-	return entries, seq, nil
-}
-
-// ensureAgentMemoryDocument 返回用户的记忆文件，第一次访问时创建并导入旧版经验。
+// ensureAgentMemoryDocument 返回用户的记忆文件，第一次访问时创建空文件。
 func (s *Service) ensureAgentMemoryDocument(userID string) (*model.AgentMemoryDocument, error) {
 	if strings.TrimSpace(userID) == "" {
 		return nil, kernel.Unauthorized("请先登录")
@@ -480,28 +429,13 @@ func (s *Service) ensureAgentMemoryDocument(userID string) (*model.AgentMemoryDo
 		return nil, err
 	}
 	now := time.Now()
-	entries, nextSeq, err := s.agentMemorySeedEntries(userID, agentMemoryDefaultCapacity, now)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		return nil, err
-	}
+	const entriesJSON = "[]"
 	doc = &model.AgentMemoryDocument{
-		UserID: userID, EntriesJSON: string(raw), NextEntrySeq: nextSeq, Revision: 1, Hash: agentMemoryHash(raw),
-		CharCount: agentMemoryCharCount(entries), Mode: model.AgentMemoryDocumentModeAuto, Capacity: agentMemoryDefaultCapacity,
+		UserID: userID, EntriesJSON: entriesJSON, NextEntrySeq: 1, Revision: 1, Hash: agentMemoryHash([]byte(entriesJSON)),
+		Mode: model.AgentMemoryDocumentModeAuto, Capacity: agentMemoryDefaultCapacity,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	var seed *model.AgentMemoryDocumentRevision
-	if len(entries) > 0 {
-		seed = &model.AgentMemoryDocumentRevision{
-			ID: newID(), UserID: userID, BaseRevision: 0, Revision: 1, Actor: model.AgentMemoryActorSeed,
-			Status: model.AgentMemoryRevisionApplied, Summary: fmt.Sprintf("从旧版经验库导入 %d 条", len(entries)),
-			OpsJSON: "[]", BeforeJSON: "[]", AfterJSON: string(raw), CreatedAt: now,
-		}
-	}
-	return s.repo.CreateAgentMemoryDocument(doc, seed)
+	return s.repo.CreateAgentMemoryDocument(doc)
 }
 
 // cloudAgentMemorySnapshotForRun 冻结本轮记忆快照；关闭记忆时既不注入也不暴露写入工具。

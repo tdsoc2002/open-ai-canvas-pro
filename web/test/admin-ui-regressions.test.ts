@@ -247,7 +247,7 @@ test("task-first settings reveal dependent configuration only after the primary 
 
     expect(interceptionSource).toContain('title="1. 是否替换用户可见的上游错误"');
     expect(interceptionSource).toContain('title="2. 配置替换规则与优先级"');
-    expect(interceptionSource).toContain('title="3. 本地预览用户最终文案"');
+    expect(interceptionSource).toContain('title="3. 本地预览"');
     expect(interceptionSource).toContain("{enabled ? (");
     expect(interceptionSource).not.toContain('className="admin-intercept-overview"');
     expect(sourceSection(interceptionSource, "const changeEnabled", "if (loading")).not.toContain("save(");

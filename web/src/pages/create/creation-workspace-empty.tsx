@@ -155,7 +155,7 @@ export function CreationFeaturedWorks({ onStartPrompt }: { onStartPrompt: (mode:
                 <div>
                     <h2 id="creation-featured-title">{t("create.empty.featuredTitle")}</h2>
                 </div>
-                <p>{t("create.empty.featuredSummary", { count: curatedInspirations.length })}</p>
+                <p>{t("create.empty.featuredSummary")}</p>
             </div>
             <div className="creation-inspiration-filters" role="group" aria-label={t("create.empty.filterLabel")}>
                 {(["all", "video", "image", "text"] as const).map((value) => (

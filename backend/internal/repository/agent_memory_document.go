@@ -40,21 +40,11 @@ func (r *Repository) AgentMemoryDocument(userID string) (*model.AgentMemoryDocum
 }
 
 // CreateAgentMemoryDocument 只在用户还没有记忆文件时创建（并发创建以先到者为准），返回库中的那份。
-func (r *Repository) CreateAgentMemoryDocument(doc *model.AgentMemoryDocument, seed *model.AgentMemoryDocumentRevision) (*model.AgentMemoryDocument, error) {
+func (r *Repository) CreateAgentMemoryDocument(doc *model.AgentMemoryDocument) (*model.AgentMemoryDocument, error) {
 	if doc == nil || strings.TrimSpace(doc.UserID) == "" {
 		return nil, gorm.ErrRecordNotFound
 	}
-	err := r.db.Transaction(func(tx *gorm.DB) error {
-		result := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoNothing: true}).Create(doc)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 1 && seed != nil {
-			return tx.Create(seed).Error
-		}
-		return nil
-	})
-	if err != nil {
+	if err := r.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoNothing: true}).Create(doc).Error; err != nil {
 		return nil, err
 	}
 	return r.AgentMemoryDocument(doc.UserID)

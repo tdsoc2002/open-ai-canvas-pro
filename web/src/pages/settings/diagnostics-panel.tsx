@@ -63,10 +63,6 @@ export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanel
         <div className="settings-pane diagnostics-page">
             <div className="settings-section max-w-4xl pb-8">
                 <header className="border-b border-border/60 pb-6 pt-1">
-                    <div className="mb-3 flex items-center gap-2 text-[var(--fs-tiny)] font-semibold tracking-[0.12em] text-foreground/42">
-                        <span className="h-px w-6 bg-[var(--workspace-accent)]" aria-hidden="true" />
-                        <span>{t("account.settings.diagnostics.kicker")}</span>
-                    </div>
                     <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.72fr)] md:items-end md:gap-10">
                         <div className="min-w-0">
                             <h2 className="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">{t("settings.sections.diagnostics.label")}</h2>
@@ -87,12 +83,9 @@ export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanel
                 <div className="mt-6 space-y-4">
                     <section className="rounded-xl border border-border/70 bg-background/55 p-4 sm:p-5" aria-labelledby="diagnostic-window-heading">
                         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/55 pb-4">
-                            <div>
-                                <div className="flex items-center gap-2 text-sm font-semibold text-foreground/85">
-                                    <Clock3 className="size-4 text-foreground/55" strokeWidth={1.8} aria-hidden="true" />
-                                    <h3 id="diagnostic-window-heading">{t("account.settings.diagnostics.scopeTitle")}</h3>
-                                </div>
-                                <p className="mt-1 text-xs leading-5 text-foreground/48">{t("account.settings.diagnostics.scopeDescription")}</p>
+                            <div className="flex items-center gap-2 text-sm font-semibold text-foreground/85">
+                                <Clock3 className="size-4 text-foreground/55" strokeWidth={1.8} aria-hidden="true" />
+                                <h3 id="diagnostic-window-heading">{t("account.settings.diagnostics.scopeTitle")}</h3>
                             </div>
                             <span className="rounded-full bg-foreground/[.045] px-2 py-1 text-[var(--fs-tiny)] font-medium text-foreground/48">{t("account.settings.diagnostics.maxRange")}</span>
                         </div>
@@ -130,12 +123,9 @@ export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanel
                     <section className="rounded-xl border border-border/70 bg-background/55 p-4 sm:p-5" aria-labelledby="diagnostic-description-heading">
                         <div className="flex items-start gap-2">
                             <FileText className="mt-0.5 size-4 text-foreground/55" strokeWidth={1.8} aria-hidden="true" />
-                            <div>
-                                <div className="flex items-center gap-2 text-sm font-semibold text-foreground/85">
-                                    <h3 id="diagnostic-description-heading">{t("account.settings.diagnostics.problemTitle")}</h3>
-                                    <span className="rounded-full bg-foreground/[.045] px-2 py-0.5 text-[var(--fs-tiny)] font-medium text-foreground/42">{t("account.settings.diagnostics.optional")}</span>
-                                </div>
-                                <p className="mt-1 text-xs leading-5 text-foreground/48">{t("account.settings.diagnostics.problemDescription")}</p>
+                            <div className="flex items-center gap-2 text-sm font-semibold text-foreground/85">
+                                <h3 id="diagnostic-description-heading">{t("account.settings.diagnostics.problemTitle")}</h3>
+                                <span className="rounded-full bg-foreground/[.045] px-2 py-0.5 text-[var(--fs-tiny)] font-medium text-foreground/42">{t("account.settings.diagnostics.optional")}</span>
                             </div>
                         </div>
                         <label className="mt-4 block" htmlFor="diagnostic-description">

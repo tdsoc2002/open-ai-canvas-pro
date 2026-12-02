@@ -189,13 +189,8 @@ export default function SettingsPage() {
             </SettingsPane>
         ),
         "agent-memory": (
-            <SettingsPane>
-                <div className="settings-pane-header">
-                    <div className="min-w-0">
-                        <h2>{t("settings.sections.agent-memory.label")}</h2>
-                    </div>
-                </div>
-                <div className="settings-section">
+            <SettingsPane fill>
+                <div className="settings-section h-full">
                     <AgentMemoryPane />
                 </div>
             </SettingsPane>
@@ -271,7 +266,7 @@ export default function SettingsPage() {
                 </aside>
                 <section className="settings-content flex min-h-0 min-w-0 flex-1 flex-col">
                     <div className="app-workspace-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6 md:py-5">
-                        <div className={`settings-pane-root ${activeTab === "prompts" || activeTab === "feedbacks" ? "h-full w-full" : "mx-auto w-full max-w-none"}`}>{panes[activeTab]}</div>
+                        <div className={`settings-pane-root ${activeTab === "prompts" || activeTab === "feedbacks" || activeTab === "agent-memory" ? "h-full w-full" : "mx-auto w-full max-w-none"}`}>{panes[activeTab]}</div>
                     </div>
                 </section>
             </div>

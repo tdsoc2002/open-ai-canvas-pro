@@ -300,7 +300,7 @@ export const deDE: Messages = {
             models: { label: "Modelle", description: "Standardmodelle nach Kategorie" },
             preferences: { label: "Präferenzen", description: "Darstellung, Sprache, Hinweise und Standards" },
             prompts: { label: "Prompt-Präferenzen", description: "Plattformvorlagen pro Aufgabe anpassen" },
-            "agent-memory": { label: "Agent-Gedächtnis", description: "Freigeben, hinzufügen, exportieren, importieren, verdichten" },
+            "agent-memory": { label: "Agent-Gedächtnis" },
             "ark-assets": { label: "Ark-Assetbibliothek", description: "Personenverifizierung und Asset-Gruppen" },
             storage: { label: "Mein Objektspeicher", description: "Persönlichen Medienspeicher verwalten" },
             diagnostics: { label: "Diagnose", description: "Protokolle zur Fehlersuche exportieren" },

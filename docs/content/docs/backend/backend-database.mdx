@@ -294,11 +294,11 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | 表 / 列 | 用途 | 关键边界 |
 | --- | --- | --- |
 | `agent_memory_documents` | 每个用户一份长期记忆文件：`entries_json`（条目数组，每条含 `id`、`section`（`user` 关于用户 / `notes` 工作笔记）、`text`、`source`、`originRunId` 和时间）、`next_entry_seq`、`revision`、`hash`、`char_count`、`mode`（`auto` / `review` / `off`）、`capacity`（默认 5000 字） | 主键 `user_id`；写入按 `revision` CAS；条目 ID 由单调序号生成，删除后不复用；单条最多 400 字、全文最多 80 条；正文只是参考数据，不授予工具、预算或审批权限 |
-| `agent_memory_document_revisions` | 每次修改的前后快照：`actor`（`agent` / `user` / `restore` / `seed`）、`status`（`applied` / `pending` / `rejected`）、`run_id`、`call_id`、`summary`、`ops_json`、`before_json` / `after_json`、`decided_at`、`restored_at` | `(user_id, created_at)` 复合索引；同一工具调用的 `call_id` 重放时返回已有结果，不重复写入；每个用户只保留最近 100 条已结束的修订，待确认修订不裁剪且最多 20 条 |
+| `agent_memory_document_revisions` | 每次修改的前后快照：`actor`（新修订为 `agent` / `user` / `restore`）、`status`（`applied` / `pending` / `rejected`）、`run_id`、`call_id`、`summary`、`ops_json`、`before_json` / `after_json`、`decided_at`、`restored_at` | `(user_id, created_at)` 复合索引；同一工具调用的 `call_id` 重放时返回已有结果，不重复写入；每个用户只保留最近 100 条已结束的修订，待确认修订不裁剪且最多 20 条 |
 | `user_skill_states.agent_mode` | `auto`（默认，空串视同）或 `manual` | `manual` 不进 Agent 的自动发现目录，只在用户点名或为对话固定时可用 |
 | `user_skill_states.agent_use_count` / `agent_last_used_at` | Agent 成功读取该技能文件的次数与最近时间 | 只用于预算不够时决定目录里谁先列出，不是效果评分 |
 
-第一次读取某用户的记忆文件（打开设置或 Agent 运行）时创建文档，并把该用户已批准的旧版 `agent_lessons` 导入为一次 `seed` 修订，用户可以撤销。旧表、导出接口和管理员巡查暂时保留，Agent 不再读写；旧版压缩调度不再启动。
+第一次读取某用户的记忆文件（打开设置或 Agent 运行）时创建空文档。旧经验库的表保留在历史迁移中，应用已停用旧表的读写和导入。
 
 ## 乐见 VOD 额度快照（扩展账本 v6）
 
@@ -470,7 +470,7 @@ Schema 67 `drama_segment_production` 从逐镜流程迁到剧情段流程：先�
 
 Schema 60 新增 `user_feedbacks`，保存用户 ID、用户名/邮箱快照、联系方式、类型、标题、正文、附件与环境 JSON 字符串、处理状态、管理员答复、归档标志及创建/更新时间；用户 ID、类型、状态、归档标志和创建时间有索引。附件文件通过既有 `resources` 服务保存，反馈表只保存附件元数据，不存媒体正文。新库初始化、正式迁移及 SQLite → PostgreSQL 搬迁均包含该表。
 
-## Agent 记忆审批与恢复（Schema 58）
+## 旧版 Agent 经验审批与恢复（历史 Schema 58）
 
 迁移 `agent_memory_proposals`（Schema 58）保留既有记忆内容，给 `agent_lessons` 增加 `origin_run_id`（来源运行、带索引）和 `evidence_json`（事件序号、调用 ID、工具名数组）；给 `agent_memory_settings` 增加 `compact_proposal_id` 和 `compact_cursor`，并创建下列两张表。新库初始化、正式迁移和 SQLite → PostgreSQL 搬迁均注册这些模型。
 
@@ -578,8 +578,8 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 | `cloud_agent_history_archives` | 保存已结束 Agent 轮次的 gzip 冷归档 | `(run_id, user_id)` 归属受服务端校验；归档不计入账号热 Agent 历史账本，读取接口按需回退；删除对话时连同归档删除，任务、画布、素材和账务记录不受影响 |
 | `agent_profiles` | 保存用户、项目和画布层的 Agent 常驻偏好、哈希和独立 revision | `(user_id, scope, project_id, canvas_id)` 唯一；归属由 service 校验，写入使用 revision CAS；正文不能授权新能力 |
 | `agent_memory_documents` / `agent_memory_document_revisions` | 用户长期记忆文件及其修订（Schema 76） | 见本页首节；每轮开始时冻结快照，以带来源的 user 数据消息注入，不进 system |
-| `agent_lessons` | 旧版用户经验（Schema 16/58） | Agent 已不再注入、召回或写入；首次打开记忆文件时已批准条目导入为可撤销修订；表与导出、管理员巡查暂留，计划后续移除 |
-| `agent_memory_settings` | 旧版经验的压缩周期、文本模型、最近任务/提案及轮转游标 | 压缩调度已不再启动；手动压缩接口仍按原提案审批合同工作，计划随旧经验一起移除 |
+| `agent_lessons` | 旧版用户经验（Schema 16/58） | 历史迁移保留的表 |
+| `agent_memory_settings` | 旧版经验的压缩周期、文本模型、最近任务/提案及轮转游标 | 历史迁移保留的表 |
 
 版本 110 `cloud_agent_history_archives` 为终态 Agent 运行增加 gzip 冷归档、压缩标记和归档时间，并回填升级前尚未初始化的 Agent 热历史账本。归档不计入账号热 Agent 历史账本，读取接口按需回退；`resource.agentHistoryGlobalMB` 通过全局存储锁限制所有账号热账本总量，超限先整理旧终态。用户删除对话时删除全部热、冷历史，但保留任务、画布、素材和账务记录。
 

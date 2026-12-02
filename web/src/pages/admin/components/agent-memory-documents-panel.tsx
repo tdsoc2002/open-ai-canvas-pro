@@ -4,7 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Select } from "@/components/ui/base/select";
-import { listAdminAgentMemoryDocuments, type AdminAgentMemoryDocument } from "@/services/api/admin-agent-lessons";
+import { listAdminAgentMemoryDocuments, type AdminAgentMemoryDocument } from "@/services/api/admin-agent-memory";
 import { AGENT_MEMORY_MODES, AGENT_MEMORY_SECTIONS } from "@/services/api/agent-memory";
 import { AdminDataTable, AdminStatusBadge, AdminTableEmpty } from "./admin-ui";
 import { useAdminUserOptions } from "./use-admin-user-options";
@@ -12,12 +12,6 @@ import { useAdminUserOptions } from "./use-admin-user-options";
 function ownerLabel(record: AdminAgentMemoryDocument) {
     if (record.displayName && record.username) return `${record.displayName}（${record.username}）`;
     return record.displayName || record.username || record.userId;
-}
-
-function sourceLabel(source?: string) {
-    if (source === "agent") return "Agent";
-    if (source === "lesson_import") return "旧版导入";
-    return "用户";
 }
 
 function DocumentEntries({ record }: { record: AdminAgentMemoryDocument }) {
@@ -36,7 +30,7 @@ function DocumentEntries({ record }: { record: AdminAgentMemoryDocument }) {
                             <ul className="space-y-1.5 text-xs leading-5">
                                 {entries.map((entry) => (
                                     <li key={entry.id} className="flex min-w-0 gap-2">
-                                        <span className="shrink-0 text-muted-foreground">{sourceLabel(entry.source)}</span>
+                                        {entry.source === "agent" || entry.source === "user" ? <span className="shrink-0 text-muted-foreground">{entry.source === "agent" ? "Agent" : "用户"}</span> : null}
                                         <span className="min-w-0 [overflow-wrap:anywhere]">{entry.text}</span>
                                     </li>
                                 ))}

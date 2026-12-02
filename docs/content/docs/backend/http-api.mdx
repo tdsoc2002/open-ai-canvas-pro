@@ -1044,11 +1044,11 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 ## 用户 Agent 记忆
 
-每个用户一份长期记忆文件，Agent 在对话中用 `memory_update` 维护（见上文“云端 Agent”）。以下接口都要求登录 Cookie，只操作当前用户自己的文件，客户端不能指定其他用户。视图字段为 `{ mode, capacity, charCount, revision, entries: [{ id, section, text, source?, originRunId?, createdAt, updatedAt }], pendingCount, updatedAt }`，`source` 为 `agent`、`user` 或 `lesson_import`。
+每个用户一份长期记忆文件，Agent 在对话中用 `memory_update` 维护（见上文“云端 Agent”）。以下接口都要求登录 Cookie，只操作当前用户自己的文件，客户端不能指定其他用户。视图字段为 `{ mode, capacity, charCount, revision, entries: [{ id, section, text, source?, originRunId?, createdAt, updatedAt }], pendingCount, updatedAt }`。新条目的 `source` 为 `agent` 或 `user`。
 
 | 路径 | 请求与结果 |
 | --- | --- |
-| `GET /api/agent/memory` | 读取记忆文件；第一次访问时创建，并把已批准的旧版经验导入为一次可撤销的 `seed` 修订 |
+| `GET /api/agent/memory` | 读取记忆文件。第一次访问时创建空文件 |
 | `PUT /api/agent/memory` | `{ revision, entries: [{ id?, section: "user" \| "notes", text }] }` 用完整条目列表替换；带已有 `id` 的条目保留来源，其余为新增。`revision` 不是当前版本返回 409；单条最多 400 字、最多 80 条，超出容量、含链接/节点或任务 ID/密钥的条目返回 400 |
 | `PATCH /api/agent/memory/settings` | `{ mode: "auto" \| "review" \| "off" }`；关闭后不注入、不开放写入工具，已有内容保留 |
 | `GET /api/agent/memory/revisions?status=&limit=` | `{ revisions }`，每项含 `id/actor/runId?/status/summary/baseRevision/revision/changes/canUndo/createdAt/decidedAt?/restoredAt?`；`status` 可选 `applied/pending/rejected` |
@@ -1057,35 +1057,9 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 每个用户只保留最近 100 条已结束的修订；待确认修订最多 20 条，不参与裁剪。表结构见 [后端数据库](./backend-database)。
 
-### 旧版经验接口（保留供历史与导出）
-
-Agent 已不再注入、召回或写入下列经验条目，记忆设置页只保留“导出旧版经验”入口。接口暂时保留，计划随旧表一起移除。它们按 `author_user_id` 或提案/版本的 `user_id` 校验归属，其余合同如下。
-
-| 路径 | 请求与结果 |
-| --- | --- |
-| `GET/POST /api/agent/memories` | 按状态读取 / 手工添加；状态含 `pending/approved/rejected/expired`，新增正文按受控字段校验 |
-| `PATCH/DELETE /api/agent/memories/:id` | 编辑 / 删除自己的条目；`POST .../:id/decide` 的 `{ decision: "approve" \| "reject" }` 决定待审经验是否以后可用 |
-| `GET /api/agent/memories/export`、`POST /api/agent/memories/import` | `kind=agent-memories` 的个人记忆 JSON；一次导入最多 200 条，仍校验内容与归属 |
-| `GET/PATCH /api/agent/memories/settings` | 读取压缩设置或更新 `compactInterval: off/daily/weekly/monthly` 与受管文本模型 |
-| `POST /api/agent/memories/compact` | 按文本模型计费生成压缩提案，返回设置视图的 `taskId/proposalId/lastStatus/summary`；模型完成不直接改删记忆 |
-| `GET /api/agent/memories/proposals?limit=30` | 返回 `{ proposals }`；每项含 `id/status/version/taskId?/summary/changes/createdAt/decidedAt?`，change 含 `kind`、全部 `before` 和拟保留的 `after` |
-| `POST /api/agent/memories/proposals/:proposalId/decide` | 必填 `{ decision: "approve" \| "reject", version }`；批准原子应用整份提案，拒绝不改原记忆；返回更新后的提案 |
-| `GET /api/agent/memories/revisions?limit=30` | 返回 `{ revisions }`；每项含 `id/proposalId/version/before/after/createdAt/restoredAt?` |
-| `POST /api/agent/memories/revisions/:revisionId/restore` | 必填 `{ version }`；原子恢复该批次压缩前的内容，返回更新后的版本视图 |
-
-提案和历史列表默认最近 30 项、最多 100 项。`version` 是读到的对象版本，不能用条目数量或更新时间替代。未登录为 401；缺少/无效 version、错误枚举或未知请求字段为 400；资源不存在或属于他人为 404；提案版本、源记忆内容或恢复后置状态不匹配为 409。批准会在同一事务锁定全部源记忆并比较内容版本，再改写/合并、保存完整 before/after 历史；任一项冲突整批回滚，没有部分批准。拒绝同样校验提案版本，但不要求已失效的源内容仍匹配。
-
-恢复只允许一次成功恢复；它要求当前所有保留条目仍等于应用后的内容/状态版本，且被合并删除的 ID 仍未被任何用户的新记录复用。后续编辑、删除、ID 复用都使恢复返回冲突，不覆盖新内容。压缩和恢复都保留原始来源、来源运行和工具证据，不把改写或去重当作新的验证成功。
-
-旧条目返回可选 `originRunId`、`evidence: [{ sequence, callId?, tool }]`。`hits`、`injected` 是旧版召回与注入计数，Agent 下线旧工具后不再增长，也不证明经验带来了成功。
-
-压缩任务为 `canvas_text`、`operation=agent_memory_compact`，每批最多 80 条并受 48 KiB 输入预算限制，只能手动触发；周期调度已不再启动。生成的是待审批提案，`memoryProposalId`、任务 ID 与生成中提案版本绑定，重复或迟到回调不覆盖已决定提案或新任务。提案结构和来源字段由 Schema 58 持久化。
-
 ## 管理员查看 Agent 记忆
 
-`GET /api/admin/agent-memory-documents?userId=&limit=` 需要管理员权限，只读返回 `{ documents }`：按最近更新排序，`userId` 为空时列出全部用户，`limit` 默认 50、最多 200。每项是记忆文件视图加 `userId`、`username`、`displayName`；接口不会替用户创建文件，修改、撤销和确认都只能由用户本人完成。后台「Agent 记忆」页的“记忆文件”标签使用这个接口。
-
-`GET /api/admin/agent-lessons`、`DELETE /api/admin/agent-lessons/:id` 是旧版经验的巡查接口（“旧版经验”标签），列表支持 `status`、`userId`、`keyword`（主题/内容/用户名）与 `limit`；删除只清理历史记录，不改动用户的记忆文件。
+`GET /api/admin/agent-memory-documents?userId=&limit=` 需要管理员权限，只读返回 `{ documents }`。结果按最近更新排序，`userId` 为空时列出全部用户，`limit` 默认 50、最多 200。每项是记忆文件视图加 `userId`、`username`、`displayName`。后台「Agent 记忆」页使用这个接口，修改、撤销和确认都由用户本人完成。
 
 ## 技能权限
 

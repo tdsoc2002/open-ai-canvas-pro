@@ -141,7 +141,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         },
         suggestLabel: "빠른 시작",
         featuredTitle: "추천 아이디어",
-        featuredSummary: "아이디어 {{count}}개 · 클릭하면 프롬프트에 입력되며 자동 생성되지 않습니다",
+        featuredSummary: "클릭하면 프롬프트가 채워집니다. 생성은 자동으로 시작되지 않습니다.",
         filterLabel: "아이디어 유형",
         allInspirations: "모든 아이디어",
         showMore: "아이디어 더 보기",

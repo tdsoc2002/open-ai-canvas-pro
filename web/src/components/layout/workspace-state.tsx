@@ -1,5 +1,5 @@
 import { Button, Skeleton } from "antd";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceSignalIcon, type WorkspaceSignalIconVariant } from "@/components/ui/aceternity/workspace-signal-icon";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ export function WorkspaceState({
     compact = false,
     className,
 }: {
-    icon?: WorkspaceSignalIconVariant;
+    icon?: WorkspaceSignalIconVariant | ReactElement;
     kind?: WorkspaceStateKind;
     title: string;
     description?: ReactNode;
@@ -43,7 +43,7 @@ export function WorkspaceState({
         >
             {compact ? null : <span aria-hidden />}
             <div className="flex max-w-[44ch] flex-col items-center">
-                <WorkspaceSignalIcon variant={icon} size={compact ? "md" : "lg"} />
+                {typeof icon === "string" ? <WorkspaceSignalIcon variant={icon} size={compact ? "md" : "lg"} /> : icon}
                 <h2 className={cn("mt-4 font-medium leading-[var(--lh-heading)] text-[var(--text-primary)]", compact ? "text-[var(--fs-body)]" : "text-[var(--fs-heading)]")}>{title}</h2>
                 {description ? <p className="mt-2 text-[var(--fs-ui)] leading-[var(--lh-body)] text-[var(--text-secondary)]">{description}</p> : null}
                 {action || secondaryAction ? (

@@ -124,7 +124,7 @@ export function ProjectAssetAudit({ projectId, episodes, cast, activeEpisodeId, 
         <section className="drama-asset-audit" aria-label="按集核查资产">
             <div className="drama-audit-intro">
                 <h2>分集资产配置</h2>
-                <span className="drama-audit-note">选择一集读取配置 · 共 {episodes.length} 集</span>
+                <span className="drama-audit-note">共 {episodes.length} 集</span>
             </div>
             <nav className="drama-audit-episodes thin-scrollbar" aria-label="选择核查的集">
                 {episodes.map((episode) => (
@@ -141,7 +141,7 @@ export function ProjectAssetAudit({ projectId, episodes, cast, activeEpisodeId, 
                         <span>第 {episode.number} 集</span>
                         <strong>{episode.title || "未命名"}</strong>
                         <small>
-                            {episode.shotCount} 个镜头{episode.id === episodeId ? " · 当前核查" : " · 点击查看"}
+                            {episode.shotCount} 个镜头{episode.id === episodeId ? " · 当前核查" : ""}
                         </small>
                     </button>
                 ))}

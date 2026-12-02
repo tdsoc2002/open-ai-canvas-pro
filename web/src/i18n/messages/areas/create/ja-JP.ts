@@ -141,7 +141,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         },
         suggestLabel: "クイックスタート",
         featuredTitle: "おすすめのアイデア",
-        featuredSummary: "{{count}} 個のアイデア · クリックでプロンプトに入力（自動生成はしません）",
+        featuredSummary: "クリックするとプロンプトに入力されます。自動生成は始まりません。",
         filterLabel: "アイデアの種類",
         allInspirations: "すべてのアイデア",
         showMore: "さらにアイデアを表示",
