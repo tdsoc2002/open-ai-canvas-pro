@@ -108,7 +108,7 @@ describe("canvas node toolbar model", () => {
         const ctx = createNodeContext({ id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { content: "video.mp4" } });
         const received: CanvasNodeData[] = [];
         ctx.handlers.onNodeRemakeVideo = (node) => received.push(node);
-        const tools = resolveToolbarTools("node-hover", ctx, null);
+        const tools = resolveToolbarTools("node-hover", ctx);
         const groups = new Map(tools.map((tool) => [tool.id, resolveNodeToolbarPlacement(tool, ctx).group]));
 
         const primary = tools.filter((tool) => groups.get(tool.id) === "primary").sort((left, right) => resolveNodeToolbarPlacement(left, ctx).order - resolveNodeToolbarPlacement(right, ctx).order);
@@ -128,7 +128,7 @@ describe("canvas node toolbar model", () => {
 
     test("remake requires writable canvas and actual video media, not a preview or pending upload", () => {
         const ctx = createNodeContext({ id: "upload", type: CanvasNodeType.Video, title: "上传视频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { storageKey: "resource:original" } });
-        const hasRemake = (context: ToolContext) => resolveToolbarTools("node-hover", context, null).some((tool) => tool.id === "remakeVideo");
+        const hasRemake = (context: ToolContext) => resolveToolbarTools("node-hover", context).some((tool) => tool.id === "remakeVideo");
         expect(hasRemake(ctx)).toBe(false);
         ctx.handlers.onNodeRemakeVideo = () => {};
         expect(hasRemake(ctx)).toBe(true);
