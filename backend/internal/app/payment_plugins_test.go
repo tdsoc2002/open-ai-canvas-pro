@@ -227,3 +227,38 @@ func TestEpayOfficialPackageIsPaymentPlugin(t *testing.T) {
 		t.Fatalf("packaged epay executable rejected explicit configuration: %v", err)
 	}
 }
+
+func TestAlipayQROfficialPackageIsPaymentPlugin(t *testing.T) {
+	center, err := newPluginRuntime(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plugin PluginView
+	for _, item := range center.list() {
+		if item.Manifest.ID == PaymentPluginAlipayQR {
+			plugin = item
+			plugin.Management = pluginManagementFromView(item)
+			break
+		}
+	}
+	if plugin.Manifest.ID == "" {
+		t.Fatal("official-payment-alipay-qr is missing")
+	}
+	if plugin.Management.Kind != PluginKindPayment || plugin.Source != PluginOriginOfficial {
+		t.Fatalf("alipay-qr plugin = %#v", plugin)
+	}
+	if len(plugin.Manifest.Contributes.PaymentProviders) != 1 || plugin.Manifest.Contributes.PaymentProviders[0].ID != PaymentProviderAlipayQR || plugin.Manifest.Contributes.PaymentProviders[0].CheckoutMode != "qr_code" {
+		t.Fatalf("alipay-qr contributions = %#v", plugin.Manifest.Contributes.PaymentProviders)
+	}
+	registry := center.paymentRegistrySnapshot()
+	if registry == nil {
+		t.Fatal("payment registry is nil")
+	}
+	provider, ok := registry.Get(PaymentProviderAlipayQR)
+	if !ok {
+		t.Fatal("alipay-qr-pay provider is missing")
+	}
+	if _, ok := provider.(*payment.RPCProvider); !ok {
+		t.Fatalf("alipay-qr provider type = %T", provider)
+	}
+}

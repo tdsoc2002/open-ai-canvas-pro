@@ -22,6 +22,7 @@ import type { CanvasDisplayConnection, CanvasFolderStyle, CanvasFolderTheme, Can
 
 type DragPreview = { x: number; y: number; nodeIds: Set<string> } | null;
 type NodeBounds = { left: number; top: number; width: number; height: number; count: number } | null;
+type ActiveMedia = VideoPlaybackRequest & { nodeId: string; source: "hover" | "click" };
 
 type CanvasProjectWorldLayersProps = {
     projectId: string;
@@ -96,7 +97,7 @@ const EMPTY_CANVAS_NODES: CanvasNodeData[] = [];
 
 export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(props: CanvasProjectWorldLayersProps) {
     const { viewportScale } = props;
-    const [activeMedia, setActiveMedia] = useState<(VideoPlaybackRequest & { nodeId: string }) | null>(null);
+    const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(null);
     const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const pauseMedia = useCallback((nodeId?: string) => {
         clearTimeout(hoverTimer.current);
@@ -105,20 +106,21 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
     const handleMediaHoverChange = useCallback(
         (nodeId: string, hovering: boolean) => {
             if (!hovering) {
-                pauseMedia(nodeId);
+                clearTimeout(hoverTimer.current);
+                setActiveMedia((current) => (current?.nodeId === nodeId && current.source === "hover" ? { ...current, paused: true } : current));
                 return;
             }
             clearTimeout(hoverTimer.current);
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelector("html.no-motion, body.no-motion")) return;
             hoverTimer.current = setTimeout(() => {
-                setActiveMedia((current) => (current?.nodeId === nodeId && !current.paused ? current : { nodeId, paused: false, muted: true }));
+                setActiveMedia((current) => (current?.nodeId === nodeId && !current.paused ? current : { nodeId, paused: false, muted: true, source: "hover" }));
             }, 350);
         },
-        [pauseMedia],
+        [],
     );
     const handleMediaPlayRequest = useCallback((nodeId: string) => {
         clearTimeout(hoverTimer.current);
-        setActiveMedia({ nodeId, paused: false, muted: false });
+        setActiveMedia({ nodeId, paused: false, muted: false, source: "click" });
     }, []);
     useEffect(() => () => clearTimeout(hoverTimer.current), []);
     const activeMediaNodeId = activeMedia?.nodeId;
@@ -129,7 +131,10 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
             const targetNode = event.target instanceof Element ? event.target.closest("[data-node-id]") : null;
             if (targetNode?.getAttribute("data-node-id") !== activeMediaNodeId) pauseMedia();
         };
-        const handleWindowBlur = () => pauseMedia();
+        const handleWindowBlur = () => {
+            clearTimeout(hoverTimer.current);
+            setActiveMedia((current) => (current?.source === "hover" ? { ...current, paused: true } : current));
+        };
         window.addEventListener("pointerdown", handlePointerDown, true);
         window.addEventListener("blur", handleWindowBlur);
         return () => {

@@ -6,10 +6,10 @@ import { resourceStorageKey } from "@/services/api/resources";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { COMMERCE_IMAGE_ACCEPT, mightContainCommerceImage, readCommerceImageTransfer, type CommerceImageTransfer } from "./image-transfer";
 
-const modeOptions: Array<{ value: EcommerceReferenceMode; label: string; description: string }> = [
-    { value: "product", label: "商品自主策划", description: "根据商品图和已确认资料，自主设计卖点、场景、文案与画面。" },
-    { value: "style", label: "参考风格与排版", description: "借鉴下方图片的色彩、构图与排版，用上方自己的商品和已核实资料重新策划。" },
-    { value: "detail", label: "长图详情页逐屏参考", description: "按上传顺序识别每张长图中每一屏的内容、排版与画面，逐屏策划生成。" },
+const modeOptions: Array<{ value: EcommerceReferenceMode; label: string }> = [
+    { value: "product", label: "商品自主策划" },
+    { value: "style", label: "参考风格与排版" },
+    { value: "detail", label: "长图详情页逐屏参考" },
 ];
 const uploadLabels: Record<EcommerceReferenceMode, string> = { product: "商品图", style: "风格与排版参考图", detail: "逐屏参考长图" };
 const fallbackNames: Record<EcommerceReferenceMode, string> = { product: "商品参考图", style: "风格参考图", detail: "详情长图" };
@@ -133,11 +133,8 @@ export function ReferenceModePanel({
     return (
         <section className="ecommerce-reference-mode" aria-label="参考方式设置">
             <Select<EcommerceReferenceMode> variant="filled" aria-label="参考方式" value={mode.value} options={modeOptions.map(({ value, label }) => ({ value, label }))} onChange={chooseMode} disabled={busy} />
-            {mode.value === "product" ? (
-                <p className="ecommerce-reference-mode-description">使用上方“自己的商品图”自主策划卖点、场景与文案，无需上传借鉴图片。</p>
-            ) : (
+            {mode.value !== "product" ? (
                 <>
-                    <p className="ecommerce-reference-mode-description">{mode.description}</p>
                     <div
                         className={`ecommerce-reference-upload${dragging ? " is-dragging" : ""}`}
                         role="group"
@@ -248,7 +245,7 @@ export function ReferenceModePanel({
                         </p>
                     ) : null}
                 </>
-            )}
+            ) : null}
         </section>
     );
 }

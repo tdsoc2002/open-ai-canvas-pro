@@ -1,4 +1,4 @@
-/* 电商创作页（/ecommerce）：左侧方案与作品，右侧创作面板。
+/* 电商创作页（/ecommerce）：左侧创作面板，右侧方案与作品。
    与 /toolbox/image 同一套面板规则：面板只有一层表面，区块之间用细分隔线，不套卡片；
    字号只用 --fs-label / --fs-caption / --fs-ui / --fs-body / --fs-heading 五档。
    旧 workspace/studio/agent-theme 仍服务历史弹窗、方向卡片与风格库；这里出现的同名类都在 .ecs-* 作用域内覆盖。 */
@@ -14,17 +14,28 @@
     min-width: 0;
     min-height: 0;
 }
+/* 工作台需要占满路由内容区，避免 Joysee 主题的普通页面 max-width 留出宽屏空白。 */
+.app-user-workspace .app-user-content.ecs-page > div {
+    width: 100% !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+    padding: 0 !important;
+}
 .ecs-shell {
     --ecs-motion: var(--motion-dur-base) var(--motion-ease-out);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(380px, 420px);
-    gap: var(--space-4);
-    width: 100%;
-    height: 100%;
+    grid-template-columns: minmax(300px, 320px) minmax(0, 1fr);
+    gap: 0;
+    flex: 1 1 auto;
+    width: auto;
+    height: auto;
     min-width: 0;
     min-height: 0;
-    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-    background: var(--user-page-bg);
+    margin: var(--space-4);
+    overflow: hidden;
+    border: var(--control-border-width) solid var(--user-border);
+    border-radius: var(--card-radius);
+    background: var(--user-surface);
     color: var(--user-ink);
 }
 .ecs-mobile-tabs {
@@ -35,23 +46,32 @@
     outline-offset: 2px;
 }
 
-/* ---------- 右侧创作面板 ---------- */
+/* ---------- 左侧创作面板 ---------- */
 .ecs-composer {
+    grid-column: 1;
+    grid-row: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
     height: 100%;
     overflow: hidden;
-    border-radius: var(--r-2xl);
+    border-inline-end: var(--control-border-width) solid var(--user-border);
+    border-radius: 0;
     background: var(--user-surface);
+}
+
+.commerce-output-gallery {
+    grid-column: 2;
+    grid-row: 1;
+    padding: var(--space-4);
 }
 .ecs-composer-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
 }
 .ecs-kind-switch {
     display: inline-flex;
@@ -110,26 +130,6 @@
     cursor: not-allowed;
     opacity: 0.42;
 }
-.ecs-project-line {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-    min-width: 0;
-    padding: var(--space-3) var(--space-4) 0;
-}
-.ecs-project-line strong {
-    overflow: hidden;
-    font-size: var(--fs-heading);
-    font-weight: 600;
-    line-height: var(--lh-heading);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.ecs-project-line span {
-    flex: none;
-    color: var(--user-ink-soft);
-    font-size: var(--fs-caption);
-}
 .ecs-paused {
     margin: var(--space-3) var(--space-4) 0;
     padding: var(--space-2) var(--space-3);
@@ -161,8 +161,10 @@
 .ecs-block > header {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
     gap: var(--space-2);
     min-width: 0;
+    min-height: 24px;
 }
 .ecs-block > header h3 {
     flex: none;
@@ -170,13 +172,6 @@
     font-size: var(--fs-ui);
     font-weight: 600;
     line-height: var(--lh-heading);
-}
-.ecs-block > header span {
-    overflow: hidden;
-    color: var(--user-ink-soft);
-    font-size: var(--fs-caption);
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 .ecs-note {
     margin: 0;
@@ -381,7 +376,7 @@
 .ecs-composer .ecommerce-reference-mode .ant-select {
     width: 100%;
 }
-.ecs-composer :is(.ecommerce-reference-mode-description, .ecommerce-reference-upload-help) {
+.ecs-composer .ecommerce-reference-upload-help {
     margin: 0;
     color: var(--user-ink-muted);
     font-size: var(--fs-caption);
@@ -978,8 +973,8 @@
 /* ---------- 窄屏 ---------- */
 @media (max-width: 1180px) {
     .ecs-shell {
-        grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
-        gap: var(--space-3);
+        grid-template-columns: minmax(280px, 300px) minmax(0, 1fr);
+        gap: 0;
     }
 }
 @media (max-width: 760px) {
@@ -987,7 +982,20 @@
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr);
         gap: var(--space-2);
-        padding: var(--space-2);
+        margin: var(--space-2);
+        border: 0;
+        border-radius: 0;
+    }
+    .ecs-composer,
+    .commerce-output-gallery {
+        grid-column: auto;
+        grid-row: auto;
+    }
+    .ecs-composer {
+        border-inline-end: 0;
+    }
+    .commerce-output-gallery {
+        padding: 0;
     }
     .ecs-mobile-tabs {
         display: block;

@@ -59,20 +59,8 @@
 .ecommerce-reference-mode .ecommerce-field {
     margin-bottom: 8px;
 }
-.ecommerce-reference-mode-description,
-.ecommerce-reference-mode-warning {
-    margin: 6px 0 10px;
-    color: var(--user-ink-muted);
-    font-size: 11px;
-    line-height: 1.65;
-    overflow-wrap: anywhere;
-}
 .ecommerce-reference-mode > p:last-child {
     margin-bottom: 0;
-}
-.ecommerce-reference-mode-warning {
-    color: var(--user-ink);
-    font-weight: 600;
 }
 .ecommerce-reference-upload {
     border: 1px dashed var(--user-border);

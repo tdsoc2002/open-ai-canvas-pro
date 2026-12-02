@@ -15,6 +15,7 @@ import (
 var officialPaymentPackageIDs = []string{
 	"official-payment-wechat-native",
 	"official-payment-alipay-page",
+	"official-payment-alipay-qr",
 	"official-payment-xunhupay",
 	"official-payment-zhifufm",
 	"official-payment-epay",

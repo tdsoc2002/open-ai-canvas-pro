@@ -465,7 +465,7 @@ export default function AdminPaymentsPage() {
             key: "provider",
             render: (_, provider) => (
                 <div className="flex items-center gap-3">
-                    <PaymentBrandIcon providerId={provider.id} />
+                    <PaymentBrandIcon providerId={provider.id} icon={provider.icon} />
                     <div>
                         <div className="font-medium">{provider.name}</div>
                         <div className="mt-0.5 font-mono text-xs text-foreground/45">{provider.id}</div>

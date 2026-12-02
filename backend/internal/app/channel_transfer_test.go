@@ -55,6 +55,78 @@ func TestExportSystemChannelsOmitsSecrets(t *testing.T) {
 	}
 }
 
+func TestTack2AIExportProtocolMapsByCapability(t *testing.T) {
+	tests := []struct {
+		capability string
+		want       string
+	}{
+		{"text", "tack2ai-chat"},
+		{"image", "tack2ai-image"},
+		{"video", "tack2ai-video"},
+		{"audio", "tack2ai-audio"},
+	}
+	for _, test := range tests {
+		got, release, err := tack2AIExportProtocol(test.capability, "legacy-provider", "model")
+		if err != nil || got != test.want || release != "" {
+			t.Fatalf("capability %q -> protocol=%q release=%q err=%v", test.capability, got, release, err)
+		}
+	}
+}
+
+func TestExportChannelModelMapsOnlyTack2AIChannels(t *testing.T) {
+	item := model.ChannelModel{ModelKey: "seedance", ProviderModelKey: "seedance", Capability: "video", Protocol: model.ChannelInterfaceNewAPIChannel2, ProtocolRelease: "source-release"}
+	exported, err := exportChannelModel(item, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported.Protocol != "tack2ai-video" || exported.ProtocolRelease != "" {
+		t.Fatalf("sourcepoint export = protocol %q release %q", exported.Protocol, exported.ProtocolRelease)
+	}
+	unchanged, err := exportChannelModel(item, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unchanged.Protocol != string(model.ChannelInterfaceNewAPIChannel2) || unchanged.ProtocolRelease != "source-release" {
+		t.Fatalf("foreign export changed protocol = %#v", unchanged)
+	}
+}
+
+func TestNormalizeTack2AIImportedModel(t *testing.T) {
+	channel := SystemChannelExportChannel{Name: "源点动力", BaseURL: "https://ai.tack2ai.cn"}
+	item := SystemChannelExportModel{ChannelModelRequest: ChannelModelRequest{ModelKey: "wan3", Capability: "video", Protocol: "wan3", ProtocolRelease: "old-release"}}
+	normalized, err := normalizeTack2AIImportedModel(channel, item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normalized.Protocol != "tack2ai-video" || normalized.ProtocolRelease != "" {
+		t.Fatalf("normalized import = protocol %q release %q", normalized.Protocol, normalized.ProtocolRelease)
+	}
+}
+
+func TestTack2AIExportProtocolRejectsVideoProcessing(t *testing.T) {
+	if _, _, err := tack2AIExportProtocol("video", "topaz-video", "topaz-starlight2.6"); err == nil || !strings.Contains(err.Error(), "不能转换为 tack2ai-video") {
+		t.Fatalf("expected video processing rejection, got %v", err)
+	}
+}
+
+func TestTack2AIExportProtocolRejectsUnknownCapability(t *testing.T) {
+	if _, _, err := tack2AIExportProtocol("3d", "legacy-provider", "model"); err == nil || !strings.Contains(err.Error(), "没有对应的源点动力请求协议") {
+		t.Fatalf("expected unknown capability rejection, got %v", err)
+	}
+}
+
+func TestIsTack2AIChannel(t *testing.T) {
+	if !isTack2AIChannel(model.ModelChannel{BaseURL: "https://AI.TACK2AI.CN/v1"}) {
+		t.Fatal("official sourcepoint URL was not recognized")
+	}
+	if isTack2AIChannel(model.ModelChannel{BaseURL: "https://example.com", Name: "其他渠道"}) {
+		t.Fatal("foreign channel was recognized as sourcepoint")
+	}
+	if isTack2AIChannel(model.ModelChannel{BaseURL: "https://ai.tack2ai.cn:8443"}) {
+		t.Fatal("non-standard sourcepoint port was recognized")
+	}
+}
+
 func TestImportSystemChannelsCreatesDisabledAndKeepsExistingSecrets(t *testing.T) {
 	source, _ := newChannelModelTestService(t)
 	source.dataDir = channelTestDataDir(t)

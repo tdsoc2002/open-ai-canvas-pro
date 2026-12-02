@@ -363,7 +363,7 @@ function PluginBrandIcon({ pluginId }: { pluginId: string }) {
             </span>
         );
     }
-    if (pluginId === "official-payment-alipay-page") {
+    if (pluginId === "official-payment-alipay-page" || pluginId === "official-payment-alipay-qr") {
         return (
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#1677ff]/10 text-[#1677ff]">
                 <AlipayCircleFilled className="text-lg" aria-hidden />

@@ -45,7 +45,6 @@ export function EcommerceOutputGallery({
     onLoadMoreHistory,
     stage,
     stageActive = false,
-    nextStep,
     exportCount = 0,
     exportDisabled = false,
     onExport,
@@ -75,8 +74,6 @@ export function EcommerceOutputGallery({
     /** 本轮流程：已发送的需求、视觉方向、方案审阅与进度，显示在作品之上。 */
     stage?: ReactNode;
     stageActive?: boolean;
-    /** 空态里告诉用户下一步做什么。 */
-    nextStep?: string;
     exportCount?: number;
     exportDisabled?: boolean;
     onExport?: () => void;
@@ -129,40 +126,36 @@ export function EcommerceOutputGallery({
     );
     const current = (plan?.images || []).map((image, index) => ({ image, index })).filter(({ image }) => visible(image, generationPending));
     const previous = (plan?.previousImages || []).map((image, index) => ({ image, index })).filter(({ image }) => visible(image, false));
+    const showOutputTools = images.length > 0 || Boolean(preparedDownload) || exportCount > 0;
 
     return (
         <section className="commerce-output-gallery" aria-label="商品作品">
-            <header className="commerce-output-gallery-header">
-                <div className="commerce-output-title">
-                    <h2>方案与作品</h2>
-                    <span>
-                        {counts.done} 张完成{counts.active ? ` · ${counts.active} 张进行中` : ""}
-                        {counts.failed ? ` · ${counts.failed} 张失败` : ""}
-                    </span>
-                </div>
-                <div className="commerce-output-tools">
-                    {images.length ? (
-                        <div className="commerce-output-filters" role="group" aria-label="按状态筛选作品">
-                            {filters.map(([value, label]) => (
-                                <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
-                                    {label}
-                                    {value !== "all" && counts[value] ? <span>{counts[value]}</span> : null}
-                                </button>
-                            ))}
-                        </div>
-                    ) : null}
-                    {preparedDownload ? (
-                        <Button size="small" href={preparedDownload.url} download={preparedDownload.fileName}>
-                            下载已打包文件
-                        </Button>
-                    ) : null}
-                    {onExport ? (
-                        <Button size="small" icon={<ArrowDownToLine size={14} />} disabled={!exportCount || exportDisabled} onClick={onExport} aria-label={`导出图片，共 ${exportCount} 张`}>
-                            {selected.size ? `导出已选 ${exportCount}` : exportCount > 1 ? `导出全部 ${exportCount}` : "导出"}
-                        </Button>
-                    ) : null}
-                </div>
-            </header>
+            {showOutputTools ? (
+                <header className="commerce-output-gallery-header">
+                    <div className="commerce-output-tools">
+                        {images.length ? (
+                            <div className="commerce-output-filters" role="group" aria-label="按状态筛选作品">
+                                {filters.map(([value, label]) => (
+                                    <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+                                        {label}
+                                        {value !== "all" && counts[value] ? <span>{counts[value]}</span> : null}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : null}
+                        {preparedDownload ? (
+                            <Button size="small" href={preparedDownload.url} download={preparedDownload.fileName}>
+                                下载已打包文件
+                            </Button>
+                        ) : null}
+                        {onExport && exportCount > 0 ? (
+                            <Button size="small" icon={<ArrowDownToLine size={14} />} disabled={exportDisabled} onClick={onExport} aria-label={`导出图片，共 ${exportCount} 张`}>
+                                {selected.size ? `导出已选 ${exportCount}` : exportCount > 1 ? `导出全部 ${exportCount}` : "导出"}
+                            </Button>
+                        ) : null}
+                    </div>
+                </header>
+            ) : null}
             {progress}
             <div className="commerce-output-scroll" data-canvas-wheel-scroll>
                 {stageActive ? <div className="ecs-stage">{stage}</div> : null}
@@ -173,7 +166,6 @@ export function EcommerceOutputGallery({
                                 <ImageIcon size={22} strokeWidth={1.6} />
                             </span>
                             <strong>这一轮的方案和作品会出现在这里</strong>
-                            <span>{nextStep || "在右侧选好场景、添加商品图，再描述想要的画面。"}</span>
                         </div>
                     )
                 ) : (

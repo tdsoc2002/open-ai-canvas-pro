@@ -3,7 +3,6 @@ import type { CommerceFlowStep } from "./flow";
 
 /** 作品区顶部的流程进度：每一步一个圆点，当前步写明正在做什么、下一步做什么。 */
 export function CommerceFlowSteps({ steps }: { steps: CommerceFlowStep[] }) {
-    const current = steps.find((step) => step.status === "current");
     return (
         <nav className="commerce-flow" aria-label="创作流程">
             <ol>
@@ -16,12 +15,6 @@ export function CommerceFlowSteps({ steps }: { steps: CommerceFlowStep[] }) {
                     </li>
                 ))}
             </ol>
-            {/* 识别、策划进行中时，作品区里的进度提示已写明在做什么，这里只亮当前步。 */}
-            {current?.detail && !(current.running && current.key !== "generate") ? (
-                <p className="commerce-flow-detail" role="status" aria-live="polite">
-                    {current.detail}
-                </p>
-            ) : null}
         </nav>
     );
 }

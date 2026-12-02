@@ -21,6 +21,10 @@ type AlipayProvider struct {
 	now    func() time.Time
 }
 
+type AlipayQRProvider struct {
+	*AlipayProvider
+}
+
 func NewAlipayProvider(client *http.Client) *AlipayProvider {
 	if client == nil {
 		client = http.DefaultClient
@@ -28,8 +32,51 @@ func NewAlipayProvider(client *http.Client) *AlipayProvider {
 	return &AlipayProvider{client: client, now: time.Now}
 }
 
+func NewAlipayQRProvider(client *http.Client) *AlipayQRProvider {
+	return &AlipayQRProvider{AlipayProvider: NewAlipayProvider(client)}
+}
+
 func (p *AlipayProvider) Descriptor() Descriptor {
 	return Descriptor{ID: ProviderAlipayPage, PluginID: PluginAlipayPage, PluginVersion: "1.0.0", Name: "支付宝电脑网站支付", Icon: "brand:alipay", CheckoutMode: "redirect", IdentityFields: []string{"appId", "sellerId"}, NotificationSuccess: NotificationResponse{Status: 200, ContentType: "text/plain; charset=utf-8", Body: "success"}, NotificationFailure: NotificationResponse{Status: 400, ContentType: "text/plain; charset=utf-8", Body: "failure"}}
+}
+
+func (p *AlipayQRProvider) Descriptor() Descriptor {
+	return Descriptor{ID: ProviderAlipayQR, PluginID: PluginAlipayQR, PluginVersion: "1.0.0", Name: "支付宝订单码支付", Icon: "brand:alipay", CheckoutMode: "qr_code", IdentityFields: []string{"appId", "sellerId"}, NotificationSuccess: NotificationResponse{Status: 200, ContentType: "text/plain; charset=utf-8", Body: "success"}, NotificationFailure: NotificationResponse{Status: 400, ContentType: "text/plain; charset=utf-8", Body: "failure"}}
+}
+
+// CreateOrder 调用 alipay.trade.precreate 生成扫码收款二维码（支持已签约「订单码支付」或「当面付」的商户，不强绑线下当面付 product_code）。
+func (p *AlipayQRProvider) CreateOrder(ctx context.Context, config Config, request CreateRequest) (Checkout, error) {
+	if err := p.ValidateConfig(config); err != nil {
+		return Checkout{}, err
+	}
+	if request.AmountFen <= 0 || request.Currency != "CNY" || request.MerchantOrderNo == "" || request.NotifyURL == "" {
+		return Checkout{}, errors.New("支付宝订单码支付下单参数无效")
+	}
+	expiresAt := request.ExpiresAt
+	if !expiresAt.After(p.now()) {
+		expiresAt = p.now().Add(time.Minute)
+	}
+	cst := time.FixedZone("CST", 8*60*60)
+	biz := map[string]any{
+		"out_trade_no": request.MerchantOrderNo,
+		"total_amount": formatFen(request.AmountFen),
+		"subject":      truncateUTF8(request.Description, 256),
+		"seller_id":    strings.TrimSpace(config["sellerId"]),
+		"time_expire":  expiresAt.In(cst).Format("2006-01-02 15:04:05"),
+	}
+	var precreate struct {
+		OutTradeNo string `json:"out_trade_no"`
+		QRCode     string `json:"qr_code"`
+	}
+	if err := p.callJSONWithParams(ctx, config, "alipay.trade.precreate", map[string]string{"notify_url": request.NotifyURL}, biz, &precreate); err != nil {
+		return Checkout{}, err
+	}
+	qrCode := strings.TrimSpace(precreate.QRCode)
+	parsedQR, err := url.Parse(qrCode)
+	if strings.TrimSpace(precreate.OutTradeNo) != request.MerchantOrderNo || qrCode == "" || err != nil || parsedQR.Scheme != "https" || parsedQR.Host == "" {
+		return Checkout{}, errors.New("支付宝未返回有效订单二维码")
+	}
+	return Checkout{Mode: "qr_code", Value: qrCode, ExpiresAt: expiresAt}, nil
 }
 
 func (p *AlipayProvider) ValidateConfig(config Config) error {
@@ -243,11 +290,20 @@ func (p *AlipayProvider) call(ctx context.Context, config Config, method string,
 }
 
 func (p *AlipayProvider) callJSON(ctx context.Context, config Config, method string, biz any, output any) error {
+	return p.callJSONWithParams(ctx, config, method, nil, biz, output)
+}
+
+func (p *AlipayProvider) callJSONWithParams(ctx context.Context, config Config, method string, extraParams map[string]string, biz any, output any) error {
 	bizContent, err := json.Marshal(biz)
 	if err != nil {
 		return err
 	}
 	params := p.commonParams(config, method)
+	for key, value := range extraParams {
+		if strings.TrimSpace(value) != "" {
+			params.Set(key, value)
+		}
+	}
 	params.Set("biz_content", string(bizContent))
 	if err := signAlipayParams(config, params); err != nil {
 		return err

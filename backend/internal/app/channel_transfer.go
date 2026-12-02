@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -103,7 +104,7 @@ func (s *Service) ExportSystemChannels(actor *model.User, ids []string) (*System
 			exported.TencentVODAppID = &appID
 		}
 		for _, item := range items {
-			exportedModel, err := exportChannelModel(item)
+			exportedModel, err := exportChannelModel(item, isTack2AIChannel(channel))
 			if err != nil {
 				return nil, fmt.Errorf("导出渠道 %s 的模型 %s 失败：%w", channel.Name, item.ModelKey, err)
 			}
@@ -114,7 +115,7 @@ func (s *Service) ExportSystemChannels(actor *model.User, ids []string) (*System
 	return result, nil
 }
 
-func exportChannelModel(item model.ChannelModel) (SystemChannelExportModel, error) {
+func exportChannelModel(item model.ChannelModel, tack2ai bool) (SystemChannelExportModel, error) {
 	capabilityConfig, err := DecodeModelCapabilityConfig(item.CapabilityConfigJSON)
 	if err != nil {
 		return SystemChannelExportModel{}, err
@@ -142,11 +143,19 @@ func exportChannelModel(item model.ChannelModel) (SystemChannelExportModel, erro
 	}
 	priceCurrency := firstNonEmpty(item.PriceCurrency, model.PriceCurrencyCredits)
 	referenceVideoBilling := item.ReferenceVideoBilling
+	protocol := string(item.Protocol)
+	protocolRelease := item.ProtocolRelease
+	if tack2ai {
+		protocol, protocolRelease, err = tack2AIExportProtocol(item.Capability, protocol, firstNonEmpty(item.ProviderModelKey, item.ModelKey))
+		if err != nil {
+			return SystemChannelExportModel{}, err
+		}
+	}
 	return SystemChannelExportModel{
 		SortOrder: item.SortOrder,
 		ChannelModelRequest: ChannelModelRequest{
 			ModelKey: item.ModelKey, ProviderModelKey: item.ProviderModelKey, DisplayName: item.DisplayName, ChannelLabel: item.ChannelLabel,
-			Tags: item.Tags, Description: item.Description, Icon: item.Icon, Capability: item.Capability, Protocol: string(item.Protocol), ProtocolRelease: item.ProtocolRelease,
+			Tags: item.Tags, Description: item.Description, Icon: item.Icon, Capability: item.Capability, Protocol: protocol, ProtocolRelease: protocolRelease,
 			BillingMode: item.BillingMode, UnitPriceMicrocredits: item.UnitPriceMicrocredits, InputTokenPriceMicrocredits: item.InputTokenPriceMicrocredits,
 			OutputTokenPriceMicrocredits: item.OutputTokenPriceMicrocredits, CachedTokenPriceMicrocredits: item.CachedTokenPriceMicrocredits,
 			CacheWriteTokenPriceMicrocredits: item.CacheWriteTokenPriceMicrocredits,
@@ -154,6 +163,69 @@ func exportChannelModel(item model.ChannelModel) (SystemChannelExportModel, erro
 			PriceCurrency: &priceCurrency, ReferenceVideoBilling: &referenceVideoBilling,
 		},
 	}, nil
+}
+
+func isTack2AIChannel(channel model.ModelChannel) bool {
+	return isTack2AIConnection(channel.Name, channel.BaseURL, channel.CatalogProviderID)
+}
+
+func isTack2AIExportChannel(channel SystemChannelExportChannel) bool {
+	return isTack2AIConnection(channel.Name, channel.BaseURL, channel.CatalogProviderID)
+}
+
+func isTack2AIConnection(name, baseURL, catalogProviderID string) bool {
+	if strings.EqualFold(strings.TrimSpace(catalogProviderID), "tack2ai") || strings.TrimSpace(name) == "源点动力" {
+		return true
+	}
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	return err == nil && u.User == nil && u.Scheme == "https" && (u.Port() == "" || u.Port() == "443") && strings.EqualFold(u.Hostname(), "ai.tack2ai.cn")
+}
+
+func normalizeTack2AIImportedModel(channel SystemChannelExportChannel, imported SystemChannelExportModel) (SystemChannelExportModel, error) {
+	if !isTack2AIExportChannel(channel) {
+		return imported, nil
+	}
+	protocol, release, err := tack2AIExportProtocol(imported.Capability, imported.Protocol, firstNonEmpty(imported.ProviderModelKey, imported.ModelKey))
+	if err != nil {
+		return SystemChannelExportModel{}, err
+	}
+	imported.Protocol, imported.ProtocolRelease = protocol, release
+	return imported, nil
+}
+
+func tack2AIExportProtocol(capability, protocol, modelKey string) (string, string, error) {
+	capability = strings.ToLower(strings.TrimSpace(capability))
+	protocol = strings.TrimSpace(protocol)
+	modelKey = strings.ToLower(strings.TrimSpace(modelKey))
+	if capability == "video" && containsTack2AIProcessingMarker(protocol, modelKey) {
+		return "", "", fmt.Errorf("模型 %s 使用视频处理协议 %q，不能转换为 tack2ai-video", modelKey, protocol)
+	}
+	var target string
+	switch capability {
+	case "text":
+		target = "tack2ai-chat"
+	case "image":
+		target = "tack2ai-image"
+	case "video":
+		target = "tack2ai-video"
+	case "audio":
+		target = "tack2ai-audio"
+	default:
+		return "", "", fmt.Errorf("模型 %s 的能力 %q 没有对应的源点动力请求协议", modelKey, capability)
+	}
+	// 协议发行版摘要绑定的是来源环境，目标环境必须按自己的插件清单重新解析。
+	return target, "", nil
+}
+
+func containsTack2AIProcessingMarker(protocol, modelKey string) bool {
+	for _, value := range []string{protocol, modelKey} {
+		for _, marker := range []string{"topaz", "upscale", "super-resolution", "super_resolution", "enhance"} {
+			if strings.Contains(strings.ToLower(value), marker) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ImportSystemChannels 按渠道名称合并导入；单个模型失败不影响其余模型，失败原因逐条返回。
@@ -211,6 +283,12 @@ func (s *Service) ImportSystemChannels(actor *model.User, payload SystemChannelE
 			result.UpdatedChannels = append(result.UpdatedChannels, name)
 		}
 		for _, importedModel := range imported.Models {
+			normalized, normalizeErr := normalizeTack2AIImportedModel(imported, importedModel)
+			if normalizeErr != nil {
+				result.Errors = append(result.Errors, fmt.Sprintf("渠道 %s 模型 %s：%s", name, importedModel.ModelKey, normalizeErr.Error()))
+				continue
+			}
+			importedModel = normalized
 			if err := s.importChannelModel(actor, channelID, importedModel); err != nil {
 				result.Errors = append(result.Errors, fmt.Sprintf("渠道 %s 模型 %s：%s", name, importedModel.ModelKey, err.Error()))
 				continue

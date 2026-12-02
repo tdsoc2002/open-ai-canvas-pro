@@ -14,7 +14,7 @@ func TestOldModelEditorCannotOverwriteBatchChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exported, err := exportChannelModel(*before)
+	exported, err := exportChannelModel(*before, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -164,6 +165,71 @@ func TestAlipayPagePayBuildsSignedDesktopCheckout(t *testing.T) {
 	}
 	if params.Get("method") != "alipay.trade.page.pay" || !strings.Contains(params.Get("biz_content"), `"product_code":"FAST_INSTANT_TRADE_PAY"`) || !strings.Contains(params.Get("biz_content"), `"timeout_express":"30m"`) {
 		t.Fatalf("params = %v", params)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestAlipayQRPayBuildsSignedPrecreateCheckout(t *testing.T) {
+	merchantPrivate, merchantPublic := testRSAKeyPair(t)
+	alipayPrivate, alipayPublic := testRSAKeyPair(t)
+	config := testAlipayConfig(merchantPrivate, alipayPublic)
+	fixedNow := time.Date(2026, 9, 2, 12, 0, 0, 0, time.FixedZone("CST", 8*60*60))
+
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://openapi.alipay.com/gateway.do" {
+			t.Fatalf("unexpected gateway URL: %s", req.URL.String())
+		}
+		rawBody, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params, err := url.ParseQuery(string(rawBody))
+		if err != nil {
+			t.Fatal(err)
+		}
+		signature := params.Get("sign")
+		params.Del("sign")
+		if err := rsaSHA256Verify(merchantPublic, []byte(canonicalAlipayParams(params)), signature); err != nil {
+			t.Fatalf("precreate request signature: %v", err)
+		}
+		if params.Get("method") != "alipay.trade.precreate" || params.Get("notify_url") != "https://merchant.example/api/notify" {
+			t.Fatalf("params = %v", params)
+		}
+		biz := params.Get("biz_content")
+		if strings.Contains(biz, "product_code") || !strings.Contains(biz, `"seller_id":"2088000000000001"`) || !strings.Contains(biz, `"time_expire":"2026-09-02 12:30:00"`) || !strings.Contains(biz, `"total_amount":"1.00"`) {
+			t.Fatalf("unexpected biz_content: %s", biz)
+		}
+		responsePayload := `{"code":"10000","msg":"Success","out_trade_no":"0123456789abcdef0123456789abcdef","qr_code":"https://qr.alipay.com/bax0987654321"}`
+		respSig, err := rsaSHA256Sign(alipayPrivate, []byte(responsePayload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := fmt.Sprintf(`{"alipay_trade_precreate_response":%s,"sign":%q}`, responsePayload, respSig)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    req,
+		}, nil
+	})}
+
+	provider := NewAlipayQRProvider(client)
+	provider.now = func() time.Time { return fixedNow }
+	checkout, err := provider.CreateOrder(context.Background(), config, CreateRequest{
+		MerchantOrderNo: "0123456789abcdef0123456789abcdef", Description: "100 积分",
+		AmountFen: 100, Currency: "CNY", ExpiresAt: fixedNow.Add(30 * time.Minute),
+		NotifyURL: "https://merchant.example/api/notify", ReturnURL: "https://merchant.example/api/return",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkout.Mode != "qr_code" || checkout.Value != "https://qr.alipay.com/bax0987654321" {
+		t.Fatalf("checkout = %#v", checkout)
 	}
 }
 

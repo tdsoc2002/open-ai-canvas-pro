@@ -7,11 +7,13 @@ import (
 const (
 	PaymentPluginWeChatNative = "official-payment-wechat-native"
 	PaymentPluginAlipayPage   = "official-payment-alipay-page"
+	PaymentPluginAlipayQR     = "official-payment-alipay-qr"
 	PaymentPluginXunHuPay     = "official-payment-xunhupay"
 	PaymentPluginZhiFuFM      = "official-payment-zhifufm"
 	PaymentPluginEpay         = "official-payment-epay"
 	PaymentProviderWeChat     = "wechat-native"
 	PaymentProviderAlipay     = "alipay-page-pay"
+	PaymentProviderAlipayQR   = "alipay-qr-pay"
 	PaymentProviderXunHuPay   = "xunhupay-aggregate"
 	PaymentProviderZhiFuFM    = "zhifufm-pay"
 	PaymentProviderEpay       = "epay"

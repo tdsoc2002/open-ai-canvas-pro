@@ -30,7 +30,7 @@ export function PaymentBrandIcon({ providerId, icon, compact = false }: { provid
             </span>
         );
     }
-    if (icon === "brand:alipay" || providerId === "alipay-page-pay" || providerId === "official-payment-alipay-page") {
+    if (icon === "brand:alipay" || providerId === "alipay-page-pay" || providerId === "official-payment-alipay-page" || providerId === "alipay-qr-pay" || providerId === "official-payment-alipay-qr") {
         return (
             <span className={`grid ${size} shrink-0 place-items-center rounded-lg bg-[#1677ff]/10 text-[#1677ff]`}>
                 <AlipayCircleFilled className={compact ? "text-sm" : "text-xl"} aria-hidden />

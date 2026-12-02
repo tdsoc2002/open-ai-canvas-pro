@@ -2113,11 +2113,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         failed: plan?.images.filter((image) => image.taskId && ["failed", "cancelled"].includes(tasks[image.taskId]?.status || "")).length || 0,
         active: activeImages,
     });
-    const nextStep = !ecommerceEnabled
-        ? "电商创作暂未开放，历史方案和作品仍可查看与下载。"
-        : !productReferences.length && !rememberedReferenceCount
-          ? `先在右侧添加${scene?.materials.required || "商品图"}，作品会显示在这里。`
-          : commerceFlowNextStep(flowSteps);
     const roundDelivered = Boolean(plan && submitted > 0 && completed === total);
     // 商品视频交给视频生成页：带上一张已完成的作品做首帧。两个开关都开着才出现入口。
     const productVideoAvailable = ecommerceVideoEnabled && videoWorkbenchEnabled;
@@ -2404,7 +2399,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     onLoadMoreHistory={() => void loadMoreHistory()}
                     stage={stagePanel}
                     stageActive={stageActive}
-                    nextStep={nextStep}
                     exportCount={exportItems.length}
                     exportDisabled={busy}
                     onExport={() => runExport("zip")}
@@ -2450,12 +2444,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             </AntTooltip>
                         </div>
                     </header>
-                    <div className="ecs-project-line">
-                        <strong>{project?.name || draft.productName || "新的商品创作"}</strong>
-                        <span>
-                            {selectedQuickType} · {labelOf(platforms, draft.platform)}
-                        </span>
-                    </div>
                     {!ecommerceEnabled ? (
                         <p className="ecs-paused" role="status">
                             电商创作暂未开放。历史方案和作品仍可查看与下载。
@@ -2471,7 +2459,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     </button>
                                 ))}
                             </div>
-                            {scene ? <p className="ecs-note">{scene.summary}</p> : null}
                             {draft.imageType === "marketing" ? (
                                 <button type="button" className="ecs-select-row" aria-haspopup="dialog" onClick={() => setFlyPanel("material")}>
                                     <span className="ecs-select-row-text">物料配置{materialCount ? ` · 已选 ${materialCount} 张` : " · 未选择"}</span>
@@ -2479,7 +2466,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 </button>
                             ) : null}
                         </ComposerBlock>
-                        <ComposerBlock title="商品素材" hint={scene ? `需要${scene.materials.required}${scene.materials.suggested ? `，建议补充${scene.materials.suggested}` : ""}` : undefined}>
+                        <ComposerBlock title="商品素材">
                             <div className="ecs-product-slot">
                                 <ReferenceUploader
                                     key={session.id}
@@ -2503,7 +2490,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 <ReferenceModePanel draft={draft} onChange={updateDraft} onUpload={uploadModeReference} uploading={uploading || restoring || busy} uploadProgress={uploadProgress} />
                             </div>
                         </ComposerBlock>
-                        <ComposerBlock title="画面描述" hint="点选短语会写入描述，可继续修改">
+                        <ComposerBlock title="画面描述">
                             <div
                                 className={`ecs-prompt${composerDropping ? " is-dropping" : ""}`}
                                 ref={promptBox}
@@ -2582,7 +2569,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 </div>
                             ) : null}
                         </ComposerBlock>
-                        <ComposerBlock title="投放平台" hint="决定图片规范与图中文字语言">
+                        <ComposerBlock title="投放平台">
                             <button type="button" className="ecs-select-row" aria-haspopup="dialog" aria-expanded={flyPanel === "platform"} onClick={() => setFlyPanel("platform")}>
                                 <span className="ecs-select-row-logo" aria-hidden="true">
                                     <PlatformMark platform={draft.platform} />
@@ -2593,7 +2580,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 <ChevronDown size={14} />
                             </button>
                         </ComposerBlock>
-                        <ComposerBlock title="模型与规格" hint="比例与清晰度随模型变化">
+                        <ComposerBlock title="模型与规格">
                             <ModelPicker
                                 config={config}
                                 capability="image"
@@ -2673,7 +2660,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 </div>
                             </div>
                         </ComposerBlock>
-                        <ComposerBlock title="文案与视觉" hint="用于商品分析、文案策划与每张图">
+                        <ComposerBlock title="文案与视觉">
                             <CreativeOptionsPanel draft={draft} onChange={updateDraft} />
                         </ComposerBlock>
                     </div>
@@ -2797,12 +2784,11 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
 }
 
 /** 创作面板里的一个区块：标题 + 可选说明，区块之间只用细分隔线，不再套卡片。 */
-function ComposerBlock({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function ComposerBlock({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="ecs-block" aria-label={title}>
             <header>
                 <h3>{title}</h3>
-                {hint ? <span>{hint}</span> : null}
             </header>
             {children}
         </section>

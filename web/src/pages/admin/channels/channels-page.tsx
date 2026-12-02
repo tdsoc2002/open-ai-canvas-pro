@@ -40,6 +40,7 @@ type ChannelFormValues = {
 };
 
 const TENCENT_VOD_URL = "https://vod.tencentcloudapi.com";
+const SYSTEM_CHANNEL_DISPLAY_NAME = "源点动力";
 
 function isTencentVodUrl(value?: string) {
     return value?.trim().replace(/\/$/, "") === TENCENT_VOD_URL;
@@ -321,16 +322,13 @@ export default function ChannelsPage() {
             message.error("不是系统渠道导出文件");
             return;
         }
-        const names = payload.channels.map((item) => item.name).filter(Boolean);
+        const channelCount = payload.channels.filter((item) => item.name).length;
         modal.confirm({
-            title: `导入 ${names.length} 个系统渠道？`,
+            title: `导入 ${channelCount} 个系统渠道？`,
             content: (
                 <div className="space-y-2 text-sm">
-                    <p>
-                        {names.slice(0, 8).join("、")}
-                        {names.length > 8 ? ` 等 ${names.length} 个` : ""}
-                    </p>
-                    <p className="text-foreground/60">按渠道名称合并：同名渠道保留现有密钥和启停状态，只更新地址、并发和文件中的模型；新渠道创建为停用状态，填写 API Key 后再启用。文件中没有的模型保持不变，渠道按公共连接信息归入 API 网站。</p>
+                    <p>{SYSTEM_CHANNEL_DISPLAY_NAME}</p>
+                    <p className="text-foreground/60">所有选中模型将归入“源点动力”渠道。已有同名渠道保留现有密钥和启停状态，只更新地址、并发和文件中的模型；没有同名渠道时创建为停用状态，填写 API Key 后再启用。</p>
                 </div>
             ),
             okText: "开始导入",

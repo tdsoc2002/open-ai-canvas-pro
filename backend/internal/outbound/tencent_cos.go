@@ -35,6 +35,12 @@ func ValidateTencentCOSBucketURL(bucketURL *url.URL) error {
 		_, err := ValidateOutboundURL(bucketURL.String())
 		return err
 	}
+	if proxyURL, err := outboundProxyFromEnvironment(&http.Request{URL: bucketURL}); err != nil {
+		return err
+	} else if proxyURL != nil {
+		_, err := ValidateOutboundURLWithProxy(bucketURL.String(), proxyURL.String())
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_, err := resolveTencentCOSHost(ctx, bucketURL.Hostname(), tencentCOSPublicDNS)

@@ -13,25 +13,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    min-height: 44px;
-    padding: var(--space-1) var(--space-1) var(--space-3);
-}
-.commerce-output-title {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-    min-width: 0;
-}
-.commerce-output-title h2 {
-    margin: 0;
-    font-size: var(--fs-heading);
-    font-weight: 600;
-    letter-spacing: var(--ls-title, 0);
-}
-.commerce-output-title span {
-    color: var(--user-ink-soft);
-    font-size: var(--fs-caption);
-    font-variant-numeric: tabular-nums;
+    min-height: 30px;
+    padding: 0 0 var(--space-3);
 }
 .commerce-output-tools {
     display: flex;
@@ -88,13 +71,13 @@
 }
 .commerce-output-empty {
     display: grid;
-    align-content: center;
+    align-content: start;
     justify-items: center;
     gap: var(--space-2);
-    min-height: 320px;
-    padding: var(--space-6);
+    min-height: 100%;
+    padding: max(var(--space-8), 10vh) var(--space-4) var(--space-8);
     border-radius: var(--r-2xl);
-    background: var(--user-surface);
+    background: transparent;
     text-align: center;
 }
 .commerce-output-empty-mark {
@@ -124,6 +107,7 @@
 .commerce-output-batch {
     display: grid;
     gap: var(--space-3);
+    min-width: 0;
     padding: var(--space-4);
     border-radius: var(--r-2xl);
     background: var(--user-surface);
@@ -380,12 +364,6 @@
     border-color: var(--user-ink);
     background: var(--user-ink);
     color: var(--user-surface);
-}
-.commerce-flow-detail {
-    margin: 0;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    line-height: var(--lh-body);
 }
 /* 本轮全部完成后的交付区：导出、做成视频、继续下一组都在这里。 */
 .commerce-delivery {

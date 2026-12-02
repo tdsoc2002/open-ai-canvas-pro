@@ -316,12 +316,13 @@
     white-space: nowrap;
 }
 
-/* 结算栏：选中商品摘要 + 支付方式 + 主操作。 */
+/* 结算栏：售价 + 支付方式 + 主操作。 */
 .wallet-topup-checkout {
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 12px;
     border: 0;
     border-radius: 12px;
@@ -331,8 +332,6 @@
 
 .wallet-topup-checkout-summary {
     display: flex;
-    min-width: 200px;
-    flex: 1 1 220px;
     align-items: center;
     gap: 8px;
 }

@@ -1,6 +1,8 @@
 package outbound
 
 import (
+	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -11,6 +13,12 @@ import (
 )
 
 func TestTencentCOSResolvesPubliclyWhenSystemDNSReturnsRestrictedAddresses(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("https_proxy", "")
+	t.Setenv("HTTP_PROXY", "")
+	t.Setenv("http_proxy", "")
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
 	const bucket = "test-bucket-1250000000.cos.ap-nanjing.myqcloud.com"
 	const custom = "storage.example"
 	for _, tt := range []struct {
@@ -46,6 +54,26 @@ func TestTencentCOSResolvesPubliclyWhenSystemDNSReturnsRestrictedAddresses(t *te
 				t.Fatalf("resolved to %v, err=%v; want %s", ips, err, tt.want)
 			}
 		})
+	}
+}
+
+func TestValidateTencentCOSBucketURLDefersDNSToEnvironmentProxy(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7892")
+	t.Setenv("https_proxy", "")
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+	previous := net.DefaultResolver
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("target DNS unavailable")
+	}}
+	t.Cleanup(func() { net.DefaultResolver = previous })
+
+	target, err := url.Parse("https://test-bucket-1250000000.cos.ap-nanjing.myqcloud.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTencentCOSBucketURL(target); err != nil {
+		t.Fatalf("proxy target should not require local DNS: %v", err)
 	}
 }
 
