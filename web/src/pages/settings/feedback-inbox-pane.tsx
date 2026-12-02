@@ -37,7 +37,7 @@ export function FeedbackInboxPane() {
     const displayedFeedbacks = activeTab === "active" ? activeFeedbacks : archivedFeedbacks;
 
     return (
-        <section className="space-y-4" aria-label={t("account.feedback.tabInbox")}>
+        <section className="flex min-h-full flex-col gap-4" aria-label={t("account.feedback.tabInbox")}>
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
                 <h3 className="text-base font-semibold text-foreground">{t("account.settings.feedbacks.title")}</h3>
@@ -73,7 +73,7 @@ export function FeedbackInboxPane() {
                     <span>{t("account.settings.feedbacks.loading")}</span>
                 </div>
             ) : feedbacks.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-muted-foreground text-xs gap-3 rounded-2xl border border-dashed border-border/60 bg-muted/10">
+                <div className="flex grow flex-col items-center justify-center py-16 text-muted-foreground text-xs gap-3 rounded-2xl border border-dashed border-border/60 bg-muted/10">
                     <Inbox className="size-10 text-muted-foreground/30" />
                     <p className="text-center font-medium text-foreground">{t("account.settings.feedbacks.empty")}</p>
                     <Button type="primary" size="small" onClick={() => setSubmitModalOpen(true)}>
