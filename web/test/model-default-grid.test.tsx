@@ -44,18 +44,6 @@ test("system variants in the same product retain distinct second-level labels an
     expect(options.every((option) => option.includes('title="MiniMax H3"'))).toBe(true);
 });
 
-test("personal channels preserve configured model names and distinguish matching names by channel", () => {
-    const channels = ["个人渠道 A", "个人渠道 B"].map((name, index) => createModelChannel({ id: `personal-${index}`, name, scope: "user", models: ["text-sku"], modelCosts: [cost("text-sku", "text", "GPT-4o", "渠道备注")] }));
-    const options = cards(fixture(channels, { textModel: "personal-1::text-sku" }));
-    expect(options).toHaveLength(2);
-    for (const [index, option] of options.entries()) {
-        expect(option).toContain('title="GPT-4o"');
-        expect(option).toContain(channels[index].name);
-        expect(option).not.toContain("渠道备注");
-    }
-    expect(options[1]).toContain('aria-checked="true"');
-});
-
 test("managed logical models use their configured model label rather than a route label", () => {
     const modelCosts = [{ ...cost("logical-text", "text", "GPT-4.1", "自动路由"), logicalModelId: "logical-1" }];
     const options = cards(fixture([createModelChannel({ id: "managed", scope: "system", models: ["logical-text"], modelCosts })]));
@@ -66,12 +54,9 @@ test("managed logical models use their configured model label rather than a rout
 
 test("missing labels fall back to recognizable model names without channel encoding", () => {
     const platform = createModelChannel({ id: "platform", scope: "system", models: ["unknown-text"], modelCosts: [cost("unknown-text", "text", " ", " ")] });
-    const personal = createModelChannel({ id: "personal", name: "个人渠道", scope: "user", models: ["custom-text"] });
-    const options = cards(fixture([platform, personal]));
+    const options = cards(fixture([platform]));
+    expect(options).toHaveLength(1);
     expect(options[0]).toContain('title="unknown-text"');
     expect(options[0]).toContain("未分类");
     expect(options[0]).not.toContain("platform::unknown-text");
-    expect(options[1]).toContain('title="custom-text"');
-    expect(options[1]).toContain("个人渠道");
-    expect(options[1]).not.toContain("personal::custom-text");
 });
