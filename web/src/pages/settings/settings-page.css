@@ -12,3 +12,15 @@
     font-weight: 500;
     letter-spacing: var(--ls-caps, 0.04em);
 }
+
+.settings-content > .app-workspace-scroll {
+    scrollbar-gutter: stable both-edges;
+}
+
+.settings-content > .app-workspace-scroll:has(.diagnostics-page) {
+    padding-block-end: 0;
+}
+
+.diagnostics-page > .settings-section {
+    margin-inline: auto;
+}
