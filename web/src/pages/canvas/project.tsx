@@ -2383,7 +2383,6 @@ function CanvasViewportPage() {
                     onReplaceReferenceFiles={handleReplaceNodeReferenceFiles}
                     onUploadVideoReference={uploadVideoReference}
                     onUploadRemakeImage={emptyRemakeImage ? () => handleUploadRequest(emptyRemakeImage.id, undefined, { preserveSelection: true }) : undefined}
-                    onUploadVideoReference={uploadVideoReference}
                     onClose={() => setDialogNodeId(null)}
                     onNodeMouseDown={handleNodeMouseDown}
                     workspaceMode={workspaceMode}

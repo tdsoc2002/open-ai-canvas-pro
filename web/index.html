@@ -23,39 +23,316 @@
                 background: #0f0f11;
             }
             #boot-recovery {
+                --boot-ink: #18181b;
+                --boot-muted: #71717a;
+                --boot-accent: #3f3f46;
+                --boot-warm: #d97706;
+                --boot-surface: rgba(255, 255, 255, 0.88);
+                --boot-core-bg: #ffffff;
+                --boot-border: rgba(24, 24, 27, 0.1);
+                --boot-track: rgba(24, 24, 27, 0.08);
+                --boot-card-shadow: 0 1px 2px rgba(20, 20, 32, 0.05), 0 6px 16px rgba(20, 20, 32, 0.04);
+                --boot-core-shadow: 0 2px 4px rgba(20, 20, 32, 0.06), 0 12px 28px -4px rgba(24, 24, 27, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.72);
                 position: fixed;
-                inset-inline: 24px;
-                top: calc(50% + 32px);
+                inset: 0;
+                display: grid;
+                grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+                justify-items: center;
+                overflow: hidden;
+                padding-inline: 24px;
+                background-color: #ffffff;
+                background-image:
+                    radial-gradient(56% 52% at 0% 0%, rgba(86, 79, 159, 0.07), transparent 72%),
+                    radial-gradient(50% 48% at 100% 0%, rgba(217, 119, 6, 0.05), transparent 74%),
+                    radial-gradient(320px circle at 50% 50%, rgba(63, 63, 70, 0.05), transparent 72%);
                 text-align: center;
                 font:
-                    600 16px/1.3 system-ui,
+                    400 13px/1.6 "Inter Variable",
+                    "Inter",
+                    "PingFang SC",
+                    "Hiragino Sans GB",
+                    "Microsoft YaHei",
+                    system-ui,
                     sans-serif;
-                color: #171717;
+                color: var(--boot-ink);
+            }
+            html.dark #boot-recovery {
+                --boot-ink: #f4f4f5;
+                --boot-muted: #a1a1aa;
+                --boot-accent: #d4d4d8;
+                --boot-warm: #f59e0b;
+                --boot-surface: rgba(28, 28, 33, 0.84);
+                --boot-core-bg: #1b1b20;
+                --boot-border: rgba(255, 255, 255, 0.11);
+                --boot-track: rgba(255, 255, 255, 0.09);
+                --boot-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), 0 8px 20px rgba(0, 0, 0, 0.22);
+                --boot-core-shadow: 0 4px 10px rgba(0, 0, 0, 0.34), 0 16px 32px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+                background-color: #0f0f11;
+                background-image:
+                    radial-gradient(56% 52% at 0% 0%, rgba(181, 171, 240, 0.08), transparent 72%),
+                    radial-gradient(50% 48% at 100% 0%, rgba(245, 158, 11, 0.05), transparent 74%),
+                    radial-gradient(320px circle at 50% 50%, rgba(212, 212, 216, 0.05), transparent 72%);
+            }
+            #boot-recovery::before {
+                position: absolute;
+                inset: 0;
+                background-image: radial-gradient(circle, color-mix(in srgb, var(--boot-ink) 11%, transparent) 1px, transparent 1px);
+                background-position: center center;
+                background-size: 20px 20px;
+                -webkit-mask-image: radial-gradient(280px circle at 50% 50%, #000 12%, transparent 78%);
+                mask-image: radial-gradient(280px circle at 50% 50%, #000 12%, transparent 78%);
+                content: "";
+                pointer-events: none;
+            }
+            #boot-recovery .boot-stage {
+                position: relative;
+                z-index: 1;
+                grid-row: 2;
+                grid-column: 1;
+                display: flex;
+                width: min(288px, calc(100vw - 48px));
+                height: 92px;
+                align-items: center;
+                justify-content: center;
+                animation: boot-stage-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) calc(-1 * var(--loader-elapsed, 0ms)) both;
+            }
+            #boot-recovery .boot-stage::before {
+                position: absolute;
+                inset-inline: 18px;
+                top: 50%;
+                height: 1px;
+                background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--boot-ink) 8%, transparent) 20%, color-mix(in srgb, var(--boot-ink) 8%, transparent) 80%, transparent);
+                transform: translateY(-50%);
+                content: "";
+            }
+            #boot-recovery .boot-frame {
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                animation: boot-frame-breathe 4200ms ease-in-out calc(-1 * var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-frame > i {
+                position: absolute;
+                width: 10px;
+                height: 10px;
+                border-color: color-mix(in srgb, var(--boot-ink) 18%, transparent);
+                border-style: solid;
+                border-width: 0;
+            }
+            #boot-recovery .boot-frame > i:nth-child(1) {
+                top: 0;
+                left: 0;
+                border-top-width: 1.5px;
+                border-left-width: 1.5px;
+                border-top-left-radius: 3px;
+            }
+            #boot-recovery .boot-frame > i:nth-child(2) {
+                top: 0;
+                right: 0;
+                border-top-width: 1.5px;
+                border-right-width: 1.5px;
+                border-top-right-radius: 3px;
+            }
+            #boot-recovery .boot-frame > i:nth-child(3) {
+                bottom: 0;
+                left: 0;
+                border-bottom-width: 1.5px;
+                border-left-width: 1.5px;
+                border-bottom-left-radius: 3px;
+            }
+            #boot-recovery .boot-frame > i:nth-child(4) {
+                bottom: 0;
+                right: 0;
+                border-bottom-width: 1.5px;
+                border-right-width: 1.5px;
+                border-bottom-right-radius: 3px;
+            }
+            #boot-recovery .boot-node {
+                position: relative;
+                z-index: 1;
+                box-sizing: border-box;
+                width: 46px;
+                height: 40px;
+                flex: 0 0 auto;
+                border: 1px solid var(--boot-border);
+                border-radius: 10px;
+                background: var(--boot-surface);
+                box-shadow: var(--boot-card-shadow);
+                backdrop-filter: blur(8px);
+            }
+            #boot-recovery .boot-node.is-script {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                gap: 4.5px;
+                padding-inline: 10px;
+                animation: boot-node-pulse 2400ms cubic-bezier(0.4, 0, 0.2, 1) calc(-1 * var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-script > i {
+                display: block;
+                height: 2.5px;
+                border-radius: 999px;
+                background: color-mix(in srgb, var(--boot-ink) 22%, transparent);
+            }
+            #boot-recovery .boot-node.is-script > i:nth-child(1) {
+                width: 72%;
+                animation: boot-bar-glow 2400ms ease-in-out calc(-1 * var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-script > i:nth-child(2) {
+                width: 100%;
+                animation: boot-bar-glow 2400ms ease-in-out calc(-2310ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-script > i:nth-child(3) {
+                width: 52%;
+                animation: boot-bar-glow 2400ms ease-in-out calc(-2220ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-frames {
+                display: flex;
+                align-items: flex-end;
+                justify-content: center;
+                gap: 3.5px;
+                padding: 9px;
+                animation: boot-node-pulse 2400ms cubic-bezier(0.4, 0, 0.2, 1) calc(-840ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-frames > i {
+                display: block;
+                width: 3.5px;
+                border-radius: 999px;
+                background: color-mix(in srgb, var(--boot-ink) 22%, transparent);
+                transform-origin: bottom center;
+            }
+            #boot-recovery .boot-node.is-frames > i:nth-child(1) {
+                height: 11px;
+                animation: boot-frame-bar 2400ms ease-in-out calc(-840ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-frames > i:nth-child(2) {
+                height: 19px;
+                animation: boot-frame-bar 2400ms ease-in-out calc(-750ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-frames > i:nth-child(3) {
+                height: 14px;
+                animation: boot-frame-bar 2400ms ease-in-out calc(-660ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-node.is-frames > i:nth-child(4) {
+                height: 17px;
+                animation: boot-frame-bar 2400ms ease-in-out calc(-570ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-link {
+                position: relative;
+                z-index: 1;
+                width: 30px;
+                height: 2px;
+                flex: 0 0 auto;
+                overflow: hidden;
+                background: var(--boot-track);
+            }
+            #boot-recovery .boot-link > i {
+                position: absolute;
+                inset-block: 0;
+                left: 0;
+                width: 18px;
+                border-radius: 999px;
+                background: linear-gradient(90deg, transparent, var(--boot-accent), transparent);
+                transform: translateX(-20px);
+            }
+            #boot-recovery .boot-link.is-in > i {
+                animation: boot-photon 2400ms cubic-bezier(0.4, 0, 0.2, 1) calc(-2020ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-link.is-out > i {
+                animation: boot-photon 2400ms cubic-bezier(0.4, 0, 0.2, 1) calc(-1220ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-core {
+                position: relative;
+                z-index: 1;
+                box-sizing: border-box;
+                width: 60px;
+                height: 60px;
+                flex: 0 0 auto;
+                border: 1px solid color-mix(in srgb, var(--boot-accent) 24%, var(--boot-border));
+                border-radius: 16px;
+                background: var(--boot-core-bg);
+                box-shadow: var(--boot-core-shadow);
+                animation: boot-core-pulse 2400ms cubic-bezier(0.4, 0, 0.2, 1) calc(-1640ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .boot-core::before {
+                position: absolute;
+                inset: -7px;
+                border: 1px solid color-mix(in srgb, var(--boot-accent) 20%, transparent);
+                border-radius: 21px;
+                content: "";
+                animation: boot-core-ring 2400ms cubic-bezier(0.22, 1, 0.36, 1) calc(-1640ms - var(--loader-clock, 0ms)) infinite;
+            }
+            #boot-recovery .loading-clover {
+                position: relative;
+                z-index: 2;
+                grid-row: 2;
+                grid-column: 1;
+                align-self: center;
+                justify-self: center;
+                width: 26px;
+                height: 26px;
+                gap: 3px;
+                color: var(--boot-accent);
+            }
+            #boot-recovery .boot-copy {
+                position: relative;
+                z-index: 1;
+                grid-row: 3;
+                grid-column: 1;
+                align-self: start;
+                display: flex;
+                max-width: 320px;
+                flex-direction: column;
+                align-items: center;
+                margin-top: 20px;
+            }
+            #boot-recovery .boot-progress {
+                position: relative;
+                width: 184px;
+                height: 3px;
+                margin-bottom: 14px;
+                overflow: hidden;
+                border-radius: 999px;
+                background: var(--boot-track);
+            }
+            #boot-recovery .boot-progress > i {
+                position: relative;
+                display: block;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                border-radius: 999px;
+                background: var(--boot-accent);
+                transform-origin: left center;
+                animation: boot-progress-advance 12s cubic-bezier(0.16, 0.84, 0.24, 1) calc(-1 * var(--loader-elapsed, 0ms)) forwards;
+            }
+            #boot-recovery .boot-progress > i::after {
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.52), transparent);
+                content: "";
+                animation: boot-progress-sheen 1600ms ease-in-out calc(-1 * var(--loader-clock, 0ms)) infinite;
             }
             #boot-recovery p {
                 margin: 0;
+                font-size: 16px;
+                font-weight: 600;
+                line-height: 1.3;
+                letter-spacing: -0.015em;
             }
             #boot-recovery button {
-                margin-top: 12px;
-                padding: 8px 16px;
-                border: 1px solid currentColor;
+                margin-top: 14px;
+                padding: 7px 16px;
+                border: 1px solid var(--boot-border);
                 border-radius: 8px;
-                background: transparent;
+                background: var(--boot-surface);
                 color: inherit;
-                font: inherit;
+                font-size: 13px;
+                font-weight: 500;
                 cursor: pointer;
-            }
-            html.dark #boot-recovery {
-                color: #f5f5f5;
             }
             #root:empty {
                 min-height: 100vh;
-            }
-            #boot-recovery .loading-clover {
-                position: fixed;
-                left: 50%;
-                top: 50%;
-                transform: translate(-50%, -50%);
             }
             /* 启动占位与 React 的 LoadingClover 共用，入口脚本加载前也能显示。 */
             .loading-clover {
@@ -68,38 +345,193 @@
             .loading-clover > i {
                 border-radius: 72% 72% 14% 72%;
                 background: currentColor;
-                animation: loading-clover-pulse 1200ms linear calc(var(--clover-offset, 0ms) - var(--loader-clock, 0ms)) infinite;
+                transform: rotate(var(--clover-rotate, 0deg));
+                animation: loading-clover-pulse 1200ms cubic-bezier(0.4, 0, 0.2, 1) calc(var(--clover-offset, 0ms) - var(--loader-clock, 0ms)) infinite;
                 animation-play-state: var(--loading-clover-play-state, running);
             }
             .loading-clover > i:nth-child(2) {
                 --clover-offset: -900ms;
-                transform: rotate(90deg);
+                --clover-rotate: 90deg;
             }
             .loading-clover > i:nth-child(3) {
                 --clover-offset: -300ms;
-                transform: rotate(-90deg);
+                --clover-rotate: -90deg;
             }
             .loading-clover > i:nth-child(4) {
                 --clover-offset: -600ms;
-                transform: rotate(180deg);
+                --clover-rotate: 180deg;
             }
             @keyframes loading-clover-pulse {
                 0%,
-                52%,
+                56%,
                 100% {
-                    opacity: 0.36;
+                    opacity: 0.28;
+                    transform: rotate(var(--clover-rotate, 0deg)) scale(0.88);
+                }
+                24% {
+                    opacity: 1;
+                    transform: rotate(var(--clover-rotate, 0deg)) scale(1.04);
+                }
+            }
+            @keyframes boot-stage-enter {
+                from {
+                    opacity: 0;
+                    transform: scale(0.96);
+                }
+                to {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+            @keyframes boot-frame-breathe {
+                0%,
+                100% {
+                    opacity: 0.72;
+                    transform: scale(0.99);
+                }
+                50% {
+                    opacity: 1;
+                    transform: scale(1.01);
+                }
+            }
+            @keyframes boot-node-pulse {
+                0%,
+                44%,
+                100% {
+                    border-color: var(--boot-border);
+                    transform: translateY(0);
+                }
+                18% {
+                    border-color: color-mix(in srgb, var(--boot-accent) 36%, var(--boot-border));
+                    transform: translateY(-2px);
+                }
+            }
+            @keyframes boot-bar-glow {
+                0%,
+                44%,
+                100% {
+                    background: color-mix(in srgb, var(--boot-ink) 22%, transparent);
+                }
+                18% {
+                    background: var(--boot-accent);
+                }
+            }
+            @keyframes boot-frame-bar {
+                0%,
+                44%,
+                100% {
+                    background: color-mix(in srgb, var(--boot-ink) 22%, transparent);
+                    transform: scaleY(1);
+                }
+                18% {
+                    background: var(--boot-accent);
+                    transform: scaleY(1.24);
+                }
+            }
+            @keyframes boot-photon {
+                0% {
+                    opacity: 0;
+                    transform: translateX(-20px);
+                }
+                10% {
+                    opacity: 1;
+                }
+                26% {
+                    opacity: 1;
+                    transform: translateX(32px);
+                }
+                32%,
+                100% {
+                    opacity: 0;
+                    transform: translateX(32px);
+                }
+            }
+            @keyframes boot-core-pulse {
+                0%,
+                48%,
+                100% {
+                    border-color: color-mix(in srgb, var(--boot-accent) 22%, var(--boot-border));
+                    transform: scale(1);
+                }
+                20% {
+                    border-color: color-mix(in srgb, var(--boot-accent) 48%, var(--boot-border));
+                    transform: scale(1.035);
+                }
+            }
+            @keyframes boot-core-ring {
+                0% {
+                    opacity: 0;
+                    transform: scale(0.92);
+                }
+                16% {
+                    opacity: 0.85;
+                }
+                46%,
+                100% {
+                    opacity: 0;
+                    transform: scale(1.09);
+                }
+            }
+            @keyframes boot-progress-advance {
+                0% {
+                    transform: scaleX(0.08);
+                }
+                8% {
+                    transform: scaleX(0.34);
                 }
                 22% {
-                    opacity: 1;
+                    transform: scaleX(0.58);
+                }
+                45% {
+                    transform: scaleX(0.76);
+                }
+                75% {
+                    transform: scaleX(0.88);
+                }
+                100% {
+                    transform: scaleX(0.94);
+                }
+            }
+            @keyframes boot-progress-sheen {
+                0% {
+                    transform: translateX(-100%);
+                }
+                65%,
+                100% {
+                    transform: translateX(120%);
                 }
             }
             @media (prefers-reduced-motion: reduce) {
-                .loading-clover > i {
+                .loading-clover > i,
+                #boot-recovery .boot-stage,
+                #boot-recovery .boot-frame,
+                #boot-recovery .boot-node,
+                #boot-recovery .boot-node > i,
+                #boot-recovery .boot-link > i,
+                #boot-recovery .boot-core,
+                #boot-recovery .boot-core::before,
+                #boot-recovery .boot-progress > i,
+                #boot-recovery .boot-progress > i::after {
                     animation: none;
                 }
+                #boot-recovery .boot-progress > i {
+                    transform: scaleX(0.42);
+                }
             }
-            .no-motion .loading-clover > i {
+            .no-motion .loading-clover > i,
+            .no-motion #boot-recovery .boot-stage,
+            .no-motion #boot-recovery .boot-frame,
+            .no-motion #boot-recovery .boot-node,
+            .no-motion #boot-recovery .boot-node > i,
+            .no-motion #boot-recovery .boot-link > i,
+            .no-motion #boot-recovery .boot-core,
+            .no-motion #boot-recovery .boot-core::before,
+            .no-motion #boot-recovery .boot-progress > i,
+            .no-motion #boot-recovery .boot-progress > i::after {
                 animation: none;
+            }
+            .no-motion #boot-recovery .boot-progress > i {
+                transform: scaleX(0.42);
             }
         </style>
         <script>
@@ -114,15 +546,28 @@
     <body class="bg-background text-foreground antialiased">
         <div id="root"></div>
         <section id="boot-recovery" role="status" aria-live="polite">
+            <div class="boot-stage" aria-hidden="true">
+                <span class="boot-frame"><i></i><i></i><i></i><i></i></span>
+                <span class="boot-node is-script"><i></i><i></i><i></i></span>
+                <span class="boot-link is-in"><i></i></span>
+                <span class="boot-core"></span>
+                <span class="boot-link is-out"><i></i></span>
+                <span class="boot-node is-frames"><i></i><i></i><i></i><i></i></span>
+            </div>
             <span class="loading-clover" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-            <p>正在打开创作空间</p>
-            <button type="button" hidden>重新加载</button>
+            <div class="boot-copy">
+                <div class="boot-progress" aria-hidden="true"><i></i></div>
+                <p>正在打开创作空间</p>
+                <button type="button" hidden>重新加载</button>
+            </div>
         </section>
         <script>
             (() => {
                 const bootRoot = document.getElementById("root");
                 const notice = document.getElementById("boot-recovery");
-                notice.style.setProperty("--loader-clock", performance.now() + "ms");
+                const bootNow = performance.now() + "ms";
+                notice.style.setProperty("--loader-clock", bootNow);
+                notice.style.setProperty("--loader-elapsed", bootNow);
                 const message = notice.querySelector("p");
                 const retry = notice.querySelector("button");
                 const entrySelector = 'script[type="module"][src]';

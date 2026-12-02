@@ -85,7 +85,6 @@ type CanvasNodePromptPanelProps = {
     onReplaceReferenceFiles?: (nodeId: string, oldReference: CanvasResourceReference, files: File[]) => void;
     onUploadVideoReference?: (nodeId: string, file: File, frame?: CanvasVideoFrameKey) => Promise<void>;
     onUploadRemakeImage?: () => void;
-    onUploadVideoReference?: (nodeId: string, file: File, frame?: CanvasVideoFrameKey) => Promise<void>;
     onClose?: () => void;
     onNodeMouseDown?: (event: ReactPointerEvent, nodeId: string) => void;
     onImageSettingsOpenChange?: (open: boolean) => void;
@@ -129,7 +128,6 @@ export function CanvasNodePromptPanel({
     onReplaceReferenceFiles,
     onUploadVideoReference,
     onUploadRemakeImage,
-    onUploadVideoReference,
     onClose,
     onNodeMouseDown,
     onImageSettingsOpenChange,
@@ -418,11 +416,6 @@ export function CanvasNodePromptPanel({
                 model,
                 ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
             });
-    };
-
-    const chooseVideoReferenceFile = (frame?: CanvasVideoFrameKey) => {
-        videoReferenceFrameRef.current = frame;
-        videoReferenceInputRef.current?.click();
     };
 
     const chooseVideoReferenceFile = (frame?: CanvasVideoFrameKey) => {

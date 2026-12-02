@@ -117,7 +117,6 @@ export const AgentLauncher = memo(function AgentLauncher({
     const [collapsed, setCollapsed] = useState(readAgentLauncherCollapsed);
     const composerInset = useGlobalAgentStore((state) => state.launcherBottomInset);
     const toggleCollapsed = () => {
-        openingAnimation.current?.cancel();
         const next = !collapsed;
         setCollapsed(next);
         if (next) setReadyBundleURL("");

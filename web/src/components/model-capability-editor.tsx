@@ -1,6 +1,5 @@
 import { ImageSizePresetsEditor } from "./image-size-presets-editor";
 import { imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
-import { compareVideoResolutions } from "@/lib/video-generation-options";
 import { Input, InputNumber } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { Checkbox } from "@/components/ui/base/checkbox";
