@@ -19,7 +19,10 @@ func TestUserMemoryMutationRequiresAuthenticatedOwner(t *testing.T) {
 	s := &Service{}
 	checks := []func() error{
 		func() error { _, err := s.UpdateAgentMemoryDocument("", AgentMemoryDocUpdateRequest{}); return err },
-		func() error { _, err := s.UpdateAgentMemoryDocumentSettings("", AgentMemoryDocSettingsRequest{Mode: "auto"}); return err },
+		func() error {
+			_, err := s.UpdateAgentMemoryDocumentSettings("", AgentMemoryDocSettingsRequest{Mode: "auto"})
+			return err
+		},
 		func() error {
 			_, err := s.DecideAgentMemoryRevision("", "revision", AgentMemoryDocDecisionRequest{Decision: "approve"})
 			return err
