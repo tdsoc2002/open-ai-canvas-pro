@@ -18,6 +18,22 @@
     grid-auto-columns: minmax(0, 1fr);
     gap: 8px;
 }
+.image-parameter-choices.image-size-tiers {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--image-parameter-choice-width, var(--space-16))), 1fr));
+}
+.image-parameter-size-choices {
+    --image-parameter-choice-width: var(--space-24);
+    min-width: 0;
+    max-height: min(12rem, 40dvh);
+    overflow-y: auto;
+}
+.image-parameter-choices > button {
+    overflow-wrap: anywhere;
+}
+.image-size-picker .image-parameter-size-choices > button:focus-visible {
+    outline-offset: -2px;
+}
 .image-size-tiers button,
 .image-size-ratios button,
 .image-size-auto {

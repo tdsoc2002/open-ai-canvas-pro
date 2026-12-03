@@ -37,11 +37,17 @@ export function ImageParameterInput({
     const invalid = draft !== undefined && !imageParameterAccepts(field, draft);
     if (field.values?.length) {
         if (inlineChoices) {
-            const ratios = field.encoding === "ratio" || (field.name === "size" && field.values.some((item) => typeof item === "string" && /^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(item)));
+            const isSize = field.name === "size";
+            const ratios = field.encoding === "ratio" || (isSize && field.values.some((item) => typeof item === "string" && /^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(item)));
             const options = field.name === "quality" ? field.values.toSorted((left, right) => compareImageQuality(String(left), String(right))) : field.values;
             return (
                 <div className="image-size-picker">
-                    <div className={ratios ? "image-size-ratios" : "image-size-tiers"} role="group" aria-label={field.label}>
+                    <div
+                        className={cn(ratios ? "image-size-ratios" : "image-size-tiers", "image-parameter-choices", isSize && "image-parameter-size-choices thin-scrollbar")}
+                        role="group"
+                        aria-label={field.label}
+                        data-canvas-wheel-scroll={isSize || undefined}
+                    >
                         {options.map((option) => {
                             const dimensions = ratios && typeof option === "string" ? option.split(":").map(Number) : [];
                             const [width, height] = dimensions;
@@ -50,7 +56,7 @@ export function ImageParameterInput({
                                     {width > 0 && height > 0 ? <span aria-hidden="true" className="image-size-ratio-icon" style={{ width: 24 * Math.min(1, width / height), height: 24 * Math.min(1, height / width) }} /> : null}
                                     <span>
                                         {option === "auto"
-                                            ? field.name === "size"
+                                            ? isSize
                                                 ? "自动尺寸"
                                                 : field.name === "quality"
                                                   ? "自动质量"
