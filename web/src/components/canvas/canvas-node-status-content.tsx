@@ -1,15 +1,13 @@
-// 画布节点的运行状态内容：生成中（阶段、耗时）、失败（重新获取 / 重新保存 / 重新生成）与未知节点兜底。
+// 画布节点的运行状态内容：生成中（四段流转：提交中 → 排队中 → 生成中 → 归档中）、失败（重新获取 / 重新保存 / 重新生成）与未知节点兜底。
 
 import { type GenerationTask } from "@/services/api/task-center";
-import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, type GenerationMediaKind, type GenerationPhase } from "@/lib/generation-task-display";
+import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, isGenerationTaskSubmissionUncertain, type GenerationMediaKind, type GenerationPhase } from "@/lib/generation-task-display";
 import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, type IconComponent } from "@/components/ui/icons";
 import { type CSSProperties, type MouseEvent } from "react";
-import { useTaskElapsed } from "@/hooks/use-task-elapsed";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
 import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
 import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
 import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
-import { LoadingClover } from "@/components/ui/aceternity/loading-clover";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasNodeContentProps } from "./canvas-node-content";
@@ -28,6 +26,7 @@ function canvasGenerationStateStyle(theme: CanvasTheme): CSSProperties {
         "--canvas-gen-ink": theme.node.text,
         "--canvas-gen-muted": theme.node.muted,
         "--canvas-gen-surface": theme.node.fill,
+        "--canvas-gen-border": theme.node.stroke,
         "--canvas-gen-primary": theme.accent.primary,
         "--canvas-gen-on-primary": theme.accent.onPrimary,
         "--canvas-gen-danger": theme.accent.danger,
@@ -59,6 +58,23 @@ function TaskDetailButton({ node, onOpenTaskDetails }: Pick<CanvasNodeContentPro
     );
 }
 
+const LOADING_STEP_COUNT = 4;
+
+function canvasLoadingStepIndex(phase: GenerationPhase): 0 | 1 | 2 | 3 {
+    switch (phase) {
+        case "submitting":
+        case "preparing":
+            return 0;
+        case "queued":
+            return 1;
+        case "saving":
+        case "finalizing":
+            return 3;
+        default:
+            return 2;
+    }
+}
+
 export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "node" | "theme">) {
     const metadata = node.metadata;
     const taskId = metadata?.taskId;
@@ -66,59 +82,85 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
         status: (metadata?.taskStatus || "running") as GenerationTask["status"],
         stage: metadata?.taskStage,
         mediaStage: metadata?.taskMediaStage,
-        progress: metadata?.taskProgress,
     };
     const workflow = metadata?.imageLayerWorkflow;
     // 还没拿到任务 ID 时一律视为“提交中”，不展示前端占位用的阶段字符串。
     const phase: GenerationPhase = taskId ? generationTaskPhase(displayTask) : "submitting";
     const kind = canvasNodeGenerationKind(node.type);
     const uncertain = phase === "uncertain";
+    const activeStep = canvasLoadingStepIndex(phase);
     const hasPreviousVideo = node.type === CanvasNodeType.Video && Boolean(metadata?.content || metadata?.storageKey);
     const previousCover = hasPreviousVideo ? canvasNodeVideoPreviewReference(node) : null;
     const title = workflow ? (workflow.stage === "planning" ? "正在规划拆层" : `正在拆层 · 共 ${workflow.total} 张`) : metadata?.experimentalLayerPlan?.progress || generationPhaseLabel(phase, kind, metadata?.taskStage);
-    const progress = taskId && generationTaskShowsProgress(displayTask) && typeof metadata?.taskProgress === "number" ? Math.max(0, Math.min(100, Math.round(metadata.taskProgress))) : null;
-    const startedAt = workflow?.startedAt || metadata?.taskCreatedAt;
-    const elapsed = useTaskElapsed(startedAt, taskTerminalStatus(metadata?.taskStatus) ? metadata?.taskCompletedAt : undefined);
     // 恢复监听没能确认状态时会在生成中节点上留下诊断（例如“最近任务中未找到对应记录”），以前完全不可见。
     const diagnostic = metadata?.errorDetails ? generationErrorMessage(metadata.errorDetails) : "";
-    const hint = workflow ? "" : generationPhaseHint(phase, kind, metadata?.taskStage);
-    const meta = uncertain ? "" : [progress !== null ? `${progress}%` : "", startedAt ? `已用时 ${elapsed}` : ""].filter(Boolean).join(" · ");
+    const hint = uncertain ? generationPhaseHint(phase, kind, metadata?.taskStage) : "";
     return (
         <div className="canvas-gen-state" data-phase={phase} data-saving={phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined} style={canvasGenerationStateStyle(theme)}>
-            {hasPreviousVideo ? (
-                <div className="canvas-gen-backdrop" aria-hidden="true">
-                    <CanvasWorkspaceVideoThumbnail
-                        cover={previousCover?.src}
-                        coverStorageKey={previousCover?.storageKey}
-                        videoStorageKey={metadata?.storageKey}
-                        videoUrl={metadata?.content ? buildLibTVVideoSourceUrl(metadata.content) : undefined}
-                        placeholder={null}
-                    />
-                </div>
-            ) : null}
-            <span className="canvas-gen-indicator" aria-hidden="true">
-                {uncertain ? <AlertTriangle /> : <LoadingClover />}
-            </span>
-            <span className="canvas-gen-copy">
-                {/* 只有阶段标题进入读屏播报；每秒变化的耗时不放进 live region。 */}
-                <span className="canvas-gen-title" role="status">
-                    {title}
-                </span>
-                {meta ? <span className="canvas-gen-meta">{meta}</span> : null}
-                {diagnostic ? (
-                    <span className="canvas-gen-diagnostic" title={diagnostic}>
-                        {diagnostic}
+            {uncertain ? (
+                <>
+                    <span className="canvas-gen-indicator" aria-hidden="true">
+                        <AlertTriangle />
                     </span>
-                ) : hint ? (
-                    <span className="canvas-gen-hint">{hint}</span>
-                ) : null}
-            </span>
+                    <span className="canvas-gen-copy">
+                        <span className="canvas-gen-title" role="status">
+                            {title}
+                        </span>
+                        {diagnostic ? (
+                            <span className="canvas-gen-diagnostic" title={diagnostic}>
+                                {diagnostic}
+                            </span>
+                        ) : hint ? (
+                            <span className="canvas-gen-hint">{hint}</span>
+                        ) : null}
+                    </span>
+                </>
+            ) : (
+                <>
+                    {hasPreviousVideo ? (
+                        <div className="canvas-gen-backdrop" aria-hidden="true">
+                            <CanvasWorkspaceVideoThumbnail
+                                cover={previousCover?.src}
+                                coverStorageKey={previousCover?.storageKey}
+                                videoStorageKey={metadata?.storageKey}
+                                videoUrl={metadata?.content ? buildLibTVVideoSourceUrl(metadata.content) : undefined}
+                                placeholder={null}
+                            />
+                        </div>
+                    ) : null}
+                    <span className="canvas-gen-beam" aria-hidden="true" />
+                    <span className="canvas-gen-grid" aria-hidden="true" />
+                    <span className="canvas-gen-sweep" aria-hidden="true" />
+                    <span className="canvas-gen-scan" aria-hidden="true" />
+                    <span className="canvas-gen-corners" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                    </span>
+                    <span className="canvas-gen-center">
+                        <svg className="canvas-gen-sparkle" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M11 3.5c.45 3.6 2.9 6.05 6.5 6.5-3.6.45-6.05 2.9-6.5 6.5-.45-3.6-2.9-6.05-6.5-6.5 3.6-.45 6.05-2.9 6.5-6.5Z" />
+                            <path opacity="0.55" d="M18 14c.2 1.6 1.3 2.7 2.9 2.9-1.6.2-2.7 1.3-2.9 2.9-.2-1.6-1.3-2.7-2.9-2.9 1.6-.2 2.7-1.3 2.9-2.9Z" />
+                        </svg>
+                        <span key={title} className="canvas-gen-label" role="status">
+                            {title}
+                        </span>
+                        {diagnostic ? (
+                            <span className="canvas-gen-diagnostic" title={diagnostic}>
+                                {diagnostic}
+                            </span>
+                        ) : null}
+                    </span>
+                    <span className="canvas-gen-pips" aria-hidden="true">
+                        {Array.from({ length: LOADING_STEP_COUNT }, (_, idx) => (
+                            <i key={idx} data-state={idx < activeStep ? "done" : idx === activeStep ? "active" : "todo"} />
+                        ))}
+                    </span>
+                </>
+            )}
         </div>
     );
-}
-
-function taskTerminalStatus(status?: string) {
-    return status === "succeeded" || status === "failed" || status === "cancelled";
 }
 
 type CanvasFailureKind = "uncertain" | "moderation" | "recover-media" | "resync" | "failed";

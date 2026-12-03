@@ -69,7 +69,7 @@ export function generationTaskStatusLabel(task: GenerationTaskDisplayTarget) {
     if (generationTaskSaving(task) && (task.status === "queued" || task.status === "running")) return "保存中";
     if (isGenerationTaskSubmissionUncertain(task)) return "提交结果待确认";
     if (task.status === "running" && upstreamQueueStage(task.stage)) return statusLabel.queued;
-    if (task.status === "running" && task.stage === "等待上游任务同步") return "同步中";
+    if (task.status === "running" && task.stage === "等待上游任务同步") return statusLabel.queued;
     return statusLabel[task.status];
 }
 
@@ -80,27 +80,27 @@ export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
     switch (task.stage) {
         case "queued":
         case "等待队列调度":
+        case "等待上游任务同步":
+            return "排队中";
         case "后端接管任务":
-            return "正在准备创作";
+        case "正在准备创作":
+        case "正在准备参考素材":
+        case "正在连接上游":
+        case "submitting":
+            return "提交中";
         case "generating":
         case "submitted":
         case "调用生成模型":
-        case "正在准备参考素材":
-        case "正在连接上游":
         case "作品创作中":
         case "上游生成中":
         case "后台仍在生成":
         case "后台仍在生成图片":
-            return "作品创作中";
-        case "submitting":
-            return "正在提交创作";
-        case "等待上游任务同步":
-            return "正在同步创作进度";
+            return "生成中";
         case "作品已生成，正在保存":
-            return task.status === "failed" ? "作品已生成，保存未完成" : "已生成，正在存入素材库";
+            return task.status === "failed" ? "作品已生成，保存未完成" : "归档中";
         default:
             // 供应商自定义的英文阶段（如 provider_processing）对用户没有意义，按任务状态兜底。
-            if (task.stage && /^[a-z0-9_.:-]+$/i.test(task.stage)) return task.status === "running" ? "作品创作中" : generationTaskStatusLabel(task);
+            if (task.stage && /^[a-z0-9_.:-]+$/i.test(task.stage)) return task.status === "running" ? "生成中" : generationTaskStatusLabel(task);
             return task.stage || generationTaskStatusLabel(task);
     }
 }
@@ -114,10 +114,11 @@ export type GenerationMediaKind = "image" | "video" | "audio" | "text";
 
 type GenerationPhaseTarget = { status?: string; stage?: string; mediaStage?: GenerationTask["mediaStage"] };
 
-/** 三段进度依次对应：提交与排队、模型生成、保存到素材库。 */
-export const GENERATION_PHASE_STEPS = ["排队", "生成", "保存"] as const;
+/** 三段进度依次对应：排队、模型生成、归档入库。 */
+export const GENERATION_PHASE_STEPS = ["排队", "生成", "归档"] as const;
 
-const queuedPhaseStages = new Set(["queued", "等待队列调度"]);
+/** 本地队列排队，或已提交到上游、上游处于 Pending 排队态（后端记为“等待上游任务同步”）。 */
+const queuedPhaseStages = new Set(["queued", "等待队列调度", "等待上游任务同步"]);
 
 /** 平台自己写入的阶段；除此之外的中文 stage 来自上游（例如拼车渠道的“候车 · 前面 3 条”）。 */
 const platformStages = new Set([
@@ -156,8 +157,7 @@ function upstreamQueueStage(stage?: string) {
     const value = upstreamGenerationStage(stage);
     return Boolean(value) && upstreamQueuePattern.test(value);
 }
-const preparingPhaseStages = new Set(["后端接管任务", "正在准备创作", "正在准备参考素材", "正在连接上游", "submitting", "等待上游任务同步"]);
-const generationKindNoun: Record<GenerationMediaKind, string> = { image: "图片", video: "视频", audio: "音频", text: "文本" };
+const submittingPhaseStages = new Set(["后端接管任务", "正在准备创作", "正在准备参考素材", "正在准备生成任务", "正在创建任务", "正在连接上游", "submitting"]);
 
 export function generationTaskPhase(task: GenerationPhaseTarget | null | undefined): GenerationPhase {
     if (!task?.status) return "submitting";
@@ -165,8 +165,8 @@ export function generationTaskPhase(task: GenerationPhaseTarget | null | undefin
     if (task.status === "succeeded") return "finalizing";
     if (task.mediaStage && task.mediaStage !== "completed") return "saving";
     const stage = task.stage || "";
+    if (submittingPhaseStages.has(stage)) return "submitting";
     if (task.status === "queued" || queuedPhaseStages.has(stage) || upstreamQueueStage(stage)) return "queued";
-    if (preparingPhaseStages.has(stage)) return "preparing";
     return "generating";
 }
 
@@ -174,37 +174,31 @@ export function generationTaskPhase(task: GenerationPhaseTarget | null | undefin
 export function generationPhaseStep(phase: GenerationPhase) {
     switch (phase) {
         case "submitting":
+        case "preparing":
         case "queued":
             return 0;
-        case "preparing":
         case "generating":
         case "uncertain":
             return 1;
         case "saving":
-            return 2;
         case "finalizing":
-            return GENERATION_PHASE_STEPS.length;
+            return 2;
     }
 }
 
-/** stage 用于细分保存阶段（正常保存 / 自动重试 / 等待保存）；排队与生成中有上游阶段文案时直接展示它。 */
-export function generationPhaseLabel(phase: GenerationPhase, kind?: GenerationMediaKind, stage?: string) {
-    const noun = kind ? generationKindNoun[kind] : "作品";
+/** 四段式主文案：提交中 → 排队中 → 生成中 → 归档中；上游有可读排队/阶段文案时优先展示。 */
+export function generationPhaseLabel(phase: GenerationPhase, _kind?: GenerationMediaKind, stage?: string) {
     switch (phase) {
         case "submitting":
-            return "正在提交";
+        case "preparing":
+            return "提交中";
         case "queued":
             return upstreamGenerationStage(stage) || "排队中";
-        case "preparing":
-            return stage === "等待上游任务同步" ? "正在同步创作进度" : "准备生成";
         case "generating":
-            return upstreamGenerationStage(stage) || `正在生成${noun}`;
-        case "saving": {
-            const saving = generationTaskSavingState(stage);
-            return saving === "retrying" ? "保存遇到问题，正在重试" : saving === "waiting" ? "等待保存" : `正在保存${noun}`;
-        }
+            return upstreamGenerationStage(stage) || "生成中";
+        case "saving":
         case "finalizing":
-            return `正在载入${noun}`;
+            return "归档中";
         case "uncertain":
             return "提交结果待确认";
     }

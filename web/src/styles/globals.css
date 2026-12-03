@@ -11472,6 +11472,10 @@
         outline-offset: calc(-1 * var(--node-selected-stroke-width));
     }
 
+    .canvas-node-shell[data-node-selected="true"][data-state="loading"]:has(.canvas-gen-beam) {
+        outline-color: color-mix(in srgb, var(--node-selected-stroke) 16%, transparent);
+    }
+
     .canvas-video-empty {
         display: flex;
         width: 100%;
@@ -14205,11 +14209,16 @@
     }
 
     /* —— 画布节点生成状态（canvas-node-status-content.tsx）——
-       生成中：四叶草、阶段提示与静态背景；失败：按下一步动作分类。
-       颜色取画布主题（组件内联 --canvas-gen-*），强调色取 --status-loading，跟随皮肤。 */
+       生成中：取景扫描光幕（对角双束流光 + 微点阵底纹 + 柔光掠影 + 四角取景框 + 逐行扫描显影幕 + 四段步骤微刻度）；
+       失败与待确认：按下一步动作分类。动效全部落在合成层 transform / opacity，多节点并发丝滑不掉帧。 */
     .canvas-gen-state {
         --canvas-gen-accent: var(--status-loading);
         --canvas-gen-tone: var(--canvas-gen-accent);
+        --canvas-gen-beam-color: color-mix(in srgb, var(--canvas-gen-ink) 88%, transparent);
+        --canvas-gen-corner-inset: clamp(10px, calc(12px / var(--canvas-committed-scale, 1)), 30px);
+        --canvas-gen-corner-size: clamp(12px, calc(15px / var(--canvas-committed-scale, 1)), 38px);
+        --canvas-gen-corner-stroke: clamp(1.3px, calc(1.6px / var(--canvas-committed-scale, 1)), 4px);
+        --canvas-gen-corner-radius: clamp(3px, calc(3.5px / var(--canvas-committed-scale, 1)), 9px);
         position: relative;
         z-index: 0;
         isolation: isolate;
@@ -14222,17 +14231,27 @@
         justify-content: center;
         gap: var(--space-3);
         overflow: hidden;
+        border-radius: inherit;
+        background:
+            radial-gradient(90% 65% at 50% 0%, color-mix(in srgb, var(--canvas-gen-ink) 4%, transparent), transparent 70%),
+            color-mix(in srgb, var(--canvas-gen-ink) 2%, var(--canvas-gen-surface));
+        box-shadow: inset 0 0 0 calc(1px / var(--canvas-committed-scale, 1)) color-mix(in srgb, var(--canvas-gen-ink) 10%, transparent);
         padding: var(--space-4);
         color: var(--canvas-gen-ink);
         text-align: center;
         container-type: size;
     }
+    .canvas-gen-state.is-failure,
+    .canvas-gen-state[data-phase="uncertain"] {
+        background: color-mix(in srgb, var(--canvas-gen-ink) 2.5%, var(--canvas-gen-surface));
+    }
     .canvas-gen-state[data-tone="error"] {
         --canvas-gen-tone: var(--status-error);
     }
-    /* 保存失败后自动重试：仍在进行，但用警示色让用户看出这不是正常保存。 */
+    /* 归档保存受阻自动重试：边缘流光与进度高亮转为暖琥珀提示色。 */
     .canvas-gen-state[data-saving="retrying"] {
         --canvas-gen-accent: var(--status-warning);
+        --canvas-gen-beam-color: var(--status-warning);
     }
     .canvas-gen-state[data-tone="warning"],
     .canvas-gen-state[data-phase="uncertain"] {
@@ -14240,34 +14259,259 @@
     }
     .canvas-gen-state::before,
     .canvas-gen-state::after {
-        position: absolute;
-        z-index: -1;
-        inset: 0;
-        content: "";
-        pointer-events: none;
-    }
-    /* 柔光保持静态，不再叠加整块尺寸的呼吸与斜向光带动画：每个生成中节点原本有 5 个动画合成层，
-       多节点同时生成时平移缩放掉帧；动感由四叶草承担。 */
-    .canvas-gen-state::before {
-        background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--canvas-gen-tone) 14%, transparent), transparent 58%);
-        opacity: 0.8;
-    }
-    .canvas-gen-state::after {
         display: none;
     }
     .canvas-gen-state.is-failure::before,
     .canvas-gen-state[data-phase="uncertain"]::before {
-        opacity: 0.7;
-        animation: none;
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        display: block;
+        background: radial-gradient(88% 70% at 50% 0%, color-mix(in srgb, var(--canvas-gen-tone) 11%, transparent), transparent 66%);
+        content: "";
+        pointer-events: none;
     }
-    .canvas-gen-state.is-failure::after,
-    .canvas-gen-state[data-phase="uncertain"]::after {
-        display: none;
+
+    .canvas-gen-beam {
+        position: absolute;
+        z-index: 3;
+        inset: 0;
+        border-radius: inherit;
+        padding: clamp(1.25px, calc(1.4px / var(--canvas-committed-scale, 1)), 3.6px);
+        -webkit-mask:
+            linear-gradient(#000 0 0) content-box,
+            linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask:
+            linear-gradient(#000 0 0) content-box,
+            linear-gradient(#000 0 0);
+        mask-composite: exclude;
+        pointer-events: none;
+    }
+    .canvas-gen-beam::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 150cqmax;
+        height: 150cqmax;
+        background: conic-gradient(
+            from 0deg,
+            transparent 0deg 105deg,
+            color-mix(in srgb, var(--canvas-gen-beam-color) 18%, transparent) 132deg,
+            var(--canvas-gen-beam-color) 172deg,
+            transparent 180deg 285deg,
+            color-mix(in srgb, var(--canvas-gen-beam-color) 18%, transparent) 312deg,
+            var(--canvas-gen-beam-color) 352deg,
+            transparent 360deg
+        );
+        content: "";
+        will-change: transform;
+        animation: canvas-gen-beam-spin 3s linear infinite;
+    }
+    @keyframes canvas-gen-beam-spin {
+        from {
+            transform: translate3d(-50%, -50%, 0) rotate(0deg);
+        }
+        to {
+            transform: translate3d(-50%, -50%, 0) rotate(360deg);
+        }
+    }
+
+    .canvas-gen-grid {
+        --canvas-gen-grid-step: clamp(12px, calc(12px / var(--canvas-committed-scale, 1)), 30px);
+        --canvas-gen-grid-dot: clamp(1px, calc(1px / var(--canvas-committed-scale, 1)), 2.5px);
+        position: absolute;
+        z-index: 1;
+        inset: 0;
+        background-image: radial-gradient(
+            circle,
+            color-mix(in srgb, var(--canvas-gen-ink) 5.5%, transparent) var(--canvas-gen-grid-dot),
+            transparent calc(var(--canvas-gen-grid-dot) + 0.4px)
+        );
+        background-position: center;
+        background-size: var(--canvas-gen-grid-step) var(--canvas-gen-grid-step);
+        -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 15%, transparent 78%);
+        mask-image: radial-gradient(circle at 50% 46%, #000 15%, transparent 78%);
+        pointer-events: none;
+    }
+
+    .canvas-gen-sweep {
+        position: absolute;
+        z-index: 1;
+        inset: 0;
+        background: linear-gradient(112deg, transparent 26%, color-mix(in srgb, var(--canvas-gen-ink) 4.8%, transparent) 50%, transparent 74%);
+        transform: translate3d(-115%, 0, 0);
+        will-change: transform;
+        animation: canvas-gen-sweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        pointer-events: none;
+    }
+    @keyframes canvas-gen-sweep {
+        to {
+            transform: translate3d(115%, 0, 0);
+        }
+    }
+
+    .canvas-gen-scan {
+        position: absolute;
+        z-index: 1;
+        inset: 0 var(--canvas-gen-corner-inset);
+        will-change: transform, opacity;
+        animation: canvas-gen-scan 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        pointer-events: none;
+    }
+    .canvas-gen-scan::before {
+        position: absolute;
+        top: 0;
+        right: 0;
+        left: 0;
+        height: clamp(28px, calc(36px / var(--canvas-committed-scale, 1)), 90px);
+        border-bottom: clamp(1px, calc(1.1px / var(--canvas-committed-scale, 1)), 2.8px) solid color-mix(in srgb, var(--canvas-gen-beam-color) 72%, transparent);
+        background: linear-gradient(
+            180deg,
+            transparent 0%,
+            color-mix(in srgb, var(--canvas-gen-ink) 5%, transparent) 80%,
+            color-mix(in srgb, var(--canvas-gen-ink) 28%, transparent) 100%
+        );
+        transform: translateY(-100%);
+        content: "";
+    }
+    @keyframes canvas-gen-scan {
+        0% {
+            opacity: 0;
+            transform: translate3d(0, 0%, 0);
+        }
+        18% {
+            opacity: 0.6;
+        }
+        82% {
+            opacity: 0.6;
+        }
+        100% {
+            opacity: 0;
+            transform: translate3d(0, 100%, 0);
+        }
+    }
+
+    .canvas-gen-corners {
+        position: absolute;
+        z-index: 2;
+        inset: var(--canvas-gen-corner-inset);
+        color: var(--canvas-gen-ink);
+        opacity: 0.26;
+        pointer-events: none;
+    }
+    .canvas-gen-corners > i {
+        position: absolute;
+        width: var(--canvas-gen-corner-size);
+        height: var(--canvas-gen-corner-size);
+        border-color: currentColor;
+        border-style: solid;
+        border-width: 0;
+    }
+    .canvas-gen-corners > i:nth-child(1) {
+        top: 0;
+        left: 0;
+        border-top-width: var(--canvas-gen-corner-stroke);
+        border-left-width: var(--canvas-gen-corner-stroke);
+        border-top-left-radius: var(--canvas-gen-corner-radius);
+    }
+    .canvas-gen-corners > i:nth-child(2) {
+        top: 0;
+        right: 0;
+        border-top-width: var(--canvas-gen-corner-stroke);
+        border-right-width: var(--canvas-gen-corner-stroke);
+        border-top-right-radius: var(--canvas-gen-corner-radius);
+    }
+    .canvas-gen-corners > i:nth-child(3) {
+        right: 0;
+        bottom: 0;
+        border-right-width: var(--canvas-gen-corner-stroke);
+        border-bottom-width: var(--canvas-gen-corner-stroke);
+        border-bottom-right-radius: var(--canvas-gen-corner-radius);
+    }
+    .canvas-gen-corners > i:nth-child(4) {
+        bottom: 0;
+        left: 0;
+        border-bottom-width: var(--canvas-gen-corner-stroke);
+        border-left-width: var(--canvas-gen-corner-stroke);
+        border-bottom-left-radius: var(--canvas-gen-corner-radius);
+    }
+
+    .canvas-gen-center {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        max-width: calc(100% - 32px);
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(6px, calc(8px / var(--canvas-committed-scale, 1)), 20px);
+        margin-top: calc(-1 * clamp(3px, calc(4px / var(--canvas-committed-scale, 1)), 10px));
+    }
+
+    .canvas-gen-sparkle {
+        width: clamp(18px, calc(20px / var(--canvas-committed-scale, 1)), 48px);
+        height: clamp(18px, calc(20px / var(--canvas-committed-scale, 1)), 48px);
+        flex: 0 0 auto;
+        color: var(--canvas-gen-ink);
+        opacity: 0.65;
+        will-change: opacity, transform;
+        animation: canvas-gen-sparkle-pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes canvas-gen-sparkle-pulse {
+        0%,
+        100% {
+            opacity: 0.48;
+            transform: scale3d(0.94, 0.94, 1);
+        }
+        50% {
+            opacity: 0.82;
+            transform: scale3d(1.04, 1.04, 1);
+        }
+    }
+
+    .canvas-gen-label {
+        max-width: 100%;
+        overflow: hidden;
+        padding-left: 0.04em;
+        color: color-mix(in srgb, var(--canvas-gen-ink) 80%, transparent);
+        font-size: clamp(13px, calc(13.5px / var(--canvas-committed-scale, 1)), 33px);
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        line-height: 1.3;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        animation: page-loader-copy-in 200ms var(--motion-ease-out) both;
+    }
+
+    .canvas-gen-pips {
+        position: absolute;
+        z-index: 2;
+        bottom: clamp(12px, calc(15px / var(--canvas-committed-scale, 1)), 36px);
+        display: inline-flex;
+        align-items: center;
+        gap: clamp(3.5px, calc(4px / var(--canvas-committed-scale, 1)), 10px);
+        pointer-events: none;
+    }
+    .canvas-gen-pips > i {
+        width: clamp(9px, calc(10px / var(--canvas-committed-scale, 1)), 24px);
+        height: clamp(2px, calc(2px / var(--canvas-committed-scale, 1)), 5px);
+        border-radius: var(--r-full);
+        background: color-mix(in srgb, var(--canvas-gen-ink) 12%, transparent);
+        transition:
+            width 200ms var(--motion-ease-out),
+            background-color 200ms var(--motion-ease-out);
+    }
+    .canvas-gen-pips > i[data-state="done"] {
+        background: color-mix(in srgb, var(--canvas-gen-ink) 36%, transparent);
+    }
+    .canvas-gen-pips > i[data-state="active"] {
+        width: clamp(16px, calc(18px / var(--canvas-committed-scale, 1)), 44px);
+        background: var(--canvas-gen-beam-color);
     }
 
     .canvas-gen-backdrop {
         position: absolute;
-        z-index: -1;
+        z-index: 0;
         inset: 0;
         opacity: 0.28;
         filter: blur(var(--glass-blur));
@@ -14275,12 +14519,12 @@
     }
 
     .canvas-gen-indicator {
+        position: relative;
         display: grid;
-        width: 44px;
-        height: 44px;
+        width: 40px;
+        height: 40px;
         flex: 0 0 auto;
         place-items: center;
-        color: var(--canvas-gen-accent);
     }
     .canvas-gen-indicator > svg {
         width: 18px;
@@ -14299,7 +14543,7 @@
         max-width: 100%;
         flex-direction: column;
         align-items: center;
-        gap: 3px;
+        gap: 4px;
     }
     .canvas-gen-title {
         max-width: 100%;
@@ -14315,12 +14559,13 @@
     .canvas-gen-hint,
     .canvas-gen-reason {
         max-width: 100%;
-        color: var(--canvas-gen-muted);
+        color: color-mix(in srgb, var(--canvas-gen-muted) 90%, transparent);
         font-size: var(--fs-label);
         line-height: 1.45;
     }
     .canvas-gen-meta {
         font-variant-numeric: tabular-nums;
+        letter-spacing: 0.01em;
         white-space: nowrap;
     }
     .canvas-gen-hint {
@@ -14424,8 +14669,40 @@
         outline-offset: 2px;
     }
 
-    /* 节点尺寸减小时依次收起提示、详情和次要信息。 */
-    @container (max-height: 230px) {
+    /* 节点尺寸减小时依次收起提示、详情和次要装饰，并收敛扁窄节点（如 340×120 音频）比例上限。 */
+    @container (max-height: 240px) {
+        .canvas-gen-state {
+            --canvas-gen-corner-inset: 12px;
+            --canvas-gen-corner-size: 14px;
+            --canvas-gen-corner-stroke: 1.5px;
+            --canvas-gen-corner-radius: 3.5px;
+        }
+        .canvas-gen-scan::before {
+            height: 32px;
+            border-bottom-width: 1px;
+        }
+        .canvas-gen-center {
+            gap: 7px;
+            margin-top: -4px;
+        }
+        .canvas-gen-sparkle {
+            width: 20px;
+            height: 20px;
+        }
+        .canvas-gen-label {
+            font-size: 15px;
+        }
+        .canvas-gen-pips {
+            bottom: 13px;
+            gap: 4px;
+        }
+        .canvas-gen-pips > i {
+            width: 10px;
+            height: 2px;
+        }
+        .canvas-gen-pips > i[data-state="active"] {
+            width: 18px;
+        }
         .canvas-gen-hint {
             display: none;
         }
@@ -14435,29 +14712,56 @@
             display: none;
         }
     }
-    @container (max-height: 140px) {
+    @container (max-height: 150px) {
+        .canvas-gen-state {
+            --canvas-gen-corner-inset: 9px;
+            --canvas-gen-corner-size: 11px;
+        }
         .canvas-gen-meta,
         .canvas-gen-reason,
         .canvas-gen-diagnostic {
             display: none;
         }
-        .canvas-gen-indicator {
-            width: 32px;
-            height: 32px;
+        .canvas-gen-center {
+            flex-direction: row;
+            gap: 7px;
+            margin-top: -4px;
+        }
+        .canvas-gen-sparkle {
+            width: 16px;
+            height: 16px;
+        }
+        .canvas-gen-label {
+            font-size: 14px;
+        }
+        .canvas-gen-pips {
+            bottom: 10px;
+        }
+        .canvas-gen-state.is-failure .canvas-gen-indicator,
+        .canvas-gen-state[data-phase="uncertain"] .canvas-gen-indicator {
+            width: 30px;
+            height: 30px;
         }
         .canvas-gen-indicator > svg {
             width: 14px;
             height: 14px;
         }
     }
-    @container (max-height: 92px) {
-        .canvas-gen-indicator {
+    @container (max-height: 96px) {
+        .canvas-gen-indicator,
+        .canvas-gen-pips,
+        .canvas-gen-corners,
+        .canvas-gen-sparkle {
             display: none;
+        }
+        .canvas-gen-center {
+            margin-top: 0;
         }
     }
     @container (max-width: 160px) {
         .canvas-gen-hint,
-        .canvas-gen-detail {
+        .canvas-gen-detail,
+        .canvas-gen-corners {
             display: none;
         }
         .canvas-gen-action {
@@ -14704,6 +15008,10 @@
     [data-canvas-viewport-interacting="true"] .canvas-gen-indicator {
         --loading-clover-play-state: paused;
     }
+    [data-canvas-viewport-interacting="true"] .canvas-gen-beam::before,
+    [data-canvas-viewport-interacting="true"] .canvas-gen-sweep,
+    [data-canvas-viewport-interacting="true"] .canvas-gen-scan,
+    [data-canvas-viewport-interacting="true"] .canvas-gen-sparkle,
     [data-canvas-viewport-interacting="true"] .canvas-gen-state::before,
     [data-canvas-viewport-interacting="true"] .canvas-gen-state::after,
     [data-canvas-viewport-interacting="true"] .generation-phase-steps-fill,
@@ -14712,6 +15020,11 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+        .canvas-gen-beam::before,
+        .canvas-gen-sweep,
+        .canvas-gen-scan,
+        .canvas-gen-sparkle,
+        .canvas-gen-label,
         .canvas-gen-state::before,
         .canvas-gen-state::after,
         .generation-phase-steps-fill,
@@ -14721,6 +15034,8 @@
         .canvas-node-shell[data-generation-reveal="true"] .canvas-image-reveal-sweep {
             animation: none;
         }
+        .canvas-gen-sweep,
+        .canvas-gen-scan,
         .canvas-gen-state::after,
         .canvas-image-skeleton::after,
         .canvas-node-shell[data-generation-reveal="true"] .canvas-image-reveal-sweep {
@@ -14737,12 +15052,19 @@
     }
     .no-motion :is(.canvas-gen-state, .canvas-image-skeleton)::before,
     .no-motion :is(.canvas-gen-state, .canvas-image-skeleton)::after,
+    .no-motion .canvas-gen-beam::before,
+    .no-motion .canvas-gen-sweep,
+    .no-motion .canvas-gen-scan,
+    .no-motion .canvas-gen-sparkle,
+    .no-motion .canvas-gen-label,
     .no-motion .generation-phase-steps-fill,
     .no-motion .canvas-node-status-chip,
     .no-motion .canvas-node-status-chip-dot,
     .no-motion .canvas-node-shell[data-generation-reveal="true"] img {
         animation: none;
     }
+    .no-motion .canvas-gen-sweep,
+    .no-motion .canvas-gen-scan,
     .no-motion .canvas-node-shell[data-generation-reveal="true"] .canvas-image-reveal-sweep {
         display: none;
     }

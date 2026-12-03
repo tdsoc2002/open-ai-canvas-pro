@@ -49,8 +49,8 @@ const occurrences = (markup: string, text: string) => markup.split(text).length 
 test("视频节点缩小时沿用未生成空态，并保留已有视频封面", () => {
     const full = renderNode({}, CanvasNodeType.Video);
     const emptyContent = full.match(/<div class="canvas-video-empty".*?<\/div>/)?.[0] ?? "";
-    expect(emptyContent).toContain('data-icon="play-pause"');
-    expect(emptyContent).toContain('data-icon-active="true"');
+    expect(emptyContent).toContain('data-icon="video"');
+    expect(emptyContent).toContain("空视频节点");
     for (const lod of ["preview", "shell"] as const) {
         const markup = renderNode({}, CanvasNodeType.Video, undefined, lod);
         expect(markup).toContain(`data-node-lod="${lod}"`);
