@@ -1,4 +1,5 @@
 import { Popover } from "antd";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import chevronDown from "react-useanimations/lib/chevronDown";
 import chevronRight from "react-useanimations/lib/chevronRight";
 import clock from "react-useanimations/lib/clock";
@@ -28,15 +29,16 @@ import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
-import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
+import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { AnimatedBrandMark, createAnimatedIcon } from "@/components/ui/animated-icon";
-import { Film, PanelLeftClose, PanelLeftOpen } from "@/components/ui/icons";
+import { ChevronsLeft, ChevronsRight, Film } from "@/components/ui/icons";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
+import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
 import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { teamIdFromPath } from "@/lib/team-query-keys";
@@ -74,7 +76,7 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
     return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: FeatureAvailability, t: TFunction, historyUnread: boolean, joysee: boolean, canUseSkills: boolean): WorkspaceNavGroup[] {
+function buildNav(features: WorkspaceNavFeatures, t: TFunction, historyUnread: boolean, joysee: boolean, showSkills: boolean): WorkspaceNavGroup[] {
     const assets = { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") };
     const canvas = { ...toolItem("canvas", "/canvas", t), title: t(joysee ? "nav.sidebar.canvasLibrary" : "nav.sidebar.canvas") };
     const projects = features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : [];
@@ -96,12 +98,12 @@ function buildNav(features: FeatureAvailability, t: TFunction, historyUnread: bo
             items: [
                 ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImageIcon, to: "/toolbox/image" }] : []),
                 ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Film, to: "/toolbox/video" }] : []),
-                ...(!joysee && canUseSkills ? [skills] : []),
+                ...(!joysee && showSkills ? [skills] : []),
                 ...tasks,
                 ...(joysee ? [] : [inspirations]),
             ],
         },
-        ...(joysee ? [{ heading: t("nav.sidebar.headingResources"), items: [assets, inspirations, ...(canUseSkills ? [skills] : [])] }] : []),
+        ...(joysee ? [{ heading: t("nav.sidebar.headingResources"), items: [assets, inspirations, ...(showSkills ? [skills] : [])] }] : []),
     ];
 
     return groups.filter(({ items }) => items.length > 0);
@@ -164,7 +166,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
     const appearance = useAppearanceStore((state) => state.appearance);
     const { t } = useTranslation();
     const toggleLabel = t(collapsed ? "shell.expandSidebarMenu" : "shell.collapseSidebar");
-    const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+    const ToggleIcon = collapsed ? ChevronsRight : ChevronsLeft;
     const user = useUserStore((state) => state.user);
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     // 未上传自定义 Logo 时使用内置动态图标，放在墨色实底方块里；
@@ -362,7 +364,13 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const { t, i18n } = useTranslation();
     const joysee = useThemePack()?.workspaceStyle === "joysee";
     const canUseSkills = useSkillLibraryAccess();
-    const personalNav = useMemo(() => buildNav(features, t, historyUnread, joysee, canUseSkills), [features, t, i18n.language, historyUnread, joysee, canUseSkills]);
+    const publicFeatures = useQuery({
+        queryKey: ["public-workspace-features"],
+        queryFn: user ? skipToken : ({ signal }) => getPublicWorkspaceFeatures(signal),
+    });
+    const navFeatures = user ? features : (publicFeatures.data ?? features);
+    const showSkills = !user || canUseSkills;
+    const personalNav = useMemo(() => buildNav(navFeatures, t, historyUnread, joysee, showSkills), [navFeatures, t, i18n.language, historyUnread, joysee, showSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
     const groups: WorkspaceNavGroup[] = teamId
@@ -426,6 +434,11 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                                 <NavGroup key={group.heading} group={group} activeId={activeId} onNavigate={onNavigate} onOpenSearch={onOpenSearch} onLogout={() => void handleLogout()} collapsed={collapsed} />
                             ))}
                         </nav>
+                        {!user && publicFeatures.isError ? (
+                            <p role="status" className={collapsed ? "sr-only" : "workspace-history-state"}>
+                                {t("errors.unavailable")}
+                            </p>
+                        ) : null}
                         {!collapsed && user && !teamId ? <WorkspaceSidebarHistory key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
                     </div>
                 </div>

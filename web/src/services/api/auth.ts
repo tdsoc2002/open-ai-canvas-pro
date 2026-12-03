@@ -538,6 +538,12 @@ export function getFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/features");
 }
 
+export type WorkspaceNavFeatures = Pick<FeatureAvailability, "shortDramaEnabled" | "taskCenterEnabled" | "teamsEnabled" | "imageWorkbenchEnabled" | "videoWorkbenchEnabled" | "ecommerceEnabled">;
+
+export function getPublicWorkspaceFeatures(signal?: AbortSignal) {
+    return http.get<WorkspaceNavFeatures>("/public/workspace-features", { signal });
+}
+
 export function getAdminFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/admin/settings/features");
 }

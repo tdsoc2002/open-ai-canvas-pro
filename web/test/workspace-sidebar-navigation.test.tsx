@@ -7,11 +7,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/i18n";
 import "@/themes/joysee-minimal";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
+import type { WorkspaceNavFeatures } from "@/services/api/auth";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { JOYSEE_MINIMAL_SKIN } from "@/themes/joysee-minimal/skin";
 
-function renderSidebar(path: string, collapsed: boolean, generationEnabled: boolean, joysee = true, signedIn = false) {
+function renderSidebar(path: string, collapsed: boolean, generationEnabled: boolean, joysee = true, signedIn = false, publicFeatures?: WorkspaceNavFeatures) {
     const initialState = useUserStore.getInitialState();
     const { features, hydrated, user } = initialState;
     const initialAppearance = useAppearanceStore.getInitialState();
@@ -34,6 +35,7 @@ function renderSidebar(path: string, collapsed: boolean, generationEnabled: bool
         Object.defineProperty(globalThis, name, { configurable: true, value });
     }
     const queryClient = new QueryClient();
+    if (publicFeatures) queryClient.setQueryData(["public-workspace-features"], publicFeatures);
     try {
         const { document } = dom;
         document.body.innerHTML = renderToStaticMarkup(
@@ -107,6 +109,27 @@ test("游客侧栏在展开和收起时都不显示底部账户入口", () => {
     for (const collapsed of [false, true]) {
         const document = renderSidebar("/", collapsed, false);
         expect(document.querySelectorAll(".app-workspace-sidebar-footer")).toHaveLength(0);
-        expect(document.querySelector('[data-nav-id="skills"]')).toBeNull();
+        expect(document.querySelector('[data-nav-id="skills"]')?.getAttribute("href")).toBe("/skills");
     }
+});
+
+test("游客侧栏按站点开关展示入口", () => {
+    const document = renderSidebar("/", false, false, true, false, {
+        shortDramaEnabled: false,
+        taskCenterEnabled: false,
+        teamsEnabled: true,
+        imageWorkbenchEnabled: true,
+        videoWorkbenchEnabled: true,
+        ecommerceEnabled: true,
+    });
+    for (const [id, href] of [
+        ["teams", "/teams"],
+        ["toolbox-image", "/toolbox/image"],
+        ["toolbox-video", "/toolbox/video"],
+        ["ecommerce", "/ecommerce"],
+    ]) {
+        expect(document.querySelector(`[data-nav-id="${id}"]`)?.getAttribute("href")).toBe(href);
+    }
+    expect(document.querySelector('[data-nav-id="projects"]')).toBeNull();
+    expect(document.querySelector('[data-nav-id="tasks"]')).toBeNull();
 });

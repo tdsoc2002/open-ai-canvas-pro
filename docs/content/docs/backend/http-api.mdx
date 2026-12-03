@@ -868,6 +868,10 @@ operations 的结构化配额在提交事务内实时统计账号的素材/画�
 
 前端在载入页面前读取策略。关闭或读取失败时固定使用简体中文，不显示切换入口，也不清除设备原先的语言偏好。管理员修改后，新打开或刷新的页面会使用新策略；该开关不影响模型生成语言。
 
+## 游客工作区入口
+
+`GET /public/workspace-features` 无需登录，信封 `data` 仅返回 `shortDramaEnabled`、`taskCenterEnabled`、`teamsEnabled`、`imageWorkbenchEnabled`、`videoWorkbenchEnabled` 和 `ecommerceEnabled` 六个布尔字段，响应禁用缓存。游客侧栏按这些状态展示入口，受保护页面和业务接口继续校验登录与权限。读取失败按标准错误信封返回。
+
 ## 云端 Agent
 
 所有 `/agent` 路径都需要登录 Cookie。`GET /agent/capabilities` 返回当前版本（2）、权限模式、上下文范围、技能和工具清单；跨轮历史仍按可恢复事实和发送预算整理，不把某个固定字节数当作模型窗口。Agent 运行由服务端任务 Worker 驱动，浏览器断开不会停止运行。
