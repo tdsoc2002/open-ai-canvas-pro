@@ -8,7 +8,6 @@ import { reserveAgentLauncherSpace } from "@/components/canvas/reserve-agent-lau
 import { cn } from "@/lib/utils";
 import { formatCreditQuote } from "@/lib/credit-format";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
-import { JoyseeCreditMark } from "@/themes/joysee-minimal/marks";
 
 import { workbenchMediaLabel } from "./workbench-catalog";
 import { workbenchRatioUsage, workbenchSceneTone, workbenchToolSubtitle, type SceneTone } from "./workbench-presets";
@@ -560,33 +559,25 @@ export function CountStepper({ kind, value, max, hint, showAll = false, onChange
     );
 }
 
-export function formatWorkbenchEstimate(amount: number, roundUp: boolean) {
-    return formatCreditQuote(amount, { fixed: roundUp, roundUp });
-}
-
-function ComposerEstimate({ estimate, roundUp }: { estimate: string | number; roundUp: boolean }) {
-    const amount = typeof estimate === "number" ? formatWorkbenchEstimate(estimate, roundUp) : null;
-    const description = amount === null ? undefined : `预计消耗 ${amount} 积分`;
-    return (
-        <div className="wb-estimate" aria-live="polite">
-            {amount !== null ? (
-                <div className="wb-estimate-amount" title={description}>
-                    <JoyseeCreditMark className="wb-estimate-mark" />
-                    <strong aria-hidden="true">{amount}</strong>
-                    <span className="sr-only">{description}</span>
-                </div>
-            ) : estimate ? (
-                <strong>{estimate}</strong>
-            ) : null}
-        </div>
+export function ComposerFooter({ model, estimate, showApproximate = false, roundEstimateUp = false, busy, disabledReason, onSubmit }: { model?: ReactNode; estimate?: string | number; showApproximate?: boolean; roundEstimateUp?: boolean; busy: boolean; disabledReason?: string; onSubmit: () => void }) {
+    const amount = typeof estimate === "number" ? formatCreditQuote(estimate, { fixed: roundEstimateUp, roundUp: roundEstimateUp }) : undefined;
+    const description = amount === undefined ? undefined : `预计消耗 ${amount} 积分`;
+    const cost = amount === undefined ? undefined : showApproximate ? `约 ${amount}` : amount;
+    const button = (
+        <SubmitButton
+            className="wb-submit"
+            cost={cost}
+            label={description ? `Submit (${description})` : "Submit"}
+            title={disabledReason ? undefined : description}
+            aria-busy={busy || undefined}
+            loading={busy}
+            disabled={Boolean(disabledReason)}
+            onClick={onSubmit}
+        />
     );
-}
-
-export function ComposerFooter({ model, estimate, roundEstimateUp = false, busy, disabledReason, onSubmit }: { model?: ReactNode; estimate?: string | number; roundEstimateUp?: boolean; busy: boolean; disabledReason?: string; onSubmit: () => void }) {
-    const button = <SubmitButton className="wb-submit" aria-busy={busy || undefined} loading={busy} disabled={Boolean(disabledReason)} onClick={onSubmit} />;
     const actions = (
         <>
-            {estimate !== undefined ? <ComposerEstimate estimate={estimate} roundUp={roundEstimateUp} /> : null}
+            {typeof estimate === "string" && estimate ? <span className="wb-estimate-status" role="status">{estimate}</span> : null}
             {disabledReason ? (
                 <Tooltip title={disabledReason}>
                     <span className="wb-submit-wrap">{button}</span>

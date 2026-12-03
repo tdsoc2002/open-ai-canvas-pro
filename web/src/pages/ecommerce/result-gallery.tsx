@@ -2,8 +2,9 @@ import { Button, Input, Popconfirm, Popover, Select } from "antd";
 import { ArrowDownToLine, Crop, Images, Languages, Layers3, Maximize2, Paintbrush2, RotateCcw, RotateCw, Scissors, Sparkles, Trash2, Type, X } from "@/components/ui/icons";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ModelPicker } from "@/components/model-picker";
-import { RollingCreditAmount } from "@/components/rolling-credit-text";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { formatCreditQuote } from "@/lib/credit-format";
 import { systemModelQuoteRequest } from "@/lib/model-pricing";
 import { quoteModel } from "@/services/api/logical-models";
 import { parseBackendGenerationResult } from "@/services/api/generation-task";
@@ -89,6 +90,7 @@ export function SingleImageEditor({
         else setError("当前模型无法使用这些参数，请重新选择");
         return () => controller.abort();
     }, [config, edited.imageModel, quotedRatio, edited.resolution, refs.length]);
+    const amount = cost === undefined ? undefined : formatCreditQuote(cost);
     return (
         <section className="ecommerce-image-editor" aria-label="单张图片 AI 编辑">
             <header>
@@ -136,14 +138,10 @@ export function SingleImageEditor({
             </div>
             {error ? <p role="alert">{error}</p> : null}
             <footer>
-                <span>
-                    1 张 · {cost == null ? "正在计算积分" : "预计 "}
-                    <RollingCreditAmount value={cost ?? null} />
-                    {cost == null ? null : " 积分"}
-                </span>
-                <Button
-                    type="primary"
-                    icon={<Sparkles size={15} />}
+                <span>{cost == null && !error ? "1 张 · 正在计算积分" : "1 张"}</span>
+                <SubmitButton
+                    cost={amount}
+                    label={amount === undefined ? "重新生成" : `重新生成（预计消耗 ${amount} 积分）`}
                     loading={busy}
                     disabled={cost == null || !request.trim()}
                     onClick={async () => {
@@ -163,7 +161,7 @@ export function SingleImageEditor({
                     }}
                 >
                     重新生成
-                </Button>
+                </SubmitButton>
             </footer>
         </section>
     );

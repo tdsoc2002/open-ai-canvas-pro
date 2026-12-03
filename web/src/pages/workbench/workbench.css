@@ -1016,6 +1016,7 @@
     display: flex;
     flex: 0 0 auto;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4) var(--space-4);
     border-top: 1px solid var(--wb-line);
@@ -1039,35 +1040,14 @@
     min-width: 0;
     margin-inline-start: auto;
 }
-.wb-estimate {
-    flex: 1 1 auto;
+.wb-estimate-status {
     min-width: 0;
-}
-.wb-estimate strong {
-    display: block;
     overflow: hidden;
     color: var(--wb-ink);
     font-size: var(--fs-ui);
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-.wb-estimate-amount {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-}
-.wb-estimate-mark {
-    display: inline-flex;
-    flex: none;
-    width: var(--icon-size);
-    height: var(--icon-size);
-    color: var(--wb-ink);
-}
-.wb-estimate-mark svg {
-    width: 100%;
-    height: 100%;
 }
 .wb-submit-wrap {
     display: inline-flex;

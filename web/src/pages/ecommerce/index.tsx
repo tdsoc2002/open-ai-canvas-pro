@@ -4,12 +4,11 @@ import { App, Button, Input, Select } from "antd";
 import { AlertCircle, ArrowDownToLine, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "@/components/ui/icons";
 import { HistoryIcon, LightbulbIcon } from "@/components/ui/ecommerce-icons";
 import { WorkspacePage } from "@/components/layout/workspace-page";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { promptHasPhrase, togglePromptPhrase } from "@/lib/prompt-phrases";
-import { CreditStar } from "@/components/ui/credit-star";
-import { RollingCreditAmount } from "@/components/rolling-credit-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/services/api/request";
@@ -1943,6 +1942,9 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const pendingScreenCount = draft.referenceMode === "detail" && (!plan || plan.inputSignature !== commerceInputSignature(draft));
     const agentEstimate = (quote?.agent || 0) + (quote?.vision || 0);
     const estimate = pendingScreenCount || !quote || quote.imageTotal === null || (creationMode === "ai" && (quote.agent === null || quote.vision === null)) ? null : (creationMode === "direct" ? 0 : agentEstimate) + quote.imageTotal;
+    const estimatedCost = estimate === null ? undefined : formatCreditQuote(estimate);
+    const confirmedCost = estimatedCost ?? (quote?.agent == null ? undefined : formatCreditQuote(agentEstimate));
+    const confirmLabel = creationMode === "direct" ? "确认并出图" : confirmAction === "plan" ? "确认并策划" : "确认并开始";
     const startDirect = async () => {
         if (draft.imageType === "detail") {
             message.info("详情页必须先由 Agent 完成性能、场景与逐张文案策划");
@@ -2664,15 +2666,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     ) : null}
                     <footer className="ecs-footer">
                         <div className="ecs-estimate" aria-live="polite">
-                            {estimate === null ? (
-                                <strong className="is-pending">待报价</strong>
-                            ) : (
-                                <strong title={`预估消耗 ${formatCreditQuote(estimate)} 积分`}>
-                                    <CreditStar />
-                                    <RollingCreditAmount value={estimate} />
-                                    <span>积分</span>
-                                </strong>
-                            )}
+                            {estimatedCost === undefined ? <strong>待报价</strong> : null}
                             <span>
                                 {displayCount} 张 · {creationMode === "direct" ? "按设置直接出图" : "先推荐视觉方向，选定后自动出图"}
                             </span>
@@ -2684,17 +2678,17 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 </Button>
                             </AntTooltip>
                         )}
-                        <Button
-                            type="primary"
+                        <SubmitButton
                             className="ecs-submit"
-                            aria-label={busyIndicator ? "正在准备" : "开始创作"}
+                            cost={estimatedCost}
+                            label={busyIndicator ? "正在准备" : estimatedCost === undefined ? "开始创作" : `开始创作（预估消耗 ${estimatedCost} 积分）`}
                             aria-busy={busyIndicator}
                             disabled={submitDisabled || adminBlocked}
-                            icon={busyIndicator ? <LoaderCircle className="commerce-planning-spin" size={15} /> : undefined}
+                            loading={busyIndicator}
                             onClick={() => void requestGenerationConfirmation()}
                         >
                             开始创作
-                        </Button>
+                        </SubmitButton>
                     </footer>
                 </aside>
             </div>
@@ -2761,14 +2755,16 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     <span>下次不再弹出确认窗</span>
                 </label>
                 <div className="commerce-confirm-footer">
-                    <span>
-                        预估消耗 <strong>{estimate === null ? formatCreditQuote(agentEstimate) : formatCreditQuote(estimate)}</strong> 积分
-                        {estimate === null ? "起 · 图片费用按识别屏数另行报价" : ""}
-                    </span>
+                    <span>{estimatedCost === undefined ? "图片费用按识别屏数另行报价" : null}</span>
                     <Button onClick={() => setConfirmOpen(false)}>取消</Button>
-                    <Button type="primary" onClick={() => beginConfirmedGeneration()} disabled={estimate === null && (creationMode === "direct" || quote?.agent == null)}>
-                        {creationMode === "direct" ? "确认并出图" : confirmAction === "plan" ? "确认并策划" : "确认并开始"}
-                    </Button>
+                    <SubmitButton
+                        cost={confirmedCost !== undefined && estimatedCost === undefined ? `${confirmedCost} 起` : confirmedCost}
+                        label={confirmedCost === undefined ? confirmLabel : `${confirmLabel}（预估消耗 ${confirmedCost} 积分${estimatedCost === undefined ? "起" : ""}）`}
+                        onClick={() => beginConfirmedGeneration()}
+                        disabled={estimate === null && (creationMode === "direct" || quote?.agent == null)}
+                    >
+                        {confirmLabel}
+                    </SubmitButton>
                 </div>
             </AppModal>
         </WorkspacePage>

@@ -578,7 +578,7 @@ export function CanvasNodePromptPanel({
                 cost={formattedCredits}
                 costIcon={<WorkspaceCreditGiftMark className="is-compact" />}
                 costPending={costPending}
-                disabled={isSubmitDisabled}
+                disabled={!isRunning && isSubmitDisabled}
                 loading={isRunning}
                 aria-busy={isRunning || costPending}
                 label={actionLabel}

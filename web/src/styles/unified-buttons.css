@@ -114,8 +114,14 @@
     justify-content: center;
     width: auto !important;
     margin: 0 !important;
+    line-height: 1;
     opacity: 1 !important;
     transform: none !important;
+}
+:root .ant-btn.ant-btn-loading:not(.ant-btn-icon-only) > .ant-btn-loading-icon .anticon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 :root .ant-btn.ant-btn-loading:not(.ant-btn-icon-only) > :not(.ant-btn-loading-icon) {
     opacity: 0;

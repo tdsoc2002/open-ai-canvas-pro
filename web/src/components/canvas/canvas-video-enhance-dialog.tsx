@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { InputNumber } from "antd";
+import { FireFilled } from "@ant-design/icons";
 import { ChevronDown } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { videoEnhanceProfile, videoEnhanceQuoteRequest, videoEnhanceResolutionShortEdge, videoEnhanceSourceError, type VideoEnhanceBitrateLevel, type VideoEnhanceParams } from "@/lib/canvas/canvas-video-enhance";
 import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { modelQuoteDescription } from "@/lib/model-pricing";
 import { compareVideoResolutions, formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
@@ -92,7 +94,8 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const seconds = node.metadata?.durationMs ? Math.ceil(node.metadata.durationMs / 1000) : 0;
     const width = node.metadata?.naturalWidth;
     const height = node.metadata?.naturalHeight;
-    const quoteText = creditsEnabled && quote ? modelQuoteDescription(quote) : "";
+    const cost = creditsEnabled && quote ? `${quote.estimated ? "约 " : ""}${formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true })}` : undefined;
+    const quoteText = creditsEnabled && quote ? modelQuoteDescription(quote) : undefined;
 
     return (
         <AppModal
@@ -101,14 +104,17 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
             title="视频画质增强"
             width={520}
             onCancel={onClose}
-            okText="开始增强"
-            okButtonProps={{ disabled: !ready }}
+            okText={cost === undefined ? "开始增强" : <span className="tabular-nums">开始增强 · {cost}</span>}
+            okButtonProps={{
+                disabled: !ready,
+                icon: cost === undefined ? undefined : <FireFilled data-slot="submit-cost-icon" aria-hidden />,
+                title: quote?.billingMode === "per_second" && quoteText ? `${quoteText}；按源视频时长预扣，完成后按实际输出时长结算，多退少补` : quoteText,
+                "aria-label": cost === undefined ? undefined : `开始增强（${cost} 积分）`,
+            }}
             onOk={() => ready && onConfirm(params)}
             footer={(_, { OkBtn, CancelBtn }) => (
                 <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 text-left text-xs text-muted-foreground" title={quote?.billingMode === "per_second" ? "按源视频时长预扣，完成后按实际输出时长结算，多退少补" : undefined}>
-                        {quoteText || (creditsEnabled && ready ? "正在计算积分…" : "")}
-                    </span>
+                    <span className="min-w-0 text-left text-xs text-muted-foreground">{cost === undefined && creditsEnabled && ready ? "正在计算积分…" : ""}</span>
                     <div className="flex shrink-0 gap-2">
                         <CancelBtn />
                         <OkBtn />

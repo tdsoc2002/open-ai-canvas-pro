@@ -15,7 +15,11 @@ export function SubmitButton({ label = "Submit", cost, costIcon, costPending = f
                     <span className="ant-btn-icon -ms-0.5 inline-flex items-center">{costIcon ?? <FireFilled data-slot="submit-cost-icon" aria-hidden />}</span>
                     {children != null ? <span>{children}</span> : null}
                     <span className="tabular-nums" data-slot="submit-cost">
-                        {costPending ? <span className="inline-block size-3 rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin" data-slot="submit-cost-spinner" aria-hidden /> : cost}
+                        {costPending ? (
+                            <span className="inline-block size-3 rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin" data-slot="submit-cost-spinner" aria-hidden />
+                        ) : (
+                            cost
+                        )}
                     </span>
                 </span>
             ) : (

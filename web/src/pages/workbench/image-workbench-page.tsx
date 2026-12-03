@@ -47,7 +47,7 @@ import {
     type WorkbenchOutput,
     type WorkbenchTaskGroup,
 } from "./workbench-batches";
-import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, formatWorkbenchEstimate, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
+import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, workbenchImageQuoteRequest, workbenchPromptRequired, workbenchVideoOperation } from "./workbench-input";
 import { isModelIdLike, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
@@ -1405,9 +1405,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         !creditsEnabled || (studioLayout && !selectedModel)
             ? undefined
             : estimate.credits !== null
-              ? kind === "image" || studioLayout
-                  ? estimate.credits
-                  : `${estimate.estimated || estimate.tone !== "quote" ? "预估" : "预计"} ${formatWorkbenchEstimate(estimate.credits, false)} 积分`
+              ? estimate.credits
               : estimate.tone === "loading"
                 ? "正在计算积分"
                 : estimate.tone === "usage"
@@ -1643,7 +1641,15 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     />
                 </div>
             ) : null}
-            <ComposerFooter model={modelInFooter ? modelContent : undefined} estimate={estimateDisplay} roundEstimateUp={studioLayout} busy={busy} disabledReason={disabledReason} onSubmit={() => void submit()} />
+            <ComposerFooter
+                model={modelInFooter ? modelContent : undefined}
+                estimate={estimateDisplay}
+                showApproximate={kind === "video" && !studioLayout && (estimate.estimated || estimate.tone !== "quote")}
+                roundEstimateUp={studioLayout}
+                busy={busy}
+                disabledReason={disabledReason}
+                onSubmit={() => void submit()}
+            />
         </>
     );
     const galleryContent = (

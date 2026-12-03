@@ -370,11 +370,11 @@ test("作品卡片显示真实阶段，只在供应商有生成进度时显示�
 });
 
 test("底栏不重复显示数量，有积分预估时保留", () => {
-    const render = (estimate: string) => renderToStaticMarkup(<ComposerFooter estimate={estimate} busy={false} onSubmit={() => {}} />);
+    const render = (estimate: string | number) => renderToStaticMarkup(<ComposerFooter estimate={estimate} busy={false} onSubmit={() => {}} />);
     expect(render("")).toContain('aria-label="Submit"');
     expect(render("")).not.toMatch(/1 [张条]|个任务/);
-    expect(render("预计 12 积分")).toContain("预计 12 积分");
-    expect(render("预计 12 积分")).not.toMatch(/1 [张条]|个任务/);
+    expect(render(12)).toContain("预计消耗 12 积分");
+    expect(render(12)).not.toMatch(/1 [张条]|个任务/);
 });
 
 test("图片工作台不显示独立结算栏，仍在提交栏展示可用报价", () => {
@@ -386,66 +386,33 @@ test("图片工作台不显示独立结算栏，仍在提交栏展示可用报�
     expect(html).not.toContain("wb-estimate");
 });
 
-test("必填素材未上传时，仍在禁用的批量提交按钮旁展示火苗和积分数字", async () => {
+test("必填素材未上传时，仍在禁用的批量提交按钮内展示火苗和积分数字", async () => {
     const window = new Window();
     try {
         const { document } = window;
         document.body.innerHTML = renderToStaticMarkup(<ComposerFooter estimate={0.36} busy={false} disabledReason="请上传“商品原图”" onSubmit={() => {}} />);
         const footer = document.querySelector("footer")!;
-        const estimate = footer.querySelector('[aria-live="polite"]')!;
         const button = footer.querySelector("button")!;
-        expect(estimate.querySelector('.joysee-credit-mark[aria-hidden="true"] svg')).not.toBeNull();
-        expect(estimate.querySelector("strong")?.textContent).toBe("0.36");
-        expect(estimate.querySelector(".sr-only")?.textContent).toBe("预计消耗 0.36 积分");
-        expect(button.getAttribute("aria-label")).toBe("Submit");
-        expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-        expect(button.textContent).toBe("");
+        expect(button.querySelector('.anticon-fire[aria-hidden="true"] svg')).not.toBeNull();
+        expect(button.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("0.36");
+        expect(button.getAttribute("aria-label")).toBe("Submit (预计消耗 0.36 积分)");
         expect(button.disabled).toBe(true);
     } finally {
         await window.happyDOM.abort();
     }
 });
 
-test("零积分正常展示，报价状态不显示火苗", () => {
+test("零积分正常展示，等待报价时只显示状态", () => {
     const render = (estimate: number | string) => renderToStaticMarkup(<ComposerFooter estimate={estimate} busy={false} onSubmit={() => {}} />);
-    expect(render(0)).toContain('<strong aria-hidden="true">0</strong>');
-    expect(render(0)).toContain("joysee-credit-mark");
+    expect(render(0)).toContain('data-slot="submit-cost">0</span>');
     expect(render("报价暂不可用")).toContain("报价暂不可用");
-    expect(render("报价暂不可用")).not.toContain("joysee-credit-mark");
+    expect(render("报价暂不可用")).not.toContain('data-slot="submit-cost"');
 });
 
 test("乐见工作台的数值报价只在展示时向上取两位小数", () => {
     const render = (estimate: number, roundEstimateUp: boolean) => renderToStaticMarkup(<ComposerFooter estimate={estimate} roundEstimateUp={roundEstimateUp} busy={false} onSubmit={() => {}} />);
-    expect(render(1.231, true)).toContain('<strong aria-hidden="true">1.24</strong>');
-    expect(render(0, true)).toContain('<strong aria-hidden="true">0.00</strong>');
-    expect(render(1.231, false)).toContain('<strong aria-hidden="true">1.23</strong>');
-    expect(render(0.001, false)).toContain('<strong aria-hidden="true">&lt;0.01</strong>');
-});
-
-test("乐见底栏的积分不带底色和外框，保留火苗和数字尺寸", async () => {
-    const window = new Window();
-    try {
-        const { document } = window;
-        document.documentElement.dataset.skin = "joysee-minimal";
-        document.documentElement.style.setProperty("--space-5", "20px");
-        document.documentElement.style.setProperty("--fs-caption", "12px");
-        document.documentElement.style.setProperty("--muted", "#f7f7f7");
-        for (const path of ["../src/styles/button-tokens.css", "../src/pages/workbench/workbench.css", "../src/themes/joysee-minimal/workspace.css", "../src/themes/joysee-minimal/workbench.css"]) {
-            const style = document.createElement("style");
-            style.textContent = readFileSync(new URL(path, import.meta.url), "utf8");
-            document.head.append(style);
-        }
-        document.body.innerHTML = renderToStaticMarkup(
-            <div className="app-user-workspace">
-                <WorkbenchStudio kind="image" parameters={null} references={null} prompt={null} submit={<ComposerFooter estimate={0.05} busy={false} onSubmit={() => {}} />} onPaste={() => {}} />
-            </div>,
-        );
-        const styleFor = (selector: string) => window.getComputedStyle(document.querySelector(selector)!);
-        expect(styleFor(".wb-estimate-amount").backgroundColor).toBe("");
-        expect(styleFor(".wb-estimate-amount").borderTopWidth).toBe("");
-        expect(styleFor(".wb-estimate-amount strong").fontSize).toBe("14px");
-        expect(styleFor(".wb-estimate-mark").width).toBe("20px");
-    } finally {
-        await window.happyDOM.abort();
-    }
+    expect(render(1.231, true)).toContain('data-slot="submit-cost">1.24</span>');
+    expect(render(0, true)).toContain('data-slot="submit-cost">0.00</span>');
+    expect(render(1.231, false)).toContain('data-slot="submit-cost">1.23</span>');
+    expect(render(0.001, false)).toContain('data-slot="submit-cost">&lt;0.01</span>');
 });

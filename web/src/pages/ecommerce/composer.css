@@ -751,21 +751,9 @@
     min-width: 0;
 }
 .ecs-estimate strong {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    font-size: var(--fs-ui);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-.ecs-estimate strong.is-pending {
     color: var(--user-ink-soft);
+    font-size: var(--fs-ui);
     font-weight: 500;
-}
-.ecs-estimate strong > span {
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    font-weight: 400;
 }
 .ecs-estimate > span {
     overflow: hidden;

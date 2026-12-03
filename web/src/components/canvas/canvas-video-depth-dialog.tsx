@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { FireFilled } from "@ant-design/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Select } from "@/components/ui/base/select";
 import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
 import { videoDepthQuoteRequest, videoDepthSourceError, type VideoDepthParams } from "@/lib/canvas/canvas-video-depth";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS, modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelQuoteDescription } from "@/lib/model-pricing";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
@@ -43,6 +45,7 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
         return () => controller.abort();
     }, [creditsEnabled, quoteRequest]);
 
+    const cost = creditsEnabled && quote ? `${quote.estimated ? "约 " : ""}${formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true })}` : undefined;
     return (
         <AppModal
             open
@@ -50,12 +53,17 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
             title="相对深度视频"
             width={520}
             onCancel={onClose}
-            okText="开始处理"
-            okButtonProps={{ disabled: !ready || (creditsEnabled && (!quote || Boolean(quoteError))) }}
+            okText={cost === undefined ? "开始处理" : <span className="tabular-nums">开始处理 · {cost}</span>}
+            okButtonProps={{
+                disabled: !ready || (creditsEnabled && (!quote || Boolean(quoteError))),
+                icon: cost === undefined ? undefined : <FireFilled data-slot="submit-cost-icon" aria-hidden />,
+                title: creditsEnabled && quote ? modelQuoteDescription(quote) : undefined,
+                "aria-label": cost === undefined ? undefined : `开始处理（${cost} 积分）`,
+            }}
             onOk={() => ready && onConfirm({ model })}
             footer={(_, { OkBtn, CancelBtn }) => (
                 <div className="flex items-center justify-between gap-3">
-                    <span className="text-left text-xs text-muted-foreground">{creditsEnabled ? (quote ? modelQuoteDescription(quote) : quoteError || (quoteRequest ? "正在计算积分…" : "源视频时长未知，无法报价")) : ""}</span>
+                    <span className="text-left text-xs text-muted-foreground">{creditsEnabled && !quote ? quoteError || (quoteRequest ? "正在计算积分…" : "源视频时长未知，无法报价") : ""}</span>
                     <div className="flex shrink-0 gap-2">
                         <CancelBtn />
                         <OkBtn />

@@ -21,6 +21,10 @@
     box-shadow: var(--button-primary-active-shadow) !important;
 }
 
+:root .ant-btn.ant-btn-color-primary.ant-btn-variant-solid.ant-btn-loading:not(:disabled, .ant-btn-disabled, [aria-pressed="true"]) {
+    opacity: 0.88;
+}
+
 /* 禁用的主按钮保留墨色、整体降透明度：仍能看出这是这一组的主操作，只是暂时不可用。 */
 :root .ant-btn.ant-btn-color-primary.ant-btn-variant-solid:is(:disabled, .ant-btn-disabled):not([aria-pressed="true"]) {
     border-color: transparent !important;

@@ -7,8 +7,10 @@ import { parseImageParameters } from "@/lib/image-parameters";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { Button, Dropdown, Popover } from "antd";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { Check } from "@/components/ui/icons";
+import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -22,7 +24,6 @@ import {
     Clapperboard,
     Clock3,
     Film,
-    Flame,
     FolderOpen,
     History,
     Image as ImageIcon,
@@ -58,7 +59,7 @@ import { mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model
 import { imageQualityLabel } from "@/lib/image-quality";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { formatCreditQuote } from "@/lib/credit-format";
-import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
+import { quoteModel } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
@@ -324,8 +325,13 @@ export function CreationComposer(props: ComposerProps) {
     const imageTaskCount = Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(props.count)) || 1));
     // 服务端按单任务报价，图片按每单 1 张询价，显示时再乘实际单数。
     const quoteRequirements = useMemo(() => (props.mode === "image" ? { ...props.modelRequirements, options: { ...props.modelRequirements.options, count: 1 } } : props.modelRequirements), [props.mode, props.modelRequirements]);
-    const quoteRequest = useMemo(() => modelQuoteRequest(props.config, props.model, props.mode, quoteRequirements), [props.config, props.mode, props.model, quoteRequirements]);
-    const [routeQuote, setRouteQuote] = useState<LogicalModelQuote | null>(null);
+    const quoteRequest = useMemo(() => (userId && creditsEnabled ? modelQuoteRequest(props.config, props.model, props.mode, quoteRequirements) : undefined), [userId, creditsEnabled, props.config, props.mode, props.model, quoteRequirements]);
+    const quoteQuery = useQuery({
+        queryKey: ["creation-model-quote", userId, quoteRequest],
+        queryFn: quoteRequest ? ({ signal }) => quoteModel(quoteRequest, signal) : skipToken,
+        staleTime: 0,
+    });
+    const routeQuote = quoteQuery.data?.quote;
     const canOptimizePrompt = Boolean(props.promptOptimizerProvider) && (props.mode === "image" || props.mode === "video");
     const optimizerReferences = props.references.filter((reference) => reference.active && reference.kind !== "skill");
     const credits = requestCreditCost({
@@ -338,26 +344,17 @@ export function CreationComposer(props: ComposerProps) {
         config: props.config,
         requirements: props.modelRequirements,
     });
-    useEffect(() => {
-        if (!userId || !creditsEnabled || !quoteRequest) {
-            setRouteQuote(null);
-            return;
-        }
-        const controller = new AbortController();
-        setRouteQuote(null);
-        quoteModel(quoteRequest, controller.signal)
-            .then(({ quote }) => setRouteQuote(quote))
-            .catch(() => {
-                if (!controller.signal.aborted) setRouteQuote(null);
-            });
-        return () => controller.abort();
-    }, [creditsEnabled, quoteRequest, userId]);
     const generationCredits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, props.mode === "image" ? imageTaskCount : 1) : credits;
-    const showCost = creditsEnabled && generationCredits !== null && generationCredits !== undefined;
     const formattedCredits = creditsEnabled && generationCredits != null ? formatCreditQuote(generationCredits, { roundUp: routeQuote?.billingMode === "image_usage" }) : undefined;
+    const costPending = Boolean(quoteRequest) && quoteQuery.isPending && formattedCredits === undefined;
     const estimatedCredits = !userId || routeQuote?.estimated;
+    const cost = formattedCredits === undefined ? undefined : estimatedCredits ? `约 ${formattedCredits}` : formattedCredits;
+    const quoteDescription = routeQuote && cost !== undefined ? (props.mode === "image" && imageTaskCount > 1 ? `共 ${cost} 积分，单张报价：${modelQuoteDescription(routeQuote)}` : modelQuoteDescription(routeQuote)) : undefined;
     const showWorkingSpinner = interactionBusy || (props.generationActive && !canSubmit);
     const showWorkingGlow = props.generationActive && !canSubmit;
+    const compactSubmitText = props.mode === "text" ? "发送" : "生成";
+    const compactSubmitLabel = [compactSubmitText, costPending ? "正在查询积分" : cost && `${cost} 积分`].filter(Boolean).join("，");
+    const submitLabel = cost !== undefined ? `Submit (${estimatedCredits ? "estimated " : ""}${formattedCredits} credits)` : "Submit";
     const actionLabel = props.referenceUploadBusy
         ? "Uploading references"
         : props.referenceDropBusy
@@ -366,9 +363,9 @@ export function CreationComposer(props: ComposerProps) {
             ? "Replacing a reference image"
             : showWorkingSpinner
               ? "Generating"
-              : showCost
-                ? `Submit (${estimatedCredits ? "estimated " : ""}${formattedCredits} credits)`
-                : "Submit";
+              : costPending
+                ? "Submit (loading credit quote)"
+                : submitLabel;
     const placeholder = props.mode === "text" ? "描述你的故事、角色或想继续讨论的创意" : props.mode === "image" ? "描述画面、人物、场景、构图与风格" : "描述镜头内容、运动、光线与节奏";
     const emptyPlaceholder = "输入你的镜头、画面或故事。也可以添加参考图开始创作";
     const teamTextReferences = Boolean(workspaceTeamId && props.mode === "text");
@@ -770,23 +767,23 @@ export function CreationComposer(props: ComposerProps) {
                 </div>
                 <div className="creation-chat-submit-tools">
                     {props.compact ? <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} /> : null}
-                    {showCost ? (
-                        <span className="creation-submit-cost" title={routeQuote ? modelQuoteDescription(routeQuote) : undefined}>
-                            <Flame aria-hidden="true" />
-                            <span>{estimatedCredits ? `约 ${formattedCredits}` : formattedCredits}</span>
-                            <span className="sr-only">积分</span>
-                        </span>
-                    ) : null}
                     <span className="relative inline-flex">
                         <SubmitButton
+                            className={props.compact ? "creation-home-submit" : undefined}
                             shape="default"
+                            size="small"
+                            cost={cost}
+                            costIcon={<WorkspaceCreditGiftMark className="is-compact" />}
+                            costPending={costPending}
                             disabled={interactionBusy || !canSubmit}
                             loading={showWorkingSpinner}
                             onClick={props.onSubmit}
-                            aria-busy={showWorkingSpinner}
-                            label={actionLabel}
-                            title={!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel}
-                        />
+                            aria-busy={showWorkingSpinner || costPending}
+                            label={props.compact && !showWorkingSpinner ? compactSubmitLabel : actionLabel}
+                            title={quoteDescription ?? (!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel)}
+                        >
+                            {props.compact && props.mode === "text" && cost === undefined && !costPending && !showWorkingSpinner ? compactSubmitText : null}
+                        </SubmitButton>
                         {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}
                     </span>
                 </div>

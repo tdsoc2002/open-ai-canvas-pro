@@ -231,25 +231,9 @@
     background: transparent;
     box-shadow: none;
 }
-:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-estimate > strong {
+:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-estimate-status {
     font-size: var(--fs-caption);
     font-weight: 500;
-}
-:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-footer {
-    justify-content: flex-end;
-}
-:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-estimate {
-    flex: 0 1 auto;
-}
-:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-estimate-amount {
-    gap: var(--button-gap);
-}
-:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-estimate-amount strong {
-    font-size: var(--button-font-size);
-}
-:root[data-skin="joysee-minimal"] .wb-studio-dock .wb-estimate-mark {
-    width: var(--space-5);
-    height: var(--space-5);
 }
 :root[data-skin="joysee-minimal"] .wb-studio-dock .wb-submit {
     box-shadow: none;
