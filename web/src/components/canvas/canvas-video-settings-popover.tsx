@@ -47,14 +47,7 @@ export function CanvasVideoSettingsPopover({ config, operation, compact = false,
     const composerRatio = selected?.ratio === "auto" || selected?.ratio === "adaptive" ? ratio && "Auto" : ratio;
     const composerValues = [composerRatio, resolution, outputCount].filter((value): value is string => Boolean(value));
     return (
-        <CanvasSettingsPopover
-            {...popover}
-            label={label}
-            summary={[...parts, outputCount].filter(Boolean).join(" · ")}
-            triggerStatus={triggerStatus}
-            composerValues={composerTrigger ? composerValues : undefined}
-            renderTrigger={renderTrigger}
-        >
+        <CanvasSettingsPopover {...popover} label={label} summary={[...parts, outputCount].filter(Boolean).join(" · ")} triggerStatus={triggerStatus} composerValues={composerTrigger ? composerValues : undefined} renderTrigger={renderTrigger}>
             <VideoSettingsPanel config={config} operation={operation} compact={compact} onConfigChange={onConfigChange} theme={theme} className="canvas-video-settings space-y-4" />
         </CanvasSettingsPopover>
     );

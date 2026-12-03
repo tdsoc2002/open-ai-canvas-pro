@@ -528,9 +528,7 @@ export function CanvasNodePromptPanel({
                 {showPromptTemplates ? (
                     <CanvasPresetPicker mode={mode} skillReferences={skillReferences} open={expanded ? expandedPresetOpen : presetOpen} onOpenChange={expanded ? setExpandedPresetOpen : setPresetOpen} onSelect={applyPreset} appearance="quiet" />
                 ) : null}
-                {mode === "image" ? (
-                    <CanvasCameraControlPopover cameraControl={node.metadata?.cameraControl} onCameraControlChange={(options) => onConfigChange(node.id, { cameraControl: options })} theme={theme} composerHeader />
-                ) : null}
+                {mode === "image" ? <CanvasCameraControlPopover cameraControl={node.metadata?.cameraControl} onCameraControlChange={(options) => onConfigChange(node.id, { cameraControl: options })} theme={theme} composerHeader /> : null}
                 {canOptimizePrompt ? (
                     <Tooltip title="用 AI 润色提示词">
                         <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => setPromptOptimizerOpen(true)} aria-label="润色提示词">
@@ -631,21 +629,11 @@ export function CanvasNodePromptPanel({
                 {mode === "text" ? (
                     <>
                         <div className="flex items-center gap-[var(--space-half)]" role="group" aria-label="文本输出方式">
-                            <button
-                                type="button"
-                                aria-pressed={!node.metadata?.listMode}
-                                onClick={() => onConfigChange(node.id, { listMode: false })}
-                                className="canvas-node-composer-control"
-                            >
+                            <button type="button" aria-pressed={!node.metadata?.listMode} onClick={() => onConfigChange(node.id, { listMode: false })} className="canvas-node-composer-control">
                                 <FileText className="canvas-node-composer-control-icon" aria-hidden />
                                 文本
                             </button>
-                            <button
-                                type="button"
-                                aria-pressed={Boolean(node.metadata?.listMode)}
-                                onClick={() => onConfigChange(node.id, { listMode: true })}
-                                className="canvas-node-composer-control"
-                            >
+                            <button type="button" aria-pressed={Boolean(node.metadata?.listMode)} onClick={() => onConfigChange(node.id, { listMode: true })} className="canvas-node-composer-control">
                                 <LayoutList className="canvas-node-composer-control-icon" aria-hidden />
                                 列表
                             </button>

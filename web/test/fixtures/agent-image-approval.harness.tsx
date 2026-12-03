@@ -127,8 +127,8 @@ for (const toolName of ["generate_media", "generate_media_batch"])
             selected("2K");
             selected("16:9");
             await submit(imagePresetForRatio("2k", "16:9").size, "2k", "auto");
-            await press("high");
-            selected("high");
+            await press("高");
+            selected("高");
             selected("16:9");
             await submit(imagePresetForRatio("2k", "16:9").size, "2k", "high");
             await press("9:16");
