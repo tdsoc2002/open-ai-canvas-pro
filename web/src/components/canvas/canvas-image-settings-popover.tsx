@@ -13,6 +13,7 @@ type CanvasImageSettingsPopoverProps = {
     onMissingConfig?: () => void;
     onOpenChange?: (open: boolean) => void;
     buttonClassName?: string;
+    composerTrigger?: boolean;
     getPopupContainer?: (triggerNode: HTMLElement) => HTMLElement;
     placement?: CanvasSettingsPlacement;
     autoAdjustOverflow?: boolean;
@@ -21,7 +22,7 @@ type CanvasImageSettingsPopoverProps = {
     countLimit?: number;
 };
 
-export function CanvasImageSettingsPopover({ config, onConfigChange, showCount = true, countLimit, onMissingConfig: _unused, ...popover }: CanvasImageSettingsPopoverProps) {
+export function CanvasImageSettingsPopover({ config, onConfigChange, showCount = true, countLimit, composerTrigger = false, onMissingConfig: _unused, ...popover }: CanvasImageSettingsPopoverProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const profile = modelCapabilityConfigFor(config, config.model || config.imageModel).image;
@@ -35,8 +36,9 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, showCount =
         parts.push(t("canvasB.imageSettings.count", { count: countLimit === undefined ? current.count : Math.max(1, Math.min(15, countLimit, Math.floor(Number(config.count)) || 1)) }));
     if (profile.transparentBackground.supported && current.transparentBackground === "true") parts.push(t("canvasB.imageSettings.transparent"));
     if (!parts.length && !profile.transparentBackground.supported && !profile.parameters?.some((p) => p.enabled !== false)) return null;
+    const values = parts.length ? parts : [t("canvasB.imageSettings.background")];
     return (
-        <CanvasSettingsPopover {...popover} label={t("canvasB.imageSettings.label")} summary={parts.join(" · ") || t("canvasB.imageSettings.background")} width={420}>
+        <CanvasSettingsPopover {...popover} label={t("canvasB.imageSettings.label")} summary={values.join(" · ")} composerValues={composerTrigger ? values : undefined} width={420}>
             <ImageSettingsPanel config={config} onConfigChange={onConfigChange} theme={theme} showCount={showCount} quickCount={3} className="canvas-image-settings-panel space-y-3" countLimit={countLimit} />
         </CanvasSettingsPopover>
     );

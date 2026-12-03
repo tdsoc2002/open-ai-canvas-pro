@@ -1,6 +1,6 @@
 import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { Button, Popover } from "antd";
-import { Settings2 } from "@/components/ui/icons";
+import { ChevronDown, PictureInPicture2, Settings2 } from "@/components/ui/icons";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
@@ -13,6 +13,7 @@ type SettingsPopoverProps = {
     children: ReactNode;
     placement?: CanvasSettingsPlacement;
     buttonClassName?: string;
+    composerValues?: string[];
     renderTrigger?: (props: { "aria-expanded": boolean; "aria-controls": string | undefined; "aria-label": string }, summary: string) => ReactElement;
     triggerStatus?: { icon: ReactNode; label: string };
     width?: number;
@@ -21,7 +22,7 @@ type SettingsPopoverProps = {
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, renderTrigger, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
+export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, composerValues, renderTrigger, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
     const [open, setOpen] = useState(false);
     const popoverRef = usePopoverAnchorAlign(open);
     const id = useId();
@@ -69,7 +70,24 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "t
                 </section>
             }
         >
-            {renderTrigger ? (
+            {composerValues ? (
+                <button {...triggerProps} type="button" className="canvas-node-composer-control" title={triggerProps["aria-label"]}>
+                    <PictureInPicture2 className="canvas-node-composer-control-icon" aria-hidden />
+                    <span className="canvas-node-composer-param-values" aria-hidden>
+                        {composerValues.map((value, index) => (
+                            <span className="canvas-node-composer-param" key={index}>
+                                {value}
+                            </span>
+                        ))}
+                        {triggerStatus ? (
+                            <span className="canvas-node-composer-param" data-trigger-status>
+                                {triggerStatus.icon}
+                            </span>
+                        ) : null}
+                    </span>
+                    <ChevronDown className="canvas-node-composer-control-chevron" aria-hidden />
+                </button>
+            ) : renderTrigger ? (
                 renderTrigger(triggerProps, summary)
             ) : (
                 <Button

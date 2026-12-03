@@ -32,18 +32,17 @@ type AudioPopoverProps = {
     references?: CanvasResourceReference[];
     onBindingsChange?: (bindings: CanvasAudioVoiceBinding[]) => void;
     onConfigChange: (key: CanvasAudioSettingKey, value: string) => void;
-    buttonClassName?: string;
     placement?: CanvasSettingsPlacement;
 };
 
-export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], references, onBindingsChange, onConfigChange, ...popover }: AudioPopoverProps) {
+export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], references, onBindingsChange, onConfigChange, placement }: AudioPopoverProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const source = canvasAudioSource(config, referenceAudioLabels);
     const referenceVoice = source.mode === "unified_edit" && referenceAudioLabels.length > 0;
     const parts = [source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice ? [] : [audioSpeedLabel(config.audioSpeed)])];
     return (
-        <CanvasSettingsPopover {...popover} label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")}>
+        <CanvasSettingsPopover label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")} composerValues={parts} placement={placement}>
             <AudioSettingsPanel config={{ ...config, audioMode: source.mode }} referenceAudioLabels={referenceAudioLabels} references={references} onBindingsChange={onBindingsChange} onConfigChange={onConfigChange} theme={theme} className="space-y-4" />
         </CanvasSettingsPopover>
     );

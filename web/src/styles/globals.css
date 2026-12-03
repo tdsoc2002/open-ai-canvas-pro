@@ -13388,55 +13388,79 @@
             line-height: var(--lh-heading);
         }
 
-        .canvas-video-composer-control-icon {
+        .canvas-node-composer-control-icon {
             width: var(--space-4);
             height: var(--space-4);
             flex: none;
         }
 
-        .canvas-video-composer-params,
-        .canvas-video-composer-param-values,
-        .canvas-video-composer-param {
+        .canvas-node-composer-control,
+        .canvas-node-composer-param-values,
+        .canvas-node-composer-param {
             display: inline-flex;
             align-items: center;
             gap: var(--space-1);
         }
 
-        .canvas-video-composer-params {
+        .canvas-node-composer-control,
+        .canvas-node-composer-text-count.ant-input-number {
             height: var(--canvas-composer-footer-control-height);
+            max-width: 100%;
             padding-inline: var(--space-1);
             border-radius: var(--button-radius);
             color: var(--cn-text);
             font-size: var(--fs-body);
             line-height: var(--lh-heading);
+        }
+
+        .canvas-node-composer-control {
             white-space: nowrap;
             cursor: pointer;
         }
 
-        .canvas-video-composer-params:is(:hover, [aria-expanded="true"]) {
+        .canvas-node-composer-control:is(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+        .canvas-node-composer-text-count.ant-input-number:is(:hover, :focus-within) {
             background: var(--canvas-composer-control-surface);
         }
 
-        .canvas-video-composer-params:focus-visible {
+        .canvas-node-composer-control[aria-pressed="false"]:not(:hover, :focus-visible) {
+            color: var(--cn-muted);
+        }
+
+        .canvas-node-composer-control:focus-visible {
             outline: var(--stroke-2) solid var(--control-focus-ring);
             outline-offset: -2px;
         }
 
-        .canvas-video-composer-param + .canvas-video-composer-param::before {
+        .canvas-node-composer-text-count.ant-input-number {
+            width: var(--space-16);
+        }
+
+        .canvas-node-composer-text-count.ant-input-number:has(input:focus-visible) {
+            outline: var(--stroke-2) solid var(--control-focus-ring) !important;
+            outline-offset: -2px;
+        }
+
+        .canvas-node-composer-param-values {
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .canvas-node-composer-param + .canvas-node-composer-param::before {
             content: "";
             width: var(--stroke-1);
             height: var(--space-2);
             background: color-mix(in srgb, var(--cn-text) 16%, transparent);
         }
 
-        .canvas-node-composer-footer .canvas-video-mode-chevron {
+        .canvas-node-composer-footer .canvas-node-composer-control-chevron {
             width: var(--space-3);
             height: var(--space-3);
             flex: none;
             color: var(--cn-muted);
         }
 
-        :is(.canvas-video-reference-mode.ant-select-open, .canvas-video-composer-params[aria-expanded="true"]) .canvas-video-mode-chevron {
+        :is(.canvas-node-composer-select.ant-select-open, .canvas-node-composer-control[aria-expanded="true"]) .canvas-node-composer-control-chevron {
             color: var(--cn-text);
             transform: rotate(180deg);
         }
@@ -26945,18 +26969,22 @@ button.workspace-wallet-balance {
     border-radius: var(--r-lg) !important;
 }
 
-.ant-select.app-unified-select.canvas-video-reference-mode {
+.ant-select.app-unified-select.canvas-node-composer-select {
     --unified-select-surface: transparent;
     --unified-select-surface-hover: var(--canvas-composer-control-surface);
     --unified-select-surface-open: var(--canvas-composer-control-surface);
     align-items: center;
     column-gap: var(--space-1);
-    min-width: calc(5em + var(--space-8));
+    min-width: 0;
     height: var(--canvas-composer-footer-control-height);
     min-height: var(--canvas-composer-footer-control-height);
     padding: 0 var(--space-1);
     font-size: var(--fs-body);
     line-height: var(--lh-heading);
+}
+
+.ant-select.app-unified-select.canvas-node-composer-select.canvas-video-reference-mode {
+    min-width: calc(5em + var(--space-8));
 }
 
 .ant-select.app-unified-select:hover:not(.ant-select-disabled) {
@@ -26997,11 +27025,11 @@ button.workspace-wallet-balance {
     color: color-mix(in srgb, var(--foreground) 72%, transparent) !important;
 }
 
-.ant-select.app-unified-select.canvas-video-reference-mode :is(.ant-select-prefix, .ant-select-content, .ant-select-suffix) {
+.ant-select.app-unified-select.canvas-node-composer-select :is(.ant-select-prefix, .ant-select-content, .ant-select-suffix) {
     margin-inline-end: 0 !important;
 }
 
-.ant-select.app-unified-select.canvas-video-reference-mode .ant-select-content {
+.ant-select.app-unified-select.canvas-node-composer-select .ant-select-content {
     color: var(--cn-text);
 }
 

@@ -4,7 +4,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import type { MenuProps } from "antd";
-import { Check, Clapperboard, Expand, Film, Frame, Grid3X3, Image as ImageIcon, ListTree, MoreHorizontal, Plus, RefreshCw, Square, Trash2, Video } from "@/components/ui/icons";
+import { Check, Clapperboard, Clock, Expand, Film, Frame, Grid3X3, Image as ImageIcon, ListTree, MoreHorizontal, Plus, RefreshCw, Square, Trash2, Video } from "@/components/ui/icons";
 
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { StoryboardAssetsCell } from "@/components/canvas/storyboard-assets-cell";
@@ -22,8 +22,8 @@ import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prom
 import { STORYBOARD_COMPOSER_MIN_HEIGHT, STORYBOARD_HEADER_HEIGHT, STORYBOARD_ROW_HEIGHT, storyboardTableHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import type { CanvasGenerationBatch, CanvasNodeData, CanvasWorkspaceMode, StoryboardRow, StoryboardShotCount, StoryboardShotDuration, StoryboardVideoInputMode } from "@/types/canvas";
 import type { TaskStatus } from "@/services/api/task-center";
-import { Select } from "@/components/ui/base/select";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
+import { CanvasComposerSelect } from "./canvas-composer-select";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { GenerationBatchDetails, StoryboardMiniPipeline, batchItemTone, generationBatchItemLabel, generationBatchSummary } from "./canvas-script-node-parts";
 import "./canvas-script-editor.css";
@@ -397,9 +397,9 @@ export function CanvasScriptNodeContent({
                                 自动拆分 · 时长自动
                             </span>
                         ) : (
-                            <Select<StoryboardShotCount>
-                                className="min-w-24"
-                                size="small"
+                            <CanvasComposerSelect<StoryboardShotCount>
+                                icon={Film}
+                                ariaLabel="分镜镜头数"
                                 value={shotCount}
                                 disabled={node.metadata?.status === "loading"}
                                 options={[{ value: "auto", label: "自动拆分" }, ...Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1) as StoryboardShotCount, label: `${index + 1} 镜` }))]}
@@ -408,9 +408,9 @@ export function CanvasScriptNodeContent({
                             />
                         )}
                         {simpleMode ? null : (
-                            <Select<StoryboardShotDuration>
-                                className="min-w-24"
-                                size="small"
+                            <CanvasComposerSelect<StoryboardShotDuration>
+                                icon={Clock}
+                                ariaLabel="分镜单镜时长"
                                 value={shotDuration}
                                 disabled={node.metadata?.status === "loading"}
                                 options={[

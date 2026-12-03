@@ -5,9 +5,8 @@ import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, PenLine, Plus, Video, X } from "@/components/ui/icons";
+import { FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, PenLine, Plus, Video, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
-import { Select } from "@/components/ui/base/select";
 
 import { ModelPicker } from "@/components/model-picker";
 import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
@@ -30,6 +29,7 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
+import { CanvasComposerSelect } from "./canvas-composer-select";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { CanvasAudioSettingsPopover } from "./canvas-audio-settings-popover";
 import { buildAssetMentionReferences, canvasPromptAssetMentionIds, canvasReferenceDisplayName } from "@/lib/canvas/canvas-resource-references";
@@ -442,14 +442,10 @@ export function CanvasNodePromptPanel({
     };
 
     const videoModeControl = videoMode && (
-        <Select<CanvasVideoReferenceMode>
+        <CanvasComposerSelect<CanvasVideoReferenceMode>
             className="canvas-video-reference-mode"
             classNames={{ popup: { root: "canvas-video-reference-mode-popup" } }}
-            size="sm"
-            appearance="field"
-            variant="borderless"
-            prefix={<Video className="canvas-video-composer-control-icon" aria-hidden />}
-            suffixIcon={<ChevronDown className="canvas-video-mode-chevron" aria-hidden />}
+            icon={Video}
             virtual={false}
             ariaLabel={t("canvasC.videoPromptTools.mode")}
             value={videoMode}
@@ -634,25 +630,23 @@ export function CanvasNodePromptPanel({
             <div className="canvas-node-composer-output-tools">
                 {mode === "text" ? (
                     <>
-                        <div className="flex h-7 items-center overflow-hidden rounded-md border" style={{ borderColor: theme.node.stroke }}>
+                        <div className="flex items-center gap-[var(--space-half)]" role="group" aria-label="文本输出方式">
                             <button
                                 type="button"
                                 aria-pressed={!node.metadata?.listMode}
                                 onClick={() => onConfigChange(node.id, { listMode: false })}
-                                className={`flex h-full items-center gap-1 px-2 text-[var(--fs-tiny)] transition-colors focus-visible:outline ${!node.metadata?.listMode ? "font-medium" : ""}`}
-                                style={!node.metadata?.listMode ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : { color: theme.node.muted }}
+                                className="canvas-node-composer-control"
                             >
-                                <FileText className="size-3" />
+                                <FileText className="canvas-node-composer-control-icon" aria-hidden />
                                 文本
                             </button>
                             <button
                                 type="button"
                                 aria-pressed={Boolean(node.metadata?.listMode)}
                                 onClick={() => onConfigChange(node.id, { listMode: true })}
-                                className={`flex h-full items-center gap-1 px-2 text-[var(--fs-tiny)] transition-colors focus-visible:outline ${node.metadata?.listMode ? "font-medium" : ""}`}
-                                style={node.metadata?.listMode ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : { color: theme.node.muted }}
+                                className="canvas-node-composer-control"
                             >
-                                <LayoutList className="size-3" />
+                                <LayoutList className="canvas-node-composer-control-icon" aria-hidden />
                                 列表
                             </button>
                         </div>
@@ -660,6 +654,8 @@ export function CanvasNodePromptPanel({
                             <Tooltip title={`文本生成份数（默认 1，可在生成配置中调整）`}>
                                 <InputNumber
                                     size="small"
+                                    variant="borderless"
+                                    suffix="份"
                                     min={1}
                                     max={Math.min(15, batchLimit)}
                                     value={Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
@@ -669,7 +665,7 @@ export function CanvasNodePromptPanel({
                                         })
                                     }
                                     aria-label="文本生成份数"
-                                    className="!w-14 !h-7 [&_.ant-input-number-input]:!text-[var(--fs-tiny)]"
+                                    className="canvas-node-composer-text-count"
                                 />
                             </Tooltip>
                         ) : (
@@ -682,8 +678,8 @@ export function CanvasNodePromptPanel({
                     <CanvasImageSettingsPopover
                         config={config}
                         countLimit={batchLimit}
+                        composerTrigger
                         placement={expanded ? "topRight" : "topLeft"}
-                        buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
                         onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
                         onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                         onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
@@ -704,7 +700,6 @@ export function CanvasNodePromptPanel({
                         referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
                         placement={expanded ? "topRight" : "topLeft"}
                         onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
-                        buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
                         onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
                     />
                 ) : null}

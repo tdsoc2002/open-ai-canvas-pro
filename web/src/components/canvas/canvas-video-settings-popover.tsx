@@ -5,7 +5,7 @@ import { modelCapabilityConfigFor, videoProfileForOperation } from "@/lib/model-
 import { boolConfig } from "@/lib/seedance-video";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
-import { ChevronDown, PictureInPicture2, Volume2, VolumeX } from "@/components/ui/icons";
+import { Volume2, VolumeX } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import type { ComponentProps } from "react";
 import { CanvasSettingsPopover, type CanvasSettingsPlacement } from "./canvas-settings-popover";
@@ -34,7 +34,7 @@ export function CanvasVideoSettingsPopover({ config, operation, compact = false,
     const AudioIcon = audioEnabled ? Volume2 : VolumeX;
     const triggerStatus = supportsAudio
         ? {
-              icon: <AudioIcon className="size-3.5" />,
+              icon: <AudioIcon className={composerTrigger ? "canvas-node-composer-control-icon" : "size-3.5"} />,
               label: `${t("library.tasks.params.audio")} · ${t(audioEnabled ? "library.tasks.params.enabled" : "library.tasks.params.disabled")}`,
           }
         : undefined;
@@ -45,35 +45,15 @@ export function CanvasVideoSettingsPopover({ config, operation, compact = false,
     if (compact && !parts.length) return null;
     const outputCount = composerTrigger ? t("canvasC.videoSettings.outputCount", { count: 1 }) : undefined;
     const composerRatio = selected?.ratio === "auto" || selected?.ratio === "adaptive" ? ratio && "Auto" : ratio;
-    const composerValues = [composerRatio, resolution, outputCount].filter(Boolean);
+    const composerValues = [composerRatio, resolution, outputCount].filter((value): value is string => Boolean(value));
     return (
         <CanvasSettingsPopover
             {...popover}
             label={label}
             summary={[...parts, outputCount].filter(Boolean).join(" · ")}
             triggerStatus={triggerStatus}
-            renderTrigger={
-                composerTrigger
-                    ? (triggerProps) => (
-                          <button {...triggerProps} type="button" className="canvas-video-composer-params" title={triggerProps["aria-label"]}>
-                              <PictureInPicture2 className="canvas-video-composer-control-icon" aria-hidden />
-                              <span className="canvas-video-composer-param-values" aria-hidden>
-                                  {composerValues.map((value, index) => (
-                                      <span className="canvas-video-composer-param" key={index}>
-                                          {value}
-                                      </span>
-                                  ))}
-                                  {supportsAudio ? (
-                                      <span className="canvas-video-composer-param" data-trigger-status>
-                                          <AudioIcon className="canvas-video-composer-control-icon" />
-                                      </span>
-                                  ) : null}
-                              </span>
-                              <ChevronDown className="canvas-video-mode-chevron" aria-hidden />
-                          </button>
-                      )
-                    : renderTrigger
-            }
+            composerValues={composerTrigger ? composerValues : undefined}
+            renderTrigger={renderTrigger}
         >
             <VideoSettingsPanel config={config} operation={operation} compact={compact} onConfigChange={onConfigChange} theme={theme} className="canvas-video-settings space-y-4" />
         </CanvasSettingsPopover>
