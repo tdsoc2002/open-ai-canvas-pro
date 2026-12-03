@@ -359,10 +359,11 @@ test("作品卡片显示真实阶段，只在供应商有生成进度时显示�
     expect(queued).toContain('role="status">候车 · 前面 3 条');
     expect(queued).not.toContain("wb-tile-progress");
     const generating = render({ status: "running", stage: "processing", progress: 1 });
-    expect(generating).toContain('role="status">正在生成视频');
+    expect(generating).toContain('role="status">生成中');
     expect(generating).toContain(">1%</small>");
     const saving = render({ status: "running", stage: "保存遇到问题，正在自动重试", mediaStage: "upload", progress: 98 });
-    expect(saving).toContain('role="status">保存遇到问题，正在重试');
+    expect(saving).toContain('role="status">归档中');
+    expect(saving).toContain("正在自动重试保存，不会重新生成");
     expect(saving).not.toContain("wb-tile-progress");
     const uncertain = render({ status: "running", stage: "submission_unknown", progress: 4 });
     expect(uncertain).toContain('role="status">提交结果待确认');

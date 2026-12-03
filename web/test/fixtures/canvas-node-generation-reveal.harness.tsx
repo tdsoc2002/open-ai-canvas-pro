@@ -96,7 +96,7 @@ test("亲眼看到生成中转为完成时播放一次完成反馈，窗口结�
     await act(async () => view.render(loading));
     expect(view.shell().getAttribute("data-generation-reveal")).toBeNull();
     expect(view.chip()).toBeNull();
-    expect(view.shell().textContent).toContain("正在生成文本");
+    expect(view.shell().textContent).toContain("生成中");
 
     await act(async () => view.render(done));
     expect(view.shell().getAttribute("data-generation-reveal")).toBe("true");

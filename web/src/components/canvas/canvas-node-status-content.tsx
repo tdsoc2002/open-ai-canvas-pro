@@ -94,9 +94,10 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
     const title = workflow ? (workflow.stage === "planning" ? "正在规划拆层" : `正在拆层 · 共 ${workflow.total} 张`) : metadata?.experimentalLayerPlan?.progress || generationPhaseLabel(phase, kind, metadata?.taskStage);
     // 恢复监听没能确认状态时会在生成中节点上留下诊断（例如“最近任务中未找到对应记录”），以前完全不可见。
     const diagnostic = metadata?.errorDetails ? generationErrorMessage(metadata.errorDetails) : "";
-    const hint = uncertain ? generationPhaseHint(phase, kind, metadata?.taskStage) : "";
+    const savingState = phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined;
+    const hint = uncertain || savingState === "retrying" || savingState === "waiting" ? generationPhaseHint(phase, kind, metadata?.taskStage) : "";
     return (
-        <div className="canvas-gen-state" data-phase={phase} data-saving={phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined} style={canvasGenerationStateStyle(theme)}>
+        <div className="canvas-gen-state" data-phase={phase} data-saving={savingState} style={canvasGenerationStateStyle(theme)}>
             {uncertain ? (
                 <>
                     <span className="canvas-gen-indicator" aria-hidden="true">
@@ -150,6 +151,8 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
                             <span className="canvas-gen-diagnostic" title={diagnostic}>
                                 {diagnostic}
                             </span>
+                        ) : hint ? (
+                            <span className="canvas-gen-hint">{hint}</span>
                         ) : null}
                     </span>
                     <span className="canvas-gen-pips" aria-hidden="true">

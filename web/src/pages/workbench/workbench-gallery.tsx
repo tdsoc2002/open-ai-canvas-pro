@@ -7,7 +7,7 @@ import { SegmentedControl } from "@/components/ui/base/segmented-control/segment
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { RelativeTime } from "@/components/ui/product/relative-time";
-import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskShowsProgress } from "@/lib/generation-task-display";
+import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, generationTaskShowsProgress } from "@/lib/generation-task-display";
 import { cn } from "@/lib/utils";
 import type { GenerationTask } from "@/services/api/task-center";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
@@ -199,7 +199,7 @@ function ProgressTile({ tile, kind, actions, busy }: { tile: Extract<GalleryTile
     const { task } = tile;
     const phase = generationTaskPhase(task);
     const progress = phase === "generating" && generationTaskShowsProgress(task) ? Math.min(100, Math.round(task.progress ?? 0)) : null;
-    const hint = phase === "uncertain" ? generationPhaseHint(phase, kind, task.stage) : "";
+    const hint = phase === "uncertain" || (phase === "saving" && generationTaskSavingState(task.stage) !== "saving") ? generationPhaseHint(phase, kind, task.stage) : "";
     return (
         <div className="wb-tile is-active">
             <span className="wb-tile-shimmer" aria-hidden />

@@ -55,12 +55,22 @@ export function ImageParameterInput({
                             const displayRatio = showSizeAsRatio && typeof option === "string" ? imageSizePresentation(option)?.ratio : undefined;
                             const ratio = displayRatio ?? (ratios && typeof option === "string" ? option : "");
                             const [width, height] = ratio.split(":").map(Number);
-                            const label = option === "auto"
-                                ? isSize ? "自动尺寸" : field.name === "quality" ? "自动质量" : "自动"
-                                : typeof option === "boolean" ? (option ? "开启" : "关闭")
-                                : field.name === "quality" ? imageQualityLabel(String(option))
-                                : field.name === "imageResolution" ? String(option).toUpperCase()
-                                : String(option);
+                            const label =
+                                option === "auto"
+                                    ? isSize
+                                        ? "自动尺寸"
+                                        : field.name === "quality"
+                                          ? "自动质量"
+                                          : "自动"
+                                    : typeof option === "boolean"
+                                      ? option
+                                          ? "开启"
+                                          : "关闭"
+                                      : field.name === "quality"
+                                        ? imageQualityLabel(String(option))
+                                        : field.name === "imageResolution"
+                                          ? String(option).toUpperCase()
+                                          : String(option);
                             return (
                                 <button type="button" key={`${typeof option}:${option}`} disabled={disabled} aria-pressed={value === option} onClick={() => onChange(option)}>
                                     {width > 0 && height > 0 ? <span aria-hidden="true" className="image-size-ratio-icon" style={{ width: 24 * Math.min(1, width / height), height: 24 * Math.min(1, height / width) }} /> : null}
@@ -219,7 +229,9 @@ export function ImageParameterFields({
                     </summary>
                     {sizePicker}
                 </details>
-            ) : sizePicker}
+            ) : (
+                sizePicker
+            )}
             {groupedPixels && sizeField && !sizeField.required && sizeField.default === undefined ? (
                 <div className="image-size-picker">
                     <button type="button" className="image-size-auto" aria-pressed={!values.size} onClick={() => onChange("size", "")}>

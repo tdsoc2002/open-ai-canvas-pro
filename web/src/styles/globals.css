@@ -14240,9 +14240,7 @@
         gap: var(--space-3);
         overflow: hidden;
         border-radius: inherit;
-        background:
-            radial-gradient(90% 65% at 50% 0%, color-mix(in srgb, var(--canvas-gen-ink) 4%, transparent), transparent 70%),
-            color-mix(in srgb, var(--canvas-gen-ink) 2%, var(--canvas-gen-surface));
+        background: radial-gradient(90% 65% at 50% 0%, color-mix(in srgb, var(--canvas-gen-ink) 4%, transparent), transparent 70%), color-mix(in srgb, var(--canvas-gen-ink) 2%, var(--canvas-gen-surface));
         box-shadow: inset 0 0 0 calc(1px / var(--canvas-committed-scale, 1)) color-mix(in srgb, var(--canvas-gen-ink) 10%, transparent);
         padding: var(--space-4);
         color: var(--canvas-gen-ink);
@@ -14331,11 +14329,7 @@
         position: absolute;
         z-index: 1;
         inset: 0;
-        background-image: radial-gradient(
-            circle,
-            color-mix(in srgb, var(--canvas-gen-ink) 5.5%, transparent) var(--canvas-gen-grid-dot),
-            transparent calc(var(--canvas-gen-grid-dot) + 0.4px)
-        );
+        background-image: radial-gradient(circle, color-mix(in srgb, var(--canvas-gen-ink) 5.5%, transparent) var(--canvas-gen-grid-dot), transparent calc(var(--canvas-gen-grid-dot) + 0.4px));
         background-position: center;
         background-size: var(--canvas-gen-grid-step) var(--canvas-gen-grid-step);
         -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 15%, transparent 78%);
@@ -14374,12 +14368,7 @@
         left: 0;
         height: clamp(28px, calc(36px / var(--canvas-committed-scale, 1)), 90px);
         border-bottom: clamp(1px, calc(1.1px / var(--canvas-committed-scale, 1)), 2.8px) solid color-mix(in srgb, var(--canvas-gen-beam-color) 72%, transparent);
-        background: linear-gradient(
-            180deg,
-            transparent 0%,
-            color-mix(in srgb, var(--canvas-gen-ink) 5%, transparent) 80%,
-            color-mix(in srgb, var(--canvas-gen-ink) 28%, transparent) 100%
-        );
+        background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--canvas-gen-ink) 5%, transparent) 80%, color-mix(in srgb, var(--canvas-gen-ink) 28%, transparent) 100%);
         transform: translateY(-100%);
         content: "";
     }

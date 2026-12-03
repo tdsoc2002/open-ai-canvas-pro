@@ -559,7 +559,23 @@ export function CountStepper({ kind, value, max, hint, showAll = false, onChange
     );
 }
 
-export function ComposerFooter({ model, estimate, showApproximate = false, roundEstimateUp = false, busy, disabledReason, onSubmit }: { model?: ReactNode; estimate?: string | number; showApproximate?: boolean; roundEstimateUp?: boolean; busy: boolean; disabledReason?: string; onSubmit: () => void }) {
+export function ComposerFooter({
+    model,
+    estimate,
+    showApproximate = false,
+    roundEstimateUp = false,
+    busy,
+    disabledReason,
+    onSubmit,
+}: {
+    model?: ReactNode;
+    estimate?: string | number;
+    showApproximate?: boolean;
+    roundEstimateUp?: boolean;
+    busy: boolean;
+    disabledReason?: string;
+    onSubmit: () => void;
+}) {
     const amount = typeof estimate === "number" ? formatCreditQuote(estimate, { fixed: roundEstimateUp, roundUp: roundEstimateUp }) : undefined;
     const description = amount === undefined ? undefined : `预计消耗 ${amount} 积分`;
     const cost = amount === undefined ? undefined : showApproximate ? `约 ${amount}` : amount;
@@ -577,7 +593,11 @@ export function ComposerFooter({ model, estimate, showApproximate = false, round
     );
     const actions = (
         <>
-            {typeof estimate === "string" && estimate ? <span className="wb-estimate-status" role="status">{estimate}</span> : null}
+            {typeof estimate === "string" && estimate ? (
+                <span className="wb-estimate-status" role="status">
+                    {estimate}
+                </span>
+            ) : null}
             {disabledReason ? (
                 <Tooltip title={disabledReason}>
                     <span className="wb-submit-wrap">{button}</span>

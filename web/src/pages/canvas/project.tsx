@@ -27,15 +27,7 @@ import copyToClipboard from "copy-to-clipboard";
 import { saveAs } from "file-saver";
 import { serializeSrtEntries } from "@/lib/timeline/srt-parser";
 import { nanoid } from "nanoid";
-import {
-    canvasAppearanceForTheme,
-    DEFAULT_CANVAS_BACKGROUND_MODE,
-    normalizeCanvasAppearance,
-    resolveCanvasAppearance,
-    switchCanvasAppearanceTheme,
-    writeCanvasAppearanceDefault,
-    type CanvasAppearance,
-} from "@/lib/canvas/canvas-appearance";
+import { canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, resolveCanvasAppearance, switchCanvasAppearanceTheme, writeCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { filterCanvasDisplayConnections, persistCanvasHideNodeConnections, readCanvasHideNodeConnections } from "@/lib/canvas/canvas-connection-visibility";
 import { summarizeCanvasContext } from "@/lib/canvas/canvas-context-summary";

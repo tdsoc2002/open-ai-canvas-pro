@@ -207,7 +207,10 @@ describe("乐见极简主题合同", () => {
         const collect = (rules: ArrayLike<Rule>) => {
             for (const rule of Array.from(rules)) {
                 if (rule.selectorText) selectors.push(...rule.selectorText.split(", ").filter((value) => value.startsWith(":root")));
-                if (rule.selectorText) expect(rule.selectorText).toStartWith(':root[data-skin="joysee-minimal"]');
+                if (rule.selectorText) {
+                    expect(rule.selectorText).toStartWith(':root[data-skin="joysee-minimal"]');
+                    if (rule.selectorText.includes(".ant-")) expect(rule.selectorText).toContain(".creation-mode-menu.ant-dropdown .ant-dropdown-menu");
+                }
                 if (rule.cssRules) collect(rule.cssRules);
             }
         };
@@ -220,7 +223,6 @@ describe("乐见极简主题合同", () => {
         expect(css).not.toMatch(/var\(--control-height(?:-sm)?\)/);
         expect(css).toContain("animation: none");
         expect(css).not.toMatch(/outline\s*:\s*(?:none|0)/);
-        expect(css).not.toContain(".ant-");
         window.happyDOM.abort();
     });
 

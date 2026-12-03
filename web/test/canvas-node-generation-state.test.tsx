@@ -64,12 +64,14 @@ test("视频节点缩小时沿用未生成空态，并保留已有视频封面",
 });
 
 describe("画布节点生成中", () => {
-    test("视频节点准备生成时显示四叶草、阶段和耗时", () => {
+    test("视频节点提交时显示加载动画和四阶段进度", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "正在准备参考素材", taskCreatedAt: createdAt() }, CanvasNodeType.Video);
-        expect(markup).toContain('<span class="loading-clover" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
+        expect(markup).toContain('class="canvas-gen-sparkle"');
+        expect(markup).toContain('data-phase="submitting"');
+        expect(occurrences(markup, 'data-state="active"')).toBe(1);
+        expect(occurrences(markup, 'data-state="todo"')).toBe(3);
         expect(markup).not.toContain("canvas-gen-ring");
-        expect(markup).toContain("准备生成");
-        expect(markup).toContain("已用时");
+        expect(markup).toContain("提交中");
         expect(markup).not.toContain("generation-phase-steps");
         expect(markup).not.toContain("查看详情");
         expect(markup).not.toContain("canvas-gen-backdrop");
@@ -102,7 +104,7 @@ describe("画布节点生成中", () => {
         for (const lod of ["full", "preview"] as const) {
             const markup = renderNode(observed.metadata, CanvasNodeType.Video, undefined, lod);
             expect(markup).toContain('<div class="canvas-gen-backdrop" aria-hidden="true"><img alt=""');
-            expect(markup).toContain("正在载入视频");
+            expect(markup).toContain("归档中");
             expect(markup).not.toContain("<video");
         }
 
@@ -133,22 +135,20 @@ describe("画布节点生成中", () => {
         }
     });
 
-    test("保存阶段只说一次正在保存，不再重复后端阶段原文，也不叠加“生成中”徽章", () => {
+    test("归档阶段只显示一次主状态，不重复后端原文", () => {
         const markup = renderNode({ status: "loading", taskId: "3897c08303cb-task", taskStatus: "running", taskStage: "作品已生成，正在保存", taskMediaStage: "upload", taskCreatedAt: createdAt() });
         expect(markup).toContain('data-phase="saving"');
-        expect(occurrences(markup, "正在保存图片")).toBe(1);
+        expect(occurrences(markup, "归档中")).toBe(1);
         expect(markup).not.toContain("作品已生成，正在保存");
         expect(markup).not.toContain("生成中");
         expect(markup).not.toContain("canvas-node-status-chip");
-        expect(markup).toContain("已用时 1分");
         expect(markup).not.toContain("查看详情");
     });
 
     test("保存失败后自动重试时如实显示，不再显示成正常保存", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "作品已生成，保存遇到问题，正在自动恢复", taskMediaStage: "download", taskCreatedAt: createdAt() });
         expect(markup).toContain('data-saving="retrying"');
-        expect(markup).toContain("保存遇到问题，正在重试");
-        expect(markup).toContain("不会重新生成");
+        expect(markup).toContain("正在自动重试保存，不会重新生成");
         expect(markup).not.toContain("正在存入素材库");
     });
 
@@ -162,16 +162,16 @@ describe("画布节点生成中", () => {
         expect(waiting).not.toContain("轮到后自动开始");
 
         const syncing = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "等待上游任务同步" }, CanvasNodeType.Video);
-        expect(syncing).toContain("正在同步创作进度");
-        expect(syncing).not.toContain("正在生成视频");
+        expect(syncing).toContain('data-phase="queued"');
+        expect(syncing).toContain("排队中");
 
         const submitting = renderNode({ status: "loading", taskStage: "正在准备生成任务", taskCreatedAt: createdAt() });
-        expect(submitting).toContain("正在提交");
+        expect(submitting).toContain("提交中");
         expect(submitting).not.toContain("正在准备生成任务");
         expect(submitting).not.toContain("查看详情");
 
         const provider = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "provider_processing", taskCreatedAt: createdAt() });
-        expect(provider).toContain("正在生成图片");
+        expect(provider).toContain("生成中");
         expect(provider).not.toContain("provider_processing");
     });
 
@@ -181,11 +181,12 @@ describe("画布节点生成中", () => {
         expect(markup).toContain("任务恢复暂不可用，请到任务中心核对。");
     });
 
-    test("视频有真实进度时显示百分比并提示离开页面也会继续", () => {
+    test("生成中的视频节点在阶段进度中标记生成步骤", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "上游生成中", taskProgress: 42, taskCreatedAt: createdAt() }, CanvasNodeType.Video);
-        expect(markup).toContain("正在生成视频");
-        expect(markup).toContain("42%");
-        expect(markup).toContain("离开页面也会继续生成");
+        expect(markup).toContain('data-phase="generating"');
+        expect(markup).toContain("生成中");
+        expect(occurrences(markup, 'data-state="done"')).toBe(2);
+        expect(occurrences(markup, 'data-state="active"')).toBe(1);
     });
 });
 

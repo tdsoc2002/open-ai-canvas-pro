@@ -985,7 +985,9 @@ describe("真实电商页面生命周期", () => {
             host.querySelector<HTMLButtonElement>(".ecs-submit")!.click();
         });
         expect(document.body.textContent).toContain("确认生成配置");
-        expect(document.body.textContent).toContain("预估消耗");
+        const confirm = document.querySelector<HTMLButtonElement>('.commerce-confirm-footer button[data-slot="submit-button"]');
+        expect(confirm?.getAttribute("aria-label")).toContain("预估消耗");
+        expect(confirm?.querySelector('[data-slot="submit-cost"]')?.textContent).toMatch(/^\d/);
         expect(paidSubmissions).toHaveLength(0);
         const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent?.replace(/\s/g, "") === "取消");
         expect(cancel).toBeDefined();

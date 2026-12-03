@@ -615,13 +615,13 @@ export function CanvasNodePromptPanel({
                     videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
                     onVideoDraftModeChange={
                         mode === "video"
-                                ? (enabled) => {
-                                      if (enabled === Boolean(node.metadata?.videoDraftMode)) return;
-                                      onConfigChange(node.id, {
-                                          videoDraftMode: enabled,
-                                          ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
-                                      });
-                                  }
+                            ? (enabled) => {
+                                  if (enabled === Boolean(node.metadata?.videoDraftMode)) return;
+                                  onConfigChange(node.id, {
+                                      videoDraftMode: enabled,
+                                      ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
+                                  });
+                              }
                             : undefined
                     }
                 />

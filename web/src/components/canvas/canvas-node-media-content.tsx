@@ -70,13 +70,7 @@ export function ImageNodeContent(props: CanvasNodeContentProps) {
 
 export function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, onToggleBatch }: CanvasNodeContentProps) {
     const isCharacterReference = node.metadata?.workflowKind === "character" && node.metadata?.characterView === "multi";
-    const content = (
-        <EmptyMediaContent
-            icon="image"
-            label={isCharacterReference ? `${node.metadata?.characterName || node.title} · 多视角参考待生成` : "空图片节点"}
-            theme={theme}
-        />
-    );
+    const content = <EmptyMediaContent icon="image" label={isCharacterReference ? `${node.metadata?.characterName || node.title} · 多视角参考待生成` : "空图片节点"} theme={theme} />;
     if (isBatchRoot)
         return (
             <BatchFrame batchPreviewNodes={batchPreviewNodes} batchCount={batchCount} batchExpanded={batchExpanded} batchOpening={batchOpening} batchRecovering={batchRecovering} theme={theme} onToggleBatch={onToggleBatch}>
@@ -483,19 +477,7 @@ const emptyMediaIcons = {
     audio: <path d="M17 8.8c0-1.28.9-2.38 2.16-2.63l11.6-2.32A2.4 2.4 0 0 1 33.6 6.2v16.1a5.1 5.1 0 1 1-3.2-4.73v-8.1l-10.2 2.04v12.79a5.1 5.1 0 1 1-3.2-4.73V8.8Z" />,
 };
 
-export function EmptyMediaIcon({
-    icon,
-    label,
-    theme,
-    iconWidth = 72,
-    className = "flex size-full items-center justify-center",
-}: {
-    icon: keyof typeof emptyMediaIcons;
-    label: string;
-    theme: CanvasTheme;
-    iconWidth?: number;
-    className?: string;
-}) {
+export function EmptyMediaIcon({ icon, label, theme, iconWidth = 72, className = "flex size-full items-center justify-center" }: { icon: keyof typeof emptyMediaIcons; label: string; theme: CanvasTheme; iconWidth?: number; className?: string }) {
     const responsiveWidth = icon === "audio" ? `clamp(${iconWidth}px, calc(30px / var(--canvas-committed-scale, 1)), 64px)` : `clamp(${iconWidth}px, calc(46px / var(--canvas-committed-scale, 1)), 114px)`;
     return (
         <div className={className} style={{ color: `color-mix(in srgb, ${theme.node.muted} 76%, ${theme.node.fill})` }}>

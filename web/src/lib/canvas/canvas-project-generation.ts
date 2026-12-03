@@ -8,7 +8,17 @@ import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { tack2aiAudioNodeParameters } from "@/lib/audio-generation";
-import { modelCapabilityConfigFor, videoDraftCapabilityFor, workflowFieldCurrentValue, workflowFieldHasStoredValue, workflowFieldKey, workflowFieldRandomKey, workflowFieldSubmissionValue, workflowOutputSizeValue, workflowVideoFieldsFromJson } from "@/lib/model-capabilities";
+import {
+    modelCapabilityConfigFor,
+    videoDraftCapabilityFor,
+    workflowFieldCurrentValue,
+    workflowFieldHasStoredValue,
+    workflowFieldKey,
+    workflowFieldRandomKey,
+    workflowFieldSubmissionValue,
+    workflowOutputSizeValue,
+    workflowVideoFieldsFromJson,
+} from "@/lib/model-capabilities";
 import { modelRequestOptions, resolveCompatibleModel, resolveModelGenerationDefaults, resolveVideoOperation, type ModelGenerationDefaults, type ModelRequirements } from "@/lib/model-selection";
 import { currentGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";

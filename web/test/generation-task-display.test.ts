@@ -36,13 +36,13 @@ describe("作品保存阶段", () => {
         const retrying = { status: "running" as const, stage: "作品已生成，保存遇到问题，正在自动恢复", mediaStage: "download" as const };
         expect(generationTaskSavingState(retrying.stage)).toBe("retrying");
         expect(generationTaskStageLabel(retrying)).toBe("保存遇到问题，正在自动重试");
-        expect(generationPhaseLabel("saving", "image", retrying.stage)).toBe("保存遇到问题，正在重试");
+        expect(generationPhaseLabel("saving", "image", retrying.stage)).toBe("归档中");
         expect(generationPhaseHint("saving", "image", retrying.stage)).toBe("作品已生成，正在自动重试保存，不会重新生成");
 
         const waiting = { status: "running" as const, stage: "作品已生成，等待保存", mediaStage: "download" as const };
         expect(generationTaskSavingState(waiting.stage)).toBe("waiting");
         expect(generationTaskStageLabel(waiting)).toBe("作品已生成，等待保存");
-        expect(generationPhaseLabel("saving", "video", waiting.stage)).toBe("等待保存");
+        expect(generationPhaseHint("saving", "video", waiting.stage)).toBe("作品已生成，轮到后自动保存");
     });
     test("重新生成清除旧恢复信息", () => {
         const metadata = resetGenerationTaskMetadata({ taskId: "old", taskMediaStage: "upload", taskCanRecoverMedia: true });
@@ -79,14 +79,14 @@ describe("生成任务取消边界", () => {
 
 describe("生成任务用户可见阶段", () => {
     test("不向用户暴露参考素材准备和上游连接等技术阶段", () => {
-        expect(generationTaskStageLabel({ status: "running", stage: "正在准备参考素材" })).toBe("作品创作中");
-        expect(generationTaskStageLabel({ status: "running", stage: "正在连接上游" })).toBe("作品创作中");
+        expect(generationTaskStageLabel({ status: "running", stage: "正在准备参考素材" })).toBe("提交中");
+        expect(generationTaskStageLabel({ status: "running", stage: "正在连接上游" })).toBe("提交中");
     });
 
     test("供应商自定义英文阶段按任务状态兜底", () => {
-        expect(generationTaskStageLabel({ status: "running", stage: "provider_processing" })).toBe("作品创作中");
-        expect(generationTaskStageLabel({ status: "running", stage: "submitting" })).toBe("正在提交创作");
-        expect(generationTaskStageLabel({ status: "running", stage: "后台仍在生成图片" })).toBe("作品创作中");
+        expect(generationTaskStageLabel({ status: "running", stage: "provider_processing" })).toBe("生成中");
+        expect(generationTaskStageLabel({ status: "running", stage: "submitting" })).toBe("提交中");
+        expect(generationTaskStageLabel({ status: "running", stage: "后台仍在生成图片" })).toBe("生成中");
     });
 });
 
@@ -108,10 +108,10 @@ describe("按班次出片的上游阶段", () => {
 });
 
 describe("画布与首页共用的生成阶段", () => {
-    test("后端阶段映射成排队、准备、生成、保存、载入五段", () => {
+    test("后端阶段映射到提交、排队、生成和归档", () => {
         expect(generationTaskPhase(undefined)).toBe("submitting");
         expect(generationTaskPhase({ status: "queued", stage: "等待队列调度" })).toBe("queued");
-        expect(generationTaskPhase({ status: "running", stage: "后端接管任务" })).toBe("preparing");
+        expect(generationTaskPhase({ status: "running", stage: "后端接管任务" })).toBe("submitting");
         expect(generationTaskPhase({ status: "running", stage: "上游生成中" })).toBe("generating");
         expect(generationTaskPhase({ status: "running", stage: "provider_processing" })).toBe("generating");
         expect(generationTaskPhase({ status: "running", stage: "作品已生成，正在保存", mediaStage: "register" })).toBe("saving");
@@ -119,27 +119,27 @@ describe("画布与首页共用的生成阶段", () => {
         expect(generationTaskPhase({ status: "running", stage: "submission_unknown" })).toBe("uncertain");
     });
 
-    test("三段进度：排队 → 生成 → 保存，载入结果时全部完成", () => {
+    test("三段进度在载入结果时仍处于归档阶段", () => {
         expect(generationPhaseStep("queued")).toBe(0);
         expect(generationPhaseStep("generating")).toBe(1);
         expect(generationPhaseStep("saving")).toBe(2);
-        expect(generationPhaseStep("finalizing")).toBe(3);
+        expect(generationPhaseStep("finalizing")).toBe(2);
     });
 
-    test("文案按媒体类型说人话，只在有新信息时给提示", () => {
-        expect(generationPhaseLabel("generating", "video")).toBe("正在生成视频");
-        expect(generationPhaseLabel("generating", "video", "作品创作中")).toBe("正在生成视频");
-        expect(generationPhaseLabel("generating", "video", "provider_processing")).toBe("正在生成视频");
-        expect(generationPhaseLabel("saving", "image")).toBe("正在保存图片");
+    test("不同媒体共用阶段主文案，提示补充可用信息", () => {
+        expect(generationPhaseLabel("generating", "video")).toBe("生成中");
+        expect(generationPhaseLabel("generating", "video", "作品创作中")).toBe("生成中");
+        expect(generationPhaseLabel("generating", "video", "provider_processing")).toBe("生成中");
+        expect(generationPhaseLabel("saving", "image")).toBe("归档中");
         expect(generationPhaseHint("queued", "video")).toBe("");
         expect(generationPhaseHint("generating", "video")).toBe("离开页面也会继续生成");
         expect(generationPhaseHint("generating", "image")).toBe("");
         expect(generationPhaseHint("saving", "image")).toBe("作品已生成，正在存入素材库");
     });
 
-    test("只收到上游任务编号时显示同步阶段", () => {
+    test("只收到上游任务编号时仍显示排队", () => {
         const task = { status: "running" as const, stage: "等待上游任务同步" };
-        expect(generationTaskStatusLabel(task)).toBe("同步中");
-        expect(generationPhaseLabel(generationTaskPhase(task), "video", task.stage)).toBe("正在同步创作进度");
+        expect(generationTaskStatusLabel(task)).toBe("排队中");
+        expect(generationPhaseLabel(generationTaskPhase(task), "video", task.stage)).toBe("排队中");
     });
 });

@@ -30,6 +30,7 @@ for (const [key, value] of Object.entries({
 
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { MemoryRouter } = await import("react-router");
 const { App, ConfigProvider } = await import("antd");
 const { ModelPicker } = await import("../../src/components/model-picker");
@@ -78,6 +79,7 @@ for (const component of ["picker", "composer"] as const) {
         const host = document.createElement("div");
         document.body.append(host);
         const root = createRoot(host);
+        const queryClient = new QueryClient();
         const props: ComponentProps<typeof CreationComposer> = {
             variant: "empty",
             mode: "video",
@@ -132,11 +134,13 @@ for (const component of ["picker", "composer"] as const) {
             expect(modelQuoteRequest(config, model, "video")).toBeDefined();
             await act(async () =>
                 root.render(
-                    <MemoryRouter>
-                        <ConfigProvider theme={{ token: { motion: false } }}>
-                            <App>{component === "picker" ? <ModelPicker config={config} value={model} capability="video" onChange={noop} /> : <CreationComposer {...props} />}</App>
-                        </ConfigProvider>
-                    </MemoryRouter>,
+                    <QueryClientProvider client={queryClient}>
+                        <MemoryRouter>
+                            <ConfigProvider theme={{ token: { motion: false } }}>
+                                <App>{component === "picker" ? <ModelPicker config={config} value={model} capability="video" onChange={noop} /> : <CreationComposer {...props} />}</App>
+                            </ConfigProvider>
+                        </MemoryRouter>
+                    </QueryClientProvider>,
                 ),
             );
             expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe("游客可见视频模型");
@@ -152,6 +156,7 @@ for (const component of ["picker", "composer"] as const) {
             if (component === "composer") expect(host.querySelector('button[data-slot="submit-button"] [data-slot="submit-cost"]')?.textContent).toMatch(/^约 .+$/);
         } finally {
             await act(async () => root.unmount());
+            queryClient.clear();
             apiClient.defaults.adapter = originalAdapter;
             host.remove();
         }
@@ -159,7 +164,6 @@ for (const component of ["picker", "composer"] as const) {
 }
 
 test("Seedance 渠道用当前生成参数和参考视频时长报价", async () => {
-    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
     const queryClient = new QueryClient();
     const seedance = "doubao-seedance-2-5-260628";
     const protocol = "volcengine-ark-seedance-25";

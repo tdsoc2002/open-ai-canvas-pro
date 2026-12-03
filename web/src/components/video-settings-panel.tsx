@@ -146,17 +146,15 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
                 {showTitle ? <div className="text-sm font-semibold">视频设置</div> : null}
                 <SettingGroup title="分辨率">
                     <div className={optionGrid}>
-                        {profile.resolutions
-                            .toSorted(compareVideoResolutions)
-                            .map((value) => {
-                                const item = { value, label: formatVideoResolutionLabel(value) };
-                                const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
-                                return (
-                                    <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
-                                        {item.label}
-                                    </OptionPill>
-                                );
-                            })}
+                        {profile.resolutions.toSorted(compareVideoResolutions).map((value) => {
+                            const item = { value, label: formatVideoResolutionLabel(value) };
+                            const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
+                            return (
+                                <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
+                                    {item.label}
+                                </OptionPill>
+                            );
+                        })}
                     </div>
                     {isSeedanceFastModel(model) ? <div className="text-[var(--fs-tiny)] leading-4 opacity-55">fast 模型自动使用 720P</div> : null}
                 </SettingGroup>
