@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Eye, EyeOff, Focus, Grip, HelpCircle, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw, Search } from "@/components/ui/icons";
+import { Eye, EyeOff, Focus, HelpCircle, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw, Search } from "@/components/ui/icons";
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { canvasBottomRowLayout, canvasOverlayBounds } from "@/lib/canvas/canvas-overlay-layout";
 import { CanvasZoomReadout, useCanvasZoomPercent } from "./canvas-zoom-readout";
@@ -192,7 +192,12 @@ export function CanvasZoomControls({
     const FollowIcon = followAgent ? LocateFixed : LocateOff;
     const arrangeControl = onAutoArrange ? (
         <button type="button" aria-label="自动整理节点" title="自动整理节点" onClick={onAutoArrange}>
-            <Grip aria-hidden="true" />
+            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" focusable="false">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+                <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+            </svg>
             {compact ? "自动整理节点" : null}
         </button>
     ) : null;

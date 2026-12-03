@@ -71,9 +71,9 @@ describe("canvas toolbar mode switch", () => {
     });
 
     test.each([
-        ["box-select", MousePointer2, false],
-        ["move", Hand, true],
-    ] as const)("renders %s as one toggle button in the combined dock", (canvasTool, Icon, pressed) => {
+        ["box-select", "canvas-select", false],
+        ["move", "canvas-pan", true],
+    ] as const)("renders %s as one toggle button in the combined dock", (canvasTool, icon, pressed) => {
         const entries = resolveToolbarEntries("main", { ...createMainContext(canvasTool), singleCanvasModeButton: true });
         const mode = entries.find((entry) => entry.id === CANVAS_MODE_TOOL_ID);
         expect(mode?.kind).toBe("command");
@@ -83,7 +83,7 @@ describe("canvas toolbar mode switch", () => {
         expect(html.match(/<button\b/g)).toHaveLength(1);
         expect(html).toContain('aria-label="抓手工具"');
         expect(html).toContain(`aria-pressed="${pressed}"`);
-        expect(html).toContain(renderToStaticMarkup(<Icon />));
+        expect(html).toContain(`data-icon="${icon}"`);
     });
 
     test("keeps undo, redo and workspace available in the main dock", () => {

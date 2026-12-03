@@ -27,7 +27,7 @@ import { PanoramaNodeContent } from "./nodes/panorama-node";
 import { ArtCritiqueNodeContent } from "./nodes/ai-art-critique-node";
 import { MediaConversionNodeContent } from "./nodes/media-conversion-node";
 import { MEDIA_CONVERSION_NODE_TYPE } from "@/lib/media-conversion/contracts";
-import { AudioNodeContent, EmptyImageContent, EmptyVideoContent, ImageNodeContent, InactiveVideoPreview, VideoNodeContent } from "./canvas-node-media-content";
+import { AudioNodeContent, EmptyImageContent, EmptyMediaIcon, EmptyVideoContent, ImageNodeContent, InactiveVideoPreview, VideoNodeContent } from "./canvas-node-media-content";
 import { ErrorContent, LoadingContent, UnknownNodeContent } from "./canvas-node-status-content";
 
 export type CanvasNodeContentProps = {
@@ -108,8 +108,11 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
 }
 
 function CanvasNodeShellContent({ node, theme }: { node: CanvasNodeData; theme: CanvasTheme }) {
-    if (node.type === CanvasNodeType.Video && !node.metadata?.content && !node.metadata?.storageKey && node.metadata?.status !== "loading" && node.metadata?.status !== "error") {
-        return <EmptyVideoContent theme={theme} />;
+    const isEmptyIdle = !node.metadata?.content && !node.metadata?.storageKey && node.metadata?.status !== "loading" && node.metadata?.status !== "error";
+    if (isEmptyIdle) {
+        if (node.type === CanvasNodeType.Video) return <EmptyVideoContent theme={theme} />;
+        if (node.type === CanvasNodeType.Image) return <EmptyMediaIcon icon="image" label="空图片节点" theme={theme} />;
+        if (node.type === CanvasNodeType.Audio) return <EmptyMediaIcon icon="audio" label="空音频节点" theme={theme} iconWidth={46} />;
     }
     const Icon = node.type === CanvasNodeType.Video ? Video : node.type === CanvasNodeType.Audio ? Music2 : node.type === CanvasNodeType.Image ? ImageIcon : FileText;
     return (

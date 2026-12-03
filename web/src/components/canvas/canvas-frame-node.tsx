@@ -153,6 +153,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const active = isSelected || isDropTarget;
     const linkedFolder = Boolean(data.metadata?.folder?.assetFolderId);
     const fullDetail = renderLOD === "full" || hovered || editing;
+    const showFolderCover = folder && collapsed && fullDetail;
     const [entranceDelay] = useState(() => agentNodeEntranceDelay(data.id));
     // Agent 搭看板时按幕给背板着色；只认语义色名，具体颜色由主题样式决定。
     const frameColor = data.metadata?.frame?.color;
@@ -201,21 +202,21 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             {/* 帧节点同样禁用指针跟随 3D 位移，hover 使用 CSS 静态抬升 */}
             <CometCard
                 containerClassName="h-full w-full"
-                className={folder && collapsed ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
+                className={showFolderCover ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder && !collapsed ? " canvas-folder-expanded" : ""}`}
                 disabled
                 data-canvas-frame-hover-locked={!collapsed || editing || Boolean(dragOffset) || scale < 0.32 ? "true" : "false"}
                 style={{
-                    background: folder && collapsed ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
-                    borderColor: folder && collapsed ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
-                    borderWidth: folder && collapsed ? 0 : 1 / Math.max(scale, 0.05),
-                    boxShadow: !fullDetail || (folder && collapsed) ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 24px 72px ${theme.spatial.shadow}` : `0 18px 54px ${theme.spatial.shadow}`,
+                    background: showFolderCover ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
+                    borderColor: showFolderCover ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
+                    borderWidth: showFolderCover ? 0 : 1 / Math.max(scale, 0.05),
+                    boxShadow: !fullDetail || showFolderCover ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 24px 72px ${theme.spatial.shadow}` : `0 18px 54px ${theme.spatial.shadow}`,
                 }}
             >
                 {!fullDetail ? (
                     <div className="flex h-full items-center justify-center rounded-[var(--node-radius)]" style={{ background: theme.frame.fill, color: theme.node.text }}>
                         {data.title} · {childNodes.length}
                     </div>
-                ) : folder && collapsed ? (
+                ) : showFolderCover ? (
                     // 素材库目录是单一事实源；画布节点只负责浏览和调用，避免本地改名后被同步结果覆盖。
                     <CanvasFolderPreview
                         data={data}

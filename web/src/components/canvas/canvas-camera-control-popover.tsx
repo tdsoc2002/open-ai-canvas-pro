@@ -30,12 +30,13 @@ export function CanvasCameraControlPopover({ cameraControl, onCameraControlChang
                     !composerHeader && (compact ? "is-compact size-8 justify-center" : "h-8"),
                 )}
                 style={composerHeader ? undefined : { background: cameraEnabled ? `${theme.node.activeStroke}66` : theme.node.fill, color: cameraEnabled ? theme.node.panel : theme.node.text }}
+                aria-haspopup="dialog"
                 aria-pressed={cameraEnabled}
                 aria-label={t("canvasA.camera.label")}
                 title={cameraEnabled ? t("canvasA.camera.labelEnabled") : t("canvasA.camera.label")}
                 onClick={() => setOpen(true)}
             >
-                <Camera className={composerHeader ? undefined : "size-3.5"} />
+                <Camera className={composerHeader ? undefined : "size-3.5"} aria-hidden />
                 {!compact ? <span>{t("canvasA.camera.short")}</span> : null}
             </button>
             {open ? (

@@ -180,6 +180,8 @@ export const CanvasNode = React.memo(function CanvasNode({
     const mediaActive = Boolean(mediaPlayback);
     const effectiveRenderLOD: CanvasNodeRenderLOD = renderLOD === "full" || hovered || isEditingContent || isEditingTitle || mediaActive ? "full" : renderLOD;
     const showChrome = effectiveRenderLOD === "full";
+    const showOverviewOutline = renderLOD !== "full" && !isSelected;
+    const overviewOutlineWidth = "calc(var(--stroke-1) * var(--canvas-live-inverse-scale, 1))";
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
     const showOutputConnection = getNodeDefinition(data.type)?.showOutputConnection !== false;
     const assetTags = data.metadata?.assetTags?.filter((tag) => tag.trim()) || [];
@@ -312,7 +314,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                         // 固定占位但不绘制描边，避免聚焦切换时边框宽度变化造成白边跳动。
                         border: isComposerNode ? "0" : "1px solid transparent",
                         boxShadow: isComposerNode || !showChrome || isSelected ? "none" : isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
-                        outline: !showChrome && isActive && !isSelected ? `1px solid ${theme.node.activeStroke}` : undefined,
+                        outline: showOverviewOutline ? `${overviewOutlineWidth} solid ${isActive ? theme.node.activeStroke : theme.node.placeholder}` : undefined,
+                        outlineOffset: showOverviewOutline ? `calc(-1 * ${overviewOutlineWidth})` : undefined,
                     } as React.CSSProperties
                 }
                 onPointerEnter={

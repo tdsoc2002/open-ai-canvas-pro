@@ -114,6 +114,7 @@
     height: var(--space-8);
     padding: calc((var(--space-8) - var(--space-5)) / 2);
     border-radius: var(--r-md);
+    stroke-width: var(--stroke-2);
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:hover > svg {
@@ -154,6 +155,16 @@
     flex-shrink: 0;
     margin-block-start: auto;
     background: inherit;
+}
+
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-footer .canvas-workspace-rail-button {
+    font-size: var(--fs-caption);
+}
+
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-footer .canvas-workspace-rail-button > svg {
+    width: var(--space-5);
+    height: var(--space-5);
+    stroke-width: var(--stroke-2);
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail .canvas-workspace-rail-button:focus-visible {
@@ -248,12 +259,13 @@
 }
 
 :root[data-skin="joysee-minimal"] .joysee-canvas-dock {
+    --joysee-dock-icon-size: calc(var(--space-4) + var(--space-half));
     display: flex;
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
     max-width: 100%;
-    padding: var(--space-half) var(--space-1);
+    padding: var(--space-1);
 }
 
 :root[data-skin="joysee-minimal"] .joysee-canvas-dock > .canvas-view-switch {
@@ -273,6 +285,20 @@
     box-shadow: none;
     backdrop-filter: none;
     scrollbar-width: thin;
+}
+
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock-group [data-icon-only] > span:has(> svg),
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock :is(.canvas-view-switch-option, .canvas-view-pill > button) > svg {
+    width: var(--joysee-dock-icon-size);
+    height: var(--joysee-dock-icon-size);
+}
+
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock :is([data-icon-only] > span, .canvas-view-switch-option, .canvas-view-pill > button) > svg {
+    stroke-width: var(--stroke-2);
+}
+
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock .canvas-zoom-readout {
+    font-size: var(--fs-ui);
 }
 
 :root[data-skin="joysee-minimal"] .joysee-canvas-dock .joysee-canvas-dock-group :is(.aceternity-dock-command, .aceternity-dock-switch-option):focus-visible {

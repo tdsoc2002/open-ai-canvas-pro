@@ -42,12 +42,12 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "t
             placement={placement}
             getPopupContainer={getPopupContainer}
             autoAdjustOverflow={autoAdjustOverflow}
-            // 无箭头时不保留 placement 的负间距，避免原生 shift 后仍有边缘越界。
-            align={autoAdjustOverflow ? { offset: [0, 0], overflow: { shiftX: true, shiftY: true } } : undefined}
+            // align.overflow 会替换内置配置，显式启用上下翻转，再处理剩余的边缘溢出。
+            align={autoAdjustOverflow ? { offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: true } } : undefined}
             arrow={false}
             destroyOnHidden
             classNames={{ container: "canvas-settings-popover-surface" }}
-            // shift 只会把浮层推到视口边缘；外层上下留 12px 透明内边距作为与视口、触发按钮的间距，内边距不接收指针。
+            // 外层透明内边距留出与视口、触发按钮的间距，且不接收指针。
             styles={{ root: { zIndex: "var(--z-dialog-popover)", paddingBlock: SETTINGS_POPOVER_VIEWPORT_GAP, pointerEvents: "none" }, container: { background: theme.canvas.background, color: theme.node.text, padding: 12, pointerEvents: "auto" } }}
             content={
                 <section

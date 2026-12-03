@@ -468,7 +468,7 @@ export function CanvasNodeToolbar({
                 ))}
                 {(hasEditingTools || workspaceTools.length > 0) && (utilityTools.length > 0 || moreTools.length > 0) ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                 {utilityTools.map((tool) => (
-                    <NodeDockToolButton key={tool.id} tool={tool} iconOnly />
+                    <NodeDockToolButton key={tool.id} tool={tool} iconOnly={compact || !isVideo || tool.id !== "download"} />
                 ))}
                 {moreTools.length ? (
                     <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="topRight" iconOnly />
