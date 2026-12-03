@@ -12,15 +12,12 @@ import { WorkspaceAccountCard } from "./workspace-account-card";
 import { UserAvatar } from "./user-avatar";
 import { UserGroupAvatarRing } from "./user-group-badge";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { useThemeStore, type ThemeName } from "@/stores/use-theme-store";
+import { useActiveTheme, useThemeStore } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 
-/** 顶部账户菜单可跟随当前工作区的主题偏好。 */
-export function WorkspaceAccountMenu({ themePreference }: { themePreference?: { theme: ThemeName; onChange: (theme: ThemeName) => void } }) {
-    const workspaceTheme = useThemeStore((state) => state.theme);
-    const setWorkspaceTheme = useThemeStore((state) => state.setTheme);
-    const theme = themePreference?.theme ?? workspaceTheme;
-    const setTheme = themePreference?.onChange ?? setWorkspaceTheme;
+export function WorkspaceAccountMenu() {
+    const theme = useActiveTheme();
+    const setTheme = useThemeStore((state) => state.setTheme);
     const user = useUserStore((state) => state.user);
     const hydrated = useUserStore((state) => state.hydrated);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -49,8 +46,7 @@ export function WorkspaceAccountMenu({ themePreference }: { themePreference?: { 
                         <div className="workspace-account-menu-footer">
                             <label className="workspace-account-menu-row">
                                 <AnimatedIcon animation={theme === "dark" ? moon : sun} size={18} />
-                                <span className="workspace-account-menu-label">{t(themePreference ? "canvasC.toolbar.appearance" : "shell.darkMode")}</span>
-                                {themePreference ? <span className="workspace-account-menu-theme-state">{t(theme === "dark" ? "settings.preferences.themeDark" : "settings.preferences.themeLight")}</span> : null}
+                                <span className="workspace-account-menu-label">{t("shell.darkMode")}</span>
                                 <Switch size="sm" checked={theme === "dark"} onChange={(checked) => setTheme(checked ? "dark" : "light")} aria-label={t("shell.darkMode")} />
                             </label>
                         </div>

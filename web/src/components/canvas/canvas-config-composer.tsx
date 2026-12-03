@@ -7,7 +7,7 @@ import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { getInputSummary } from "@/lib/canvas/canvas-project-domain";
 import { isCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
 import { navigateToSettings } from "@/lib/settings-navigation";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";

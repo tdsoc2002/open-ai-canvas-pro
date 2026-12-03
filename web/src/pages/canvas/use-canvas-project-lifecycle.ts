@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { App } from "antd";
 import { useLocation, useNavigate } from "react-router";
 
-import { canvasAppearanceBaseTheme, canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
+import { DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { normalizeCanvasNodeTimestamps } from "@/lib/canvas/canvas-node-timestamps";
@@ -24,8 +24,8 @@ import { subscribeCanvasRealtime } from "@/services/canvas-realtime";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { waitForCanvasSync } from "@/lib/canvas/sync-recovery";
 import { canvasDraftNavigationState, flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
-import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
+import { useThemeStore } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
 import type { CanvasHistorySnapshot } from "./use-canvas-history";
@@ -134,8 +134,7 @@ export function useCanvasProjectLifecycle({
         }
         const applyRestoredProject = (targetProject: CanvasProject) => {
             if (cancelled) return;
-            const fallbackTheme = useCanvasThemeStore.getState().theme;
-            const restoredAppearance = targetProject.appearance ? normalizeCanvasAppearance(targetProject.appearance, fallbackTheme) : canvasAppearanceForTheme(fallbackTheme);
+            const restoredAppearance = normalizeCanvasAppearance(targetProject.appearance, useThemeStore.getState().theme);
             const initialNodes = normalizeCanvasNodeTimestamps(resetInterruptedGeneration(targetProject.nodes), {
                 createdAt: targetProject.createdAt,
                 updatedAt: targetProject.updatedAt,
@@ -160,7 +159,6 @@ export function useCanvasProjectLifecycle({
             setChatSessions(snapshot.chatSessions);
             setActiveChatId(snapshot.activeChatId);
             setCanvasAppearance(snapshot.canvasAppearance);
-            useCanvasThemeStore.getState().setTheme(canvasAppearanceBaseTheme(snapshot.canvasAppearance, fallbackTheme));
             setBackgroundMode(snapshot.backgroundMode);
             setShowImageInfo(snapshot.showImageInfo);
             setViewport(targetProject.viewport);
@@ -248,7 +246,7 @@ export function useCanvasProjectLifecycle({
             subscribeAgentCanvasRefresh((project, previous, source) => {
                 if (!projectLoaded || project.id !== projectId) return;
                 if (source === "sync") {
-                    const fallbackTheme = useCanvasThemeStore.getState().theme;
+                    const fallbackTheme = useThemeStore.getState().theme;
                     const editor = {
                         ...(previous || project),
                         nodes: nodesRef.current,
@@ -260,7 +258,7 @@ export function useCanvasProjectLifecycle({
                         showImageInfo,
                     };
                     const merged = previous ? rebaseCanvasLocalEdits(previous, project, editor) : project;
-                    const appearance = merged.appearance ? normalizeCanvasAppearance(merged.appearance, fallbackTheme) : canvasAppearanceForTheme(fallbackTheme);
+                    const appearance = normalizeCanvasAppearance(merged.appearance, fallbackTheme);
                     const snapshot: CanvasHistorySnapshot = {
                         nodes: merged.nodes,
                         connections: merged.connections,
@@ -276,7 +274,7 @@ export function useCanvasProjectLifecycle({
                         connections: project.connections,
                         chatSessions: project.chatSessions || [],
                         activeChatId: project.activeChatId || null,
-                        canvasAppearance: project.appearance ? normalizeCanvasAppearance(project.appearance, fallbackTheme) : canvasAppearanceForTheme(fallbackTheme),
+                        canvasAppearance: normalizeCanvasAppearance(project.appearance, fallbackTheme),
                         backgroundMode: project.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE,
                         showImageInfo: project.showImageInfo || false,
                     };

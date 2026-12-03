@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 // 节点工具的提示词卡片，沿用生成面板的控件样式及画布明暗配色。
 export function CanvasToolComposer({ children, className }: { children: ReactNode; className?: string }) {

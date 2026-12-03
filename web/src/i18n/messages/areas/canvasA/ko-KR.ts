@@ -300,7 +300,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         pageItem: "장",
     },
     appearance: {
-        themeMode: "캔버스 테마 모드",
+        themeMode: "전체 테마 모드",
         light: "라이트",
         dark: "다크",
         switchTo: "{{label}} 테마로 전환",

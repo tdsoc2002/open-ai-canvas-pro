@@ -6,7 +6,7 @@ import { isFrameNode, visibleCanvasMinimapNodes } from "@/lib/canvas/canvas-fram
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { projectCanvasMinimap } from "@/lib/canvas/canvas-minimap";
 import { getCanvasNodesBounds } from "@/lib/canvas/canvas-viewport";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
 
 const MINIMAP_SIZE = { width: 176, height: 116 };

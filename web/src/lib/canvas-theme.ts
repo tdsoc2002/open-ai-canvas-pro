@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 
 export type CanvasColorTheme = "light" | "dark";
 export type CanvasBackgroundMode = "dots" | "lines" | "blank";
-export const DEFAULT_CANVAS_COLOR_THEME: CanvasColorTheme = "dark";
 export const CANVAS_CONNECTION_STROKE_WIDTH = 1.4;
 
 export const canvasThemes = {

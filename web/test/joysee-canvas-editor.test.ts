@@ -28,12 +28,16 @@ describe("乐见真实画布编辑器组件合同", () => {
         for (const callback of ["onImportLibTV", "onImportTapNow", "onEnterFocusMode", "onOpenSearch", "onStartTitleEditing"]) expect(bar).toContain(callback);
     });
 
-    test("账户菜单里的主题切换行使用当前画布主题并复用画布外观更新", () => {
-        expect(source("pages/canvas/canvas-project-top-bar.tsx")).toContain("<WorkspaceAccountMenu themePreference={{ theme: colorTheme, onChange: onThemeChange }} />");
-        expect(source("pages/canvas/project.tsx")).toContain("applyCanvasAppearance(switchCanvasAppearanceTheme(canvasAppearance, theme))");
+    test("工作台与画布的账户菜单切换同一个全局主题", () => {
+        expect(source("pages/canvas/canvas-project-top-bar.tsx")).toContain("<WorkspaceAccountMenu />");
+        expect(source("components/layout/workspace-top-bar.tsx")).toContain("<WorkspaceAccountMenu />");
+        const page = source("pages/canvas/project.tsx");
+        expect(page).toContain("switchCanvasAppearanceTheme(canvasAppearance, colorTheme)");
+        expect(page).toContain("appearance={displayedAppearance}");
+        const share = source("pages/canvas/shared.tsx");
+        expect(share).toContain("switchCanvasAppearanceTheme(loadedAppearance.appearance, colorTheme)");
         const menu = source("components/layout/workspace-account-menu.tsx");
-        expect(menu).toContain("themePreference?.theme ?? workspaceTheme");
-        expect(menu).toContain("themePreference?.onChange ?? setWorkspaceTheme");
+        expect(menu).toContain("useThemeStore((state) => state.setTheme)");
         expect(menu).toContain('<label className="workspace-account-menu-row">');
     });
 

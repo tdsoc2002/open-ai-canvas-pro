@@ -15,8 +15,8 @@ import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import type { CanvasShortDramaProgress } from "@/lib/canvas/canvas-short-drama";
-import { canvasThemes, type CanvasColorTheme, type CanvasTheme } from "@/lib/canvas-theme";
-import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useThemePack } from "@/themes/use-theme-pack";
@@ -65,7 +65,6 @@ type CanvasTopBarProps = Pick<CanvasProjectHeadingProps, "onOpenSearch"> &
         projectHeading?: ReactNode;
         viewSwitch?: ReactNode;
         onShare?: () => void;
-        onThemeChange: (theme: CanvasColorTheme) => void;
         collaborationControlRef?: Ref<HTMLDivElement>;
     };
 
@@ -88,7 +87,7 @@ export function CanvasProjectMenu({
     shortDramaGuide,
 }: CanvasProjectMenuProps) {
     const joysee = useThemePack()?.workspaceStyle === "joysee";
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     const logoConfigured = useAppearanceStore((state) => state.appearance.logoConfigured);
 
     return (
@@ -142,7 +141,7 @@ export function CanvasProjectMenu({
 }
 
 export function CanvasProjectHeading({ menu, title, titleDraft, isTitleEditing, onTitleDraftChange, onStartTitleEditing, onFinishTitleEditing, onCancelTitleEditing, syncIcon, onOpenSearch, projectContext }: CanvasProjectHeadingProps) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     const titleRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -216,9 +215,9 @@ export function CanvasProjectHeading({ menu, title, titleDraft, isTitleEditing, 
     );
 }
 
-export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImportLibTV, onImportTapNow, onShare, onThemeChange, onEnterFocusMode, shortDramaGuide, collaborationControlRef }: CanvasTopBarProps) {
+export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImportLibTV, onImportTapNow, onShare, onEnterFocusMode, shortDramaGuide, collaborationControlRef }: CanvasTopBarProps) {
     const joysee = useThemePack()?.workspaceStyle === "joysee";
-    const colorTheme = useCanvasThemeStore((state) => state.theme);
+    const colorTheme = useActiveTheme();
     const theme = canvasThemes[colorTheme];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
     const user = useUserStore((state) => state.user);
@@ -313,7 +312,7 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImpor
                             <Button type="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Share2 className="size-4" />} onClick={onShare} aria-label="分享画布" />
                         </CanvasTopBarTooltip>
                     )}
-                    {joysee ? <WorkspaceAccountMenu themePreference={{ theme: colorTheme, onChange: onThemeChange }} /> : null}
+                    {joysee ? <WorkspaceAccountMenu /> : null}
                 </div>
             </div>
         </>

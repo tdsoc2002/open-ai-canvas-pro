@@ -28,7 +28,6 @@ import { saveAs } from "file-saver";
 import { serializeSrtEntries } from "@/lib/timeline/srt-parser";
 import { nanoid } from "nanoid";
 import {
-    canvasAppearanceBaseTheme,
     canvasAppearanceForTheme,
     DEFAULT_CANVAS_BACKGROUND_MODE,
     normalizeCanvasAppearance,
@@ -44,7 +43,7 @@ import { refreshCanvasCharacterReferenceNodes } from "@/lib/canvas/canvas-charac
 import { flushAssetStorePersistence, useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
-import { useCanvasThemeStore, useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { App, Button, Grid } from "antd";
 import { ArrowLeftRight, Keyboard } from "@/components/ui/icons";
@@ -238,7 +237,6 @@ function visibleGenerationBatch(node: CanvasNodeData) {
 
 export default function CanvasPage() {
     const { id } = useParams<{ id: string }>();
-    useCanvasThemeScope();
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
@@ -269,8 +267,7 @@ function CanvasViewportPage() {
     const assets = useAssetStore((state) => state.assets);
     const assetsHydrated = useAssetStore((state) => state.hydrated);
     const cleanupAssetImages = useAssetStore((state) => state.cleanupImages);
-    const colorTheme = useCanvasThemeStore((state) => state.theme);
-    const setTheme = useCanvasThemeStore((state) => state.setTheme);
+    const colorTheme = useActiveTheme();
     const theme = canvasThemes[colorTheme];
     const defaultDrawingEngine = useUserStore((state) => state.drawingEngine.defaultEngine);
     const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled) && !workspaceTeamId;
@@ -401,15 +398,14 @@ function CanvasViewportPage() {
         });
     }, [canvasStorageScope, projectId]);
 
-    const resolvedCanvasAppearance = useMemo(() => resolveCanvasAppearance(canvasAppearance, colorTheme), [canvasAppearance, colorTheme]);
+    // 全局主题只切换当前显示的配色，画布外观编辑才会更新项目记录。
+    const displayedAppearance = useMemo(() => switchCanvasAppearanceTheme(canvasAppearance, colorTheme), [canvasAppearance, colorTheme]);
+    const resolvedCanvasAppearance = useMemo(() => resolveCanvasAppearance(displayedAppearance, colorTheme), [displayedAppearance, colorTheme]);
     const applyCanvasAppearance = useCallback(
         (next: CanvasAppearance) => {
-            const fallback = canvasAppearanceBaseTheme(next, colorTheme);
-            const normalized = normalizeCanvasAppearance(next, fallback);
-            setCanvasAppearance(normalized);
-            setTheme(canvasAppearanceBaseTheme(normalized, fallback));
+            setCanvasAppearance(normalizeCanvasAppearance(next, colorTheme));
         },
-        [colorTheme, setTheme],
+        [colorTheme],
     );
     const saveCanvasAppearanceDefault = useCallback(
         (next: CanvasAppearance) => {
@@ -3087,7 +3083,6 @@ function CanvasViewportPage() {
                                     projectHeading={!showWorkspace || leftCanvasTools ? projectHeading : undefined}
                                     viewSwitch={leftCanvasTools ? undefined : viewSwitch}
                                     onShare={workspaceTeamId ? undefined : () => setShareModalOpen(true)}
-                                    onThemeChange={(theme) => applyCanvasAppearance(switchCanvasAppearanceTheme(canvasAppearance, theme))}
                                     collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
                                     onOpenSearch={() => setNodeSearchOpen(true)}
                                 />
@@ -3140,7 +3135,7 @@ function CanvasViewportPage() {
                                                 interactive={!isAssetView}
                                                 containerRef={containerRef}
                                                 viewport={viewport}
-                                                appearance={canvasAppearance}
+                                                appearance={displayedAppearance}
                                                 backgroundMode={backgroundMode}
                                                 graphicsLayer={
                                                     <CanvasLeaferGraphicsLayer
@@ -3284,7 +3279,7 @@ function CanvasViewportPage() {
                                             isProjectLinked={Boolean(shortDramaEnabled && currentProject?.projectId)}
                                             canUndo={historyState.canUndo}
                                             canRedo={historyState.canRedo}
-                                            appearance={canvasAppearance}
+                                            appearance={displayedAppearance}
                                             backgroundMode={backgroundMode}
                                             showImageInfo={showImageInfo}
                                             onAddImage={() => createNode(CanvasNodeType.Image)}

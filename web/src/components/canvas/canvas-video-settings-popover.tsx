@@ -3,7 +3,7 @@ import { VideoSettingsPanel, videoResolutionLabel, videoSecondsLabel, videoSizeL
 import { canvasThemes } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, videoProfileForOperation } from "@/lib/model-capabilities";
 import { boolConfig } from "@/lib/seedance-video";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import { resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import { Volume2, VolumeX } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";

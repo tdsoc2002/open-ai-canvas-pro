@@ -4,7 +4,7 @@ import { Box, Camera, Clapperboard, Lightbulb, LockKeyhole, Move3d, Timer, Mouse
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { gatePrevisPreviewFailure, resolvePrevisActiveShot, resolvePrevisPreviewSource, type PrevisNodeContentReader } from "@/lib/canvas/previs/previs-preview";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { PrevisScene } from "@/types/previs";
 import { PrevisMiniViewport } from "./previs-mini-viewport";

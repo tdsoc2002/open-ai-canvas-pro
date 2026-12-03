@@ -1,7 +1,7 @@
 /* ============================================================
-   世界引擎 · 全屏世界视口 + 悬浮面板（浅色）
+   世界引擎 · 全屏世界视口 + 悬浮面板
    视口铺满整屏，顶部三组胶囊、左侧工具条、右侧属性卡、底部时间轴卡都悬浮在世界上。
-   颜色只用 --pd-* token（浅色值由工作台根节点注入）；窄屏（≤860px）沿用原抽屉布局。
+   面板颜色跟随全局主题；窄屏（≤860px）沿用原抽屉布局。
    ============================================================ */
 
 .previs-desk.is-floating {
@@ -10,12 +10,11 @@
     --pf-toolbar: 64px;
     --pf-inspector: 336px;
     --pf-radius: 16px;
-    --pf-glass: rgba(255, 255, 255, 0.82);
+    --pf-glass: var(--pd-s1);
     --pf-blur: saturate(1.6) blur(18px);
-    background: #e9ecef !important;
 }
 
-/* ── 悬浮外壳的共同视觉：半透明白底 + 模糊 + 柔和阴影 ─────────────────── */
+/* ── 悬浮外壳的共同视觉：半透明底色 + 模糊 + 阴影 ─────────────────── */
 /* 视口工具条（.pv-canvas-dock）内部的 FloatingDock 自带底色与描边，外层不能再套一层玻璃，否则多出一圈白边。 */
 .previs-desk.is-floating .pv-float-group,
 .previs-desk.is-floating .pv-world-toolbar {
@@ -94,7 +93,7 @@
 }
 .previs-desk.is-floating .previs-desk-scene-title:focus {
     border-color: var(--pd-b2);
-    background: #fff;
+    background: var(--pd-s5);
     outline: none;
 }
 .previs-desk.is-floating .previs-desk-history {
@@ -172,7 +171,7 @@
     font-weight: 600;
 }
 .previs-desk.is-floating .previs-mode-switch-button.is-active {
-    background: #fff;
+    background: var(--pd-s5);
     color: var(--pd-t0);
     box-shadow: 0 1px 2px rgba(17, 24, 39, 0.12);
 }
@@ -208,8 +207,8 @@
     font-weight: 600;
 }
 .previs-desk.is-floating .previs-desk-header-action.is-primary:hover:not(:disabled) {
-    background: #000;
-    color: #fff;
+    background: var(--pd-a1);
+    color: var(--pd-a-on);
 }
 .previs-desk.is-floating .previs-desk-header-action.is-recording {
     color: var(--pd-red);
@@ -469,33 +468,23 @@
     }
 }
 
-/* ── 添加弹窗：同样是浅色。弹窗在 body 下渲染，需要自带 token。 ─────────── */
+/* 添加弹窗内复用工作台控件时，从弹窗的主题变量取色。 */
 .previs-add-dialog-root {
-    --ad-bg: #ffffff;
-    --ad-surface: #f4f5f7;
-    --ad-surface-2: #eaecef;
-    --ad-line: rgba(17, 24, 39, 0.08);
-    --ad-line-strong: rgba(17, 24, 39, 0.2);
-    --ad-text: #1d2026;
-    --ad-muted: #5a616c;
-    --ad-faint: #8b919b;
-    --ad-accent: #1d2026;
-    --ad-accent-bg: rgba(29, 32, 38, 0.06);
-    --pd-s0: #eef0f3;
-    --pd-s1: #ffffff;
-    --pd-s2: #f4f5f7;
-    --pd-s3: #eaecef;
-    --pd-s4: #e2e5e9;
-    --pd-b0: rgba(17, 24, 39, 0.07);
-    --pd-b1: rgba(17, 24, 39, 0.13);
-    --pd-b2: rgba(17, 24, 39, 0.24);
-    --pd-t0: #1d2026;
-    --pd-t1: #5a616c;
-    --pd-t2: #8b919b;
-    --pd-a0: #1d2026;
-    --pd-a-bg: rgba(29, 32, 38, 0.06);
-    --pd-a-bd: rgba(29, 32, 38, 0.55);
-    --pd-a-on: #ffffff;
+    --pd-s0: var(--background);
+    --pd-s1: var(--ad-bg);
+    --pd-s2: var(--ad-surface);
+    --pd-s3: var(--ad-surface-2);
+    --pd-s4: var(--ad-surface-2);
+    --pd-b0: var(--ad-line);
+    --pd-b1: var(--ad-line-strong);
+    --pd-b2: var(--ad-line-strong);
+    --pd-t0: var(--ad-text);
+    --pd-t1: var(--ad-muted);
+    --pd-t2: var(--ad-faint);
+    --pd-a0: var(--ad-accent);
+    --pd-a-bg: var(--ad-accent-bg);
+    --pd-a-bd: var(--ring);
+    --pd-a-on: var(--primary-foreground);
     --pd-r-sm: 6px;
     --pd-r-md: 10px;
     --pd-ts-xs: 10px;
@@ -513,7 +502,7 @@
 }
 .previs-add-dialog-root .previs-add-dialog__preview-label,
 .previs-add-dialog-root .previs-add-dialog__preview-note {
-    background: rgba(255, 255, 255, 0.82);
+    background: var(--ad-bg);
     color: var(--ad-muted);
     box-shadow: 0 1px 3px rgba(17, 24, 39, 0.1);
     backdrop-filter: blur(8px);
@@ -531,7 +520,7 @@
     padding: 0 10px;
     border: 1px solid var(--ad-line-strong);
     border-radius: 8px;
-    background: #fff;
+    background: var(--ad-bg);
     color: var(--ad-text);
     font-size: 12px;
 }
@@ -539,10 +528,10 @@
     background: var(--ad-surface);
 }
 
-/* 视口里的浅色世界：世界引擎按钮在白色面板里统一用这一套。 */
+/* 世界引擎按钮使用面板配色。 */
 .previs-desk.is-floating .pv-btn:not(.pv-btn--accent) {
     border-color: var(--pd-b1);
-    background: #fff;
+    background: var(--pd-s5);
     color: var(--pd-t0);
 }
 .previs-desk.is-floating .pv-btn.pv-btn--accent {
@@ -570,7 +559,7 @@
     border-color: transparent;
 }
 .previs-desk.is-floating .pv-inspector-tabs button.is-active {
-    background: #fff;
+    background: var(--pd-s5);
     box-shadow: 0 1px 2px rgba(17, 24, 39, 0.12);
 }
 .previs-desk.is-floating .pv-world,
@@ -602,13 +591,13 @@
 .pv-world__weather-btn,
 .pv-world__ground {
     min-width: 0;
-    background: #fff;
+    background: var(--pd-s5);
     border-color: var(--pd-b0);
 }
 .pv-world__weather-btn.is-active,
 .pv-world__ground.is-active {
     border-color: var(--pd-t0);
-    background: #fff;
+    background: var(--pd-s5);
     box-shadow: 0 0 0 1px var(--pd-t0);
 }
 .pv-world__ground > span:last-child,
@@ -619,12 +608,12 @@
     white-space: nowrap;
 }
 .pv-world__chip {
-    background: #fff;
+    background: var(--pd-s5);
 }
 .pv-world__chip.is-active {
     border-color: var(--pd-t0);
     background: var(--pd-t0);
-    color: #fff;
+    color: var(--pd-s0);
 }
 .pv-world .previs-inspector-toggle {
     display: flex;
@@ -637,18 +626,18 @@
     margin: 6px 4px 2px;
 }
 
-/* ── 时间轴：浅色。序列器在 globals.css 里写死了常暗色，这里按作用域换成浅色。 ── */
+/* ── 时间轴跟随工作台主题。 ── */
 .previs-desk.is-floating {
     --previs-sequencer-surface: transparent;
-    --previs-sequencer-surface-raised: rgba(243, 244, 246, 0.9);
-    --previs-sequencer-border: rgba(17, 24, 39, 0.08);
-    --previs-sequencer-muted: rgba(17, 24, 39, 0.5);
-    --previs-sequencer-grid: rgba(17, 24, 39, 0.06);
-    --previs-dock-surface: rgba(255, 255, 255, 0.86);
-    --previs-dock-fg: rgba(17, 24, 39, 0.62);
-    --previs-dock-fg-strong: rgba(17, 24, 39, 0.94);
-    --previs-dock-active-surface: rgba(17, 24, 39, 0.08);
-    --previs-control-hover: rgba(17, 24, 39, 0.05);
+    --previs-sequencer-surface-raised: var(--pd-s2);
+    --previs-sequencer-border: var(--pd-b0);
+    --previs-sequencer-muted: var(--pd-t2);
+    --previs-sequencer-grid: var(--pd-b0);
+    --previs-dock-surface: var(--pd-s1);
+    --previs-dock-fg: var(--pd-t1);
+    --previs-dock-fg-strong: var(--pd-t0);
+    --previs-dock-active-surface: var(--pd-b0);
+    --previs-control-hover: var(--pd-s3);
 }
 .previs-desk.is-floating .previs-sequencer {
     color: var(--pd-t0);
@@ -667,7 +656,7 @@
 }
 .previs-desk.is-floating .previs-sequencer-label:hover,
 .previs-desk.is-floating .previs-sequencer-row.is-selected > .previs-sequencer-label {
-    background: rgba(17, 24, 39, 0.05);
+    background: var(--pd-s3);
     color: var(--pd-t0);
 }
 .previs-desk.is-floating .previs-sequencer-ruler-label,
@@ -684,19 +673,19 @@
 .previs-desk.is-floating .previs-sequencer-tool:hover,
 .previs-desk.is-floating .previs-sequencer-icon.is-active,
 .previs-desk.is-floating .previs-sequencer-tool.is-active {
-    background: rgba(17, 24, 39, 0.07);
+    background: var(--pd-s3);
     color: var(--pd-t0);
 }
 .previs-desk.is-floating .previs-sequencer-shot-select {
     border-color: var(--pd-b1);
-    background: #fff;
+    background: var(--pd-s5);
     color: var(--pd-t0);
 }
-/* 关键帧默认色是浅灰，白底上要深色描边才看得见。 */
+/* 关键帧使用前景色描边。 */
 .previs-desk.is-floating .previs-sequencer-key {
-    box-shadow: 0 0 0 1px rgba(17, 24, 39, 0.5);
+    box-shadow: 0 0 0 1px var(--pd-t2);
 }
-/* 片段文字的行内色是轨道强调色（浅青、浅蓝），白底上对比不足，统一用正文色，底色与边框保留轨道色。 */
+/* 片段文字使用正文色，底色与边框保留轨道色。 */
 .previs-desk.is-floating .previs-sequencer-clip {
     color: var(--pd-t0) !important;
     font-weight: 500;
@@ -733,7 +722,7 @@
     padding: 6px 10px;
     border-color: var(--pd-b0);
     border-radius: 10px;
-    background: #fff;
+    background: var(--pd-s5);
 }
 .previs-desk.is-floating .pv-shot-list__item span {
     color: var(--pd-t2);
@@ -743,7 +732,7 @@
 }
 .previs-desk.is-floating .pv-shot-list__item.is-active {
     border-color: var(--pd-t0);
-    background: #fff;
+    background: var(--pd-s5);
     box-shadow: 0 0 0 1px var(--pd-t0);
 }
 .previs-desk.is-floating .pv-shot-list__add {
@@ -759,7 +748,7 @@
 }
 .previs-desk.is-floating .pv-shot-list__add:hover {
     border-style: solid;
-    background: #fff;
+    background: var(--pd-s5);
     color: var(--pd-t0);
 }
 .previs-desk.is-floating .pv-prompt-preview {
@@ -801,7 +790,7 @@
     white-space: pre-wrap;
 }
 
-/* 面板里的 antd 输入控件：固定浅色，避免应用暗色模式下出现黑色文本框。只作用于世界引擎内部。 */
+/* 世界引擎内部的输入控件使用面板配色。 */
 .previs-desk.is-floating .ant-input,
 .previs-desk.is-floating .ant-input-outlined,
 .previs-desk.is-floating textarea.ant-input,
@@ -810,7 +799,7 @@
 .previs-desk.is-floating .ant-input-number-affix-wrapper,
 .previs-desk.is-floating .ant-select-selector {
     border-color: var(--pd-b1) !important;
-    background: #fff !important;
+    background: var(--pd-s5) !important;
     color: var(--pd-t0) !important;
 }
 .previs-desk.is-floating .ant-input::placeholder,
@@ -821,7 +810,7 @@
 .previs-desk.is-floating .ant-input-focused,
 .previs-desk.is-floating .ant-input-number-focused {
     border-color: var(--pd-b2) !important;
-    box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.06) !important;
+    box-shadow: 0 0 0 3px var(--pd-a-bg) !important;
 }
 .previs-desk.is-floating .ant-input-borderless {
     border-color: transparent !important;
@@ -835,21 +824,21 @@
     line-height: 1.6;
 }
 
-/* ── 底部工具条（PrevisCanvasDock）：白底、图标 + 文字、当前工具实心深色 ─────────── */
+/* ── 底部工具条（PrevisCanvasDock） ─────────── */
 .pv-dock {
     display: flex;
     align-items: center;
     gap: 2px;
     padding: 5px;
-    border: 1px solid rgba(17, 24, 39, 0.08);
+    border: 1px solid var(--pd-b0);
     border-radius: 16px;
-    background: rgba(255, 255, 255, 0.94);
+    background: var(--pd-s1);
     box-shadow:
         0 16px 40px rgba(17, 24, 39, 0.16),
         0 2px 6px rgba(17, 24, 39, 0.08);
     backdrop-filter: saturate(1.6) blur(18px);
     -webkit-backdrop-filter: saturate(1.6) blur(18px);
-    color: #1d2026;
+    color: var(--pd-t0);
     white-space: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -859,7 +848,7 @@
     gap: 2px;
     padding: 3px;
     border-radius: 12px;
-    background: #f1f2f4;
+    background: var(--pd-s2);
 }
 .pv-dock__tool {
     display: flex;
@@ -872,7 +861,7 @@
     height: 42px;
     padding: 0 9px;
     border-radius: 10px;
-    color: #4b5260;
+    color: var(--pd-t1);
     font-size: 11px;
     font-weight: 500;
     letter-spacing: 0.02em;
@@ -888,25 +877,26 @@
     stroke-width: 1.9;
 }
 .pv-dock__tool:hover {
-    background: #e8eaee;
-    color: #1d2026;
+    background: var(--pd-s3);
+    color: var(--pd-t0);
 }
 .pv-dock__tool.is-active {
-    background: #1d2026;
-    color: #fff;
+    background: var(--pd-t0);
+    color: var(--pd-s0);
     box-shadow: 0 2px 6px rgba(17, 24, 39, 0.25);
 }
 .pv-dock__tool.is-active.is-accent {
     background: #ff5a36;
+    color: #fff;
 }
 .pv-dock__tool.is-active.is-soft {
-    background: #e2e5ea;
-    color: #1d2026;
+    background: var(--pd-s4);
+    color: var(--pd-t0);
     box-shadow: none;
 }
 .pv-dock__tool:focus-visible,
 .pv-dock__views button:focus-visible {
-    outline: 2px solid #1d2026;
+    outline: 2px solid var(--pd-t0);
     outline-offset: 1px;
 }
 .pv-dock__divider {
@@ -914,14 +904,14 @@
     width: 1px;
     height: 24px;
     margin: 0 6px;
-    background: rgba(17, 24, 39, 0.1);
+    background: var(--pd-b1);
 }
 .pv-dock__views {
     display: flex;
     gap: 2px;
     padding: 3px;
     border-radius: 12px;
-    background: #f1f2f4;
+    background: var(--pd-s2);
 }
 .pv-dock__views button {
     display: inline-flex;
@@ -930,17 +920,17 @@
     height: 36px;
     padding: 0 12px;
     border-radius: 9px;
-    color: #4b5260;
+    color: var(--pd-t1);
     font-size: 12px;
     letter-spacing: 0.02em;
     font-weight: 600;
 }
 .pv-dock__views button:hover {
-    color: #1d2026;
+    color: var(--pd-t0);
 }
 .pv-dock__views button.is-active {
-    background: #fff;
-    color: #1d2026;
+    background: var(--pd-s5);
+    color: var(--pd-t0);
     box-shadow: 0 1px 3px rgba(17, 24, 39, 0.16);
 }
 .pv-dock__menu {
@@ -951,11 +941,11 @@
     width: 300px;
     margin-left: -150px;
     padding: 12px;
-    border: 1px solid rgba(17, 24, 39, 0.08);
+    border: 1px solid var(--pd-b0);
     border-radius: 16px;
-    background: #fff;
-    box-shadow: 0 20px 48px rgba(17, 24, 39, 0.18);
-    color: #1d2026;
+    background: var(--pd-s5);
+    box-shadow: var(--pd-shadow-floating);
+    color: var(--pd-t0);
 }
 .pv-dock__menu-title {
     display: flex;
@@ -967,7 +957,7 @@
     font-weight: 600;
 }
 .pv-dock__menu-title small {
-    color: #8b919b;
+    color: var(--pd-t2);
     font-size: 10px;
     font-weight: 400;
 }
@@ -982,18 +972,18 @@
 .pv-dock__view-grid button {
     height: 30px;
     border-radius: 8px;
-    background: #f4f5f7;
-    color: #4b5260;
+    background: var(--pd-s2);
+    color: var(--pd-t1);
     font-size: 11px;
     font-weight: 600;
 }
 .pv-dock__view-grid button:hover {
-    background: #e8eaee;
-    color: #1d2026;
+    background: var(--pd-s3);
+    color: var(--pd-t0);
 }
 .pv-dock__view-grid button.is-active {
-    background: #1d2026;
-    color: #fff;
+    background: var(--pd-t0);
+    color: var(--pd-s0);
 }
 .pv-dock__camera-list {
     display: flex;
@@ -1008,18 +998,18 @@
     height: 32px;
     padding: 0 8px;
     border-radius: 8px;
-    color: #1d2026;
+    color: var(--pd-t0);
     font-size: 12px;
     text-align: left;
 }
 .pv-dock__camera-list button:hover {
-    background: #f1f2f4;
+    background: var(--pd-s2);
 }
 .pv-dock__camera-list button.is-active {
-    background: rgba(29, 32, 38, 0.06);
+    background: var(--pd-a-bg);
 }
 .pv-dock__camera-list small {
-    color: #8b919b;
+    color: var(--pd-t2);
 }
 /* 画幅：工具条入口复用 .pv-aspect-glyph 示意，弹层为 4 列比例卡片。 */
 .pv-dock__tool > .pv-aspect-glyph {
@@ -1043,22 +1033,22 @@
     gap: 4px;
     height: 58px;
     border-radius: 8px;
-    background: #f4f5f7;
-    color: #4b5260;
+    background: var(--pd-s2);
+    color: var(--pd-t1);
     font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 .pv-dock__aspect-grid button:hover {
-    background: #e8eaee;
-    color: #1d2026;
+    background: var(--pd-s3);
+    color: var(--pd-t0);
 }
 .pv-dock__aspect-grid button.is-active {
-    background: #1d2026;
-    color: #fff;
+    background: var(--pd-t0);
+    color: var(--pd-s0);
 }
 .pv-dock__aspect-grid button:focus-visible {
-    outline: 2px solid #1d2026;
+    outline: 2px solid var(--pd-t0);
     outline-offset: 1px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1075,11 +1065,11 @@
     flex-direction: column;
     gap: 2px;
     padding: 8px;
-    border: 1px solid rgba(17, 24, 39, 0.08);
+    border: 1px solid var(--pd-b0);
     border-radius: 14px;
-    background: #fff;
-    box-shadow: 0 20px 48px rgba(17, 24, 39, 0.2);
-    color: #1d2026;
+    background: var(--pd-s5);
+    box-shadow: var(--pd-shadow-floating);
+    color: var(--pd-t0);
     font-size: 12px;
 }
 .pv-point-menu__head {
@@ -1087,13 +1077,13 @@
     align-items: center;
     gap: 6px;
     padding: 4px 6px 8px;
-    border-bottom: 1px solid rgba(17, 24, 39, 0.07);
+    border-bottom: 1px solid var(--pd-b0);
     margin-bottom: 4px;
     color: #ff5a36;
 }
 .pv-point-menu__coord {
     flex: 1;
-    color: #1d2026;
+    color: var(--pd-t0);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
@@ -1103,11 +1093,11 @@
     width: 22px;
     height: 22px;
     border-radius: 6px;
-    color: #8b919b;
+    color: var(--pd-t2);
 }
 .pv-point-menu__close:hover {
-    background: #f1f2f4;
-    color: #1d2026;
+    background: var(--pd-s2);
+    color: var(--pd-t0);
 }
 .pv-point-menu__item {
     display: flex;
@@ -1116,19 +1106,19 @@
     min-height: 34px;
     padding: 6px 8px;
     border-radius: 8px;
-    color: #1d2026;
+    color: var(--pd-t0);
     text-align: left;
 }
 .pv-point-menu__item:hover {
-    background: #f1f2f4;
+    background: var(--pd-s2);
 }
 .pv-point-menu__item small {
     margin-left: auto;
-    color: #8b919b;
+    color: var(--pd-t2);
     font-size: 10px;
 }
 .pv-point-menu__item.is-danger {
-    color: #c2410c;
+    color: var(--pd-red);
 }
 .pv-point-menu__badge {
     display: inline-grid;
@@ -1149,10 +1139,10 @@
     margin: 4px 0;
     padding: 10px 8px;
     border-radius: 10px;
-    background: #f6f7f9;
+    background: var(--pd-s2);
 }
 .pv-point-menu__label {
-    color: #4b5260;
+    color: var(--pd-t1);
     font-size: 11px;
 }
 .pv-point-menu__styles {
@@ -1169,25 +1159,25 @@
     align-items: center;
     gap: 4px;
     height: 28px;
-    border: 1px solid rgba(17, 24, 39, 0.08);
+    border: 1px solid var(--pd-b0);
     border-radius: 7px;
-    background: #fff;
-    color: #4b5260;
+    background: var(--pd-s5);
+    color: var(--pd-t1);
     font-size: 12px;
 }
 .pv-point-menu__styles button:hover {
-    color: #1d2026;
+    color: var(--pd-t0);
 }
 .pv-point-menu__styles button.is-active {
-    border-color: #1d2026;
-    background: #1d2026;
-    color: #fff;
+    border-color: var(--pd-t0);
+    background: var(--pd-t0);
+    color: var(--pd-s0);
 }
 .pv-point-menu__row {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #4b5260;
+    color: var(--pd-t1);
     font-size: 11px;
 }
 .pv-point-menu__row .ant-input-number,
@@ -1199,16 +1189,16 @@
     height: 28px;
     padding: 0 12px;
     border-radius: 8px;
-    background: #1d2026;
-    color: #fff;
+    background: var(--pd-t0);
+    color: var(--pd-s0);
     font-weight: 600;
 }
 .pv-point-menu__go:hover {
-    background: #000;
+    background: var(--pd-t1);
 }
 .pv-point-menu__hint {
     padding: 6px 8px;
-    color: #8b919b;
+    color: var(--pd-t2);
     font-size: 11px;
     line-height: 1.5;
 }
@@ -1218,9 +1208,9 @@
     gap: 5px;
     padding: 3px 7px 3px 3px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.95);
+    background: var(--pd-s1);
     box-shadow: 0 2px 8px rgba(17, 24, 39, 0.2);
-    color: #4b5260;
+    color: var(--pd-t1);
     font-size: 10px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -1443,9 +1433,9 @@
     gap: 8px;
     padding: 0 10px 10px;
 }
-/* 折叠区本身是浅灰底，里面的途经点卡片改白底，层次才分得开。 */
+/* 途经点卡片使用抬高一层的表面。 */
 .previs-inspector-advanced .pv-path__points li {
-    background: #fff;
+    background: var(--pd-s5);
 }
 
 /* ── 运镜：手法 / 大师手法 / 画路径 三选一 ─────────────────────────────── */
@@ -1467,7 +1457,7 @@
     color: var(--pd-t0);
 }
 .pv-motion-tabs button[aria-selected="true"] {
-    background: #fff;
+    background: var(--pd-s5);
     color: var(--pd-t0);
     font-weight: 600;
     box-shadow: 0 1px 2px rgba(17, 24, 39, 0.12);

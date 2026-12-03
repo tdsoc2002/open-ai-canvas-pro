@@ -5,7 +5,7 @@ import { LayoutTemplate, Search } from "@/components/ui/icons";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 import { CANVAS_BUILTIN_PRESETS, type CanvasPromptPreset } from "@/lib/prompts";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasGenerationMode } from "@/types/canvas";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 

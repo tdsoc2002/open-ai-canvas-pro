@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { useCallback, useRef, type ComponentPropsWithoutRef } from "react";
 import { flushSync } from "react-dom";
 import moon from "react-useanimations/lib/moon";
 import sun from "react-useanimations/lib/sun";
@@ -6,10 +6,10 @@ import { useTranslation } from "react-i18next";
 
 import { AnimatedIcon } from "@/components/ui/animated-icon";
 import { cn } from "@/lib/utils";
+import type { ThemeName } from "@/stores/use-theme-store";
 
 export type TransitionVariant = "circle" | "square" | "triangle" | "diamond" | "hexagon" | "rectangle" | "star";
 
-type ThemeName = "light" | "dark";
 type Point = { x: number; y: number };
 type ThemeButtonProps = ComponentPropsWithoutRef<"button">;
 
@@ -17,17 +17,13 @@ interface AnimatedThemeTogglerProps extends ThemeButtonProps {
     duration?: number;
     variant?: TransitionVariant;
     fromCenter?: boolean;
-    theme?: ThemeName;
+    theme: ThemeName;
     targetTheme?: ThemeName;
-    onThemeChange?: (theme: ThemeName) => void;
+    onThemeChange: (theme: ThemeName) => void;
 }
 
 let revealLocked = false;
 let revealAnimation: Animation | null = null;
-
-function readTheme(): ThemeName {
-    return document.documentElement.classList.contains("dark") ? "dark" : "light";
-}
 
 function oppositeTheme(theme: ThemeName): ThemeName {
     return theme === "dark" ? "light" : "dark";
@@ -117,16 +113,10 @@ function revealFrames(variant: TransitionVariant, point: Point, radius: number):
     return [polygonAt(point, starVertices(point, Math.max(2, outer * 0.025))), polygonAt(point, starVertices(point, outer))];
 }
 
-function paintTheme(next: ThemeName, onThemeChange?: (theme: ThemeName) => void) {
-    document.documentElement.classList.toggle("dark", next === "dark");
-    document.documentElement.style.colorScheme = next;
-    onThemeChange?.(next);
-}
-
-function revealImmediately(next: ThemeName, onThemeChange?: (theme: ThemeName) => void) {
+function revealImmediately(next: ThemeName, onThemeChange: (theme: ThemeName) => void) {
     const root = document.documentElement;
     root.dataset.themeSwitching = "true";
-    flushSync(() => paintTheme(next, onThemeChange));
+    flushSync(() => onThemeChange(next));
     requestAnimationFrame(() => {
         delete root.dataset.themeSwitching;
     });
@@ -134,27 +124,13 @@ function revealImmediately(next: ThemeName, onThemeChange?: (theme: ThemeName) =
 
 export const AnimatedThemeToggler = ({ children, className, duration = 400, variant = "circle", fromCenter = false, theme, targetTheme, onThemeChange, ...buttonProps }: AnimatedThemeTogglerProps) => {
     const { t } = useTranslation();
-    const [dark, setDark] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
-
-    useEffect(() => {
-        if (theme) {
-            setDark(theme === "dark");
-            return;
-        }
-        const sync = () => setDark(readTheme() === "dark");
-        sync();
-        const observer = new MutationObserver(sync);
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-        return () => observer.disconnect();
-    }, [theme]);
 
     const changeTheme = useCallback(() => {
         const button = buttonRef.current;
         if (!button) return;
-        const current = readTheme();
-        const next = targetTheme ?? oppositeTheme(current);
-        if (next === current) return;
+        const next = targetTheme ?? oppositeTheme(theme);
+        if (next === theme) return;
 
         const point = originPoint(button, fromCenter);
         const root = document.documentElement;
@@ -162,7 +138,6 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const canReveal = typeof document.startViewTransition === "function";
         if (canvasOpen || reducedMotion || !canReveal) {
-            setDark(next === "dark");
             revealImmediately(next, onThemeChange);
             return;
         }
@@ -188,14 +163,10 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
         let transition: ViewTransition;
         try {
             transition = document.startViewTransition(() => {
-                flushSync(() => {
-                    setDark(next === "dark");
-                    paintTheme(next, onThemeChange);
-                });
+                flushSync(() => onThemeChange(next));
             });
         } catch {
             finish();
-            setDark(next === "dark");
             revealImmediately(next, onThemeChange);
             return;
         }
@@ -215,11 +186,11 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
                 );
             })
             .catch(() => undefined);
-    }, [duration, fromCenter, onThemeChange, targetTheme, variant]);
+    }, [duration, fromCenter, onThemeChange, targetTheme, theme, variant]);
 
     return (
         <button type="button" ref={buttonRef} onClick={changeTheme} className={cn(className)} {...buttonProps}>
-            {children ?? <AnimatedIcon animation={dark ? sun : moon} size={16} />}
+            {children ?? <AnimatedIcon animation={theme === "dark" ? sun : moon} size={16} />}
             <span className="sr-only">{buttonProps["aria-label"] || t("shell.toggleTheme")}</span>
         </button>
     );

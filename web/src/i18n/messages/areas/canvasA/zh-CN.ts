@@ -299,7 +299,7 @@ export const zhCN = {
         pageItem: "张",
     },
     appearance: {
-        themeMode: "画布主题模式",
+        themeMode: "全局主题模式",
         light: "浅色",
         dark: "深色",
         switchTo: "切换到{{label}}主题",

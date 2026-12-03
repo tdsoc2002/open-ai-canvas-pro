@@ -2,8 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 import { appearanceLogoURL, useAppearanceStore } from "@/stores/use-appearance-store";
-import type { ThemeName } from "@/stores/use-theme-store";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme, type ThemeName } from "@/stores/use-theme-store";
 
 type BrandLogoProps = {
     className?: string;

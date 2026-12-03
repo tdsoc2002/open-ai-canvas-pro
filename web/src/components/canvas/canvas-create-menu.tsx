@@ -3,7 +3,7 @@ import { Plus } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 export type CanvasCreateCommand = {
     id: string;

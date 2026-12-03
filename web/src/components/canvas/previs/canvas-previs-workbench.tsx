@@ -113,6 +113,8 @@ import { nextPrevisMarkerLabel, PrevisPointMenu } from "./previs-point-menu";
 import { applyPrevisActorTravel, resolvePrevisTravelStyle } from "@/lib/canvas/previs/previs-travel";
 import { useAssetStore, type ModelAsset } from "@/stores/use-asset-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { useEffectiveSkin } from "@/stores/use-appearance-preferences-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import { usePrevisWorkbenchStore } from "@/stores/canvas/use-previs-workbench-store";
 import { PREVIS_MODES, previsModeCapabilities, type PrevisMode } from "@/lib/canvas/previs/previs-modes";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -147,8 +149,9 @@ export function CanvasPrevisWorkbench({
     onFlush?: () => void | Promise<void>;
 }) {
     const { message, modal } = App.useApp();
-    // 世界引擎固定浅色：视口工具条等沿用画布组件的部件也用浅色画布主题，不跟随应用暗色模式。
-    const theme = canvasThemes.light;
+    const colorTheme = useActiveTheme();
+    const theme = canvasThemes[colorTheme];
+    const skin = useEffectiveSkin();
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const effectiveCanvasId = useMemo(() => {
         const explicit = canvasId?.trim();
@@ -1689,12 +1692,14 @@ export function CanvasPrevisWorkbench({
     if (!open || !draft || !activeShot) return null;
 
     const saveStatusClass = saveIndicator.tone === "danger" ? "is-danger" : saveIndicator.busy ? "is-busy" : "";
-    // 世界引擎固定浅色：白色磨砂面板悬浮在世界视口上，不跟随应用暗色模式。
-    const workbenchThemeStyle = PREVIS_LIGHT_TOKENS;
-
     return (
-        <ConfigProvider theme={PREVIS_LIGHT_ANT_THEME}>
-            <div data-canvas-previs-workbench data-canvas-no-zoom className="previs-desk is-floating fixed inset-0 z-[var(--z-toast)] flex min-h-0 min-w-0 flex-col overflow-hidden" style={workbenchThemeStyle}>
+        <ConfigProvider theme={getAntThemeConfig(colorTheme === "dark", skin)}>
+            <div
+                data-canvas-previs-workbench
+                data-canvas-no-zoom
+                className="previs-desk is-floating fixed inset-0 z-[var(--z-toast)] flex min-h-0 min-w-0 flex-col overflow-hidden"
+                style={colorTheme === "light" ? PREVIS_LIGHT_TOKENS : undefined}
+            >
                 <header className="previs-desk-header">
                     <div className="pv-float-group pv-float-group--left">
                         <button type="button" className="previs-desk-icon-button" aria-label="关闭世界引擎" title="关闭世界引擎" onClick={closeWorkbench}>
@@ -2597,9 +2602,6 @@ const PREVIS_LIGHT_TOKENS = {
     "--pd-shadow-raised": "0 1px 2px rgba(17, 24, 39, 0.06), 0 1px 3px rgba(17, 24, 39, 0.08)",
     "--pd-shadow-floating": "0 12px 32px rgba(17, 24, 39, 0.12), 0 2px 6px rgba(17, 24, 39, 0.06)",
 } as CSSProperties;
-
-/** 世界引擎固定使用浅色主题：白色悬浮面板压在世界视口上，不跟随应用暗色模式。 */
-const PREVIS_LIGHT_ANT_THEME = getAntThemeConfig(false);
 
 /** 画轨迹期间视口点选不生效：模块级常量，避免每次渲染换引用。 */
 function ignoreViewportSelection() {}

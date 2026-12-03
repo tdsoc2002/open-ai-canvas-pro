@@ -8,13 +8,13 @@ import {
     canvasAppearanceForPreset,
     canvasAppearanceValues,
     normalizeHexColor,
-    switchCanvasAppearanceTheme,
     updateCustomCanvasAppearance,
     type CanvasAppearance,
     type CanvasAppearancePresetId,
     type CanvasCustomAppearance,
 } from "@/lib/canvas/canvas-appearance";
 import { canvasThemes, type CanvasBackgroundMode, type CanvasColorTheme, type CanvasTheme } from "@/lib/canvas-theme";
+import { useThemeStore } from "@/stores/use-theme-store";
 
 export function CanvasAppearanceControls({
     appearance,
@@ -34,23 +34,17 @@ export function CanvasAppearanceControls({
     onBackgroundModeChange: (mode: CanvasBackgroundMode) => void;
 }) {
     const { t } = useTranslation();
-    const [draft, setDraft] = useState(appearance);
+    const setTheme = useThemeStore((state) => state.setTheme);
     const [customExpanded, setCustomExpanded] = useState(false);
     const [colorsExpanded, setColorsExpanded] = useState(false);
     const customId = useId();
     const colorsId = useId();
-    useEffect(() => setDraft(appearance), [appearance]);
-    const values = canvasAppearanceValues(draft, colorTheme);
+    const values = canvasAppearanceValues(appearance, colorTheme);
     const presets = CANVAS_APPEARANCE_PRESETS.filter((preset) => preset.values.baseTheme === values.baseTheme);
-    const activePreset = draft.mode === "preset" ? draft.preset?.id : draft.mode === "custom" ? undefined : draft.mode;
-    const apply = (next: CanvasAppearance) => {
-        if (next === draft) return;
-        setDraft(next);
-        onAppearanceChange(next);
-    };
-    const selectPreset = (id: CanvasAppearancePresetId) => apply(canvasAppearanceForPreset(id, draft));
-    const updateCustom = (patch: Partial<CanvasCustomAppearance>) => apply(updateCustomCanvasAppearance(draft, patch, colorTheme));
-    const resetCustom = () => selectPreset(draft.preset?.values.baseTheme === values.baseTheme ? draft.preset.id : values.baseTheme);
+    const activePreset = appearance.mode === "preset" ? appearance.preset?.id : appearance.mode === "custom" ? undefined : appearance.mode;
+    const selectPreset = (id: CanvasAppearancePresetId) => onAppearanceChange(canvasAppearanceForPreset(id, appearance));
+    const updateCustom = (patch: Partial<CanvasCustomAppearance>) => onAppearanceChange(updateCustomCanvasAppearance(appearance, patch, colorTheme));
+    const resetCustom = () => selectPreset(appearance.preset?.values.baseTheme === values.baseTheme ? appearance.preset.id : values.baseTheme);
 
     return (
         <div className="mt-2 space-y-2 text-[var(--fs-caption)]">
@@ -61,7 +55,7 @@ export function CanvasAppearanceControls({
                         { id: "dark", label: t("canvasA.appearance.dark"), icon: Moon },
                     ] as const
                 ).map(({ id, label, icon: Icon }) => {
-                    const active = values.baseTheme === id;
+                    const active = colorTheme === id;
                     return (
                         <button
                             key={id}
@@ -70,7 +64,7 @@ export function CanvasAppearanceControls({
                             aria-pressed={active}
                             className="inline-flex min-h-8 items-center justify-center gap-1 rounded-[var(--dock-item-radius)] px-1 font-medium focus-visible:outline focus-visible:outline-2"
                             style={{ background: active ? theme.toolbar.itemHover : undefined, color: active ? theme.node.text : theme.toolbar.item }}
-                            onClick={() => apply(switchCanvasAppearanceTheme(draft, id))}
+                            onClick={() => setTheme(id)}
                         >
                             <Icon className="size-3.5" />
                             {label}
@@ -124,15 +118,15 @@ export function CanvasAppearanceControls({
                     </div>
                     <div className="flex h-6 min-w-0 items-center justify-between gap-2">
                         <span className="truncate" style={{ color: theme.node.muted }}>
-                            {draft.mode === "custom" ? t("canvasA.appearance.customAdjusted") : presets.find((preset) => preset.id === activePreset)?.label}
+                            {appearance.mode === "custom" ? t("canvasA.appearance.customAdjusted") : presets.find((preset) => preset.id === activePreset)?.label}
                         </span>
-                        {draft.mode === "custom" ? (
+                        {appearance.mode === "custom" ? (
                             <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 focus-visible:outline focus-visible:outline-2" onClick={resetCustom}>
                                 <RotateCcw className="size-3" />
                                 {t("canvasA.appearance.restorePreset")}
                             </button>
-                        ) : draft.custom?.baseTheme === values.baseTheme ? (
-                            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded py-0.5 focus-visible:outline focus-visible:outline-2" onClick={() => updateCustom(draft.custom!)}>
+                        ) : appearance.custom?.baseTheme === values.baseTheme ? (
+                            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded py-0.5 focus-visible:outline focus-visible:outline-2" onClick={() => updateCustom(appearance.custom!)}>
                                 <Paintbrush className="size-3" />
                                 {t("canvasA.appearance.restoreCustom")}
                             </button>
@@ -203,7 +197,7 @@ export function CanvasAppearanceControls({
                     ]}
                 />
             </div>
-            <Button block size="small" title={t("canvasA.appearance.defaultNote")} onClick={() => onSaveAppearanceDefault(draft)}>
+            <Button block size="small" title={t("canvasA.appearance.defaultNote")} onClick={() => onSaveAppearanceDefault(appearance)}>
                 {t("canvasA.appearance.saveDefault")}
             </Button>
         </div>

@@ -6,7 +6,7 @@ import { Mic } from "@/components/ui/icons";
 
 const VoiceRecordingInline = lazy(() => import("./voice-recording-inline").then((module) => ({ default: module.VoiceRecordingInline })));
 import { canvasThemes } from "@/lib/canvas-theme";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 type VoiceRecordingButtonProps = {
     /** 转写完成回调，返回转写文本 */

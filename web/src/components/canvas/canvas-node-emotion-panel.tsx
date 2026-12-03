@@ -11,7 +11,7 @@ import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasEmotionPresets, emotionBlendshapes, type CanvasEmotionParams, type CanvasEmotionPreset, type CanvasEmotionEditRegion, type CanvasFaceBox } from "@/lib/canvas/canvas-emotion";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 export type CanvasImageEmotionPayload = CanvasEmotionParams & {
     label: string;

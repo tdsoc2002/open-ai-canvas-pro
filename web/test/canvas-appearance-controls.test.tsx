@@ -4,8 +4,7 @@ import { CanvasAppearanceControls } from "../src/components/canvas/canvas-appear
 import { canvasThemes } from "../src/lib/canvas-theme";
 import { CANVAS_APPEARANCE_PRESETS, canvasAppearanceBaseTheme, canvasAppearanceForPreset, canvasAppearanceForTheme, updateCustomCanvasAppearance, type CanvasAppearance } from "../src/lib/canvas/canvas-appearance";
 
-function render(appearance: CanvasAppearance) {
-    const theme = canvasAppearanceBaseTheme(appearance, "light");
+function render(appearance: CanvasAppearance, theme = canvasAppearanceBaseTheme(appearance, "light")) {
     return renderToStaticMarkup(<CanvasAppearanceControls appearance={appearance} backgroundMode="lines" colorTheme={theme} theme={canvasThemes[theme]} onAppearanceChange={() => {}} onSaveAppearanceDefault={() => {}} onBackgroundModeChange={() => {}} />);
 }
 
@@ -29,10 +28,10 @@ describe("canvas appearance hierarchy", () => {
         }
     });
 
-    test("a saved pink preset selects the light tone without making disclosure a theme", () => {
-        const markup = render(canvasAppearanceForPreset("pink"));
-        expect(markup).toContain('aria-label="切换到浅色主题" aria-pressed="true"');
-        expect(markup).toContain('aria-label="切换到深色主题" aria-pressed="false"');
+    test("the mode buttons show the global tone even with an opposite-tone saved preset", () => {
+        const markup = render(canvasAppearanceForPreset("pink"), "dark");
+        expect(markup).toContain('aria-label="切换到浅色主题" aria-pressed="false"');
+        expect(markup).toContain('aria-label="切换到深色主题" aria-pressed="true"');
         expect(markup).not.toContain("切换到自定义主题");
     });
 

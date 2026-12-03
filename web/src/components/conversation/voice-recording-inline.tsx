@@ -4,7 +4,7 @@ import { Mic, Square, X } from "@/components/ui/icons";
 
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 type VoiceRecordingInlineProps = { onTranscribed: (text: string) => void; onCancel: () => void };
 

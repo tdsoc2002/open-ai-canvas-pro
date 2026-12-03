@@ -55,7 +55,7 @@ import {
     type SkillPackageFile,
     type SkillPackageFileContent,
 } from "@/services/api/skills";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 import "./skill-workbench.css";
 

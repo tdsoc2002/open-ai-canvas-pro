@@ -300,7 +300,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         pageItem: "Karten",
     },
     appearance: {
-        themeMode: "Leinwand-Designmodus",
+        themeMode: "Globaler Designmodus",
         light: "Hell",
         dark: "Dunkel",
         switchTo: "Zum Design „{{label}}“ wechseln",

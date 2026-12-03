@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { canvasAppearanceForPreset, resolveCanvasAppearance, resolveCanvasGridColor, switchCanvasAppearanceTheme, updateCustomCanvasAppearance } from "../src/lib/canvas/canvas-appearance";
 import { useThemeStore } from "../src/stores/use-theme-store";
-import { useCanvasThemeStore } from "../src/stores/canvas/use-canvas-theme-store";
 
 const workspaceBefore = useThemeStore.getState().theme;
-const canvasBefore = useCanvasThemeStore.getState().theme;
 afterEach(() => {
     useThemeStore.setState({ theme: workspaceBefore });
-    useCanvasThemeStore.setState({ theme: canvasBefore, active: false });
 });
 
-describe("canvas theme ownership", () => {
+describe("canvas follows the global theme", () => {
     test("default workspace aliases share the white semantic background", async () => {
         const css = await Bun.file(new URL("../src/styles/globals.css", import.meta.url)).text();
         expect(css.match(/--background:\s*(#[a-f0-9]+);/i)?.[1].toUpperCase()).toBe("#FFFFFF");
@@ -19,32 +17,20 @@ describe("canvas theme ownership", () => {
         expect(css).toContain("--user-page-bg: #151517");
     });
 
-    test("defaults to black while allowing an explicit light theme", () => {
-        expect(useCanvasThemeStore.getInitialState().theme).toBe("dark");
-        useCanvasThemeStore.getState().setTheme("light");
-        expect(useCanvasThemeStore.getState().theme).toBe("light");
-    });
-    test("editing the canvas theme never mutates the workspace preference", () => {
-        useThemeStore.setState({ theme: "light" });
-        useCanvasThemeStore.setState({ active: true });
-        useCanvasThemeStore.getState().setTheme("dark");
-        expect(useThemeStore.getState().theme).toBe("light");
-        expect(useCanvasThemeStore.getState().theme).toBe("dark");
-        useCanvasThemeStore.setState({ active: false });
-        expect(useThemeStore.getState().theme).toBe("light");
-    });
-    test("workspace switches cannot change canvas preference", () => {
-        useCanvasThemeStore.setState({ theme: "light" });
-        useThemeStore.getState().setTheme("dark");
-        expect(useCanvasThemeStore.getState().theme).toBe("light");
-    });
-    test("rejects malformed canvas themes", () => {
-        useCanvasThemeStore.setState({ theme: "light", active: true });
-        useCanvasThemeStore.getState().setTheme("invalid" as "light");
-        expect(useCanvasThemeStore.getState().theme).toBe("light");
-    });
-    test("persistence source contract excludes transient route state", async () => {
-        const source = await Bun.file(new URL("../src/stores/canvas/use-canvas-theme-store.ts", import.meta.url)).text();
-        expect(source).toContain("partialize: ({ theme }) => ({ theme })");
+    test("uses the global tone's saved colors without changing the stored appearance", () => {
+        const dark = updateCustomCanvasAppearance(canvasAppearanceForPreset("slate"), { backgroundColor: "#242628", gridColor: "#FFFFFF", gridOpacity: 20 }, "dark");
+        const saved = canvasAppearanceForPreset("pink", dark);
+        const original = JSON.stringify(saved);
+        const { setTheme } = useThemeStore.getState();
+
+        setTheme("dark");
+        const darkTheme = useThemeStore.getState().theme;
+        const displayed = switchCanvasAppearanceTheme(saved, darkTheme);
+        expect(resolveCanvasAppearance(displayed, darkTheme)).toMatchObject({ baseTheme: "dark", background: "#242628" });
+        expect(resolveCanvasGridColor(displayed, darkTheme, "dots")).toBe("rgba(255,255,255,0.2)");
+
+        setTheme("light");
+        expect(switchCanvasAppearanceTheme(saved, useThemeStore.getState().theme)).toBe(saved);
+        expect(JSON.stringify(saved)).toBe(original);
     });
 });

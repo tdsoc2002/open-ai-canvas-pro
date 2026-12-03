@@ -300,7 +300,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         pageItem: "cards",
     },
     appearance: {
-        themeMode: "Canvas theme mode",
+        themeMode: "Global theme mode",
         light: "Light",
         dark: "Dark",
         switchTo: "Switch to {{label}} theme",

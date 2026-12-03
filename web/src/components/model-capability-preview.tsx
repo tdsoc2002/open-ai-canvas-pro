@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, Eye, Film, Image as ImageIcon } from "@/components/ui/icons";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 export function ModelCapabilityPreview({ capability, model, detail, children }: { capability: "image" | "video"; model: string; detail?: string; children: (theme: CanvasTheme) => ReactNode }) {
     const theme = canvasThemes[useActiveTheme()];

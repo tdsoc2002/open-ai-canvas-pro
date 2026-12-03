@@ -10,7 +10,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { createStyleProfileSnapshot, parseStyleProfile, serializeStyleProfile, type StyleProfileSnapshot } from "@/lib/canvas/style-profile";
 import { compileCanvasStylePreset, customCanvasStylePreset, recommendedCanvasStylePresets, type CanvasStylePreset, type ProjectStyleSelection } from "@/lib/canvas/canvas-style-system";
 import { createStyleProfile, deleteStyleProfile, listStyleProfiles, setStyleProfileFavorite, touchStyleProfile, updateStyleProfile, type UserStyleProfile } from "@/services/api/style-profiles";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 
 export type { CanvasStylePreset } from "@/lib/canvas/canvas-style-system";
 

@@ -300,7 +300,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         pageItem: "fiches",
     },
     appearance: {
-        themeMode: "Mode du thème du canevas",
+        themeMode: "Mode du thème global",
         light: "Clair",
         dark: "Sombre",
         switchTo: "Passer au thème {{label}}",

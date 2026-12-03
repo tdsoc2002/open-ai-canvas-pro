@@ -10,7 +10,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { defaultImageParamsForModel } from "@/lib/model-selection";
 import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
 import type { CameraControlOptions } from "@/lib/canvas/camera-prompt-library";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
 export type BatchGenerationSettings = Pick<AiConfig, "model" | "imageModel" | "imageResolution" | "imageParameters" | "quality" | "size" | "transparentBackground" | "count"> & { cameraControl?: CameraControlOptions };

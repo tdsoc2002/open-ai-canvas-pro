@@ -6,7 +6,7 @@ import { nanoid } from "nanoid";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { formatVideoFrameTime, normalizeVideoFrameTimes } from "@/lib/canvas/canvas-video-frame";
 import { resolveMediaUrl } from "@/services/file-storage";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
 type SelectedVideoFrame = {

@@ -33,7 +33,7 @@
     --pd-a1: var(--previs-accent, oklch(0.8 0.14 240));
     --pd-a-bg: var(--pd-a-bg-theme, oklch(0.72 0.18 240 / 0.12));
     --pd-a-bd: var(--pd-a-bd-theme, oklch(0.72 0.18 240 / 0.4));
-    --pd-a-on: var(--pd-a-on-theme, #fff);
+    --pd-a-on: var(--pd-a-on-theme, var(--pd-s0));
 
     /* Semantic */
     --pd-green: oklch(0.75 0.14 155); /* success */
@@ -3751,16 +3751,16 @@
 
 /* ── 添加弹窗（antd 门户渲染在 .previs-desk 之外，自带变量） ─────────────── */
 .previs-add-dialog-root {
-    --ad-bg: oklch(0.14 0.018 236);
-    --ad-surface: oklch(0.17 0.02 234);
-    --ad-surface-2: oklch(0.21 0.022 232);
-    --ad-line: oklch(1 0 0 / 0.1);
-    --ad-line-strong: oklch(1 0 0 / 0.24);
-    --ad-text: oklch(0.97 0.008 240);
-    --ad-muted: oklch(0.7 0.016 240);
-    --ad-faint: oklch(0.5 0.016 240);
-    --ad-accent: var(--previs-accent, oklch(0.72 0.18 240));
-    --ad-accent-bg: oklch(0.72 0.18 240 / 0.14);
+    --ad-bg: var(--popover);
+    --ad-surface: var(--secondary);
+    --ad-surface-2: var(--accent);
+    --ad-line: var(--border);
+    --ad-line-strong: var(--input);
+    --ad-text: var(--popover-foreground);
+    --ad-muted: var(--text-secondary);
+    --ad-faint: var(--text-tertiary);
+    --ad-accent: var(--primary);
+    --ad-accent-bg: var(--accent);
 }
 /* antd v6 的外壳是 .ant-modal-container；标题栏透明，统一跟随外壳底色。 */
 .previs-add-dialog-root .ant-modal-container {

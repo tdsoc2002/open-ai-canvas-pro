@@ -14,7 +14,7 @@ import { MarkdownTextPreview } from "./canvas-markdown-text-preview";
 import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { createCanvasRichTextExtensions, isSafeCanvasRichTextLink } from "@/lib/canvas/canvas-rich-text";
 import { canvasRichTextChangeMap, mergeCanvasRichText, mergeCanvasText } from "@/lib/canvas/canvas-text-merge";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import { type CanvasNodeData } from "@/types/canvas";
 import { useCanvasTextLease } from "./use-canvas-text-lease";
 

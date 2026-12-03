@@ -31,3 +31,7 @@ export const useThemeStore = create<ThemeStore>()(
         },
     ),
 );
+
+export function useActiveTheme() {
+    return useThemeStore((state) => state.theme);
+}

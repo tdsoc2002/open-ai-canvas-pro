@@ -300,7 +300,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         pageItem: "枚",
     },
     appearance: {
-        themeMode: "キャンバスのテーマモード",
+        themeMode: "アプリ全体のテーマモード",
         light: "ライト",
         dark: "ダーク",
         switchTo: "{{label}}テーマに切り替え",

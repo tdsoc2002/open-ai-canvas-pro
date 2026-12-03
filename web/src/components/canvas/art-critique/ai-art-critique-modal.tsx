@@ -30,7 +30,7 @@ import { ApprovedToolExecution, type ApprovedToolExecutionState } from "@/servic
 import { getActiveUserScope } from "@/lib/user-scope";
 import { modelOptionLabel, useEffectiveConfig } from "@/stores/use-config-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
-import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
 export { ART_CRITIQUE_STAGE_PROGRESS } from "./ai-art-critique-report";
 
