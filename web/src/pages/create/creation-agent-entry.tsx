@@ -13,7 +13,7 @@ import { hasRemoteUserDataSyncSession } from "@/services/user-data-sync";
 import storyboardArtwork from "./assets/creation-agent-storyboard.webp";
 
 /** 进入时只分配草稿 ID；明确提交创作时再建立同一画布的服务端记录。 */
-export function CreationAgentEntry({ modeControl }: { modeControl?: ReactNode }) {
+export function CreationAgentEntry({ compact = false, modeControl }: { compact?: boolean; modeControl?: ReactNode }) {
     const { t } = useTranslation();
     const agentName = useAppearanceStore(selectAgentName);
     const navigate = useNavigate();
@@ -57,28 +57,27 @@ export function CreationAgentEntry({ modeControl }: { modeControl?: ReactNode })
     };
     return (
         <section className="creation-agent-entry" aria-label={t("create.agentEntry.region", { agentName })}>
-            {modeControl ? (
-                <div className="creation-agent-mode-control">{modeControl}</div>
-            ) : (
+            {modeControl ? <div className="creation-agent-mode-control">{modeControl}</div> : null}
+            {compact ? null : (
                 <div className="creation-agent-orb" aria-hidden="true">
                     <AgentOrb size={88} />
                 </div>
             )}
             <div className="creation-agent-copy">
-                {modeControl ? null : <span className="creation-agent-eyebrow">{agentName}</span>}
-                <h2>{t(modeControl ? "create.agentEntry.compactTitle" : "create.agentEntry.title")}</h2>
+                {compact ? null : <span className="creation-agent-eyebrow">{agentName}</span>}
+                <h2>{t(compact ? "create.agentEntry.compactTitle" : "create.agentEntry.title")}</h2>
                 <p>{t("create.agentEntry.description", { agentName })}</p>
             </div>
             <div className="creation-agent-actions">
                 <Button type="primary" loading={busy} disabled={!hydrated} onClick={() => void start()}>
-                    {created.current ? t("create.agentEntry.retryEnter") : t(modeControl ? "create.agentEntry.compactNewCanvas" : "create.agentEntry.newCanvas", { agentName })}
+                    {created.current ? t("create.agentEntry.retryEnter") : t(compact ? "create.agentEntry.compactNewCanvas" : "create.agentEntry.newCanvas", { agentName })}
                     <ArrowRight aria-hidden="true" />
                 </Button>
-                <Button type={modeControl ? "text" : "default"} icon={<FolderOpen aria-hidden="true" />} disabled={busy} onClick={() => navigate(workspacePath("/canvas?agent=1"))}>
+                <Button type={compact ? "text" : "default"} icon={<FolderOpen aria-hidden="true" />} disabled={busy} onClick={() => navigate(workspacePath("/canvas?agent=1"))}>
                     {t("create.agentEntry.continueExisting")}
                 </Button>
             </div>
-            {modeControl ? <img className="creation-agent-storyboard" src={storyboardArtwork} alt="" width={720} height={480} decoding="async" /> : null}
+            {compact ? <img className="creation-agent-storyboard" src={storyboardArtwork} alt="" width={720} height={480} decoding="async" /> : null}
             {error ? (
                 <p className="creation-agent-error" role="alert">
                     {error}

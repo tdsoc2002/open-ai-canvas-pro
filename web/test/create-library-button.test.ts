@@ -20,19 +20,21 @@ function readCreateWorkspaceSource() {
 }
 
 describe("creation library button", () => {
-    test("compact home separates native reference upload from asset library selection", () => {
+    test("compact home offers native upload and library selection from the bottom add menu", () => {
         const workspace = readCreateWorkspaceSource();
-        const row = workspace.slice(workspace.indexOf('className="creation-reference-entry-row"'), workspace.indexOf('className="creation-chat-editor"'));
+        const dockStart = workspace.indexOf('<footer className="creation-chat-dock">');
+        const dock = compactSource(workspace.slice(dockStart, workspace.indexOf("</footer>", dockStart)));
 
-        expect(row).toContain("本地上传");
-        expect(row).toContain("素材库");
-        expect(row).toContain("localReferenceInputRef.current?.click()");
-        expect(row).toContain("onClick={props.onOpenLibrary}");
-        expect(row).toContain("props.onUploadReferences(files)");
+        expect(dock).toContain('className="creation-chat-control creation-reference-trigger"');
+        expect(dock).toContain('key: "upload", label: "本地上传"');
+        expect(dock).toContain("localReferenceInputRef.current?.click()");
+        expect(dock).toContain('key: "library", label: "素材库"');
+        expect(dock).toContain("onClick: props.onOpenLibrary");
+        expect(dock).toContain("props.onUploadReferences(files)");
         expect(readCreateSource()).toContain("onUploadReferences: uploadLocalReferences");
     });
 
-    test("keeps library selection in the reference area instead of the bottom dock", () => {
+    test("keeps the expanded reference controls and the priced submit action", () => {
         const source = readCreateWorkspaceSource();
         const dockStart = source.indexOf('<footer className="creation-chat-dock">');
         const dockEnd = source.indexOf("</footer>", dockStart);

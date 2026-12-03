@@ -15,9 +15,9 @@
     text-align: start;
 }
 .creation-mode-menu .ant-dropdown-menu .ant-dropdown-menu-item-icon {
-    width: var(--icon-size);
-    height: var(--icon-size);
-    margin-inline-end: calc(var(--picker-icon-column) - var(--icon-size));
+    width: var(--space-5);
+    height: var(--space-5);
+    margin-inline-end: calc(var(--picker-icon-column) - var(--space-5));
     flex-shrink: 0;
 }
 .creation-mode-menu .ant-dropdown-menu-item-selected {
@@ -38,7 +38,7 @@
     width: var(--icon-size);
     height: var(--icon-size);
     flex-shrink: 0;
-    color: var(--brand, currentColor);
+    color: currentColor;
 }
 /* 类型菜单的交互态覆盖工作区内通用的 AntD 菜单状态。 */
 @layer utilities {
@@ -397,6 +397,18 @@
     padding: 4px;
     border-radius: 12px;
     background: var(--user-surface-muted);
+}
+.creation-mode-tabs.is-expanded {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    margin-bottom: var(--space-4);
+}
+.creation-mode-tabs.is-expanded .creation-mode-button {
+    padding-inline: var(--space-2);
+    overflow-wrap: anywhere;
+}
+.creation-mode-tabs.is-expanded .creation-mode-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
 }
 .creation-mode-indicator {
     position: absolute;
@@ -1069,33 +1081,68 @@ html:not(.dark) :is(.app-user-overlays, .app-product-overlays) .creation-control
     padding-block: var(--space-1);
 }
 
+.creation-image-settings-title {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: var(--control-border-width) solid var(--border);
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: var(--lh-heading);
+}
+
 :is(.app-user-overlays, .app-product-overlays) .is-image-settings .creation-parameter-menu {
-    width: min(432px, calc(100vw - var(--space-8))) !important;
-    max-height: 60dvh;
-    padding: var(--space-4) !important;
+    width: min(384px, calc(100vw - var(--space-8))) !important;
+    max-height: min(352px, calc(50dvh - var(--space-16)));
+    padding: var(--space-3) var(--space-4) !important;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
 }
 
 .is-image-settings .creation-parameter-menu :is(.image-size-ratios, .image-size-tiers, .creation-choice-grid.is-quality) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--space-16)), 1fr)) !important;
-    gap: var(--picker-row-gap);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-12) + var(--space-2))), 1fr)) !important;
+    gap: var(--space-1);
 }
 
-.is-image-settings .creation-parameter-menu :is(.image-size-tiers button, .image-size-ratios button, .creation-choice-grid.is-quality button) {
+:is(.app-user-overlays, .app-product-overlays) .is-image-settings .creation-parameter-menu button[aria-pressed] {
+    border: var(--control-border-width) solid var(--border) !important;
     border-radius: var(--control-radius) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--user-ink-muted) !important;
     font-size: var(--fs-caption) !important;
+}
+
+.is-image-settings .creation-parameter-menu .image-size-tiers button {
+    min-height: var(--space-8);
+    padding-block: var(--space-1);
+}
+
+.is-image-settings .creation-parameter-menu .image-size-ratios button {
+    min-height: var(--space-12);
+    gap: var(--space-half);
+    padding-block: var(--space-1);
 }
 
 .is-image-settings .image-size-ratios button:has(> .image-size-ratio-icon) {
     display: grid;
-    grid-template-rows: var(--space-6) auto;
+    grid-template-rows: var(--space-5) auto;
     place-items: center;
     font-variant-numeric: tabular-nums;
 }
 
+.is-image-settings .image-size-ratio-icon {
+    scale: 0.8;
+}
+
 .is-image-settings .image-size-label {
     font-size: var(--fs-caption);
+}
+
+.is-image-settings .image-size-ratio-hint {
+    margin-block-start: 0;
+    white-space: normal;
 }
 
 .is-image-settings .image-size-output {
@@ -1106,9 +1153,30 @@ html:not(.dark) :is(.app-user-overlays, .app-product-overlays) .creation-control
     margin-block-start: var(--space-3) !important;
 }
 
-:is(.app-user-overlays, .app-product-overlays) .is-image-settings .creation-parameter-menu :is(.image-size-tiers button, .image-size-ratios button):not([aria-pressed="true"], :disabled):hover {
+:is(.app-user-overlays, .app-product-overlays) .is-image-settings .creation-parameter-menu button[aria-pressed]:not([aria-pressed="true"], :disabled):hover {
     background: var(--user-surface-hover) !important;
     color: var(--user-ink) !important;
+}
+
+:is(.app-user-overlays, .app-product-overlays) .is-image-settings .creation-parameter-menu button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--brand, var(--control-selected-fg)) 44%, var(--border)) !important;
+    background: color-mix(in srgb, var(--brand, var(--control-selected-fg)) 13%, var(--popover)) !important;
+    color: var(--control-selected-fg) !important;
+}
+
+.is-image-settings .creation-parameter-menu div:has(> .ant-switch) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.is-image-settings .creation-parameter-menu div:has(> .ant-switch) > * {
+    margin: 0;
+}
+
+.is-image-settings .creation-parameter-menu div:has(> .ant-switch) > p {
+    grid-column: 1 / -1;
 }
 
 /* 长提示词保持编辑器可控：按当前字号最多展示约 12 行，继续输入时只在编辑区内部滚动。 */

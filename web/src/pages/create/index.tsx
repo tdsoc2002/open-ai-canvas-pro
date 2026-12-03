@@ -142,7 +142,7 @@ function writeComposerPref(key: string, value: boolean) {
 
 export default function CreatePage() {
     const { t } = useTranslation();
-    const [agentMode, setAgentMode] = useState(false);
+    const [classicAgentMode, setAgentMode] = useState(false);
     const { message: toast, modal } = App.useApp();
     const navigate = useNavigate();
     const location = useLocation();
@@ -153,6 +153,7 @@ export default function CreatePage() {
     const themePack = useThemePack();
     const themeHomeHeading = themePack?.copy?.homeHeading;
     const compactHome = themePack?.creationLayout === "compact";
+    const agentMode = !compactHome && classicAgentMode;
     const config = useEffectiveConfig();
     const composerPreferencesHydrated = useCreationPreferencesStore((state) => state.hydrated);
     const rememberMode = useCreationPreferencesStore((state) => state.rememberMode);
@@ -1767,6 +1768,19 @@ export default function CreatePage() {
         },
     };
 
+    const selectHomeMode = (next: CreationMode) => {
+        setAgentMode(false);
+        selectMode(next);
+    };
+    const compactModeControl = compactHome ? (
+        <CreationModeMenu
+            mode={mode}
+            onModeChange={selectHomeMode}
+            disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy}
+            showAll={!userId}
+        />
+    ) : null;
+
     return (
         <>
             <div className="creation-home relative flex h-full min-h-0 flex-col overflow-hidden">
@@ -1851,56 +1865,14 @@ export default function CreatePage() {
                                         </button>
                                     ) : null}
                                 </header>
+                                {!userId ? compactModeControl : null}
                                 <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
                                     {compactHome ? (
-                                        <>
-                                            {agentMode ? (
-                                                <div className="creation-composer-shell creation-agent-shell">
-                                                    <CreationAgentEntry
-                                                        modeControl={
-                                                            <CreationModeMenu
-                                                                mode={mode}
-                                                                agentActive
-                                                                onAgentSelect={() => setAgentMode(true)}
-                                                                onModeChange={(next) => {
-                                                                    setAgentMode(false);
-                                                                    selectMode(next);
-                                                                }}
-                                                            />
-                                                        }
-                                                    />
-                                                </div>
-                                            ) : (
-                                                <div className="creation-empty-composer">
-                                                    <CreationComposer
-                                                        {...composerProps}
-                                                        variant="empty"
-                                                        compact
-                                                        modeControl={
-                                                            <CreationModeMenu
-                                                                mode={mode}
-                                                                onAgentSelect={() => setAgentMode(true)}
-                                                                onModeChange={(next) => {
-                                                                    setAgentMode(false);
-                                                                    selectMode(next);
-                                                                }}
-                                                                disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy}
-                                                            />
-                                                        }
-                                                    />
-                                                </div>
-                                            )}
-                                        </>
+                                        <div className="creation-empty-composer">
+                                            <CreationComposer {...composerProps} variant="empty" compact modeControl={userId ? compactModeControl : null} />
+                                        </div>
                                     ) : (
-                                        <CreationModeCard
-                                            mode={mode}
-                                            agentActive={agentMode}
-                                            onAgentSelect={() => setAgentMode(true)}
-                                            onModeChange={(next) => {
-                                                setAgentMode(false);
-                                                selectMode(next);
-                                            }}
-                                        >
+                                        <CreationModeCard mode={mode} agentActive={agentMode} onAgentSelect={() => setAgentMode(true)} onModeChange={selectHomeMode}>
                                             {agentMode ? (
                                                 <CreationAgentEntry />
                                             ) : (

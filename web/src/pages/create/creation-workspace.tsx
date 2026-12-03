@@ -32,9 +32,10 @@ import {
     MessageSquareText,
     Minimize2,
     Plus,
-    SlidersHorizontal,
+    Settings2,
     Trash2,
     Upload,
+    Video,
     Waves,
     X,
     Orbit,
@@ -63,7 +64,6 @@ import { quoteModel } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
-import { selectAgentName, useAppearanceStore } from "@/stores/use-appearance-store";
 import type { PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
 import { type CreationReference } from "./creation-references";
 import { hasCreationReferenceDrop, readCreationReferenceDrop, type CreationReferenceDrop } from "./creation-reference-drop";
@@ -239,21 +239,41 @@ type ComposerProps = {
 type CreationReferenceFilter = "all" | "image" | "video" | "audio" | "file";
 
 /** 与 LJCanvas 首页一致的模式入口，所有动作仍走当前页面的真实状态。 */
-export function CreationModeMenu({ mode, onModeChange, agentActive = false, onAgentSelect, disabled = false }: { mode: CreationMode; onModeChange: (mode: CreationMode) => void; agentActive?: boolean; onAgentSelect: () => void; disabled?: boolean }) {
+export function CreationModeMenu({
+    mode,
+    onModeChange,
+    disabled = false,
+    showAll = false,
+}: {
+    mode: CreationMode;
+    onModeChange: (mode: CreationMode) => void;
+    disabled?: boolean;
+    showAll?: boolean;
+}) {
     const [open, setOpen] = useState(false);
-    const agentName = useAppearanceStore(selectAgentName);
     const items = [
-        ...(!workspaceTeamId ? ([{ key: "agent", label: agentName, icon: <Orbit aria-hidden="true" /> }] as const) : []),
         { key: "image", label: "图片生成", icon: <ImageIcon aria-hidden="true" /> },
-        { key: "video", label: "视频生成", icon: <Film aria-hidden="true" /> },
+        { key: "video", label: "视频生成", icon: <Video aria-hidden="true" /> },
         { key: "text", label: "文本创作", icon: <MessageSquareText aria-hidden="true" /> },
     ] as const;
-    const activeKey = agentActive ? "agent" : mode;
-    const active = items.find((item) => item.key === activeKey)!;
+    if (showAll) {
+        return (
+            <div className="creation-mode-tabs is-expanded" role="group" aria-label="创作模式">
+                {items.map(({ key, label, icon }) => (
+                    <button key={key} type="button" className="creation-mode-button" aria-pressed={key === mode} disabled={disabled} onClick={() => onModeChange(key)}>
+                        {key === mode ? <span className="creation-mode-indicator" aria-hidden /> : null}
+                        {icon}
+                        <span>{label}</span>
+                    </button>
+                ))}
+            </div>
+        );
+    }
+    const active = items.find((item) => item.key === mode)!;
     return (
         <Dropdown
             trigger={["click"]}
-            placement="bottomLeft"
+            placement="topLeft"
             autoFocus
             open={open}
             onOpenChange={setOpen}
@@ -261,21 +281,20 @@ export function CreationModeMenu({ mode, onModeChange, agentActive = false, onAg
             classNames={{ root: "creation-mode-menu" }}
             menu={{
                 selectable: true,
-                selectedKeys: [activeKey],
+                selectedKeys: [mode],
                 items: items.map((item) => ({
                     key: item.key,
                     icon: item.icon,
                     label: (
                         <span className="creation-mode-menu-label">
                             {item.label}
-                            {item.key === activeKey ? <Check aria-hidden="true" /> : null}
+                            {item.key === mode ? <Check aria-hidden="true" /> : null}
                         </span>
                     ),
                 })),
                 onClick: ({ key }) => {
                     setOpen(false);
-                    if (key === "agent") onAgentSelect();
-                    else if (key === "image" || key === "video" || key === "text") onModeChange(key);
+                    if (key === "image" || key === "video" || key === "text") onModeChange(key);
                 },
             }}
         >
@@ -301,6 +320,7 @@ export function CreationComposer(props: ComposerProps) {
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
     const [previewType, setPreviewType] = useState<"image" | "video">("image");
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
+    const [referenceMenuOpen, setReferenceMenuOpen] = useState(false);
     const [promptHeight, setPromptHeight] = useState(CREATION_PROMPT_MIN_HEIGHT);
     const [referenceFilter, setReferenceFilter] = useState<CreationReferenceFilter>("all");
     const [canDragReferences, setCanDragReferences] = useState(false);
@@ -522,35 +542,6 @@ export function CreationComposer(props: ComposerProps) {
                 </div>
             ) : null}
             <div className="creation-chat-writing-surface">
-                {props.compact && referencesSupported ? (
-                    <div className="creation-reference-entry-row" role="group" aria-label="参考内容" aria-busy={props.referenceUploadBusy}>
-                        {!teamTextReferences ? (
-                            <>
-                                <input
-                                    ref={localReferenceInputRef}
-                                    type="file"
-                                    hidden
-                                    multiple
-                                    accept={props.mode === "text" ? "image/*,video/*,audio/*" : creationUploadAccept(props.mode)}
-                                    disabled={interactionBusy || !canAddMoreReferences}
-                                    onChange={(event) => {
-                                        const files = Array.from(event.currentTarget.files || []);
-                                        event.currentTarget.value = "";
-                                        if (files.length) props.onUploadReferences(files);
-                                    }}
-                                />
-                                <button type="button" className="creation-reference-entry" onClick={() => localReferenceInputRef.current?.click()} disabled={interactionBusy || !canAddMoreReferences}>
-                                    {props.referenceUploadBusy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-                                    <span>{props.referenceUploadBusy ? "上传中" : "本地上传"}</span>
-                                </button>
-                            </>
-                        ) : null}
-                        <button type="button" className="creation-reference-entry" onClick={props.onOpenLibrary} disabled={interactionBusy || !canAddMoreReferences}>
-                            <FolderOpen aria-hidden="true" />
-                            <span>素材库</span>
-                        </button>
-                    </div>
-                ) : null}
                 <div className="creation-chat-editor">
                     <div className="creation-chat-editor-input" style={props.variant === "empty" ? { height: promptHeight } : undefined}>
                         <CanvasResourceMentionTextarea
@@ -692,6 +683,54 @@ export function CreationComposer(props: ComposerProps) {
             </div>
             <footer className="creation-chat-dock">
                 <div className="creation-chat-controls">
+                    {props.compact && referencesSupported ? (
+                        <>
+                            {!teamTextReferences ? (
+                                <input
+                                    ref={localReferenceInputRef}
+                                    type="file"
+                                    hidden
+                                    multiple
+                                    accept={props.mode === "text" ? "image/*,video/*,audio/*" : creationUploadAccept(props.mode)}
+                                    disabled={interactionBusy || !canAddMoreReferences}
+                                    onChange={(event) => {
+                                        const files = Array.from(event.currentTarget.files || []);
+                                        event.currentTarget.value = "";
+                                        if (files.length) props.onUploadReferences(files);
+                                    }}
+                                />
+                            ) : null}
+                            <Dropdown
+                                trigger={["click"]}
+                                placement="topLeft"
+                                autoFocus
+                                open={referenceMenuOpen}
+                                onOpenChange={setReferenceMenuOpen}
+                                disabled={interactionBusy || !canAddMoreReferences}
+                                classNames={{ root: "creation-mode-menu" }}
+                                menu={{
+                                    items: [
+                                        ...(!teamTextReferences ? [{ key: "upload", label: "本地上传", icon: <Upload aria-hidden="true" />, onClick: () => localReferenceInputRef.current?.click() }] : []),
+                                        { key: "library", label: "素材库", icon: <FolderOpen aria-hidden="true" />, onClick: props.onOpenLibrary },
+                                    ],
+                                    onClick: () => setReferenceMenuOpen(false),
+                                }}
+                            >
+                                <button
+                                    type="button"
+                                    className="creation-chat-control creation-reference-trigger"
+                                    disabled={interactionBusy || !canAddMoreReferences}
+                                    aria-label={props.referenceUploadBusy ? "正在上传参考内容" : addReferenceLabel}
+                                    aria-busy={props.referenceUploadBusy}
+                                    aria-haspopup="menu"
+                                    aria-expanded={referenceMenuOpen}
+                                    title={addReferenceLabel}
+                                >
+                                    {props.referenceUploadBusy ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                                </button>
+                            </Dropdown>
+                        </>
+                    ) : null}
                     {props.modeControl}
                     {props.variant === "thread" ? <ModePicker mode={props.mode} onModeChange={props.onModeChange} /> : null}
                     {!props.compact && referencesSupported && !props.attachments.length ? (
@@ -734,7 +773,7 @@ export function CreationComposer(props: ComposerProps) {
                             }}
                             renderTrigger={(triggerProps, summary) => (
                                 <button type="button" className="creation-chat-control creation-chat-select" {...triggerProps}>
-                                    <SlidersHorizontal aria-hidden="true" />
+                                    <Settings2 aria-hidden="true" />
                                     <span>{summary}</span>
                                     <ChevronDown aria-hidden="true" />
                                 </button>
@@ -977,7 +1016,7 @@ function ImageSettingsMenu(props: ComposerProps) {
         ...(imageBatchLimit > 1 ? [`${props.count} 张`] : []),
     ].join(" · ");
     const panel = props.imageProfile.parameters ? (
-        <div className="creation-parameter-menu max-h-[65vh] overflow-y-auto">
+        <div className="creation-parameter-menu">
             <ImageParameterFields
                 profile={props.imageProfile}
                 countLimit={imageBatchLimit}
@@ -1059,18 +1098,23 @@ function ImageSettingsMenu(props: ComposerProps) {
             open={open}
             onOpenChange={setOpen}
             trigger="click"
-            placement="bottomLeft"
-            align={{ offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: true } }}
+            placement="topLeft"
+            align={{ offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: false } }}
             arrow={false}
             classNames={{
                 root: "creation-control-popover is-image-settings",
                 container: "creation-control-popover-surface",
                 content: "creation-control-popover-content",
             }}
-            content={panel}
+            content={
+                <>
+                    <h3 className="creation-image-settings-title">图片设置</h3>
+                    {panel}
+                </>
+            }
         >
             <button type="button" className="creation-chat-control creation-chat-select" aria-label={`生成设置：${summary}`} aria-expanded={open}>
-                <SlidersHorizontal aria-hidden="true" />
+                <Settings2 aria-hidden="true" />
                 <span>{summary}</span>
                 <ChevronDown aria-hidden="true" />
             </button>
