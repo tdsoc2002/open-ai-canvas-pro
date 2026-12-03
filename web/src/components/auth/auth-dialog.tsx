@@ -90,24 +90,9 @@ function AuthDialogStage() {
     return (
         <aside className="auth-dialog-stage" data-default-media={usesDefaultMedia}>
             {videoActive ? (
-                <video
-                    className="auth-dialog-stage-media"
-                    src={appearance.authVideoUrl}
-                    poster={imageSrc}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    preload="metadata"
-                />
+                <video className="auth-dialog-stage-media" src={appearance.authVideoUrl} poster={imageSrc} autoPlay muted loop playsInline preload="metadata" />
             ) : failedImageSrc !== imageSrc ? (
-                <img
-                    className="auth-dialog-stage-media"
-                    src={imageSrc}
-                    alt=""
-                    decoding="async"
-                    onError={() => setFailedImageSrc(imageSrc)}
-                />
+                <img className="auth-dialog-stage-media" src={imageSrc} alt="" decoding="async" onError={() => setFailedImageSrc(imageSrc)} />
             ) : null}
             <div aria-hidden className="auth-dialog-stage-scrim" />
 

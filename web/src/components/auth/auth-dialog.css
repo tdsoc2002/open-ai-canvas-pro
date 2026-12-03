@@ -102,13 +102,7 @@
 .auth-dialog-stage-scrim {
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--auth-stage-surface) 56%, transparent),
-        transparent 28% 46%,
-        color-mix(in srgb, var(--auth-stage-surface) 87%, transparent) 77%,
-        var(--auth-stage-surface)
-    );
+    background: linear-gradient(180deg, color-mix(in srgb, var(--auth-stage-surface) 56%, transparent), transparent 28% 46%, color-mix(in srgb, var(--auth-stage-surface) 87%, transparent) 77%, var(--auth-stage-surface));
     pointer-events: none;
 }
 
