@@ -755,6 +755,12 @@ export function CanvasNodePromptPanel({
                         onReferenceFilesDrop={onReplaceReferenceFiles ? (reference, files) => onReplaceReferenceFiles(node.id, reference, files) : undefined}
                         onContentSizeChange={expanded ? setExpandedPromptContentHeight : setPromptContentHeight}
                         actionsRef={expanded ? expandedPromptEditorActionsRef : promptEditorActionsRef}
+                        onPointerDown={(event) => {
+                            event.currentTarget.dataset.inputModality = "pointer";
+                        }}
+                        onBlurCapture={(event) => {
+                            delete event.currentTarget.dataset.inputModality;
+                        }}
                         containerClassName="min-h-0 flex-1"
                         className="canvas-node-composer-input thin-scrollbar"
                         style={{ fontSize, lineHeight: 1.6 }}

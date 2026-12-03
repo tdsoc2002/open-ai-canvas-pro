@@ -12822,7 +12822,8 @@
         box-shadow: none;
     }
 
-    .canvas-node-composer-input:focus-visible {
+    /* 可编辑区域点击时也可能命中 :focus-visible。 */
+    .canvas-node-composer-input:focus-visible:not([data-input-modality="pointer"]) {
         outline: var(--stroke-1) solid var(--control-focus-ring);
         outline-offset: -1px;
     }
