@@ -1,12 +1,13 @@
 package auth
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
-	"yingce/backend/internal/repository"
 )
 
 func TestLoginLogMasksAttemptedContacts(t *testing.T) {
@@ -51,59 +52,48 @@ func TestLoginLogRegistrationSource(t *testing.T) {
 	}
 }
 
-func TestLoginLogVerificationMethodsAndInvalidCode(t *testing.T) {
+func TestPhonePasswordLogin(t *testing.T) {
+	s, db, user, _ := newProfileTestService(t)
+	const phone = "+8613800000000"
+	if err := db.Model(user).Update("phone", phone).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertUnauthorized := func(account, password string) {
+		t.Helper()
+		result, err := s.Login(LoginRequest{Username: account, Password: password})
+		var appErr *kernel.AppError
+		if result != nil || !errors.As(err, &appErr) || appErr.Status != 401 {
+			t.Fatalf("Login(%q) result = %v, err = %v", account, result != nil, err)
+		}
+	}
+	assertUnauthorized(phone, "old-password")
+	if err := db.Model(user).Update("phone_verified_at", time.Now()).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertUnauthorized(phone, "wrong-password")
+	assertUnauthorized(phone, "")
+	for _, account := range []string{phone, "13800000000"} {
+		subject, err := s.LoginRateLimitSubject(account)
+		if err != nil || subject != "user:"+user.ID {
+			t.Fatalf("LoginRateLimitSubject(%q) = %q, %v", account, subject, err)
+		}
+		result, err := s.Login(LoginRequest{Username: account, Password: "old-password"})
+		if err != nil || result.User.ID != user.ID {
+			t.Fatalf("Login(%q) failed: %v", account, err)
+		}
+	}
+}
+
+func TestLegacyVerificationLoginPolicyCannotIssueTicket(t *testing.T) {
+	s, db, _, _ := newProfileTestService(t)
+	if err := db.Create(&model.SystemSetting{Key: authPolicyKey, ValueJSON: `{"smsLogin":true,"emailLogin":true}`}).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, method := range []string{"email", "sms"} {
-		for _, valid := range []bool{true, false} {
-			t.Run(method+map[bool]string{true: "/success", false: "/failure"}[valid], func(t *testing.T) {
-				s, db, u, _ := newProfileTestService(t)
-				bonusHost := &signupBonusSpyHost{Host: s.host}
-				s.host = bonusHost
-				policy := VerificationPolicy{SMSLogin: true, EmailLogin: true}
-				raw, _ := json.Marshal(policy)
-				if err := db.Create(&model.SystemSetting{Key: authPolicyKey, ValueJSON: string(raw)}).Error; err != nil {
-					t.Fatal(err)
-				}
-				secret := strings.Repeat("s", 64)
-				v := model.AuthVerification{ID: "login-verification", TokenHash: HashToken(secret), Purpose: "login", Method: method, UserID: u.ID, CredentialHash: repository.ProfileCredentialHash(u.PasswordHash), PolicyHash: policy.hash(), Ready: true, ExpiresAt: time.Now().Add(time.Hour)}
-				if method == "email" {
-					v.Email = u.Email
-					v.EmailHash, _ = s.verificationHash(v.ID + ":email:" + v.Email + ":123456")
-					if err := db.Model(u).Update("email_verified_at", time.Now()).Error; err != nil {
-						t.Fatal(err)
-					}
-				} else {
-					v.Phone = "+8613812345678"
-					v.PhoneHash, _ = s.verificationHash(v.ID + ":sms:" + v.Phone + ":123456")
-					if err := db.Model(u).Updates(map[string]any{"phone": v.Phone, "phone_verified_at": time.Now()}).Error; err != nil {
-						t.Fatal(err)
-					}
-				}
-				if err := db.Create(&v).Error; err != nil {
-					t.Fatal(err)
-				}
-				code := "123456"
-				if !valid {
-					code = "000000"
-				}
-				_, err := s.LoginVerification(VerificationConfirm{Ticket: v.ID + "." + secret, EmailCode: code, SMSCode: code, LoginContext: LoginContext{IP: "192.0.2.3"}})
-				if (err == nil) != valid {
-					t.Fatalf("verification error: %v", err)
-				}
-				var event model.LoginLog
-				if err := db.First(&event).Error; err != nil {
-					t.Fatal(err)
-				}
-				want := "success"
-				if !valid {
-					want = "failed"
-				}
-				if event.Method != method || event.Result != want || event.UserID == nil || *event.UserID != u.ID {
-					t.Fatalf("verification log: %#v", event)
-				}
-				if len(bonusHost.userIDs) != 0 {
-					t.Fatalf("login verification signup bonus calls = %v, want none", bonusHost.userIDs)
-				}
-			})
+		ticket, err := s.StartVerification(context.Background(), nil, VerificationRequest{Purpose: "login", Method: method})
+		var appErr *kernel.AppError
+		if ticket != nil || !errors.As(err, &appErr) || appErr.Status != 403 {
+			t.Fatalf("login verification %q was not rejected: %v", method, err)
 		}
 	}
 }

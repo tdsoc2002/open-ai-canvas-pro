@@ -17,7 +17,7 @@ function environment(user: unknown = null) {
         teamTextReferences: false,
         useUserStore: { getState: () => ({ user }) },
         setLibraryOpen: (open: boolean) => events.push(["library", open]),
-        openAuth: (options: unknown) => events.push(["auth", options]),
+        openAuth: () => events.push(["auth"]),
     };
     return { events, scope, requireCreationLogin: callback("index.tsx", "requireCreationLogin", scope) };
 }
@@ -32,10 +32,7 @@ test("游客打开素材库、上传、确认选择和拖入替换均进入登�
         const env = environment();
         const handler = callback("index.tsx", name, { ...env.scope, requireCreationLogin: env.requireCreationLogin });
         await handler(...args);
-        expect(env.events).toEqual([
-            ["library", false],
-            ["auth", { preferDialog: true }],
-        ]);
+        expect(env.events).toEqual([["library", false], ["auth"]]);
     }
 });
 
@@ -48,5 +45,5 @@ test("已登录用户正常打开素材库", () => {
 test("游客启动 Agent 先登录，不创建画布或进入错误状态", async () => {
     const env = environment();
     await callback("creation-agent-entry.tsx", "start", { ...env.scope, lock: { current: false } })();
-    expect(env.events).toEqual([["auth", { preferDialog: true }]]);
+    expect(env.events).toEqual([["auth"]]);
 });

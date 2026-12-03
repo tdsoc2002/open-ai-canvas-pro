@@ -370,7 +370,7 @@ export default function AppearanceSettingsPage() {
         if (!setting?.configured || saving || refreshing || restoring || canvasUploading) return;
         modal.confirm({
             title: "恢复乐见画布默认外观？",
-            content: "站点外观配置会立即恢复为项目内置值，包含品牌、画布 Agent、登录页、SEO、备案和皮肤主题。原配置引用的已上传文件仍保留在存储资源中。",
+            content: "站点外观配置会立即恢复为项目内置值，包含品牌、画布 Agent、登录弹窗、SEO、备案和皮肤主题。原配置引用的已上传文件仍保留在存储资源中。",
             okText: "恢复默认",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -424,12 +424,12 @@ export default function AppearanceSettingsPage() {
         }
         if (!nextAuthHeroTitle || Array.from(nextAuthHeroTitle).length > 80 || hasUnsupportedControlCharacter(nextAuthHeroTitle)) {
             setActiveTab("auth");
-            message.error("登录页主标题必须为 1 到 80 个字符，可使用换行");
+            message.error("登录弹窗主标题必须为 1 到 80 个字符，可使用换行");
             return;
         }
         if (Array.from(nextAuthHeroDescription).length > 160 || hasUnsupportedControlCharacter(nextAuthHeroDescription)) {
             setActiveTab("auth");
-            message.error("登录页说明文案不能超过 160 个字符，可使用换行");
+            message.error("登录弹窗说明文案不能超过 160 个字符，可使用换行");
             return;
         }
         for (const [value, label, max, tab] of [
@@ -593,7 +593,7 @@ export default function AppearanceSettingsPage() {
                                     >
                                         <div className="admin-appearance-brand-layout">
                                             <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
-                                                <Form.Item label="品牌名称" extra="1–40 个字符。保存后同步到登录页、工作台、管理后台与浏览器标题。">
+                                                <Form.Item label="品牌名称" extra="1–40 个字符。保存后同步到登录弹窗、工作台、管理后台与浏览器标题。">
                                                     <Input value={brandName} maxLength={40} showCount placeholder="输入品牌名称" onChange={(event) => setBrandName(event.target.value)} />
                                                 </Form.Item>
                                                 <Form.Item label="英文品牌标识" extra="1–48 位小写字母、数字或连字符，例如 hima-studio。对象存储可一键采用该值作为路径前缀。">
@@ -664,13 +664,13 @@ export default function AppearanceSettingsPage() {
                             },
                             {
                                 key: "auth",
-                                label: "登录页",
+                                label: "登录弹窗",
                                 destroyOnHidden: true,
                                 children: (
                                     <SettingsSectionCard
                                         className="admin-appearance-section admin-appearance-auth-section"
                                         icon={<MonitorPlay className="size-4" aria-hidden="true" />}
-                                        title="登录页内容与媒体"
+                                        title="登录弹窗内容与媒体"
                                         description="登录、注册与找回密码共享左侧品牌文案和影片；更换视频会同时取消旧封面，避免品牌串帧。"
                                         status={
                                             <AdminStatusBadge
@@ -682,10 +682,10 @@ export default function AppearanceSettingsPage() {
                                         <div className="admin-appearance-auth-layout">
                                             <div className="admin-appearance-auth-controls">
                                                 <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
-                                                    <Form.Item label="登录页主标题" extra="1–80 个字符，可换行；登录、注册和找回密码页面共用。">
-                                                        <Input.TextArea value={authHeroTitle} maxLength={80} showCount autoSize={{ minRows: 2, maxRows: 4 }} placeholder="输入登录页主标题" onChange={(event) => setAuthHeroTitle(event.target.value)} />
+                                                    <Form.Item label="登录弹窗主标题" extra="1–80 个字符，可换行；登录、注册和找回密码共用。">
+                                                        <Input.TextArea value={authHeroTitle} maxLength={80} showCount autoSize={{ minRows: 2, maxRows: 4 }} placeholder="输入登录弹窗主标题" onChange={(event) => setAuthHeroTitle(event.target.value)} />
                                                     </Form.Item>
-                                                    <Form.Item label="登录页说明文案（可选）" extra="最多 160 个字符，可换行；留空时不显示说明。">
+                                                    <Form.Item label="登录弹窗说明文案（可选）" extra="最多 160 个字符，可换行；留空时不显示说明。">
                                                         <Input.TextArea
                                                             value={authHeroDescription}
                                                             maxLength={160}
@@ -699,12 +699,12 @@ export default function AppearanceSettingsPage() {
                                                 <div className="admin-appearance-media-list">
                                                     <div className="admin-appearance-video-autoplay-option">
                                                         <span className="admin-appearance-video-autoplay-copy">
-                                                            <strong>登录页视频自动播放</strong>
+                                                            <strong>登录弹窗视频自动播放</strong>
                                                             <small>默认开启并静音循环播放；访客启用“减少动态效果”时仍尊重其系统偏好。</small>
                                                         </span>
                                                         <span className="admin-appearance-video-autoplay-control">
                                                             <span>{authVideoAutoplay ? "已开启" : "已关闭"}</span>
-                                                            <Switch checked={authVideoAutoplay} disabled={saving || refreshing || restoring} aria-label="登录页视频自动播放" onChange={setAuthVideoAutoplay} />
+                                                            <Switch checked={authVideoAutoplay} disabled={saving || refreshing || restoring} aria-label="登录弹窗视频自动播放" onChange={setAuthVideoAutoplay} />
                                                         </span>
                                                     </div>
                                                     <AssetPicker
@@ -731,10 +731,10 @@ export default function AppearanceSettingsPage() {
                                                     />
                                                 </div>
                                             </div>
-                                            <div className="admin-appearance-preview" aria-label="登录页实时预览">
+                                            <div className="admin-appearance-preview" aria-label="登录弹窗实时预览">
                                                 <div className="admin-appearance-preview-heading">
                                                     <div>
-                                                        <span>登录页实时预览</span>
+                                                        <span>登录弹窗实时预览</span>
                                                         <strong>{brandName.trim() || "未命名品牌"}</strong>
                                                     </div>
                                                     <AdminStatusBadge label={dirty ? "未保存" : "线上版本"} tone={dirty ? "warning" : "success"} />
@@ -748,11 +748,11 @@ export default function AppearanceSettingsPage() {
                                                     </span>
                                                     <span className="admin-appearance-preview-copy">
                                                         <small>{(brandSlug.trim() || "brand-studio").replace(/-+/g, " ").toLocaleUpperCase()}</small>
-                                                        <strong>{normalizeDraftCopy(authHeroTitle) || "请输入登录页主标题"}</strong>
+                                                        <strong>{normalizeDraftCopy(authHeroTitle) || "请输入登录弹窗主标题"}</strong>
                                                         {normalizeDraftCopy(authHeroDescription) ? <span>{normalizeDraftCopy(authHeroDescription)}</span> : null}
                                                     </span>
                                                 </div>
-                                                <p>预览与正式登录页使用同一文案和媒体。正式页面会先解析公开配置，再渲染品牌内容。</p>
+                                                <p>预览与登录弹窗使用同一文案和媒体。</p>
                                             </div>
                                         </div>
                                     </SettingsSectionCard>

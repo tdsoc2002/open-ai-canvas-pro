@@ -1,16 +1,21 @@
-/* 登录 / 注册 / 找回密码面板。独立登录页与登录弹窗共用；
-   颜色只消费 --auth-* 与全局语义 token，自定义皮肤的登录配色同样生效。 */
-
 .auth-panel {
+    --auth-field-bg: color-mix(in srgb, var(--foreground) 3%, var(--auth-card-bg));
+    --auth-field-bg-hover: color-mix(in srgb, var(--foreground) 5.5%, var(--auth-card-bg));
+    --auth-field-border: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --auth-field-border-hover: color-mix(in srgb, var(--foreground) 18%, transparent);
+    --auth-field-focus-border: color-mix(in srgb, var(--foreground) 28%, transparent);
+    --auth-field-focus-ring: color-mix(in srgb, var(--foreground) 6%, transparent);
     width: 100%;
     color: var(--foreground);
 }
 
-.auth-panel.is-page {
-    padding: var(--space-8);
-    border-radius: var(--r-2xl);
-    background: var(--auth-card-bg);
-    box-shadow: var(--elevation-card-hover);
+.dark .auth-panel {
+    --auth-field-bg: color-mix(in srgb, var(--foreground) 4.8%, var(--auth-card-bg));
+    --auth-field-bg-hover: color-mix(in srgb, var(--foreground) 7.5%, var(--auth-card-bg));
+    --auth-field-border: color-mix(in srgb, var(--foreground) 11%, transparent);
+    --auth-field-border-hover: color-mix(in srgb, var(--foreground) 20%, transparent);
+    --auth-field-focus-border: color-mix(in srgb, var(--foreground) 30%, transparent);
+    --auth-field-focus-ring: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
 .auth-panel-header {
@@ -19,10 +24,11 @@
 
 .auth-panel-title {
     margin: 0;
-    font-size: var(--fs-title);
+    font-size: var(--typ-display-sm);
     font-weight: 600;
     letter-spacing: var(--ls-title);
     line-height: var(--lh-heading);
+    overflow-wrap: anywhere;
 }
 
 .auth-panel-description {
@@ -52,11 +58,76 @@
 .auth-form-fields {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
 }
 
 .auth-form {
     gap: var(--space-5);
+}
+
+.auth-credential-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.auth-credential-field > label {
+    color: var(--foreground);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    line-height: var(--lh-heading);
+}
+
+.auth-credential-input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+}
+
+.auth-credential-recovery {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+}
+
+/* --- 登录控件细节：克制的细描边与柔和中性聚焦环，高于全局无边输入但低于传统皮肤覆写 --- */
+.auth-panel :where(.ant-input-outlined) {
+    min-height: 44px;
+    border-color: var(--auth-field-border) !important;
+    border-radius: calc(var(--input-radius, 8px) + 2px) !important;
+    background: var(--auth-field-bg) !important;
+    transition:
+        border-color var(--motion-instant) ease-out,
+        background-color var(--motion-instant) ease-out,
+        box-shadow var(--motion-instant) ease-out !important;
+}
+
+.auth-panel :where(.ant-input-outlined:not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):hover) {
+    border-color: var(--auth-field-border-hover) !important;
+    background: var(--auth-field-bg-hover) !important;
+}
+
+.auth-panel :where(.ant-input-outlined:is(:focus, .ant-input-focused, .ant-input-affix-wrapper-focused)) {
+    border-color: var(--auth-field-focus-border) !important;
+    background: var(--auth-field-bg-hover) !important;
+    box-shadow: 0 0 0 3px var(--auth-field-focus-ring) !important;
+}
+
+.auth-panel :where(.ant-btn-lg) {
+    height: 44px;
+    border-radius: calc(var(--button-radius, 8px) + 2px);
+    font-weight: 500;
+}
+
+.auth-panel :where(.ant-btn-primary.ant-btn-lg) {
+    font-weight: 600;
+}
+
+.auth-oauth-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
 }
 
 .auth-turnstile {
@@ -81,7 +152,7 @@
 @media (max-width: 420px) {
     .auth-form-pair {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-4);
+        gap: var(--space-3);
     }
 }
 
@@ -150,16 +221,11 @@
 /* 倒计时文案长短不同，固定最小宽度避免输入框随秒数跳动。 */
 .auth-code-button {
     min-width: 120px;
+    border-color: var(--auth-field-border);
     font-variant-numeric: tabular-nums;
 }
 
 /* --- 文字入口、切换提示与协议说明 --- */
-.auth-form-aside {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: calc(var(--space-2) * -1);
-}
-
 .auth-form-link {
     display: inline;
     margin: 0;
@@ -200,11 +266,11 @@
 .auth-form-legal {
     margin: 0;
     color: var(--auth-muted);
-    text-align: center;
 }
 
 .auth-form-switch {
     font-size: var(--fs-ui);
+    text-align: center;
 }
 
 .auth-form-switch .auth-form-link {
@@ -215,6 +281,7 @@
 .auth-form-legal {
     font-size: var(--fs-caption);
     line-height: var(--lh-body);
+    text-align: start;
 }
 
 .auth-form-legal .auth-form-link {

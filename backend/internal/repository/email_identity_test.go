@@ -123,7 +123,7 @@ func TestGmailMailboxVerificationEntryPoints(t *testing.T) {
 				if err := db.Create(&user).Error; err != nil {
 					t.Fatal(err)
 				}
-				_, err = r.CompleteAuthVerification(&v, true)
+				_, err = r.BindAuthVerification(&v)
 			}
 			if err == nil || err.Error() != "邮箱已被注册" {
 				t.Fatalf("alias accepted or unexpected error: %v", err)

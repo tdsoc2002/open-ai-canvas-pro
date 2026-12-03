@@ -1,13 +1,13 @@
 import { create } from "zustand";
 
-import type { AuthView } from "@/lib/auth-entry";
+import type { AuthDialogView, AuthView } from "@/lib/auth-entry";
 
 type AuthDialogStore = {
     open: boolean;
-    view: AuthView;
+    view: AuthDialogView;
     /** 登录成功后要进入的站内地址；为空表示留在当前页面。 */
     next: string | null;
-    openDialog: (view?: AuthView, next?: string | null) => void;
+    openDialog: (view?: AuthDialogView, next?: string | null) => void;
     setView: (view: AuthView) => void;
     closeDialog: () => void;
 };

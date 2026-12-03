@@ -1,8 +1,7 @@
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
-import type { AuthLoginMode, AuthSettings } from "@/services/api/auth";
 
-/** 登录、注册、找回密码三个视图；独立页面与弹窗共用同一组视图。 */
 export type AuthView = "login" | "register" | "recovery";
+export type AuthDialogView = AuthView | "wechat-registration";
 
 const AUTH_VIEW_PATHS: Record<AuthView, string> = {
     login: "/login",
@@ -12,26 +11,16 @@ const AUTH_VIEW_PATHS: Record<AuthView, string> = {
 
 const REFERRAL_CODE_STORAGE_KEY = "yingce:referral-code";
 
-export function authViewFromPath(pathname: string): AuthView | null {
-    const entry = (Object.entries(AUTH_VIEW_PATHS) as Array<[AuthView, string]>).find(([, path]) => path === pathname);
-    return entry ? entry[0] : null;
-}
-
 /** 只接受站内路径，防止 next 被用作开放重定向。 */
 export function safeAuthNext(value: string | null | undefined) {
     if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
     return value;
 }
 
-/** 独立页面地址；回到首页时省略 next，保持地址简洁。 */
+/** 可直接打开弹窗的地址；回到首页时省略 next。 */
 export function authPageURL(view: AuthView, next?: string | null) {
     const target = safeAuthNext(next);
     return target === "/" ? AUTH_VIEW_PATHS[view] : `${AUTH_VIEW_PATHS[view]}?next=${encodeURIComponent(target)}`;
-}
-
-/** 后台未配置或旧服务端未返回时按弹窗处理，与服务端默认值一致。 */
-export function resolveLoginMode(settings: Pick<AuthSettings, "loginMode"> | null | undefined): AuthLoginMode {
-    return settings?.loginMode === "page" ? "page" : "modal";
 }
 
 /** 不需要登录也能打开的页面：弹窗可以直接叠在这些页面上。 */
@@ -40,8 +29,8 @@ export function isPublicAuthLanding(pathname: string) {
 }
 
 /**
- * 弹窗模式下访问 /login 等直达地址时，弹窗叠在哪个页面上：
- * next 本身允许游客访问就直接打开 next，否则先回首页，登录成功后再进入 next。
+ * 直达 /login 等地址时，优先在游客可访问的 next 上打开弹窗。
+ * 若 next 需要登录，则先在首页打开弹窗，登录成功后再进入 next。
  */
 export function authDialogLanding(next: string) {
     const target = safeAuthNext(next);

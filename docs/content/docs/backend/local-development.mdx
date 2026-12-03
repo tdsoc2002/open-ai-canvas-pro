@@ -21,6 +21,8 @@ description: 在宿主机启动影策前后端开发服务
 
 本地 Redis 仅使用私有 Unix socket，文件数据目录为 `.local/project-workbench-debug/ljcanvas-dev`，`CANVAS_AUTO_MIGRATE=false`，不自动执行迁移、不连接远程 Agent，也不复用服务器 Redis。脚本不会部署、修改或重启服务器服务；已有 `8081` SQLite 后端不会被接管或访问。
 
+本机测试用户名和密码注册时，可以在 `.local/config/ljcanvas-dev.env` 设置 `CANVAS_REGISTRATION_ENABLED=true` 和 `CANVAS_DEV_REGISTRATION_WITHOUT_VERIFICATION=true` 后重启后端。仅在后端监听回环地址且数据库未保存注册设置时应用这组默认值。验证码豁免只影响本机注册请求，管理员保存的注册设置仍优先。
+
 下方 Windows 和手工启动说明是其他启动方式，不属于上述开发库默认入口。后端本身仍不自动读取 `.env`，不要用不带开发库环境变量的裸 `go run` 代替这一入口。
 
 ## SMTP 邮件故障日志

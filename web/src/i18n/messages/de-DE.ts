@@ -178,7 +178,7 @@ export const deDE: Messages = {
             password: "Passwort",
             smsTab: "Telefon",
             emailTab: "E-Mail-Code",
-            account: "Benutzername / E-Mail",
+            account: "Benutzername / E-Mail / Mobilnummer",
             accountPlaceholder: "Benutzername oder E-Mail",
             passwordLabel: "Passwort",
             forgot: "Passwort vergessen?",

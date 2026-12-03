@@ -178,7 +178,7 @@ export const koKR: Messages = {
             password: "비밀번호",
             smsTab: "휴대폰",
             emailTab: "이메일 인증",
-            account: "사용자 이름 / 이메일",
+            account: "사용자 이름 / 이메일 / 휴대전화 번호",
             accountPlaceholder: "사용자 이름 또는 이메일",
             passwordLabel: "비밀번호",
             forgot: "비밀번호를 잊으셨나요?",

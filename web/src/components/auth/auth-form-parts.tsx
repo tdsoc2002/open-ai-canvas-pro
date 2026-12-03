@@ -3,8 +3,17 @@ import { FileText, LockKeyhole } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import type { AuthView } from "@/lib/auth-entry";
 import type { AuthSettings } from "@/services/api/auth";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+
+export type AuthFormProps = {
+    settings: AuthSettings | null;
+    settingsFailed: boolean;
+    onReloadSettings: () => void;
+    onAuthenticated: () => void;
+    onViewChange: (view: AuthView) => void;
+};
 
 export function LinuxDOIcon() {
     return (
@@ -77,11 +86,11 @@ export function authTabPanelId(id: string) {
 }
 
 /** 底部的「还没有账号？立即注册」类切换入口。 */
-export function AuthSwitchPrompt({ prompt, action, onClick }: { prompt: string; action: string; onClick: () => void }) {
+export function AuthSwitchPrompt({ prompt, action, onClick, disabled = false }: { prompt: string; action: string; onClick: () => void; disabled?: boolean }) {
     return (
         <p className="auth-form-switch">
             {prompt}
-            <button type="button" className="auth-form-link is-strong" onClick={onClick}>
+            <button type="button" className="auth-form-link is-strong" onClick={onClick} disabled={disabled}>
                 {action}
             </button>
         </p>

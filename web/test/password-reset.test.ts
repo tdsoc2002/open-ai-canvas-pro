@@ -11,7 +11,7 @@ test("password recovery keeps the approved login placement and dedicated route",
         Bun.file(new URL("../src/i18n/messages/zh-CN.ts", import.meta.url)).text(),
     ]);
 
-    // 文案经 i18n 键渲染，中文源文案保存在 zh-CN 目录中。忘记密码入口紧跟密码框。
+    // 找回入口与密码标签同行，DOM 中保留密码框先于找回入口的焦点顺序。
     const passwordIndex = loginSource.indexOf('aria-label={t("auth.login.passwordLabel")}');
     const forgotIndex = loginSource.indexOf('t("auth.login.forgot")');
     expect(passwordIndex).toBeGreaterThanOrEqual(0);

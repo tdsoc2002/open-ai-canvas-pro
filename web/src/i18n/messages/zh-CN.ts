@@ -179,7 +179,7 @@ export const zhCN = {
             password: "密码登录",
             smsTab: "手机号登录",
             emailTab: "邮箱验证码登录",
-            account: "用户名 / 邮箱",
+            account: "用户名 / 邮箱 / 手机号",
             accountPlaceholder: "用户名或邮箱",
             passwordLabel: "密码",
             forgot: "忘记密码？",

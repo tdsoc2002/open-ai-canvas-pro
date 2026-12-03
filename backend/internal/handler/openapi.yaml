@@ -4005,6 +4005,13 @@ paths:
                       data:
                         type: object
                         properties:
+                          firstUser: { type: boolean }
+                          registrationEnabled: { type: boolean }
+                          emailRegistration: { type: boolean }
+                          smsRegistration: { type: boolean }
+                          smsAndEmailRegistration: { type: boolean }
+                          emailRequired: { type: boolean }
+                          emailVerificationRequired: { type: boolean }
                           turnstileEnabled: { type: boolean }
                           turnstileSiteKey: { type: string }
         "500":
@@ -4022,11 +4029,10 @@ paths:
               type: object
               required: [username, password]
               properties:
-                username: { type: string }
+                username:
+                  type: string
+                  description: 用户名、邮箱或已验证的中国大陆手机号
                 password: { type: string }
-                autoRegister:
-                  type: boolean
-                  description: 一体表单提交；账号不存在且允许注册时返回 404 account_not_registered
                 turnstileToken:
                   type: string
                   description: 启用机器人保护时由 Cloudflare Turnstile 返回的一次性令牌
@@ -4035,14 +4041,12 @@ paths:
           $ref: "#/components/responses/Envelope"
         "401":
           $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
   /auth/register:
     post:
       tags: [auth]
       security: []
       summary: 注册并设置会话 Cookie
-      description: 首次创建管理员与公开注册都使用此接口；acceptedTerms 必须为 true。启用机器人保护时必须提供有效的 Cloudflare Turnstile 一次性令牌。
+      description: 首次管理员和公开注册均需设置密码并同意服务协议。按注册策略提交邮箱或短信验证票据及对应验证码。启用机器人保护时还需提交 Turnstile 令牌。
       requestBody:
         required: true
         content:

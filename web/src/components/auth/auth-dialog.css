@@ -1,177 +1,240 @@
-/* 登录弹窗：左侧品牌舞台 + 右侧登录面板。品牌舞台属于设计规范允许装饰渐变的登录品牌区域；
-   暖色光晕是组件级 token，底色仍来自 --auth-panel-bg，跟随皮肤与明暗主题。 */
-
 .auth-dialog {
-    --auth-dialog-glow: rgba(240, 206, 170, 0.62);
-    --auth-dialog-orb: rgba(255, 255, 255, 0.5);
+    --auth-dialog-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --auth-dialog-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
+    --auth-dialog-highlight: color-mix(in srgb, #ffffff 76%, transparent);
 }
 
 .dark .auth-dialog {
-    --auth-dialog-glow: rgba(176, 128, 82, 0.16);
-    --auth-dialog-orb: rgba(255, 255, 255, 0.025);
+    --auth-dialog-edge: color-mix(in srgb, var(--foreground) 12%, transparent);
+    --auth-dialog-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
+    --auth-dialog-highlight: color-mix(in srgb, #ffffff 7%, transparent);
+}
+
+.auth-dialog :is(.ant-modal-content, .ant-modal-container) {
+    border: var(--control-border-width) solid var(--auth-dialog-edge);
+    border-radius: calc(var(--overlay-radius, 16px) + var(--space-1));
+    background: var(--auth-card-bg);
+    box-shadow:
+        inset 0 1px 0 var(--auth-dialog-highlight),
+        0 28px 72px -18px rgba(0, 0, 0, 0.28),
+        0 6px 20px -6px rgba(0, 0, 0, 0.12);
+}
+
+.dark .auth-dialog :is(.ant-modal-content, .ant-modal-container) {
+    box-shadow:
+        inset 0 1px 0 var(--auth-dialog-highlight),
+        0 32px 84px -14px rgba(0, 0, 0, 0.75),
+        0 0 0 1px rgba(0, 0, 0, 0.52);
+}
+
+.auth-dialog .ant-modal-close {
+    top: var(--space-4);
+    inset-inline-end: var(--space-4);
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-full);
+    color: var(--auth-muted);
+    transition:
+        background-color var(--motion-instant) ease-out,
+        color var(--motion-instant) ease-out;
+}
+
+.auth-dialog .ant-modal-close:hover {
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    color: var(--foreground);
+}
+
+.auth-dialog .ant-modal-close:focus-visible {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: 2px;
 }
 
 .auth-dialog-layout {
     display: grid;
-    min-height: min(600px, calc(100dvh - 48px));
+    min-height: min(576px, calc(100dvh - 48px));
     max-height: calc(100dvh - 48px);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
 }
 
 .auth-dialog-stage {
+    --auth-stage-surface: color-mix(in srgb, var(--color-neutral-950) 90%, var(--palette-banner-notice-700));
+    --auth-stage-ink: var(--color-neutral-50);
+    --auth-stage-muted: color-mix(in srgb, var(--auth-stage-ink) 74%, transparent);
+    --auth-stage-accent: color-mix(in srgb, var(--palette-node-image) 58%, var(--auth-stage-ink));
+
     position: relative;
     display: flex;
     min-width: 0;
+    min-height: 0;
     flex-direction: column;
-    gap: var(--space-8);
+    gap: var(--space-5);
     overflow: hidden;
-    padding: var(--space-12);
-    background: radial-gradient(120% 90% at 0% 0%, var(--auth-dialog-glow), transparent 62%), var(--auth-panel-bg);
-    color: var(--foreground);
+    padding-block: clamp(var(--space-5), 4dvh, var(--space-8));
+    padding-inline: clamp(var(--space-6), 3.6vw, var(--space-10));
+    border-inline-end: var(--control-border-width) solid var(--auth-dialog-divider);
+    background: var(--auth-stage-surface);
+    color: var(--auth-stage-ink);
 }
 
-/* 两枚大圆只做背景装饰，不参与布局与读屏。 */
-.auth-dialog-stage::before,
-.auth-dialog-stage::after {
+.auth-dialog-stage::before {
     position: absolute;
-    border-radius: var(--r-full);
-    background: var(--auth-dialog-orb);
     content: "";
     pointer-events: none;
 }
 
-.auth-dialog-stage::before {
-    top: -120px;
-    right: -110px;
-    width: 300px;
-    height: 300px;
+.auth-dialog-stage-media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 38%;
+    pointer-events: none;
+    user-select: none;
 }
 
-.auth-dialog-stage::after {
-    bottom: -150px;
-    left: -120px;
-    width: 280px;
-    height: 280px;
+.auth-dialog-stage[data-default-media="true"] .auth-dialog-stage-media {
+    height: 84%;
+    object-position: center 46%;
+    mask-image: linear-gradient(var(--color-neutral-950) 55%, transparent);
 }
 
-/* ::after 在 DOM 顺序上排在内容之后，内容需要显式抬到装饰圆之上。 */
-.auth-dialog-stage > * {
+.auth-dialog-stage-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--auth-stage-surface) 56%, transparent),
+        transparent 28% 46%,
+        color-mix(in srgb, var(--auth-stage-surface) 87%, transparent) 77%,
+        var(--auth-stage-surface)
+    );
+    pointer-events: none;
+}
+
+.auth-dialog-brand,
+.auth-dialog-stage-bottom {
     position: relative;
     z-index: 1;
 }
 
 .auth-dialog-brand {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: var(--fs-heading);
+    font-size: var(--fs-body);
     font-weight: 600;
+    letter-spacing: var(--ls-title);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
 }
 
 .auth-dialog-brand-logo {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     flex: 0 0 auto;
 }
 
-.auth-dialog-brand-mark {
-    display: block;
-    background: currentColor;
-    mask: url(/logo.svg) center / contain no-repeat;
-    -webkit-mask: url(/logo.svg) center / contain no-repeat;
+.auth-dialog-stage-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    margin-top: auto;
 }
 
 .auth-dialog-stage-copy {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    margin-top: var(--space-4);
+    gap: var(--space-2);
 }
 
 .auth-dialog-stage-title {
     margin: 0;
-    font-size: var(--fs-display);
+    max-inline-size: 21ch;
+    font-family: var(--font-heading);
+    font-size: clamp(var(--typ-display-sm), 3.1vw, var(--typ-display-md));
     font-weight: 600;
     letter-spacing: var(--ls-title);
-    line-height: var(--lh-heading);
+    line-height: 1.2;
+    text-wrap: balance;
     white-space: pre-line;
 }
 
 .auth-dialog-stage-tagline {
     margin: 0;
-    color: color-mix(in srgb, var(--foreground) 64%, transparent);
+    max-inline-size: 38ch;
+    color: var(--auth-stage-muted);
     font-size: var(--fs-body);
     line-height: var(--lh-body);
     white-space: pre-line;
 }
 
 .auth-dialog-features {
-    display: grid;
-    margin: auto 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0;
     padding: 0;
-    gap: var(--space-4);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block-start: var(--space-4);
+    gap: var(--space-2) var(--space-5);
+    border-block-start: var(--control-border-width) solid color-mix(in srgb, var(--auth-stage-ink) 17%, transparent);
     list-style: none;
 }
 
 .auth-dialog-feature {
     display: flex;
-    min-width: 0;
-    align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    border-radius: var(--r-lg);
-    background: var(--auth-card-bg);
-}
-
-.auth-dialog-feature-icon {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: var(--r-md);
-    background: color-mix(in srgb, var(--foreground) 5%, transparent);
-    color: var(--foreground);
-}
-
-.auth-dialog-feature-icon svg {
-    width: 18px;
-    height: 18px;
-    stroke-width: 1.75;
-}
-
-.auth-dialog-feature strong,
-.auth-dialog-feature small {
-    display: block;
-}
-
-.auth-dialog-feature strong {
-    font-size: var(--fs-body);
-    font-weight: 600;
-    line-height: 1.4;
-}
-
-.auth-dialog-feature small {
-    margin-top: var(--space-1);
-    color: var(--auth-muted);
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--auth-stage-muted);
     font-size: var(--fs-caption);
-    line-height: 1.5;
+    font-weight: 500;
+    line-height: var(--lh-heading);
 }
 
+.auth-dialog-feature svg {
+    width: var(--space-4);
+    height: var(--space-4);
+    flex: none;
+    color: var(--auth-stage-accent);
+}
+
+/* --- 右侧登录面板容器 --- */
 .auth-dialog-form {
-    display: flex;
+    display: grid;
     min-width: 0;
+    min-height: 0;
+    grid-template:
+        "." 1fr
+        "form" auto
+        "footer" 1fr
+        / minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--space-6);
     overflow-y: auto;
-    padding: var(--space-12) var(--space-12) var(--space-8);
+    padding: var(--space-6) clamp(var(--space-6), 3.6vw, var(--space-10));
     background: var(--auth-card-bg);
     overscroll-behavior: contain;
 }
 
-/* 用 auto 外边距垂直居中：内容超过可视高度时仍从顶部开始滚动，不会被裁掉。 */
-.auth-dialog-form-inner {
+.auth-dialog-form-inner,
+.auth-dialog-footer {
     width: 100%;
-    margin-block: auto;
+    max-width: 21rem;
+}
+
+.auth-dialog-form-inner {
+    grid-area: form;
+}
+
+.auth-dialog-form .auth-dialog-footer {
+    grid-area: footer;
+    align-self: end;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0 0;
+    border-block-start: var(--control-border-width) solid var(--auth-dialog-divider);
+    text-align: start;
 }
 
 @media (max-width: 860px) {
@@ -185,6 +248,10 @@
     }
 
     .auth-dialog-form {
-        padding: var(--space-10) var(--space-6) var(--space-6);
+        grid-template:
+            "form" auto
+            "footer" auto
+            / minmax(0, 1fr);
+        padding: var(--space-12) var(--space-6) var(--space-5);
     }
 }

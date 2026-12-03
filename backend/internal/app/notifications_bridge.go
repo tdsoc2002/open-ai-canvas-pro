@@ -72,16 +72,13 @@ func (s *Service) UpdateVerificationPolicy(actor *model.User, p VerificationPoli
 	if err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "auth.policy.update", "setting", "auth_verification_policy", "更新验证码登录注册策略", nil); err != nil {
+	if err := s.appendAdminAudit(actor, "auth.policy.update", "setting", "auth_verification_policy", "更新注册验证码策略", nil); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 func (s *Service) StartVerification(ctx context.Context, actor *model.User, req VerificationRequest) (*auth.VerificationTicket, error) {
 	return s.authDomain().StartVerification(ctx, actor, req)
-}
-func (s *Service) LoginVerification(req VerificationConfirm) (*AuthSessionResult, error) {
-	return s.authDomain().LoginVerification(req)
 }
 func (s *Service) BindVerification(actor *model.User, req VerificationConfirm) (*AuthUser, error) {
 	return s.authDomain().BindVerification(actor, req)

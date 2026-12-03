@@ -351,7 +351,7 @@
 }
 
 /* ---------- 标题用霞鹜文楷，正文保持黑体 ---------- */
-:root[data-skin="yunhe-xianguan"] :is(.app-user-workspace, .app-user-overlays, .auth-scene) :is(h1, h2),
+:root[data-skin="yunhe-xianguan"] :is(.app-user-workspace, .app-user-overlays) :is(h1, h2),
 :root[data-skin="yunhe-xianguan"] .app-page-header-title,
 :root[data-skin="yunhe-xianguan"] .ant-modal-title {
     font-family: var(--yx-display-font);
@@ -416,14 +416,13 @@
 }
 
 /* =========================================================================
-   登录：独立登录页（.auth-scene）与登录弹窗（.auth-dialog）共用一张「云笺」。
+   登录弹窗使用一张「云笺」。
    ========================================================================= */
 :root[data-skin="yunhe-xianguan"] {
     --yx-auth-field: color-mix(in srgb, var(--yx-cloud) 72%, var(--yx-sheet));
 }
 
 /* 云笺：月白纸面、四角鎏金窗棂角花、淡天青细边 */
-:root[data-skin="yunhe-xianguan"] .auth-panel.is-page,
 :root[data-skin="yunhe-xianguan"] .auth-dialog .auth-dialog-form {
     background-color: var(--yx-sheet);
     background-image:
@@ -451,19 +450,6 @@
         calc(100% - 10px) calc(100% - 10px),
         0 0;
 }
-:root[data-skin="yunhe-xianguan"] .auth-panel.is-page {
-    border: 1px solid var(--yx-line);
-    border-radius: var(--r-xl);
-    box-shadow:
-        0 2px 6px -2px rgba(26, 36, 44, 0.08),
-        0 24px 52px -30px rgba(26, 36, 44, 0.34);
-    animation: yx-auth-rise 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-:root[data-skin="yunhe-xianguan"].dark .auth-panel.is-page {
-    box-shadow:
-        0 1px 0 rgba(226, 233, 230, 0.05) inset,
-        0 24px 54px -26px rgba(0, 0, 0, 0.7);
-}
 /* 云雾里浮现：从微糊到清晰 */
 @keyframes yx-auth-rise {
     from {
@@ -479,7 +465,7 @@
 }
 
 /* 标题：霞鹜文楷 + 右侧一枚圆形「鹤」印 */
-:root[data-skin="yunhe-xianguan"] :is(.auth-scene, .auth-dialog) :is(h1, h2, .auth-dialog-stage-title) {
+:root[data-skin="yunhe-xianguan"] .auth-dialog :is(h1, h2, .auth-dialog-stage-title) {
     font-family: var(--yx-display-font);
     font-weight: 400;
 }
@@ -589,127 +575,12 @@
     border-block-start-color: var(--yx-line);
 }
 
-/* =========================== 独立登录页 =========================== */
-:root[data-skin="yunhe-xianguan"] .auth-scene,
-:root[data-skin="yunhe-xianguan"] .auth-scene-form-pane {
-    background-color: var(--yx-cloud);
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-form-pane {
-    background-image: var(--yx-grain), radial-gradient(55% 40% at 96% 4%, var(--yx-mist-strong), transparent 70%), radial-gradient(50% 36% at 70% 104%, var(--yx-mist), transparent 72%);
-}
-/* 左侧插图：主题自带的云海仙观（白天 / 夜观）；后台配了品牌影片时影片照常盖在上面 */
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero {
-    background:
-        var(--yx-hero) 58% 42% / cover no-repeat,
-        var(--yx-cloud);
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero > img {
-    display: none;
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero-overlay {
-    background:
-        linear-gradient(180deg, color-mix(in srgb, var(--yx-cloud) 42%, transparent), transparent 26%), radial-gradient(80% 50% at 16% 100%, color-mix(in srgb, var(--yx-cloud) 92%, transparent), transparent 74%),
-        linear-gradient(0deg, color-mix(in srgb, var(--yx-cloud) 66%, transparent), transparent 42%);
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-video-blend {
-    background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--yx-cloud) 55%, transparent) 50%, var(--yx-cloud) 96%);
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero-title {
-    color: var(--yx-ink);
-    letter-spacing: 0.06em;
-    text-wrap: balance;
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero-muted {
-    color: color-mix(in srgb, var(--yx-ink) 68%, transparent);
-    text-wrap: pretty;
-    word-break: keep-all;
-}
-/* 品牌英文标识：一圈鹤顶红细框 */
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero p.auth-scene-hero-muted:first-child {
-    display: inline-block;
-    padding: 3px 9px 2px 11px;
-    border: 1px solid color-mix(in srgb, var(--yx-crown) 70%, transparent);
-    border-radius: 999px;
-    color: var(--yx-crown);
-    font-size: 10px;
-    letter-spacing: 0.32em;
-}
-:root[data-skin="yunhe-xianguan"] :is(.auth-scene-hero-control, .auth-scene-return) {
-    border: 1px solid var(--yx-line-strong);
-    background: color-mix(in srgb, var(--yx-sheet) 80%, transparent);
-    color: color-mix(in srgb, var(--yx-ink) 84%, transparent);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-}
-:root[data-skin="yunhe-xianguan"] :is(.auth-scene-hero-control, .auth-scene-return):hover:not(:disabled) {
-    background: var(--yx-sheet);
-    color: var(--yx-ink);
-}
-/* 没配品牌影片时「播放品牌影片」是灰的，插图本身就是主角，直接收起 */
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero-control:disabled:not([aria-pressed="true"]) {
-    display: none;
-}
-:root[data-skin="yunhe-xianguan"] .auth-scene-hero-control svg {
-    color: var(--yx-crown);
-}
-:root[data-skin="yunhe-xianguan"] .site-compliance-footer.is-auth {
-    border-top-color: var(--yx-line);
-    color: color-mix(in srgb, var(--yx-ink) 50%, transparent);
-}
-:root[data-skin="yunhe-xianguan"] .site-compliance-footer.is-auth a {
-    color: inherit;
-}
-:root[data-skin="yunhe-xianguan"] .site-compliance-footer.is-auth a:hover {
-    color: var(--yx-crown);
-}
-
-/* 手机：插图收成顶部一条，标语压在下半截云上，登录云笺第一屏可见 */
-@media (max-width: 1023px) {
-    :root[data-skin="yunhe-xianguan"] .auth-scene > div {
-        position: relative;
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-form-pane {
-        position: static;
-        min-height: 0;
-        padding-top: var(--space-6);
-        padding-bottom: var(--space-4);
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-form-pane > div:first-child {
-        top: 14px;
-        right: 14px;
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-hero-control {
-        display: none;
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-hero {
-        min-height: 300px;
-        background-position: 60% 30%;
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-hero-overlay {
-        background:
-            linear-gradient(180deg, color-mix(in srgb, var(--yx-cloud) 36%, transparent), transparent 22%),
-            linear-gradient(0deg, var(--yx-cloud) 0%, color-mix(in srgb, var(--yx-cloud) 88%, transparent) 30%, color-mix(in srgb, var(--yx-cloud) 50%, transparent) 56%, transparent 80%);
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-hero > div.absolute.bottom-0 {
-        padding-bottom: var(--space-4);
-    }
-}
-@media (max-width: 639px) {
-    :root[data-skin="yunhe-xianguan"] .auth-scene-hero {
-        min-height: 292px;
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-scene-hero-title {
-        font-size: 1.85rem;
-    }
-    :root[data-skin="yunhe-xianguan"] .auth-panel.is-page {
-        padding: var(--space-6) var(--space-5);
-    }
-}
-
 /* =========================== 登录弹窗 =========================== */
-:root[data-skin="yunhe-xianguan"] .auth-dialog {
-    --auth-dialog-glow: transparent;
-    --auth-dialog-orb: transparent;
+:root[data-skin="yunhe-xianguan"] .auth-dialog-stage[data-default-media="true"] :is(.auth-dialog-stage-media, .auth-dialog-stage-scrim) {
+    display: none;
+}
+:root[data-skin="yunhe-xianguan"] .auth-dialog-brand {
+    text-shadow: none;
 }
 :root[data-skin="yunhe-xianguan"] .auth-dialog :is(.ant-modal-content, .ant-modal-container) {
     border: 1px solid var(--yx-line);
@@ -717,7 +588,9 @@
 }
 /* 左侧品牌：月白底 + 一幅淡淡的云海仙观 */
 :root[data-skin="yunhe-xianguan"] .auth-dialog-stage {
-    background-color: var(--yx-cloud);
+    --auth-stage-surface: var(--yx-cloud);
+    --auth-stage-ink: var(--yx-ink);
+    --auth-stage-accent: var(--yx-sky);
     background-image: var(--yx-grain);
     border-inline-end: 1px solid var(--yx-line);
 }
@@ -732,39 +605,19 @@
     -webkit-mask-image: radial-gradient(ellipse 70% 62% at 62% 40%, #000 30%, transparent 78%);
     mask-image: radial-gradient(ellipse 70% 62% at 62% 40%, #000 30%, transparent 78%);
 }
-:root[data-skin="yunhe-xianguan"] .auth-dialog-stage::after {
-    display: none;
-}
 :root[data-skin="yunhe-xianguan"] .auth-dialog-stage-title {
-    color: var(--yx-ink);
     letter-spacing: 0.06em;
-    text-wrap: balance;
 }
 :root[data-skin="yunhe-xianguan"] .auth-dialog-stage-tagline {
     color: color-mix(in srgb, var(--yx-ink) 64%, transparent);
     text-wrap: pretty;
     word-break: keep-all;
 }
-:root[data-skin="yunhe-xianguan"] .auth-dialog-feature {
-    border: 1px solid var(--yx-line);
-    background: color-mix(in srgb, var(--yx-sheet) 82%, transparent);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-}
-:root[data-skin="yunhe-xianguan"] .auth-dialog-feature-icon {
-    border: 1px solid color-mix(in srgb, var(--yx-sky) 40%, transparent);
-    border-radius: 50%;
-    background: var(--yx-mist);
-    color: var(--yx-sky);
-}
-:root[data-skin="yunhe-xianguan"] .auth-dialog-feature small {
-    color: color-mix(in srgb, var(--yx-ink) 55%, transparent);
-}
 :root[data-skin="yunhe-xianguan"] .auth-dialog-form-inner {
     animation: yx-auth-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
-    :root[data-skin="yunhe-xianguan"] :is(.auth-panel.is-page, .auth-dialog-form-inner) {
+    :root[data-skin="yunhe-xianguan"] .auth-dialog-form-inner {
         animation: none;
     }
 }

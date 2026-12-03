@@ -177,7 +177,7 @@ export const enUS: Messages = {
             password: "Password",
             smsTab: "Phone",
             emailTab: "Email code",
-            account: "Username / email",
+            account: "Username / email / phone",
             accountPlaceholder: "Username or email",
             passwordLabel: "Password",
             forgot: "Forgot password?",

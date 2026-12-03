@@ -296,7 +296,7 @@
 }
 
 /* ---------- 标题用宋体，正文保持黑体 ---------- */
-:root[data-skin="longying-ink"] :is(.app-user-workspace, .app-user-overlays, .auth-scene) :is(h1, h2),
+:root[data-skin="longying-ink"] :is(.app-user-workspace, .app-user-overlays) :is(h1, h2),
 :root[data-skin="longying-ink"] .app-page-header-title,
 :root[data-skin="longying-ink"] .ant-modal-title {
     font-family: var(--ink-heading-font);
@@ -390,8 +390,7 @@
 }
 
 /* =========================================================================
-   登录：独立登录页（.auth-scene）与登录弹窗（.auth-dialog）共用一张“宣纸信笺”。
-   两处的表单都是同一个 .auth-panel，所以信笺、印章、笔触、输入框、按钮只写一遍。
+   登录弹窗使用一张“宣纸信笺”。
    只改样式不改结构；关掉“龙影水墨”皮肤就回到上游样式。
    ========================================================================= */
 
@@ -404,26 +403,9 @@
 }
 
 /* ---------- 信笺：宣纸底、淡墨细边、很轻的落纸阴影 ---------- */
-:root[data-skin="longying-ink"] .auth-panel.is-page,
 :root[data-skin="longying-ink"] .auth-dialog .auth-dialog-form {
     background-color: var(--ink-sheet);
     background-image: var(--ink-grain), radial-gradient(120% 70% at 100% 0%, var(--ink-wash), transparent 60%);
-}
-
-:root[data-skin="longying-ink"] .auth-panel.is-page {
-    border: 1px solid var(--ink-auth-line);
-    border-radius: var(--r-xl);
-    box-shadow:
-        0 1px 0 color-mix(in srgb, var(--ink-sheet) 60%, white) inset,
-        0 2px 6px -2px rgba(46, 36, 22, 0.08),
-        0 22px 48px -28px rgba(46, 36, 22, 0.32);
-    animation: ink-auth-bleed 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-:root[data-skin="longying-ink"].dark .auth-panel.is-page {
-    box-shadow:
-        0 1px 0 rgba(236, 229, 214, 0.05) inset,
-        0 24px 54px -26px rgba(0, 0, 0, 0.7);
 }
 
 /* 落笔洇开：从微糊到清晰。 */
@@ -444,7 +426,7 @@
 }
 
 /* ---------- 标题：宋体 + 右侧一方小朱印 ---------- */
-:root[data-skin="longying-ink"] :is(.auth-scene, .auth-dialog) :is(h1, h2, .auth-dialog-stage-title) {
+:root[data-skin="longying-ink"] .auth-dialog :is(h1, h2, .auth-dialog-stage-title) {
     font-family: var(--ink-heading-font);
 }
 
@@ -631,183 +613,14 @@
     border-block-start-color: var(--ink-auth-line);
 }
 
-/* =========================== 独立登录页 =========================== */
-
-/* 右半边和影片区连成一张纸：宣纸纹 + 两团很淡的墨晕 */
-:root[data-skin="longying-ink"] .auth-scene,
-:root[data-skin="longying-ink"] .auth-scene-form-pane {
-    background-color: var(--ink-paper);
-}
-
-:root[data-skin="longying-ink"] .auth-scene-form-pane {
-    background-image: var(--ink-grain), radial-gradient(55% 42% at 96% 4%, var(--ink-wash-strong), transparent 70%), radial-gradient(50% 36% at 70% 104%, var(--ink-wash), transparent 72%);
-}
-
-/* 后台没配登录影片和封面时，用主题自带的墨龙主图垫底；配了影片或封面会盖在上面 */
-:root[data-skin="longying-ink"] .auth-scene-hero::before {
-    position: absolute;
-    inset: 0;
-    background: url("/themes/longying-ink/hero.webp") 60% 30% / cover no-repeat;
-    content: "";
-    pointer-events: none;
-}
-
-:root[data-skin="longying-ink"].dark .auth-scene-hero::before {
-    filter: invert(0.92) hue-rotate(180deg) saturate(0.9) contrast(0.96);
-}
-
-/* 影片右缘用纸色晕开，取代上游的直线渐变；最外一段叠同样的纸纹，和右半边接得上 */
-:root[data-skin="longying-ink"] .auth-scene-video-blend {
-    width: clamp(200px, 22vw, 340px);
-    background:
-        var(--ink-grain), radial-gradient(70% 55% at 100% 30%, var(--ink-paper), transparent 72%), radial-gradient(60% 45% at 100% 82%, var(--ink-paper), transparent 70%),
-        linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--ink-paper) 55%, transparent) 46%, var(--ink-paper) 88%, var(--ink-paper) 100%);
-    /* 纸纹从左缘渐入，不留竖边 */
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
-}
-
-/* 标语区：底部垫一层宣纸晕，任何画面上都读得清 */
-:root[data-skin="longying-ink"] .auth-scene-hero-overlay {
-    background:
-        linear-gradient(180deg, color-mix(in srgb, var(--ink-paper) 46%, transparent), transparent 30%), radial-gradient(85% 55% at 18% 100%, color-mix(in srgb, var(--ink-paper) 94%, transparent), transparent 74%),
-        linear-gradient(0deg, color-mix(in srgb, var(--ink-paper) 72%, transparent), transparent 46%);
-}
-
-:root[data-skin="longying-ink"] .auth-scene-hero-title {
-    color: var(--ink-ink);
-    letter-spacing: 0.04em;
-    text-wrap: balance;
-}
-
-:root[data-skin="longying-ink"] .auth-scene-hero-muted {
-    color: color-mix(in srgb, var(--ink-ink) 66%, transparent);
-    /* 中文只在标点和空格处换行，不把“角色”“成片”拆开 */
-    text-wrap: pretty;
-    word-break: keep-all;
-}
-
-/* “RYUU STUDIO”：朱砂细框小印 */
-:root[data-skin="longying-ink"] .auth-scene-hero p.auth-scene-hero-muted:first-child {
-    display: inline-block;
-    padding: 3px 7px 2px 9px;
-    border: 1px solid color-mix(in srgb, var(--ink-seal) 70%, transparent);
-    border-radius: 2px;
-    color: var(--ink-seal);
-    font-size: 10px;
-    letter-spacing: 0.3em;
-}
-
-/* 顶部按钮：纸色底、细墨边 */
-:root[data-skin="longying-ink"] :is(.auth-scene-hero-control, .auth-scene-return) {
-    border: 1px solid var(--ink-auth-line-strong);
-    background: color-mix(in srgb, var(--ink-sheet) 78%, transparent);
-    color: color-mix(in srgb, var(--ink-ink) 82%, transparent);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-}
-
-:root[data-skin="longying-ink"] :is(.auth-scene-hero-control, .auth-scene-return):hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--ink-ink) 45%, transparent);
-    background: var(--ink-sheet);
-    color: var(--ink-ink);
-}
-
-:root[data-skin="longying-ink"] .auth-scene-hero-control svg {
-    color: var(--ink-seal);
-}
-
-/* 页脚备案：纸上的小注脚 */
-:root[data-skin="longying-ink"] .site-compliance-footer.is-auth {
-    border-top-color: var(--ink-auth-line);
-    color: color-mix(in srgb, var(--ink-ink) 48%, transparent);
-}
-
-:root[data-skin="longying-ink"] .site-compliance-footer.is-auth a {
-    color: inherit;
-}
-
-:root[data-skin="longying-ink"] .site-compliance-footer.is-auth a:hover {
-    color: var(--ink-seal);
-}
-
-/* 夜墨：影片按负片处理成浅墨深纸，红日仍是红色 */
-:root[data-skin="longying-ink"].dark .auth-scene-hero > :is(video, img) {
-    filter: invert(0.92) hue-rotate(180deg) saturate(0.9) contrast(0.96);
-}
-
-/* 手机：影片缩成顶部一条，语言 / 返回首页挪到最上面一行，登录信笺第一屏可见 */
-@media (max-width: 1023px) {
-    :root[data-skin="longying-ink"] .auth-scene > div {
-        position: relative;
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-form-pane {
-        position: static;
-        min-height: 0;
-        padding-top: var(--space-6);
-        padding-bottom: var(--space-4);
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-form-pane > div:first-child {
-        top: 14px;
-        right: 14px;
-    }
-
-    /* 影片自动播放，手机上让出位置给语言和返回首页 */
-    :root[data-skin="longying-ink"] .auth-scene-hero-control {
-        display: none;
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-hero {
-        min-height: 300px;
-    }
-
-    /* 标语压在影片下半截：下半截整片铺纸，墨迹只留在上面；底边就是纸色，和下面的信笺区连成一片 */
-    :root[data-skin="longying-ink"] .auth-scene-hero-overlay {
-        background:
-            var(--ink-grain), linear-gradient(180deg, color-mix(in srgb, var(--ink-paper) 40%, transparent), transparent 24%),
-            linear-gradient(0deg, var(--ink-paper) 0%, color-mix(in srgb, var(--ink-paper) 92%, transparent) 34%, color-mix(in srgb, var(--ink-paper) 60%, transparent) 58%, transparent 82%);
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-form-pane {
-        background-image: var(--ink-grain);
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-hero > div.absolute.bottom-0 {
-        padding-bottom: var(--space-4);
-    }
-}
-
-@media (max-width: 639px) {
-    :root[data-skin="longying-ink"] .auth-scene-hero {
-        min-height: 292px;
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-hero-title {
-        font-size: 1.75rem;
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-hero p.auth-scene-hero-muted:last-child {
-        font-size: var(--fs-ui);
-        line-height: 1.6;
-    }
-
-    :root[data-skin="longying-ink"] .auth-panel.is-page {
-        padding: var(--space-6) var(--space-5);
-    }
-
-    :root[data-skin="longying-ink"] .auth-scene-form-pane > div:first-child .auth-scene-return {
-        height: 32px;
-        padding-inline: 12px;
-    }
-}
-
 /* =========================== 登录弹窗 =========================== */
 
-:root[data-skin="longying-ink"] .auth-dialog {
-    --auth-dialog-glow: transparent;
-    --auth-dialog-orb: transparent;
+:root[data-skin="longying-ink"] .auth-dialog-stage[data-default-media="true"] :is(.auth-dialog-stage-media, .auth-dialog-stage-scrim) {
+    display: none;
+}
+
+:root[data-skin="longying-ink"] .auth-dialog-brand {
+    text-shadow: none;
 }
 
 :root[data-skin="longying-ink"] .auth-dialog :is(.ant-modal-content, .ant-modal-container) {
@@ -817,7 +630,9 @@
 
 /* 左侧品牌：宣纸 + 一幅淡淡的墨龙山水（与创作首页同一张图） */
 :root[data-skin="longying-ink"] .auth-dialog-stage {
-    background-color: var(--ink-paper);
+    --auth-stage-surface: var(--ink-paper);
+    --auth-stage-ink: var(--ink-ink);
+    --auth-stage-accent: var(--ink-seal);
     background-image: var(--ink-grain);
     border-inline-end: 1px solid var(--ink-auth-line);
 }
@@ -841,14 +656,8 @@
     opacity: 0.22;
 }
 
-:root[data-skin="longying-ink"] .auth-dialog-stage::after {
-    display: none;
-}
-
 :root[data-skin="longying-ink"] .auth-dialog-stage-title {
-    color: var(--ink-ink);
     letter-spacing: 0.04em;
-    text-wrap: balance;
 }
 
 :root[data-skin="longying-ink"] .auth-dialog-stage-tagline {
@@ -857,30 +666,12 @@
     word-break: keep-all;
 }
 
-:root[data-skin="longying-ink"] .auth-dialog-feature {
-    border: 1px solid var(--ink-auth-line);
-    background: color-mix(in srgb, var(--ink-sheet) 82%, transparent);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-}
-
-:root[data-skin="longying-ink"] .auth-dialog-feature-icon {
-    border: 1px solid color-mix(in srgb, var(--ink-seal) 45%, transparent);
-    border-radius: 3px;
-    background: var(--ink-seal-soft);
-    color: var(--ink-seal);
-}
-
-:root[data-skin="longying-ink"] .auth-dialog-feature small {
-    color: color-mix(in srgb, var(--ink-ink) 55%, transparent);
-}
-
 :root[data-skin="longying-ink"] .auth-dialog-form-inner {
     animation: ink-auth-bleed 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :root[data-skin="longying-ink"] :is(.auth-panel.is-page, .auth-dialog-form-inner) {
+    :root[data-skin="longying-ink"] .auth-dialog-form-inner {
         animation: none;
     }
 }

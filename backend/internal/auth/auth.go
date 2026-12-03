@@ -14,6 +14,7 @@ import (
 	"time"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/repository"
+	"yingce/backend/internal/sms"
 
 	"yingce/backend/internal/model"
 
@@ -50,14 +51,11 @@ type RegisterRequest struct {
 }
 
 type LoginRequest struct {
-	Context      context.Context `json:"-"`
-	LoginContext LoginContext    `json:"-"`
-	Username     string          `json:"username"`
-	Password     string          `json:"password"`
-	// AutoRegister 由登录注册一体表单提交：账号不存在且允许注册时返回 account_not_registered，
-	// 客户端据此在同一表单补齐注册信息，不再提示“密码不正确”。
-	AutoRegister   bool   `json:"autoRegister"`
-	TurnstileToken string `json:"turnstileToken"`
+	Context        context.Context `json:"-"`
+	LoginContext   LoginContext    `json:"-"`
+	Username       string          `json:"username"`
+	Password       string          `json:"password"`
+	TurnstileToken string          `json:"turnstileToken"`
 }
 
 type PublicAuthSettings struct {
@@ -76,10 +74,8 @@ type PublicAuthSettings struct {
 	EmailVerificationRequired bool   `json:"emailVerificationRequired"`
 	AgreementTitle            string `json:"agreementTitle,omitempty"`
 	AgreementContent          string `json:"agreementContent,omitempty"`
-	// LoginMode 决定前台登录入口：modal 弹窗，page 跳转独立页面。
-	LoginMode        string `json:"loginMode"`
-	TurnstileEnabled bool   `json:"turnstileEnabled"`
-	TurnstileSiteKey string `json:"turnstileSiteKey,omitempty"`
+	TurnstileEnabled          bool   `json:"turnstileEnabled"`
+	TurnstileSiteKey          string `json:"turnstileSiteKey,omitempty"`
 }
 
 type AuthSessionResult struct {
@@ -108,14 +104,9 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 	if count == 0 {
 		// 首个管理员同样要看到服务协议，不能因为跳过注册校验就丢失协议字段。
 		agreementTitle, agreementContent := s.RegistrationAgreement()
-		// 与协议字段一致：首个账号创建前配置读取失败只影响展示，打开方式保持默认弹窗。
-		loginMode := LoginModeModal
-		if _, registration, err := s.readRegistrationSetting(); err == nil {
-			loginMode = normalizeLoginMode(registration.LoginMode)
-		}
-		return &PublicAuthSettings{FirstUser: true, RegistrationEnabled: true, LinuxDOEnabled: false, AgreementTitle: agreementTitle, AgreementContent: agreementContent, LoginMode: loginMode, TurnstileEnabled: turnstile.Enabled, TurnstileSiteKey: turnstile.SiteKey}, nil
+		return &PublicAuthSettings{FirstUser: true, RegistrationEnabled: true, LinuxDOEnabled: false, AgreementTitle: agreementTitle, AgreementContent: agreementContent, TurnstileEnabled: turnstile.Enabled, TurnstileSiteKey: turnstile.SiteKey}, nil
 	}
-	_, registration, err := s.readRegistrationSetting()
+	registration, err := s.effectiveSignupSetting()
 	if err != nil {
 		return nil, err
 	}
@@ -127,10 +118,6 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	smsLogin, err := s.smsAvailable("login")
-	if err != nil {
-		return nil, err
-	}
 	smsRegister, err := s.smsAvailable("register")
 	if err != nil {
 		return nil, err
@@ -139,8 +126,6 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.SMSLogin = p.SMSLogin && smsLogin
-	p.EmailLogin = p.EmailLogin && emailEnabled
 	p.SMSRegistration = p.SMSRegistration && smsRegister
 	p.EmailRegistration = p.EmailRegistration && emailEnabled
 	p.SMSAndEmailRegistration = p.SMSAndEmailRegistration && smsRegister && emailEnabled
@@ -160,7 +145,6 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 		EmailVerificationRequired: registration.verificationRequired(),
 		AgreementTitle:            agreementTitle,
 		AgreementContent:          agreementContent,
-		LoginMode:                 normalizeLoginMode(registration.LoginMode),
 		TurnstileEnabled:          turnstile.Enabled,
 		TurnstileSiteKey:          turnstile.SiteKey,
 	}, nil
@@ -175,7 +159,7 @@ func (s *Service) Register(req RegisterRequest) (*AuthSessionResult, error) {
 	}
 	username := NormalizeUsername(req.Username)
 	email := NormalizeEmail(req.Email)
-	// 一体表单用邮箱作账号时不提交用户名，加锁后再按邮箱前缀生成。
+	// 邮箱注册可以省略用户名，加锁后再按邮箱前缀生成。
 	generateUsername := username == "" && email != ""
 	if !generateUsername {
 		if err := ValidateUsername(username); err != nil {
@@ -202,7 +186,7 @@ func (s *Service) Register(req RegisterRequest) (*AuthSessionResult, error) {
 	var verification *model.AuthVerification
 	phone := ""
 	if count > 0 {
-		_, registration, err := s.readRegistrationSetting()
+		registration, err := s.effectiveSignupSetting()
 		if err != nil {
 			return nil, err
 		}
@@ -246,6 +230,9 @@ func (s *Service) Register(req RegisterRequest) (*AuthSessionResult, error) {
 				return nil, err
 			}
 		}
+	}
+	if req.Phone != "" && verification == nil {
+		return nil, kernel.BadAuthRequest("请先验证注册手机号")
 	}
 	if generateUsername {
 		if username, err = s.usernameFromEmail(email); err != nil {
@@ -356,7 +343,7 @@ func (s *Service) Register(req RegisterRequest) (*AuthSessionResult, error) {
 // LoginRateLimitSubject uses the same account lookup as password authentication.
 func (s *Service) LoginRateLimitSubject(account string) (string, error) {
 	account = strings.TrimSpace(account)
-	user, err := s.repo.UserByAccount(account)
+	user, err := s.passwordLoginUser(account)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "input:" + strings.ToLower(account), nil
 	}
@@ -378,24 +365,19 @@ func (s *Service) Login(req LoginRequest) (result *AuthSessionResult, err error)
 		return nil, err
 	}
 	account := strings.TrimSpace(req.Username)
-	user, err := s.repo.UserByAccount(account)
+	user, err := s.passwordLoginUser(account)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			if req.AutoRegister {
-				if err := s.accountNotRegistered(account); err != nil {
-					return nil, err
-				}
-			}
-			return nil, kernel.Unauthorized("用户名、邮箱或密码不正确")
+			return nil, kernel.Unauthorized("账号或密码不正确")
 		}
 		return nil, err
 	}
 	loginLogUser(event, user)
+	if !verifyPassword(req.Password, user.PasswordHash) {
+		return nil, kernel.Unauthorized("账号或密码不正确")
+	}
 	if user.Status != model.UserStatusActive {
 		return nil, kernel.Forbidden("该账号已被禁用")
-	}
-	if !verifyPassword(req.Password, user.PasswordHash) {
-		return nil, kernel.Unauthorized("用户名、邮箱或密码不正确")
 	}
 	now := time.Now()
 	user.LastLoginAt = &now
@@ -406,35 +388,30 @@ func (s *Service) Login(req LoginRequest) (result *AuthSessionResult, err error)
 	return s.createAuthSession(user, event)
 }
 
-// accountNotRegistered 只在允许创建账号且输入可以作为用户名或邮箱注册时返回 account_not_registered；
-// 注册关闭时保持原来的“用户名、邮箱或密码不正确”，不额外暴露账号是否存在。
-func (s *Service) accountNotRegistered(account string) error {
-	count, err := s.repo.UserCount()
+// 数字用户名优先匹配原账号，带 +86 的输入可以明确按手机号登录。
+func (s *Service) passwordLoginUser(account string) (*model.User, error) {
+	if account == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	user, err := s.repo.UserByAccount(account)
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return user, err
+	}
+	phone, err := sms.NormalizePhone(account)
 	if err != nil {
-		return err
+		return nil, gorm.ErrRecordNotFound
 	}
-	if count > 0 {
-		enabled, err := s.RegistrationEnabled()
-		if err != nil {
-			return err
-		}
-		if !enabled {
-			return nil
-		}
+	user, err = s.repo.UserByPhone(phone)
+	if err != nil {
+		return nil, err
 	}
-	kind := "username"
-	if strings.Contains(account, "@") {
-		if ValidateEmail(NormalizeEmail(account)) != nil {
-			return nil
-		}
-		kind = "email"
-	} else if ValidateUsername(account) != nil {
-		return nil
+	if user.PhoneVerifiedAt == nil {
+		return nil, gorm.ErrRecordNotFound
 	}
-	return &kernel.AppError{Status: 404, Code: kernel.CodeAccountNotRegistered, Reason: kernel.ReasonAccountNotRegistered, Message: "该账号尚未注册，确认密码后即可创建账号", Details: map[string]any{"accountKind": kind}}
+	return user, nil
 }
 
-// usernameFromEmail 用邮箱前缀生成可用用户名；邮箱一体注册时用户不再单独填写用户名。
+// usernameFromEmail 用邮箱前缀生成可用用户名。
 func (s *Service) usernameFromEmail(email string) (string, error) {
 	local, _, _ := strings.Cut(email, "@")
 	base := strings.Trim(usernameInvalidChars.ReplaceAllString(local, "-"), "-_")

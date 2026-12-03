@@ -11,8 +11,6 @@ import (
 const authPolicyKey = "auth_verification_policy"
 
 type VerificationPolicy struct {
-	SMSLogin                bool `json:"smsLogin"`
-	EmailLogin              bool `json:"emailLogin"`
 	SMSRegistration         bool `json:"smsRegistration"`
 	EmailRegistration       bool `json:"emailRegistration"`
 	SMSAndEmailRegistration bool `json:"smsAndEmailRegistration"`
@@ -46,7 +44,7 @@ func (s *Service) UpdateVerificationPolicy(actor *model.User, p VerificationPoli
 	if p.SMSAndEmailRegistration && (p.SMSRegistration || p.EmailRegistration) {
 		return nil, kernel.BadAuthRequest("短信+邮箱同时验证不能与单一验证注册同时开启")
 	}
-	if p.EmailLogin || p.EmailRegistration || p.SMSAndEmailRegistration {
+	if p.EmailRegistration || p.SMSAndEmailRegistration {
 		enabled, err := s.EmailEnabled()
 		if err != nil {
 			return nil, err
@@ -55,16 +53,13 @@ func (s *Service) UpdateVerificationPolicy(actor *model.User, p VerificationPoli
 			return nil, kernel.BadAuthRequest("请先配置并开启邮件服务")
 		}
 	}
-	for scene, required := range map[string]bool{"login": p.SMSLogin, "register": p.SMSRegistration || p.SMSAndEmailRegistration} {
-		if !required {
-			continue
-		}
-		enabled, err := s.smsAvailable(scene)
+	if p.SMSRegistration || p.SMSAndEmailRegistration {
+		enabled, err := s.smsAvailable("register")
 		if err != nil {
 			return nil, err
 		}
 		if !enabled {
-			return nil, kernel.BadAuthRequest("请先启用短信插件并配置对应场景的短信渠道：" + scene)
+			return nil, kernel.BadAuthRequest("请先启用短信插件并配置注册场景的短信渠道")
 		}
 	}
 	encoded, _ := json.Marshal(p)
@@ -82,9 +77,6 @@ func (s *Service) smsAvailable(scene string) (bool, error) {
 func (p VerificationPolicy) allows(purpose, method string) bool {
 	if purpose == "bind" {
 		return method == "sms" || method == "email"
-	}
-	if purpose == "login" {
-		return (method == "sms" && p.SMSLogin) || (method == "email" && p.EmailLogin)
 	}
 	if purpose == "register" {
 		if p.SMSAndEmailRegistration {

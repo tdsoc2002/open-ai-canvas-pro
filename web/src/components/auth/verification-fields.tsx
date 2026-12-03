@@ -48,7 +48,7 @@ export function VerificationFields({
             const result = await startVerification({ purpose, method, email: email ? value.email.trim() : undefined, phone: sms ? value.phone.trim() : undefined, password });
             onChange({ ...value, email: email ? value.email.trim().toLowerCase() : "", phone: sms ? value.phone.trim() : "", emailCode: "", smsCode: "", ticket: result.ticket });
             setRemaining(result.retryAfter);
-            message.success(purpose === "login" ? t("auth.verification.sentLogin") : t("auth.verification.sent"));
+            message.success(t("auth.verification.sent"));
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("auth.verification.sendFailed"));
         } finally {
@@ -59,7 +59,7 @@ export function VerificationFields({
     const counting = remaining > 0;
     // 按钮在联系方式为空时保持禁用，避免用户点了才发现没填邮箱/手机号。
     const targetReady = (sms ? Boolean(value.phone.trim()) : true) && (email ? Boolean(value.email.trim()) : true) && (purpose !== "bind" || Boolean(password));
-    const codeLabel = method === "sms_email" ? t("auth.verification.code") : sms ? t("auth.verification.smsCode") : t("auth.verification.emailCode");
+    const codeFields: Array<"smsCode" | "emailCode"> = method === "sms_email" ? ["smsCode", "emailCode"] : [sms ? "smsCode" : "emailCode"];
     return (
         <div className="auth-form-fields">
             {/* 后端只接受中国大陆手机号，+86 是固定前缀，输入时可省略。 */}
@@ -95,26 +95,32 @@ export function VerificationFields({
                     disabled={disabled || sending}
                 />
             )}
-            <div className="auth-code-row">
-                <Input
-                    size="large"
-                    // 双通道（sms_email）一次请求同时下发两种验证码，一个输入框同时填入两项。
-                    value={method === "email" ? value.emailCode : value.smsCode}
-                    onChange={(event) => {
-                        const code = event.target.value.replace(/\D/g, "").slice(0, 6);
-                        if (method === "email") onChange({ ...value, emailCode: code });
-                        else onChange({ ...value, smsCode: code, ...(method === "sms_email" ? { emailCode: code } : {}) });
-                    }}
-                    autoComplete="one-time-code"
-                    inputMode="numeric"
-                    aria-label={codeLabel}
-                    placeholder={t("auth.verification.codePlaceholder")}
-                    disabled={disabled || sending}
-                />
-                <Button className="auth-code-button" size="large" data-counting={counting ? "true" : "false"} loading={sending} disabled={disabled || sending || counting || !targetReady} onClick={() => void send()}>
-                    {counting ? t("auth.verification.resendIn", { seconds: remaining }) : t("auth.verification.send")}
-                </Button>
-            </div>
+            {codeFields.map((field, index) => {
+                const label = t(`auth.verification.${field}`);
+                const input = (
+                    <Input
+                        size="large"
+                        value={value[field]}
+                        onChange={(event) => onChange({ ...value, [field]: event.target.value.replace(/\D/g, "").slice(0, 6) })}
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        aria-label={label}
+                        placeholder={method === "sms_email" ? label : t("auth.verification.codePlaceholder")}
+                        required
+                        disabled={disabled || sending}
+                    />
+                );
+                return index === 0 ? (
+                    <div key={field} className="auth-code-row">
+                        {input}
+                        <Button className="auth-code-button" size="large" data-counting={counting ? "true" : "false"} loading={sending} disabled={disabled || sending || counting || !targetReady} onClick={() => void send()}>
+                            {counting ? t("auth.verification.resendIn", { seconds: remaining }) : t("auth.verification.send")}
+                        </Button>
+                    </div>
+                ) : (
+                    <div key={field}>{input}</div>
+                );
+            })}
             {method === "sms_email" && <p className="auth-scene-muted m-0 text-xs leading-5">{t("auth.verification.dualHint")}</p>}
         </div>
     );

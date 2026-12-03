@@ -7,12 +7,24 @@ import { authPageURL, clearReferralCode, readReferralCode, safeAuthNext } from "
 import { applyUserSession } from "@/lib/user-session";
 import { getAuthSession, invalidateAuthSessionCache, type AuthSettings } from "@/services/api/auth";
 import { cancelWechatRegistration, completeWechatRegistration, getWechatRegistration, type WechatRegistrationInfo } from "@/services/api/wechat";
-import { emptyVerification, registrationVerificationRequired, verificationMethods, type VerificationMethod } from "@/services/api/verification";
+import { emptyVerification, registrationMethods, registrationVerificationRequired, type VerificationMethod } from "@/services/api/verification";
 import { VerificationFields } from "./verification-fields";
 import { TurnstileWidget } from "./turnstile-widget";
 import { AuthAgreementDialog, AuthNotice, AuthTabs, useAuthAgreement } from "./auth-form-parts";
 
-export function WechatRegistrationForm({ settings, settingsFailed, onReloadSettings, next }: { settings: AuthSettings | null; settingsFailed: boolean; onReloadSettings: () => void; next: string }) {
+export function WechatRegistrationForm({
+    settings,
+    settingsFailed,
+    onReloadSettings,
+    next,
+    onAuthenticated,
+}: {
+    settings: AuthSettings | null;
+    settingsFailed: boolean;
+    onReloadSettings: () => void;
+    next: string;
+    onAuthenticated: (next: string) => void;
+}) {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const agreement = useAuthAgreement(settings);
@@ -31,7 +43,7 @@ export function WechatRegistrationForm({ settings, settingsFailed, onReloadSetti
     const [turnstileToken, setTurnstileToken] = useState("");
     const [turnstileResetKey, setTurnstileResetKey] = useState(0);
     const required = settings ? registrationVerificationRequired(settings) : true;
-    const methods = settings && required ? verificationMethods(settings, "register") : [];
+    const methods = settings && required ? registrationMethods(settings) : [];
     const turnstileRequired = Boolean(settings?.turnstileEnabled && settings.turnstileSiteKey);
     const method = chosenMethod && methods.includes(chosenMethod) ? chosenMethod : methods[0];
     const blocked = !settings || settingsFailed || !settings.registrationEnabled || (required && !method);
@@ -78,7 +90,7 @@ export function WechatRegistrationForm({ settings, settingsFailed, onReloadSetti
         const session = await getAuthSession();
         if (!account.userId || session.user?.id !== account.userId || session.user.status !== "active") throw new Error(t("auth.login.sessionUnavailable"));
         await applyUserSession(session);
-        navigate(account.next, { replace: true });
+        onAuthenticated(account.next);
     };
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();

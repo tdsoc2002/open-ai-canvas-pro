@@ -474,9 +474,6 @@ export type RuntimePolicySetting = {
     updatedAt?: string;
 };
 
-/** 登录注册打开方式：modal 在当前页面弹窗，page 跳转独立的 /login 页面。 */
-export type AuthLoginMode = "modal" | "page";
-
 export type AuthSettings = VerificationPolicy & {
     firstUser: boolean;
     registrationEnabled: boolean;
@@ -493,7 +490,6 @@ export type AuthSettings = VerificationPolicy & {
     emailBindingAvailable: boolean;
     agreementTitle?: string;
     agreementContent?: string;
-    loginMode: AuthLoginMode;
     /** Cloudflare Turnstile only exposes the public site key to the browser. */
     turnstileEnabled: boolean;
     turnstileSiteKey: string;
@@ -569,8 +565,7 @@ export function updateAdminFeatureAvailability(
     return http.patch<{ features: FeatureAvailability }>("/admin/settings/features", features);
 }
 
-/** autoRegister：一体表单在账号不存在且允许注册时收到 reason=account_not_registered，而不是“密码不正确”。 */
-export async function login(input: { username: string; password: string; autoRegister?: boolean; turnstileToken?: string }) {
+export async function login(input: { username: string; password: string; turnstileToken?: string }) {
     const result = await http.post<{ user: LocalUser }>("/auth/login", input, { session: "public" });
     // 登录会改变服务端会话身份，不能让登录前缓存的游客 session 污染后续恢复。
     invalidateAuthSessionCache();

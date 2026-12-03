@@ -57,7 +57,7 @@ description: 信封、错误码与 OpenAPI
 - `GET /admin/settings/turnstile`：仅管理员。读取 `data.setting` 中的 `enabled`、`siteKey`、`hasSecretKey`、`updatedBy`、`createdAt` 和 `updatedAt`；永远不返回 Turnstile 密钥原文。
 - `PATCH /admin/settings/turnstile`：仅管理员，提交 `{enabled, siteKey, secretKey}`。`secretKey` 以加密形式保存；提交空字符串表示保留已保存的密钥。启用时必须同时配置站点密钥和密钥，服务端会拒绝不完整配置。
 
-启用后，公开 `GET /auth/settings` 返回 `turnstileEnabled: true` 和用于浏览器渲染组件的 `turnstileSiteKey`。登录页和注册页先通过 Cloudflare Turnstile 获取一次性令牌，并把令牌作为 `turnstileToken` 提交给密码登录、验证码登录、普通注册或微信注册补全接口。服务端固定调用 Cloudflare 的 Siteverify 地址校验令牌，并把客户端 IP 一并提交；未提交、过期、无效、网络失败或响应格式异常都拒绝登录/注册。首次创建管理员账号也受此校验保护。关闭机器人保护时保持原有登录和注册流程，令牌字段可省略。
+启用后，公开 `GET /auth/settings` 返回 `turnstileEnabled: true` 和用于浏览器渲染组件的 `turnstileSiteKey`。前端通过 Cloudflare Turnstile 获取一次性令牌，并作为 `turnstileToken` 提交给密码登录、普通注册或微信注册补全接口。服务端固定调用 Cloudflare 的 Siteverify 地址校验令牌，并把客户端 IP 一并提交；未提交、过期、无效、网络失败或响应格式异常都拒绝登录或注册。首次创建管理员账号也受此校验保护。关闭机器人保护时可省略令牌字段。
 
 ## 官方素材扩展
 
@@ -569,9 +569,11 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 `GET /auth/oidc/start` 接收站内 `next` 和 `acceptedTerms=true`，将协议状态保存在一次性 OAuth state。回调匹配发起浏览器的安全 Cookie，并校验签名、签发方、受众、有效期和 nonce。发现、令牌、公钥请求沿用后端出站地址限制，要求 HTTPS，不跟随重定向，单次响应上限 1 MiB。发起和回调按 IP 限流，不把令牌写入会话 Cookie 或登录日志。
 
-## 登录注册一体与邮箱要求
+## 密码登录与账号注册
 
-前台只有一个登录注册表单。密码登录时客户端提交 `autoRegister: true`：账号不存在、允许创建账号（或尚无任何账号）且输入是合法用户名或邮箱时，`POST /auth/login` 返回 HTTP 404、`code=40401`、`reason=account_not_registered`，`details.accountKind` 为 `username` 或 `email`。客户端据此在同一表单补齐确认密码、邮箱或验证码和服务协议，再调用 `POST /auth/register`。注册关闭、输入不合法或未提交 `autoRegister` 时保持原来的 401“用户名、邮箱或密码不正确”，不额外暴露账号是否存在。`/register` 路由保留给推广链接，打开的也是一体表单。
+站内登录与注册在同一个弹窗内使用两个表单。`POST /auth/login` 校验密码，`username` 接受用户名、邮箱或已验证的中国大陆手机号。数字用户名优先匹配原账号，用户也可加 `+86` 明确按手机号登录。账号不存在或密码错误返回相同的 HTTP 401。微信、Linux.do 和 OIDC 继续使用第三方授权。
+
+「立即注册」及 `/register?ref=` 推广链接打开注册表单，用户设定密码、按配置完成验证并同意服务协议，随后由 `POST /auth/register` 创建账号。邮箱、手机号和双重验证使用 `POST /auth/verification` 申请 `purpose=register` 的票据，再提交 `ticket` 和对应的 `emailCode`、`smsCode`。双重验证需分别填写收到的两条验证码。后台通过 `GET/PUT /admin/settings/auth-policy` 配置注册方式，公开设置按实际发送能力返回可用方式。已移除验证码登录接口。
 
 `POST /auth/register` 的 `username` 可以为空，前提是提交了 `email`：服务端加锁后按邮箱前缀生成可用用户名（非法字符替换为 `-`，冲突时追加随机后缀）。
 
@@ -580,13 +582,13 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 - `emailRequired`（默认 `false`）：注册必须填写邮箱，缺少时返回 400“请输入邮箱”。
 - `emailVerificationRequired`（默认 `true`，旧记录缺字段时同样按 `true`）：注册必须先通过登录注册策略里的验证方式。关闭后不校验验证码，填写的邮箱按未验证保存（`emailVerifiedAt` 为空），仍然检查唯一性和注册域名白名单。从关闭切到开启时，如果没有可用验证方式（邮件服务或短信渠道未就绪），返回 400。
 
-未验证邮箱可以用于密码登录，但不能用于邮箱验证码登录。找回密码仍按邮箱发信，因此关闭验证会让填写他人邮箱的账号收到找回邮件，部署方应按需权衡。绑定邮箱：用户在账号设置里走 `POST /settings/profile/email-code` 和 `/settings/profile/email` 验证新邮箱；当前邮箱未验证时允许填同一地址重新验证，验证成功后写入 `emailVerifiedAt`，不再发“邮箱已变更”通知。`emailCodeRequired` 在关闭验证时为 `false`。
+未验证邮箱可以用于密码登录。找回密码仍按邮箱发信，因此关闭验证会让填写他人邮箱的账号收到找回邮件，部署方应按需权衡。用户可在账号设置通过 `POST /settings/profile/email-code` 和 `/settings/profile/email` 验证邮箱。当前邮箱未验证时也可以核验同一地址，成功后写入 `emailVerifiedAt`。`emailCodeRequired` 在关闭验证时为 `false`。
 
 ## 登录与注册打开方式
 
-`PATCH /admin/settings/registration` 可选提交 `loginMode`：`modal`（默认，在当前页面弹出登录框）或 `page`（跳转 `/login` 独立页面）。与协议字段相同，不提交表示保留已保存值；其他值返回 HTTP 400。`GET /admin/settings/registration` 与公开的 `GET /auth/settings` 都返回 `loginMode`，未配置或旧记录缺少该字段时为 `modal`，尚无账号时同样下发。
+登录、注册、找回密码和微信注册补全统一使用站内弹窗。直达 `/login`、`/register`、`/forgot-password` 会在可公开访问的页面打开弹窗，继续处理推广码 `ref`、登录回跳错误和登录后的站内目标 `next`。游客访问受保护的页面时，先在首页打开弹窗，登录成功后进入原地址。注册设置读取失败时，仍由弹窗展示失败提示并提供重新读取入口。
 
-前端站内登录入口、受保护页面的未登录跳转与退出登录后的去向按 `loginMode` 分发。弹窗模式下直达 `/login`、`/register`、`/forgot-password`（推广链接 `?ref=`、Linux.do 回跳 `?oauth_error=`、书签）会回到可公开访问的页面并打开对应视图，登录成功后进入 `next`。读取 `/auth/settings` 失败时前端退回独立页面。首页创作输入框的未发送内容只在内存中，该入口在两种模式下都使用弹窗。
+公开与后台注册设置接口已移除 `loginMode`。
 ## 站点皮肤主按钮
 
 ### 画布配置、更新公告、状态动画包与 Live2D（外观合同版本 11）
@@ -1139,7 +1141,6 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 | 40301 | 403 | `storage_capacity_exceeded` | 账号文件容量不足，上传或媒体生成被拒；前端据此展示“购买空间”入口 |
 | 40301 | 403 | `agent_history_capacity_exceeded` | Agent 热历史容量不足（账号额度或平台热池）；清理历史或联系管理员调整 Agent 独立额度，不展示文件扩容入口 |
 | 40302 | 403 | `storage_read_only` | 账号超出文件容量且 7 天宽限期已结束，内容写入被拒；`details` 含 `usedBytes`、`totalBytes`、`readOnlyAt` |
-| 40401 | 404 | `account_not_registered` | 一体表单密码登录时账号不存在且允许注册；`details.accountKind` 为 `username` / `email` |
 | 40901 | 409 | `conflict` | 幂等冲突 |
 | 42901 | 429 | `rate_limited` | 请求限流（可带 Retry-After） |
 

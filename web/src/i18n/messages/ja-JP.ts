@@ -178,7 +178,7 @@ export const jaJP: Messages = {
             password: "パスワード",
             smsTab: "電話番号",
             emailTab: "メール認証",
-            account: "ユーザー名 / メール",
+            account: "ユーザー名 / メール / 携帯番号",
             accountPlaceholder: "ユーザー名またはメール",
             passwordLabel: "パスワード",
             forgot: "パスワードをお忘れですか？",

@@ -20,29 +20,18 @@ func seedRegistrationSetting(t *testing.T, db *gorm.DB, valueJSON string) {
 	}
 }
 
-func TestLoginAutoRegisterSignalsUnknownAccount(t *testing.T) {
+func TestPasswordLoginDoesNotStartRegistration(t *testing.T) {
 	svc, db := newRegistrationTestService(t)
 	seedRegistrationSetting(t, db, `{"enabled":true}`)
 
-	_, err := svc.Login(LoginRequest{Username: "member@example.com", Password: "password", AutoRegister: true})
+	_, err := svc.Login(LoginRequest{Username: "member@example.com", Password: "password"})
 	var appErr *kernel.AppError
-	if !errors.As(err, &appErr) || appErr.Reason != kernel.ReasonAccountNotRegistered || appErr.Details["accountKind"] != "email" {
+	if !errors.As(err, &appErr) || appErr.Status != 401 || appErr.Reason != kernel.ReasonUnauthorized {
 		t.Fatalf("Login() error = %#v", err)
 	}
-	// 未声明一体表单的旧客户端保持原有提示。
-	_, err = svc.Login(LoginRequest{Username: "member@example.com", Password: "password"})
-	if !errors.As(err, &appErr) || appErr.Status != 401 {
-		t.Fatalf("Login() without autoRegister error = %#v", err)
-	}
-}
-
-func TestLoginAutoRegisterKeepsGenericErrorWhenRegistrationClosed(t *testing.T) {
-	svc, db := newRegistrationTestService(t)
-	seedRegistrationSetting(t, db, `{"enabled":false}`)
-	_, err := svc.Login(LoginRequest{Username: "new-member", Password: "password", AutoRegister: true})
-	var appErr *kernel.AppError
-	if !errors.As(err, &appErr) || appErr.Status != 401 || appErr.Reason == kernel.ReasonAccountNotRegistered {
-		t.Fatalf("Login() error = %#v", err)
+	var count int64
+	if err := db.Model(&model.User{}).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("account count = %d, err = %v", count, err)
 	}
 }
 
@@ -83,6 +72,32 @@ func TestRegisterLegacySettingStillRequiresVerification(t *testing.T) {
 	seedRegistrationSetting(t, db, `{"enabled":true}`)
 	if _, err := svc.Register(RegisterRequest{Username: "member", Email: "member@example.com", Password: "password", AcceptedTerms: true}); err == nil {
 		t.Fatal("legacy setting registered without verification code")
+	}
+}
+
+func TestLocalSignupWithoutVerificationRespectsSavedPolicy(t *testing.T) {
+	svc, db := newRegistrationTestService(t)
+	if err := db.Create(&model.User{ID: "admin", Username: "admin", Role: model.UserRoleAdmin, Status: model.UserStatusActive}).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CANVAS_REGISTRATION_ENABLED", "true")
+	t.Setenv("CANVAS_DEV_REGISTRATION_WITHOUT_VERIFICATION", "true")
+	t.Setenv("CANVAS_BACKEND_ADDR", "0.0.0.0:8080")
+	request := RegisterRequest{Username: "member", Password: "test-password", AcceptedTerms: true}
+	if _, err := svc.Register(request); err == nil {
+		t.Fatal("network listener accepted registration without verification")
+	}
+
+	t.Setenv("CANVAS_BACKEND_ADDR", "127.0.0.1:8080")
+	if _, err := svc.Register(request); err != nil {
+		t.Fatalf("loopback development registration failed: %v", err)
+	}
+	if err := db.Create(&model.SystemSetting{Key: registrationSettingKey, ValueJSON: `{"enabled":true,"emailVerificationRequired":true}`}).Error; err != nil {
+		t.Fatal(err)
+	}
+	request.Username = "member-two"
+	if _, err := svc.Register(request); err == nil {
+		t.Fatal("development default overrode saved verification policy")
 	}
 }
 

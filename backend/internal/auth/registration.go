@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -15,19 +16,11 @@ import (
 
 const registrationSettingKey = "registration"
 
-// 登录注册的打开方式：modal 在当前页面弹出登录框，page 跳转到独立的 /login 页面。
-const (
-	LoginModeModal = "modal"
-	LoginModePage  = "page"
-)
-
-// RegistrationSettingRequest 的协议字段和打开方式用指针区分「未提交」和「明确修改」：
-// 注册开关单独切换时不带这些字段，必须保留已保存的协议正文与打开方式。
+// RegistrationSettingRequest 中未提交的协议和邮箱策略字段保留已保存值。
 type RegistrationSettingRequest struct {
 	Enabled          bool    `json:"enabled"`
 	AgreementTitle   *string `json:"agreementTitle"`
 	AgreementContent *string `json:"agreementContent"`
-	LoginMode        *string `json:"loginMode"`
 	// EmailRequired / EmailVerificationRequired 同样是可选指针：不提交表示保留已保存值。
 	EmailRequired             *bool `json:"emailRequired"`
 	EmailVerificationRequired *bool `json:"emailVerificationRequired"`
@@ -37,7 +30,6 @@ type PublicRegistrationSetting struct {
 	Enabled          bool   `json:"enabled"`
 	AgreementTitle   string `json:"agreementTitle"`
 	AgreementContent string `json:"agreementContent"`
-	LoginMode        string `json:"loginMode"`
 	// EmailRequired：注册时必须填写邮箱。EmailVerificationRequired：注册必须先通过验证码（按登录注册策略，默认邮箱）。
 	EmailRequired             bool      `json:"emailRequired"`
 	EmailVerificationRequired bool      `json:"emailVerificationRequired"`
@@ -50,8 +42,6 @@ type registrationSettingValue struct {
 	Enabled          bool   `json:"enabled"`
 	AgreementTitle   string `json:"agreementTitle"`
 	AgreementContent string `json:"agreementContent"`
-	// 旧记录没有该字段，读取时按 modal 处理。
-	LoginMode string `json:"loginMode,omitempty"`
 	// 旧记录没有这两个字段：邮箱按选填、验证按必须处理，保持升级前的注册校验强度。
 	EmailRequired             *bool `json:"emailRequired,omitempty"`
 	EmailVerificationRequired *bool `json:"emailVerificationRequired,omitempty"`
@@ -88,7 +78,6 @@ func (s *Service) UpdateRegistrationSetting(actor *model.User, req RegistrationS
 		Enabled:                   req.Enabled,
 		AgreementTitle:            currentValue.AgreementTitle,
 		AgreementContent:          currentValue.AgreementContent,
-		LoginMode:                 normalizeLoginMode(currentValue.LoginMode),
 		EmailRequired:             boolPtr(currentValue.emailRequired()),
 		EmailVerificationRequired: boolPtr(currentValue.verificationRequired()),
 	}
@@ -113,13 +102,6 @@ func (s *Service) UpdateRegistrationSetting(actor *model.User, req RegistrationS
 	}
 	if req.AgreementContent != nil {
 		nextValue.AgreementContent = strings.TrimSpace(*req.AgreementContent)
-	}
-	if req.LoginMode != nil {
-		mode := strings.ToLower(strings.TrimSpace(*req.LoginMode))
-		if mode != LoginModeModal && mode != LoginModePage {
-			return nil, kernel.BadAuthRequest("登录注册打开方式只能是 modal（弹窗）或 page（独立页面）")
-		}
-		nextValue.LoginMode = mode
 	}
 	encoded, err := json.Marshal(nextValue)
 	if err != nil {
@@ -188,13 +170,16 @@ func (s *Service) readRegistrationSetting() (*model.SystemSetting, registrationS
 	return setting, value, nil
 }
 
-// normalizeLoginMode 只用于读取已保存的值：缺失或无法识别时回到默认弹窗模式。
-// 写入路径在 UpdateRegistrationSetting 中单独校验，非法值直接拒绝。
-func normalizeLoginMode(value string) string {
-	if strings.ToLower(strings.TrimSpace(value)) == LoginModePage {
-		return LoginModePage
+func (s *Service) effectiveSignupSetting() (registrationSettingValue, error) {
+	setting, value, err := s.readRegistrationSetting()
+	if err != nil || setting != nil || !value.Enabled || os.Getenv("CANVAS_DEV_REGISTRATION_WITHOUT_VERIFICATION") != "true" {
+		return value, err
 	}
-	return LoginModeModal
+	host, _, err := net.SplitHostPort(os.Getenv("CANVAS_BACKEND_ADDR"))
+	if err == nil && net.ParseIP(host).IsLoopback() {
+		value.EmailVerificationRequired = boolPtr(false)
+	}
+	return value, nil
 }
 
 func publicRegistrationSetting(setting *model.SystemSetting, value registrationSettingValue) *PublicRegistrationSetting {
@@ -202,7 +187,6 @@ func publicRegistrationSetting(setting *model.SystemSetting, value registrationS
 		Enabled:                   value.Enabled,
 		AgreementTitle:            value.AgreementTitle,
 		AgreementContent:          value.AgreementContent,
-		LoginMode:                 normalizeLoginMode(value.LoginMode),
 		EmailRequired:             value.emailRequired(),
 		EmailVerificationRequired: value.verificationRequired(),
 	}

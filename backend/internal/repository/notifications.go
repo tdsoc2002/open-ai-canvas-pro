@@ -109,10 +109,10 @@ func (r *Repository) CreateUserWithVerification(user *model.User, id string) err
 		return tx.Create(user).Error
 	})
 }
-func (r *Repository) CompleteAuthVerification(v *model.AuthVerification, bind bool) (*model.User, error) {
+func (r *Repository) BindAuthVerification(v *model.AuthVerification) (*model.User, error) {
 	var user model.User
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		if bind && v.Email != "" {
+		if v.Email != "" {
 			if err := lockRegistrationEmail(tx, v.Email); err != nil {
 				return err
 			}
@@ -126,21 +126,11 @@ func (r *Repository) CompleteAuthVerification(v *model.AuthVerification, bind bo
 		}
 		query := tx.Model(&model.User{}).Where("id = ? AND status = ?", v.UserID, model.UserStatusActive)
 		updates := map[string]any{"updated_at": now}
-		if bind {
-			if v.Email != "" {
-				updates["email"], updates["email_verified_at"] = v.Email, now
-			}
-			if v.Phone != "" {
-				updates["phone"], updates["phone_verified_at"] = v.Phone, now
-			}
-		} else {
-			if v.Email != "" {
-				query = query.Where("email = ? AND email_verified_at IS NOT NULL", v.Email)
-			}
-			if v.Phone != "" {
-				query = query.Where("phone = ? AND phone_verified_at IS NOT NULL", v.Phone)
-			}
-			updates["last_login_at"] = now
+		if v.Email != "" {
+			updates["email"], updates["email_verified_at"] = v.Email, now
+		}
+		if v.Phone != "" {
+			updates["phone"], updates["phone_verified_at"] = v.Phone, now
 		}
 		result := query.Updates(updates)
 		if result.Error != nil {

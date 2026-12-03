@@ -20,13 +20,12 @@ describe("authentication follows the application theme", () => {
     });
 
     test("auth inherits the global Ant Design provider instead of forcing dark controls", () => {
-        const scene = source("pages/auth/auth-scene.tsx");
-        expect(scene).not.toContain("ConfigProvider");
-        expect(scene).not.toContain("getAntThemeConfig");
-        expect(scene).not.toContain("auth-card-dark");
-        expect(scene.match(/<main className="([^"]+)"/)?.[1]).not.toContain("text-white");
-        expect(scene).toContain("auth-scene-hero");
-        expect(scene).toContain("<BrandLogo theme={theme}");
+        const dialog = source("components/auth/auth-dialog.tsx");
+        expect(dialog).not.toContain("ConfigProvider");
+        expect(dialog).not.toContain("getAntThemeConfig");
+        expect(dialog).not.toContain("auth-card-dark");
+        expect(dialog).toContain("<AuthDialogStage />");
+        expect(dialog).toContain("<BrandLogo");
         const provider = source("components/layout/app-providers.tsx");
         expect(provider).toContain("const skin = useEffectiveSkin()");
         expect(provider).toContain("getAntThemeConfig(dark, skin)");

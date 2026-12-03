@@ -27,7 +27,7 @@ export function CreationAgentEntry({ modeControl }: { modeControl?: ReactNode })
     const start = async () => {
         if (lock.current) return;
         if (!useUserStore.getState().user) {
-            openAuth({ preferDialog: true });
+            openAuth();
             return;
         }
         lock.current = true;

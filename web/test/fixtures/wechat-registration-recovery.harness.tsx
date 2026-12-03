@@ -29,7 +29,7 @@ for (const [key, value] of Object.entries({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { MemoryRouter, useLocation } = await import("react-router");
+const { MemoryRouter, useLocation, useNavigate } = await import("react-router");
 const antd = await import("antd");
 mock.module("antd", () => ({ ...antd, App: { ...antd.App, useApp: () => ({ message: { success: () => {}, error: () => {}, warning: () => {} } }) } }));
 const applied: AuthSessionPayload[] = [];
@@ -56,9 +56,6 @@ const settings: AuthSettings = {
     emailVerificationRequired: false,
     smsBindingAvailable: false,
     emailBindingAvailable: false,
-    loginMode: "modal",
-    smsLogin: false,
-    emailLogin: false,
     smsRegistration: false,
     emailRegistration: false,
     smsAndEmailRegistration: false,
@@ -146,6 +143,12 @@ function LocationProbe() {
 function currentLocation() {
     return document.querySelector("[data-location]")!.textContent;
 }
+
+function RegistrationFixture({ overrides, settingsFailed, next }: { overrides: Partial<AuthSettings>; settingsFailed: boolean; next: string }) {
+    const navigate = useNavigate();
+    return <WechatRegistrationForm settings={{ ...settings, ...overrides }} settingsFailed={settingsFailed} onReloadSettings={() => {}} next={next} onAuthenticated={(target) => void navigate(target, { replace: true })} />;
+}
+
 async function showRegistration(overrides: Partial<AuthSettings> = {}, settingsFailed = false, next = "/from-form") {
     if (!root) {
         const host = document.createElement("div");
@@ -156,7 +159,7 @@ async function showRegistration(overrides: Partial<AuthSettings> = {}, settingsF
         root!.render(
             <antd.ConfigProvider theme={{ token: { motion: false } }}>
                 <MemoryRouter initialEntries={["/wechat/register"]}>
-                    <WechatRegistrationForm settings={{ ...settings, ...overrides }} settingsFailed={settingsFailed} onReloadSettings={() => {}} next={next} />
+                    <RegistrationFixture overrides={overrides} settingsFailed={settingsFailed} next={next} />
                     <LocationProbe />
                 </MemoryRouter>
             </antd.ConfigProvider>,

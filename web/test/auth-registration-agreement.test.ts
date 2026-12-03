@@ -5,8 +5,8 @@ import { resolve } from "node:path";
 const read = (path: string) => readFileSync(resolve(import.meta.dir, "../src", path), "utf8");
 
 describe("注册服务协议", () => {
-    test("一体表单确认密码后展示协议入口，默认未同意且保留注册限流", () => {
-        const source = read("components/auth/auth-login-form.tsx");
+    test("注册表单确认密码后展示协议入口，默认未同意且保留注册限流", () => {
+        const source = read("components/auth/auth-registration-form.tsx");
         const passwordIndex = source.indexOf('aria-label={t("auth.register.confirmPassword")}');
         const agreementIndex = source.indexOf("Checkbox checked={agreementAccepted}");
         const submitIndex = source.indexOf('htmlType="submit"', agreementIndex);
@@ -15,20 +15,20 @@ describe("注册服务协议", () => {
         expect(agreementIndex).toBeGreaterThan(passwordIndex);
         expect(submitIndex).toBeGreaterThan(agreementIndex);
         expect(source).toContain("[agreementAccepted, setAgreementAccepted] = useState(false)");
-        expect(source).toContain("(Boolean(pending) && !agreementAccepted)");
-        expect(source).toContain("if (submitting || retryCountdown > 0) return;");
+        expect(source).toContain("retryCountdown > 0 || !agreementAccepted");
+        expect(source).toContain("if (submissionRef.current || retryCountdown > 0) return;");
     });
 
-    test("一体表单注册与 Linux.do 注册传递同意状态", () => {
+    test("独立注册与 Linux.do 首次授权传递同意状态", () => {
         const login = read("components/auth/auth-login-form.tsx");
+        const signup = read("components/auth/auth-registration-form.tsx");
         const api = read("services/api/auth.ts");
 
-        expect(login).toContain("acceptedTerms: agreementAccepted");
-        expect(login).toContain('reason === "account_not_registered"');
-        expect(login).toContain("autoRegister: canRegister");
-        // 未勾选协议时不携带同意标志，Linux.do 只能登录已绑定账号。
-        expect(login).toContain("linuxDOLoginURL(next, agreementAccepted || undefined)");
-        expect(login).toContain('message.warning(t("auth.register.agreeFirst", { title: agreement.title }))');
+        expect(signup).toContain("acceptedTerms: agreementAccepted");
+        expect(login).not.toContain("autoRegister");
+        expect(login).toContain('onViewChange("register")');
+        expect(login).toContain("canContinue ? linuxDOLoginURL(next, true) : undefined");
+        expect(signup).toContain('message.warning(t("auth.register.agreeFirst", { title: agreement.title }))');
         expect(api).toContain("acceptedTerms: boolean");
         expect(api).toContain("acceptedTerms?: boolean");
     });
@@ -62,8 +62,8 @@ describe("注册服务协议", () => {
         expect(zhCatalog).toContain("读取注册设置失败，暂时无法确认服务协议名称与条款。");
         expect(login).toContain("onClick={onReloadSettings}");
         // 协议入口只在拿到设置后渲染，读不到配置就不展示协议名。
-        expect(login).toContain("const showAgreement = Boolean(settings && (pending || canRegister || showOIDC));");
-        expect(login).toContain("{showAgreement ? (");
+        expect(login).toContain("const agreementReady = Boolean(settings && !settingsFailed);");
+        expect(login).toContain("{agreementReady ? (");
     });
 
     test("公开认证设置暴露协议字段，管理接口可回传协议正文", () => {

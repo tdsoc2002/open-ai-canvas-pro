@@ -26,7 +26,7 @@ for (const [key, value] of Object.entries({
     originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 }
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const antd = await import("antd");
 const notifications: { kind: string; message: string }[] = [];
@@ -35,6 +35,7 @@ mock.module("antd", () => ({ ...antd, App: { ...antd.App, useApp: () => ({ messa
 const applied: AuthSessionPayload[] = [];
 mock.module("@/lib/user-session", () => ({ applyUserSession: async (payload: AuthSessionPayload) => applied.push(payload) }));
 const { AuthLoginForm } = await import("../../src/components/auth/auth-login-form");
+const { AuthRegistrationForm } = await import("../../src/components/auth/auth-registration-form");
 const { ApiError, http } = await import("../../src/services/api/request");
 const { invalidateAuthSessionCache } = await import("../../src/services/api/auth");
 const { i18n } = await import("../../src/i18n");
@@ -49,9 +50,6 @@ const settings: AuthSettings = {
     emailVerificationRequired: false,
     smsBindingAvailable: false,
     emailBindingAvailable: false,
-    loginMode: "modal",
-    smsLogin: false,
-    emailLogin: false,
     smsRegistration: false,
     emailRegistration: false,
     smsAndEmailRegistration: false,
@@ -89,7 +87,7 @@ beforeEach(async () => {
         if (path === "/auth/login") {
             logins++;
             if (loginExisting) return { user };
-            throw new ApiError("尚未注册", { status: 404, reason: "account_not_registered", details: { accountKind: "username" } });
+            throw new ApiError("账号或密码不正确", { status: 401 });
         }
         if (path === "/auth/register") {
             registrations++;
@@ -128,20 +126,22 @@ async function input(label: string, value: string) {
 async function submit() {
     await act(async () => document.querySelector("form")!.dispatchEvent(new dom.Event("submit", { bubbles: true, cancelable: true })));
 }
-async function showLogin(overrides: Partial<AuthSettings> = {}) {
+function AuthFormFixture({ initialView, overrides }: { initialView: "login" | "register"; overrides: Partial<AuthSettings> }) {
+    const [view, setView] = useState<string>(initialView);
+    const props = { settings: { ...settings, ...overrides }, settingsFailed: false, onReloadSettings: () => {}, onAuthenticated: () => authenticated++, onViewChange: setView };
+    return view === "register" ? <AuthRegistrationForm {...props} /> : <AuthLoginForm {...props} next="/" />;
+}
+async function showForm(initialView: "login" | "register", overrides: Partial<AuthSettings> = {}) {
     const host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
         root!.render(
             <antd.ConfigProvider theme={{ token: { motion: false } }}>
-                <AuthLoginForm settings={{ ...settings, ...overrides }} settingsFailed={false} onReloadSettings={() => {}} next="/" onAuthenticated={() => authenticated++} onViewChange={() => {}} />
+                <AuthFormFixture initialView={initialView} overrides={overrides} />
             </antd.ConfigProvider>,
         );
     });
-    await input("用户名 / 邮箱", "new-user");
-    await input("密码", "local-test-only-password");
-    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
 }
 async function completeChallenge(token: string) {
     const callback = challenges.at(-1)?.callback as (token: string) => void;
@@ -149,12 +149,40 @@ async function completeChallenge(token: string) {
     await act(async () => callback(token));
 }
 async function beginRegistration(overrides: Partial<AuthSettings> = {}) {
-    await showLogin(overrides);
-    if (overrides.turnstileEnabled) await completeChallenge("test-login-token");
-    await submit();
-    expect(document.body.textContent).toContain("该账号尚未注册");
+    await showForm("register", overrides);
+    await input("用户名", "new-user");
+    await input("密码", "local-test-only-password");
     await input("确认密码", "local-test-only-password");
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
 }
+
+test("勾选协议后才能登录，登录失败留在原表单", async () => {
+    await showForm("login");
+    await input("用户名 / 邮箱 / 手机号", "new-user");
+    await input("密码", "wrong-password");
+    const agreement = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(agreement.checked).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    await submit();
+    expect(logins).toBe(0);
+    await act(async () => agreement.click());
+    await submit();
+    expect(logins).toBe(1);
+    expect(registrations).toBe(0);
+    expect(document.querySelector('input[aria-label="确认密码"]')).toBeNull();
+    const signup = [...document.querySelectorAll("button")].find((button) => button.textContent === "立即注册")!;
+    await act(async () => signup.click());
+    expect(document.querySelector('input[aria-label="确认密码"]')).not.toBeNull();
+});
+
+test("注册关闭时，仍可从登录弹窗查看注册状态", async () => {
+    await showForm("login", { registrationEnabled: false });
+    const signup = [...document.querySelectorAll("button")].find((button) => button.textContent === "立即注册")!;
+    await act(async () => signup.click());
+    expect(document.body.textContent).toContain("当前已关闭普通注册");
+    expect(document.querySelector('input[aria-label="确认密码"]')).toBeNull();
+    expect(registrations).toBe(0);
+});
 
 test("注册成功后多次会话失败只重试读取，最后正常进入", async () => {
     sessionResponse = async () => {
@@ -171,7 +199,7 @@ test("注册成功后多次会话失败只重试读取，最后正常进入", as
     expect(authenticated).toBe(0);
     await submit();
     expect(registrations).toBe(1);
-    expect(logins).toBe(1);
+    expect(logins).toBe(0);
     expect(sessions).toBe(3);
     expect(applied).toEqual([{ user }]);
     expect(authenticated).toBe(1);
@@ -196,7 +224,7 @@ for (const scenario of ["guest", "401", "wrong-account", "disabled"] as const) {
     });
 }
 
-test("恢复失败可以回到密码登录，保留账号并清除注册步骤", async () => {
+test("恢复失败可以返回密码登录，输入密码后登录已创建的账号", async () => {
     sessionResponse = async () => {
         throw new Error("会话读取失败");
     };
@@ -204,12 +232,14 @@ test("恢复失败可以回到密码登录，保留账号并清除注册步骤",
     await submit();
     const back = [...document.querySelectorAll("button")].find((button) => button.textContent?.replace(/\s/g, "") === "去登录")!;
     await act(async () => back.click());
-    expect(document.querySelector<HTMLInputElement>('input[aria-label="用户名 / 邮箱"]')!.value).toBe("new-user");
+    await input("用户名 / 邮箱 / 手机号", "new-user");
+    await input("密码", "local-test-only-password");
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     expect(document.querySelector('input[aria-label="确认密码"]')).toBeNull();
     loginExisting = true;
     sessionResponse = async () => ({ user });
     await submit();
-    expect(logins).toBe(2);
+    expect(logins).toBe(1);
     expect(registrations).toBe(1);
     expect(authenticated).toBe(1);
 });
@@ -250,14 +280,10 @@ test("同一轮快速提交和恢复中重复提交不会重复发请求", async
     expect(authenticated).toBe(1);
 });
 
-test("Turnstile 登录转注册重新验证，注册失败可重试，已创建后仅恢复会话", async () => {
+test("Turnstile 注册失败可重新验证，已创建后仅恢复会话", async () => {
     const tokens: unknown[] = [];
     post.mockImplementation(async (path, body) => {
         tokens.push((body as { turnstileToken?: string }).turnstileToken);
-        if (path === "/auth/login") {
-            logins++;
-            throw new ApiError("尚未注册", { status: 404, reason: "account_not_registered", details: { accountKind: "username" } });
-        }
         expect(path).toBe("/auth/register");
         registrations++;
         if (registrations === 1) throw new Error("暂时离线");
@@ -280,8 +306,32 @@ test("Turnstile 登录转注册重新验证，注册失败可重试，已创建�
     expect(document.body.textContent).toContain("账号已创建");
     expect(document.querySelector(".auth-turnstile")).toBeNull();
     await submit();
-    expect(tokens).toEqual(["test-login-token", "registration-token-1", "registration-token-2"]);
+    expect(tokens).toEqual(["registration-token-1", "registration-token-2"]);
     expect(registrations).toBe(2);
     expect(sessions).toBe(2);
+    expect(authenticated).toBe(1);
+});
+
+test("双重验证注册分别提交短信码和邮箱码", async () => {
+    post.mockImplementation(async (path, body) => {
+        if (path === "/auth/verification") {
+            expect(body).toMatchObject({ purpose: "register", method: "sms_email", phone: "13800000000", email: "writer@example.com" });
+            return { ticket: "registration-ticket", retryAfter: 60 };
+        }
+        expect(path).toBe("/auth/register");
+        expect(body).toMatchObject({ username: "", emailCode: "624913", smsCode: "384159", ticket: "registration-ticket" });
+        return { user };
+    });
+    await showForm("register", { emailVerificationRequired: true, smsAndEmailRegistration: true });
+    await input("手机号", "13800000000");
+    await input("邮箱", "writer@example.com");
+    const send = [...document.querySelectorAll("button")].find((button) => button.textContent?.replace(/\s/g, "") === "获取验证码")!;
+    await act(async () => send.click());
+    await input("短信验证码", "384159");
+    await input("邮件验证码", "624913");
+    await input("密码", "local-test-only-password");
+    await input("确认密码", "local-test-only-password");
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await submit();
     expect(authenticated).toBe(1);
 });
