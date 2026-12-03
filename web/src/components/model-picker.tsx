@@ -425,6 +425,10 @@ export function ModelPicker({
                             .filter((group) => group.key === activeGroupKey)
                             .map((group) => (
                                 <section key={group.key} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
+                                    <div className="canvas-model-picker-subheading">
+                                        <span>{group.label}</span>
+                                        <small>{`${group.models.length} 个可用线路`}</small>
+                                    </div>
                                     <div className="canvas-model-picker-options">{group.models.map((modelGroup) => renderModelOption(group, modelGroup))}</div>
                                 </section>
                             ))}
