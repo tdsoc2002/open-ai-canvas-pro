@@ -11,12 +11,13 @@ describe("index.html boot recovery", () => {
         expect(html).toContain("MutationObserver");
     });
 
-    test("等待时长、真实失败和已发布新入口分别处理", async () => {
+    test("处理启动故障并在应用接力时保留加载丝带", async () => {
         const html = readFileSync(resolve(import.meta.dir, "../index.html"), "utf8");
         const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((source) => source.includes("bootTimer"))!;
         const dom = new Window({ url: "https://canvas.example/canvas?mode=recent" });
         dom.document.body.innerHTML = html.slice(html.indexOf('<div id="root">'), html.indexOf("<script>", html.indexOf('<div id="root">')));
-        expect(dom.document.querySelector("#boot-recovery canvas.boot-ribbon")).not.toBeNull();
+        const ribbon = dom.document.querySelector("#boot-recovery canvas.boot-ribbon");
+        expect(ribbon).not.toBeNull();
         expect(dom.document.querySelector("#boot-recovery .loading-clover")).toBeNull();
         const entry = dom.document.createElement("script");
         entry.type = "module";
@@ -75,11 +76,26 @@ describe("index.html boot recovery", () => {
             button.click();
             expect(new URL(destination).searchParams.get("mode")).toBe("recent");
             expect(new URL(destination).searchParams.has("__chunk_recovery")).toBe(true);
-            dom.document.getElementById("root")!.appendChild(dom.document.createElement("main"));
+            const startupStatus = dom.document.getElementById("startup-loader-status")!;
+            const sessionStatus = dom.document.createElement("div");
+            sessionStatus.textContent = "正在恢复工作区";
+            startupStatus.append(sessionStatus);
             await dom.happyDOM.whenAsyncComplete();
-            expect(dom.document.getElementById("boot-recovery")).toBeNull();
+            expect(notice.querySelector<HTMLElement>(".boot-copy")?.hidden).toBe(true);
             expect(timer).toBeUndefined();
             expect(listeners.size).toBe(0);
+
+            dom.document.getElementById("root")!.appendChild(dom.document.createElement("main"));
+            const routeStatus = dom.document.createElement("div");
+            routeStatus.textContent = "正在打开页面";
+            startupStatus.replaceChildren(routeStatus);
+            await dom.happyDOM.whenAsyncComplete();
+            expect(dom.document.querySelector("#boot-recovery canvas.boot-ribbon")).toBe(ribbon);
+            expect(startupStatus.textContent).toBe("正在打开页面");
+
+            startupStatus.replaceChildren();
+            await dom.happyDOM.whenAsyncComplete();
+            expect(dom.document.getElementById("boot-recovery")).toBeNull();
         } finally {
             await dom.happyDOM.abort();
         }

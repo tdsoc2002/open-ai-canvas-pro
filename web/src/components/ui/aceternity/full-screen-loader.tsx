@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 
 import { translate } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -10,8 +11,7 @@ type PageLoaderProps = {
     className?: string;
 };
 
-// 会话恢复、客户端初始化与路由壳在刷新期间会依次接力挂载 FullScreenLoader。
-// 共享累计耗时以保持慢加载副标题计时连续；水墨丝带直接按全局 performance.now() 连续绘制，切换零跳帧。
+// 启动阶段依次挂载 FullScreenLoader，共享累计耗时以保持副标题计时连续。
 const LOADER_HANDOFF_MS = 600;
 let bootHandoffEligible = true;
 let presentationStartedAt = 0;
@@ -88,7 +88,8 @@ function drawMobiusRibbon(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
 function MobiusRibbon({ appearanceResolved }: { appearanceResolved: boolean }) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
-    useEffect(() => {
+    // 加载组件接力挂载时，首帧要在浏览器绘制前接上全局时间轴。
+    useLayoutEffect(() => {
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext("2d");
         if (!canvas || !ctx) return;
@@ -130,6 +131,16 @@ export function WorkspaceRouteLoader({ label = translate("account.ui.loader.rout
 function PageLoader({ fullScreen = false, label, detail, className }: PageLoaderProps & { fullScreen?: boolean }) {
     const timeline = useLoaderTimeline(fullScreen);
     const appearanceResolved = useAppearanceStore((state) => state.resolved);
+    const copy = (
+        <div className="page-loader-copy" style={timeline}>
+            <strong key={label}>{label}</strong>
+            {detail ? <span key={detail}>{detail}</span> : null}
+        </div>
+    );
+
+    // 首次打开页面前，所有加载阶段只更新首屏遮罩里的文案。
+    const startupStatus = typeof document === "undefined" ? null : document.getElementById("startup-loader-status");
+    if (startupStatus) return createPortal(copy, startupStatus);
 
     return (
         <div
@@ -140,13 +151,9 @@ function PageLoader({ fullScreen = false, label, detail, className }: PageLoader
             aria-live="polite"
             aria-label={detail ? translate("account.ui.loader.aria", { label, detail }) : label}
             className={cn("page-loader", fullScreen && "full-screen-loader", className)}
-            style={timeline}
         >
             <MobiusRibbon appearanceResolved={appearanceResolved} />
-            <div className="page-loader-copy">
-                <strong key={label}>{label}</strong>
-                {detail ? <span key={detail}>{detail}</span> : null}
-            </div>
+            {copy}
         </div>
     );
 }

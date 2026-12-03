@@ -28,6 +28,7 @@
                 --boot-border: rgba(24, 24, 27, 0.14);
                 position: fixed;
                 inset: 0;
+                z-index: var(--loader-z, 1200);
                 display: grid;
                 grid-template-rows: minmax(0, 0.94fr) auto minmax(0, 1.06fr);
                 justify-items: center;
@@ -62,15 +63,20 @@
                 height: 80px;
                 color: var(--boot-ink);
             }
+            #startup-loader-status {
+                display: contents;
+            }
             #boot-recovery .boot-copy {
                 grid-row: 3;
                 grid-column: 1;
                 align-self: start;
-                display: flex;
                 max-width: 320px;
                 flex-direction: column;
                 align-items: center;
                 margin-top: 24px;
+            }
+            #boot-recovery .boot-copy:not([hidden]) {
+                display: flex;
             }
             #boot-recovery p {
                 margin: 0;
@@ -161,75 +167,154 @@
                 <p>正在打开创作空间</p>
                 <button type="button" hidden>重新加载</button>
             </div>
+            <div id="startup-loader-status"></div>
         </section>
         <script>
             (() => {
                 const bootRoot = document.getElementById("root");
                 const notice = document.getElementById("boot-recovery");
-                const ribbon = notice.querySelector(".boot-ribbon");
-                const ribbonCtx = ribbon && ribbon.getContext ? ribbon.getContext("2d") : null;
-                let ribbonRaf = 0;
-
-                if (ribbonCtx && typeof requestAnimationFrame === "function") {
-                    const renderRibbon = (now) => {
-                        const dpr = Math.min((typeof devicePixelRatio === "number" && devicePixelRatio) || 2, 3);
-                        const size = 80;
-                        if (ribbon.width !== size * dpr) {
-                            ribbon.width = size * dpr;
-                            ribbon.height = size * dpr;
-                        }
-                        ribbonCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                        ribbonCtx.clearRect(0, 0, size, size);
-
-                        const color = typeof getComputedStyle === "function" ? getComputedStyle(ribbon).color || "#18181b" : "#18181b";
-                        const phase = now * 0.0016;
-                        const count = 110;
-                        const cx = size / 2;
-                        const cy = size / 2;
-                        const pts = [];
-
-                        for (let i = 0; i <= count; i++) {
-                            const u = (i / count) * Math.PI * 2;
-                            const x3 = 23.5 * Math.cos(u) + 3.6 * Math.cos(2 * u + phase * 1.4);
-                            const y3 = 18.5 * Math.sin(u) + 4.0 * Math.sin(2 * u - phase);
-                            const z3 = Math.sin(u + phase) * 0.65 + Math.cos(2 * u - phase * 1.2) * 0.35;
-                            pts.push({ x: cx + x3, y: cy + y3, z: z3 });
-                        }
-
-                        ribbonCtx.strokeStyle = color;
-                        ribbonCtx.lineCap = "round";
-                        for (let i = 0; i < count; i++) {
-                            const p1 = pts[i];
-                            const p2 = pts[i + 1];
-                            const depth = (p1.z + 1) * 0.5;
-                            ribbonCtx.globalAlpha = 0.16 + depth * 0.8;
-                            ribbonCtx.lineWidth = 0.9 + Math.pow(depth, 1.5) * 2.35;
-                            ribbonCtx.beginPath();
-                            ribbonCtx.moveTo(p1.x, p1.y);
-                            ribbonCtx.lineTo(p2.x, p2.y);
-                            ribbonCtx.stroke();
-                        }
-                        ribbonCtx.globalAlpha = 1;
-                    };
-
-                    const reduced = (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) || document.documentElement.classList.contains("no-motion");
-                    if (reduced) {
-                        renderRibbon(800);
-                    } else {
-                        renderRibbon(performance.now());
-                        const step = (now) => {
-                            renderRibbon(now);
-                            ribbonRaf = requestAnimationFrame(step);
-                        };
-                        ribbonRaf = requestAnimationFrame(step);
-                    }
-                }
-                const message = notice.querySelector("p");
-                const retry = notice.querySelector("button");
+                const startupStatus = document.getElementById("startup-loader-status");
+                const recoveryCopy = notice.querySelector(".boot-copy");
+                const message = recoveryCopy.querySelector("p");
+                const retry = recoveryCopy.querySelector("button");
                 const entrySelector = 'script[type="module"][src]';
                 let failed = false;
                 let slow = false;
                 let checkedVersion = false;
+                let appStarted = false;
+                let stopRibbon;
+
+                function createRibbonRenderer(canvas) {
+                    const ctx = canvas.getContext("2d");
+                    if (!ctx) return;
+                    const size = 80;
+                    const count = 110;
+                    let frame = 0;
+
+                    function draw(now, color) {
+                        ctx.clearRect(0, 0, size, size);
+                        const phase = now * 0.0016;
+                        const center = size / 2;
+                        const points = [];
+
+                        for (let i = 0; i <= count; i++) {
+                            const u = (i / count) * Math.PI * 2;
+                            const x = 23.5 * Math.cos(u) + 3.6 * Math.cos(2 * u + phase * 1.4);
+                            const y = 18.5 * Math.sin(u) + 4.0 * Math.sin(2 * u - phase);
+                            const z = Math.sin(u + phase) * 0.65 + Math.cos(2 * u - phase * 1.2) * 0.35;
+                            points.push({ x: center + x, y: center + y, z });
+                        }
+
+                        ctx.strokeStyle = color;
+                        ctx.lineCap = "round";
+                        for (let i = 0; i < count; i++) {
+                            const p1 = points[i];
+                            const p2 = points[i + 1];
+                            const depth = (p1.z + 1) * 0.5;
+                            ctx.globalAlpha = 0.16 + depth * 0.8;
+                            ctx.lineWidth = 0.9 + Math.pow(depth, 1.5) * 2.35;
+                            ctx.beginPath();
+                            ctx.moveTo(p1.x, p1.y);
+                            ctx.lineTo(p2.x, p2.y);
+                            ctx.stroke();
+                        }
+                        ctx.globalAlpha = 1;
+                    }
+
+                    function stop() {
+                        if (frame) cancelAnimationFrame(frame);
+                        frame = 0;
+                    }
+
+                    function update({ color, dpr, reduced, timeOrigin }) {
+                        stop();
+                        const pixels = Math.round(size * dpr);
+                        if (canvas.width !== pixels || canvas.height !== pixels) {
+                            canvas.width = pixels;
+                            canvas.height = pixels;
+                        }
+                        ctx.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
+                        const offset = performance.timeOrigin - timeOrigin;
+                        draw(reduced ? 800 : performance.now() + offset, color);
+                        if (reduced) return;
+
+                        const tick = (now) => {
+                            draw(now + offset, color);
+                            frame = requestAnimationFrame(tick);
+                        };
+                        frame = requestAnimationFrame(tick);
+                    }
+
+                    return { update, stop };
+                }
+
+                function mountBootRibbon(canvas) {
+                    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+                    const root = document.documentElement;
+                    const options = () => ({
+                        color: getComputedStyle(canvas).color,
+                        dpr: Math.min(window.devicePixelRatio || 2, 3),
+                        reduced: motion.matches || root.classList.contains("no-motion"),
+                        timeOrigin: performance.timeOrigin,
+                    });
+                    let worker;
+                    let workerUrl;
+                    let renderer;
+                    let send;
+                    const update = () => send?.(options());
+
+                    function stopWorker() {
+                        worker?.terminate();
+                        if (workerUrl) URL.revokeObjectURL(workerUrl);
+                        worker = workerUrl = undefined;
+                    }
+
+                    function startOnPage() {
+                        stopWorker();
+                        renderer = createRibbonRenderer(canvas);
+                        send = renderer?.update;
+                        update();
+                    }
+
+                    if (typeof Worker === "function" && typeof canvas.transferControlToOffscreen === "function") {
+                        // 内联同一份绘制代码，Worker 无需等待应用启动资源即可开始渲染。
+                        const source = `const create = ${createRibbonRenderer.toString()};
+                            let renderer;
+                            onmessage = ({ data }) => {
+                                if (data.canvas) renderer = create(data.canvas);
+                                renderer?.update(data.options);
+                            };
+                            postMessage(typeof requestAnimationFrame === "function");`;
+                        workerUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+                        try {
+                            worker = new Worker(workerUrl);
+                            worker.onerror = startOnPage;
+                            worker.onmessage = ({ data: canAnimate }) => {
+                                if (!canAnimate) return startOnPage();
+                                worker.onerror = null;
+                                const offscreen = canvas.transferControlToOffscreen();
+                                worker.postMessage({ canvas: offscreen, options: options() }, [offscreen]);
+                                send = (settings) => worker.postMessage({ options: settings });
+                            };
+                        } catch {
+                            startOnPage();
+                        }
+                    } else {
+                        startOnPage();
+                    }
+
+                    const themeObserver = new MutationObserver(update);
+                    themeObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
+                    motion.addEventListener("change", update);
+                    addEventListener("resize", update);
+                    return () => {
+                        themeObserver.disconnect();
+                        motion.removeEventListener("change", update);
+                        removeEventListener("resize", update);
+                        stopWorker();
+                        renderer?.stop();
+                    };
+                }
 
                 function reload() {
                     const url = new URL(location.href);
@@ -244,7 +329,7 @@
                 }
 
                 async function showFailure(status) {
-                    if (bootRoot.childNodes.length) return;
+                    if (appStarted) return;
                     failed = true;
                     updateMessage();
                     if (checkedVersion || (status !== 404 && status !== 410) || new URL(location.href).searchParams.has("__chunk_recovery")) return;
@@ -257,7 +342,7 @@
                         const latest = new DOMParser().parseFromString(await response.text(), "text/html").querySelector(entrySelector);
                         if (!latest) return;
                         const entry = new URL(latest.getAttribute("src"), response.url || location.href);
-                        if (!bootRoot.childNodes.length && entry.origin === new URL(location.href).origin && /^\/assets\/[^/]+\.js$/.test(entry.pathname) && entry.href !== current.src) reload();
+                        if (!appStarted && entry.origin === new URL(location.href).origin && /^\/assets\/[^/]+\.js$/.test(entry.pathname) && entry.href !== current.src) reload();
                     } catch {
                         // 版本检查失败时保留手动恢复入口。
                     }
@@ -269,7 +354,7 @@
 
                 async function onScriptFailure(event) {
                     const entry = document.querySelector(entrySelector);
-                    if (!entry || event.target !== entry || bootRoot.childNodes.length) return;
+                    if (!entry || event.target !== entry || appStarted) return;
                     let status;
                     try {
                         const response = await fetch(entry.src, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(5000) });
@@ -291,17 +376,25 @@
                     updateMessage();
                 }, 20000);
                 const bootObserver = new MutationObserver(() => {
-                    if (!bootRoot.childNodes.length) return;
-                    clearTimeout(bootTimer);
-                    if (ribbonRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(ribbonRaf);
+                    const loading = startupStatus.childElementCount > 0;
+                    if (!loading && !bootRoot.childNodes.length) return;
+                    if (!appStarted) {
+                        appStarted = true;
+                        recoveryCopy.hidden = true;
+                        clearTimeout(bootTimer);
+                        removeEventListener("online", updateMessage);
+                        removeEventListener("offline", updateMessage);
+                        removeEventListener("starai:startup-load-failure", onStartupFailure);
+                        removeEventListener("error", onScriptFailure, true);
+                    }
+                    if (loading) return;
                     bootObserver.disconnect();
-                    removeEventListener("online", updateMessage);
-                    removeEventListener("offline", updateMessage);
-                    removeEventListener("starai:startup-load-failure", onStartupFailure);
-                    removeEventListener("error", onScriptFailure, true);
+                    stopRibbon?.();
                     notice.remove();
                 });
                 bootObserver.observe(bootRoot, { childList: true });
+                bootObserver.observe(startupStatus, { childList: true });
+                if (typeof requestAnimationFrame === "function") stopRibbon = mountBootRibbon(notice.querySelector(".boot-ribbon"));
             })();
         </script>
         <script type="module" src="/src/main.tsx"></script>
