@@ -1,4 +1,4 @@
-import { workspacePath } from "@/lib/workspace-routes";
+import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { useTranslation } from "react-i18next";
 import { useMemo, useRef, useState } from "react";
 import { App } from "antd";
@@ -6,16 +6,34 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Clock3, LoaderCircle, PanelsTopLeft, Plus } from "@/components/ui/icons";
 import { Link, useNavigate } from "react-router";
 
-import { ProjectPreview } from "@/components/canvas/canvas-project-card";
+import { ProjectPreview, projectPreviewMedia } from "@/components/canvas/canvas-project-card";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
-import { listRemoteCanvasProjectsPage, type CanvasLibrarySummary } from "@/services/api/user-data";
+import { getRemoteCanvasProject, listRemoteCanvasProjectsPage, type CanvasLibrarySummary } from "@/services/api/user-data";
 import { canvasDraftNavigationState, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
+import { CanvasNodeType } from "@/types/canvas";
 
 const RECENT_COUNT = 4;
+
+function RecentCanvasPreview({ project, userId }: { project: CanvasLibrarySummary; userId?: string }) {
+    // 分页摘要只带存储键，只有 URL 的视频需要从画布正文读取。
+    const needsVideoSource = project.previewNodes.some((node) => node.type === CanvasNodeType.Video) && !projectPreviewMedia(project.previewNodes, true);
+    const previewQuery = useQuery({
+        queryKey: ["canvas-library", userId, workspaceTeamId, "recent-preview", project.id, project.revision],
+        queryFn: async ({ signal }) => {
+            const { project: canvas } = await getRemoteCanvasProject(project.id, undefined, signal);
+            const media = projectPreviewMedia(canvas.nodes, true);
+            return media ? [media.node] : null;
+        },
+        enabled: Boolean(userId) && needsVideoSource,
+        staleTime: Infinity,
+    });
+
+    return <ProjectPreview project={{ id: project.id, nodes: needsVideoSource ? (previewQuery.data ?? project.previewNodes) : project.previewNodes }} preferLatestImage />;
+}
 
 export function CreationRecentCanvases({ onRequireLogin }: { onRequireLogin: () => void }) {
     const { t } = useTranslation();
@@ -28,7 +46,7 @@ export function CreationRecentCanvases({ onRequireLogin }: { onRequireLogin: () 
     const [creating, setCreating] = useState(false);
     const creatingRef = useRef(false);
     const recentQuery = useQuery({
-        queryKey: ["canvas-library", userId, "recent"],
+        queryKey: ["canvas-library", userId, workspaceTeamId, "recent"],
         queryFn: ({ signal }) => listRemoteCanvasProjectsPage({ page: 1, pageSize: RECENT_COUNT, sort: "updated", signal }),
         enabled: Boolean(userId) && sessionHydrated,
     });
@@ -108,7 +126,7 @@ export function CreationRecentCanvases({ onRequireLogin }: { onRequireLogin: () 
                         <div className="creation-canvas-strip-item" role="listitem" key={project.id}>
                             <Link to={workspacePath(`/canvas/${project.id}`)} className="creation-canvas-tile" onPointerEnter={preload} onFocus={preload} title={project.title}>
                                 <span className="creation-canvas-thumbnail" aria-hidden="true">
-                                    <ProjectPreview project={{ id: project.id, nodes: project.previewNodes }} preferLatestImage />
+                                    <RecentCanvasPreview project={project} userId={userId} />
                                 </span>
                                 <span className="creation-canvas-copy">
                                     <strong>{project.title || t("create.recent.untitledCanvas")}</strong>

@@ -164,13 +164,14 @@ function normalizeRemoteCanvasProject(project: CanvasProject): CanvasProject {
     return project;
 }
 
-export function getRemoteCanvasProject(id: string, knownProject?: CanvasProject) {
+export function getRemoteCanvasProject(id: string, knownProject?: CanvasProject, signal?: AbortSignal) {
     if (!knownProject || knownProject.id !== id || !Number.isSafeInteger(knownProject.revision)) {
-        return http.get<{ project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}`, { timeout: 15_000 }).then((result) => ({ ...result, project: normalizeRemoteCanvasProject(result.project), notModified: false }));
+        return http.get<{ project: CanvasProject }>(`/canvas-projects/${encodeURIComponent(id)}`, { signal, timeout: 15_000 }).then((result) => ({ ...result, project: normalizeRemoteCanvasProject(result.project), notModified: false }));
     }
     const etag = `"canvas-${knownProject.revision}"`;
     return http
         .get<{ project: CanvasProject } | { notModified: true }>(`/canvas-projects/${encodeURIComponent(id)}`, {
+            signal,
             timeout: 15_000,
             headers: { "If-None-Match": etag },
             validateStatus: (status) => (status >= 200 && status < 300) || status === 304,

@@ -11,8 +11,11 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { resolveBackendApiUrl } from "@/stores/use-config-store";
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import { CanvasWorkspaceVideoThumbnail } from "@/components/canvas/canvas-workspace-video-thumbnail";
 import { MediaPlaceholder } from "@/components/ui/product/media-placeholder";
 import { cn } from "@/lib/utils";
+import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
+import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { hasRemoteUserDataSyncSession, loadCanvasProjectForEditing, saveRemoteUserDataNow } from "@/services/user-data-sync";
@@ -164,14 +167,23 @@ export function ProjectPreview({ project, preferLatestImage = false, quiet = fal
     const syncProgress = useSyncProgressStore((state) => state.syncingProjects[project.id]);
     const isSyncing = Boolean(syncProgress && (syncProgress.phase === "uploading" || syncProgress.phase === "saving"));
     const media = quiet ? undefined : projectPreviewMedia(project.nodes, preferLatestImage);
+    const videoCover = media ? canvasNodeVideoPreviewReference(media.node) : null;
     const content = quiet ? (
         <CanvasLibraryCover candidates={canvasLibraryCoverMedia(project.nodes)} />
     ) : media ? (
         <div className="canvas-project-media size-full">
             {media.node.type === CanvasNodeType.Video ? (
-                <div className="canvas-project-video size-full">
-                    <Video className="size-8" aria-label={media.node.title || "项目视频"} />
-                </div>
+                <CanvasWorkspaceVideoThumbnail
+                    cover={videoCover?.src ? resolveBackendApiUrl(videoCover.src) : undefined}
+                    coverStorageKey={videoCover?.storageKey}
+                    videoStorageKey={media.storageKey}
+                    videoUrl={resolveBackendApiUrl(buildLibTVVideoSourceUrl(media.node.metadata?.content || ""))}
+                    placeholder={
+                        <span className="canvas-project-video size-full">
+                            <Video className="size-8" aria-label={media.node.title || "项目视频"} />
+                        </span>
+                    }
+                />
             ) : (
                 <CachedResourceImage
                     storageKey={media.storageKey}
@@ -253,8 +265,10 @@ export function projectPreviewMedia(nodes: CanvasNodeData[], preferLatestImage =
         for (const node of nodes) {
             if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video) continue;
             const url = getNodeMediaUrl(node);
-            if (!isPreviewUrl(url)) continue;
-            const media = { node, url, storageKey: node.metadata?.storageKey };
+            const storageKey = node.metadata?.storageKey;
+            const hasStoredVideoPreview = node.type === CanvasNodeType.Video && (storageKey || node.metadata?.videoPreview?.storageKey);
+            if (!isPreviewUrl(url) && !hasStoredVideoPreview) continue;
+            const media = { node, url, storageKey };
             firstMedia ||= media;
             latestMedia = media;
             if (node.type === CanvasNodeType.Image) {
