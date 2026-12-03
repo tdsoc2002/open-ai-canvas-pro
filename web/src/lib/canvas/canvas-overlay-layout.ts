@@ -113,8 +113,9 @@ export function placeCanvasNodePanel(node: CanvasNodeData, viewport: ViewportTra
     const center = viewport.x + (node.position.x + (dragOffset?.x || 0) + node.width / 2) * viewport.k;
     const nodeTop = viewport.y + (node.position.y + (dragOffset?.y || 0)) * viewport.k;
     const nodeBottom = nodeTop + node.height * viewport.k;
-    const below = nodeBottom + 10;
-    const above = nodeTop - height - 10;
+    const gap = 2;
+    const below = nodeBottom + gap;
+    const above = nodeTop - height - gap;
     const placement = below + height > bounds.bottom && above >= bounds.top ? "above" : "below";
     return {
         left: Math.min(Math.max(center - width / 2, bounds.left), bounds.right - width),

@@ -66,7 +66,7 @@ describe("canvas floating overlay layout", () => {
         const bounds = canvasOverlayBounds({ width: 1920, height: 1080 });
         const source = { ...image, position: { x: 400, y: 100 } };
         const position = placeCanvasNodePanel(source, { x: 40, y: 20, k: 1.5 }, bounds, { width: 680, height: 238 }, { x: 20, y: 10 });
-        expect(position).toEqual({ left: 465, top: 435, placement: "below" });
+        expect(position).toEqual({ left: 465, top: 427, placement: "below" });
     });
 
     test("toolbar folds against actual available width and unfolds only when measured content fits", () => {

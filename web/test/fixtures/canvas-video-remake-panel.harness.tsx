@@ -56,7 +56,7 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
                 onPromptChange={() => {}}
                 onConfigChange={() => {}}
                 onGenerate={(_id, _mode, prompt) => submissions.push(prompt)}
-                onUploadVideoReference={async () => {
+                onUploadReference={async () => {
                     genericUploads += 1;
                 }}
                 onUploadRemakeImage={hasImageSlot ? () => setImageUploaded(true) : undefined}
@@ -67,7 +67,8 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
     document.body.append(host);
     const root = createRoot(host);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const quote = spyOn(quoteApi, "quoteModel").mockResolvedValue({ quote: { logicalModelId: "", billingMode: "per_second", quantity: 6, amountMicrocredits: 16_390_000, estimated: true } });
+    const quoteResponse = Promise.withResolvers<Awaited<ReturnType<typeof quoteApi.quoteModel>>>();
+    const quote = spyOn(quoteApi, "quoteModel").mockReturnValue(quoteResponse.promise);
     const renderPanel = (durationMs: number, hasImageSlot = true) =>
         act(async () =>
             root.render(
@@ -84,14 +85,17 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         expect(submit.getAttribute("aria-label")).toBe("Submit");
         expect(submit.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(submit.textContent).toBe("");
-        expect(submit.previousElementSibling).toBeNull();
+        expect(submit.previousElementSibling?.getAttribute("aria-label")).toBe("智能引用");
         expect(submit.disabled).toBe(true);
         await act(async () => useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: true } })));
-        const cost = submit.previousElementSibling;
-        expect(cost?.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
-        expect(cost?.textContent).toBe("16.39 积分");
-        expect(cost?.getAttribute("title")).toContain("预计消耗 16.39 积分");
-        expect(submit.textContent).toBe("");
+        expect(submit.getAttribute("aria-busy")).toBe("true");
+        expect(submit.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
+        expect(submit.querySelector('[data-slot="submit-cost-spinner"]')).toBeTruthy();
+        await act(async () => quoteResponse.resolve({ quote: { logicalModelId: "", billingMode: "per_second", quantity: 6, amountMicrocredits: 16_390_000, estimated: true } }));
+        expect(submit.getAttribute("aria-busy")).toBe("false");
+        expect(submit.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
+        expect(submit.querySelector('[data-slot="submit-cost-spinner"]')).toBeNull();
+        expect(submit.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("16.39");
         expect(host.textContent).toContain("缺少参考图片");
         const uploads = [...host.querySelectorAll("button")].filter((button) => button.textContent.trim() === "上传参考图");
         expect(uploads).toHaveLength(1);

@@ -75,7 +75,7 @@ function isEditableText(ctx: ToolContext) {
     return isText(ctx) && !isCharacterReference(ctx);
 }
 function canOpenDialog(ctx: ToolContext) {
-    return isEditableText(ctx) || (isImage(ctx) && !isCanvasImageSourceNode(ctx.node)) || isVideo(ctx);
+    return isEditableText(ctx) || (isImage(ctx) && !isCanvasImageSourceNode(ctx.node)) || isVideo(ctx) || (isAudio(ctx) && !ctx.nodeMetadata?.fileUpload);
 }
 function simpleMode(ctx: ToolContext) {
     return ctx.workspaceMode === "simple";
@@ -295,12 +295,12 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         id: "edit",
         toolbar: "node-hover",
         category: "node-state",
-        label: (ctx) => (isEditableText(ctx) ? "调用文本模型生成内容" : "编辑"),
-        displayLabel: (ctx) => (isEditableText(ctx) ? "文本生成" : "生成设置"),
-        icon: <MessageSquare className="size-3.5" />,
+        label: (ctx) => (isEditableText(ctx) ? "调用文本模型生成内容" : isAudio(ctx) ? "打开音频生成设置" : "编辑"),
+        displayLabel: (ctx) => (isEditableText(ctx) ? "文本生成" : isAudio(ctx) ? "音频生成" : "生成设置"),
+        icon: (ctx) => (isAudio(ctx) ? <Music2 className="size-3.5" /> : <MessageSquare className="size-3.5" />),
         defaultVisible: true,
         defaultOrder: 70,
-        nodeToolbar: { group: (ctx) => (isEditableText(ctx) ? "primary" : "more"), order: 20, section: "生成信息", description: "打开节点的提示词与生成参数" },
+        nodeToolbar: { group: (ctx) => (isEditableText(ctx) || isAudio(ctx) ? "primary" : "more"), order: 20, section: "生成信息", description: "打开节点的提示词与生成参数" },
         applicable: canOpenDialog,
         run: (ctx) => ctx.handlers.onNodeToggleDialog(ctx.node!),
     },

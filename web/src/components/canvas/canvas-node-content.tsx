@@ -270,7 +270,7 @@ function TextContent({ node, theme, isEditingContent, contentReadOnly, textareaR
             {isEditingContent ? (
                 <CanvasResourceMentionTextarea
                     ref={textareaRef}
-                    className="thin-scrollbar m-0 block h-full w-full resize-none appearance-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent px-4 pb-4 pt-0 font-mono outline-none select-text"
+                    className="canvas-node-composer-input thin-scrollbar m-0 block appearance-none whitespace-pre-wrap break-words px-4 pb-4 pt-0 font-mono select-text"
                     style={textStyle}
                     value={textContent}
                     readOnly={contentReadOnly}

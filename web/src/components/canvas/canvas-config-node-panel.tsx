@@ -29,7 +29,6 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
     const globalConfig = useEffectiveConfig();
     const theme = canvasThemes[useActiveTheme()];
     const mode = node.metadata?.generationMode === "video" || node.metadata?.generationMode === "audio" ? node.metadata.generationMode : "image";
-    node = { ...node, metadata: canonicalGenerationMetadata(node, mode) };
     const simpleMode = workspaceMode === "simple";
     if (resolveCanvasWorkflowProvider(node.metadata) === "runninghub") {
         return (
@@ -45,38 +44,9 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
         );
     }
 
-    const requirements: ModelRequirements = {
-        capability: mode,
-        input: inputSummary,
-        videoOperation: node.metadata?.videoEditOperation,
-        videoSeconds: mode === "video" ? (node.metadata?.seconds ?? globalConfig.videoSeconds) : undefined,
-        options: modelRequestOptions(
-            {
-                ...globalConfig,
-                size: node.metadata?.size || globalConfig.size,
-                quality: node.metadata?.quality || globalConfig.quality,
-                count: String(node.metadata?.count || globalConfig.count),
-                videoSeconds: node.metadata?.seconds ?? globalConfig.videoSeconds,
-                vquality: node.metadata?.vquality || globalConfig.vquality,
-                videoGenerateAudio: node.metadata?.generateAudio ?? globalConfig.videoGenerateAudio,
-                videoWatermark: node.metadata?.watermark ?? globalConfig.videoWatermark,
-                audioVoice: node.metadata?.audioVoice ?? globalConfig.audioVoice,
-                audioFormat: node.metadata?.audioFormat || globalConfig.audioFormat,
-                audioSpeed: node.metadata?.audioSpeed || globalConfig.audioSpeed,
-                audioLanguage: node.metadata?.audioLanguage || globalConfig.audioLanguage,
-                audioDialect: node.metadata?.audioDialect || globalConfig.audioDialect,
-            },
-            mode,
-        ),
-    };
-    const config = buildModelNodeConfig(globalConfig, node, mode, requirements);
     const chipStyle = { background: theme.node.fill, color: theme.node.text };
-    const hasAnyInput = Boolean(inputSummary.textCount || inputSummary.imageCount || inputSummary.videoCount || inputSummary.audioCount || inputSummary.characterCount);
     const hasComposerContent = Boolean(nodeGenerationPrompt(node).trim());
-    const capabilityError = mediaSettingIssues(config, mode)
-        .map((item) => item.message)
-        .join("；");
-    const canGenerate = (hasComposerContent || (mode === "audio" ? inputSummary.textCount > 0 : hasAnyInput)) && !capabilityError;
+    const { canGenerate, capabilityError } = canvasConfigGenerationState(globalConfig, node, mode, inputSummary, hasComposerContent);
 
     return (
         <div className="canvas-config-node-panel thin-scrollbar flex h-full w-full cursor-move flex-col gap-4 overflow-y-auto px-4 pb-4 pt-8 text-sm" style={{ color: theme.node.text }} onWheel={(event) => event.stopPropagation()}>
@@ -168,7 +138,7 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
                 </div>
             ) : null}
 
-            {simpleMode ? (
+            {simpleMode && !node.metadata?.model ? (
                 <div className="rounded-lg px-3 py-2 text-[var(--fs-label)]" style={{ background: theme.node.fill, color: theme.node.muted }}>
                     将使用当前默认模型与生成参数
                 </div>
@@ -200,6 +170,41 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
     );
 }
 
+export function canvasConfigGenerationState(globalConfig: AiConfig, node: CanvasNodeData, mode: CanvasGenerationMode, inputSummary: CanvasConfigNodePanelProps["inputSummary"], hasComposerContent: boolean) {
+    const metadata = canonicalGenerationMetadata(node, mode);
+    const requirements: ModelRequirements = {
+        capability: mode,
+        input: inputSummary,
+        videoOperation: metadata.videoEditOperation,
+        videoSeconds: mode === "video" ? (metadata.seconds ?? globalConfig.videoSeconds) : undefined,
+        options: modelRequestOptions(
+            {
+                ...globalConfig,
+                size: metadata.size || globalConfig.size,
+                quality: metadata.quality || globalConfig.quality,
+                count: String(metadata.count || globalConfig.count),
+                videoSeconds: metadata.seconds ?? globalConfig.videoSeconds,
+                vquality: metadata.vquality || globalConfig.vquality,
+                videoGenerateAudio: metadata.generateAudio ?? globalConfig.videoGenerateAudio,
+                videoWatermark: metadata.watermark ?? globalConfig.videoWatermark,
+                audioVoice: metadata.audioVoice ?? globalConfig.audioVoice,
+                audioFormat: metadata.audioFormat || globalConfig.audioFormat,
+                audioSpeed: metadata.audioSpeed || globalConfig.audioSpeed,
+                audioLanguage: metadata.audioLanguage || globalConfig.audioLanguage,
+                audioDialect: metadata.audioDialect || globalConfig.audioDialect,
+            },
+            mode,
+        ),
+    };
+    const config = buildModelNodeConfig(globalConfig, { ...node, metadata }, mode, requirements);
+    const capabilityError = mediaSettingIssues(config, mode)
+        .map((item) => item.message)
+        .join("；");
+    const hasInput = mode === "audio" ? inputSummary.textCount > 0 : Object.values(inputSummary).some((count) => count > 0);
+    const canGenerate = (hasComposerContent || hasInput) && !capabilityError;
+    return { config, requirements, capabilityError, canGenerate };
+}
+
 function InputChip({ label, value, style }: { label: string; value: string; style: CSSProperties }) {
     return (
         <div className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[var(--fs-label)]" style={style}>
@@ -210,7 +215,6 @@ function InputChip({ label, value, style }: { label: string; value: string; styl
 }
 
 function buildModelNodeConfig(globalConfig: AiConfig, node: CanvasNodeData, mode: CanvasGenerationMode, requirements: ModelRequirements): AiConfig {
-    node = { ...node, metadata: canonicalGenerationMetadata(node, mode) };
     const defaultModel = mode === "image" ? globalConfig.imageModel : mode === "video" ? globalConfig.videoModel : mode === "audio" ? globalConfig.audioModel : globalConfig.textModel;
     const fallbackModel = mode === "image" ? defaultConfig.imageModel : mode === "video" ? defaultConfig.videoModel : mode === "audio" ? defaultConfig.audioModel : defaultConfig.textModel;
     const storedModel = node.metadata?.model;

@@ -2285,28 +2285,29 @@ function CanvasViewportPage() {
         [effectiveConfig, message],
     );
 
-    const uploadVideoReference = useCallback(
+    const uploadNodeReference = useCallback(
         async (nodeId: string, file: File, frame?: CanvasVideoFrameKey) => {
             const target = nodesRef.current.find((node) => node.id === nodeId);
             if (!target || target.metadata?.locked || isCanvasNodeGenerating(target, runningNodeId)) return;
-            if (uploadNodeType(file) !== CanvasNodeType.Image) {
-                message.warning("请选择图片作为视频参考");
+            const audio = target.type === CanvasNodeType.Audio;
+            if (uploadNodeType(file) !== (audio ? CanvasNodeType.Audio : CanvasNodeType.Image)) {
+                message.warning(audio ? "请选择音频文件作为参考" : "请选择图片作为参考");
                 return;
             }
-            const size = IMAGE_NODE_MAX_SIZE;
+            const size = audio ? getNodeSpec(CanvasNodeType.Audio) : IMAGE_NODE_MAX_SIZE;
             const area = findAvailableGenerationGroupPosition(nodesRef.current, { x: target.position.x - size.width - 96, y: target.position.y }, size);
             const sourceId = await createFileNode(file, { x: area.x + size.width / 2, y: area.y + size.height / 2 }, undefined, { preserveSelection: true });
             if (!sourceId) return;
             const current = nodesRef.current.find((node) => node.id === nodeId);
             const referenceMode = canvasVideoReferenceMode(current, false);
-            if (!current || !referenceMode || (frame && referenceMode !== "frames") || current.metadata?.locked || isCanvasNodeGenerating(current, runningNodeId)) {
-                message.warning("图片已加入画布，视频节点当前无法连接参考图");
+            if (!current || current.type !== target.type || current.metadata?.locked || isCanvasNodeGenerating(current, runningNodeId) || (current.type === CanvasNodeType.Video && (!referenceMode || (frame && referenceMode !== "frames")))) {
+                message.warning(`${audio ? "音频" : "图片"}已加入画布，当前节点无法连接该素材`);
                 return;
             }
             const connection = { id: nanoid(), fromNodeId: sourceId, toNodeId: nodeId };
             const issue = canvasConnectionError(effectiveConfig, nodesRef.current, connectionsRef.current, connection);
             if (issue) {
-                message.warning(issue);
+                message.warning(`${audio ? "音频" : "图片"}已加入画布。${issue}`);
                 return;
             }
             const nextConnections = [...connectionsRef.current, connection];
@@ -2315,7 +2316,7 @@ function CanvasViewportPage() {
             if (referenceMode === "frames") {
                 if (frame) handleConfigNodeChange(nodeId, { [frame]: sourceId });
                 else if (!current.metadata?.videoStartFrameNodeId) handleConfigNodeChange(nodeId, { videoStartFrameNodeId: sourceId });
-            } else if (current.metadata?.videoReferenceMode === "text") {
+            } else if (referenceMode && current.metadata?.videoReferenceMode === "text") {
                 handleConfigNodeChange(nodeId, { videoReferenceMode: "all", videoEditOperation: "reference_to_video" });
             }
         },
@@ -2333,16 +2334,15 @@ function CanvasViewportPage() {
                 : undefined;
             return panelNode.type === CanvasNodeType.Config ? (
                 <CanvasConfigComposer
-                    nodeId={panelNode.id}
-                    canvasId={projectId}
+                    node={panelNode}
                     value={panelNode.metadata?.composerContent ?? panelNode.metadata?.prompt ?? ""}
                     inputs={configInputsById.get(panelNode.id) || []}
                     skillReferences={skillMentionReferences}
-                    generationMode={panelNode.metadata?.generationMode}
-                    metadata={panelNode.metadata}
+                    isRunning={isCanvasNodeGenerating(panelNode, runningNodeId)}
                     workspaceMode={workspaceMode}
                     onChange={(composerContent) => handleConfigNodeChange(panelNode.id, { composerContent })}
                     onMetadataChange={(patch) => handleConfigNodeChange(panelNode.id, patch)}
+                    onGenerate={handleGenerateNode}
                     onClose={() => setDialogNodeId(null)}
                 />
             ) : (
@@ -2378,7 +2378,7 @@ function CanvasViewportPage() {
                     onReorderReferences={handleReorderNodeReferences}
                     onReplaceReference={handleReplaceNodeReference}
                     onReplaceReferenceFiles={handleReplaceNodeReferenceFiles}
-                    onUploadVideoReference={uploadVideoReference}
+                    onUploadReference={uploadNodeReference}
                     onUploadRemakeImage={emptyRemakeImage ? () => handleUploadRequest(emptyRemakeImage.id, undefined, { preserveSelection: true }) : undefined}
                     onClose={() => setDialogNodeId(null)}
                     onNodeMouseDown={handleNodeMouseDown}
@@ -2415,9 +2415,7 @@ function CanvasViewportPage() {
             handleReorderNodeReferences,
             handleReplaceNodeReference,
             handleReplaceNodeReferenceFiles,
-            uploadVideoReference,
             handleUploadRequest,
-            uploadVideoReference,
             mentionReferencesByNodeId,
             message,
             nodeById,
@@ -2428,6 +2426,7 @@ function CanvasViewportPage() {
             setNodes,
             setRunningNodeId,
             skillMentionReferences,
+            uploadNodeReference,
             workspaceMode,
         ],
     );
@@ -3391,8 +3390,8 @@ function CanvasViewportPage() {
                                     node={dialogNode}
                                     viewport={viewport}
                                     containerRef={containerRef}
-                                    panelWidth={joyseeEditor ? (dialogNode.type === CanvasNodeType.Video ? 760 : dialogNode.type === CanvasNodeType.Image ? 880 : 720) : undefined}
-                                    allowOverflow={dialogNode.type !== CanvasNodeType.Config}
+                                    panelWidth={joyseeEditor ? 700 : undefined}
+                                    allowOverflow
                                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
                                 >

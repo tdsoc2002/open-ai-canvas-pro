@@ -390,6 +390,11 @@
     width: 100%;
     height: 100%;
 }
+:root[data-skin="joysee-minimal"] .canvas-node-composer-content .canvas-node-generate-button .joysee-credit-mark {
+    width: calc(var(--space-3) + var(--space-half));
+    height: calc(var(--space-3) + var(--space-half));
+    color: inherit;
+}
 :root[data-skin="joysee-minimal"] .joysee-agent-orb {
     flex-shrink: 0;
     color: var(--foreground);

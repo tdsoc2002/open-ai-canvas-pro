@@ -35,6 +35,7 @@ import { PrevisCameraMotionList, PrevisCameraMoveSection } from "./previs-camera
 import { PrevisPathSection, PrevisSketchPathList } from "./previs-path-section";
 import type { PrevisPathCameraMode } from "@/lib/canvas/previs/previs-path-transfer";
 import { resolvePrevisObjectBox } from "@/lib/canvas/previs/previs-frame-bounds";
+import { CanvasToolComposer } from "../canvas-tool-composer";
 
 /** 演员色板：一行 8 个高区分度颜色，其余颜色用取色器/十六进制输入，避免两行杂乱色块。 */
 const PREVIS_ACTOR_SWATCHES: readonly string[] = ["#2f7de1", "#d84949", "#dfae3f", "#34a276", "#8b5cf6", "#f97316", "#06b6d4", "#8a93a0"];
@@ -756,7 +757,17 @@ export function ShotInspector({
                 ) : null}
             </InspectorGroup>
             <InspectorGroup title="镜头意图">
-                <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} value={shot.prompt} placeholder="人物表演、动作、叙事目标…会写进生成提示词" onChange={(event) => onUpdateShot({ prompt: event.target.value })} />
+                <CanvasToolComposer>
+                    <Input.TextArea
+                        aria-label="镜头意图"
+                        variant="borderless"
+                        className="canvas-node-composer-input thin-scrollbar"
+                        autoSize={{ minRows: 2, maxRows: 6 }}
+                        value={shot.prompt}
+                        placeholder="人物表演、动作、叙事目标…会写进生成提示词"
+                        onChange={(event) => onUpdateShot({ prompt: event.target.value })}
+                    />
+                </CanvasToolComposer>
             </InspectorGroup>
         </Inspector>
     );

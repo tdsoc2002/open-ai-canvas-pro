@@ -2,8 +2,8 @@ export const STORYBOARD_ROW_HEIGHT = 48;
 export const STORYBOARD_HEADER_HEIGHT = 124;
 
 const STORYBOARD_ADD_ROW_HEIGHT = 36;
-export const STORYBOARD_COMPOSER_MIN_HEIGHT = 104;
-const STORYBOARD_COMPOSER_MAX_HEIGHT = 180;
+export const STORYBOARD_COMPOSER_MIN_HEIGHT = 140;
+const STORYBOARD_COMPOSER_MAX_HEIGHT = 216;
 
 // 布局计算属于画布领域逻辑，独立于 React 节点组件，避免纯函数测试加载完整 UI 依赖。
 function normalizedComposerHeight(composerHeight: number) {

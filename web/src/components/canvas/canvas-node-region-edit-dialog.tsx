@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
-import { Redo2, RotateCcw, SquareDashed, Undo2, X } from "@/components/ui/icons";
+import { Frame, Redo2, RotateCcw, SquareDashed, Undo2, X } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -26,9 +26,12 @@ import {
     type RegionPoint,
 } from "@/lib/canvas/image-region-edit";
 import { imageToDataUrl } from "@/services/image-storage";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
-import { CanvasResourceMentionTextarea } from "./canvas-resource-mention-textarea";
+import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "./canvas-resource-mention-textarea";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 import "./canvas-node-region-edit-dialog.css";
 
 export type CanvasImageRegionEditPayload = {
@@ -82,6 +85,8 @@ function focusEditorEnd(container: HTMLElement | null) {
 function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) {
     const surfaceRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<HTMLDivElement>(null);
+    const editorActions = useRef<CanvasResourceMentionTextareaActions | null>(null);
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const dragRef = useRef<DragState | null>(null);
     const dragBeforeRef = useRef<ImageEditRegion[] | null>(null);
     const thumbnailCache = useRef(new Map<string, string>());
@@ -444,14 +449,26 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
                                 </div>
                             </div>
                         )}
-
-                        <div className="rgn-label">修改要求</div>
-                        <div ref={editorRef} className="rgn-editor">
+                    </div>
+                    <CanvasToolComposer className="mx-[var(--space-6)] mb-[var(--space-4)] shrink-0">
+                        <div className="canvas-node-composer-header">
+                            <div className="canvas-node-composer-header-tools">
+                                <button type="button" className="canvas-node-composer-header-action is-labeled" disabled={!regions.length} onClick={() => editorActions.current?.openReferencePicker()}>
+                                    <Frame aria-hidden />
+                                    引用区域
+                                </button>
+                            </div>
+                            <div className="canvas-node-composer-window-tools">
+                                <CanvasPromptFontSizeControl compact />
+                            </div>
+                        </div>
+                        <div ref={editorRef} className="canvas-node-composer-editor rgn-editor">
                             <CanvasResourceMentionTextarea
                                 value={prompt}
                                 references={mentionReferences}
                                 mentionMenuLabels={MENTION_MENU_LABELS}
                                 mentionMenuWidth={280}
+                                actionsRef={editorActions}
                                 sendOnEnter={false}
                                 onSubmit={submit}
                                 onChange={(value) => {
@@ -459,48 +476,42 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
                                     setError("");
                                 }}
                                 containerClassName="rgn-editor-input"
-                                className="thin-scrollbar h-full w-full resize-none border-none bg-transparent px-4 py-3 text-[var(--fs-body)] leading-7 !outline-none !ring-0 !shadow-none placeholder:text-current placeholder:opacity-40"
-                                style={{ color: "var(--foreground)", outline: "none", boxShadow: "none" }}
+                                className="canvas-node-composer-input thin-scrollbar"
+                                style={{ fontSize, lineHeight: 1.6 }}
                                 placeholder={regions.length ? "在区域后写下修改要求，例如：@区域1 换成一艘渔船" : "先在左侧框选区域"}
                                 aria-label="区域修改要求，可输入 @ 引用区域"
                             />
                             <div className="rgn-editor-tip">
-                                <span>输入 @ 引用区域</span>
                                 <span>
                                     <kbd>⌘</kbd> <kbd>Enter</kbd> 生成
                                 </span>
                             </div>
                         </div>
-                    </div>
-
-                    {error || loadError ? (
-                        <p role="alert" className="rgn-error">
-                            {error || loadError}
-                        </p>
-                    ) : null}
-                    <footer className="rgn-footer">
-                        <ModelPicker
-                            className="!h-9 !w-full !min-w-0 !justify-start !rounded-[var(--r-lg)] !text-[var(--fs-label)] !font-normal"
-                            fullWidth
-                            config={settings}
-                            value={settings.model}
-                            capability="image"
-                            variant="creation"
-                            showSelectedPrice={false}
-                            showConfiguredModelName
-                            onChange={(model) => setSettings((previous) => ({ ...previous, ...defaultImageParamsForModel(previous, model), imageModel: model, model }))}
-                        />
-                        <div className="rgn-footer-row">
-                            <CanvasImageSettingsPopover
-                                config={settings}
-                                placement="topLeft"
-                                buttonClassName="!h-9 !max-w-[220px] !justify-start !rounded-[var(--r-lg)] !px-3 !text-[var(--fs-label)]"
-                                onConfigChange={(key, value) => setSettings((previous) => ({ ...previous, [key]: value }))}
-                            />
-                            <span className="rgn-footer-spacer" />
-                            <SubmitButton disabled={!canSubmit} onClick={submit} />
-                        </div>
-                    </footer>
+                        {error || loadError ? (
+                            <p role="alert" className="rgn-error">
+                                {error || loadError}
+                            </p>
+                        ) : null}
+                        <footer className="canvas-node-composer-footer">
+                            <div className="canvas-node-composer-model">
+                                <ModelPicker
+                                    className="canvas-node-composer-model-trigger"
+                                    fullWidth
+                                    config={settings}
+                                    value={settings.model}
+                                    capability="image"
+                                    variant="creation"
+                                    showSelectedPrice={false}
+                                    showConfiguredModelName
+                                    onChange={(model) => setSettings((previous) => ({ ...previous, ...defaultImageParamsForModel(previous, model), imageModel: model, model }))}
+                                />
+                            </div>
+                            <CanvasImageSettingsPopover config={settings} placement="topLeft" buttonClassName="canvas-node-composer-settings-trigger" onConfigChange={(key, value) => setSettings((previous) => ({ ...previous, [key]: value }))} />
+                            <div className="canvas-node-composer-send-tools">
+                                <SubmitButton className="canvas-node-generate-button" size="small" shape="default" label="生成区域修改" disabled={!canSubmit} onClick={submit} />
+                            </div>
+                        </footer>
+                    </CanvasToolComposer>
                 </aside>
             </div>
         </AppModal>

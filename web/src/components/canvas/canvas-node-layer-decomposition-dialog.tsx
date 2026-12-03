@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Input, Tag } from "antd";
-import { Layers3, Plus, RotateCcw, X } from "@/components/ui/icons";
+import { Plus, RotateCcw } from "@/components/ui/icons";
 
 import { ModelPicker } from "@/components/model-picker";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import { defaultImageParamsForModel } from "@/lib/model-selection";
@@ -10,6 +11,9 @@ import { imageLayerOutputSize, imageLayerPlannerError, type ImageLayerPlan } fro
 import { supportsExperimentalLayerExtraction, supportsLayerDecomposition } from "@/lib/canvas/canvas-image-layers";
 import type { ImageLayerExtraction } from "@/lib/canvas/canvas-image-layer-strategy";
 import { navigateToSettings } from "@/lib/settings-navigation";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 
 export type CanvasImageLayerDecompositionPayload = {
     prompt: string;
@@ -48,6 +52,7 @@ export function CanvasNodeLayerDecompositionDialog({
     const [regions, setRegions] = useState<Array<[number, number, number, number]>>([]);
     const [drawing, setDrawing] = useState<{ x: number; y: number } | null>(null);
     const [draft, setDraft] = useState<[number, number, number, number] | null>(null);
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const imageFrameRef = useRef<HTMLDivElement>(null);
     const configRef = useRef(config);
     configRef.current = config;
@@ -151,77 +156,99 @@ export function CanvasNodeLayerDecompositionDialog({
                             </span>
                         )}
                     </div>
-                    <Input.TextArea aria-label="拆层要求" rows={5} value={prompt} placeholder="描述需要拆分的内容" onChange={(event) => setPrompt(event.target.value)} />
-                    <div className="space-y-2">
-                        <div className="text-sm font-medium opacity-75">视觉规划模型</div>
-                        <ModelPicker
-                            config={config}
-                            value={plannerModel}
-                            capability="text"
-                            fullWidth
-                            showSelectedPrice
-                            placeholder="选择视觉规划模型"
-                            modelFilter={(model) => !imageLayerPlannerError(config, model)}
-                            onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                            onChange={setPlannerModel}
-                        />
-                        {plannerError ? (
-                            <p role="alert" className="text-xs text-red-500">
-                                {plannerError}
-                            </p>
-                        ) : null}
-                    </div>
-                    <div className="space-y-2">
-                        <div className="text-sm font-medium opacity-75">图层拆分模型</div>
-                        <ModelPicker
-                            config={{ ...config, model: selectedModel, imageModel: selectedModel }}
-                            value={selectedModel}
-                            capability="image"
-                            fullWidth
-                            showSelectedPrice
-                            placeholder="选择图层拆分模型"
-                            modelFilter={(model) => supportsLayerDecomposition(config, model) || supportsExperimentalLayerExtraction(config, model)}
-                            onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                            onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}
-                        />
-                        {!supported ? (
-                            <p role="alert" className="text-xs text-red-500">
-                                请选择可编辑参考图的图片模型或专用拆层模型
-                            </p>
-                        ) : null}
-                        {outputSizeError ? (
-                            <p role="alert" className="text-xs text-red-500">
-                                {outputSizeError}
-                            </p>
-                        ) : null}
-                    </div>
-                    <div className="mt-auto flex justify-end gap-2 pt-2">
-                        <Button icon={<X className="size-4" />} onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button
-                            type="primary"
-                            icon={<Layers3 className="size-4" />}
-                            disabled={!prompt.trim() || !supported || !dataUrl || Boolean(drawing) || Boolean(plannerError) || Boolean(outputSizeError)}
-                            onClick={() => {
-                                const scopePrompt = `${prompt.trim()}\n自动拆分：根据实际图像结构选择必要图层，不固定题材或层数；保留完整底图，避免过度拆碎。`;
-                                const selectedPrompt = regions.length
-                                    ? `${scopePrompt}\n\n重点处理用户框选的区域。选区坐标（图像 0-1000 坐标系）：${regions.map((region, index) => `区域${index + 1} <bbox>${region.join(" ")}</bbox>`).join("；")}`
-                                    : scopePrompt;
-                                const models = [config.imageModel, config.model, ...selectableModelsByCapability(config, "image")];
-                                onConfirm({
-                                    prompt: selectedPrompt,
-                                    plannerModel,
-                                    regions,
-                                    independentMaterials: false,
-                                    backgroundRemovalModel: models.find((value) => supportsExperimentalLayerExtraction(config, value || "") && !supportsLayerDecomposition(config, value || "")),
-                                    generationConfig: { model: selectedModel, imageModel: selectedModel, size: outputSize, quality: generationConfig.quality },
-                                });
-                            }}
-                        >
-                            开始拆分
-                        </Button>
-                    </div>
+                    <CanvasToolComposer>
+                        <div className="canvas-node-composer-header">
+                            <label className="flex-1 text-[var(--fs-ui)] font-medium" htmlFor="canvas-layer-decomposition-prompt">
+                                拆层要求
+                            </label>
+                            <div className="canvas-node-composer-window-tools">
+                                <CanvasPromptFontSizeControl compact />
+                            </div>
+                        </div>
+                        <div className="canvas-node-composer-editor">
+                            <Input.TextArea
+                                id="canvas-layer-decomposition-prompt"
+                                variant="borderless"
+                                rows={5}
+                                value={prompt}
+                                className="canvas-node-composer-input thin-scrollbar"
+                                style={{ fontSize }}
+                                placeholder="描述需要拆分的内容"
+                                onChange={(event) => setPrompt(event.target.value)}
+                            />
+                        </div>
+                        <div className="canvas-node-composer-footer">
+                            <div className="canvas-node-composer-model min-w-0 flex-1 flex-col gap-1">
+                                <div className="text-sm font-medium opacity-75">视觉规划模型</div>
+                                <ModelPicker
+                                    className="canvas-node-composer-model-trigger"
+                                    config={config}
+                                    value={plannerModel}
+                                    capability="text"
+                                    fullWidth
+                                    showSelectedPrice
+                                    placeholder="选择视觉规划模型"
+                                    modelFilter={(model) => !imageLayerPlannerError(config, model)}
+                                    onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                                    onChange={setPlannerModel}
+                                />
+                                {plannerError ? (
+                                    <p role="alert" className="text-xs text-red-500">
+                                        {plannerError}
+                                    </p>
+                                ) : null}
+                            </div>
+                            <div className="canvas-node-composer-model min-w-0 flex-1 flex-col gap-1">
+                                <div className="text-sm font-medium opacity-75">图层拆分模型</div>
+                                <ModelPicker
+                                    className="canvas-node-composer-model-trigger"
+                                    config={{ ...config, model: selectedModel, imageModel: selectedModel }}
+                                    value={selectedModel}
+                                    capability="image"
+                                    fullWidth
+                                    showSelectedPrice
+                                    placeholder="选择图层拆分模型"
+                                    modelFilter={(model) => supportsLayerDecomposition(config, model) || supportsExperimentalLayerExtraction(config, model)}
+                                    onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                                    onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}
+                                />
+                                {!supported ? (
+                                    <p role="alert" className="text-xs text-red-500">
+                                        请选择可编辑参考图的图片模型或专用拆层模型
+                                    </p>
+                                ) : null}
+                                {outputSizeError ? (
+                                    <p role="alert" className="text-xs text-red-500">
+                                        {outputSizeError}
+                                    </p>
+                                ) : null}
+                            </div>
+                        </div>
+                        <div className="canvas-node-composer-footer justify-end">
+                            <SubmitButton
+                                className="canvas-node-generate-button"
+                                size="small"
+                                shape="default"
+                                label="开始拆分"
+                                disabled={!prompt.trim() || !supported || !dataUrl || Boolean(drawing) || Boolean(plannerError) || Boolean(outputSizeError)}
+                                onClick={() => {
+                                    const scopePrompt = `${prompt.trim()}\n自动拆分：根据实际图像结构选择必要图层，不固定题材或层数；保留完整底图，避免过度拆碎。`;
+                                    const selectedPrompt = regions.length
+                                        ? `${scopePrompt}\n\n重点处理用户框选的区域。选区坐标（图像 0-1000 坐标系）：${regions.map((region, index) => `区域${index + 1} <bbox>${region.join(" ")}</bbox>`).join("；")}`
+                                        : scopePrompt;
+                                    const models = [config.imageModel, config.model, ...selectableModelsByCapability(config, "image")];
+                                    onConfirm({
+                                        prompt: selectedPrompt,
+                                        plannerModel,
+                                        regions,
+                                        independentMaterials: false,
+                                        backgroundRemovalModel: models.find((value) => supportsExperimentalLayerExtraction(config, value || "") && !supportsLayerDecomposition(config, value || "")),
+                                        generationConfig: { model: selectedModel, imageModel: selectedModel, size: outputSize, quality: generationConfig.quality },
+                                    });
+                                }}
+                            />
+                        </div>
+                    </CanvasToolComposer>
                 </div>
             </div>
         </AppModal>

@@ -280,6 +280,7 @@ export function CanvasNodeToolbar({
     const isImage = node.type === CanvasNodeType.Image;
     const isVideo = node.type === CanvasNodeType.Video;
     const isAudio = node.type === CanvasNodeType.Audio;
+    const isMedia = isImage || isVideo || isAudio;
     const hasImage = isImage && Boolean(node.metadata?.content);
     const copyImagePrompt = (target: CanvasNodeData) => {
         const prompt = nodeGenerationPrompt(target).trim();
@@ -407,7 +408,8 @@ export function CanvasNodeToolbar({
     const workspaceTools = narrow ? [] : inGroup("workspace");
     const utilityTools = narrow ? [] : inGroup("utility");
     const moreTools = [...(narrow ? [...primary.filter((tool) => !primaryTools.includes(tool)), ...inGroup("workspace"), ...inGroup("utility")] : []), ...inGroup("more")];
-    const processMenuLabel = compact ? "工具" : isVideo ? "视频工具" : isImage ? "图片工具" : isAudio ? "音频处理" : "文本调整";
+    const hasEditingTools = Boolean(primaryTools.length || adjustTools.length || cameraTools.length || showImagePresets || processTools.length);
+    const processMenuLabel = compact ? "工具" : isVideo ? "视频工具" : isImage ? "图片工具" : isAudio ? "音频工具" : "文本调整";
     const handleMenuOpenChange = (menuId: string, open: boolean) => {
         setOpenMenuId((current) => (open ? menuId : current === menuId ? null : current));
         if (open) onKeep(node.id);
@@ -451,25 +453,25 @@ export function CanvasNodeToolbar({
                 {processTools.length ? (
                     <NodeDockMenuButton
                         menuId="process"
-                        mediaMenu={isImage || isVideo}
+                        mediaMenu={isMedia}
                         label={processMenuLabel}
-                        icon={isVideo ? <Wrench className="size-3.5" /> : <SlidersHorizontal className="size-3.5" />}
+                        icon={isMedia ? <Wrench className="size-3.5" /> : <SlidersHorizontal className="size-3.5" />}
                         tools={processTools}
                         openMenuId={openMenuId}
                         onOpenChange={handleMenuOpenChange}
                         split={hasImage && !simpleMode ? { node, onSplit } : undefined}
                     />
                 ) : null}
-                {workspaceTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
+                {hasEditingTools && workspaceTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                 {workspaceTools.map((tool) => (
                     <NodeDockToolButton key={tool.id} tool={tool} />
                 ))}
-                {utilityTools.length || moreTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
+                {(hasEditingTools || workspaceTools.length > 0) && (utilityTools.length > 0 || moreTools.length > 0) ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                 {utilityTools.map((tool) => (
                     <NodeDockToolButton key={tool.id} tool={tool} iconOnly />
                 ))}
                 {moreTools.length ? (
-                    <NodeDockMenuButton mediaMenu={isImage || isVideo} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="topRight" iconOnly />
+                    <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="topRight" iconOnly />
                 ) : null}
             </div>
         </div>

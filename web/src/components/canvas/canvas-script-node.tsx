@@ -4,9 +4,9 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import type { MenuProps } from "antd";
-import { Check, Clapperboard, Expand, Film, Grid3X3, Image as ImageIcon, ListTree, MoreHorizontal, Plus, RefreshCw, Send, Square, Trash2, Video } from "@/components/ui/icons";
+import { Check, Clapperboard, Expand, Film, Frame, Grid3X3, Image as ImageIcon, ListTree, MoreHorizontal, Plus, RefreshCw, Square, Trash2, Video } from "@/components/ui/icons";
 
-import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
+import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { StoryboardAssetsCell } from "@/components/canvas/storyboard-assets-cell";
 import { ModelPicker } from "@/components/model-picker";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
@@ -15,13 +15,16 @@ import { type CanvasStoryboardPipelineProgress } from "@/lib/canvas/canvas-story
 import { generationErrorMessage } from "@/lib/generation-error";
 import { generationTaskShowsProgress, generationTaskStageLabel } from "@/lib/generation-task-display";
 import { navigateToSettings } from "@/lib/settings-navigation";
-import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { STORYBOARD_COMPOSER_MIN_HEIGHT, STORYBOARD_HEADER_HEIGHT, STORYBOARD_ROW_HEIGHT, storyboardTableHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import type { CanvasGenerationBatch, CanvasNodeData, CanvasWorkspaceMode, StoryboardRow, StoryboardShotCount, StoryboardShotDuration, StoryboardVideoInputMode } from "@/types/canvas";
 import type { TaskStatus } from "@/services/api/task-center";
 import { Select } from "@/components/ui/base/select";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { GenerationBatchDetails, StoryboardMiniPipeline, batchItemTone, generationBatchItemLabel, generationBatchSummary } from "./canvas-script-node-parts";
 import "./canvas-script-editor.css";
 export { CanvasScriptEditor } from "./canvas-script-editor";
@@ -96,10 +99,13 @@ export function CanvasScriptNodeContent({
     const simpleMode = workspaceMode === "simple";
     const rows = node.metadata?.storyboard?.rows || [];
     const prompt = node.metadata?.composerContent || "";
+    const readOnly = Boolean(node.metadata?.locked);
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
+    const promptActions = useRef<CanvasResourceMentionTextareaActions | null>(null);
     const [scrollTop, setScrollTop] = useState(0);
     const composerHeightChangeRef = useRef(onComposerHeightChange);
     const reportedComposerHeightRef = useRef<number | null>(null);
-    const composerHeight = node.metadata?.storyboardComposerHeight || STORYBOARD_COMPOSER_MIN_HEIGHT;
+    const composerHeight = Math.max(STORYBOARD_COMPOSER_MIN_HEIGHT, node.metadata?.storyboardComposerHeight || 0);
     const tableHeight = storyboardTableHeight(node.height, composerHeight);
     const totalDuration = rows.reduce((sum, row) => sum + (Number(row.durationSeconds) || 0), 0);
     const shotDuration = node.metadata?.storyboardShotDuration || "auto";
@@ -167,14 +173,14 @@ export function CanvasScriptNodeContent({
     ];
     const submitPrompt = () => {
         const value = prompt.trim();
-        if (value && node.metadata?.status !== "loading") onGenerateScript(value);
+        if (value && !readOnly && node.metadata?.status !== "loading") onGenerateScript(value);
     };
     useLayoutEffect(() => {
         composerHeightChangeRef.current = onComposerHeightChange;
     }, [onComposerHeightChange]);
     const resizePrompt = useCallback((contentHeight: number) => {
         const promptHeight = Math.min(STORYBOARD_PROMPT_MAX_HEIGHT, Math.max(STORYBOARD_PROMPT_MIN_HEIGHT, contentHeight));
-        const composerHeight = promptHeight + 64;
+        const composerHeight = promptHeight - STORYBOARD_PROMPT_MIN_HEIGHT + STORYBOARD_COMPOSER_MIN_HEIGHT;
         if (reportedComposerHeightRef.current === composerHeight) return;
         reportedComposerHeightRef.current = composerHeight;
         composerHeightChangeRef.current(composerHeight);
@@ -331,89 +337,97 @@ export function CanvasScriptNodeContent({
                     添加行
                 </button>
             </div>
-            <div className="relative grid shrink-0 grid-rows-[minmax(0,1fr)_28px] gap-2 rounded-b-[16px] p-2" style={{ height: composerHeight, background: theme.node.panel }}>
-                <CanvasResourceMentionTextarea
-                    rows={1}
-                    references={mentionReferences}
-                    aria-label="分镜剧情与项目设定"
-                    containerClassName="h-full min-h-0 overflow-hidden"
-                    className="thin-scrollbar h-full min-h-0 w-full touch-pan-y resize-none overflow-y-auto overflow-x-hidden overscroll-contain rounded-md border bg-transparent px-3 py-2 text-sm leading-5 outline-none transition placeholder:opacity-45 focus:ring-1"
-                    style={{ borderColor: theme.node.stroke, color: theme.node.text, "--tw-ring-color": theme.node.muted } as CSSProperties}
-                    value={prompt}
-                    readOnly={Boolean(node.metadata?.locked)}
-                    placeholder="输入剧本或剧情，以及总时长等要求，自动拆分为镜头"
-                    onContentSizeChange={resizePrompt}
-                    onChange={(value) => {
-                        if (node.metadata?.locked || onPromptChange(value) === false) return false;
-                        return true;
-                    }}
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                            event.preventDefault();
-                            submitPrompt();
-                        }
-                    }}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onWheel={(event) => event.stopPropagation()}
-                />
-                <div className="flex min-w-0 items-center justify-end gap-2" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-                    <Tooltip title="脚本生成需要文本理解与结构化输出能力，仅展示文本模型；视频/图片模型无法生成分镜表" placement="topLeft">
-                        <div className="mr-auto min-w-36 max-w-56 flex-1">
+            <div className="relative shrink-0" style={{ height: composerHeight }}>
+                <div className="canvas-node-composer canvas-node-composer-content flex h-full flex-col" style={canvasComposerStyle(theme)}>
+                    <div className="canvas-node-composer-header shrink-0" data-canvas-no-drag>
+                        <div className="canvas-node-composer-header-tools">
+                            {!readOnly && mentionReferences.length ? (
+                                <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => promptActions.current?.openReferencePicker()}>
+                                    <Frame aria-hidden />
+                                    引用素材
+                                </button>
+                            ) : null}
+                        </div>
+                        <div className="canvas-node-composer-window-tools">
+                            <CanvasPromptFontSizeControl compact />
+                        </div>
+                    </div>
+                    <div className="canvas-node-composer-editor min-h-0 flex-1">
+                        <CanvasResourceMentionTextarea
+                            rows={1}
+                            references={mentionReferences}
+                            aria-label="分镜剧情与项目设定"
+                            containerClassName="min-h-0 flex-1"
+                            className="canvas-node-composer-input thin-scrollbar"
+                            style={{ fontSize, lineHeight: 1.6 }}
+                            value={prompt}
+                            readOnly={readOnly}
+                            actionsRef={promptActions}
+                            placeholder="输入剧本或剧情，以及总时长等要求，自动拆分为镜头"
+                            onContentSizeChange={resizePrompt}
+                            onChange={(value) => {
+                                if (node.metadata?.locked || onPromptChange(value) === false) return false;
+                                return true;
+                            }}
+                            sendOnEnter={false}
+                            onSubmit={submitPrompt}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onWheel={(event) => event.stopPropagation()}
+                        />
+                    </div>
+                    <div className="canvas-node-composer-footer shrink-0" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+                        <div className="canvas-node-composer-model">
                             <ModelPicker
-                                className="!h-7 !w-full !min-w-0 !text-[var(--fs-tiny)] !font-normal [&_img]:!size-3 [&_[data-useanimations]]:!size-3"
+                                className="canvas-node-composer-model-trigger"
                                 fullWidth
+                                variant="creation"
                                 config={generationConfig}
                                 value={generationConfig.model}
                                 capability="text"
                                 placeholder="选择文本模型"
                                 showSelectedPrice={false}
-                                onChange={onModelChange}
+                                showConfiguredModelName
+                                onChange={(model) => !readOnly && onModelChange(model)}
                                 onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                             />
                         </div>
-                    </Tooltip>
-                    {simpleMode ? (
-                        <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
-                            自动拆分 · 时长自动
-                        </span>
-                    ) : (
-                        <Select<StoryboardShotCount>
-                            className="min-w-24"
-                            size="small"
-                            value={shotCount}
-                            disabled={node.metadata?.status === "loading"}
-                            options={[{ value: "auto", label: "自动拆分" }, ...Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1) as StoryboardShotCount, label: `${index + 1} 镜` }))]}
-                            popupMatchSelectWidth={false}
-                            onChange={onShotCountChange}
-                        />
-                    )}
-                    {simpleMode ? null : (
-                        <Select<StoryboardShotDuration>
-                            className="min-w-24"
-                            size="small"
-                            value={shotDuration}
-                            disabled={node.metadata?.status === "loading"}
-                            options={[
-                                { value: "auto", label: "单镜时长自动" },
-                                { value: "5", label: "每镜 5 秒" },
-                                { value: "10", label: "每镜 10 秒" },
-                                { value: "15", label: "每镜 15 秒" },
-                                { value: "30", label: "每镜 30 秒" },
-                            ]}
-                            popupMatchSelectWidth={false}
-                            onChange={onShotDurationChange}
-                        />
-                    )}
-                    <Button
-                        shape="circle"
-                        icon={<Send className="size-4" />}
-                        disabled={!prompt.trim() || node.metadata?.status === "loading"}
-                        loading={node.metadata?.status === "loading"}
-                        style={{ background: theme.toolbar.itemHover, borderColor: theme.node.stroke, color: theme.node.text }}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={submitPrompt}
-                    />
+                        {simpleMode ? (
+                            <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
+                                自动拆分 · 时长自动
+                            </span>
+                        ) : (
+                            <Select<StoryboardShotCount>
+                                className="min-w-24"
+                                size="small"
+                                value={shotCount}
+                                disabled={node.metadata?.status === "loading"}
+                                options={[{ value: "auto", label: "自动拆分" }, ...Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1) as StoryboardShotCount, label: `${index + 1} 镜` }))]}
+                                popupMatchSelectWidth={false}
+                                onChange={onShotCountChange}
+                            />
+                        )}
+                        {simpleMode ? null : (
+                            <Select<StoryboardShotDuration>
+                                className="min-w-24"
+                                size="small"
+                                value={shotDuration}
+                                disabled={node.metadata?.status === "loading"}
+                                options={[
+                                    { value: "auto", label: "单镜时长自动" },
+                                    { value: "5", label: "每镜 5 秒" },
+                                    { value: "10", label: "每镜 10 秒" },
+                                    { value: "15", label: "每镜 15 秒" },
+                                    { value: "30", label: "每镜 30 秒" },
+                                ]}
+                                popupMatchSelectWidth={false}
+                                onChange={onShotDurationChange}
+                            />
+                        )}
+                        <div className="canvas-node-composer-send-tools">
+                            <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="生成分镜" disabled={readOnly || !prompt.trim()} loading={node.metadata?.status === "loading"} onClick={submitPrompt} />
+                        </div>
+                    </div>
                 </div>
                 <RowHandle side="left" top={composerHeight / 2} scale={scale} tone="idle" theme={theme} title="连接文本节点作为项目设定" onPointerDown={(event) => onConnectStart(event, "context", "target")} />
             </div>

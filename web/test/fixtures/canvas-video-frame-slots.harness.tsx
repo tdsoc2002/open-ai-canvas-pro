@@ -50,7 +50,7 @@ function mountPromptPanel() {
                 onPromptChange={noop}
                 onConfigChange={(_nodeId, patch) => setMetadata((current) => ({ ...current, ...patch }))}
                 onGenerate={noop}
-                onUploadVideoReference={async (_nodeId, _file, frame) => {
+                onUploadReference={async (_nodeId, _file, frame) => {
                     uploadTargets.push(frame);
                 }}
             />

@@ -83,6 +83,14 @@
     stroke-width: var(--button-icon-stroke);
 }
 
+:root .ant-btn .ant-btn-icon > [data-slot="submit-cost-icon"] {
+    font-size: var(--button-icon-size);
+}
+
+:root .ant-btn.ant-btn-sm .ant-btn-icon > [data-slot="submit-cost-icon"] {
+    font-size: var(--button-icon-size-sm);
+}
+
 /* 光学内边距：图标自带留白，图标一侧比文字一侧少 2px，两侧看起来才等宽。
    用负外边距而不是改 padding，任何页面自定义的 padding 都按同一比例生效。 */
 :root .ant-btn:not(.ant-btn-icon-only, .ant-btn-icon-end, .ant-btn-circle) > .ant-btn-icon:first-child:not(:only-child, .ant-btn-loading-icon) {
@@ -95,20 +103,21 @@
 
 /* 加载中宽度不变：转圈图标叠在按钮中央替换文字，文字只隐藏不移除（保留无障碍名称）。
    antd 在按钮原本没有图标时会插入加载图标并撑宽按钮，这里统一改为覆盖式。 */
-.ant-btn.ant-btn-loading:not(.ant-btn-icon-only) {
+:root .ant-btn.ant-btn-loading:not(.ant-btn-icon-only) {
     position: relative;
 }
-.ant-btn.ant-btn-loading:not(.ant-btn-icon-only) > .ant-btn-loading-icon {
+:root .ant-btn.ant-btn-loading:not(.ant-btn-icon-only) > .ant-btn-loading-icon {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
     width: auto !important;
     margin: 0 !important;
     opacity: 1 !important;
     transform: none !important;
 }
-.ant-btn.ant-btn-loading:not(.ant-btn-icon-only) > :not(.ant-btn-loading-icon) {
+:root .ant-btn.ant-btn-loading:not(.ant-btn-icon-only) > :not(.ant-btn-loading-icon) {
     opacity: 0;
 }
 

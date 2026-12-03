@@ -3,7 +3,11 @@ import { Button, Input, Switch } from "antd";
 import { Check, Compass, Copy, Globe, Image as ImageIcon, Info, Plus, Search, X, PenLine } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 
 export type PanoramaProjection = "spherical" | "cylindrical";
 export type PanoramaSourceMode = "ai" | "image";
@@ -89,6 +93,7 @@ const PanoramaSetupForm = memo(
         const [sourceMode, setSourceMode] = useState<PanoramaSourceMode>(normalizeInitialSourceMode(initialSourceMode, Boolean(previewImageUrl)));
         const [smartBase, setSmartBase] = useState(initialSmartBase);
         const [prompt, setPrompt] = useState("");
+        const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
         const [assetQuery, setAssetQuery] = useState("");
         const [isAssetPickerOpen, setIsAssetPickerOpen] = useState(false);
         const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -264,20 +269,9 @@ const PanoramaSetupForm = memo(
             </div>
         );
 
-        const addTile = (
-            <button
-                type="button"
-                onClick={openAssetPicker}
-                className={`flex shrink-0 flex-col items-center justify-center gap-2 rounded-[var(--r-md)] bg-foreground/5 text-[var(--fs-label)] font-medium text-foreground/45 transition-colors hover:bg-foreground/10 hover:text-foreground/65 ${thumbSizeClass} aspect-[4/3]`}
-            >
-                <Plus className="size-4" strokeWidth={1.8} />
-                <span>添加</span>
-            </button>
-        );
-
         return (
             <>
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
+                <div className="canvas-node-composer-content flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
                     <header className="flex shrink-0 items-center gap-2 border-b border-border px-5 py-3">
                         <span className="grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] bg-foreground/5 text-foreground/70">
                             <Globe className="size-3.5" strokeWidth={1.8} />
@@ -325,28 +319,36 @@ const PanoramaSetupForm = memo(
                                 </div>
                             </div>
 
-                            {/* 参考图 / 源图 */}
-                            <div>
-                                <div className="mb-2 flex items-center justify-between gap-2">
-                                    <div className="text-[var(--fs-label)] font-semibold text-foreground">{sourceMode === "image" ? "全景源图" : "参考图"}</div>
-                                    <Button size="small" type="text" icon={<Plus className="size-3.5" />} onClick={openAssetPicker} className="!h-6 !px-2 !text-[var(--fs-label)]">
-                                        {sourceMode === "image" && selectedReferences.length > 0 ? "替换" : "添加"}
-                                    </Button>
+                            <CanvasToolComposer>
+                                <div className="canvas-node-composer-header">
+                                    <div className="canvas-node-composer-header-tools">
+                                        <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={openAssetPicker}>
+                                            <Plus aria-hidden />
+                                            {sourceMode === "image" ? (selectedReferences.length ? "替换全景源图" : "选择全景源图") : "添加参考图"}
+                                        </button>
+                                    </div>
+                                    {sourceMode === "ai" ? (
+                                        <div className="canvas-node-composer-window-tools">
+                                            <CanvasPromptFontSizeControl compact />
+                                        </div>
+                                    ) : null}
                                 </div>
-                                <div className="flex flex-wrap gap-2">
-                                    {selectedReferences.map((image, index) => selectedThumb(image, index))}
-                                    {sourceMode !== "image" && addTile}
-                                    {sourceMode === "image" && selectedReferences.length === 0 && addTile}
-                                </div>
-                            </div>
-
-                            {/* 场景描述 */}
-                            {sourceMode === "ai" && (
-                                <div>
-                                    <div className="mb-2 text-[var(--fs-label)] font-semibold text-foreground">场景描述</div>
-                                    <Input.TextArea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="例如：黄昏的海边木屋，能看到天空、地面和四周环境" autoSize={{ minRows: 2, maxRows: 4 }} />
-                                </div>
-                            )}
+                                {selectedReferences.length ? <div className="canvas-node-composer-references-track">{selectedReferences.map((image, index) => selectedThumb(image, index))}</div> : null}
+                                {sourceMode === "ai" ? (
+                                    <div className="canvas-node-composer-editor">
+                                        <Input.TextArea
+                                            aria-label="场景描述"
+                                            variant="borderless"
+                                            className="canvas-node-composer-input thin-scrollbar"
+                                            style={{ fontSize }}
+                                            value={prompt}
+                                            onChange={(event) => setPrompt(event.target.value)}
+                                            placeholder="例如：黄昏的海边木屋，能看到天空、地面和四周环境"
+                                            autoSize={{ minRows: 2, maxRows: 4 }}
+                                        />
+                                    </div>
+                                ) : null}
+                            </CanvasToolComposer>
 
                             {/* 全景类型 */}
                             <div>
@@ -403,17 +405,15 @@ const PanoramaSetupForm = memo(
                         </div>
                     </main>
 
-                    <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-2">
+                    <footer className="canvas-node-composer-footer shrink-0 border-t border-border px-5 py-2">
                         <span className={`truncate text-[var(--fs-label)] ${canSubmit ? "text-foreground/45" : "text-amber-500"}`}>
                             {sourceMode === "image" ? (directReference ? "已选源图" : "请选择源图") : selectedReferences.length > 0 ? `${selectedReferences.length} 张参考图` : "无参考图"}
                         </span>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="canvas-node-composer-send-tools">
                             <Button size="small" onClick={onCancel}>
                                 取消
                             </Button>
-                            <Button size="small" type="primary" icon={sourceMode === "image" ? <ImageIcon className="size-3.5" /> : <PenLine className="size-3.5" />} disabled={!canSubmit} onClick={handleSubmit}>
-                                {sourceMode === "image" ? "创建全景图" : "生成全景图"}
-                            </Button>
+                            <SubmitButton className="canvas-node-generate-button" size="small" label={sourceMode === "image" ? "创建全景图" : "生成全景图"} disabled={!canSubmit} onClick={handleSubmit} />
                         </div>
                     </footer>
                 </div>

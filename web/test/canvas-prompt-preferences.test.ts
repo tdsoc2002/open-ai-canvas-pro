@@ -13,13 +13,13 @@ describe("canvas prompt reading preferences", () => {
     });
 
     test("reserves a useful writing area and counts references separately", () => {
-        expect(promptEditorBounds(false, 0).min).toBe(104);
+        expect(promptEditorBounds(false, 0).min).toBe(72);
         expect(promptEditorBounds(true, 0).min).toBe(280);
-        expect(promptEditorBounds(false, 64).min).toBe(168);
+        expect(promptEditorBounds(false, 64).min).toBe(136);
         expect(promptEditorBounds(true, 64).min).toBe(344);
-        expect(promptEditorBounds(false, 80).min).toBe(184);
+        expect(promptEditorBounds(false, 80).min).toBe(152);
         expect(promptEditorBounds(true, 80).min).toBe(360);
-        expect(estimatePromptContentHeight("", false)).toBe(104);
+        expect(estimatePromptContentHeight("", false)).toBe(72);
     });
 
     test("larger fonts get larger scroll and resize bounds without invalid ranges", () => {

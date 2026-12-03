@@ -8,11 +8,14 @@ import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { createStoryboardRow } from "@/lib/canvas/canvas-project-domain";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import type { CanvasConnection, CanvasGenerationBatch, CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoInputMode } from "@/types/canvas";
 import { AssetThumbnail, STORYBOARD_ASSET_ROLE_LABELS } from "./storyboard-assets-cell";
 import { generationBatchSummary } from "./canvas-script-node-parts";
 import { STORYBOARD_COLUMN_OPTIONS, STORYBOARD_READING_COLUMNS, storyboardGenerationTargets, storyboardReadingColumns } from "./canvas-script-editor-model";
 import { StoryboardShotProduction } from "./canvas-script-editor-production";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 import "./canvas-script-editor.css";
 
 const EMPTY_ROWS: StoryboardRow[] = [];
@@ -56,6 +59,7 @@ export function CanvasScriptEditor({
     onStopBatch?: (batchId: string) => void;
 }) {
     const [query, setQuery] = useState("");
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [onlySelected, setOnlySelected] = useState(false);
     const [fullscreen, setFullscreen] = useState(true);
@@ -218,6 +222,9 @@ export function CanvasScriptEditor({
             <Input.TextArea
                 aria-label={`镜头 ${activeRow?.shotNumber} ${STORYBOARD_COLUMN_OPTIONS.find((option) => option.value === field)?.label}`}
                 value={activeRow?.[field] || ""}
+                variant="borderless"
+                className="canvas-node-composer-input thin-scrollbar"
+                style={{ fontSize }}
                 autoSize={{ minRows, maxRows: 14 }}
                 disabled={writeDisabled}
                 onChange={(event) => updateRow({ [field]: event.target.value })}
@@ -570,25 +577,37 @@ export function CanvasScriptEditor({
                                                     />
                                                 </label>
                                             </div>
-                                            {textField("plotDescription", 4)}
-                                            {textField("dialogue", 3)}
-                                            <div className="canvas-script-editor-field-pair">
-                                                {textField("camera")}
-                                                {textField("motion")}
-                                            </div>
-                                            {textField("audioEffects")}
-                                            <details className="canvas-script-editor-advanced">
-                                                <summary>表演、氛围与衔接</summary>
-                                                {ADVANCED_FIELDS.map((field) => textField(field))}
-                                            </details>
+                                            <CanvasToolComposer>
+                                                <div className="canvas-node-composer-header justify-end">
+                                                    <div className="canvas-node-composer-window-tools">
+                                                        <CanvasPromptFontSizeControl compact />
+                                                    </div>
+                                                </div>
+                                                {textField("plotDescription", 4)}
+                                                {textField("dialogue", 3)}
+                                                <div className="canvas-script-editor-field-pair">
+                                                    {textField("camera")}
+                                                    {textField("motion")}
+                                                </div>
+                                                {textField("audioEffects")}
+                                                <details className="canvas-script-editor-advanced">
+                                                    <summary>表演、氛围与衔接</summary>
+                                                    {ADVANCED_FIELDS.map((field) => textField(field))}
+                                                </details>
+                                            </CanvasToolComposer>
                                         </>
                                     ) : detailTab === "prompts" ? (
-                                        <>
-                                            <p className="canvas-script-editor-detail-note">修改本镜头的生成提示。已有画面可在“画面与资产”中打开，进入画布微调。</p>
+                                        <CanvasToolComposer>
+                                            <div className="canvas-node-composer-header">
+                                                <p className="canvas-script-editor-detail-note flex-1">已有画面可在“画面与资产”中打开，进入画布微调。</p>
+                                                <div className="canvas-node-composer-window-tools">
+                                                    <CanvasPromptFontSizeControl compact />
+                                                </div>
+                                            </div>
                                             {textField("videoMotionPrompt", 8)}
                                             {textField("imageGenerationPrompt", 5)}
                                             {textField("negativePrompt", 2)}
-                                        </>
+                                        </CanvasToolComposer>
                                     ) : (
                                         <>
                                             <label className="canvas-script-editor-field">

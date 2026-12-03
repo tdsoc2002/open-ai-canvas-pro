@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
-import { Button, Input, Modal } from "antd";
-import { X, PenLine } from "@/components/ui/icons";
+import { Input } from "antd";
 import { ModelPicker } from "@/components/model-picker";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
+import { AppModal } from "@/components/ui/product/app-modal";
 import type { AiConfig } from "@/stores/use-config-store";
 import { defaultImageParamsForModel } from "@/lib/model-selection";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 
 export type CanvasImageEditPayload = { prompt: string; generationConfig?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "quality" | "transparentBackground">> };
 
@@ -24,6 +28,7 @@ export function CanvasNodeImageEditDialog({
 }) {
     const [prompt, setPrompt] = useState(preset === "remove-background" ? "移除图片背景，保留主体完整轮廓、细节和边缘，输出透明背景。" : "");
     const [generationConfig, setGenerationConfig] = useState<AiConfig>(config);
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
 
     useEffect(() => {
         if (open) setPrompt(preset === "remove-background" ? "移除图片背景，保留主体完整轮廓、细节和边缘，输出透明背景。" : "");
@@ -31,54 +36,70 @@ export function CanvasNodeImageEditDialog({
     }, [config, open, dataUrl]);
 
     return (
-        <Modal open={open && Boolean(dataUrl)} onCancel={onClose} footer={null} centered destroyOnHidden width={860} title={preset === "remove-background" ? "去除背景" : "图片编辑"}>
-            <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
+        <AppModal open={open && Boolean(dataUrl)} onCancel={onClose} footer={null} width={860} title={preset === "remove-background" ? "去除背景" : "图片编辑"}>
+            <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
                 <div className="grid min-h-[320px] place-items-center overflow-hidden rounded-xl bg-black/5 p-3 dark:bg-white/[0.04]">
                     <img src={dataUrl} alt="待编辑图片" className="max-h-[58vh] max-w-full object-contain" draggable={false} />
                 </div>
-                <div className="flex flex-col gap-4">
-                    <div>
-                        <h3 className="text-lg font-semibold">{preset === "remove-background" ? "去除背景" : "描述你要修改的内容"}</h3>
-                        <p className="mt-1 text-sm opacity-60">保留主体和构图，只修改你描述的部分。</p>
+                <CanvasToolComposer>
+                    <div className="canvas-node-composer-header">
+                        <label className="flex-1 text-[var(--fs-ui)] font-medium" htmlFor="canvas-image-edit-prompt">
+                            修改要求
+                        </label>
+                        <div className="canvas-node-composer-window-tools">
+                            <CanvasPromptFontSizeControl compact />
+                        </div>
                     </div>
-                    <Input.TextArea autoFocus rows={7} value={prompt} placeholder="例如：把背景换成黄昏海边，保持人物姿势和服装不变" onChange={(event) => setPrompt(event.target.value)} />
-                    <div className="space-y-2">
-                        <div className="text-sm font-medium opacity-75">编辑模型</div>
-                        <ModelPicker
-                            config={generationConfig}
-                            value={generationConfig.imageModel || generationConfig.model}
-                            capability="image"
-                            fullWidth
-                            showSelectedPrice={false}
-                            onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}
+                    <div className="canvas-node-composer-editor">
+                        <Input.TextArea
+                            id="canvas-image-edit-prompt"
+                            autoFocus
+                            variant="borderless"
+                            rows={5}
+                            value={prompt}
+                            className="canvas-node-composer-input thin-scrollbar"
+                            style={{ fontSize }}
+                            placeholder="例如：把背景换成黄昏海边，保持人物姿势和服装不变"
+                            onChange={(event) => setPrompt(event.target.value)}
                         />
                     </div>
-                    <div className="mt-auto flex justify-end gap-2">
-                        <Button icon={<X className="size-4" />} onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button
-                            type="primary"
-                            icon={<PenLine className="size-4" />}
-                            disabled={!prompt.trim()}
-                            onClick={() =>
-                                onConfirm({
-                                    prompt: prompt.trim(),
-                                    generationConfig: {
-                                        model: generationConfig.model,
-                                        imageModel: generationConfig.imageModel,
-                                        size: generationConfig.size,
-                                        quality: generationConfig.quality,
-                                        ...(preset === "remove-background" ? { transparentBackground: "true" } : {}),
-                                    },
-                                })
-                            }
-                        >
-                            开始编辑
-                        </Button>
+                    <div className="canvas-node-composer-footer">
+                        <div className="canvas-node-composer-model">
+                            <ModelPicker
+                                className="canvas-node-composer-model-trigger"
+                                config={generationConfig}
+                                value={generationConfig.imageModel || generationConfig.model}
+                                capability="image"
+                                fullWidth
+                                placeholder="选择编辑模型"
+                                showSelectedPrice={false}
+                                onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}
+                            />
+                        </div>
+                        <div className="canvas-node-composer-send-tools">
+                            <SubmitButton
+                                className="canvas-node-generate-button"
+                                size="small"
+                                shape="default"
+                                label="开始编辑"
+                                disabled={!prompt.trim()}
+                                onClick={() =>
+                                    onConfirm({
+                                        prompt: prompt.trim(),
+                                        generationConfig: {
+                                            model: generationConfig.model,
+                                            imageModel: generationConfig.imageModel,
+                                            size: generationConfig.size,
+                                            quality: generationConfig.quality,
+                                            ...(preset === "remove-background" ? { transparentBackground: "true" } : {}),
+                                        },
+                                    })
+                                }
+                            />
+                        </div>
                     </div>
-                </div>
+                </CanvasToolComposer>
             </div>
-        </Modal>
+        </AppModal>
     );
 }

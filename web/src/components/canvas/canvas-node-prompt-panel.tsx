@@ -4,8 +4,8 @@ import { InputNumber } from "antd";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, PenLine, Plus, Video, X } from "@/components/ui/icons";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ChevronDown, FileText, Frame, ImagePlus, LayoutList, LoaderCircle, Maximize2, PenLine, Plus, Video, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/components/ui/base/select";
 
@@ -16,8 +16,8 @@ import { canonicalGenerationMetadata, nodeGenerationPrompt } from "@/lib/canvas/
 import { PROMPT_EDITOR_VIEWPORT_MARGIN } from "@/lib/canvas/canvas-prompt-editor-size";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
-import { CreditSymbol, requestCreditCost } from "@/constant/credits";
-import { canvasThemes } from "@/lib/canvas-theme";
+import { requestCreditCost } from "@/constant/credits";
+import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { modelCompatibilityError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import { VIDEO_FRAME_MENTION_ISSUE, canvasVideoFrameIssue, canvasVideoOperation, canvasVideoReferenceMode, usesProjectedVideoReferences, videoReferenceOperation } from "@/lib/canvas/canvas-video-reference-mode";
@@ -62,7 +62,7 @@ import { createPluginHostContext } from "@/services/plugin-host";
 import { usePluginStore } from "@/stores/use-plugin-store";
 import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resource-references";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
-import { ConnectedReferenceShelf, ReferenceToolsPopover, referenceShelfHeading } from "./canvas-node-prompt-references";
+import { ConnectedReferenceShelf, ReferenceToolsPopover } from "./canvas-node-prompt-references";
 import { PromptModalResizeHandle, PromptResizeHandle, clampExpandedModalSize, clampPromptHeight, estimatePromptContentHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
 import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
 
@@ -83,7 +83,7 @@ type CanvasNodePromptPanelProps = {
     onReorderReferences?: (nodeId: string, orderedNodeIds: string[]) => void;
     onReplaceReference?: (nodeId: string, oldReference: CanvasResourceReference, sourceNodeId: string) => void;
     onReplaceReferenceFiles?: (nodeId: string, oldReference: CanvasResourceReference, files: File[]) => void;
-    onUploadVideoReference?: (nodeId: string, file: File, frame?: CanvasVideoFrameKey) => Promise<void>;
+    onUploadReference?: (nodeId: string, file: File, frame?: CanvasVideoFrameKey) => Promise<void>;
     onUploadRemakeImage?: () => void;
     onClose?: () => void;
     onNodeMouseDown?: (event: ReactPointerEvent, nodeId: string) => void;
@@ -96,12 +96,10 @@ type CanvasNodePromptPanelProps = {
 
 export type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
-const PROMPT_REFERENCE_SHELF_HEIGHT = 64;
-const PROMPT_VIDEO_REFERENCE_SHELF_HEIGHT = 56;
+const PROMPT_REFERENCE_SHELF_HEIGHT = 56;
 const PROMPT_FRAME_SHELF_HEIGHT = 80;
-const PROMPT_EDITOR_VIDEO_MIN_HEIGHT = 72;
 // Reserve a useful writing area before content grows; references use their own shelf.
-export const PROMPT_EDITOR_MIN_HEIGHT = 104;
+export const PROMPT_EDITOR_MIN_HEIGHT = 72;
 export const PROMPT_EDITOR_EXPANDED_MIN_HEIGHT = 280;
 export const PROMPT_EDITOR_LINE_HEIGHT = 26;
 export const PROMPT_EDITOR_EXPANDED_LINE_HEIGHT = 26;
@@ -127,7 +125,7 @@ export function CanvasNodePromptPanel({
     onReorderReferences,
     onReplaceReference,
     onReplaceReferenceFiles,
-    onUploadVideoReference,
+    onUploadReference,
     onUploadRemakeImage,
     onClose,
     onNodeMouseDown,
@@ -148,7 +146,6 @@ export function CanvasNodePromptPanel({
     const promptOptimizerEnabled = usePluginStore((state) => state.pluginStates[PROMPT_OPTIMIZER_PLUGIN_ID]?.effectiveEnabled ?? Boolean(state.installations.find((item) => item.manifest.id === PROMPT_OPTIMIZER_PLUGIN_ID)?.enabled));
     const simpleMode = workspaceMode === "simple";
     const mode = defaultMode(node.type);
-    const promptMinHeight = mode === "video" ? PROMPT_EDITOR_VIDEO_MIN_HEIGHT : PROMPT_EDITOR_MIN_HEIGHT;
     const showPromptTemplates = !simpleMode && mode !== "image";
     node = { ...node, metadata: canonicalGenerationMetadata(node, mode) };
     const hasTextContent = node.type === CanvasNodeType.Text && Boolean(node.metadata?.content?.trim());
@@ -158,7 +155,7 @@ export function CanvasNodePromptPanel({
     const promptRef = useRef(savedPrompt);
     const promptEditorActionsRef = useRef<CanvasResourceMentionTextareaActions | null>(null);
     const expandedPromptEditorActionsRef = useRef<CanvasResourceMentionTextareaActions | null>(null);
-    const videoReferenceInputRef = useRef<HTMLInputElement>(null);
+    const referenceInputRef = useRef<HTMLInputElement>(null);
     const videoReferenceFrameRef = useRef<CanvasVideoFrameKey | undefined>(undefined);
     const [uploadingReference, setUploadingReference] = useState(false);
     const [presetOpen, setPresetOpen] = useState(false);
@@ -174,7 +171,7 @@ export function CanvasNodePromptPanel({
     const [expandedPromptOpen, setExpandedPromptOpen] = useState(false);
     const [expandedModalSize, setExpandedModalSize] = useState<{ width: number; height: number } | null>(null);
     const expandedModalRef = useRef<HTMLDivElement>(null);
-    const [promptContentHeight, setPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, false, fontSize, promptMinHeight));
+    const [promptContentHeight, setPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, false, fontSize));
     const [expandedPromptContentHeight, setExpandedPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, true, fontSize));
     const [manualPromptHeight, setManualPromptHeight] = useState<number | null>(null);
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
@@ -270,24 +267,17 @@ export function CanvasNodePromptPanel({
     const quoteRequirements: ModelRequirements = mode === "image" ? { ...resolvedRequirements, options: { ...resolvedRequirements.options, count: 1 } } : resolvedRequirements;
     const quoteRequest = modelQuoteRequest(config, config.model, mode, quoteRequirements);
     const quoteRequestKey = JSON.stringify(quoteRequest || null);
-    const [routeQuote, setRouteQuote] = useState<LogicalModelQuote | null>(null);
+    const [quoteResult, setQuoteResult] = useState<{ requestKey: string; quote: LogicalModelQuote | null } | null>(null);
+    const currentQuote = quoteResult?.requestKey === quoteRequestKey ? quoteResult : null;
+    const routeQuote = creditsEnabled ? currentQuote?.quote : undefined;
+    const costPending = creditsEnabled && Boolean(quoteRequest) && !currentQuote;
     const credits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, mode === "image" ? generationCount : 1) : configuredCredits;
-    const activeReferenceCount = activeReferences.length;
     const canPickReferences = Boolean(onAddReference && !node.metadata?.locked);
-    const hasShelf = activeReferenceCount > 0 || (mode !== "video" && canPickReferences);
-    const monochromeAccent = theme.node.activeStroke;
-    const composerTokens = {
-        "--canvas-composer-surface": theme.node.panel,
-        "--canvas-composer-control-surface": theme.toolbar.itemHover,
-        "--canvas-composer-control-hover": theme.toolbar.activeBg,
-        "--canvas-composer-shadow": theme.node.shadow,
-        "--canvas-composer-border": theme.node.stroke,
-        "--canvas-composer-edge": theme.node.stroke,
-        "--cn-text": theme.node.text,
-    } as CSSProperties;
-    const referenceShelfHeight = mode === "video" ? PROMPT_VIDEO_REFERENCE_SHELF_HEIGHT : PROMPT_REFERENCE_SHELF_HEIGHT;
-    const shelfHeight = showFrameSlots ? PROMPT_FRAME_SHELF_HEIGHT : hasShelf ? referenceShelfHeight : 0;
-    const promptBounds = promptEditorBounds(false, shelfHeight, fontSize, promptMinHeight);
+    const referenceHint = canPickReferences ? "，输入 @ 引用素材" : "";
+    const placeholder = selectedPresetPlaceholder || `${promptPlaceholder(mode, hasImageContent, hasTextContent)}${referenceHint}`;
+    const composerTokens = canvasComposerStyle(theme);
+    const shelfHeight = showFrameSlots ? PROMPT_FRAME_SHELF_HEIGHT : activeReferences.length ? PROMPT_REFERENCE_SHELF_HEIGHT : 0;
+    const promptBounds = promptEditorBounds(false, shelfHeight, fontSize);
     const expandedPromptBounds = promptEditorBounds(true, shelfHeight, fontSize);
     const composerHeight = clampPromptHeight(manualPromptHeight ?? promptContentHeight + shelfHeight, promptBounds);
     const expandedComposerHeight = clampPromptHeight(expandedPromptContentHeight + shelfHeight, expandedPromptBounds);
@@ -313,10 +303,9 @@ export function CanvasNodePromptPanel({
     }
     const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || !prompt.trim() || isRunning);
     const showRemakeUpload = Boolean(videoIssue && onUploadRemakeImage && !inputSummary.imageCount && !inputSummary.characterCount);
-    const uploadReference = videoMode && !showRemakeUpload ? onUploadVideoReference : undefined;
-    const videoReferenceDisabled = Boolean(node.metadata?.locked) || isRunning || uploadingReference;
-    const canExpandPrompt = mode === "image" || mode === "video";
-    const canOptimizePrompt = Boolean(promptOptimizerProvider) && canExpandPrompt;
+    const uploadReference = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Audio || (videoMode && !showRemakeUpload) ? onUploadReference : undefined;
+    const referenceUploadDisabled = Boolean(node.metadata?.locked) || isRunning || uploadingReference;
+    const canOptimizePrompt = Boolean(promptOptimizerProvider) && (mode === "image" || mode === "video");
     const isPortraitTexture = mode === "image" && Boolean(node.metadata?.portraitTexture);
     const autoMentionedPrompt = useMemo(() => autoMentionCanvasResourceReferences(prompt, resolvedMentionReferences), [prompt, resolvedMentionReferences]);
     const canAutoMention = autoMentionedPrompt !== prompt;
@@ -330,7 +319,7 @@ export function CanvasNodePromptPanel({
         setExpandedPromptOpen(false);
         setExpandedPresetOpen(false);
         setExpandedModalSize(null);
-        setPromptContentHeight(estimatePromptContentHeight(normalizedSavedPrompt, false, fontSize, promptMinHeight));
+        setPromptContentHeight(estimatePromptContentHeight(normalizedSavedPrompt, false, fontSize));
         setExpandedPromptContentHeight(estimatePromptContentHeight(normalizedSavedPrompt, true, fontSize));
         setManualPromptHeight(null);
     }, [node.id]);
@@ -349,16 +338,17 @@ export function CanvasNodePromptPanel({
     }, [expandedPromptOpen]);
 
     useEffect(() => {
+        setQuoteResult(null);
         if (!creditsEnabled || !quoteRequest) {
-            setRouteQuote(null);
             return;
         }
         const controller = new AbortController();
-        setRouteQuote(null);
         quoteModel(quoteRequest, controller.signal)
-            .then(({ quote }) => setRouteQuote(quote))
+            .then(({ quote }) => {
+                if (!controller.signal.aborted) setQuoteResult({ requestKey: quoteRequestKey, quote });
+            })
             .catch(() => {
-                if (!controller.signal.aborted) setRouteQuote(null);
+                if (!controller.signal.aborted) setQuoteResult({ requestKey: quoteRequestKey, quote: null });
             });
         return () => controller.abort();
         // quoteRequestKey captures the full normalized request without retriggering on object identity.
@@ -411,9 +401,9 @@ export function CanvasNodePromptPanel({
             });
     };
 
-    const chooseVideoReferenceFile = (frame?: CanvasVideoFrameKey) => {
+    const chooseReferenceFile = (frame?: CanvasVideoFrameKey) => {
         videoReferenceFrameRef.current = frame;
-        videoReferenceInputRef.current?.click();
+        referenceInputRef.current?.click();
     };
 
     const changeVideoMode = (next: CanvasVideoReferenceMode) => {
@@ -482,33 +472,20 @@ export function CanvasNodePromptPanel({
                 if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [data-canvas-no-drag]')) onNodeMouseDown?.(event, node.id);
             }}
         >
-            {isPortraitTexture ? (
-                <>
-                    <CanvasPortraitTexturePopover value={node.metadata?.portraitTexture} placement={expanded ? "topRight" : "topLeft"} onChange={(portraitTexture) => onConfigChange(node.id, { portraitTexture })} />
-                    {activeReferenceCount > 0 ? <span className="canvas-node-composer-reference-heading">{referenceShelfHeading(activeReferences)}</span> : null}
-                </>
-            ) : mode !== "video" ? (
-                <div className="canvas-node-composer-mode">
-                    <span className="canvas-node-composer-mode-icon" style={{ color: monochromeAccent }}>
-                        <GenerationModeIcon mode={mode} />
-                    </span>
-                    <span className="canvas-node-composer-mode-title truncate">{modeDisplayName(mode)}生成</span>
-                    {activeReferenceCount > 0 ? <span className="canvas-node-composer-reference-heading">{referenceShelfHeading(activeReferences)}</span> : null}
-                </div>
-            ) : null}
             <div className="canvas-node-composer-header-tools">
                 {uploadReference ? (
-                    <button type="button" className="canvas-node-composer-header-action is-labeled" disabled={videoReferenceDisabled} onClick={() => chooseVideoReferenceFile()}>
+                    <button type="button" className="canvas-node-composer-header-action is-labeled" disabled={referenceUploadDisabled} onClick={() => chooseReferenceFile()}>
                         {uploadingReference ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden /> : <Plus aria-hidden />}
-                        上传参考图
+                        {mode === "audio" ? "上传参考音频" : "上传参考图"}
                     </button>
                 ) : null}
-                {mode === "video" && canPickReferences ? (
+                {canPickReferences ? (
                     <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => (expanded ? expandedPromptEditorActionsRef : promptEditorActionsRef).current?.openReferencePicker()}>
                         <Frame aria-hidden />
                         引用素材
                     </button>
                 ) : null}
+                {isPortraitTexture ? <CanvasPortraitTexturePopover value={node.metadata?.portraitTexture} placement={expanded ? "topRight" : "topLeft"} onChange={(portraitTexture) => onConfigChange(node.id, { portraitTexture })} /> : null}
                 {!simpleMode && (mode === "image" || mode === "video") ? (
                     <div className="canvas-node-tool-controls canvas-node-tool-controls-inline flex items-center gap-1" data-canvas-no-zoom data-canvas-wheel-scroll onPointerDown={(e) => e.stopPropagation()}>
                         {mode === "image" ? (
@@ -565,7 +542,7 @@ export function CanvasNodePromptPanel({
             </div>
             <div className="canvas-node-composer-window-tools" data-canvas-no-drag>
                 <CanvasPromptFontSizeControl compact />
-                {!expanded && canExpandPrompt ? (
+                {!expanded ? (
                     <Tooltip title="放大编辑">
                         <button type="button" className="canvas-node-composer-header-action is-icon" onClick={() => setExpandedPromptOpen(true)} aria-label="放大编辑提示词">
                             <Maximize2 />
@@ -590,163 +567,151 @@ export function CanvasNodePromptPanel({
                     {settingsError}
                 </span>
             );
-        const showCost = creditsEnabled && credits !== null;
-        const formattedCredits = credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
-        const costLabel = `${routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分`;
-        const actionLabel = isRunning ? "Generating" : showCost ? `Submit (${routeQuote?.estimated ? "estimated " : ""}${formattedCredits} credits)` : "Submit";
+        const formattedCredits = creditsEnabled && !costPending ? credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 }) : undefined;
+        const costLabel = formattedCredits === undefined ? undefined : `${routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分`;
+        const submitLabel = formattedCredits === undefined ? "Submit" : `Submit (${routeQuote?.estimated ? "estimated " : ""}${formattedCredits} credits)`;
+        const actionLabel = isRunning ? "Generating" : costPending ? "Submit (loading credit quote)" : submitLabel;
+        const quoteDescription = routeQuote && costLabel ? (mode === "image" && generationCount > 1 ? `${costLabel}，单张报价：${modelQuoteDescription(routeQuote)}` : modelQuoteDescription(routeQuote)) : costLabel;
         return (
-            <div className="canvas-node-generate">
-                {showCost ? (
-                    <span className="canvas-node-generate-cost" title={routeQuote ? modelQuoteDescription(routeQuote) : costLabel}>
-                        {mode === "video" ? <WorkspaceCreditGiftMark className="is-compact" /> : <CreditSymbol />}
-                        <span>
-                            {mode !== "video" && routeQuote?.estimated ? "约 " : ""}
-                            {formattedCredits}
-                            <span className={mode === "video" ? "sr-only" : undefined}> 积分</span>
-                        </span>
-                    </span>
-                ) : null}
-                <SubmitButton
-                    className="canvas-node-generate-button"
-                    shape="default"
-                    size="small"
-                    disabled={isSubmitDisabled}
-                    loading={isRunning}
-                    aria-busy={isRunning}
-                    label={actionLabel}
-                    title={videoIssue || actionLabel}
-                    onClick={() => (expanded ? submitExpandedPrompt() : submit())}
-                />
-            </div>
+            <SubmitButton
+                className="canvas-node-generate-button"
+                shape="default"
+                size="small"
+                cost={formattedCredits}
+                costIcon={<WorkspaceCreditGiftMark className="is-compact" />}
+                costPending={costPending}
+                disabled={isSubmitDisabled}
+                loading={isRunning}
+                aria-busy={isRunning || costPending}
+                label={actionLabel}
+                title={videoIssue || quoteDescription || actionLabel}
+                onClick={() => (expanded ? submitExpandedPrompt() : submit())}
+            />
         );
     };
 
-    const renderComposerControls = (expanded: boolean) =>
-        simpleMode ? (
-            <div className="canvas-node-composer-footer">
-                <span className="min-w-0 truncate px-2 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                    {activeReferenceCount ? `已连接 ${activeReferenceCount} 个素材` : "将使用默认模型与参数"}
-                </span>
-                {videoModeControl}
-                <ReferenceToolsPopover canAutoMention={canAutoMention} autoLinkEnabled={autoLinkEnabled} onAutoMention={() => updatePrompt(autoMentionedPrompt)} onAutoLinkEnabledChange={setAutoLinkEnabled} compact />
-                {renderSubmitButton(expanded)}
+    const renderComposerSendTools = (expanded: boolean) => (
+        <div className="canvas-node-composer-send-tools">
+            <ReferenceToolsPopover canAutoMention={canAutoMention} autoLinkEnabled={autoLinkEnabled} onAutoMention={() => updatePrompt(autoMentionedPrompt)} onAutoLinkEnabledChange={setAutoLinkEnabled} compact />
+            {renderSubmitButton(expanded)}
+        </div>
+    );
+
+    const renderComposerControls = (expanded: boolean) => (
+        <div className="canvas-node-composer-footer">
+            <div className="canvas-node-composer-model">
+                <ModelPicker
+                    className="canvas-node-composer-model-trigger"
+                    fullWidth
+                    config={config}
+                    value={config.model}
+                    onChange={changeModel}
+                    capability={mode}
+                    placeholder={mode === "text" ? "选择文本模型" : undefined}
+                    requirements={resolvedRequirements}
+                    onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                    showSelectedPrice={false}
+                    showOptionPrices={creditsEnabled}
+                    variant="creation"
+                    showConfiguredModelName
+                    videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
+                    onVideoDraftModeChange={
+                        mode === "video"
+                            ? (enabled) =>
+                                  onConfigChange(node.id, {
+                                      videoDraftMode: enabled,
+                                      ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
+                                  })
+                            : undefined
+                    }
+                />
             </div>
-        ) : (
-            <div className="canvas-node-composer-footer">
-                <div className="canvas-node-composer-model">
-                    <ModelPicker
-                        className="canvas-node-composer-model-trigger"
-                        fullWidth
-                        config={config}
-                        value={config.model}
-                        onChange={changeModel}
-                        capability={mode}
-                        requirements={resolvedRequirements}
-                        onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                        showSelectedPrice={false}
-                        showOptionPrices={creditsEnabled}
-                        variant="creation"
-                        showConfiguredModelName
-                        videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
-                        onVideoDraftModeChange={
-                            mode === "video"
-                                ? (enabled) =>
-                                      onConfigChange(node.id, {
-                                          videoDraftMode: enabled,
-                                          ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
-                                      })
-                                : undefined
-                        }
-                    />
-                </div>
-                {videoModeControl}
-                <div className="canvas-node-composer-output-tools">
-                    {mode === "text" ? (
-                        <>
-                            <div className="flex h-7 items-center overflow-hidden rounded-md border" style={{ borderColor: theme.node.stroke }}>
-                                <button
-                                    type="button"
-                                    aria-pressed={!node.metadata?.listMode}
-                                    onClick={() => onConfigChange(node.id, { listMode: false })}
-                                    className={`flex h-full items-center gap-1 px-2 text-[var(--fs-tiny)] transition-colors focus-visible:outline ${!node.metadata?.listMode ? "font-medium" : ""}`}
-                                    style={!node.metadata?.listMode ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : { color: theme.node.muted }}
-                                >
-                                    <FileText className="size-3" />
-                                    文本
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-pressed={Boolean(node.metadata?.listMode)}
-                                    onClick={() => onConfigChange(node.id, { listMode: true })}
-                                    className={`flex h-full items-center gap-1 px-2 text-[var(--fs-tiny)] transition-colors focus-visible:outline ${node.metadata?.listMode ? "font-medium" : ""}`}
-                                    style={node.metadata?.listMode ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : { color: theme.node.muted }}
-                                >
-                                    <LayoutList className="size-3" />
-                                    列表
-                                </button>
-                            </div>
-                            {!node.metadata?.listMode ? (
-                                <Tooltip title={`文本生成份数（默认 1，可在生成配置中调整）`}>
-                                    <InputNumber
-                                        size="small"
-                                        min={1}
-                                        max={Math.min(15, batchLimit)}
-                                        value={Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
-                                        onChange={(value) =>
-                                            onConfigChange(node.id, {
-                                                textCount: Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(value) || 1)))),
-                                            })
-                                        }
-                                        aria-label="文本生成份数"
-                                        className="!w-14 !h-7 [&_.ant-input-number-input]:!text-[var(--fs-tiny)]"
-                                    />
-                                </Tooltip>
-                            ) : (
-                                <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
-                                    行数和列结构由模型判断
-                                </span>
-                            )}
-                        </>
-                    ) : mode === "image" ? (
-                        // 图片模式下，显示相机配置与镜头配置
-                        <>
-                            <CanvasCameraControlPopover cameraControl={node.metadata?.cameraControl} onCameraControlChange={(options) => onConfigChange(node.id, { cameraControl: options })} theme={theme} compact={!expanded} />
-                            <CanvasImageSettingsPopover
-                                config={config}
-                                countLimit={batchLimit}
-                                placement={expanded ? "topRight" : "topLeft"}
-                                buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
-                                onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
-                                onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                                onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
-                            />
-                        </>
-                    ) : mode === "video" ? (
-                        <CanvasVideoSettingsPopover
+            {videoModeControl}
+            <div className="canvas-node-composer-output-tools">
+                {mode === "text" ? (
+                    <>
+                        <div className="flex h-7 items-center overflow-hidden rounded-md border" style={{ borderColor: theme.node.stroke }}>
+                            <button
+                                type="button"
+                                aria-pressed={!node.metadata?.listMode}
+                                onClick={() => onConfigChange(node.id, { listMode: false })}
+                                className={`flex h-full items-center gap-1 px-2 text-[var(--fs-tiny)] transition-colors focus-visible:outline ${!node.metadata?.listMode ? "font-medium" : ""}`}
+                                style={!node.metadata?.listMode ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : { color: theme.node.muted }}
+                            >
+                                <FileText className="size-3" />
+                                文本
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={Boolean(node.metadata?.listMode)}
+                                onClick={() => onConfigChange(node.id, { listMode: true })}
+                                className={`flex h-full items-center gap-1 px-2 text-[var(--fs-tiny)] transition-colors focus-visible:outline ${node.metadata?.listMode ? "font-medium" : ""}`}
+                                style={node.metadata?.listMode ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : { color: theme.node.muted }}
+                            >
+                                <LayoutList className="size-3" />
+                                列表
+                            </button>
+                        </div>
+                        {!node.metadata?.listMode ? (
+                            <Tooltip title={`文本生成份数（默认 1，可在生成配置中调整）`}>
+                                <InputNumber
+                                    size="small"
+                                    min={1}
+                                    max={Math.min(15, batchLimit)}
+                                    value={Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
+                                    onChange={(value) =>
+                                        onConfigChange(node.id, {
+                                            textCount: Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(value) || 1)))),
+                                        })
+                                    }
+                                    aria-label="文本生成份数"
+                                    className="!w-14 !h-7 [&_.ant-input-number-input]:!text-[var(--fs-tiny)]"
+                                />
+                            </Tooltip>
+                        ) : (
+                            <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
+                                行数和列结构由模型判断
+                            </span>
+                        )}
+                    </>
+                ) : mode === "image" ? (
+                    // 图片模式下，显示相机配置与镜头配置
+                    <>
+                        <CanvasCameraControlPopover cameraControl={node.metadata?.cameraControl} onCameraControlChange={(options) => onConfigChange(node.id, { cameraControl: options })} theme={theme} compact={!expanded} />
+                        <CanvasImageSettingsPopover
                             config={config}
-                            operation={resolvedRequirements.videoOperation}
-                            composerTrigger
+                            countLimit={batchLimit}
                             placement={expanded ? "topRight" : "topLeft"}
-                            getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
-                            onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
-                        />
-                    ) : mode === "audio" ? (
-                        <CanvasAudioSettingsPopover
-                            config={{ ...config, audioVoiceBindings: canvasAudioVoiceBindings(node.metadata) }}
-                            references={activeReferences}
-                            referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
-                            onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
                             buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
-                            onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
+                            onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
+                            onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                            onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
                         />
-                    ) : null}
-                </div>
-                <div className="canvas-node-composer-send-tools">
-                    <ReferenceToolsPopover canAutoMention={canAutoMention} autoLinkEnabled={autoLinkEnabled} onAutoMention={() => updatePrompt(autoMentionedPrompt)} onAutoLinkEnabledChange={setAutoLinkEnabled} compact />
-                    {renderSubmitButton(expanded)}
-                </div>
+                    </>
+                ) : mode === "video" ? (
+                    <CanvasVideoSettingsPopover
+                        config={config}
+                        operation={resolvedRequirements.videoOperation}
+                        composerTrigger
+                        placement={expanded ? "topRight" : "topLeft"}
+                        getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
+                        onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
+                    />
+                ) : mode === "audio" ? (
+                    <CanvasAudioSettingsPopover
+                        config={{ ...config, audioVoiceBindings: canvasAudioVoiceBindings(node.metadata) }}
+                        references={activeReferences}
+                        referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
+                        placement={expanded ? "topRight" : "topLeft"}
+                        onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
+                        buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
+                        onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
+                    />
+                ) : null}
             </div>
-        );
+            {renderComposerSendTools(expanded)}
+        </div>
+    );
 
     const renderPromptEditor = (expanded: boolean, fill = false) => {
         const bounds = expanded ? expandedPromptBounds : promptBounds;
@@ -764,15 +729,14 @@ export function CanvasNodePromptPanel({
                                     metadata={node.metadata}
                                     frameOptions={videoFrameOptions}
                                     singleFrame={singleFrame}
-                                    disabled={videoReferenceDisabled}
+                                    disabled={referenceUploadDisabled}
                                     onMetadataChange={(patch) => onConfigChange(node.id, patch)}
-                                    onUploadFrame={uploadReference ? chooseVideoReferenceFile : undefined}
+                                    onUploadFrame={uploadReference ? chooseReferenceFile : undefined}
                                 />
                             ) : undefined
                         }
                         theme={theme}
                         onInsert={insertPromptReference}
-                        onPick={mode !== "video" && canPickReferences ? () => (expanded ? expandedPromptEditorActionsRef : promptEditorActionsRef).current?.openReferencePicker() : undefined}
                         onRemove={(reference) => onRemoveReference?.(node.id, reference)}
                         onReorder={onReorderReferences ? (orderedNodeIds) => onReorderReferences(node.id, orderedNodeIds) : undefined}
                         onReplaceReference={onReplaceReference ? (oldReference, sourceNodeId) => onReplaceReference(node.id, oldReference, sourceNodeId) : undefined}
@@ -792,13 +756,9 @@ export function CanvasNodePromptPanel({
                         onContentSizeChange={expanded ? setExpandedPromptContentHeight : setPromptContentHeight}
                         actionsRef={expanded ? expandedPromptEditorActionsRef : promptEditorActionsRef}
                         containerClassName="min-h-0 flex-1"
-                        className={
-                            expanded
-                                ? "thin-scrollbar h-full w-full resize-none overflow-y-auto border-none bg-transparent py-2 text-[var(--fs-body-lg)] leading-6 !outline-none !ring-0 !shadow-none focus:!outline-none focus:!ring-0 focus:!shadow-none placeholder:text-current placeholder:opacity-35"
-                                : "thin-scrollbar h-full w-full resize-none overflow-y-auto border-none bg-transparent py-2 text-[var(--fs-body)] leading-5 !outline-none !ring-0 !shadow-none focus:!outline-none focus:!ring-0 focus:!shadow-none placeholder:text-current placeholder:opacity-35"
-                        }
-                        style={{ color: theme.node.text, outline: "none", boxShadow: "none", fontSize, lineHeight: 1.6 }}
-                        placeholder={mode === "video" ? "描述你想生成的画面，输入 @ 引用素材" : selectedPresetPlaceholder || promptPlaceholder(mode, hasImageContent, hasTextContent)}
+                        className="canvas-node-composer-input thin-scrollbar"
+                        style={{ fontSize, lineHeight: 1.6 }}
+                        placeholder={mode === "video" ? "描述你想生成的画面，输入 @ 引用素材" : placeholder}
                         aria-label={`${modeDisplayName(mode)}提示词`}
                     />
                     {videoIssue ? (
@@ -832,12 +792,19 @@ export function CanvasNodePromptPanel({
             onClose={() => setPromptOptimizerOpen(false)}
             onApply={(nextPrompt) => updatePrompt(nextPrompt)}
         >
-            <div className="canvas-node-composer" data-generation-mode={mode} style={composerTokens} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+            <div
+                className="canvas-node-composer canvas-node-composer-content"
+                data-generation-mode={mode}
+                style={composerTokens}
+                onMouseDown={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+                onWheel={(event) => event.stopPropagation()}
+            >
                 {uploadReference ? (
                     <input
-                        ref={videoReferenceInputRef}
+                        ref={referenceInputRef}
                         type="file"
-                        accept="image/*"
+                        accept={mode === "audio" ? "audio/*,.mp3,.wav" : "image/*"}
                         hidden
                         onChange={async (event) => {
                             const file = event.currentTarget.files?.[0];
@@ -881,7 +848,7 @@ export function CanvasNodePromptPanel({
                 >
                     <div
                         ref={expandedModalRef}
-                        className="relative flex min-h-0 flex-col"
+                        className="canvas-node-composer-content relative flex min-h-0 flex-col"
                         data-generation-mode={mode}
                         style={{ ...composerTokens, color: theme.node.text, maxHeight: `calc(100dvh - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)`, ...(expandedModalSize ? { height: expandedModalSize.height } : null) }}
                     >
@@ -896,11 +863,4 @@ export function CanvasNodePromptPanel({
             </div>
         </CanvasPromptOptimizerDrawer>
     );
-}
-
-function GenerationModeIcon({ mode }: { mode: CanvasNodeGenerationMode }) {
-    if (mode === "image") return <ImagePlus className="size-3" />;
-    if (mode === "video") return <Video className="size-3" />;
-    if (mode === "audio") return <Music2 className="size-3" />;
-    return <FileText className="size-3" />;
 }

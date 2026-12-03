@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export type CanvasColorTheme = "light" | "dark";
 export type CanvasBackgroundMode = "dots" | "lines" | "blank";
 export const DEFAULT_CANVAS_COLOR_THEME: CanvasColorTheme = "dark";
@@ -148,3 +150,14 @@ export const canvasThemes = {
 } as const;
 
 export type CanvasTheme = (typeof canvasThemes)[CanvasColorTheme];
+
+export function canvasComposerStyle(theme: CanvasTheme): CSSProperties {
+    return {
+        "--canvas-composer-surface": theme.node.panel,
+        "--canvas-composer-control-surface": theme.toolbar.itemHover,
+        "--canvas-composer-control-hover": theme.toolbar.activeBg,
+        "--canvas-composer-edge": theme.node.stroke,
+        "--cn-text": theme.node.text,
+        "--cn-muted": theme.node.muted,
+    } as CSSProperties;
+}

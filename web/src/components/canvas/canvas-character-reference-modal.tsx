@@ -13,6 +13,8 @@ import type { CanvasNodeData } from "@/types/canvas";
 import { fetchOfficialAssetReference } from "@/services/api/official-assets";
 import { CharacterStudioOutfitManager } from "@/components/canvas/character-outfit-bar";
 import { buildCharacterOutfitPersistence, parseCharacterOutfits, resolveActiveCharacterOutfit, type CharacterOutfit } from "@/components/canvas/character-outfits";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 
 type Tab = "profile" | "visual" | "voice";
 type FieldKey = "role" | "aliases" | "appearance" | "physique" | "clothing" | "personality" | "props" | "consistencyPrompt" | "multiViewPrompt" | "voiceLanguage" | "voiceAge" | "voiceTimbre";
@@ -457,6 +459,7 @@ function VoiceChip({ name, sampleId, sampleUrl }: { name: string; sampleId: stri
 
 function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: keyof Drafts, value: string) => void }) {
     const { t } = useTranslation();
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     return (
         <div className="space-y-8">
             <Field label={t("canvasA.characterLibrary.namePlaceholder")}>
@@ -468,11 +471,13 @@ function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: key
                         {t(`canvasA.characterStudio.groups.${group.id}`)}
                         <span className="h-px flex-1 bg-border" />
                     </legend>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+                    <CanvasToolComposer className="grid grid-cols-2 gap-4">
                         {group.fields.map((field) => (
                             <Field key={field.key} label={t(`canvasA.characterStudio.fields.${field.key}.label`)} wide={field.wide}>
                                 <Input.TextArea
-                                    variant="filled"
+                                    variant="borderless"
+                                    className="canvas-node-composer-input thin-scrollbar"
+                                    style={{ fontSize }}
                                     autoSize={{ minRows: 1, maxRows: 6 }}
                                     value={drafts[field.key]}
                                     placeholder={t(`canvasA.characterStudio.fields.${field.key}.placeholder`)}
@@ -480,7 +485,7 @@ function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: key
                                 />
                             </Field>
                         ))}
-                    </div>
+                    </CanvasToolComposer>
                 </fieldset>
             ))}
         </div>

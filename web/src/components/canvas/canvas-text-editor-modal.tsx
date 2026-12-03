@@ -11,7 +11,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, Co
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { isMarkdownText } from "@/lib/canvas/canvas-text-format";
 import { MarkdownTextPreview } from "./canvas-markdown-text-preview";
-import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { createCanvasRichTextExtensions, isSafeCanvasRichTextLink } from "@/lib/canvas/canvas-rich-text";
 import { canvasRichTextChangeMap, mergeCanvasRichText, mergeCanvasText } from "@/lib/canvas/canvas-text-merge";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -131,10 +131,10 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
             width="min(1180px, calc(100vw - 24px))"
             onCancel={close}
             flush
-            styles={{ container: { borderRadius: 8 } }}
+            styles={{ container: { borderRadius: "var(--canvas-composer-radius)", boxShadow: theme.node.shadow } }}
         >
-            <section className="flex h-[min(88dvh,840px)] flex-col overflow-hidden" style={{ background: theme.node.panel, color: theme.node.text }}>
-                <header className="flex h-13 shrink-0 items-center gap-3 border-b px-3" style={{ borderColor: theme.node.stroke }}>
+            <section className="canvas-node-composer-content flex h-[min(88dvh,840px)] flex-col overflow-hidden" style={{ ...canvasComposerStyle(theme), background: theme.node.panel, color: theme.node.text }}>
+                <header className="canvas-node-composer-header h-13 shrink-0 border-b px-3" style={{ borderColor: theme.node.stroke }}>
                     <Input
                         variant="borderless"
                         value={title}
@@ -171,12 +171,11 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
                             }}
                         />
                     ) : null}
-                    <span className="ml-auto hidden text-[var(--fs-label)] sm:inline" style={{ color: theme.node.muted }}>
-                        画布内容
-                    </span>
-                    <Tooltip title="关闭">
-                        <Button size="small" type="text" icon={<X className="size-4" />} aria-label="关闭文本编辑器" onClick={close} />
-                    </Tooltip>
+                    <div className="canvas-node-composer-window-tools ml-auto">
+                        <button type="button" className="canvas-node-composer-header-action is-icon" title="关闭" aria-label="关闭文本编辑器" onClick={close}>
+                            <X aria-hidden />
+                        </button>
+                    </div>
                 </header>
 
                 {isMarkdown ? (
@@ -197,7 +196,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
                     </div>
                 )}
 
-                <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto" style={{ background: theme.canvas.background }}>
+                <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto">
                     <div className="mx-auto min-h-full w-full max-w-[920px] [&_.ProseMirror]:min-h-[calc(min(88dvh,840px)-126px)] [&_.ProseMirror_a]:text-blue-600 [&_.ProseMirror_a]:underline [&_.ProseMirror_blockquote]:my-4 [&_.ProseMirror_blockquote]:rounded-md [&_.ProseMirror_blockquote]:bg-foreground/5 [&_.ProseMirror_blockquote]:px-4 [&_.ProseMirror_blockquote]:py-2 [&_.ProseMirror_blockquote]:opacity-70 [&_.ProseMirror_code]:rounded [&_.ProseMirror_code]:bg-black/6 [&_.ProseMirror_code]:px-1 [&_.ProseMirror_code]:py-0.5 dark:[&_.ProseMirror_code]:bg-white/8 [&_.ProseMirror_h1]:mb-4 [&_.ProseMirror_h1]:mt-6 [&_.ProseMirror_h1]:text-3xl [&_.ProseMirror_h1]:font-semibold [&_.ProseMirror_h2]:mb-3 [&_.ProseMirror_h2]:mt-5 [&_.ProseMirror_h2]:text-2xl [&_.ProseMirror_h2]:font-semibold [&_.ProseMirror_h3]:mb-2 [&_.ProseMirror_h3]:mt-4 [&_.ProseMirror_h3]:text-xl [&_.ProseMirror_h3]:font-semibold [&_.ProseMirror_hr]:my-6 [&_.ProseMirror_li]:my-1 [&_.ProseMirror_ol]:my-3 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-6 [&_.ProseMirror_p]:my-2 [&_.ProseMirror_pre]:my-4 [&_.ProseMirror_pre]:overflow-x-auto [&_.ProseMirror_pre]:rounded-md [&_.ProseMirror_pre]:bg-black/90 [&_.ProseMirror_pre]:p-4 [&_.ProseMirror_pre]:text-white [&_.ProseMirror_ul]:my-3 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-6 [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-foreground/35 [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]">
                         {isMarkdown && markdownPreview && node ? (
                             <MarkdownTextPreview node={{ ...node, metadata: { ...node.metadata, content: markdownContent } }} theme={theme} />

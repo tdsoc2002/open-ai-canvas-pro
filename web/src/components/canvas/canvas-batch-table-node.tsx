@@ -1,11 +1,12 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Button, Switch } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { Film, Image as ImageIcon, LoaderCircle, Maximize2, Minus, Play, Plus, Rows3, Trash2, Upload } from "@/components/ui/icons";
+import { Film, Frame, Image as ImageIcon, LoaderCircle, Maximize2, Minus, Play, Plus, Rows3, Trash2, Upload, X } from "@/components/ui/icons";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
+import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import {
     BATCH_REFERENCE_HANDLE_GAP,
     BATCH_REFERENCE_HANDLE_TOP,
@@ -19,12 +20,14 @@ import {
     batchRowReady as rowReady,
 } from "@/lib/canvas/canvas-batch-table";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { CanvasTheme } from "@/lib/canvas-theme";
+import { canvasComposerStyle, type CanvasTheme } from "@/lib/canvas-theme";
 import type { CanvasBatchOperation, CanvasBatchRow, CanvasBatchTableData, CanvasConnection, CanvasGenerationBatch, CanvasGenerationBatchItem, CanvasNodeData } from "@/types/canvas";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { BATCH_COLUMN_HEADER_HEIGHT, BATCH_ROW_HEIGHT, batchOutputResultPending, batchRowInputChanged, type BatchScroll } from "@/lib/canvas/canvas-batch-references";
 import { batchRenderedRowIndices, batchVisibleRowRange, BATCH_VIRTUAL_ROW_THRESHOLD } from "@/lib/canvas/canvas-batch-window";
 import { sameBatchReferenceNode } from "@/lib/canvas/canvas-batch-row-equality";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 
 type ReferenceCell = { rowId: string; columnIndex: number };
 
@@ -112,7 +115,8 @@ export function CanvasBatchTableNodeContent({
     const unfinishedReadyCount = table.rows.filter((row) => rowReady(row, table, nodeById) && !hasNodeMedia(row.outputNodeId ? nodeById.get(row.outputNodeId) : undefined)).length;
     const gridTemplateColumns = `64px repeat(${referenceColumns.length}, 88px) ${textColumns.length ? `repeat(${textColumns.length}, minmax(168px, 0.75fr)) ` : ""}minmax(280px, 1fr) 88px 80px`;
     const subtleSurface = `color-mix(in srgb, ${theme.node.text} 4%, transparent)`;
-    const inputSurface = theme.node.panel;
+    const composerTokens = canvasComposerStyle(theme);
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const [draggingColumnId, setDraggingColumnId] = useState<string | null>(null);
     const [draggingCell, setDraggingCell] = useState<ReferenceCell | null>(null);
     const draggingCellRef = useRef<ReferenceCell | null>(null);
@@ -165,8 +169,10 @@ export function CanvasBatchTableNodeContent({
     useLayoutEffect(updateVisibleRange, [table.rows.length, updateVisibleRange]);
     const pendingAddedRowRef = useRef<string | void>(undefined);
     const [editingRowId, setEditingRowId] = useState<string | null>(null);
+    const editingRowActions = useRef<CanvasResourceMentionTextareaActions | null>(null);
     const editingRow = table.rows.find((row) => row.id === editingRowId);
     const editingRowIndex = editingRow ? table.rows.indexOf(editingRow) : -1;
+    const editingRowReferences = editingRow ? batchRowMentionReferences(editingRow, referenceColumns, nodeById) : [];
     const editingRowLoading = editingRow ? rowStatus(batchItemByRowId.get(editingRow.id), nodeById.get(editingRow.outputNodeId || "")).loading : false;
     const canGenerateEditingRow = Boolean(editingRow && !readOnly && rowReady(editingRow, table, nodeById) && !editingRowLoading);
 
@@ -348,7 +354,7 @@ export function CanvasBatchTableNodeContent({
                         </div>
                     ) : null}
                 </div>
-                <div className="flex h-[76px] flex-col gap-2 border-t px-3 py-2" style={{ borderColor: theme.node.stroke }} onPointerDown={(event) => event.stopPropagation()}>
+                <div className="canvas-node-composer canvas-node-composer-content flex h-[76px] flex-col gap-1" style={composerTokens} onPointerDown={(event) => event.stopPropagation()}>
                     <div className="flex items-center gap-2">
                         <label data-canvas-no-drag htmlFor={`batch-global-prompt-${node.id}`} className="shrink-0 text-sm font-semibold">
                             全局提示词
@@ -366,8 +372,7 @@ export function CanvasBatchTableNodeContent({
                         readOnly={readOnly}
                         placeholder="填写后，所有行统一使用这段提示词；清空后恢复使用各行原文"
                         aria-label="全局提示词"
-                        className="h-8 min-w-0 w-full rounded-md border px-2 text-sm outline-none focus-visible:ring-2"
-                        style={{ background: inputSurface, borderColor: theme.node.stroke, color: theme.node.text }}
+                        className="canvas-node-composer-input min-w-0 flex-1 px-1"
                         onChange={(event) => onPatchTable({ globalPrompt: event.target.value })}
                     />
                 </div>
@@ -480,40 +485,60 @@ export function CanvasBatchTableNodeContent({
             {editingRow ? (
                 <AppModal
                     open
+                    flush
                     centered
+                    closable={false}
                     width="min(860px, calc(100vw - 32px))"
-                    title={`任务 ${editingRowIndex + 1} · ${readOnly ? "查看" : "编辑"}提示词`}
+                    title={null}
+                    footer={null}
                     onCancel={() => setEditingRowId(null)}
-                    footer={
-                        <div className="flex items-center justify-end gap-2">
-                            <span className="mr-auto text-xs" style={{ color: theme.node.muted }}>
-                                {readOnly ? "只读查看" : "与表内同一份内容，修改即时回填"}
-                            </span>
-                            {!readOnly ? (
-                                <Button type="primary" disabled={!canGenerateEditingRow} onClick={() => onGenerate([editingRow.id])}>
-                                    生成此行
-                                </Button>
-                            ) : null}
-                            <Button aria-label="完成" onClick={() => setEditingRowId(null)}>
-                                完成
-                            </Button>
-                        </div>
-                    }
+                    styles={{ container: { borderRadius: "var(--canvas-composer-radius)", background: theme.node.panel, boxShadow: theme.node.shadow } }}
                 >
-                    <div data-canvas-no-drag data-canvas-no-zoom onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
-                        <p style={{ color: theme.node.muted }}>{hasGlobalPrompt ? "当前所有行统一使用全局提示词。这里编辑的本行原文会保留，清空全局提示词后生效。" : "本次生成使用本行提示词。输入 @ 可引用本行参考图。"}</p>
-                        <CanvasResourceMentionTextarea
-                            value={editingRow.prompt}
-                            references={batchRowMentionReferences(editingRow, referenceColumns, nodeById)}
-                            readOnly={readOnly}
-                            sendOnEnter={false}
-                            aria-label={`放大${readOnly ? "查看" : "编辑"}任务 ${editingRowIndex + 1} 提示词内容`}
-                            containerClassName="h-[min(50dvh,420px)]"
-                            className="thin-scrollbar h-full w-full resize-none overflow-y-auto overscroll-contain rounded-lg border p-4 text-base leading-7 outline-none focus-visible:ring-2"
-                            style={{ background: inputSurface, borderColor: theme.node.stroke, color: theme.node.text }}
-                            onChange={(prompt) => onUpdateRow(editingRow.id, { prompt })}
-                            onSubmit={canGenerateEditingRow ? () => onGenerate([editingRow.id]) : undefined}
-                        />
+                    <div className="canvas-node-composer-content p-3" style={composerTokens} data-canvas-no-drag data-canvas-no-zoom onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+                        <div className="canvas-node-composer-header">
+                            <div className="canvas-node-composer-header-tools">
+                                <span className="shrink-0 text-[var(--fs-ui)] font-medium">任务 {editingRowIndex + 1}</span>
+                                {!readOnly && editingRowReferences.length ? (
+                                    <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => editingRowActions.current?.openReferencePicker()}>
+                                        <Frame aria-hidden />
+                                        引用素材
+                                    </button>
+                                ) : null}
+                            </div>
+                            <div className="canvas-node-composer-window-tools">
+                                <CanvasPromptFontSizeControl compact />
+                                <button type="button" className="canvas-node-composer-header-action is-icon" aria-label="关闭提示词编辑" onClick={() => setEditingRowId(null)}>
+                                    <X aria-hidden />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="canvas-node-composer-editor">
+                            {hasGlobalPrompt ? (
+                                <p className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
+                                    当前任务使用全局提示词，清空后本行提示词生效。
+                                </p>
+                            ) : null}
+                            <CanvasResourceMentionTextarea
+                                value={editingRow.prompt}
+                                references={editingRowReferences}
+                                readOnly={readOnly}
+                                sendOnEnter={false}
+                                actionsRef={editingRowActions}
+                                aria-label={`任务 ${editingRowIndex + 1} 提示词`}
+                                containerClassName="h-[min(50dvh,420px)]"
+                                className="canvas-node-composer-input thin-scrollbar"
+                                style={{ fontSize, lineHeight: 1.6 }}
+                                onChange={(prompt) => onUpdateRow(editingRow.id, { prompt })}
+                                onSubmit={canGenerateEditingRow ? () => onGenerate([editingRow.id]) : undefined}
+                            />
+                        </div>
+                        {!readOnly ? (
+                            <div className="canvas-node-composer-footer">
+                                <div className="canvas-node-composer-send-tools">
+                                    <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="生成此行" loading={editingRowLoading} disabled={!canGenerateEditingRow} onClick={() => onGenerate([editingRow.id])} />
+                                </div>
+                            </div>
+                        ) : null}
                     </div>
                 </AppModal>
             ) : null}
@@ -643,8 +668,8 @@ const BatchTableRow = memo(
                         aria-label={`任务 ${index + 1} 提示词`}
                         placeholder={hasGlobalPrompt ? "本行原文保留；清空全局提示词后生效" : "描述生成目标，输入 @ 引用本行参考图"}
                         containerClassName="h-20"
-                        className="thin-scrollbar h-full w-full resize-none overflow-y-auto overscroll-contain rounded-lg border px-3 py-2 text-sm leading-5 outline-none transition-shadow focus-visible:ring-2"
-                        style={{ background: inputSurface, borderColor: theme.node.stroke, color: theme.node.text }}
+                        className="canvas-node-composer-input thin-scrollbar rounded-lg px-3"
+                        style={{ background: inputSurface, color: theme.node.text }}
                         onChange={(prompt) => actions.current.onUpdateRow(row.id, { prompt })}
                         onSubmit={!readOnly && ready && !status.loading ? () => actions.current.onGenerate([row.id]) : undefined}
                         onPointerDown={(event) => event.stopPropagation()}

@@ -539,20 +539,7 @@
 
 /* 提示词编辑器：复用画布 @ 引用胶囊 */
 .rgn-editor {
-    display: flex;
-    min-height: 200px;
-    flex: 1;
-    flex-direction: column;
-    border-radius: var(--r-xl);
-    background: var(--rgn-soft);
-    box-shadow: inset 0 0 0 1px var(--rgn-line);
-    transition: box-shadow var(--motion-dur-fast) var(--motion-ease-out);
-}
-
-.rgn-editor:focus-within {
-    box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--rgn-color) 60%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--rgn-color) 16%, transparent);
+    height: calc(var(--space-16) + var(--space-20));
 }
 
 .rgn-editor-input {
@@ -564,7 +551,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 0 var(--space-4) var(--space-3);
+    padding-block-end: var(--space-1);
     color: var(--muted-foreground);
     font-size: var(--fs-micro);
 }
@@ -577,27 +564,9 @@
 }
 
 .rgn-error {
-    margin: 0 var(--space-6) var(--space-2);
+    margin-block: var(--space-1);
     color: var(--destructive);
     font-size: var(--fs-label);
-}
-
-.rgn-footer {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-6) var(--space-5);
-    border-top: 1px solid var(--rgn-line);
-}
-
-.rgn-footer-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.rgn-footer-spacer {
-    flex: 1;
 }
 
 @media (max-width: 960px) {
@@ -624,8 +593,7 @@
     .rgn-box,
     .rgn-dock-button,
     .rgn-tile-select,
-    .rgn-tile-remove,
-    .rgn-editor {
+    .rgn-tile-remove {
         transition: none;
     }
 

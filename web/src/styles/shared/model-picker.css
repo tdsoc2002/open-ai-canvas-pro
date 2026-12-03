@@ -6,8 +6,8 @@
  */
 
 @layer utilities {
-    [data-generation-mode="video"] .canvas-node-composer-footer .canvas-model-picker-trigger-icon,
-    [data-generation-mode="video"] .canvas-node-composer-footer .canvas-model-picker-trigger-icon > :is(img, svg) {
+    .canvas-node-composer-footer .canvas-model-picker-trigger-icon,
+    .canvas-node-composer-footer .canvas-model-picker-trigger-icon > :is(img, svg) {
         width: var(--space-4);
         height: var(--space-4);
         flex: none;
@@ -276,25 +276,19 @@
     }
 
     .canvas-node-composer-model-trigger .canvas-model-picker-trigger-text {
-        overflow-wrap: anywhere;
-        white-space: normal;
-        line-height: 1.375;
-    }
-
-    [data-generation-mode="video"] .canvas-node-composer-model-trigger .canvas-model-picker-trigger-text {
         font-size: var(--fs-body);
         line-height: var(--lh-heading);
         white-space: nowrap;
     }
 
-    [data-generation-mode="video"] .canvas-node-composer-model-trigger .canvas-model-picker-chevron {
+    .canvas-node-composer-model-trigger .canvas-model-picker-chevron {
         width: var(--space-3);
         height: var(--space-3);
         flex: none;
         color: var(--cn-muted);
     }
 
-    [data-generation-mode="video"] .canvas-node-composer-model-trigger[aria-expanded="true"] .canvas-model-picker-chevron {
+    .canvas-node-composer-model-trigger[aria-expanded="true"] .canvas-model-picker-chevron {
         color: var(--cn-text);
     }
 
@@ -382,12 +376,12 @@
         margin: 12px auto 0;
     }
 
-    html:not(.dark) .canvas-composer-model-picker:not(.creation-model-picker, :where([data-generation-mode="video"] .canvas-node-composer-model-trigger)) {
+    html:not(.dark) .canvas-composer-model-picker:not(.creation-model-picker, :where(.canvas-node-composer-model-trigger)) {
         background: rgba(15, 23, 42, 0.045) !important;
         color: #1f2937 !important;
     }
 
-    html:not(.dark) .canvas-composer-model-picker:not(.creation-model-picker, :where([data-generation-mode="video"] .canvas-node-composer-model-trigger)):is(:hover, [aria-expanded="true"]) {
+    html:not(.dark) .canvas-composer-model-picker:not(.creation-model-picker, :where(.canvas-node-composer-model-trigger)):is(:hover, [aria-expanded="true"]) {
         background: rgba(15, 23, 42, 0.075) !important;
     }
 

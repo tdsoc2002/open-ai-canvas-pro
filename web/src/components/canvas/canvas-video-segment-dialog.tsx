@@ -4,12 +4,16 @@ import { nanoid } from "nanoid";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Select } from "@/components/ui/base/select";
 import { ModelPicker } from "@/components/model-picker";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { listVideoReferenceModels } from "@/lib/canvas/canvas-video-regeneration";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelRequestOptions, resolveCompatibleModel, type ModelRequirements } from "@/lib/model-selection";
 import { resolveVideoMediaUrl } from "@/services/file-storage";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData, CanvasVideoEditOperation } from "@/types/canvas";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 
 export type CanvasVideoSegmentItem = { id: string; startMs: number; endMs: number; sourceNodeId?: string; sourceStorageKey?: string; sourceUrl?: string };
 export type CanvasVideoSegmentParams = {
@@ -35,6 +39,7 @@ const operationLabels: Partial<Record<CanvasVideoEditOperation, string>> = {
 
 /** 只选择一个模型参考或声音样本范围，专业剪辑交给外部工具。 */
 export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, onConfirm }: Props) {
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const { message } = App.useApp();
     const player = useRef<HTMLVideoElement>(null);
     const [url, setUrl] = useState("");
@@ -88,6 +93,7 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
         if (operations.length && !operations.includes(operation)) setOperation(operations[0]);
     }, [operations, operation]);
     const validRange = Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end <= duration && end - start >= 0.1;
+    const confirmDisabled = !validRange || Boolean(error) || (mode === "video" && !models.length);
     const confirm = () => {
         if (submitted.current || !validRange) return;
         if (mode === "video" && (!models.includes(resolvedModel) || !operations.includes(operation))) {
@@ -152,23 +158,52 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
                     </Button>
                 </div>
                 {mode === "video" ? (
-                    <>
-                        <div className="grid grid-cols-2 gap-3">
-                            <ModelPicker config={config} value={resolvedModel} onChange={setModel} capability="video" requirements={requirements} fullWidth />
-                            <Select value={operation} options={operations.map((value) => ({ value, label: operationLabels[value]! }))} onChange={(value) => setOperation(value as CanvasVideoEditOperation)} />
+                    <CanvasToolComposer>
+                        <div className="canvas-node-composer-header">
+                            <label className="flex-1 text-[var(--fs-ui)] font-medium" htmlFor="canvas-video-segment-prompt">
+                                参考片段生成提示词
+                            </label>
+                            <div className="canvas-node-composer-window-tools">
+                                <CanvasPromptFontSizeControl compact />
+                            </div>
                         </div>
-                        <Input.TextArea aria-label="参考片段生成提示词" value={prompt} onChange={(event) => setPrompt(event.target.value)} autoSize={{ minRows: 2, maxRows: 4 }} placeholder="描述希望生成的内容…" />
-                        <p className="text-xs text-muted-foreground">保存参考片段并连接一个待生成视频节点，确认后仍由你手动提交生成。</p>
-                    </>
+                        <div className="canvas-node-composer-editor">
+                            <Input.TextArea
+                                id="canvas-video-segment-prompt"
+                                variant="borderless"
+                                className="canvas-node-composer-input thin-scrollbar"
+                                style={{ fontSize }}
+                                value={prompt}
+                                onChange={(event) => setPrompt(event.target.value)}
+                                autoSize={{ minRows: 2, maxRows: 4 }}
+                                placeholder="描述希望生成的内容…"
+                            />
+                        </div>
+                        <p className="text-[var(--fs-label)] text-muted-foreground">保存参考片段并连接一个待生成视频节点，确认后仍由你手动提交生成。</p>
+                        <div className="canvas-node-composer-footer">
+                            <div className="canvas-node-composer-model">
+                                <ModelPicker className="canvas-node-composer-model-trigger" config={config} value={resolvedModel} onChange={setModel} capability="video" requirements={requirements} fullWidth />
+                            </div>
+                            <Select ariaLabel="参考片段生成方式" size="small" value={operation} options={operations.map((value) => ({ value, label: operationLabels[value]! }))} onChange={(value) => setOperation(value as CanvasVideoEditOperation)} />
+                            <div className="canvas-node-composer-send-tools">
+                                <SubmitButton className="canvas-node-generate-button" size="small" label="创建参考与生成节点" disabled={confirmDisabled} onClick={confirm}>
+                                    创建参考与生成节点
+                                </SubmitButton>
+                            </div>
+                        </div>
+                    </CanvasToolComposer>
                 ) : (
-                    <p className="text-xs text-muted-foreground">选定范围会保存为 MP3 素材，可用于角色声音参考。</p>
+                    <CanvasToolComposer>
+                        <div className="canvas-node-composer-footer">
+                            <p className="text-[var(--fs-label)] text-muted-foreground">选定范围会保存为 MP3 素材，可用于角色声音参考。</p>
+                            <div className="canvas-node-composer-send-tools">
+                                <SubmitButton className="canvas-node-generate-button" size="small" label="保存声音样本" disabled={confirmDisabled} onClick={confirm}>
+                                    保存声音样本
+                                </SubmitButton>
+                            </div>
+                        </div>
+                    </CanvasToolComposer>
                 )}
-                <div className="flex justify-end gap-2">
-                    <Button onClick={onClose}>取消</Button>
-                    <Button type="primary" disabled={!validRange || Boolean(error) || (mode === "video" && !models.length)} onClick={confirm}>
-                        {mode === "video" ? "创建参考与生成节点" : "保存声音样本"}
-                    </Button>
-                </div>
             </div>
         </AppModal>
     );

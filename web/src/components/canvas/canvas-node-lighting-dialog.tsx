@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Slider } from "antd";
+import { useReducedMotion } from "motion/react";
 
-import { motion, useReducedMotion } from "motion/react";
-import { RotateCcw, Send, Sun, X } from "@/components/ui/icons";
+import { RotateCcw, Sun, X } from "@/components/ui/icons";
 
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
+import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
+import { CanvasToolComposer } from "./canvas-tool-composer";
 
 export type CanvasImageLightingOptions = {
     azimuth: number;
@@ -112,6 +116,7 @@ function buildLightingPrompt(input: { template: string; consistencyPrompt: strin
 export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataUrl: string; onClose: () => void; onConfirm: (options: CanvasImageLightingOptions, prompt: string) => void }) {
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
+    const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const copyText = useCopyText();
     const [options, setOptions] = useState(defaultLightingOptions);
     const [smartDesc, setSmartDesc] = useState("");
@@ -265,17 +270,27 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
             </div>
 
             <div className="flex flex-col gap-3 border-t px-4 py-3" style={{ borderColor: theme.toolbar.border }}>
-                <span className="text-[var(--fs-tiny)] font-medium" style={{ color: theme.node.muted }}>
-                    智能模式
-                </span>
-                <textarea
-                    value={smartDesc}
-                    onChange={(event) => setSmartDesc(event.target.value)}
-                    placeholder="简单描述你想要实现的打光效果，或者情绪风格"
-                    disabled={!options.smartMode}
-                    className="h-16 w-full resize-none rounded-[var(--r-lg)] border px-3 py-2 text-xs outline-none transition-colors"
-                    style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover, color: theme.node.text, opacity: options.smartMode ? 1 : 0.55 }}
-                />
+                <CanvasToolComposer>
+                    <div className="canvas-node-composer-header">
+                        <label className="flex-1 text-[var(--fs-ui)] font-medium" htmlFor="canvas-lighting-prompt">
+                            智能模式
+                        </label>
+                        <div className="canvas-node-composer-window-tools">
+                            <CanvasPromptFontSizeControl compact />
+                        </div>
+                    </div>
+                    <div className="canvas-node-composer-editor h-16">
+                        <textarea
+                            id="canvas-lighting-prompt"
+                            value={smartDesc}
+                            onChange={(event) => setSmartDesc(event.target.value)}
+                            placeholder="简单描述你想要实现的打光效果，或者情绪风格"
+                            disabled={!options.smartMode}
+                            className="canvas-node-composer-input thin-scrollbar"
+                            style={{ fontSize }}
+                        />
+                    </div>
+                </CanvasToolComposer>
                 <span className="text-[var(--fs-tiny)] font-medium" style={{ color: theme.node.muted }}>
                     预设
                 </span>
@@ -315,17 +330,9 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
                 <button type="button" className={secondaryButtonClass} onClick={() => setIsTemplateDialogOpen(true)}>
                     设置提示词
                 </button>
-                <motion.button
-                    type="button"
-                    whileHover={reducedMotion ? undefined : { y: -1 }}
-                    whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-                    className="flex h-8 items-center gap-2 rounded-[var(--dock-item-radius)] border px-3 text-[var(--fs-label)] font-semibold transition-colors"
-                    style={{ borderColor: theme.node.activeStroke, color: theme.node.activeStroke, background: "transparent" }}
-                    onClick={handleApply}
-                >
-                    <Send className="size-3.5" />
+                <SubmitButton size="small" label="生成打光效果" onClick={handleApply}>
                     生成打光效果
-                </motion.button>
+                </SubmitButton>
             </div>
 
             <PromptTemplateDialog
@@ -444,16 +451,18 @@ function PromptTemplateDialog({
                             ))}
                         </div>
                     </div>
-                    <textarea
-                        value={draft}
-                        onChange={(event) => {
-                            const nextValue = event.target.value;
-                            setDraft(nextValue);
-                            onChange(nextValue);
-                        }}
-                        className="h-48 w-full resize-none rounded-[var(--r-lg)] border px-3 py-2 text-sm leading-6 outline-none transition-colors"
-                        style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover, color: theme.node.text }}
-                    />
+                    <CanvasToolComposer className="h-48">
+                        <textarea
+                            aria-label="打光提示词模板"
+                            value={draft}
+                            onChange={(event) => {
+                                const nextValue = event.target.value;
+                                setDraft(nextValue);
+                                onChange(nextValue);
+                            }}
+                            className="canvas-node-composer-input thin-scrollbar"
+                        />
+                    </CanvasToolComposer>
                     <div className="rounded-[var(--r-lg)] border px-3 py-2 text-[var(--fs-label)] leading-5" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover, color: theme.node.muted }}>
                         默认模板：<span style={{ color: theme.node.text }}>{defaultValue}</span>
                     </div>

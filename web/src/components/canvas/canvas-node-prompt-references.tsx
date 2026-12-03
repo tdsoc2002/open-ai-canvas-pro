@@ -4,8 +4,7 @@ import { Image as AntImage, Popover, Switch } from "antd";
 import { useReducedMotion } from "motion/react";
 import { MediaPreview } from "@/components/media-preview";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { AtSign, FileText, GripVertical, ImageIcon, Link2, Music2, Pencil, Play, Plus, UserRound, Video, X } from "@/components/ui/icons";
-import { useTranslation } from "react-i18next";
+import { AtSign, FileText, GripVertical, ImageIcon, Link2, Music2, Pencil, Play, UserRound, Video, X } from "@/components/ui/icons";
 import { type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import { type ReactNode, useEffect, useState } from "react";
@@ -88,18 +87,12 @@ export function ReferenceToolsPopover({
     );
 }
 
-export function referenceShelfHeading(references: CanvasResourceReference[]) {
-    const label = references.every((reference) => reference.kind === "image" || reference.kind === "character") ? "参考图" : "参考素材";
-    return `${label} · ${references.length}`;
-}
-
 export function ConnectedReferenceShelf({
     targetNodeId,
     references,
     frameSlots,
     theme,
     onInsert,
-    onPick,
     onRemove,
     onReorder,
     onReplaceReference,
@@ -110,18 +103,16 @@ export function ConnectedReferenceShelf({
     frameSlots?: ReactNode;
     theme: CanvasTheme;
     onInsert: (reference: CanvasResourceReference) => void;
-    onPick?: () => void;
     onRemove?: (reference: CanvasResourceReference) => void;
     onReorder?: (orderedNodeIds: string[]) => void;
     onReplaceReference?: (oldReference: CanvasResourceReference, sourceNodeId: string) => void;
     onReplaceReferenceFiles?: (oldReference: CanvasResourceReference, files: File[]) => void;
 }) {
-    const { t } = useTranslation();
     const activeReferences = references.filter((item) => item.active && item.kind !== "skill" && item.kind !== "tool");
     const [imagePreview, setImagePreview] = useState<CanvasResourceReference | null>(null);
     const [draggedReferenceId, setDraggedReferenceId] = useState<string | null>(null);
     const [dropTargetReferenceId, setDropTargetReferenceId] = useState<string | null>(null);
-    if (!activeReferences.length && !onPick && !frameSlots) return null;
+    if (!activeReferences.length && !frameSlots) return null;
 
     const moveReference = (sourceId: string, targetId: string) => {
         if (!onReorder || sourceId === targetId) return;
@@ -331,11 +322,6 @@ export function ConnectedReferenceShelf({
                             </span>
                         );
                     })}
-                    {onPick ? (
-                        <button type="button" className="canvas-node-reference-add" aria-label={t("canvasB.mention.searchLabel")} title={t("canvasB.mention.searchLabel")} onMouseDown={(event) => event.preventDefault()} onClick={onPick}>
-                            <Plus aria-hidden />
-                        </button>
-                    ) : null}
                 </div>
             </div>
             {imagePreview?.previewUrl ? (

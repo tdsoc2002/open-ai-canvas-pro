@@ -1,47 +1,58 @@
 import { useMemo, useRef, useState } from "react";
-import { Button } from "antd";
 import { useTranslation } from "react-i18next";
-import { X } from "@/components/ui/icons";
-import { canvasThemes } from "@/lib/canvas-theme";
+import { Frame, X } from "@/components/ui/icons";
+import { ModelPicker } from "@/components/model-picker";
+import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
+import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
+import { getInputSummary } from "@/lib/canvas/canvas-project-domain";
 import { isCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
+import { navigateToSettings } from "@/lib/settings-navigation";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
+import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { CanvasGenerationMode, CanvasNodeMetadata, CanvasWorkspaceMode } from "@/types/canvas";
+import type { CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata, CanvasWorkspaceMode } from "@/types/canvas";
+import { canvasConfigGenerationState } from "./canvas-config-node-panel";
 import { normalizeGenerationNodeMentionTokens, type NodeGenerationInput } from "./canvas-node-generation";
 import { CanvasPresetPicker, type CanvasPromptPreset } from "./canvas-preset-picker";
 import { CanvasVideoPromptTools } from "./canvas-video-prompt-tools";
-import { CanvasResourceMentionTextarea } from "./canvas-resource-mention-textarea";
+import { ConnectedReferenceShelf } from "./canvas-node-prompt-references";
+import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "./canvas-resource-mention-textarea";
 import { getEditableSelection, setEditableSelection } from "./canvas-mention-editable";
 import { composerReferences, insertComposerPreset } from "./canvas-composer-references";
 
 type ComposerProps = {
-    nodeId: string;
-    canvasId: string;
+    node: CanvasNodeData;
     value: string;
     inputs: NodeGenerationInput[];
     skillReferences?: CanvasResourceReference[];
-    generationMode?: CanvasGenerationMode;
-    metadata?: CanvasNodeMetadata;
+    isRunning: boolean;
     onChange: (value: string) => boolean | void;
-    onMetadataChange?: (patch: Partial<CanvasNodeMetadata>) => void;
+    onMetadataChange: (patch: Partial<CanvasNodeMetadata>) => void;
+    onGenerate: (nodeId: string, mode: CanvasGenerationMode, prompt: string) => void;
     onClose: () => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
 
-export function CanvasConfigComposer({ nodeId, canvasId, value, inputs, skillReferences = [], generationMode = "image", metadata, onChange, onMetadataChange, onClose, workspaceMode = "professional" }: ComposerProps) {
+export function CanvasConfigComposer({ node, value, inputs, skillReferences = [], isRunning, onChange, onMetadataChange, onGenerate, onClose, workspaceMode = "professional" }: ComposerProps) {
     const { t } = useTranslation();
+    const { metadata } = node;
+    const generationMode = metadata?.generationMode || "image";
     const readOnly = Boolean(metadata?.locked);
     const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const theme = canvasThemes[useActiveTheme()];
     const container = useRef<HTMLDivElement>(null);
+    const editorActions = useRef<CanvasResourceMentionTextareaActions | null>(null);
     const caret = useRef<{ start: number; end: number } | null>(null);
     const [presetsOpen, setPresetsOpen] = useState(false);
     const references = useMemo(() => composerReferences(inputs, skillReferences), [inputs, skillReferences]);
     const prompt = useMemo(() => normalizeGenerationNodeMentionTokens(value, inputs), [value, inputs]);
     const simple = workspaceMode === "simple";
-    const workflow = generationMode === "video" && isCanvasWorkflowProvider(metadata);
+    const workflow = isCanvasWorkflowProvider(metadata);
+    const globalConfig = useEffectiveConfig();
+    const { config, requirements, canGenerate, capabilityError } = canvasConfigGenerationState(globalConfig, node, generationMode, getInputSummary(inputs), Boolean(prompt.trim()));
+    const submit = canGenerate && !isRunning && !readOnly && !workflow ? () => onGenerate(node.id, generationMode, prompt) : undefined;
     const updatePrompt = (next: string) => {
         if (readOnly) return false;
         if (next === prompt) return true;
@@ -68,24 +79,30 @@ export function CanvasConfigComposer({ nodeId, canvasId, value, inputs, skillRef
     return (
         <section
             data-canvas-no-zoom
-            className="canvas-config-composer rounded-xl bg-surface-active p-4"
-            style={{ background: theme.spatial.elevated, color: theme.node.text }}
+            className="canvas-config-composer canvas-node-composer canvas-node-composer-content"
+            style={canvasComposerStyle(theme)}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
         >
-            <header className="mb-3 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <h3 className="text-xs font-semibold">{simple ? t("canvasA.configComposer.quickTitle") : t("canvasA.configComposer.assembleTitle")}</h3>
-                    <p className="mt-1 text-xs opacity-60">{workflow ? t("canvasA.configComposer.workflowHint") : t("canvasA.configComposer.mentionHint")}</p>
+            <header className="canvas-node-composer-header">
+                <div className="canvas-node-composer-header-tools">
+                    {!readOnly && references.length ? (
+                        <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => editorActions.current?.openReferencePicker()}>
+                            <Frame aria-hidden />
+                            引用素材
+                        </button>
+                    ) : null}
+                    {!simple && !readOnly ? <CanvasPresetPicker mode={generationMode} skillReferences={skillReferences} open={presetsOpen} onOpenChange={setPresetsOpen} onSelect={insertPreset} appearance="quiet" /> : null}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                    <CanvasPromptFontSizeControl />
-                    {!simple ? <CanvasPresetPicker mode={generationMode} skillReferences={skillReferences} open={presetsOpen} onOpenChange={setPresetsOpen} onSelect={insertPreset} /> : null}
-                    <Button size="small" type="text" aria-label={t("canvasA.configComposer.close")} icon={<X className="size-4" />} onClick={onClose} />
+                <div className="canvas-node-composer-window-tools">
+                    <CanvasPromptFontSizeControl compact />
+                    <button type="button" className="canvas-node-composer-header-action is-icon" aria-label={t("canvasA.configComposer.close")} onClick={onClose}>
+                        <X aria-hidden />
+                    </button>
                 </div>
             </header>
-            {generationMode === "video" && onMetadataChange && !simple ? (
+            {generationMode === "video" && !simple ? (
                 <div className="mb-3">
                     <CanvasVideoPromptTools
                         metadata={metadata}
@@ -100,10 +117,11 @@ export function CanvasConfigComposer({ nodeId, canvasId, value, inputs, skillRef
                     />
                 </div>
             ) : null}
+            <ConnectedReferenceShelf references={references} theme={theme} onInsert={(reference) => editorActions.current?.insertTextAtSelection(`@${reference.label} `)} />
             <div
                 ref={container}
-                className="canvas-config-composer-editor rounded-lg"
-                style={{ background: theme.node.fill, height: Math.max(160, Math.ceil(fontSize * 1.6) * 6 + 24), maxHeight: "min(42vh,360px)" }}
+                className="canvas-config-composer-editor canvas-node-composer-editor"
+                style={{ height: Math.max(72, Math.ceil(fontSize * 1.6) * 4 + 16), maxHeight: "min(42vh,360px)" }}
                 onBlurCapture={rememberCaret}
                 onKeyUpCapture={rememberCaret}
                 onPointerUpCapture={rememberCaret}
@@ -113,10 +131,13 @@ export function CanvasConfigComposer({ nodeId, canvasId, value, inputs, skillRef
                     value={prompt}
                     references={references}
                     readOnly={readOnly}
+                    actionsRef={editorActions}
                     onChange={updatePrompt}
+                    onSubmit={submit}
                     sendOnEnter={false}
                     placeholder={t("canvasA.configComposer.placeholder")}
-                    className="min-h-40 max-h-[min(42vh,360px)] w-full px-4 py-3"
+                    containerClassName="min-h-0 flex-1"
+                    className="canvas-node-composer-input thin-scrollbar"
                     style={{ fontSize, lineHeight: 1.6 }}
                     onKeyDown={(event) => {
                         event.stopPropagation();
@@ -128,6 +149,28 @@ export function CanvasConfigComposer({ nodeId, canvasId, value, inputs, skillRef
                     }}
                 />
             </div>
+            {!workflow ? (
+                <div className="canvas-node-composer-footer">
+                    <div className="canvas-node-composer-model">
+                        <ModelPicker
+                            className="canvas-node-composer-model-trigger"
+                            fullWidth
+                            variant="creation"
+                            config={config}
+                            value={config.model}
+                            capability={generationMode}
+                            requirements={requirements}
+                            showSelectedPrice={false}
+                            showConfiguredModelName
+                            onChange={(model) => !readOnly && onMetadataChange({ model })}
+                            onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                        />
+                    </div>
+                    <div className="canvas-node-composer-send-tools">
+                        <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="提交生成" title={capabilityError || "提交生成"} loading={isRunning} disabled={!isRunning && !submit} onClick={submit} />
+                    </div>
+                </div>
+            ) : null}
         </section>
     );
 }

@@ -335,9 +335,8 @@
     font-size: var(--fs-caption);
     font-weight: 500;
 }
-.canvas-script-editor-field textarea {
-    font-size: var(--fs-ui);
-    line-height: 1.8;
+.canvas-script-editor-field .canvas-node-composer-input {
+    line-height: 1.6;
 }
 .canvas-script-editor-field .ant-input-number {
     width: 100%;
