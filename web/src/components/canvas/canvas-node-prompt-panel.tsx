@@ -108,9 +108,8 @@ export const PROMPT_EDITOR_VERTICAL_PADDING = 16;
 export const PROMPT_EDITOR_EXPANDED_VERTICAL_PADDING = 16;
 export const PROMPT_EDITOR_MAX_LINES = 10;
 export const PROMPT_EDITOR_EXPANDED_MAX_LINES = 18;
-const PROMPT_EDITOR_MODAL_WIDTH = "min(1200px, 92vw)";
-const PROMPT_EDITOR_MODAL_DEFAULT_WIDTH = 1200;
-const PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT = 420;
+const PROMPT_EDITOR_MODAL_DEFAULT_WIDTH = 1260;
+const PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT = 680;
 const imagePresetMenuItems = getNineGridMenuItems();
 
 export function CanvasNodePromptPanel({
@@ -701,7 +700,7 @@ export function CanvasNodePromptPanel({
         const height = expanded ? expandedComposerHeight : composerHeight;
         return (
             <>
-                <div className={fill ? "canvas-node-composer-editor flex-1" : "canvas-node-composer-editor"} style={fill ? { minHeight: bounds.min } : { height, ...(expanded ? { flexShrink: 0 } : null) }}>
+                <div className={fill ? "canvas-node-composer-editor flex-1" : "canvas-node-composer-editor"} style={fill ? { minHeight: bounds.min } : { height, ...(expanded ? { flexGrow: 1, flexShrink: 0 } : null) }}>
                     <ConnectedReferenceShelf
                         targetNodeId={node.id}
                         references={shelfReferences}
@@ -823,7 +822,7 @@ export function CanvasNodePromptPanel({
                     title={null}
                     footer={null}
                     centered
-                    width={expandedModalSize ? expandedModalSize.width : PROMPT_EDITOR_MODAL_WIDTH}
+                    width={expandedModalSize?.width ?? `min(${PROMPT_EDITOR_MODAL_DEFAULT_WIDTH}px, 92vw)`}
                     style={{ maxWidth: `calc(100vw - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)` }}
                     onCancel={() => {
                         setExpandedPresetOpen(false);
@@ -839,7 +838,12 @@ export function CanvasNodePromptPanel({
                         ref={expandedModalRef}
                         className="canvas-node-composer-content relative flex min-h-0 flex-col"
                         data-generation-mode={mode}
-                        style={{ ...composerTokens, color: theme.node.text, maxHeight: `calc(100dvh - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)`, ...(expandedModalSize ? { height: expandedModalSize.height } : null) }}
+                        style={{
+                            ...composerTokens,
+                            color: theme.node.text,
+                            maxHeight: `calc(100dvh - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)`,
+                            ...(expandedModalSize ? { height: expandedModalSize.height } : { minHeight: `min(${PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT}px, 80dvh)` }),
+                        }}
                     >
                         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
                             <div className="shrink-0 pr-8">{renderComposerHeader(true)}</div>
