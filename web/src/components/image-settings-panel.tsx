@@ -14,7 +14,7 @@ import { MediaSettingsNotice } from "./media-settings-notice";
 import { mergedImageCapabilityConfig } from "@/lib/model-selection";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
-import { imageQualityLabel } from "@/lib/image-quality";
+import { compareImageQuality, imageQualityLabel } from "@/lib/image-quality";
 
 export { imageQualityLabel } from "@/lib/image-quality";
 type AspectOption = { value: string; label: string; width: number; height: number; icon: string; size?: string };
@@ -93,7 +93,6 @@ export function ImageProfileControls({
     // 传了 countLimit 时 config.count 是拆单数，normalized.count 已被单模型 maxOutputs 压到 1。
     const count = countLimit === undefined ? Math.max(1, Math.min(effectiveMaxCount, Number(normalized.count))) : Math.max(1, Math.min(effectiveMaxCount, Math.floor(Number(config.count)) || 1));
     const activeSize = normalized.size;
-    const activeQualityOptions = profile.quality.values.map((value) => ({ value, label: imageQualityLabel(value) }));
     if (profile.parameters)
         return (
             <ImageSettingsTheme theme={theme}>
@@ -104,6 +103,7 @@ export function ImageProfileControls({
             </ImageSettingsTheme>
         );
 
+    const activeQualityOptions = profile.quality.values.toSorted(compareImageQuality).map((value) => ({ value, label: imageQualityLabel(value) }));
     return (
         <ImageSettingsTheme theme={theme}>
             <div

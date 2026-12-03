@@ -6,6 +6,7 @@ import { protocolImageSizePresets } from "@/lib/protocol-image-presets";
 import { imageSingleSizeTier, imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
 import { Select } from "@/components/ui/base/select";
 import { commonImageParameter, imageHostControls, imageParameterAccepts, parseImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
+import { compareImageQuality, imageQualityLabel } from "@/lib/image-quality";
 import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, ChevronUp, Plus, Star } from "@/components/ui/icons";
@@ -37,10 +38,11 @@ export function ImageParameterInput({
     if (field.values?.length) {
         if (inlineChoices) {
             const ratios = field.encoding === "ratio" || (field.name === "size" && field.values.some((item) => typeof item === "string" && /^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(item)));
+            const options = field.name === "quality" ? field.values.toSorted((left, right) => compareImageQuality(String(left), String(right))) : field.values;
             return (
                 <div className="image-size-picker">
                     <div className={ratios ? "image-size-ratios" : "image-size-tiers"} role="group" aria-label={field.label}>
-                        {field.values.map((option) => {
+                        {options.map((option) => {
                             const dimensions = ratios && typeof option === "string" ? option.split(":").map(Number) : [];
                             const [width, height] = dimensions;
                             return (
@@ -57,9 +59,11 @@ export function ImageParameterInput({
                                               ? option
                                                   ? "开启"
                                                   : "关闭"
-                                              : field.name === "imageResolution"
-                                                ? String(option).toUpperCase()
-                                                : String(option)}
+                                              : field.name === "quality"
+                                                ? imageQualityLabel(String(option))
+                                                : field.name === "imageResolution"
+                                                  ? String(option).toUpperCase()
+                                                  : String(option)}
                                     </span>
                                 </button>
                             );

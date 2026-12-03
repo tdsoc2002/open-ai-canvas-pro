@@ -9,6 +9,16 @@ const IMAGE_QUALITY_LABELS: Record<string, string> = {
     "2k": "2K",
     "4k": "4K",
 };
+const IMAGE_QUALITY_ORDER = ["low", "medium", "high", "xhigh", "max", "auto"];
+
+function imageQualityRank(value: string) {
+    const index = IMAGE_QUALITY_ORDER.indexOf(value.trim().toLowerCase());
+    return index === -1 ? IMAGE_QUALITY_ORDER.length : index;
+}
+
+export function compareImageQuality(left: string, right: string) {
+    return imageQualityRank(left) - imageQualityRank(right);
+}
 
 export function imageQualityLabel(value: string) {
     const normalized = String(value || "").trim().toLowerCase();

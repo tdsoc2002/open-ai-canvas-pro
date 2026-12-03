@@ -1,8 +1,7 @@
 import { formatMicrocreditQuote } from "@/lib/credit-format";
-import { imageQualityLabel } from "@/lib/image-quality";
+import { compareImageQuality, imageQualityLabel } from "@/lib/image-quality";
 import type { ModelPriceTier } from "@/lib/model-pricing";
 
-const qualityOrder = ["low", "medium", "high", "xhigh", "max", "auto"];
 const resolutionPattern = /^\d+(?:\.\d+)?k$/;
 
 export function buildImagePriceTable(tiers: readonly ModelPriceTier[]) {
@@ -32,9 +31,8 @@ export function buildImagePriceTable(tiers: readonly ModelPriceTier[]) {
     }
 
     const columns = [...resolutions].sort((left, right) => parseFloat(left) - parseFloat(right));
-    const rank = (quality: string) => (quality === "*" ? qualityOrder.length + 1 : qualityOrder.includes(quality) ? qualityOrder.indexOf(quality) : qualityOrder.length);
     const rows = [...pricesByQuality]
-        .sort(([left], [right]) => rank(left) - rank(right) || left.localeCompare(right, "zh-CN"))
+        .sort(([left], [right]) => Number(left === "*") - Number(right === "*") || compareImageQuality(left, right) || left.localeCompare(right, "zh-CN"))
         .map(([quality, cells]) => ({
             key: quality,
             label: quality === "*" ? "通用" : imageQualityLabel(quality),
