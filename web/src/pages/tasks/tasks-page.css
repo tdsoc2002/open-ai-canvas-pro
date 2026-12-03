@@ -569,9 +569,9 @@
 }
 
 .task-center-grid {
-    --task-grid-card-min-width: 152px;
+    --task-grid-card-min-width: 160px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--task-grid-card-min-width)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--task-grid-card-min-width), calc((100% - 6 * var(--space-3)) / 7))), 1fr));
     gap: var(--space-3);
 }
 
