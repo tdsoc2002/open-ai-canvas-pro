@@ -61,7 +61,7 @@ export function BatchGenerationSettingsDialog({ open, config, rowCount, concurre
                 </div>
 
                 <div className="border-t pt-3" style={{ borderColor: theme.node.stroke }}>
-                    <ImageSettingsPanel config={generationConfig} onConfigChange={handleConfigChange} theme={theme} showTitle={false} showCount={false} quickCount={4} maxCount={10} className="w-full space-y-3" />
+                    <ImageSettingsPanel config={generationConfig} onConfigChange={handleConfigChange} theme={theme} showTitle={false} showCount={false} quickCount={4} maxCount={10} className="w-full space-y-3" showSizeAsRatio />
                 </div>
 
                 <div className="flex items-center justify-between border-t pt-3" style={{ borderColor: theme.node.stroke }}>

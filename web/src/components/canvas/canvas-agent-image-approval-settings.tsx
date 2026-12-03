@@ -114,6 +114,7 @@ export function CanvasAgentImageApprovalSettings({
                     showTitle={false}
                     showCount={false}
                     showTransparent={false}
+                    showSizeAsRatio
                     className="min-w-0 space-y-3"
                 />
             ) : (

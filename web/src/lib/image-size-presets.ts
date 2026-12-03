@@ -141,6 +141,31 @@ export function imageSizePresets(profile: ImageCapabilityConfig): ImageResolutio
     return [...pixels, ...ratios];
 }
 
+/** 从像素枚举派生展示档位，选择后仍提交原像素值。 */
+export function imagePixelSizeDisplayPresets(profile: ImageCapabilityConfig): ImageResolutionOption[] {
+    if (profile.resolution.supported) return [];
+    const size = profile.parameters?.find((field) => field.name === "size" && field.enabled !== false);
+    if (!size?.values?.length) return [];
+    const values = size.values.filter((value) => value !== "auto");
+    if (!values.every((value): value is string => typeof value === "string" && /^\d+x\d+$/.test(value))) return [];
+    const declared = new Map(profile.size.presets?.map((preset) => [preset.size, preset]));
+    const inferred = new Map(buildImageResolutionOptions(values).map((preset) => [preset.size, preset]));
+    const options: ImageResolutionOption[] = [];
+    for (const value of values) {
+        const preset = declared.get(value);
+        if (preset) {
+            options.push(preset);
+            continue;
+        }
+        const pixels = inferred.get(value);
+        if (!pixels) return [];
+        // 像素枚举没有单独声明 1.5K。超宽或超高的 3840px 规格按长边归到 4K。
+        const tier = Math.max(pixels.width, pixels.height) >= 3840 ? "4k" : pixels.tier === "1.5k" ? "2k" : pixels.tier;
+        options.push({ ...pixels, tier });
+    }
+    return options.sort((left, right) => Number.parseFloat(left.tier) - Number.parseFloat(right.tier));
+}
+
 /**
  * 参数声明模型的尺寸选项：模型没有 size.presets 时，按 size 比例列表 × imageResolution 档位合成。
  * 只由图片工作台显式启用，画布和创作页仍逐字段渲染。

@@ -2,7 +2,8 @@ import { ImageSizePicker } from "@/components/image-size-picker";
 import { workspaceTeamId } from "@/lib/workspace-routes";
 import { ImageParameterFields } from "@/components/image-parameter-fields";
 import { CanvasVideoSettingsPopover } from "@/components/canvas/canvas-video-settings-popover";
-import { imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-presets";
+import { imagePixelSizeDisplayPresets, imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-presets";
+import { parseImageParameters } from "@/lib/image-parameters";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { Button, Dropdown, Popover } from "antd";
@@ -49,7 +50,7 @@ import { aceternityMotion } from "@/lib/aceternity-motion";
 import { requestCreditCost } from "@/constant/credits";
 import { ASSET_CATEGORY_LABELS } from "@/lib/asset-category";
 import { formatShotOrdinal } from "@/lib/shot-label";
-import { buildImageResolutionOptions, formatImageResolutionSize, supportsImageResolutionPresets } from "@/lib/image-resolution-tiers";
+import { buildImageResolutionOptions, formatImageResolutionSize, imageSizePresentation, supportsImageResolutionPresets } from "@/lib/image-resolution-tiers";
 import { videoDurationOptions, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { mediaSettingIssues, preserveImageSettings, preserveVideoSettings as normalizeVideoValue } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
@@ -951,8 +952,9 @@ function ImageSettingsMenu(props: ComposerProps) {
     const imageResolutionSupported = props.imageProfile.resolution.supported;
     // 尺寸/比例/分辨率选项取同显示名分组内全部模型的并集，路由模型只决定发送参数。
     const mergedProfile = mergedImageCapabilityConfig(props.config, props.model || props.config.imageModel);
+    const pixelPresets = imagePixelSizeDisplayPresets(props.imageProfile);
     const usesImageResolutionPicker = !imageResolutionSupported && supportsImageResolutionPresets(mergedProfile.size);
-    const imageResolutionOptions = usesImageResolutionPicker ? buildImageResolutionOptions(mergedProfile.size.values) : [];
+    const imageResolutionOptions = pixelPresets.length ? pixelPresets : usesImageResolutionPicker ? buildImageResolutionOptions(mergedProfile.size.values) : [];
     const referenceImageSize = mergedProfile.size.allowCustom ? props.referenceImageSize : undefined;
     const referenceImageSizeValue = referenceImageSize ? String(referenceImageSize.width) + "x" + String(referenceImageSize.height) : "";
     const referenceImageSizeLabel = referenceImageSize ? String(referenceImageSize.width) + " × " + String(referenceImageSize.height) : "";
@@ -961,8 +963,18 @@ function ImageSettingsMenu(props: ComposerProps) {
         if (!referenceImageSizeValue) return;
         props.setRatio(referenceImageSizeValue);
     };
+    const declaredAspectRatio = mergedProfile.size.parameter === "none" ? parseImageParameters(declaredImageSettings?.imageParameters ?? props.imageParameters).aspectRatio : undefined;
+    const summarySize = mergedProfile.size.parameter !== "none" ? imageSize : typeof declaredAspectRatio === "string" ? declaredAspectRatio : "";
     const summary = [
-        ...(mergedProfile.size.parameter !== "none" && imageSize ? [referenceImageSizeSelected ? referenceImageSizeLabel : formatImageResolutionSize(imageSize, imageResolutionOptions)] : []),
+        ...(summarySize
+            ? [
+                  referenceImageSizeSelected
+                      ? referenceImageSizeLabel
+                      : imageResolutionOptions.length
+                        ? formatImageResolutionSize(summarySize, imageResolutionOptions)
+                        : imageSizePresentation(summarySize)?.ratio ?? summarySize,
+              ]
+            : []),
         ...(imageResolutionSupported ? [!imageResolution || imageResolution.toLowerCase() === "auto" ? "自动分辨率" : imageResolution.toUpperCase()] : []),
         ...(props.imageProfile.quality.supported ? [qualityLabel] : []),
         ...(imageBatchLimit > 1 ? [`${props.count} 张`] : []),
@@ -973,6 +985,7 @@ function ImageSettingsMenu(props: ComposerProps) {
                 profile={props.imageProfile}
                 countLimit={imageBatchLimit}
                 config={imageSettings}
+                showSizeAsRatio
                 onChange={(key, value) => {
                     const setters = {
                         size: props.setRatio,

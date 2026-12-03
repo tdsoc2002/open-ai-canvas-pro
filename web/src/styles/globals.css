@@ -1713,6 +1713,13 @@
         border-radius: 8px !important;
     }
 
+    .canvas-settings-popover-surface:has(.canvas-image-settings-panel) {
+        border: var(--stroke-1) solid var(--border) !important;
+        border-radius: var(--r-2xl) !important;
+        background: var(--background) !important;
+        box-shadow: var(--elevation-card-hover) !important;
+    }
+
     /* 下拉层用背景和柔和阴影建立层次，不再用亮色描边圈住选项。 */
     body.app-spatial-overlays :where(.ant-dropdown-menu, .ant-select-dropdown, .ant-cascader-menus, .ant-mentions-dropdown) {
         border: 0 !important;

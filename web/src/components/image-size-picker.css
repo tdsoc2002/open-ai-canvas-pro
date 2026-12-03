@@ -106,6 +106,24 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
+.canvas-image-settings-popover .image-size-output,
+.canvas-image-settings-popover .image-size-output + .image-size-hint {
+    display: none;
+}
+.canvas-image-settings-panel :is(.image-size-picker, .image-size-tiers, .image-size-ratios) {
+    gap: var(--space-1);
+}
+.canvas-image-settings-panel .image-size-ratios {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--space-20)), 1fr));
+}
+.canvas-image-settings-panel .image-size-ratios button {
+    min-height: var(--space-12);
+    gap: var(--space-1);
+    padding: var(--space-1);
+}
+.canvas-image-settings-panel :is(.image-size-tiers button, .image-size-auto) {
+    padding-block: var(--space-1);
+}
 .canvas-image-settings-panel button[aria-pressed] {
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--r-md);
@@ -116,6 +134,9 @@
     border-color: color-mix(in srgb, var(--control-selected-fg) 50%, var(--control-selected-border));
     background-color: color-mix(in srgb, var(--control-selected-bg) 75%, transparent) !important;
     box-shadow: none;
+}
+.canvas-image-settings-panel .image-parameter-size-choices > button:focus-visible {
+    outline-offset: calc(-1 * var(--space-1));
 }
 .image-size-hint,
 .image-size-error {

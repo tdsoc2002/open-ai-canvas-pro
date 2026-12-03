@@ -11,7 +11,7 @@ export type ImageResolutionOption = {
 export type ImageResolutionChoice = "auto" | ImageResolutionTier;
 
 const tierOrder: ImageResolutionTier[] = ["1k", "1.5k", "2k", "4k"];
-const ratioOrder = ["1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "2:1", "1:2", "21:9"];
+const ratioOrder = ["1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"];
 
 export function supportsImageResolutionPresets(size: { parameter: string; values: string[]; allowCustom?: boolean }) {
     return size.parameter === "size" && size.values.some((value) => /^\d+x\d+$/i.test(value.trim()));
@@ -54,15 +54,34 @@ export function formatImageResolutionSize(size: string, options: ImageResolution
     return option ? `${option.ratio} · ${option.tier.toUpperCase()}` : size;
 }
 
+export function imageSizePresentation(size: string, preset?: ImageResolutionOption) {
+    const pixels = pixelDimensions(size);
+    if (pixels) {
+        const [width, height] = pixels;
+        return { dimensions: `${width}×${height}`, ratio: preset?.ratio || ratioForDimensions(width, height) };
+    }
+    if (/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(size)) {
+        return { dimensions: preset ? `约 ${preset.width}×${preset.height}` : "模型决定", ratio: size };
+    }
+    return undefined;
+}
+
 // Seedream 5.0 官方 1.5K 尺寸；这些尺寸在 2.36M 像素附近，会被通用阈值误判成 2K。
 const seedream15kSizes = new Set(["1536x1536", "2048x1152", "1152x2048", "1792x1344", "1344x1792", "1872x1248", "1248x1872", "2352x1008"]);
 
-function parseImageResolutionOption(value: string): ImageResolutionOption | null {
+function pixelDimensions(value: string) {
     const match = value.trim().toLowerCase().match(/^(\d+)x(\d+)$/);
-    if (!match) return null;
+    if (!match) return undefined;
     const width = Number(match[1]);
     const height = Number(match[2]);
-    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) return null;
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) return undefined;
+    return [width, height] as const;
+}
+
+function parseImageResolutionOption(value: string): ImageResolutionOption | null {
+    const dimensions = pixelDimensions(value);
+    if (!dimensions) return null;
+    const [width, height] = dimensions;
     const pixels = width * height;
     const tier: ImageResolutionTier | null = seedream15kSizes.has(`${width}x${height}`)
         ? "1.5k"
@@ -74,10 +93,13 @@ function parseImageResolutionOption(value: string): ImageResolutionOption | null
               ? "4k"
               : null;
     if (!tier) return null;
+    return { size: `${width}x${height}`, tier, ratio: ratioForDimensions(width, height), width, height };
+}
+
+function ratioForDimensions(width: number, height: number) {
     let a = width, b = height;
     while (b) [a, b] = [b, a % b];
-    const ratio = closestRatio(width / height) || `${width / a}:${height / a}`;
-    return { size: `${width}x${height}`, tier, ratio, width, height };
+    return closestRatio(width / height) || `${width / a}:${height / a}`;
 }
 
 function closestRatio(value: number) {

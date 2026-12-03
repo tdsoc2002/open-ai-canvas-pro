@@ -16,6 +16,8 @@ export function ImageSizePicker({
     canSelectResolution,
     ratioHint,
     declaredSizeOptions,
+    showPixelTiers = false,
+    showSizeAsRatio = false,
     onChange,
 }: {
     profile: ImageCapabilityConfig;
@@ -27,15 +29,19 @@ export function ImageSizePicker({
     ratioHint?: (ratio: string) => { label: string; title?: string } | undefined;
     /** 可选：模型只有参数声明（无 size.presets）时，按 size × imageResolution 合成比例选项；图片工作台显式开启。 */
     declaredSizeOptions?: boolean;
+    /** 展示像素枚举派生的档位，档位仅用于选择对应的像素值。 */
+    showPixelTiers?: boolean;
+    showSizeAsRatio?: boolean;
     onChange: (size: string, quality?: string, resolution?: string) => void;
 }) {
-    const ungrouped = Boolean(profile.parameters && !profile.resolution.supported);
+    const ungrouped = Boolean(profile.parameters && !profile.resolution.supported && !showPixelTiers);
     // 只在显式开启且模型没有 size.presets 时合成，避免影响画布和创作页。
     const declaredPresets = declaredSizeOptions ? imageDeclaredSizePresets(profile) : [];
-    const tierValues = ungrouped ? [...new Set(imageSizePresets(profile).map((p) => p.tier))] : imageResolutionTiers(profile);
+    const sizePresets = showPixelTiers ? (profile.size.presets ?? []) : imageSizePresets(profile);
+    const tierValues = ungrouped || showPixelTiers ? [...new Set(sizePresets.map((preset) => preset.tier))] : imageResolutionTiers(profile);
     // 声明值可能是大写的 1K/2K/4K，合成选项按小写档位对齐。
     const IMAGE_RESOLUTIONS = declaredPresets.length ? tierValues.map((value) => value.trim().toLowerCase() as ImageResolutionTier) : tierValues;
-    const presets = (declaredPresets.length ? declaredPresets : imageSizePresets(profile)).filter((preset) => imageTierAvailable(profile, preset.tier));
+    const presets = (declaredPresets.length ? declaredPresets : sizePresets).filter((preset) => imageTierAvailable(profile, preset.tier));
     const visibleTiers = IMAGE_RESOLUTIONS.filter((value) => presets.some((preset) => preset.tier === value));
     const [chosenTier, setChosenTier] = useState<ImageResolutionTier>("1k");
     const [customPreset, setCustomPreset] = useState<ImageResolutionOption>();
@@ -216,6 +222,7 @@ export function ImageSizePicker({
                 </button>
             ) : null}
             <AspectRatioGrid
+                title={showSizeAsRatio ? "画幅尺寸" : undefined}
                 options={choices.map((preset) => {
                     const hint = ratioHint?.(preset.ratio);
                     return {
@@ -233,7 +240,7 @@ export function ImageSizePicker({
             <output aria-live="polite" className="image-size-output">
                 {size === "auto" || !size ? "尺寸由模型决定" : active ? `${active.ratio} · ${active.width} × ${active.height} px` : size.replace("x", " × ")}
             </output>
-            {profile.size.parameter === "aspect_ratio" ? <p className="image-size-hint">尺寸为换算参考，实际像素由模型决定{!imageResolutionUsesQuality(profile) && visibleTiers.length <= 1 ? "；当前协议未配置独立分辨率" : ""}。</p> : null}
+            {profile.size.parameter === "aspect_ratio" && !imageResolutionUsesQuality(profile) && visibleTiers.length <= 1 ? <p className="image-size-hint">当前协议未配置独立分辨率。</p> : null}
             {profile.size.allowCustom ? (
                 <details className="image-size-custom">
                     <summary>自定义比例或尺寸</summary>

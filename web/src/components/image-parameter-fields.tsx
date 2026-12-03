@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ImageSizePresetsEditor } from "./image-size-presets-editor";
 import { ImageSizePicker } from "./image-size-picker";
 import { protocolImageSizePresets } from "@/lib/protocol-image-presets";
-import { imageSingleSizeTier, imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
+import { imagePixelSizeDisplayPresets, imageSingleSizeTier, imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
+import { imageSizePresentation } from "@/lib/image-resolution-tiers";
 import { Select } from "@/components/ui/base/select";
 import { commonImageParameter, imageHostControls, imageParameterAccepts, parseImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
 import { compareImageQuality, imageQualityLabel } from "@/lib/image-quality";
@@ -17,12 +18,14 @@ export function ImageParameterInput({
     value,
     disabled,
     inlineChoices = false,
+    showSizeAsRatio = false,
     onChange,
 }: {
     field: ImageParameter;
     value?: ImageParameterValue;
     disabled?: boolean;
     inlineChoices?: boolean;
+    showSizeAsRatio?: boolean;
     onChange: (value: ImageParameterValue | undefined) => void;
 }) {
     const [draft, setDraft] = useState(value);
@@ -43,34 +46,25 @@ export function ImageParameterInput({
             return (
                 <div className="image-size-picker">
                     <div
-                        className={cn(ratios ? "image-size-ratios" : "image-size-tiers", "image-parameter-choices", isSize && "image-parameter-size-choices thin-scrollbar")}
+                        className={cn(ratios || showSizeAsRatio ? "image-size-ratios" : "image-size-tiers", "image-parameter-choices", (isSize || showSizeAsRatio) && "image-parameter-size-choices thin-scrollbar")}
                         role="group"
-                        aria-label={field.label}
-                        data-canvas-wheel-scroll={isSize || undefined}
+                        aria-label={showSizeAsRatio ? "画幅尺寸" : field.label}
+                        data-canvas-wheel-scroll={isSize || showSizeAsRatio || undefined}
                     >
                         {options.map((option) => {
-                            const dimensions = ratios && typeof option === "string" ? option.split(":").map(Number) : [];
-                            const [width, height] = dimensions;
+                            const displayRatio = showSizeAsRatio && typeof option === "string" ? imageSizePresentation(option)?.ratio : undefined;
+                            const ratio = displayRatio ?? (ratios && typeof option === "string" ? option : "");
+                            const [width, height] = ratio.split(":").map(Number);
+                            const label = option === "auto"
+                                ? isSize ? "自动尺寸" : field.name === "quality" ? "自动质量" : "自动"
+                                : typeof option === "boolean" ? (option ? "开启" : "关闭")
+                                : field.name === "quality" ? imageQualityLabel(String(option))
+                                : field.name === "imageResolution" ? String(option).toUpperCase()
+                                : String(option);
                             return (
                                 <button type="button" key={`${typeof option}:${option}`} disabled={disabled} aria-pressed={value === option} onClick={() => onChange(option)}>
                                     {width > 0 && height > 0 ? <span aria-hidden="true" className="image-size-ratio-icon" style={{ width: 24 * Math.min(1, width / height), height: 24 * Math.min(1, height / width) }} /> : null}
-                                    <span>
-                                        {option === "auto"
-                                            ? isSize
-                                                ? "自动尺寸"
-                                                : field.name === "quality"
-                                                  ? "自动质量"
-                                                  : "自动"
-                                            : typeof option === "boolean"
-                                              ? option
-                                                  ? "开启"
-                                                  : "关闭"
-                                              : field.name === "quality"
-                                                ? imageQualityLabel(String(option))
-                                                : field.name === "imageResolution"
-                                                  ? String(option).toUpperCase()
-                                                  : String(option)}
-                                    </span>
+                                    <span>{displayRatio ?? label}</span>
                                 </button>
                             );
                         })}
@@ -149,6 +143,7 @@ export function ImageParameterFields({
     showTransparent = true,
     countLimit,
     compact = false,
+    showSizeAsRatio = false,
 }: {
     profile: ImageCapabilityConfig;
     config: ImageSettings;
@@ -158,6 +153,7 @@ export function ImageParameterFields({
     showQuality?: boolean;
     showTransparent?: boolean;
     compact?: boolean;
+    showSizeAsRatio?: boolean;
     /** 画布与创作页的张数是拆单数，传值时按账号同时任务数取上限，不再受单模型 maxOutputs 限制。 */
     countLimit?: number;
 }) {
@@ -174,8 +170,10 @@ export function ImageParameterFields({
         ),
     };
     const sizeField = profile.parameters?.find((p) => p.name === "size");
+    const pixelPresets = showSizeAsRatio && showSize ? imagePixelSizeDisplayPresets(profile) : [];
+    const groupedPixels = pixelPresets.length > 0;
     const usesSizePresets = profile.resolution.supported || profile.size.parameter === "size" || sizeField?.encoding === "pixels" || profile.parameters?.some((p) => p.name === "imageResolution");
-    const groupedSize = showSize && profile.size.parameter !== "none" && usesSizePresets && imageSizePresets(profile).length > 0;
+    const groupedSize = groupedPixels || (showSize && profile.size.parameter !== "none" && usesSizePresets && imageSizePresets(profile).length > 0);
     const fields = (profile.parameters || []).filter(
         (p) =>
             p.enabled !== false &&
@@ -185,39 +183,51 @@ export function ImageParameterFields({
             (p.name !== "quality" || showQuality) &&
             (p.name !== "transparentBackground" || showTransparent),
     );
+    const pickerProfile: ImageCapabilityConfig = groupedPixels
+        ? {
+              ...profile,
+              size: {
+                  ...profile.size,
+                  parameter: "size",
+                  values: [...(sizeField?.values?.includes("auto") ? ["auto"] : []), ...pixelPresets.map((preset) => preset.size)],
+                  allowCustom: false,
+                  presets: pixelPresets,
+              },
+          }
+        : profile;
+    const sizePicker = groupedSize ? (
+        <ImageSizePicker
+            profile={pickerProfile}
+            size={String(values.size ?? profile.size.default)}
+            imageResolution={String(values.imageResolution ?? profile.resolution.default)}
+            quality={String(values.quality ?? profile.quality.default)}
+            showPixelTiers={groupedPixels}
+            showSizeAsRatio={showSizeAsRatio}
+            onChange={(size, _quality, resolution) => {
+                onChange("size", size);
+                if (resolution !== undefined) onChange("imageResolution", resolution);
+            }}
+        />
+    ) : null;
     return (
         <div className="space-y-3" data-canvas-no-zoom onPointerDown={(event) => event.stopPropagation()}>
-            {groupedSize ? (
-                compact ? (
-                    <details className="image-size-picker-compact">
-                        <summary>
-                            <span>画幅与尺寸</span>
-                            <span className="image-size-picker-compact-value">{values.size === "auto" ? "自动尺寸" : String(values.size ?? profile.size.default)}</span>
-                        </summary>
-                        <ImageSizePicker
-                            profile={profile}
-                            size={String(values.size ?? profile.size.default)}
-                            imageResolution={String(values.imageResolution ?? profile.resolution.default)}
-                            quality={String(values.quality ?? profile.quality.default)}
-                            onChange={(size, _quality, resolution) => {
-                                onChange("size", size);
-                                if (resolution !== undefined) onChange("imageResolution", resolution);
-                            }}
-                        />
-                    </details>
-                ) : (
-                    <ImageSizePicker
-                        profile={profile}
-                        size={String(values.size ?? profile.size.default)}
-                        imageResolution={String(values.imageResolution ?? profile.resolution.default)}
-                        quality={String(values.quality ?? profile.quality.default)}
-                        onChange={(size, _quality, resolution) => {
-                            onChange("size", size);
-                            if (resolution !== undefined) onChange("imageResolution", resolution);
-                        }}
-                    />
-                )
+            {sizePicker && compact ? (
+                <details className="image-size-picker-compact">
+                    <summary>
+                        <span>画幅与尺寸</span>
+                        <span className="image-size-picker-compact-value">{values.size === "auto" ? "自动尺寸" : String(values.size ?? profile.size.default)}</span>
+                    </summary>
+                    {sizePicker}
+                </details>
+            ) : sizePicker}
+            {groupedPixels && sizeField && !sizeField.required && sizeField.default === undefined ? (
+                <div className="image-size-picker">
+                    <button type="button" className="image-size-auto" aria-pressed={!values.size} onClick={() => onChange("size", "")}>
+                        跟随模型默认
+                    </button>
+                </div>
             ) : null}
+            {groupedPixels && sizeField?.description ? <p className="text-xs leading-relaxed text-foreground/55">{sizeField.description}</p> : null}
             {fields.map((field) => {
                 if (field.name === "count") {
                     const max = countLimit === undefined ? Number(field.max ?? profile.maxOutputs ?? 15) : Math.min(15, countLimit);
@@ -248,12 +258,14 @@ export function ImageParameterFields({
                     );
                 }
 
+                const showFieldRatio = showSizeAsRatio && (field.name === "size" || field.name === "aspectRatio") && Boolean(field.values?.length);
                 return (
                     <div className="space-y-2" key={field.name}>
-                        <div className="text-xs font-medium">{field.label}</div>
+                        <div className="text-xs font-medium">{showFieldRatio ? "画幅尺寸" : field.label}</div>
                         <ImageParameterInput
                             field={field}
                             inlineChoices
+                            showSizeAsRatio={showFieldRatio}
                             value={values[field.name]}
                             onChange={(next) => {
                                 if (imageHostControls.has(field.name)) {

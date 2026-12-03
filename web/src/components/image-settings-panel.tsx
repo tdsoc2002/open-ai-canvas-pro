@@ -50,6 +50,7 @@ type ImageSettingsPanelProps = {
     className?: string;
     maxCount?: number;
     quickCount?: number;
+    showSizeAsRatio?: boolean;
     /** 画布节点的张数是拆单数，传值时按账号同时任务数取上限，不再受单模型 maxOutputs 限制。 */
     countLimit?: number;
     /** 局部编辑等场景需要先允许选择参数，由后端负责最终计费校验。 */
@@ -85,6 +86,7 @@ export function ImageProfileControls({
     countLimit,
     bypassPriceGuard = false,
     compact = false,
+    showSizeAsRatio,
 }: Omit<ImageSettingsPanelProps, "config"> & { profile: ImageCapabilityConfig; protocol?: string; config: ImageSettings; priceTiers?: ReturnType<typeof imageModelPriceTiers>; compact?: boolean }) {
     const normalized = normalizeImageValue(profile, config, protocol);
     const quality = normalized.quality;
@@ -98,7 +100,18 @@ export function ImageProfileControls({
             <ImageSettingsTheme theme={theme}>
                 <div className={className}>
                     {showTitle ? <div className="mb-3 text-base font-semibold">图像设置</div> : null}
-                    <ImageParameterFields profile={profile} config={config} onChange={onConfigChange} showSize={showSize} showCount={showCount} showQuality={showQuality} showTransparent={showTransparent} countLimit={countLimit} compact={compact} />
+                    <ImageParameterFields
+                        profile={profile}
+                        config={config}
+                        onChange={onConfigChange}
+                        showSize={showSize}
+                        showCount={showCount}
+                        showQuality={showQuality}
+                        showTransparent={showTransparent}
+                        countLimit={countLimit}
+                        compact={compact}
+                        showSizeAsRatio={showSizeAsRatio}
+                    />
                 </div>
             </ImageSettingsTheme>
         );
@@ -173,6 +186,7 @@ export function ImageProfileControls({
                                 size={activeSize}
                                 quality={quality}
                                 imageResolution={normalized.imageResolution}
+                                showSizeAsRatio={showSizeAsRatio}
                                 onChange={(size, nextQuality, nextResolution) => applyImageSizeSelection(onConfigChange, size, nextQuality, nextResolution)}
                             />
                         </details>
@@ -182,6 +196,7 @@ export function ImageProfileControls({
                             size={activeSize}
                             quality={quality}
                             imageResolution={normalized.imageResolution}
+                            showSizeAsRatio={showSizeAsRatio}
                             onChange={(size, nextQuality, nextResolution) => applyImageSizeSelection(onConfigChange, size, nextQuality, nextResolution)}
                         />
                     )

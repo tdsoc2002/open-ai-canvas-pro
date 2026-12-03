@@ -17,7 +17,7 @@ import { AGENT_LAUNCHER_COMPACT_VIEWPORT_WIDTH } from "@/lib/canvas/agent-launch
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
 import { imageQualityLabel } from "@/lib/image-quality";
-import { imageResolutionUsesQuality } from "@/lib/image-size-presets";
+import { imagePixelSizeDisplayPresets, imageResolutionUsesQuality } from "@/lib/image-size-presets";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, preserveVideoSettings as normalizeVideoValue, mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
@@ -1440,10 +1440,36 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         rememberVideoSettings({ ratio: value });
     };
 
+    const imageSizeField = imageProfile?.parameters?.find((field) => field.name === "size");
+    const imagePixelPresets = imageProfile ? imagePixelSizeDisplayPresets(imageProfile) : [];
+    const groupedImagePixels = imagePixelPresets.length > 0;
+    const workbenchImageProfile =
+        imageProfile && groupedImagePixels
+            ? {
+                  ...imageProfile,
+                  size: {
+                      ...imageProfile.size,
+                      parameter: "size" as const,
+                      values: [...(imageSizeField?.values?.includes("auto") ? ["auto"] : []), ...imagePixelPresets.map((preset) => preset.size)],
+                      allowCustom: false,
+                      presets: imagePixelPresets,
+                  },
+              }
+            : imageProfile;
     const specControls =
-        kind === "image" && imageProfile ? (
+        kind === "image" && imageProfile && workbenchImageProfile ? (
             <>
-                <ImageSizePicker profile={imageProfile} size={ratio} quality={quality} imageResolution={imageResolution} declaredSizeOptions ratioHint={(value) => workbenchRatioUsage("image", value)} onChange={updateImageSettings} />
+                <ImageSizePicker
+                    profile={workbenchImageProfile}
+                    size={ratio}
+                    quality={quality}
+                    imageResolution={imageResolution}
+                    declaredSizeOptions
+                    showPixelTiers={groupedImagePixels}
+                    showSizeAsRatio
+                    ratioHint={(value) => workbenchRatioUsage("image", value)}
+                    onChange={updateImageSettings}
+                />
                 {imageProfile.quality.supported && !imageResolutionUsesQuality(imageProfile) && imageProfile.quality.values.length > 1 ? (
                     <ChoiceChips
                         label="画质"

@@ -12,12 +12,12 @@ type AspectRatioOption = {
     onSelect: () => void;
 };
 
-export function AspectRatioGrid({ options }: { options: AspectRatioOption[] }) {
+export function AspectRatioGrid({ options, title = "宽高比" }: { options: AspectRatioOption[]; title?: string }) {
     if (!options.length) return null;
     return (
         <>
-            <div className="image-size-label">宽高比</div>
-            <div className="image-size-ratios" role="group" aria-label="宽高比">
+            <div className="image-size-label">{title}</div>
+            <div className="image-size-ratios" role="group" aria-label={title}>
                 {options.map(({ key, label, ratio, adaptive, title, hint, selected, onSelect }) => (
                     <button key={key} type="button" title={title} aria-pressed={selected} onClick={onSelect}>
                         {ratio ? (
