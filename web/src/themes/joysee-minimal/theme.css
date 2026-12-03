@@ -85,7 +85,8 @@
 :root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-shell.is-creation-workspace .app-workspace-stage {
     background:
         linear-gradient(180deg, color-mix(in srgb, var(--background) 14%, transparent), transparent 52%, var(--background) 82%),
-        url("/images/creation-workspace-dusk.webp") center -14dvh / cover no-repeat, var(--background) !important;
+        url("/images/creation-workspace-dusk.webp") center -14dvh / cover no-repeat,
+        var(--background) !important;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace .app-workspace-topbar {
     border-bottom: 0 !important;
@@ -162,7 +163,8 @@
     background: transparent;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-composer-stage.is-home-mode:not(.is-agent-mode),
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-composer-stage.is-home-mode:not(.is-agent-mode) + .creation-launchpad-footer {
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-composer-stage.is-home-mode:not(.is-agent-mode) + .creation-launchpad-footer,
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll > .creation-recent-canvases {
     max-inline-size: 980px;
     margin-inline: auto;
 }
@@ -400,6 +402,12 @@
 }
 :root[data-skin="joysee-minimal"] .creation-recent-canvases {
     margin-top: var(--space-6);
+}
+@media (width > 720px) {
+    :root[data-skin="joysee-minimal"] .creation-recent-canvases .creation-canvas-strip-item {
+        min-width: 180px;
+        flex-shrink: 1;
+    }
 }
 :root[data-skin="joysee-minimal"] .inspiration-card {
     background: var(--card);
