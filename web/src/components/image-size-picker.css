@@ -90,6 +90,17 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
+.canvas-image-settings-panel button[aria-pressed] {
+    border: var(--stroke-1) solid var(--border);
+    border-radius: var(--r-md);
+    background-color: transparent !important;
+    color: inherit;
+}
+.canvas-image-settings-panel button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--control-selected-fg) 50%, var(--control-selected-border));
+    background-color: color-mix(in srgb, var(--control-selected-bg) 75%, transparent) !important;
+    box-shadow: none;
+}
 .image-size-hint,
 .image-size-error {
     margin: 0;

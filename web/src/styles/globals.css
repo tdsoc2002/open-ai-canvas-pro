@@ -13234,12 +13234,7 @@
         font-weight: 400 !important;
     }
 
-    .canvas-node-composer-footer .canvas-node-composer-camera-tools-trigger {
-        background: transparent !important;
-        color: var(--cn-muted) !important;
-    }
-
-    .canvas-node-composer-footer :is(.canvas-node-composer-settings-trigger.ant-btn, .canvas-node-composer-camera-tools-trigger, .canvas-node-composer-model-trigger):is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"]) {
+    .canvas-node-composer-footer :is(.canvas-node-composer-settings-trigger.ant-btn, .canvas-node-composer-model-trigger):is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"]) {
         background: transparent !important;
         color: var(--cn-text) !important;
     }
@@ -13256,7 +13251,7 @@
         outline: var(--stroke-2) solid var(--control-focus-ring);
         outline-offset: -2px;
     }
-    .canvas-node-composer-footer .canvas-node-composer-camera-tools-trigger[aria-pressed="true"]::after {
+    .canvas-node-composer-header-tools .canvas-node-composer-camera-tools-trigger[aria-pressed="true"]::after {
         content: "";
         width: var(--space-1);
         height: var(--space-1);

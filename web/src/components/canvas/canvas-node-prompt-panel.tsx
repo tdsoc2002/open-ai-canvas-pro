@@ -532,6 +532,9 @@ export function CanvasNodePromptPanel({
                 {showPromptTemplates ? (
                     <CanvasPresetPicker mode={mode} skillReferences={skillReferences} open={expanded ? expandedPresetOpen : presetOpen} onOpenChange={expanded ? setExpandedPresetOpen : setPresetOpen} onSelect={applyPreset} appearance="quiet" />
                 ) : null}
+                {mode === "image" ? (
+                    <CanvasCameraControlPopover cameraControl={node.metadata?.cameraControl} onCameraControlChange={(options) => onConfigChange(node.id, { cameraControl: options })} theme={theme} composerHeader />
+                ) : null}
                 {canOptimizePrompt ? (
                     <Tooltip title="用 AI 润色提示词">
                         <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => setPromptOptimizerOpen(true)} aria-label="润色提示词">
@@ -676,19 +679,15 @@ export function CanvasNodePromptPanel({
                         )}
                     </>
                 ) : mode === "image" ? (
-                    // 图片模式下，显示相机配置与镜头配置
-                    <>
-                        <CanvasCameraControlPopover cameraControl={node.metadata?.cameraControl} onCameraControlChange={(options) => onConfigChange(node.id, { cameraControl: options })} theme={theme} compact={!expanded} />
-                        <CanvasImageSettingsPopover
-                            config={config}
-                            countLimit={batchLimit}
-                            placement={expanded ? "topRight" : "topLeft"}
-                            buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
-                            onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
-                            onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                            onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
-                        />
-                    </>
+                    <CanvasImageSettingsPopover
+                        config={config}
+                        countLimit={batchLimit}
+                        placement={expanded ? "topRight" : "topLeft"}
+                        buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_[data-useanimations]]:!size-3"
+                        onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
+                        onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                        onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
+                    />
                 ) : mode === "video" ? (
                     <CanvasVideoSettingsPopover
                         config={config}
