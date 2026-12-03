@@ -6,6 +6,7 @@ import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip"
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { reserveAgentLauncherSpace } from "@/components/canvas/reserve-agent-launcher-space";
 import { cn } from "@/lib/utils";
+import { formatCreditQuote } from "@/lib/credit-format";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
 import { JoyseeCreditMark } from "@/themes/joysee-minimal/marks";
 
@@ -560,7 +561,7 @@ export function CountStepper({ kind, value, max, hint, showAll = false, onChange
 }
 
 export function formatWorkbenchEstimate(amount: number, roundUp: boolean) {
-    return amount.toLocaleString("zh-CN", roundUp ? { minimumFractionDigits: 2, maximumFractionDigits: 2, roundingMode: "ceil" } : { maximumFractionDigits: 6 });
+    return formatCreditQuote(amount, { fixed: roundUp, roundUp });
 }
 
 function ComposerEstimate({ estimate, roundUp }: { estimate: string | number; roundUp: boolean }) {

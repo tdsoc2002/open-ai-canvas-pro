@@ -1,3 +1,4 @@
+import { formatCredits } from "@/lib/credit-format";
 import { http } from "./request";
 
 export type ReferralMode = "all" | "assigned";
@@ -76,7 +77,7 @@ export function formatReferralRate(basisPoints: number) {
 }
 
 export function formatReferralCredits(microcredits: number) {
-    return (microcredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    return formatCredits(microcredits);
 }
 
 export function formatReferralYuan(fen: number) {

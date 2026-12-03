@@ -264,12 +264,12 @@ func insufficientArkCredits(amount int64) error {
 }
 
 func formatArkCredits(amount int64) string {
-	whole := amount / CreditScale
-	fraction := amount % CreditScale
-	if fraction == 0 {
-		return fmt.Sprintf("%d", whole)
+	const microsPerCent = CreditScale / 100
+	if amount > 0 && amount < microsPerCent {
+		return "<0.01"
 	}
-	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%d.%06d", whole, fraction), "0"), ".")
+	cents := (amount + microsPerCent/2) / microsPerCent
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%d.%02d", cents/100, cents%100), "0"), ".")
 }
 
 func (s *Service) ArkPortraitOverview(ctx context.Context, actor *model.User) (*ArkPortraitOverview, error) {

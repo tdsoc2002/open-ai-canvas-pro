@@ -21,18 +21,18 @@ const settled: WalletBillingEntry = {
 describe("wallet order history", () => {
     test("shows the actual charge and released reservation in one real row", () => {
         const html = renderToStaticMarkup(<WalletHistoryRow entry={settled} />);
-        expect(html).toContain("模型调用 · 实际消耗 0.003904 积分");
-        expect(html).toContain("原预留 0.011666，未使用的 0.007762 已释放。");
+        expect(html).toContain("模型调用 · 实际消耗 &lt;0.01 积分");
+        expect(html).toContain("原预留 0.01，未使用的 &lt;0.01 已释放。");
         expect(html).toContain(settled.model!);
         expect(html).not.toContain("消费退款");
-        expect(html).not.toContain("+0.007762");
+        expect(html).not.toContain("+&lt;0.01");
         expect(html.match(/<article/g)).toHaveLength(1);
     });
 
-    test("keeps microcredit precision and zero-cost settlements", () => {
+    test("distinguishes sub-cent amounts from zero-cost settlements", () => {
         const tiny = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, reservedMicrocredits: 55, chargedMicrocredits: 5, refundedMicrocredits: 50 }} />);
-        expect(tiny).toContain("实际消耗 0.000005 积分");
-        expect(tiny).toContain("原预留 0.000055，未使用的 0.00005 已释放。");
+        expect(tiny).toContain("实际消耗 &lt;0.01 积分");
+        expect(tiny).toContain("原预留 &lt;0.01，未使用的 &lt;0.01 已释放。");
         const free = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, reservedMicrocredits: 0, chargedMicrocredits: 0, refundedMicrocredits: 0 }} />);
         expect(free).toContain("实际消耗 0 积分");
         expect(free).not.toContain("待结算");
@@ -40,19 +40,19 @@ describe("wallet order history", () => {
 
     test("shows supplemental charges without treating the reservation as final cost", () => {
         const html = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, reservedMicrocredits: 10, chargedMicrocredits: 25, refundedMicrocredits: 0 }} />);
-        expect(html).toContain("实际消耗 0.000025 积分");
-        expect(html).toContain("原预留 0.00001，另补扣 0.000015 积分。");
+        expect(html).toContain("实际消耗 &lt;0.01 积分");
+        expect(html).toContain("原预留 &lt;0.01，另补扣 &lt;0.01 积分。");
     });
 
     test("distinguishes full returns, pending settlement and review", () => {
         const refunded = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, billingStatus: "refunded", chargedMicrocredits: 0, refundedMicrocredits: 11_666, note: "任务取消" }} />);
         expect(refunded).toContain("已退回 · 未扣费");
-        expect(refunded).toContain("未使用的 0.011666 已释放");
+        expect(refunded).toContain("未使用的 0.01 已释放");
         expect(refunded).not.toContain("实际消耗");
         for (const billingStatus of ["reserved", "running", "uncertain"] as const) {
             const html = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, billingStatus, chargedMicrocredits: 0, refundedMicrocredits: 0 }} />);
             expect(html).toContain(billingStatus === "uncertain" ? "费用待核对" : "待结算");
-            expect(html).toContain("冻结 0.011666 积分");
+            expect(html).toContain("冻结 0.01 积分");
             expect(html).not.toContain("实际消耗 0 积分");
             expect(html).not.toContain("已释放");
         }

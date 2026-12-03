@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { Coins } from "@/components/ui/icons";
 
 export { requestCreditCost } from "@/lib/model-pricing";
-export { formatCreditDisplay } from "@/lib/credit-format";
+export { formatCreditDisplay, formatCredits } from "@/lib/credit-format";
 
 export function CreditSymbol({ className, ...props }: ComponentProps<"span">) {
     return (
@@ -10,8 +10,4 @@ export function CreditSymbol({ className, ...props }: ComponentProps<"span">) {
             <Coins className="size-[1em]" strokeWidth={2.2} />
         </span>
     );
-}
-
-export function formatCredits(value: number, maximumFractionDigits = 6) {
-    return (value / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits });
 }

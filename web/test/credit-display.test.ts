@@ -11,7 +11,10 @@ test("credit display rounds to two decimals and keeps trailing zeros", () => {
     expect(formatCreditDisplay(-1_235_000)).toBe("-1.24");
     expect(formatCreditDisplay(-1)).toBe("0.00");
     expect(formatCreditDisplay(1_234_500_000, "de-DE")).toBe("1.234,50");
-    expect(formatCredits(1_234_999)).toBe("1.234999");
+    expect(formatCreditDisplay(1, "de-DE")).toBe("<0,01");
+    expect(formatCredits(1_234_999)).toBe("1.23");
+    expect(formatCredits(10_000)).toBe("0.01");
+    expect(formatCredits(1)).toBe("<0.01");
 });
 
 test("space credit display also uses exactly two decimal places", () => {

@@ -3,6 +3,7 @@ import { creationRuns, type CreationRun, type CreationSubmission } from "./api/c
 import { prepareBackendToolGenerationTask, parseBackendGenerationResult, runBackendToolGenerationTask } from "./api/generation-task";
 import { waitForGenerationTask } from "./api/task-center";
 import type { CreativeQuote } from "@/lib/creation/creative-agent-contract";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { logicalModelIDForConfig, resolveModelRequestConfig } from "@/stores/use-config-store";
 
@@ -140,10 +141,11 @@ export class ApprovedToolExecution {
         const items = [...this.pending.entries()].filter(([, item]) => !item.submission.approvedAt).map(([stage, item]) => ({ ...item.submission, stage }));
         const externalBilling = [...this.pending.values()].some((item) => !item.submission.approvedAt && item.externalBilling);
         const estimated = items.some((item) => item.quote.estimated);
+        const amount = items.reduce((sum, item) => sum + item.quote.amountMicrocredits, 0);
         this.options.onState({ busy: this.busy, error: this.error, quote: items.length ? {
             id: items.map((item) => item.id).join(":"), title: "确认本批分析费用",
-            items: items.map((item) => ({ id: item.id, label: stageLabel(item.stage), model: item.quote.model, quantity: item.quote.quantity, specification: `${item.quote.estimated ? "预计" : ""} ${item.quote.amountMicrocredits / 1_000_000} 积分` })),
-            amountLabel: `${externalBilling ? "平台 " : ""}${estimated ? "预计 " : ""}${items.reduce((sum, item) => sum + item.quote.amountMicrocredits, 0) / 1_000_000} 积分${externalBilling ? " + 外部渠道费用" : ""}`,
+            items: items.map((item) => ({ id: item.id, label: stageLabel(item.stage), model: item.quote.model, quantity: item.quote.quantity, specification: `${item.quote.estimated ? "预计" : ""} ${formatMicrocreditQuote(item.quote.amountMicrocredits)} 积分` })),
+            amountLabel: `${externalBilling ? "平台 " : ""}${estimated ? "预计 " : ""}${formatMicrocreditQuote(amount)} 积分${externalBilling ? " + 外部渠道费用" : ""}`,
             externalBilling,
             basis: "仅批准本批列出的模型调用；按用量计费时按实际结算，估算不是费用上限。后续阶段根据分析结果另行报价。",
             expiresAt: items.map((item) => item.quote.expiresAt).sort()[0],

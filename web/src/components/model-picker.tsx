@@ -6,7 +6,7 @@ import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 
 import { imageQualityLabel } from "@/lib/image-quality";
 import { buildImagePriceTable } from "@/lib/image-price-table";
-import { formatCreditDisplay, formatCreditPoints } from "@/lib/credit-format";
+import { formatCreditQuote, formatMicrocreditQuote } from "@/lib/credit-format";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
@@ -562,7 +562,7 @@ export function ModelPickerOption({
     const name = label || pickerModelDisplayName(config, model, showConfiguredModelName);
     const reason = disabledReason || (cost?.available === false ? "当前不可用" : "");
     const price = showPrice ? modelMenuPrice(config, model, capability, true) : undefined;
-    const tariffLabel = price === null ? "价格未配置" : price?.kind === "fixed" ? `${formatCreditPoints(price.value)} 积分/${price.unit}` : price ? price.label || "按量预估" : undefined;
+    const tariffLabel = price === null ? "价格未配置" : price?.kind === "fixed" ? `${formatCreditQuote(price.value, { fixed: true })} 积分/${price.unit}` : price ? price.label || "按量预估" : undefined;
     const seedance = capability === "video" && channel.scope === "system" && [cost?.model, cost?.displayName, cost?.protocol].some((item) => item && isSeedanceVideoModel(item));
     const estimateRequest = quoteUserId && price && seedance && !reason ? modelQuoteRequest(config, model, capability, requirements) : undefined;
 
@@ -647,7 +647,7 @@ function SeedanceTariffRate({ userId, request, resolution }: { userId: string; r
     const price = fixed ? quote.amountMicrocredits : quote?.videoUnitPriceMicrocredits;
     if (isError || price === undefined) return <ModelTariffLabel label={resolution ? `${resolution} 暂不可用` : "单价暂不可用"} />;
 
-    const amount = formatCreditDisplay(price);
+    const amount = formatMicrocreditQuote(price, { fixed: true });
     const unit = fixed ? "次" : "秒";
     return (
         <span className="model-picker-tariff" title={`${amount} 积分/${unit}`}>
@@ -662,7 +662,7 @@ function SeedanceTariffRate({ userId, request, resolution }: { userId: string; r
 
 function ModelTariffLabel({ label, title, wrapTiers }: { label?: string; title?: string; wrapTiers?: boolean }) {
     if (!label) return null;
-    const parts = label.split(" · ").map((text) => ({ text, price: /^(.+ )?([\d,.]+(?:-[\d,.]+)?) (积分.*|\/M Token)$/.exec(text) }));
+    const parts = label.split(" · ").map((text) => ({ text, price: /^(.+ )?(<?[\d,.]+(?:-<?[\d,.]+)?) (积分.*|\/M Token)$/.exec(text) }));
     const sharedUnit = parts.length > 1 && parts.every(({ price }) => price?.[1] && price[3] === "积分/秒");
     const items = parts.map(({ text, price }, index) =>
         price ? (
@@ -748,7 +748,7 @@ function ModelTariffHelp({ label, price, tiers, capability, owner, popoverClassN
                             </tbody>
                         </table>
                     ) : !imageTable?.rows.length ? (
-                        <p>{price.kind === "fixed" ? `${formatCreditPoints(price.value)} 积分/${price.unit}` : price.title || price.label || "按实际用量结算"}</p>
+                        <p>{price.kind === "fixed" ? `${formatCreditQuote(price.value, { fixed: true })} 积分/${price.unit}` : price.title || price.label || "按实际用量结算"}</p>
                     ) : null}
                 </div>
             }
@@ -850,7 +850,7 @@ function tierSpecificationLabel(tier: NonNullable<NonNullable<AiConfig["channels
 
 function ModelPrice({ price, quote }: { price: ModelMenuPrice | null | undefined; quote?: LogicalModelQuote }) {
     if (quote) {
-        const amount = formatCreditDisplay(quote.amountMicrocredits);
+        const amount = formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true, roundUp: quote.billingMode === "image_usage" });
         return (
             <span className="model-picker-tariff" aria-label={modelQuoteDescription(quote)}>
                 {quote.estimated ? "预估 " : null}
@@ -858,7 +858,7 @@ function ModelPrice({ price, quote }: { price: ModelMenuPrice | null | undefined
             </span>
         );
     }
-    const label = price?.kind === "fixed" ? `${formatCreditPoints(price.value)} 积分/${price.unit}` : price ? price.label || "按量预估" : undefined;
+    const label = price?.kind === "fixed" ? `${formatCreditQuote(price.value, { fixed: true })} 积分/${price.unit}` : price ? price.label || "按量预估" : undefined;
     return <ModelTariffLabel label={label} />;
 }
 

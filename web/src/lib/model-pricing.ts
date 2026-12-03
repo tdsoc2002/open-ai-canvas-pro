@@ -3,7 +3,7 @@ import { mediaSettingIssues, resolvedMediaConfig } from "@/lib/media-settings";
 import { compareVideoResolutions, videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { formatCreditDisplay, formatCreditPoints } from "@/lib/credit-format";
+import { formatCreditQuote, formatMicrocreditQuote } from "@/lib/credit-format";
 import type { LogicalModelQuote, ModelQuoteRequest, ModelRequestIntent } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
@@ -116,22 +116,22 @@ export function tokenPriceRuleDescription(rule: NonNullable<ModelPriceTier["toke
     const dayLabel = days.length === 7 ? "每天" : contiguous ? `周${WEEKDAY_LABELS[days[0]]}至周${WEEKDAY_LABELS[days[days.length - 1]]}` : days.map((day) => `周${WEEKDAY_LABELS[day]}`).join("、");
     const format = (value: number) => value.toLocaleString("zh-CN");
     const context = rule.maxInputTokens > 0 ? `输入 ${format(rule.minInputTokens)}–${format(rule.maxInputTokens)} Token` : rule.minInputTokens > 0 ? `输入 ≥ ${format(rule.minInputTokens)} Token` : "";
-    return `${[`${dayLabel} ${rule.start}–${rule.end}`, context].filter(Boolean).join(" · ")}：输入 ${formatCreditDisplay(rule.inputTokenPriceMicrocredits)} / 输出 ${formatCreditDisplay(rule.outputTokenPriceMicrocredits)} / 缓存读取 ${formatCreditDisplay(rule.cachedTokenPriceMicrocredits)} 积分/百万 Token`;
+    const formatRate = (value: number) => formatMicrocreditQuote(value, { fixed: true });
+    return `${[`${dayLabel} ${rule.start}–${rule.end}`, context].filter(Boolean).join(" · ")}：输入 ${formatRate(rule.inputTokenPriceMicrocredits)} / 输出 ${formatRate(rule.outputTokenPriceMicrocredits)} / 缓存读取 ${formatRate(rule.cachedTokenPriceMicrocredits)} 积分/百万 Token`;
 }
 
 export function formatPriceRange(values: number[], suffix: string) {
-    const tokenRate = suffix === "/M Token";
-    const format = (value: number) => (tokenRate ? value.toLocaleString("zh-CN", { maximumFractionDigits: 6 }) : formatCreditPoints(value));
-    const min = format(Math.min(...values));
-    const max = format(Math.max(...values));
+    const fixed = suffix !== "/M Token";
+    const min = formatCreditQuote(Math.min(...values), { fixed });
+    const max = formatCreditQuote(Math.max(...values), { fixed });
     return `${min === max ? min : `${min}-${max}`} ${suffix}`;
 }
 
 export function modelQuoteDescription(quote: LogicalModelQuote) {
-    const amount = formatCreditDisplay(quote.amountMicrocredits);
+    const amount = formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true, roundUp: quote.billingMode === "image_usage" });
     if (quote.billingMode === "image_usage") return `最多冻结 ${amount} 积分；输入 ${quote.imageUsage?.inputImages ?? 0} 张，最多输出 ${quote.imageUsage?.maxOutputImages ?? quote.quantity} 张（含底图）；完成后按实际输入张数及每张输出像素结算，退回差额`;
     const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${amount} 积分`];
-    if (quote.minimaxH3IRChargeMicrocredits !== undefined) descriptions.push(`Context-IR 提示词增强 ${formatCreditDisplay(quote.minimaxH3IRChargeMicrocredits)} 积分 / 次`);
+    if (quote.minimaxH3IRChargeMicrocredits !== undefined) descriptions.push(`Context-IR 提示词增强 ${formatMicrocreditQuote(quote.minimaxH3IRChargeMicrocredits, { fixed: true })} 积分 / 次`);
     if (quote.billingMode === "minimax_h3") {
         descriptions.push(`输出视频 ${quote.quantity} 秒`);
         if (quote.referenceVideo) descriptions.push(`输入视频 ${quote.referenceVideo.referenceSeconds} 秒${quote.referenceVideo.estimated ? "（估算）" : ""}`);

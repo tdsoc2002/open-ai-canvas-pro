@@ -8,7 +8,7 @@ import { WorkspaceErrorState, WorkspaceState } from "@/components/layout/workspa
 import { Select } from "@/components/ui/base/select";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { StatusBadge } from "@/components/ui/base/badges";
-import { formatCredits } from "@/constant/credits";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { currentLocale } from "@/i18n";
 import { useArkLibraryReconcile } from "@/hooks/use-ark-library-reconcile";
 import { ARK_GROUP_KINDS, arkGroupLimit, arkGroupPrice, arkGroupQuotaLeft, arkKindEnabled, arkLibraryProgressMap, arkReviewRequired, formatArkDate, formatArkTime } from "@/lib/ark-assets";
@@ -166,7 +166,7 @@ export function ArkAssetsPane() {
                         tone={kindEnabled ? "success" : "neutral"}
                         label={kindEnabled ? t("library.ark.summary.usage", { used: arkGroupLimit(config, kind) - quotaLeft, limit: arkGroupLimit(config, kind) }) : t("library.ark.create.disabled")}
                     />
-                    <StatusBadge size="sm" tone="neutral" label={price > 0 ? t("library.ark.summary.fee", { price: formatCredits(price) }) : t("library.ark.summary.free")} />
+                    <StatusBadge size="sm" tone="neutral" label={price > 0 ? t("library.ark.summary.fee", { price: formatMicrocreditQuote(price) }) : t("library.ark.summary.free")} />
                     <StatusBadge size="sm" tone="neutral" label={arkReviewRequired(config, kind) ? t("library.ark.summary.review") : t("library.ark.summary.noReview")} />
                     {pendingReview ? <StatusBadge size="sm" tone="warning" label={t("library.ark.summary.pendingReview", { count: pendingReview })} /> : null}
                     {processing ? <StatusBadge size="sm" tone="loading" label={t("library.ark.summary.processing", { count: processing })} /> : null}

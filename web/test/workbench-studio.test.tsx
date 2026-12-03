@@ -418,7 +418,8 @@ test("乐见工作台的数值报价只在展示时向上取两位小数", () =>
     const render = (estimate: number, roundEstimateUp: boolean) => renderToStaticMarkup(<ComposerFooter estimate={estimate} roundEstimateUp={roundEstimateUp} busy={false} onSubmit={() => {}} />);
     expect(render(1.231, true)).toContain('<strong aria-hidden="true">1.24</strong>');
     expect(render(0, true)).toContain('<strong aria-hidden="true">0.00</strong>');
-    expect(render(1.231, false)).toContain('<strong aria-hidden="true">1.231</strong>');
+    expect(render(1.231, false)).toContain('<strong aria-hidden="true">1.23</strong>');
+    expect(render(0.001, false)).toContain('<strong aria-hidden="true">&lt;0.01</strong>');
 });
 
 test("乐见底栏的积分不带底色和外框，保留火苗和数字尺寸", async () => {

@@ -104,11 +104,11 @@ test("Seedance menu shows the unit rate for each supported resolution with the s
     expect(markup).not.toContain("12.06");
 });
 
-test("video Token badges use compact units while retaining exact rates and full pricing descriptions", () => {
+test("video Token badges use compact units and display at most two decimal places", () => {
     for (const [rates, expected] of [
         [[0], "0 /M Token"],
-        [[1], "0.000001 /M Token"],
-        [[21_980_000], "21.98 /M Token"],
+        [[1], "&lt;0.01 /M Token"],
+        [[21_984_000], "21.98 /M Token"],
         [[24_750_000, 48_510_000], "24.75-48.51 /M Token"],
     ] as const) {
         const config = fixture();

@@ -5,6 +5,7 @@ import { ModelIcon } from "@/components/model-picker";
 import { isDirectSystemModel, modelChannelLabel } from "@/lib/model-picker-groups";
 import { configuredModelDisplayName } from "@/lib/model-selection";
 import { currentLocale } from "@/i18n";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { cn } from "@/lib/utils";
 import { filterModelsByCapability, modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -81,7 +82,7 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
                                                     </span>
                                                     {creditsEnabled && cost ? (
                                                         <span className="model-default-price block text-[var(--fs-tiny)] text-foreground/45">
-                                                            {formatPrice(cost.billingMode === "token" ? cost.outputTokenPriceMicrocredits || 0 : cost.unitPriceMicrocredits)} /
+                                                            {formatMicrocreditQuote(cost.billingMode === "token" ? cost.outputTokenPriceMicrocredits || 0 : cost.unitPriceMicrocredits, { locale: currentLocale() })} /
                                                             {cost.billingMode === "token" ? t("account.settings.models.unitToken") : cost.billingMode === "per_second" ? t("account.settings.models.unitSecond") : t("account.settings.models.unitCall")}
                                                         </span>
                                                     ) : null}
@@ -102,8 +103,4 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
             })}
         </div>
     );
-}
-
-function formatPrice(microcredits: number) {
-    return (microcredits / 1_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 6 });
 }

@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Callout } from "@/components/ui/product/callout";
-import { formatCredits } from "@/constant/credits";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { arkGroupPrice, arkGroupQuotaLeft, arkGroupWritable, arkKindEnabled, arkLibraryProgressMap, arkLibrarySubmissionBlockerKey, arkReviewRequired } from "@/lib/ark-assets";
 import { arkPortraitOverviewQueryKey, createArkPortraitAsset, createArkVirtualGroup, getArkPortraitOverview } from "@/services/api/ark-portraits";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
@@ -169,7 +169,7 @@ export function ArkCertifyModal({ asset, onClose }: { asset: ImageAsset | null; 
                             <label className="flex flex-col gap-2">
                                 <span className="text-[var(--fs-caption)] font-medium">{t("library.ark.certify.newVirtualName")}</span>
                                 <Input value={newName} maxLength={40} placeholder={t("library.ark.virtualFlow.namePlaceholder")} onChange={(event) => setNewName(event.target.value)} />
-                                <span className="text-[var(--fs-label)] text-muted-foreground">{virtualPrice > 0 ? t("library.ark.virtualFlow.fee", { price: formatCredits(virtualPrice) }) : t("library.ark.virtualFlow.free")}</span>
+                                <span className="text-[var(--fs-label)] text-muted-foreground">{virtualPrice > 0 ? t("library.ark.virtualFlow.fee", { price: formatMicrocreditQuote(virtualPrice) }) : t("library.ark.virtualFlow.free")}</span>
                             </label>
                         ) : null}
                         {groupId && arkReviewRequired(config, kind) ? <p className="m-0 text-[var(--fs-label)] text-muted-foreground">{t("library.ark.group.reviewNotice")}</p> : null}

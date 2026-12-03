@@ -8,6 +8,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { translate } from "@/i18n";
 import { createClientUUID } from "@/lib/client-id";
 import { paymentOrderGrantLabel } from "@/lib/payment-order-grant";
+import { formatPaymentExchangeRate } from "@/lib/payment-options";
 import { closePaymentOrder, createPaymentOrder, formatPaymentAmount, getPaymentOrder, queryPaymentOrder, refreshPaymentCheckout, type PaymentOrder, type PaymentOrderCheckout } from "@/services/api/payments";
 
 function grantedText(order: PaymentOrder) {
@@ -175,7 +176,7 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
                     {order.chargeCurrency && order.chargeCurrency !== order.currency ? (
                         <span>
                             {order.exchangeRate
-                                ? t("account.payment.chargeWithRate", { amount: formatPaymentAmount(order.chargeAmountFen, order.chargeCurrency), rate: order.exchangeRate })
+                                ? t("account.payment.chargeWithRate", { amount: formatPaymentAmount(order.chargeAmountFen, order.chargeCurrency), rate: formatPaymentExchangeRate(order.exchangeRate) })
                                 : t("account.payment.charge", { amount: formatPaymentAmount(order.chargeAmountFen, order.chargeCurrency) })}
                         </span>
                     ) : null}

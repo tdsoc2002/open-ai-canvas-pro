@@ -1,4 +1,4 @@
-import { formatCreditDisplay } from "@/lib/credit-format";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { imageQualityLabel } from "@/lib/image-quality";
 import type { ModelPriceTier } from "@/lib/model-pricing";
 
@@ -42,7 +42,7 @@ export function buildImagePriceTable(tiers: readonly ModelPriceTier[]) {
                 const amounts = cells.get(resolution);
                 if (!amounts?.size) return "—";
                 if (amounts.size > 1) return "价格配置冲突";
-                return `${formatCreditDisplay([...amounts][0])} 积分`;
+                return `${formatMicrocreditQuote([...amounts][0], { fixed: true })} 积分`;
             }),
         }));
 

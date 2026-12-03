@@ -1,4 +1,4 @@
-import { formatCredits } from "@/constant/credits";
+import { formatCredits } from "@/lib/credit-format";
 import { formatStorageCapacity, formatStorageDuration } from "@/lib/account-storage-usage";
 import type { PaymentOrder } from "@/services/api/payments";
 
@@ -6,6 +6,6 @@ import type { PaymentOrder } from "@/services/api/payments";
 export function paymentOrderGrantLabel(order: Pick<PaymentOrder, "productKind" | "creditsMicrocredits" | "storageBytes" | "storageDurationDays" | "items">): string {
     if (order.items && order.items.length > 1) return order.items.map((item) => paymentOrderGrantLabel(item)).join(" + ");
     if (order.productKind === "storage") return `${formatStorageCapacity(order.storageBytes || 0)} 存储空间 · ${formatStorageDuration(order.storageDurationDays || 0)}`;
-    if (order.productKind === "mixed") return `${formatCredits(order.creditsMicrocredits || 0, 6)} 积分 · ${formatStorageCapacity(order.storageBytes || 0)} 存储空间`;
-    return `${formatCredits(order.creditsMicrocredits, 6)} 积分`;
+    if (order.productKind === "mixed") return `${formatCredits(order.creditsMicrocredits || 0)} 积分 · ${formatStorageCapacity(order.storageBytes || 0)} 存储空间`;
+    return `${formatCredits(order.creditsMicrocredits)} 积分`;
 }

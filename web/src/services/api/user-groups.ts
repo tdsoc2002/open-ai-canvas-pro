@@ -98,5 +98,7 @@ export function userGroupCode(value?: string) {
 
 /** 倍率展示：10000 → "1"，8000 → "0.8"。 */
 export function formatRatioBasisPoints(value: number) {
-    return (value / 10_000).toLocaleString("zh-CN", { maximumFractionDigits: 4 });
+    const ratio = value / 10_000;
+    if (ratio > 0 && ratio < 0.01) return "<0.01";
+    return ratio.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 }

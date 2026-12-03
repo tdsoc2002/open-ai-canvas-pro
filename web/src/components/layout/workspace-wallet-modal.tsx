@@ -321,17 +321,17 @@ export function WorkspaceWalletModal({
                             {creditsEnabled ? (
                                 <div className="workspace-wallet-balance">
                                     <span>{t("shell.account.availableCredits")}</span>
-                                    <strong>{wallet ? formatCredits(available, 6) : "--"}</strong>
+                                    <strong>{wallet ? formatCredits(available) : "--"}</strong>
                                     <small>
                                         {hasRestrictedCredits && account
                                             ? [
-                                                  `通用 ${formatCredits(account.availableMicrocredits, 6)}`,
-                                                  (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageAvailableMicrocredits || 0, 6)}` : null,
-                                                  (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoAvailableMicrocredits || 0, 6)}` : null,
+                                                  `通用 ${formatCredits(account.availableMicrocredits)}`,
+                                                  (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageAvailableMicrocredits || 0)}` : null,
+                                                  (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoAvailableMicrocredits || 0)}` : null,
                                               ]
                                                   .filter(Boolean)
                                                   .join(" · ")
-                                            : t("account.wallet.reserved", { amount: wallet ? formatCredits(reserved, 6) : "--" })}
+                                            : t("account.wallet.reserved", { amount: wallet ? formatCredits(reserved) : "--" })}
                                     </small>
                                 </div>
                             ) : null}

@@ -2,6 +2,7 @@
 // 保证弹窗里展示的就是实际调用的模型。
 import { modelSupportsImageInspection } from "@/lib/canvas/image-to-previs-agent";
 import { requestCreditCost } from "@/lib/model-pricing";
+import { formatCreditQuote } from "@/lib/credit-format";
 import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { currentLocale, translate } from "@/i18n";
 
@@ -21,5 +22,5 @@ export function canvasTextDetectionPriceLabel(config: AiConfig, model: string) {
     if (!model) return "";
     const channel = resolveModelChannel(config, model);
     const credits = requestCreditCost({ channelMode: channel.scope === "system" ? "remote" : "local", modelCosts: channel.modelCosts, model: modelOptionName(model), count: 1, capability: "text", config });
-    return credits === null ? "" : translate("canvasB.textDetection.price", { credits: credits.toLocaleString(currentLocale(), { maximumFractionDigits: 6 }) });
+    return credits === null ? "" : translate("canvasB.textDetection.price", { credits: formatCreditQuote(credits, { locale: currentLocale() }) });
 }

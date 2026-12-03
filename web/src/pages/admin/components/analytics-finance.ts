@@ -1,8 +1,9 @@
 import type { ColumnsType } from "antd/es/table";
+import { formatCredits as formatCreditAmount } from "@/lib/credit-format";
 import type { AdminAnalytics, AnalyticsFinance } from "@/services/api/auth";
 
 export function formatCredits(value: number | null | undefined) {
-    return value == null ? "--" : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 6 }).format(value / 1_000_000);
+    return value == null ? "--" : formatCreditAmount(value);
 }
 
 export function formatFinanceCost(finance: AnalyticsFinance | null | undefined) {

@@ -1,9 +1,10 @@
 import type { ChannelModel, ChannelModelPriceTier, ChannelModelRepriceInput } from "@/services/api/wallet";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 
 const validPrice = (value: number | undefined): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 export function formatModelPrice(value: number | undefined) {
-    return validPrice(value) ? (value / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 }) : "—";
+    return validPrice(value) ? formatMicrocreditQuote(value) : "—";
 }
 
 // 加价率 = (售价 − 成本) ÷ 成本；成本为 0 时无意义。

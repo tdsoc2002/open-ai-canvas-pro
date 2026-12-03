@@ -392,7 +392,7 @@ describe("model request pricing", () => {
             ],
         });
         const tiers = resolveModelChannel(config, config.model).modelCosts![0]!.logicalPriceTiers!;
-        expect(priceTierSummaryLabel(tiers, "video")).toBe("0.00 积分/百万视频 Token");
+        expect(priceTierSummaryLabel(tiers, "video")).toBe("0.00-<0.01 积分/百万视频 Token");
         expect(priceTierSummaryLabel(tiers.slice(0, 1), "video")).toBe("0.00 积分/百万视频 Token");
     });
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { formatCreditQuote } from "@/lib/credit-format";
 
 import "./rolling-credit-text.css";
 
@@ -55,6 +56,6 @@ export function RollingCreditText({ text }: { text: string | null }) {
     );
 }
 
-export function RollingCreditAmount({ value, maximumFractionDigits = 6 }: { value: number | null; maximumFractionDigits?: number }) {
-    return <RollingCreditText text={value === null ? null : value.toLocaleString("zh-CN", { maximumFractionDigits })} />;
+export function RollingCreditAmount({ value }: { value: number | null }) {
+    return <RollingCreditText text={value === null ? null : formatCreditQuote(value)} />;
 }

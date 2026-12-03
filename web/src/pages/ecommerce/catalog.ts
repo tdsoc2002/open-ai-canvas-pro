@@ -154,7 +154,6 @@ export const styles = [
 
 export const options = (items: readonly (readonly [string, string])[]) => items.map(([value, label]) => ({ value, label }));
 export const labelOf = (items: readonly (readonly [string, string])[], value: string) => items.find(([id]) => id === value)?.[1] || value;
-export const formatCommerceCredits = (value: number) => new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 6 }).format(value);
 
 const aspectCandidates = Array.from({ length: 24 }, (_, width) => Array.from({ length: 24 }, (_, height) => ({ width: width + 1, height: height + 1 }))).flat();
 

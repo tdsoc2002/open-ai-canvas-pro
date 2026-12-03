@@ -36,6 +36,12 @@ export function parsePaymentRateMicros(rate?: string): bigint | null {
     return micros;
 }
 
+export function formatPaymentExchangeRate(rate: string) {
+    const value = Number(rate);
+    if (value > 0 && value < 0.01) return "<0.01";
+    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+}
+
 /**
  * 预估渠道实收金额，换算与后端 convertPaymentAmount 相同（四舍五入到分）。
  * 不能换算（缺汇率或币种不支持）时返回 null，调用方应禁用该支付入口；最终金额以订单返回为准。

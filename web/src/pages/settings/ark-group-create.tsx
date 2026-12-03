@@ -10,6 +10,7 @@ import { formatCredits } from "@/constant/credits";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { currentLocale } from "@/i18n";
 import { arkGroupPrice, formatArkTime } from "@/lib/ark-assets";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { cn } from "@/lib/utils";
 import { cancelArkPortraitSession, checkArkPortraitSession, createArkPortraitSession, createArkVirtualGroup, getArkPortraitSession, type ArkAssetConfig, type ArkPortraitSession } from "@/services/api/ark-portraits";
 
@@ -138,7 +139,7 @@ export function ArkRealGroupComposer({ config, resume, onCancel, onVerified, onS
                         <Input autoFocus value={name} maxLength={40} placeholder={t("library.ark.realFlow.namePlaceholder")} onChange={(event) => setName(event.target.value)} onPressEnter={() => void start()} />
                     </label>
                     <Callout tone="info">{t("library.ark.realFlow.consent")}</Callout>
-                    <p className="ark-fee-note">{price > 0 ? t("library.ark.realFlow.fee", { price: formatCredits(price) }) : t("library.ark.realFlow.free")}</p>
+                    <p className="ark-fee-note">{price > 0 ? t("library.ark.realFlow.fee", { price: formatMicrocreditQuote(price) }) : t("library.ark.realFlow.free")}</p>
                     <div className="ark-composer-actions">
                         <Button onClick={onCancel}>{t("common.cancel")}</Button>
                         <Button type="primary" icon={<UserRoundPlus className="size-4" />} loading={working === "start"} disabled={!name.trim()} onClick={() => void start()}>
@@ -228,7 +229,7 @@ export function ArkVirtualGroupComposer({ config, onCancel, onCreated }: Compose
                     <span>{t("library.ark.virtualFlow.descriptionLabel")}</span>
                     <Input.TextArea value={description} maxLength={200} autoSize={{ minRows: 2, maxRows: 4 }} placeholder={t("library.ark.virtualFlow.descriptionPlaceholder")} onChange={(event) => setDescription(event.target.value)} />
                 </label>
-                <p className="ark-fee-note">{price > 0 ? t("library.ark.virtualFlow.fee", { price: formatCredits(price) }) : t("library.ark.virtualFlow.free")}</p>
+                <p className="ark-fee-note">{price > 0 ? t("library.ark.virtualFlow.fee", { price: formatMicrocreditQuote(price) }) : t("library.ark.virtualFlow.free")}</p>
                 <div className="ark-composer-actions">
                     <Button onClick={onCancel}>{t("common.cancel")}</Button>
                     <Button type="primary" loading={working} disabled={!name.trim()} onClick={() => void submit()}>

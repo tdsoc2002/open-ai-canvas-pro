@@ -8,7 +8,7 @@ import { Callout } from "@/components/ui/product/callout";
 import { formatCreditDisplay } from "@/constant/credits";
 import { currentLocale, translate } from "@/i18n";
 import { accountStorageMeter, accountStorageStateMessage, formatStorageCapacity, formatStorageDate, formatStorageDuration } from "@/lib/account-storage-usage";
-import { estimatePaymentCharge, type PaymentOption } from "@/lib/payment-options";
+import { estimatePaymentCharge, formatPaymentExchangeRate, type PaymentOption } from "@/lib/payment-options";
 import { cn } from "@/lib/utils";
 import { formatPaymentAmount, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import type { AccountFileStorageUsage } from "@/services/api/resources";
@@ -268,7 +268,9 @@ export function WalletTopupPanel({
                                 <b className="wallet-topup-checkout-price">
                                     {formatPaymentAmount(totalAmountFen, selectedCurrency)}
                                     {showConvertedCharge && selectedCharge ? (
-                                        <small title={t("account.wallet.topup.convertedTitle", { rate: usdCnyRate })}>{t("account.wallet.topup.convertedAmount", { amount: formatPaymentAmount(selectedCharge.amountFen, selectedCharge.currency) })}</small>
+                                        <small title={usdCnyRate ? t("account.wallet.topup.convertedTitle", { rate: formatPaymentExchangeRate(usdCnyRate) }) : undefined}>
+                                            {t("account.wallet.topup.convertedAmount", { amount: formatPaymentAmount(selectedCharge.amountFen, selectedCharge.currency) })}
+                                        </small>
                                     ) : null}
                                 </b>
                             </>

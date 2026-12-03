@@ -19,6 +19,7 @@ import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { requestCreditCost } from "@/constant/credits";
 import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
+import { formatCreditQuote } from "@/lib/credit-format";
 import { modelCompatibilityError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import { VIDEO_FRAME_MENTION_ISSUE, canvasVideoFrameIssue, canvasVideoOperation, canvasVideoReferenceMode, usesProjectedVideoReferences, videoReferenceOperation } from "@/lib/canvas/canvas-video-reference-mode";
 import { videoRemakeInputIssue } from "@/lib/canvas/canvas-video-regeneration";
@@ -567,7 +568,7 @@ export function CanvasNodePromptPanel({
                     {settingsError}
                 </span>
             );
-        const formattedCredits = creditsEnabled && !costPending ? credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 }) : undefined;
+        const formattedCredits = creditsEnabled && !costPending && credits != null ? formatCreditQuote(credits, { roundUp: routeQuote?.billingMode === "image_usage" }) : undefined;
         const costLabel = formattedCredits === undefined ? undefined : `${routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分`;
         const submitLabel = formattedCredits === undefined ? "Submit" : `Submit (${routeQuote?.estimated ? "estimated " : ""}${formattedCredits} credits)`;
         const actionLabel = isRunning ? "Generating" : costPending ? "Submit (loading credit quote)" : submitLabel;

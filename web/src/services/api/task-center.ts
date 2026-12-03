@@ -1,6 +1,7 @@
 import { generationErrorMessage } from "@/lib/generation-error";
 import { workspaceApiPath, workspaceTeamId } from "@/lib/workspace-routes";
 import { createClientUUID } from "@/lib/client-id";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { http, apiBaseURL, type BackendEnvelope } from "@/services/api/request";
 import { consumeTaskTextStream, createTaskTextStreamParser, type TaskTextStreamEvent } from "@/services/api/task-text-stream";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
@@ -152,7 +153,7 @@ export async function confirmTeamGenerationTaskCharge(input: CreateTaskInput, co
     assertCurrentUserSession(session);
     const total = quote.maxChargeMicrocredits * count;
     if (!Number.isSafeInteger(quote.maxChargeMicrocredits) || quote.maxChargeMicrocredits < 0 || !Number.isSafeInteger(total)) throw new Error("未取得有效的积分报价");
-    const amount = (total / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+    const amount = formatMicrocreditQuote(total, { roundUp: true });
     if (!window.confirm(`本次生成将从你的团队额度中扣除最多 ${amount} 积分，继续生成？`)) throw new DOMException("已取消生成", "AbortError");
     assertCurrentUserSession(session);
     return quote.maxChargeMicrocredits;

@@ -1,4 +1,5 @@
 import { nanoid } from "nanoid";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { applyCanvasOperations, type CanvasOperation, type CanvasSnapshot } from "@/lib/canvas/canvas-operation-contract";
 import { buildCanvasContext } from "@/lib/canvas/canvas-context-discovery";
 import { applyCreativeAnswers, creativeScenarioPrompt, normalizeCreativeQuestions, CREATIVE_SCENARIOS, type CreativeAnswers, type CreativeQuote } from "@/lib/creation/creative-agent-contract";
@@ -392,11 +393,11 @@ export class CreativeAgentController {
                         ...Object.entries(item.quote.options || {})
                             .filter(([, value]) => value !== undefined && value !== "")
                             .map(([key, value]) => `${({ size: "比例/尺寸", videoSeconds: "时长（秒）", vquality: "清晰度", quality: "质量", count: "数量" } as Record<string, string>)[key] || key}：${String(value)}`),
-                        `${item.quote.billingMode === "token" ? "按用量" : item.quote.billingMode === "per_second" ? "按秒" : item.quote.billingMode === "per_character" ? "按字符" : "按次"}计费，本项${item.quote.estimated ? "预计" : ""} ${(item.quote.amountMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 })} 积分`,
+                        `${item.quote.billingMode === "token" ? "按用量" : item.quote.billingMode === "per_second" ? "按秒" : item.quote.billingMode === "per_character" ? "按字符" : "按次"}计费，本项${item.quote.estimated ? "预计" : ""} ${formatMicrocreditQuote(item.quote.amountMicrocredits)} 积分`,
                     ].join(" · "),
                 };
             }),
-            amountLabel: `${estimated ? "预计 " : ""}${(amount / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 })} 积分`,
+            amountLabel: `${estimated ? "预计 " : ""}${formatMicrocreditQuote(amount)} 积分`,
             basis: estimated ? "按实际用量结算，此金额为估算，不是费用上限。仅批准列出的调用。" : "按当前报价，仅批准本批列出的生成项。",
             expiresAt: pending.map((item) => item.quote.expiresAt).sort()[0],
             approvedQuantity: pending.filter((item) => item.approvedAt).length,

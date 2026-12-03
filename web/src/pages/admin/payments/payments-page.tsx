@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import { paymentOrderGrantLabel } from "@/lib/payment-order-grant";
+import { formatPaymentExchangeRate } from "@/lib/payment-options";
 import { formatCredits } from "@/constant/credits";
 import { formatStorageCapacity, formatStorageDuration } from "@/lib/account-storage-usage";
 import {
@@ -376,7 +377,7 @@ export default function AdminPaymentsPage() {
     const saveUsdCnyRate = () => {
         const rate = rateDraft.trim();
         if (rate === usdCnyRate) return;
-        void savePaymentSettings({ defaultCurrency, usdCnyRate: rate }, rate ? `汇率已更新为 1 USD = ${rate} CNY` : "已清除汇率，跨币种渠道将不可下单");
+        void savePaymentSettings({ defaultCurrency, usdCnyRate: rate }, rate ? `汇率已更新为 1 USD = ${formatPaymentExchangeRate(rate)} CNY` : "已清除汇率，跨币种渠道将不可下单");
     };
 
     const queryOrder = async (order: PaymentOrder) => {
@@ -633,7 +634,7 @@ export default function AdminPaymentsPage() {
                 <div>
                     <div className="font-medium tabular-nums">{formatPaymentAmount(order.amountFen, order.currency)}</div>
                     {order.chargeCurrency && order.chargeCurrency !== order.currency ? (
-                        <div className="text-xs tabular-nums text-foreground/60" title={order.exchangeRate ? `1 USD = ${order.exchangeRate} CNY` : undefined}>
+                        <div className="text-xs tabular-nums text-foreground/60" title={order.exchangeRate ? `1 USD = ${formatPaymentExchangeRate(order.exchangeRate)} CNY` : undefined}>
                             实收 {formatPaymentAmount(order.chargeAmountFen, order.chargeCurrency)}
                         </div>
                     ) : null}
@@ -978,7 +979,7 @@ export default function AdminPaymentsPage() {
                             {
                                 key: "charge",
                                 label: "实收金额",
-                                children: `${formatPaymentAmount(selectedOrder.chargeAmountFen, selectedOrder.chargeCurrency || selectedOrder.currency)}${selectedOrder.exchangeRate ? `（1 USD = ${selectedOrder.exchangeRate} CNY）` : ""}`,
+                                children: `${formatPaymentAmount(selectedOrder.chargeAmountFen, selectedOrder.chargeCurrency || selectedOrder.currency)}${selectedOrder.exchangeRate ? `（1 USD = ${formatPaymentExchangeRate(selectedOrder.exchangeRate)} CNY）` : ""}`,
                             },
                             { key: "status", label: "状态", children: paymentOrderStatus[selectedOrder.status]?.label || selectedOrder.status },
                             ...(
