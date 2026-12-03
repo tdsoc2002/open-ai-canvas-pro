@@ -124,7 +124,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
   "apiVersion": "yingce.plugin/v2",
   "id": "volcengine-ark-seedance-25",
   "name": "火山方舟 Seedance 2.5 官方视频生成",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "Volcengine / 影策",
   "description": "火山方舟官方 /api/v3 视频生成接口，支持 Seedance 2.5 的文本、图片、视频和音频全模态输入。",
   "permissions": [
@@ -296,7 +296,43 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
             "description": "终端用户标识哈希。"
           }
         ],
+        "videoDrafts": {
+          "doubao-seedance-2-5-260628": {
+            "resolution": "480p",
+            "finalResolutions": [
+              "1080p",
+              "4k"
+            ],
+            "referenceOnly": true
+          }
+        },
         "requestBindings": [
+          {
+            "name": "draft",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.videoDraft.create"
+                },
+                {
+                  "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft"
+                }
+              ]
+            }
+          },
+          {
+            "name": "draftTaskId",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.videoDraft.taskId"
+                },
+                {
+                  "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                }
+              ]
+            }
+          },
           {
             "name": "ratio",
             "value": {
@@ -978,7 +1014,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$not": {
                     "$eq": [
                       {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft"
+                        "$ref": "bindings.draft"
                       },
                       true
                     ]
@@ -1003,7 +1039,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$eq": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1031,7 +1067,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$eq": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1058,7 +1094,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$eq": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1085,7 +1121,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$eq": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1112,7 +1148,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$eq": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1139,7 +1175,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$eq": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1172,7 +1208,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$gt": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1183,7 +1219,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                     "type": "draft_task",
                     "draft_task": {
                       "id": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     }
                   }
@@ -1288,7 +1324,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                     "$gt": [
                       {
                         "$len": {
-                          "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                          "$ref": "bindings.draftTaskId"
                         }
                       },
                       0
@@ -1341,7 +1377,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                     "$gt": [
                       {
                         "$len": {
-                          "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                          "$ref": "bindings.draftTaskId"
                         }
                       },
                       0
@@ -1387,7 +1423,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                     "$gt": [
                       {
                         "$len": {
-                          "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                          "$ref": "bindings.draftTaskId"
                         }
                       },
                       0
@@ -1410,7 +1446,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                     "$gt": [
                       {
                         "$len": {
-                          "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                          "$ref": "bindings.draftTaskId"
                         }
                       },
                       0
@@ -1441,7 +1477,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                   "$gt": [
                     {
                       "$len": {
-                        "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft_task_id"
+                        "$ref": "bindings.draftTaskId"
                       }
                     },
                     0
@@ -1450,7 +1486,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                 "then": false,
                 "else": {
                   "$omitEmpty": {
-                    "$ref": "request.providerOptions.volcengine-ark-seedance-25.draft"
+                    "$ref": "bindings.draft"
                   }
                 }
               }

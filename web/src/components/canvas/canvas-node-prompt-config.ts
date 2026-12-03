@@ -10,7 +10,7 @@ import { withReferenceImageSize, type ImageDimensions } from "@/lib/canvas/canva
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { resolvedMediaConfig } from "@/lib/media-settings";
 import { tack2aiAudioNodeParameters } from "@/lib/audio-generation";
-import { isSeedance25DraftModel } from "@/lib/seedance-video";
+import { videoDraftCapabilityFor } from "@/lib/model-capabilities";
 import type { CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
 import type { CanvasNodeGenerationMode } from "./canvas-node-prompt-panel";
 
@@ -33,6 +33,7 @@ export function buildNodeConfig(globalConfig: AiConfig, node: CanvasNodeData, mo
     // 与 buildGenerationConfig 使用同一规则，面板显示的尺寸就是提交的尺寸。
     if (mode === "image") node = withReferenceImageSize(globalConfig, node, preferredModel, referenceImage);
     const model = resolveCompatibleModel(globalConfig, preferredModel, mode === "image" ? { ...requirements, imageSize: node.metadata?.size || globalConfig.size || defaultConfig.size } : requirements) || preferredModel;
+    const draft = mode === "video" && node.metadata?.videoDraftMode ? videoDraftCapabilityFor(globalConfig, model) : undefined;
     const defaults = resolveModelGenerationDefaults(
         globalConfig,
         model,
@@ -76,8 +77,8 @@ export function buildNodeConfig(globalConfig: AiConfig, node: CanvasNodeData, mo
         size: defaults.size ?? globalConfig.size ?? defaultConfig.size,
         transparentBackground: defaults.transparentBackground ?? "false",
         videoSeconds: defaults.videoSeconds ?? normalizeVideoDuration(globalConfig.videoSeconds ?? defaultConfig.videoSeconds),
-        vquality: mode === "video" && isSeedance25DraftModel(model) && node.metadata?.videoDraftMode ? "480p" : (defaults.vquality ?? normalizeVideoResolution(globalConfig.vquality || defaultConfig.vquality)),
-        videoDraftMode: mode === "video" && isSeedance25DraftModel(model) ? Boolean(node.metadata?.videoDraftMode) : false,
+        vquality: draft?.resolution ?? defaults.vquality ?? normalizeVideoResolution(globalConfig.vquality || defaultConfig.vquality),
+        videoDraftMode: Boolean(draft),
         videoGenerateAudio: defaults.videoGenerateAudio ?? globalConfig.videoGenerateAudio ?? defaultConfig.videoGenerateAudio,
         videoWatermark: defaults.videoWatermark ?? globalConfig.videoWatermark ?? defaultConfig.videoWatermark,
         audioMode: node.metadata?.audioMode || "auto",

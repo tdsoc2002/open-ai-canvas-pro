@@ -8,11 +8,11 @@ import { imageQualityLabel } from "@/lib/image-quality";
 import { buildImagePriceTable } from "@/lib/image-price-table";
 import { formatCreditQuote, formatMicrocreditQuote } from "@/lib/credit-format";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, videoDraftCapabilityFor } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
 import { compatibleModelInGroup, configuredModelDisplayName, modelCompatibilityError, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
-import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel, type ModelPickerGroup } from "@/lib/model-picker-groups";
-import { isSeedance25DraftModel, isSeedanceVideoModel } from "@/lib/seedance-video";
+import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel, SEEDANCE_25_PRODUCT_LABEL, type ModelPickerGroup } from "@/lib/model-picker-groups";
+import { isSeedanceVideoModel } from "@/lib/seedance-video";
 import { compareVideoResolutions, formatVideoResolutionLabel, videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { cn } from "@/lib/utils";
 import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
@@ -52,6 +52,10 @@ type ModelPickerProps = {
     videoDraftMode?: boolean;
     onVideoDraftModeChange?: (enabled: boolean) => void;
 };
+
+function videoDraftOptionLabel(productLabel: string | undefined, modelLabel: string) {
+    return productLabel === SEEDANCE_25_PRODUCT_LABEL ? "sd2.5样片模式" : `${modelLabel}（样片模式）`;
+}
 
 export function ModelPicker({
     config,
@@ -119,10 +123,10 @@ export function ModelPicker({
     const creationVariant = variant === "creation";
     const compact = layout === "agent-compact";
     const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.key === current)) : undefined;
-    const selectedVideoDraft = videoDraftMode && current && isSeedance25DraftModel(current);
-    const selectedOptionName = selectedVideoDraft ? "Seedance 2.5（样片模式）" : selectedProduct?.models.find((item) => item.key === current)?.label;
+    const selectedVideoDraft = videoDraftMode && current && videoDraftCapabilityFor(config, current);
+    const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedProduct?.label, pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedProduct?.models.find((item) => item.key === current)?.label;
     const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
-    const triggerLabel = selectedVideoDraft ? "SD2.5(样片)" : (selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel));
+    const triggerLabel = selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel);
 
     const updateAvailableSpace = useCallback(() => {
         const trigger = triggerRef.current;
@@ -257,7 +261,8 @@ export function ModelPicker({
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
         const displayModel = model || (selected ? current : modelGroup.models[0]);
         const disabledReason = model ? "" : usable.length ? modelCompatibilityError(config, usable[0], selectionRequirements) || "当前输入不符合该模型能力" : modelDisabledReason?.(modelGroup.models[0]) || "该模型不可用";
-        const regularOption = (
+        const draftOnly = capability === "video" && Boolean(onVideoDraftModeChange) && group.kind === "product" && group.label === SEEDANCE_25_PRODUCT_LABEL && modelGroup.label === "源点动力 TD";
+        const regularOption = draftOnly ? null : (
             <ModelPickerOption
                 key={modelGroup.key}
                 config={config}
@@ -270,7 +275,7 @@ export function ModelPicker({
                 quoteUserId={open && !catalogPending && model ? userId : undefined}
                 requirements={requirements}
                 disabledReason={disabledReason}
-                selected={selected && !videoDraftMode}
+                selected={selected && !selectedVideoDraft}
                 owner={pickerId}
                 popoverClassName={popoverClassName}
                 onSelect={() => {
@@ -281,25 +286,26 @@ export function ModelPicker({
                 }}
             />
         );
-        if (capability !== "video" || !model || !isSeedance25DraftModel(model) || !onVideoDraftModeChange) return regularOption;
+        if (capability !== "video" || (!model && !draftOnly) || !videoDraftCapabilityFor(config, displayModel) || !onVideoDraftModeChange) return regularOption;
         return (
             <Fragment key={`${modelGroup.key}:draft`}>
                 {regularOption}
                 <ModelPickerOption
                     config={config}
-                    model={model}
+                    model={displayModel}
                     capability={capability}
                     showConfiguredModelName={showConfiguredModelName}
-                    label="Seedance 2.5（样片模式）"
-                    inlineChannel={compact ? modelChannelLabel(config, model) : undefined}
+                    label={videoDraftOptionLabel(group.label, modelName ?? pickerModelDisplayName(config, displayModel, showConfiguredModelName))}
+                    inlineChannel={compact ? modelChannelLabel(config, displayModel) : undefined}
                     showPrice={showOptionPrices && creditsEnabled}
-                    quoteUserId={open && !catalogPending ? userId : undefined}
+                    quoteUserId={open && !catalogPending && model ? userId : undefined}
                     requirements={requirements}
                     disabledReason={disabledReason}
                     selected={selected && videoDraftMode}
                     owner={pickerId}
                     popoverClassName={popoverClassName}
                     onSelect={() => {
+                        if (!model) return;
                         onChange(model);
                         onVideoDraftModeChange(true);
                         if (compact) closePickerAndRestoreFocus();

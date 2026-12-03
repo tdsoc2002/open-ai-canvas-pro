@@ -11,6 +11,8 @@ export type ModelPickerGroup = {
 
 export { isDirectSystemModel } from "@/lib/model-selection";
 
+export const SEEDANCE_25_PRODUCT_LABEL = "Seedance 2.5";
+
 const workbenchImageNames = new Map([
     ["gpt-image-2", "GPT Image 2"],
     ["tencent-image-2", "GPT Image 2"],
@@ -45,7 +47,12 @@ export function groupModelsForPicker(config: AiConfig, options: string[], presen
             const model = modelOptionName(value);
             const cost = channel.modelCosts?.find((item) => item.model === model);
             const name = cost?.displayName?.trim();
-            const label = presentation === "workbench-image" ? workbenchImageProductName(model, name) : name || "未分类";
+            const label =
+                presentation === "workbench-image"
+                    ? workbenchImageProductName(model, name)
+                    : cost?.capability === "video" && name && /^Seedance 2\.5\s*[（(]\s*源点动力\s*TD\s*[）)]$/i.test(name)
+                      ? SEEDANCE_25_PRODUCT_LABEL
+                      : name || "未分类";
             const key = JSON.stringify(["product", label]);
             let group = groups.get(key);
             if (!group) {

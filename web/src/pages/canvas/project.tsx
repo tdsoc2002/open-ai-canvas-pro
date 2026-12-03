@@ -70,6 +70,7 @@ import { CanvasVideoFrameDialog } from "@/components/canvas/canvas-video-frame-d
 import { CanvasVideoSegmentDialog } from "@/components/canvas/canvas-video-segment-dialog";
 import { CanvasVideoEnhanceDialog } from "@/components/canvas/canvas-video-enhance-dialog";
 import { CanvasVideoDepthDialog } from "@/components/canvas/canvas-video-depth-dialog";
+import { CanvasVideoDraftActions } from "@/components/canvas/canvas-video-draft-actions";
 import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
 import { CanvasNodeAnglePanel } from "@/components/canvas/canvas-node-angle-dialog";
 import { CanvasNodeLightingPanel } from "@/components/canvas/canvas-node-lighting-dialog";
@@ -139,7 +140,7 @@ import { expandBatchSourceNodeIds } from "@/lib/canvas/canvas-batch-connection";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
 import { CanvasOperationChangeToast, CanvasUploadStatusToast } from "./canvas-project-feedback";
-import { getGenerationCount } from "@/lib/canvas/canvas-project-generation";
+import { getGenerationCount, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
 import { canvasReferenceImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { cancelGenerationTask } from "@/services/api/task-center";
 import { CanvasProjectHeading, CanvasProjectMenu, CanvasTopBar, CanvasViewSwitch, type CanvasProjectView } from "./canvas-project-top-bar";
@@ -316,6 +317,7 @@ function CanvasViewportPage() {
     const [arkPrivateAssetUploadNodeId, setArkPrivateAssetUploadNodeId] = useState<string | null>(null);
     const [nodeImageSettingsOpen, setNodeImageSettingsOpen] = useState(false);
     const [dialogNodeId, setDialogNodeId] = useState<string | null>(null);
+    const [videoDraftFinalNodeId, setVideoDraftFinalNodeId] = useState<string | null>(null);
     const [textEditorNodeId, setTextEditorNodeId] = useState<string | null>(null);
     const [characterReferenceNodeId, setCharacterReferenceNodeId] = useState<string | null>(null);
     const [characterLibraryOpen, setCharacterLibraryOpen] = useState(false);
@@ -1227,6 +1229,7 @@ function CanvasViewportPage() {
 
     const handleSelectedNodeClick = useCallback(
         (node: CanvasNodeData) => {
+            setVideoDraftFinalNodeId((current) => (current === node.id ? current : null));
             // Selection is transient, but the LibTV-style paint order survives
             // deselection so a clicked lower node stays above its neighbours.
             if (node.type !== CanvasNodeType.Frame) bringNodeToFront(node.id);
@@ -1248,6 +1251,8 @@ function CanvasViewportPage() {
             } else if (node.type === CanvasNodeType.Panorama) {
                 // 全景节点是纯查看器，没有可编辑提示词，不弹提示词面板。
                 setDialogNodeId(null);
+            } else if (node.type === CanvasNodeType.Video && node.metadata?.videoDraftSourceTaskId) {
+                setDialogNodeId(node.id);
             } else {
                 // 选择参考媒体时保留当前工作流配置面板，避免点击图片后配置“返回/消失”。
                 // 没有工作流配置面板时，媒体节点仍按原逻辑打开自己的面板。
@@ -1296,6 +1301,7 @@ function CanvasViewportPage() {
         setHoveredNodeId(null);
         setToolbarNodeId(null);
         setDialogNodeId(null);
+        setVideoDraftFinalNodeId(null);
     }, []);
 
     const { cancelSelectionBox, deselectCanvas, dragPreview, frameDropTargetId, handleCanvasMouseDown, handleNodeMouseDown, isNodeDragging, nodeDraggingRef, selectionBoundsElementRef, selectionBox } = useCanvasSelectionController({
@@ -1594,6 +1600,9 @@ function CanvasViewportPage() {
         });
     }, [mentionReferencesByNodeId, setNodes]);
     const dialogNode = dialogNodeId ? nodeById.get(dialogNodeId) || null : null;
+    const dialogDraftStage = dialogNode?.type === CanvasNodeType.Video ? dialogNode.metadata?.videoDraftStage : undefined;
+    const hasVideoDraftActions = (dialogDraftStage === "draft_ready" || dialogDraftStage === "final_generating") && Boolean(dialogNode?.metadata?.videoDraftSourceTaskId);
+    const showVideoDraftFinal = hasVideoDraftActions && dialogNodeId === videoDraftFinalNodeId;
     // dragPreview is published on the same pointer-down frame as isNodeDragging.
     // Treat either signal as moving so floating editors disappear before the
     // first preview transform is painted and never affect drag layout.
@@ -3385,12 +3394,24 @@ function CanvasViewportPage() {
                                     node={dialogNode}
                                     viewport={viewport}
                                     containerRef={containerRef}
-                                    panelWidth={joyseeEditor ? 700 : undefined}
+                                    panelWidth={showVideoDraftFinal ? 300 : joyseeEditor ? 700 : undefined}
                                     allowOverflow
                                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
                                 >
-                                    {renderCanvasNodePanel(dialogNode)}
+                                    {hasVideoDraftActions ? (
+                                        <CanvasVideoDraftActions
+                                            key={dialogNode.id}
+                                            open={showVideoDraftFinal}
+                                            running={isCanvasNodeGenerating(dialogNode, runningNodeId)}
+                                            locked={Boolean(dialogNode.metadata?.locked) || dialogDraftStage !== "draft_ready"}
+                                            error={dialogNode.metadata?.videoDraftError}
+                                            resolutions={videoDraftFinalResolutions(effectiveConfig, dialogNode.metadata?.model ?? "")}
+                                            onOpenChange={(open) => setVideoDraftFinalNodeId(open ? dialogNode.id : null)}
+                                            onGenerate={(resolution) => void handleGenerateNode(dialogNode.id, "video", "", { videoDraftFinalResolution: resolution })}
+                                        />
+                                    ) : null}
+                                    {showVideoDraftFinal ? null : renderCanvasNodePanel(dialogNode)}
                                 </CanvasNodePanelOverlay>
                             ) : null}
 
@@ -3503,7 +3524,10 @@ function CanvasViewportPage() {
                                 onViewImage={(node) => setPreviewNodeId(node.id)}
                                 onExtractVideoFrames={openVideoFrameExtractor}
                                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
-                                onUpgradeVideoDraft={(node) => void handleGenerateNode(node.id, "video", "", { upgradeVideoDraft: true })}
+                                onUpgradeVideoDraft={(node) => {
+                                    setDialogNodeId(node.id);
+                                    setVideoDraftFinalNodeId(node.id);
+                                }}
                                 onRemakeVideo={remakeVideo}
                                 onTrimVideoSegments={openVideoSegmentExtractor}
                                 onEnhanceVideo={videoProcessingModels.enhance.length ? (node) => openVideoProcessing(node, "enhance") : undefined}

@@ -92,6 +92,25 @@ test("grouping uses display name even when model keys differ, without merging ch
     expect(groups[0].models.map((item) => item.label)).toEqual(["秘塔（满血渠道）", "秘塔（满血渠道）"]);
 });
 
+test("源点动力 TD 和腾讯直连共用 Seedance 2.5 分组，Flash 独立显示", () => {
+    const channels = systemChannelModelChannels([
+        { id: "relay", name: "源点动力 TD", displayName: "源点动力 TD", models: [model("源点动力 TD", 560_000, "doubao-seedance-2-5-260628", "Seedance 2.5（源点动力 TD）")] },
+        {
+            id: "vod",
+            name: "腾讯直连",
+            displayName: "腾讯直连",
+            models: [model("腾讯直连", 600_000, "vs-seedance-2.5", "Seedance 2.5"), model("腾讯直连", 400_000, "vs-seedance-2.5-flash", "Seedance 2.5 Flash")],
+        },
+    ]);
+    const config = { ...defaultConfig, channels };
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
+    expect(groups.map(({ label }) => label)).toEqual(["Seedance 2.5", "Seedance 2.5 Flash"]);
+    expect(groups[0].models.map(({ label, key }) => [label, key])).toEqual([
+        ["源点动力 TD", "relay::doubao-seedance-2-5-260628"],
+        ["腾讯直连", "vod::vs-seedance-2.5"],
+    ]);
+});
+
 test("catalog projection keeps promotional tags scoped to each channel model", () => {
     const channels = systemChannelModelChannels([
         { id: "a", name: "A", displayName: "A", models: [{ ...model("A", 100_000), tags: [{ text: "限时特价", color: "purple" }] }] },

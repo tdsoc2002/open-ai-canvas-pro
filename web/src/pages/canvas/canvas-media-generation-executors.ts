@@ -1,18 +1,17 @@
 import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
-import { canGenerateMediaInPlace } from "@/lib/canvas/canvas-generation-layout";
+import { canGenerateMediaInPlace, findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { buildGenerationNodeTitle, manualNodeTitle } from "@/lib/canvas/canvas-generation-title";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { nextCanvasVersionLabel } from "@/lib/canvas/canvas-layout";
-import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer } from "@/lib/canvas/canvas-project-generation";
+import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
+import { restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
 import { isDoubaoAudioConfig, isEvoLinkSeedAudioConfig } from "@/lib/audio-generation";
-import { isSeedance25DraftModel } from "@/lib/seedance-video";
-import { isVolcengineArkVideoProtocol } from "@/lib/model-protocols";
-import { resolveModelRequestConfig } from "@/stores/use-config-store";
+import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 import type { CanvasGenerationExecution } from "./canvas-generation-executor-types";
@@ -43,15 +42,16 @@ export async function executeVideoGeneration({
     taskContext,
     retryContext,
 }: CanvasGenerationExecution) {
-    const draftMode = generationConfig.videoDraftMode === true && isSeedance25DraftModel(generationConfig.model) && isVolcengineArkVideoProtocol(resolveModelRequestConfig(generationConfig, generationConfig.model).interfaceType);
-    const draftConfig = draftMode ? { ...generationConfig, vquality: "480p" } : generationConfig;
-    const spec = nodeSizeFromRatio(draftConfig.size, NODE_DEFAULT_SIZE[CanvasNodeType.Video].width, NODE_DEFAULT_SIZE[CanvasNodeType.Video].height) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
-    const reuseSourceNode = canGenerateMediaInPlace(sourceNode, CanvasNodeType.Video);
-    const isExistingVideoNode = sourceNode?.type === CanvasNodeType.Video && Boolean(sourceNode.metadata?.content) && !reuseSourceNode;
+    const draftMode = generationConfig.videoDraftMode === true;
+    const spec = nodeSizeFromRatio(generationConfig.size, NODE_DEFAULT_SIZE[CanvasNodeType.Video].width, NODE_DEFAULT_SIZE[CanvasNodeType.Video].height) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
+    const sourceHasVideo = sourceNode?.type === CanvasNodeType.Video && Boolean(sourceNode.metadata?.content || sourceNode.metadata?.storageKey);
+    const createDraftSibling = draftMode && sourceHasVideo;
+    const reuseSourceNode = !createDraftSibling && canGenerateMediaInPlace(sourceNode, CanvasNodeType.Video);
+    const isExistingVideoNode = sourceHasVideo && !reuseSourceNode;
     const videoId = reuseSourceNode ? nodeId : nanoid();
     const versionRootId = isExistingVideoNode && sourceNode ? sourceNode.metadata?.versionOfNodeId || sourceNode.id : undefined;
     const parent = sourceNode?.position || { x: 0, y: 0 };
-    const videoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, draftConfig);
+    const videoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, generationConfig);
     // 原位重新生成沿用用户起的名称（命名标记随旧 metadata 一起保留）；新建的结果节点仍按提示词命名。
     const keptVideoTitle = reuseSourceNode ? manualNodeTitle(canvasNodes.find((node) => node.id === nodeId)) : undefined;
     const videoNode: CanvasNodeData = {
@@ -73,16 +73,19 @@ export async function executeVideoGeneration({
             generationErrorCode: undefined,
             resourceReloadAvailable: undefined,
             failedPromptFingerprint: undefined,
-            model: draftConfig.model,
-            producedModelCandidate: producedModelCandidateForGeneration(draftConfig),
-            size: draftConfig.size,
-            seconds: draftConfig.videoSeconds,
-            vquality: draftConfig.vquality,
-            generateAudio: draftConfig.videoGenerateAudio,
-            watermark: draftConfig.videoWatermark,
+            model: generationConfig.model,
+            producedModelCandidate: producedModelCandidateForGeneration(generationConfig),
+            size: generationConfig.size,
+            seconds: generationConfig.videoSeconds,
+            vquality: generationConfig.vquality,
+            generateAudio: generationConfig.videoGenerateAudio,
+            watermark: generationConfig.videoWatermark,
             references: generationReferenceUrls(generationContext),
             ...videoGenerationMetadata,
-            ...(draftMode ? { videoDraftStage: "draft_generating" as const, videoDraftTaskId: undefined, videoDraftError: undefined } : { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined }),
+            videoDraftStage: draftMode ? "draft_generating" : undefined,
+            videoDraftSourceTaskId: undefined,
+            videoDraftResolution: undefined,
+            videoDraftError: undefined,
             videoReferenceMode:
                 sourceNode?.metadata?.videoReferenceMode ??
                 (sourceNode?.type === CanvasNodeType.Video && videoGenerationMetadata.videoEditOperation === "reference_to_video" && !videoGenerationMetadata.videoStartFrameNodeId && !videoGenerationMetadata.videoEndFrameNodeId ? "all" : undefined),
@@ -94,6 +97,7 @@ export async function executeVideoGeneration({
     // 待生成版本先加入版本族，但只有成功结果才能替换当前主版本。
     setNodes((current) => {
         if (reuseSourceNode) return current.map((node) => (node.id === nodeId ? { ...node, ...videoNode } : node));
+        if (createDraftSibling) return [...current, { ...videoNode, position: findAvailableGenerationGroupPosition(current, videoNode.position, videoNode) }];
         if (!isExistingVideoNode || !sourceNode) return [...current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_SUCCESS } } : node)), videoNode];
         const rootId = versionRootId!;
         const nextLabel = nextCanvasVersionLabel(rootId, current);
@@ -125,8 +129,6 @@ export async function executeVideoGeneration({
 
     startGenerationRequest(videoId, nodeId, nodeId, controller);
     try {
-        let completedDraftTask: import("@/services/api/task-center").GenerationTask | undefined;
-        const providerOptions = draftMode ? { [resolveModelRequestConfig(draftConfig, draftConfig.model).interfaceType as string]: { draft: true } } : undefined;
         await runCanvasGenerationTaskToConsumer(
             {
                 projectId,
@@ -134,7 +136,7 @@ export async function executeVideoGeneration({
                 ...retryContext,
                 mode: "video",
                 prompt: effectivePrompt,
-                config: draftConfig,
+                config: generationConfig,
                 referenceImages: generationContext.referenceImages,
                 referenceVideos: generationContext.referenceVideos,
                 referenceAudios: generationContext.referenceAudios,
@@ -143,7 +145,6 @@ export async function executeVideoGeneration({
                     assetTitle: videoNode.title,
                     sourceNodeId: nodeId,
                     ...taskContext,
-                    ...(providerOptions ? { providerOptions } : {}),
                     resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
                     resolvedCharacterVoices: generationContext.resolvedCharacterVoices,
                     promptTemplateOperation: sourceNode?.metadata?.promptTemplateOperation,
@@ -154,37 +155,10 @@ export async function executeVideoGeneration({
                 },
             },
             {
-                bindTask: (task) => {
-                    bindGenerationTask(videoId, task);
-                    if (draftMode && task.status === "succeeded") completedDraftTask = task;
-                },
+                bindTask: (task) => bindGenerationTask(videoId, task),
                 consumeTask: (task) => applyGenerationTaskResult(videoId, task),
             },
         );
-        if (draftMode) {
-            const draftTaskID = completedDraftTask?.providerRequestId?.trim();
-            if (!draftTaskID) throw new Error("Seedance 样片任务缺少上游任务 ID，无法生成 1080p");
-            setNodes((current) =>
-                current.map((node) =>
-                    node.id === videoId
-                        ? {
-                              ...node,
-                              metadata: {
-                                  ...node.metadata,
-                                  status: NODE_STATUS_SUCCESS,
-                                  videoDraftStage: "draft_ready",
-                                  videoDraftTaskId: draftTaskID,
-                                  videoDraftError: undefined,
-                                  vquality: "480p",
-                                  taskStage: "480P 样片已完成",
-                                  taskProgress: 100,
-                                  errorDetails: undefined,
-                              },
-                          }
-                        : node,
-                ),
-            );
-        }
     } finally {
         finishGenerationRequest(videoId, controller);
     }
@@ -203,37 +177,20 @@ export async function executeVideoDraftUpgrade(
         applyGenerationTaskResult,
         showError,
     }: Pick<CanvasGenerationExecution, "nodeId" | "generationConfig" | "sourceNode" | "controller" | "projectId" | "taskContext" | "setNodes" | "bindGenerationTask" | "applyGenerationTaskResult" | "showError">,
-    draftTaskId: string,
+    draftSourceTaskId: string,
+    resolution: string,
 ) {
-    const upgradeConfig = { ...generationConfig, vquality: "1080p", videoDraftMode: false };
-    const protocol = resolveModelRequestConfig(upgradeConfig, upgradeConfig.model).interfaceType;
-    if (protocol !== "volcengine-ark-seedance-25") throw new Error("当前渠道不支持 Seedance 2.5 样片生成 1080P");
-    setNodes((current) =>
-        current.map((node) =>
-            node.id === nodeId
-                ? {
-                      ...node,
-                      metadata: {
-                          ...node.metadata,
-                          status: NODE_STATUS_LOADING,
-                          videoDraftStage: "final_generating",
-                          videoDraftError: undefined,
-                          vquality: "1080p",
-                          taskStage: "正在生成正式版 1080P",
-                          taskProgress: 0,
-                          errorDetails: undefined,
-                      },
-                  }
-                : node,
-        ),
-    );
+    const label = formatVideoResolutionLabel(resolution);
+    if (!videoDraftFinalResolutions(generationConfig, generationConfig.model).includes(resolution)) throw new Error(`当前渠道未开放 ${label} 成片`);
+    const upgradeConfig = { ...generationConfig, vquality: resolution, videoDraftMode: false };
+    let submitted = false;
     try {
         await runCanvasGenerationTaskToConsumer(
             {
                 projectId,
                 nodeId,
                 mode: "video",
-                prompt: "生成 1080P 正式视频",
+                prompt: `生成 ${label} 成片`,
                 config: upgradeConfig,
                 referenceImages: [],
                 referenceVideos: [],
@@ -244,57 +201,37 @@ export async function executeVideoDraftUpgrade(
                     sourceNodeId: nodeId,
                     source: "canvas_video",
                     ...taskContext,
-                    providerOptions: { [protocol]: { draft_task_id: draftTaskId } },
+                    videoDraftSourceTaskId: draftSourceTaskId,
                 },
             },
             {
-                bindTask: (task) => bindGenerationTask(nodeId, task),
+                bindTask: (task) => {
+                    if (!submitted) {
+                        submitted = true;
+                        setNodes((current) =>
+                            current.map((node) =>
+                                node.id === nodeId
+                                    ? { ...node, metadata: { ...node.metadata, videoDraftStage: "final_generating", videoDraftError: undefined, vquality: resolution } }
+                                    : node,
+                            ),
+                        );
+                    }
+                    bindGenerationTask(nodeId, task);
+                },
                 consumeTask: (task) => applyGenerationTaskResult(nodeId, task),
             },
         );
-        setNodes((current) =>
-            current.map((node) =>
-                node.id === nodeId
-                    ? {
-                          ...node,
-                          metadata: {
-                              ...node.metadata,
-                              status: NODE_STATUS_SUCCESS,
-                              videoDraftStage: "final_ready",
-                              videoDraftTaskId: undefined,
-                              videoDraftError: undefined,
-                              videoDraftMode: false,
-                              vquality: "1080p",
-                              taskStage: "1080P 正式视频已完成",
-                              taskProgress: 100,
-                              errorDetails: undefined,
-                          },
-                      }
-                    : node,
-            ),
-        );
     } catch (error) {
-        if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-        const details = error instanceof Error ? error.message : "1080P 正式视频生成失败";
-        showError(details);
+        const canceled = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
+        const details = error instanceof Error ? error.message : `${label} 成片生成失败`;
+        if (!canceled) showError(details);
         setNodes((current) =>
-            current.map((node) =>
-                node.id === nodeId
-                    ? {
-                          ...node,
-                          metadata: {
-                              ...node.metadata,
-                              status: NODE_STATUS_SUCCESS,
-                              videoDraftStage: "draft_ready",
-                              videoDraftTaskId: draftTaskId,
-                              videoDraftError: details,
-                              vquality: "480p",
-                              taskStage: "480P 样片已保留，可重试生成 1080P",
-                              errorDetails: undefined,
-                          },
-                      }
-                    : node,
-            ),
+            current.map((node) => {
+                if (node.id !== nodeId || !node.metadata) return node;
+                const { videoDraftStage, taskStatus } = node.metadata;
+                const failedUpgrade = videoDraftStage === "final_generating" && (taskStatus === "failed" || taskStatus === "cancelled");
+                return failedUpgrade || (videoDraftStage === "draft_ready" && !canceled) ? { ...node, metadata: restoreVideoDraftAfterUpgradeFailure(node.metadata, details) } : node;
+            }),
         );
     }
 }

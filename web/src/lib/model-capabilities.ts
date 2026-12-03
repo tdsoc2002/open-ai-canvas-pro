@@ -124,6 +124,7 @@ export type ImageCapabilityConfig = {
 
 export type VideoCapabilityConfig = {
     modeLimits?: VideoModelModes[string];
+    draft?: { resolution: string; finalResolutions: string[]; referenceOnly?: boolean };
     references: {
         maxTotalItems?: number;
         promptMaxChars: number;
@@ -718,6 +719,10 @@ export function modelCapabilityConfigFor(
         : fallback.image;
     const image = configuredImageProfile ? normalizeLegacyImageResolutionConfig(cost?.protocol, configuredImageProfile) : fallback.image;
     return { ...fallback, ...capabilityConfig, text, image, video };
+}
+
+export function videoDraftCapabilityFor(config: Parameters<typeof modelCapabilityConfigFor>[0], model: string) {
+    return modelCapabilityConfigFor(config, model).video?.draft;
 }
 
 // 工作流字段是供应商参数的唯一事实来源；不能用普通视频模型的固定清晰度列表覆盖它。

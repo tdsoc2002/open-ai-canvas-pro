@@ -1,5 +1,5 @@
 import { mediaSettingIssues } from "@/lib/media-settings";
-import { modelCapabilityConfigFor, videoProfileForOperation } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoProfileForOperation } from "@/lib/model-capabilities";
 import { InputNumber } from "antd";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -301,7 +301,8 @@ export function CanvasNodePromptPanel({
     if (!videoIssue && !frameIssue) {
         videoIssue = mentionIssue || (videoMode && config.model ? modelCompatibilityError(config, config.model, resolvedRequirements) : "");
     }
-    const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || !prompt.trim() || isRunning);
+    const hasDraftReferences = config.videoDraftMode && videoDraftCapabilityFor(config, config.model)?.referenceOnly && usedReferences.some((reference) => reference.kind !== "text");
+    const isSubmitDisabled = Boolean(settingsError || frameIssue || videoIssue || (!prompt.trim() && !hasDraftReferences) || isRunning);
     const showRemakeUpload = Boolean(videoIssue && onUploadRemakeImage && !inputSummary.imageCount && !inputSummary.characterCount);
     const uploadReference = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Audio || (videoMode && !showRemakeUpload) ? onUploadReference : undefined;
     const referenceUploadDisabled = Boolean(node.metadata?.locked) || isRunning || uploadingReference;
@@ -397,7 +398,7 @@ export function CanvasNodePromptPanel({
         if (model !== config.model)
             onConfigChange(node.id, {
                 model,
-                ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
+                ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
             });
     };
 
@@ -614,11 +615,13 @@ export function CanvasNodePromptPanel({
                     videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
                     onVideoDraftModeChange={
                         mode === "video"
-                            ? (enabled) =>
-                                  onConfigChange(node.id, {
-                                      videoDraftMode: enabled,
-                                      ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftTaskId: undefined, videoDraftError: undefined } : {}),
-                                  })
+                                ? (enabled) => {
+                                      if (enabled === Boolean(node.metadata?.videoDraftMode)) return;
+                                      onConfigChange(node.id, {
+                                          videoDraftMode: enabled,
+                                          ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
+                                      });
+                                  }
                             : undefined
                     }
                 />

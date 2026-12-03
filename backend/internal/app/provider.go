@@ -245,10 +245,13 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 			return nil, err
 		}
 	}
-	if err := s.validateArkPortraitReferences(userID, &input); err != nil {
-		return nil, err
+	finalizingDraft := input.Mode == "video" && metadataString(input.Metadata, "videoDraftProviderTaskId") != ""
+	if !finalizingDraft {
+		if err := s.validateArkPortraitReferences(userID, &input); err != nil {
+			return nil, err
+		}
 	}
-	if submitting {
+	if submitting && !finalizingDraft {
 		if err := validateReferenceTransportProtocol(ctx, input); err != nil {
 			return nil, err
 		}

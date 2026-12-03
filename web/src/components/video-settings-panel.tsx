@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
 import { Switch } from "@/components/ui/base/switch";
 
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
-import { boolConfig, isSeedance25DraftModel, isSeedanceFastModel, isSeedanceVideoConfig, normalizeSeedanceRatio } from "@/lib/seedance-video";
+import { boolConfig, isSeedanceFastModel, isSeedanceVideoConfig, normalizeSeedanceRatio } from "@/lib/seedance-video";
 import { isVolcengineArkVideoProtocol } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { compareVideoResolutions, formatVideoResolutionLabel, isVideoResolutionMatch, normalizeVideoDuration, videoResolutionComparisonKey, VIDEO_DURATION_MIN } from "@/lib/video-generation-options";
@@ -45,7 +45,9 @@ export function VideoSettingsPanel(props: VideoSettingsPanelProps) {
 
 function VideoSettingsControls({ config, operation, compact = false, showTitle = !compact, className = "w-[292px] space-y-3", ...props }: VideoSettingsPanelProps) {
     const modelProfile = modelCapabilityConfigFor(config, config.model).video!;
-    const profile = operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
+    const operationProfile = operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
+    const draft = config.videoDraftMode ? operationProfile.draft : undefined;
+    const profile = draft ? { ...operationProfile, resolutions: [draft.resolution], defaultResolution: draft.resolution } : operationProfile;
     const priceTiers = modelPriceTiers(config);
     const protocol = resolveModelRequestConfig(config, config.model).interfaceType;
     const panelProps = { ...props, config, profile, priceTiers, compact, showTitle, className };
@@ -137,7 +139,6 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
     const duration = Number(seconds);
     const useArkPrivateAssets = boolConfig(config.videoArkPrivateAssetUpload, true);
     const isArkSeedance = isVolcengineArkVideoProtocol(resolveModelRequestConfig(config, config.model).interfaceType);
-    const draftMode = Boolean(config.videoDraftMode) && isSeedance25DraftModel(model);
 
     return (
         <ImageSettingsTheme theme={theme}>
@@ -147,10 +148,9 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
                     <div className={optionGrid}>
                         {profile.resolutions
                             .toSorted(compareVideoResolutions)
-                            .filter((value) => !draftMode || isVideoResolutionMatch(value, "480p"))
                             .map((value) => {
                                 const item = { value, label: formatVideoResolutionLabel(value) };
-                                const disabled = (draftMode && item.value !== "480p") || (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
+                                const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
                                 return (
                                     <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
                                         {item.label}

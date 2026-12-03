@@ -63,6 +63,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	}
 	req.ProjectID = ""
 	req.contentOwnerID = storageKey
+	req.teamCanvasID = canvasID
 	prepared := &creationTaskPreparation{}
 	req.creationPrepare = prepared
 	task, err := s.CreateTask(actorID, req)
@@ -125,6 +126,9 @@ func (s *Service) validateTeamGenerationMediaTransport(task *model.Task) error {
 	if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
 		return err
 	}
+	if metadataString(input.Metadata, "videoDraftProviderTaskId") != "" {
+		return nil
+	}
 	if len(input.ReferenceImages)+len(input.ReferenceVideos)+len(input.ReferenceAudios) == 0 && input.Mask == nil {
 		return nil
 	}
@@ -186,9 +190,16 @@ func (s *Service) teamGenerationInput(owner, mode string, req CreateTaskRequest)
 	selected := map[string]any{"channelId": channelID, "model": stringValue(config["model"]), "priceTierId": stringValue(config["priceTierId"])}
 	metadata, _ := req.Input["metadata"].(map[string]any)
 	context := make(map[string]any)
-	for _, key := range []string{"conversationId", "messageId", "nodeId", "sourceNodeId", "clientOperationId", "attemptGroupId", "assetTitle"} {
+	for _, key := range []string{"conversationId", "messageId", "nodeId", "sourceNodeId", "clientOperationId", "attemptGroupId", "assetTitle", "videoDraftSourceTaskId"} {
 		if value, ok := metadata[key].(string); ok {
 			context[key] = value
+		}
+	}
+	if mode == "video" {
+		for _, key := range []string{"videoDraft", "videoDraftReferenceOnly"} {
+			if value, ok := metadata[key].(bool); ok {
+				context[key] = value
+			}
 		}
 	}
 	if metadata["source"] == "create-page" {

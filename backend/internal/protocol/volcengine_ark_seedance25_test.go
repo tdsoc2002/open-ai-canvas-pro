@@ -85,9 +85,7 @@ func TestOfficialVolcengineArkSeedance25BuildsDraftAndUpgradeRequests(t *testing
 		Resolution:    "480p",
 		Duration:      5,
 		GenerateAudio: true,
-		ProviderOptions: map[string]map[string]any{seedance25Provider: {
-			"draft": true,
-		}},
+		VideoDraft:    &VideoDraftRequest{Create: true},
 	}})
 	if err != nil {
 		t.Fatalf("draft request rejected: %v", err)
@@ -100,9 +98,7 @@ func TestOfficialVolcengineArkSeedance25BuildsDraftAndUpgradeRequests(t *testing
 	upgrade, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
 		Model:      "doubao-seedance-2-5-260628",
 		Resolution: "1080p",
-		ProviderOptions: map[string]map[string]any{seedance25Provider: {
-			"draft_task_id": "cgt-draft-1",
-		}},
+		VideoDraft: &VideoDraftRequest{TaskID: "cgt-draft-1"},
 	}})
 	if err != nil {
 		t.Fatalf("draft upgrade rejected: %v", err)
