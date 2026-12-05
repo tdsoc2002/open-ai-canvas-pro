@@ -204,7 +204,7 @@ type PluginDetailsModalProps = {
 export function PluginDetailsModal({ plugin, restoreFocus, onClose }: PluginDetailsModalProps) {
     return (
         <Modal
-            className="workspace-modal workspace-modal-wide plugin-details-modal"
+            className={`workspace-modal ${plugin?.manifest.documentation?.trim() ? "workspace-modal-wide" : ""} plugin-details-modal`}
             title={
                 plugin ? (
                     <div className="plugin-details-title">

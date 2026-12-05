@@ -1000,5 +1000,6 @@
 }
 
 .ecs-composer .ecs-footer-issue {
-    margin: 0 var(--space-4) var(--space-2);
+    flex: none;
+    margin: var(--space-2) var(--space-4) 0;
 }

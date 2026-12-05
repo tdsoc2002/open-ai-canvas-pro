@@ -67,9 +67,9 @@ export function WorkbenchAssetPicker({ open, accept, maxCount, slotName, onClose
             items={items}
             categoryLabels={CATEGORY_LABELS}
             title={slotName ? `从素材库选择「${slotName}」` : "从素材库选择参考素材"}
-            eyebrow="商品素材"
+            eyebrow="参考素材"
             confirmLabel={(count) => (count ? `使用 ${count} 个素材` : "使用所选素材")}
-            emptyDescription="先在素材库中上传商品图，之后可以在这里直接选用。"
+            emptyDescription="先在素材库中上传参考素材，之后可以在这里直接选用。"
             footerNote={maxCount > 1 ? `最多再选 ${maxCount} 个，超出部分不会添加` : "选择一个素材"}
             onClose={onClose}
             onConfirm={async (ids, pickedItems) => {

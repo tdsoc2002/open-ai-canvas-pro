@@ -1407,7 +1407,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             : estimate.credits !== null
               ? estimate.credits
               : estimate.tone === "loading"
-                ? "正在计算积分"
+                ? hasPrompt
+                    ? "正在计算积分"
+                    : undefined
                 : estimate.tone === "usage"
                   ? kind === "image"
                       ? "费用由自定义渠道结算"

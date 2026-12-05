@@ -2667,8 +2667,8 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     <footer className="ecs-footer">
                         <div className="ecs-estimate" aria-live="polite">
                             {estimatedCost === undefined ? <strong>待报价</strong> : null}
-                            <span>
-                                {displayCount} 张 · {creationMode === "direct" ? "按设置直接出图" : "先推荐视觉方向，选定后自动出图"}
+                            <span title={creationMode === "direct" ? "按设置直接出图" : "先推荐视觉方向，选定后自动出图"}>
+                                {displayCount} 张 · {creationMode === "direct" ? "直接出图" : "先选方向"}
                             </span>
                         </div>
                         {creationMode === "direct" ? null : (

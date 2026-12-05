@@ -113,3 +113,20 @@ export function formatModelName(config: AiConfig, task: GenerationTask) {
     if (model === "openai-compatible") return translate("library.tasks.model.openaiCompatible");
     return modelDisplayName(config, raw);
 }
+
+/** 将结构化表单回复（如 form_answer JSON）转成可读摘要，避免卡片直接裸露原始 JSON。 */
+export function formatTaskPromptTitle(prompt?: string): string {
+    const trimmed = (prompt || "").trim();
+    if (!trimmed.startsWith("{") || !trimmed.includes('"form_answer"')) return trimmed;
+    try {
+        const parsed = JSON.parse(trimmed) as { type?: unknown; answers?: Record<string, unknown> };
+        if (parsed?.type !== "form_answer") return trimmed;
+        const values = Object.values(parsed.answers || {})
+            .flatMap((v) => (Array.isArray(v) ? v : [v]))
+            .map((v) => String(v ?? "").trim())
+            .filter(Boolean);
+        return values.length ? `表单回复：${values.join(" · ")}` : "表单回复";
+    } catch {
+        return trimmed;
+    }
+}

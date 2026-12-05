@@ -6,7 +6,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { LoaderCircle, RotateCcw } from "@/components/ui/icons";
 import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
 import type { GenerationTask } from "@/services/api/task-center";
-import { isTaskActive, isTaskFailed, isTaskRetryBlocked, taskAttentionReason, taskKindIcon, taskMediaKind } from "./task-shared";
+import { formatTaskPromptTitle, isTaskActive, isTaskFailed, isTaskRetryBlocked, taskAttentionReason, taskKindIcon, taskMediaKind } from "./task-shared";
 import { TaskVideoThumbnail } from "./task-video-thumbnail";
 
 export function TaskGridCard({ task, actingId, onOpen, onRetry }: { task: GenerationTask; actingId: string; onOpen: () => void; onRetry: () => void }) {
@@ -20,7 +20,7 @@ export function TaskGridCard({ task, actingId, onOpen, onRetry }: { task: Genera
     const stage = generationTaskStageLabel(task);
     const status = generationTaskStatusLabel(task);
     const progress = generationTaskShowsProgress(task) ? `${task.progress || 0}%` : stage;
-    const title = task.prompt || t("library.tasks.row.untitled");
+    const title = formatTaskPromptTitle(task.prompt) || t("library.tasks.row.untitled");
     const Icon = taskKindIcon(task);
 
     return (

@@ -135,7 +135,7 @@ export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanel
                     </section>
                 </div>
 
-                <footer className="mt-5 flex flex-col-reverse gap-4 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <footer className="mt-5 flex flex-col-reverse gap-4 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between sm:pr-16">
                     <p className="max-w-md text-xs leading-5 text-foreground/48">{t("account.settings.diagnostics.footer")}</p>
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                         {bundleId ? (
