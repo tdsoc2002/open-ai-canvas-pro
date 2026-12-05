@@ -42,6 +42,12 @@
     color: var(--status-error);
 }
 
+[data-admin-root] .admin-list-toolbar-main:has(> .admin-email-log-filters) {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
 .admin-email-log-filters {
     display: flex;
     flex-wrap: wrap;
@@ -51,8 +57,9 @@
 }
 
 .admin-email-log-search {
-    flex: 1 1 260px;
-    min-width: 220px;
+    flex: 1 1 220px;
+    min-width: 180px;
+    max-width: 300px;
 }
 
 .admin-email-log-reason {

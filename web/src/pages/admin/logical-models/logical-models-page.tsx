@@ -251,6 +251,7 @@ export default function LogicalModelsPage() {
         {
             title: "前台模型",
             dataIndex: "name",
+            width: 220,
             render: (_, item) => (
                 <div className="flex min-w-0 items-center gap-2">
                     <ModelLogo icon={item.icon} size={20} />

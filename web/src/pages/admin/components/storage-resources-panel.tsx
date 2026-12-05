@@ -95,7 +95,7 @@ export default function StorageResourcesPanel() {
         () => [
             {
                 title: "资源",
-                width: 260,
+                width: 195,
                 render: (_, resource) => (
                     <div className="min-w-0">
                         <div className="truncate font-medium text-foreground/85" title={resource.objectKey}>
@@ -109,7 +109,7 @@ export default function StorageResourcesPanel() {
             },
             {
                 title: "用户",
-                width: 170,
+                width: 130,
                 render: (_, resource) => (
                     <div className="min-w-0">
                         <div className="truncate text-foreground/78">{resource.userName || resource.userId}</div>
@@ -119,15 +119,15 @@ export default function StorageResourcesPanel() {
                     </div>
                 ),
             },
-            { title: "类型", dataIndex: "kind", width: 92, render: (value) => kindLabel(value) },
-            { title: "状态", dataIndex: "status", width: 104, render: (value) => <AdminStatusBadge label={statusLabel(value)} tone={statusTone(value)} /> },
-            { title: "存储", dataIndex: "provider", width: 110, render: (value) => providerLabel(value) },
-            { title: "大小", dataIndex: "size", width: 110, render: (value) => <span className="tabular-nums">{formatBytes(value)}</span> },
-            { title: "规格", width: 135, render: (_, resource) => resourceDimensions(resource) },
-            { title: "创建时间", dataIndex: "createdAt", width: 170, render: formatTime },
+            { title: "类型", dataIndex: "kind", width: 68, render: (value) => kindLabel(value) },
+            { title: "状态", dataIndex: "status", width: 90, render: (value) => <AdminStatusBadge label={statusLabel(value)} tone={statusTone(value)} /> },
+            { title: "存储", dataIndex: "provider", width: 96, render: (value) => providerLabel(value) },
+            { title: "大小", dataIndex: "size", width: 88, render: (value) => <span className="tabular-nums">{formatBytes(value)}</span> },
+            { title: "规格", width: 120, render: (_, resource) => resourceDimensions(resource) },
+            { title: "创建时间", dataIndex: "createdAt", width: 145, render: formatTime },
             {
                 title: "操作",
-                width: 220,
+                width: 205,
                 align: "right",
                 fixed: "right",
                 render: (_, resource) => (

@@ -127,6 +127,7 @@ export function AdminDataTable<RecordType extends object>({
     const dataSource = table.dataSource as readonly RecordType[] | undefined;
     const loading = typeof table.loading === "object" ? table.loading.spinning !== false : Boolean(table.loading);
     const showSkeleton = loading && !dataSource?.length;
+    const resolvedScroll = !dataSource?.length && table.scroll ? { ...table.scroll, x: undefined } : table.scroll;
 
     return (
         <div className="admin-data-table">
@@ -143,7 +144,7 @@ export function AdminDataTable<RecordType extends object>({
                             <AdminTableSkeleton rows={skeletonRows} columns={skeletonColumns} />
                         ) : (
                             <TableResetFilters.Provider value={onReset}>
-                                <Table {...table} locale={{ ...table.locale, emptyText: empty ?? table.locale?.emptyText }} />
+                                <Table {...table} scroll={resolvedScroll} locale={{ ...table.locale, emptyText: empty ?? table.locale?.emptyText }} />
                             </TableResetFilters.Provider>
                         )}
                     </div>

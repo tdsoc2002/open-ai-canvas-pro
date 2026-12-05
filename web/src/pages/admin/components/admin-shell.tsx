@@ -245,8 +245,16 @@ function AdminShellLayout() {
                         <div className="admin-sidebar-identity shrink-0">
                             <div className={cn("admin-sidebar-brand", collapsed && "is-collapsed")}>
                                 <BrandLogoFrame className="admin-sidebar-brand-mark grid shrink-0 place-items-center bg-foreground text-background" logoClassName="size-5 object-contain" fallback={<InfinityIcon className="size-4" aria-hidden="true" />} />
-                                <span className={collapsed ? "sr-only" : "admin-sidebar-brand-title whitespace-nowrap"}>{appearance.brandName}</span>
-                                {!collapsed ? <span className="admin-sidebar-brand-version">{__APP_VERSION__}</span> : null}
+                                {collapsed ? (
+                                    <span className="sr-only">{appearance.brandName}</span>
+                                ) : (
+                                    <div className="flex min-w-0 flex-1 flex-col leading-tight">
+                                        <span className="admin-sidebar-brand-title truncate">{appearance.brandName}</span>
+                                        <span className="admin-sidebar-brand-version truncate !ml-0 mt-0.5 text-[11px] opacity-60" title={__APP_VERSION__}>
+                                            {__APP_VERSION__}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                         </div>
                         <AdminNavigation collapsed={collapsed} />
@@ -295,6 +303,11 @@ function AdminShellLayout() {
 export function AdminPageFrame({ title, description, actions, back, scroll = false, children }: { title: string; description?: string; actions?: ReactNode; back?: { label: string; onClick: () => void }; scroll?: boolean; children: ReactNode }) {
     const location = useLocation();
     const current = findAdminNavigation(location.pathname);
+    const brandName = useAppearanceStore((state) => state.appearance.brandName);
+
+    useEffect(() => {
+        if (title) document.title = brandName ? `${title} - ${brandName}` : title;
+    }, [title, brandName]);
 
     return (
         <div className={cn("admin-page-root", scroll && "admin-page-root-scrollable")}>

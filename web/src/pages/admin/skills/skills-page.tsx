@@ -162,7 +162,17 @@ export default function AdminSkillsPage() {
                     </div>
                 ),
             },
-            { key: "author", title: "作者", width: 140, render: (_, skill) => <span className="truncate">{skill.effectiveUser.name || "—"}</span> },
+            {
+                key: "author",
+                title: "作者",
+                width: 140,
+                ellipsis: true,
+                render: (_, skill) => (
+                    <span className="block truncate" title={skill.effectiveUser.name || undefined}>
+                        {skill.effectiveUser.name || "—"}
+                    </span>
+                ),
+            },
             { key: "tag", title: "分类", width: 110, render: (_, skill) => skillCategoryLabel(skill.tag, categories) },
             { key: "version", title: "版本", width: 130, render: (_, skill) => <span className="text-xs tabular-nums" title={skill.versionId}>{`v${skill.version || "1"} · ${skill.fileCount || 1} 个文件`}</span> },
             { key: "added", title: "加入数", width: 80, align: "center", render: (_, skill) => <span className="tabular-nums">{skill.addedCount}</span> },

@@ -47,7 +47,7 @@ export function createUserColumns({
             title: "用户",
             dataIndex: "username",
             fixed: "left",
-            width: 200,
+            width: 160,
             render: (_, user) => (
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -60,12 +60,12 @@ export function createUserColumns({
                 </div>
             ),
         },
-        { key: "email", title: "邮箱", dataIndex: "email", width: 200, ellipsis: true, render: (email) => email || <span className="text-foreground/40">未填写</span> },
+        { key: "email", title: "邮箱", dataIndex: "email", width: 150, ellipsis: true, render: (email) => email || <span className="text-foreground/40">未填写</span> },
         {
             key: "credits",
             title: "可用积分",
             dataIndex: "availableMicrocredits",
-            width: 150,
+            width: 115,
             align: "right",
             render: (value, user) => {
                 const reservedTotal = user.reservedMicrocredits + (user.imageReservedMicrocredits || 0) + (user.videoReservedMicrocredits || 0);
@@ -83,7 +83,7 @@ export function createUserColumns({
             key: "recharged",
             title: "累计充值",
             dataIndex: "rechargedMicrocredits",
-            width: 110,
+            width: 92,
             align: "right",
             render: (value?: number) => (value ? <span className="tabular-nums">{formatCredits(value)}</span> : <span className="text-foreground/35">—</span>),
         },
@@ -91,7 +91,7 @@ export function createUserColumns({
             key: "consumed",
             title: "累计消耗",
             dataIndex: "consumedMicrocredits",
-            width: 110,
+            width: 92,
             align: "right",
             render: (value?: number) => (value ? <span className="tabular-nums">{formatCredits(value)}</span> : <span className="text-foreground/35">—</span>),
         },
@@ -99,7 +99,7 @@ export function createUserColumns({
             key: "role",
             title: "角色",
             dataIndex: "role",
-            width: 130,
+            width: 110,
             align: "center",
             render: (role, user) => (
                 <span className="inline-flex flex-wrap items-center justify-center gap-1">
@@ -156,7 +156,7 @@ export function createUserColumns({
         {
             key: "actions",
             title: "操作",
-            width: 268,
+            width: 306,
             align: "center",
             fixed: "right",
             // 高频操作全部外露，不收进“更多”：查看、编辑、调积分；停用带二次确认。

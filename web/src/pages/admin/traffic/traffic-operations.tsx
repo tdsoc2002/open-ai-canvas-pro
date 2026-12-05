@@ -40,20 +40,20 @@ export function TrafficOperations({ data, loading, unavailableValue, partial }: 
     const comparable = anomalies?.status === "ready";
     const historyNote = anomalies?.status === "outside_retention" ? "上期超出保留窗口，暂不可判断" : "历史不足，暂不可判断";
     const columns: ColumnsType<AnomalyMetric> = [
-        { title: "指标", dataIndex: "key", width: 160, render: (key: AnomalyMetric["key"]) => metricLabels[key] },
-        { title: "本期", dataIndex: "current", align: "center", width: 88, render: (value: number) => count.format(value) },
+        { title: "指标", dataIndex: "key", width: 130, render: (key: AnomalyMetric["key"]) => metricLabels[key] },
+        { title: "本期", dataIndex: "current", align: "center", width: 64, render: (value: number) => count.format(value) },
         {
             title: "上期基线",
             dataIndex: "previous",
             align: "center",
-            width: 96,
+            width: 74,
             render: (value: number | null) => (comparable && value !== null ? count.format(value) : "不可比"),
         },
         {
             title: "等时段变化",
             key: "change",
             align: "center",
-            width: 116,
+            width: 92,
             render: (_, row) => {
                 if (!comparable || row.previous === null) return "不可比";
                 const delta = row.current - row.previous;
@@ -78,7 +78,7 @@ export function TrafficOperations({ data, loading, unavailableValue, partial }: 
             ),
             key: "status",
             align: "center",
-            width: 192,
+            width: 150,
             render: (_, row) => (
                 <span className="admin-traffic-ops-badge" data-tone={comparable && (row.status === "increase" || row.status === "decrease") ? "warning" : undefined}>
                     {comparable ? statusLabels[row.status] : historyNote}
@@ -188,7 +188,7 @@ export function TrafficOperations({ data, loading, unavailableValue, partial }: 
                 ) : null}
                 <AdminDataTable<AnomalyMetric>
                     skeletonColumns={5}
-                    table={{ rowKey: "key", size: "small", loading, columns, dataSource: anomalies?.metrics ?? [], pagination: false, tableLayout: "fixed", scroll: { x: 652 } }}
+                    table={{ rowKey: "key", size: "small", loading, columns, dataSource: anomalies?.metrics ?? [], pagination: false, tableLayout: "fixed", scroll: { x: 510 } }}
                     empty={<AdminEmpty title={data ? "暂无可比较指标" : unavailableValue} />}
                 />
                 <details className="admin-traffic-ops-details">
