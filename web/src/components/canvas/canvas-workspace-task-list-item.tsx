@@ -65,12 +65,14 @@ export const TaskListItem = memo(function TaskListItem({ task, onCancelTask }: {
                             <div className="h-full rounded-full transition-transform duration-200 ease-out motion-reduce:transition-none" style={progressFillStyle(progress, { background: statusColor })} />
                         </div>
                     ) : null}
-                    <span className="mt-2 flex min-w-0 items-center gap-1 text-[var(--fs-label)] leading-3 text-foreground/40">
-                        <Clock3 className="size-2.5 shrink-0" />
-                        <span className="truncate">{durationLabel}</span>
-                        {creditsEnabled && billingLabel ? <span className="truncate">· {billingLabel}</span> : null}
-                        <span className="mt-0.5 block truncate text-[var(--fs-label)] leading-3 text-foreground/45" title={generationTaskStageLabel(task)}>
-                            {generationTaskStageLabel(task)}
+                    <span className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[var(--fs-label)] leading-4 text-foreground/45">
+                        <span className="inline-flex shrink-0 items-center gap-1">
+                            <Clock3 className="size-2.5 shrink-0" />
+                            <span>{durationLabel}</span>
+                        </span>
+                        {creditsEnabled && billingLabel ? <span className="shrink-0">· {billingLabel}</span> : null}
+                        <span className="min-w-0 truncate text-foreground/40" title={generationTaskStageLabel(task)}>
+                            · {generationTaskStageLabel(task)}
                         </span>
                     </span>
                 </span>

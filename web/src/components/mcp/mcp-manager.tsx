@@ -302,7 +302,7 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
             <div className="mcp-manager-search shrink-0">
                 <Search className="size-4" aria-hidden="true" />
                 <Input
-                    bordered={false}
+                    variant="borderless"
                     value={search}
                     placeholder={tab === "connections" ? "搜索已安装连接" : "搜索 MCP 市场"}
                     aria-label={tab === "connections" ? "搜索连接" : "搜索 MCP 市场"}

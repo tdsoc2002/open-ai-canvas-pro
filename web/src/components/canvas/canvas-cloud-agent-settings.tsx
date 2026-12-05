@@ -379,7 +379,7 @@ function ProfileWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
                     style={{ background: theme.node.fill }}
                 />
             </label>
-            <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="mt-7 flex items-center justify-between gap-3">
                 <span className="text-[var(--fs-label)] leading-4 opacity-45">保存后下次运行生效，不影响当前运行。</span>
                 <Button type="primary" onClick={() => void save()} loading={props.profileSaving} disabled={disabled || !draft.dirty}>
                     保存

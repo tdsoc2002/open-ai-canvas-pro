@@ -132,7 +132,7 @@ export const CANVAS_SHORTCUTS: CanvasShortcutItem[] = [
         title: "框选",
         description: "空白处左键拖动默认框选；Shift 追加、Command/Ctrl 切换、Alt 移除",
         keys: [["空白处左键拖动"], ["Shift", "拖动"], [CANVAS_MODIFIER_KEY, "拖动"], ["Alt", "拖动"]],
-        compactKeys: [["空白左拖"], [`Shift/${CANVAS_MODIFIER_KEY}/Alt`, "拖动"]],
+        compactKeys: [["空白左拖"], ["修饰键", "拖动"]],
         keywords: ["多选", "范围", "selection"],
     },
     {

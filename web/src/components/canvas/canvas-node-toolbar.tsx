@@ -649,7 +649,7 @@ function NodeDockMenuButton({
             autoAdjustOverflow
             // rc-trigger preserves the placement offset while shifting. Use measured
             // padding for the gap so either flipped placement stays inside the viewport.
-            align={{ offset: [0, 0], overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }}
+            align={{ offset: [0, 0], overflow: { adjustX: true, adjustY: true, shiftX: 68, shiftY: 12 } }}
             styles={{ root: { paddingBlock: 12 } }}
             onOpenChange={(nextOpen, info) => {
                 if (info.source === "trigger") onOpenChange(menuId, nextOpen);

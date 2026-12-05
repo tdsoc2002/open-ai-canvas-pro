@@ -114,15 +114,17 @@ export const AgentLauncher = memo(function AgentLauncher({
         window.addEventListener("resize", resize);
         return () => window.removeEventListener("resize", resize);
     }, []);
-    const [collapsed, setCollapsed] = useState(readAgentLauncherCollapsed);
+    const [collapsedPref, setCollapsedPref] = useState<boolean | null>(readAgentLauncherCollapsedPref);
     const composerInset = useGlobalAgentStore((state) => state.launcherBottomInset);
+    const pathname = workspacePagePath(useLocation().pathname);
+    const inCanvasEditor = Boolean(matchPath("/canvas/:id", pathname));
+    const collapsed = collapsedPref ?? !inCanvasEditor;
     const toggleCollapsed = () => {
         const next = !collapsed;
-        setCollapsed(next);
+        setCollapsedPref(next);
         if (next) setReadyBundleURL("");
         try {
-            if (next) localStorage.setItem(AGENT_LAUNCHER_COLLAPSED_KEY, "1");
-            else localStorage.removeItem(AGENT_LAUNCHER_COLLAPSED_KEY);
+            localStorage.setItem(AGENT_LAUNCHER_COLLAPSED_KEY, next ? "1" : "0");
         } catch (error) {
             console.warn("Agent 形象收起状态无法保存", error);
         }
@@ -132,8 +134,6 @@ export const AgentLauncher = memo(function AgentLauncher({
     const avatarLoading = !collapsed && !defaultAvatar && (bundleManifestLoading || !appearanceResolved || (media && readyBundleURL !== bundleManifestURL));
     const aspectRatio = live ? 0.75 : bundleManifest ? bundleManifest.width / bundleManifest.height : defaultAvatar || bundleManifestLoading ? DEFAULT_AGENT_AVATAR.width / DEFAULT_AGENT_AVATAR.height : 1;
     const largeAvatar = live || defaultAvatar || media || bundleManifestLoading;
-    const pathname = workspacePagePath(useLocation().pathname);
-    const inCanvasEditor = Boolean(matchPath("/canvas/:id", pathname));
     const minRight = matchPath("/admin/channels", pathname) ? 44 : 0;
     const preferredAvatarHeight = defaultAvatar ? Math.min(appearance.avatarHeight, AGENT_LAUNCHER_COMPACT_AVATAR_HEIGHT) : appearance.avatarHeight;
     // 收起后只留小圆球入口：不加载 Live2D / 动画，也不挡画布。位置以右下角为锚点，收起展开不跳位。
@@ -258,11 +258,14 @@ const AGENT_LAUNCHER_COLLAPSED_SIZE = 48;
 /** 大形象身体热区相对外框的内缩比例（上 / 左右 / 下），大致覆盖人物躯干与头部。 */
 const AGENT_LAUNCHER_HIT_INSET = { top: 0.15, side: 0.22, bottom: 0.04 };
 
-function readAgentLauncherCollapsed() {
+function readAgentLauncherCollapsedPref(): boolean | null {
     try {
-        return localStorage.getItem(AGENT_LAUNCHER_COLLAPSED_KEY) === "1";
+        const raw = localStorage.getItem(AGENT_LAUNCHER_COLLAPSED_KEY);
+        if (raw === "1") return true;
+        if (raw === "0") return false;
+        return null;
     } catch {
-        return false;
+        return null;
     }
 }
 

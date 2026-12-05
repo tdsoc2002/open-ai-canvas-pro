@@ -1,4 +1,5 @@
 .mcp-manager {
+    container-type: inline-size;
     --mcp-ink: var(--foreground);
     --mcp-muted: color-mix(in srgb, var(--foreground) 57%, transparent);
     --mcp-line: color-mix(in srgb, var(--foreground) 10%, transparent);
@@ -169,7 +170,7 @@
 .mcp-card-grid,
 .mcp-skeleton-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     align-items: start;
     gap: 12px;
 }
@@ -408,7 +409,6 @@
 
 .mcp-template-description {
     display: -webkit-box;
-    min-height: 42px;
     margin: 0;
     overflow: hidden;
     color: var(--mcp-muted);
@@ -452,6 +452,17 @@
     min-height: 188px;
     border-radius: var(--r-lg);
     background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+@container (max-width: 560px) {
+    .mcp-manager-note-separator {
+        display: none;
+    }
+
+    .mcp-manager-note {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
 }
 
 @media (max-width: 700px) {

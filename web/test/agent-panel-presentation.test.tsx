@@ -23,6 +23,7 @@ test("技能页双击默认水獭立即按入口当前位置打开对话", async
     const dom = new Window({ url: "http://fixture.invalid/skills", settings: { disableJavaScriptEvaluation: true } });
     dom.happyDOM.setViewport({ width: 1280, height: 800 });
     dom.localStorage.setItem(AGENT_LAUNCHER_POSITION_KEY, JSON.stringify({ right: 240, bottom: 100 }));
+    dom.localStorage.setItem("canvas:agent-launcher-collapsed:v1", "0");
     const globals = { window: dom, document: dom.document, localStorage: dom.localStorage, IS_REACT_ACT_ENVIRONMENT: true };
     const original = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
     for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
@@ -71,14 +72,15 @@ test("技能页双击默认水獭立即按入口当前位置打开对话", async
 });
 
 test.each([
-    ["/canvas/mascot-size", false, 120],
-    ["/create", false, 120],
-    ["/canvas/mascot-size", true, 48],
-] as const)("默认水獭入口尺寸符合当前页面和折叠状态（%s，%s）", (path, collapsed, size) => {
+    ["/canvas/mascot-size", null, 120],
+    ["/create", null, 48],
+    ["/create", "0", 120],
+    ["/canvas/mascot-size", "1", 48],
+] as const)("默认水獭入口尺寸符合当前页面和折叠状态（%s，%s）", (path, stored, size) => {
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
     const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     Object.defineProperty(globalThis, "window", { configurable: true, value: Object.assign(new EventTarget(), { innerWidth: 1920, innerHeight: 900 }) });
-    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => (collapsed && key === "canvas:agent-launcher-collapsed:v1" ? "1" : null) } });
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => (key === "canvas:agent-launcher-collapsed:v1" ? stored : null) } });
     try {
         const html = renderToStaticMarkup(
             <MemoryRouter initialEntries={[path]}>
