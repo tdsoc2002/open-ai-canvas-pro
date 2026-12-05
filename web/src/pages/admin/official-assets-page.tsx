@@ -594,7 +594,7 @@ export default function AdminOfficialAssetsPage() {
                             <Select options={ASSET_CATEGORY_OPTIONS} />
                         </Form.Item>
                         <Form.Item label="排序" name="sortOrder" tooltip="数字越小越靠前">
-                            <InputNumber min={0} className="w-full" />
+                            <InputNumber min={0} className="!w-full" />
                         </Form.Item>
                     </div>
                     <Form.Item label="标签" name="tagsText" tooltip="多个标签用逗号分隔；最多 20 个，单个最多 40 字">

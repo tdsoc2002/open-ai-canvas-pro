@@ -140,7 +140,7 @@ export function AnnouncementEditor({
                                     ) : (
                                         <div className="flex min-h-24 items-center justify-center rounded-md border border-dashed border-border/80 bg-muted/10 text-xs text-foreground/45">暂未添加配图</div>
                                     )}
-                                    <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={onUploadImage} />
+                                    <input ref={imageInputRef} type="file" hidden accept="image/*" className="hidden" onChange={onUploadImage} />
                                     <Button icon={<Upload className="size-3.5" />} loading={imageUploading} onClick={() => imageInputRef.current?.click()}>
                                         {imagePreviewUrl ? "更换配图" : "上传配图"}
                                     </Button>

@@ -318,7 +318,7 @@ export default function AdminPluginsPage() {
                     setPage(1);
                 }}
                 skeletonColumns={5}
-                table={{ className: "app-data-table", size: "small", sticky: true, rowKey: (item) => item.manifest.id, loading, columns, dataSource: paginated, pagination: false, scroll: { x: 1120 } }}
+                table={{ className: "app-data-table", size: "small", sticky: true, rowKey: (item) => item.manifest.id, loading: loading && paginated.length === 0, columns, dataSource: paginated, pagination: false, scroll: { x: 1120 } }}
                 empty={<AdminTableEmpty filtered={hasFilters} title={hasFilters ? undefined : "还没有可管理的插件"} />}
                 footer={
                     <PaginationBar

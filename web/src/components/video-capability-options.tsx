@@ -185,8 +185,16 @@ function OptionSet({
                                 if (!event.nativeEvent.isComposing) add(draft);
                             }}
                         />
-                        <button type="button" className="p-1 focus-visible:ring-2" aria-label={`添加${label}`} title={`添加${label}`} disabled={disabled || !canAdd(draft.trim())} onClick={() => add(draft)}>
-                            <Plus size={15} />
+                        <button
+                            type="button"
+                            className="mr-1 inline-flex h-6 items-center gap-1 rounded border border-border bg-muted/40 px-2 text-xs text-foreground hover:bg-muted disabled:opacity-40 focus-visible:ring-2"
+                            aria-label={`添加${label}`}
+                            title={`添加${label}`}
+                            disabled={disabled || !canAdd(draft.trim())}
+                            onClick={() => add(draft)}
+                        >
+                            <Plus size={12} />
+                            添加
                         </button>
                     </>
                 )}

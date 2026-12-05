@@ -421,7 +421,7 @@ export default function EmailSettingsPanel() {
                     <SettingsSectionCard
                         className="admin-email-section"
                         icon={<MailCheck className="size-4" aria-hidden="true" />}
-                        title="3. 电子邮件域名白名单"
+                        title={draftEnabled ? "3. 电子邮件域名白名单" : "2. 电子邮件域名白名单"}
                         status={<AdminStatusBadge label={currentValues.registrationAllowedDomains.length > 0 ? "已限制范围" : "不限制服务商"} tone={currentValues.registrationAllowedDomains.length > 0 ? "info" : "neutral"} />}
                         footer={
                             <>

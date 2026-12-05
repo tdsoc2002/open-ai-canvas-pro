@@ -401,7 +401,7 @@ export default function StoryboardPromptsPage() {
                                                     <ShieldCheck className="size-4" />
                                                     服务端只读
                                                 </div>
-                                                <pre className="thin-scrollbar max-h-96 overflow-auto whitespace-pre-wrap text-xs leading-6 text-foreground/65">{selectedDefinition?.outputContract || "请选择模板类型"}</pre>
+                                                <pre className="thin-scrollbar max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs leading-6 text-foreground/65">{selectedDefinition?.outputContract || "请选择模板类型"}</pre>
                                             </div>
                                         ),
                                     },

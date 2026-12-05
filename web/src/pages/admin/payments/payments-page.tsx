@@ -739,7 +739,7 @@ export default function AdminPaymentsPage() {
                             <AdminDataTable
                                 toolbar={
                                     <label className="flex items-center gap-2 text-sm" title="新建商品默认使用该货币，用户充值面板优先展示该货币的商品；已有商品价格不会被改写。">
-                                        <span className="text-foreground/65">默认充值货币</span>
+                                        <span className="shrink-0 whitespace-nowrap text-foreground/65">默认充值货币</span>
                                         <Select
                                             className="w-36"
                                             aria-label="默认充值货币"
@@ -751,7 +751,7 @@ export default function AdminPaymentsPage() {
                                             ]}
                                             onChange={(value) => void saveDefaultCurrency(value as PaymentCurrency)}
                                         />
-                                        <span className="ml-3 text-foreground/65">1 USD =</span>
+                                        <span className="ml-3 shrink-0 whitespace-nowrap text-foreground/65">1 USD =</span>
                                         <Input
                                             className="w-28"
                                             aria-label="USD/CNY 汇率"
@@ -764,7 +764,7 @@ export default function AdminPaymentsPage() {
                                             onBlur={saveUsdCnyRate}
                                             onPressEnter={saveUsdCnyRate}
                                         />
-                                        <span className="text-foreground/65">CNY</span>
+                                        <span className="shrink-0 whitespace-nowrap text-foreground/65">CNY</span>
                                     </label>
                                 }
                                 trailing={
@@ -821,7 +821,7 @@ export default function AdminPaymentsPage() {
                                                 { value: "credited", label: "入账时间" },
                                             ]}
                                         />
-                                        <DatePicker.RangePicker value={orderDates} onChange={setOrderDates} placeholder={["开始日期（北京时间）", "结束日期"]} />
+                                        <DatePicker.RangePicker value={orderDates} onChange={setOrderDates} placeholder={["开始日期", "结束日期"]} />
                                     </>
                                 }
                                 trailing={

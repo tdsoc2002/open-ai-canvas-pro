@@ -704,7 +704,7 @@ export default function ChannelsPage() {
                         />
                     </Form.Item>
                     {!editingChannel && !tencentVod && (
-                        <Button type="link" className="mb-4 p-0" onClick={() => form.setFieldValue("baseUrl", TENCENT_VOD_URL)}>
+                        <Button size="small" className="mb-4" onClick={() => form.setFieldValue("baseUrl", TENCENT_VOD_URL)}>
                             使用腾讯云 VOD VS 直连
                         </Button>
                     )}

@@ -611,7 +611,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
             <Form form={form} layout="vertical" requiredMark={false}>
                 {item ? null : (
                     <Form.Item label="姿势图片" extra="JPEG / PNG / WebP，20 MB 以内，建议白底素体全身图；缩略图自动生成。">
-                        <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => setFile(event.target.files?.[0] || null)} />
+                        <input ref={inputRef} type="file" hidden accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => setFile(event.target.files?.[0] || null)} />
                         <Button icon={<Upload className="size-4" />} onClick={() => inputRef.current?.click()}>
                             {file ? file.name : "选择图片"}
                         </Button>

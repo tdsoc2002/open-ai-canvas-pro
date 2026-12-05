@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Breadcrumb, Button, Input, Space, Table, Tag, Typography } from "antd";
-import { FolderTree, RefreshCw } from "@/components/ui/icons";
+import { FolderTree, RefreshCw, Search } from "@/components/ui/icons";
 import { EcommerceLibraryPanel } from "./ecommerce-library-panel";
 import { getIndustryCategories, type IndustryCategoryPage, type IndustryCategoryMatch } from "@/services/api/ecommerce-categories";
 
@@ -77,13 +77,22 @@ export default function EcommerceCategoriesPage() {
                 description={data ? `${data.coverage.industryMethods} 套行业方法、${data.coverage.specializedAncestors} 个细分方法祖先；开关在“电商 Skills”中管理。` : undefined}
             />
             <Space wrap>
-                <Input.Search
+                <Input
+                    prefix={<Search className="size-4 text-foreground/40" />}
                     placeholder="搜索中文、英文品类或分类 ID"
                     allowClear
                     value={searchText}
-                    onChange={(event) => setSearchText(event.target.value)}
-                    onSearch={(value) => {
-                        setQuery(value);
+                    onChange={(event) => {
+                        const value = event.target.value;
+                        setSearchText(value);
+                        if (!value) {
+                            setQuery("");
+                            setParent("");
+                            setPage(1);
+                        }
+                    }}
+                    onPressEnter={() => {
+                        setQuery(searchText);
                         setParent("");
                         setPage(1);
                     }}
