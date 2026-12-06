@@ -116,7 +116,7 @@ func (r *Repository) PublicModelAvailabilityLogs(filter PublicModelAvailabilityF
 	if len(filter.ChannelIDs) == 0 || !filter.To.After(filter.From) {
 		return logs, nil
 	}
-	query := whereTimeRange(r.db.Select("channel_id", "model", "status", "created_at"), "api_call_logs.created_at", filter.From, filter.To).
+	query := whereTimeRange(r.db.Select("task_id", "channel_id", "model", "status", "duration_ms", "created_at"), "api_call_logs.created_at", filter.From, filter.To).
 		Where("api_call_logs.channel_id IN ?", filter.ChannelIDs).
 		Where("api_call_logs.user_id <> ''").
 		Where("api_call_logs.model <> ''").
@@ -124,6 +124,19 @@ func (r *Repository) PublicModelAvailabilityLogs(filter PublicModelAvailabilityF
 		Where("api_call_logs.status IN ?", []model.ApiCallStatus{model.ApiCallStatusSucceeded, model.ApiCallStatusFailed}).
 		Order("api_call_logs.created_at asc")
 	return logs, query.Find(&logs).Error
+}
+
+// PublicCompletedTaskTimings 返回近期成功完成任务的起止时间，供公开模型目录计算真实生成耗时。
+func (r *Repository) PublicCompletedTaskTimings(from, to time.Time) ([]model.Task, error) {
+	var tasks []model.Task
+	if !to.After(from) {
+		return tasks, nil
+	}
+	err := whereTimeRange(r.db.Select("id", "started_at", "completed_at", "created_at"), "tasks.created_at", from, to).
+		Where("tasks.status = ?", model.TaskStatusSucceeded).
+		Where("tasks.completed_at IS NOT NULL").
+		Find(&tasks).Error
+	return tasks, err
 }
 
 // AdminModelHealthLogs 返回管理端模型稳定性所需的 create 结果，按时间倒序并限制条数。

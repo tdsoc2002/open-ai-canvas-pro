@@ -7,7 +7,16 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-const publicModelAvailabilityMinimumSamples = 10
+const (
+	publicModelAvailabilityMinimumSamples = 10
+	publicModelDurationMinimumSamples     = 3
+	maxPlausibleGenerationDuration        = 2 * time.Hour
+)
+
+type publicModelTaskSeenKey struct {
+	model  publicModelAvailabilityKey
+	taskID string
+}
 
 type publicModelAvailabilityKey struct {
 	channelID string
@@ -63,6 +72,24 @@ func (s *Service) publicModelAvailability(channels []PublicChannelCatalog, now t
 	if err != nil {
 		return nil, err
 	}
+	completedTasks, err := s.repo.PublicCompletedTaskTimings(from.Add(-2*time.Hour), now)
+	if err != nil {
+		return nil, err
+	}
+	taskDurationByID := make(map[string]int64, len(completedTasks))
+	for _, task := range completedTasks {
+		if task.CompletedAt == nil {
+			continue
+		}
+		start := task.CreatedAt
+		if task.StartedAt != nil && !task.StartedAt.IsZero() {
+			start = *task.StartedAt
+		}
+		duration := task.CompletedAt.Sub(start)
+		if duration > 0 && duration <= maxPlausibleGenerationDuration {
+			taskDurationByID[task.ID] = duration.Milliseconds()
+		}
+	}
 
 	// 从趋势数据逆序遍历导出最近结果，避免第二次全表扫描。
 	recentMap := make(map[publicModelAvailabilityKey][]bool)
@@ -78,21 +105,48 @@ func (s *Service) publicModelAvailability(channels []PublicChannelCatalog, now t
 	}
 
 	last24 := make(map[publicModelAvailabilityKey]*publicModelAvailabilityAccumulator)
+	durations24h := make(map[publicModelAvailabilityKey][]int64)
+	durations7d := make(map[publicModelAvailabilityKey][]int64)
+	seenTasks := make(map[publicModelTaskSeenKey]struct{})
 	trend := make([]map[publicModelAvailabilityKey]*publicModelAvailabilityAccumulator, 7)
 	for index := range trend {
 		trend[index] = make(map[publicModelAvailabilityKey]*publicModelAvailabilityAccumulator)
 	}
+	dayAgo := now.Add(-24 * time.Hour)
 	for _, log := range logs {
 		key := publicModelAvailabilityKey{channelID: log.ChannelID, modelKey: log.Model}
 		if _, ok := known[key]; !ok {
 			continue
 		}
-		if !log.CreatedAt.Before(now.Add(-24 * time.Hour)) {
+		in24h := !log.CreatedAt.Before(dayAgo)
+		if in24h {
 			addAvailabilityLog(last24, key, log)
 		}
 		segment := int(log.CreatedAt.Sub(from) / (24 * time.Hour))
 		if segment >= 0 && segment < len(trend) {
 			addAvailabilityLog(trend[segment], key, log)
+		}
+		if log.Status != model.ApiCallStatusSucceeded {
+			continue
+		}
+		var durationMs int64
+		if log.TaskID != "" {
+			seenKey := publicModelTaskSeenKey{model: key, taskID: log.TaskID}
+			if _, exists := seenTasks[seenKey]; exists {
+				continue
+			}
+			durationMs = taskDurationByID[log.TaskID]
+			if durationMs > 0 {
+				seenTasks[seenKey] = struct{}{}
+			}
+		} else if log.DurationMs > 0 && log.DurationMs <= maxPlausibleGenerationDuration.Milliseconds() {
+			durationMs = log.DurationMs
+		}
+		if durationMs > 0 {
+			durations7d[key] = append(durations7d[key], durationMs)
+			if in24h {
+				durations24h[key] = append(durations24h[key], durationMs)
+			}
 		}
 	}
 
@@ -105,10 +159,11 @@ func (s *Service) publicModelAvailability(channels []PublicChannelCatalog, now t
 			results[i], results[j] = results[j], results[i]
 		}
 		item := &PublicModelAvailability{
-			Trend7d:       make([]PublicModelAvailabilityDay, 0, 7),
-			RecentResults: results,
-			DataState:     publicAvailabilityState(sampleCount(primary), publicModelAvailabilityMinimumSamples),
-			ComputedAt:    now,
+			EstimatedDurationMs: estimatedModelDurationMs(durations24h[key], durations7d[key]),
+			Trend7d:             make([]PublicModelAvailabilityDay, 0, 7),
+			RecentResults:       results,
+			DataState:           publicAvailabilityState(sampleCount(primary), publicModelAvailabilityMinimumSamples),
+			ComputedAt:          now,
 		}
 		if primary != nil {
 			item.SampleCount = primary.total
@@ -176,6 +231,21 @@ func publicAvailabilityRate(item *publicModelAvailabilityAccumulator) *float64 {
 	}
 	rate := float64(item.success) / float64(item.total)
 	return &rate
+}
+
+func estimatedModelDurationMs(last24h []int64, last7d []int64) *int64 {
+	samples := last24h
+	if len(samples) < publicModelDurationMinimumSamples {
+		samples = last7d
+	}
+	if len(samples) < publicModelDurationMinimumSamples {
+		return nil
+	}
+	median := percentile(samples, 0.5)
+	if median <= 0 {
+		return nil
+	}
+	return &median
 }
 
 func publicAvailabilityState(samples int, minimum int) PublicModelAvailabilityDataState {
