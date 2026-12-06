@@ -463,7 +463,7 @@ func validateRegularVideoTask(profile *VideoCapabilityConfig, input canvasGenera
 	if total := profile.References.MaxTotalItems; total != nil && len(input.ReferenceImages)+len(input.ReferenceVideos)+len(input.ReferenceAudios) > *total {
 		return newModelCapabilityArgumentError("referenceNodeIds", "item_count", BadAuthRequest("参考素材总数超过当前模型限制"))
 	}
-	if model.IsVolcengineArkVideoProtocol(model.ChannelInterfaceType(input.Config.InterfaceType)) && len(input.ReferenceAudios) > 0 && len(input.ReferenceImages) == 0 && len(input.ReferenceVideos) == 0 {
+	if iface := model.ChannelInterfaceType(input.Config.InterfaceType); model.IsVolcengineArkVideoProtocol(iface) && iface != model.ChannelInterfaceVolcengineArkSeedance25 && len(input.ReferenceAudios) > 0 && len(input.ReferenceImages) == 0 && len(input.ReferenceVideos) == 0 {
 		return newModelCapabilityArgumentError("referenceNodeIds", "invalid_combination", BadAuthRequest("火山方舟全模态参考不支持纯音频或文本+音频，请同时添加参考图片或参考视频"))
 	}
 	if len(input.ReferenceImages) < profile.References.MinImages {
