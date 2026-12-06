@@ -371,6 +371,15 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		copy.Tack2AI = nil
 		video = &copy
 	}
+	if video.Tack2AI != nil && video.Tack2AI.OutputParameters != nil {
+		output := video.Tack2AI.OutputParameters
+		if !slices.Contains([]string{"", "generate_audio", "audio"}, output.Audio) || !slices.Contains([]string{"", "watermark", "aigc_watermark"}, output.Watermark) {
+			return nil, BadAuthRequest("源点动力视频输出参数映射无效")
+		}
+		if video.GenerateAudio.Supported && output.Audio == "" || video.Watermark.Supported && output.Watermark == "" {
+			return nil, BadAuthRequest("源点动力模型目录未声明所选的声音或水印开关")
+		}
+	}
 	if strings.TrimSpace(protocol) == "autodl-comfyui" {
 		var err error
 		video, err = normalizeAutoDLVideoScreenSpec(video, modelName)

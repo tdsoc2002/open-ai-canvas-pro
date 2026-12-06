@@ -35,13 +35,22 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 	if input.Mode == "image" && strings.TrimSpace(input.Config.InterfaceType) == string(model.ChannelInterfaceOpenAIImage) {
 		aspectRatio = normalizePixelSize(aspectRatio)
 	}
+	images := protocolImageReferences(input)
+	if input.Mode == "video" && strings.TrimSpace(input.Config.InterfaceType) == string(model.ChannelInterfaceVolcengineArkSeedance25) {
+		for _, image := range images {
+			if image.Role == "first_frame" || image.Role == "last_frame" {
+				aspectRatio = "adaptive"
+				break
+			}
+		}
+	}
 	request := protocol.GenerationRequest{
 		ImageParameters: protocolImageParameterValues(input.Config.ImageParameters),
 		Capability:      protocol.Capability(input.Mode),
 		Model:           input.Config.Model,
 		Prompt:          input.Prompt,
 		Instructions:    strings.TrimSpace(input.Config.SystemPrompt),
-		Images:          protocolImageReferences(input),
+		Images:          images,
 		Videos:          protocolMediaReferences(input.ReferenceVideos, "video"),
 		Audios:          protocolMediaReferences(input.ReferenceAudios, "audio"),
 		AspectRatio:     aspectRatio,
@@ -66,16 +75,23 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			"count":             input.Config.Count,
 		},
 	}
-	if input.Mode == "video" && input.Config.InterfaceType == "tack2ai-video" && input.VideoCapability != nil && input.VideoCapability.Tack2AI != nil {
-		mode, roles := tack2aiVideoMode(input.VideoCapability.Tack2AI, input)
-		request.Extra["tack2aiVideoMode"] = mode
-		if len(request.Images) == len(input.ReferenceImages) && len(request.Images) > 0 {
-			for index := range request.Images {
-				request.Images[index].Role = roles[index]
+	if input.Mode == "video" && input.Config.InterfaceType == "tack2ai-video" && input.VideoCapability != nil {
+		video := input.VideoCapability
+		request.Extra["tack2aiVideoOutputSupport"] = map[string]any{"audio": video.GenerateAudio.Supported, "watermark": video.Watermark.Supported}
+		if contract := video.Tack2AI; contract != nil {
+			mode, roles := tack2aiVideoMode(contract, input)
+			request.Extra["tack2aiVideoMode"] = mode
+			if len(request.Images) == len(input.ReferenceImages) && len(request.Images) > 0 {
+				for index := range request.Images {
+					request.Images[index].Role = roles[index]
+				}
 			}
-		}
-		if strings.EqualFold(firstNonEmpty(input.Config.Size, input.VideoCapability.DefaultRatio), "adaptive") {
-			request.Extra["tack2aiVideoRatio"] = "adaptive"
+			if strings.EqualFold(tack2aiVideoRatio(request.Model, mode, firstNonEmpty(input.Config.Size, video.DefaultRatio)), "adaptive") {
+				request.Extra["tack2aiVideoRatio"] = "adaptive"
+			}
+			if fields := contract.OutputParameters; fields != nil {
+				request.Extra["tack2aiVideoOutputParameters"] = map[string]any{"audio": fields.Audio, "watermark": fields.Watermark}
+			}
 		}
 	}
 	for _, message := range input.TextHistory {
@@ -131,6 +147,18 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 				options["omni_reference_task_type"] = taskType
 				request.ProviderOptions[namespace] = options
 			}
+		}
+	}
+	if request.Extra["tack2aiVideoOutputParameters"] != nil {
+		options := request.ProviderOptions["tack2ai-video"]
+		if legacy, ok := options["metadata"].(map[string]any); ok {
+			metadata := maps.Clone(legacy)
+			for _, field := range []string{"generate_audio", "audio", "watermark", "aigc_watermark"} {
+				delete(metadata, field)
+			}
+			options = maps.Clone(options)
+			options["metadata"] = metadata
+			request.ProviderOptions["tack2ai-video"] = options
 		}
 	}
 	if input.Mode == "audio" && input.Config.InterfaceType == tack2aiAudioProtocol && input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Audio != nil {

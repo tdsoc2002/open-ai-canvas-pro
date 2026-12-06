@@ -9,9 +9,15 @@ import (
 )
 
 type Tack2AIVideoCapability struct {
-	Modes      []string                          `json:"modes"`
-	Media      map[string]Tack2AIVideoMediaLimit `json:"media,omitempty"`
-	Conditions []Tack2AIVideoCondition           `json:"conditions,omitempty"`
+	Modes            []string                          `json:"modes"`
+	Media            map[string]Tack2AIVideoMediaLimit `json:"media,omitempty"`
+	Conditions       []Tack2AIVideoCondition           `json:"conditions,omitempty"`
+	OutputParameters *tack2aiVideoOutputParameters     `json:"outputParameters,omitempty"`
+}
+
+type tack2aiVideoOutputParameters struct {
+	Audio     string `json:"audio,omitempty"`
+	Watermark string `json:"watermark,omitempty"`
 }
 
 type Tack2AIVideoMediaLimit struct {
@@ -132,6 +138,16 @@ func tack2aiSingleImageRole(limit Tack2AIVideoMediaLimit, preferred string) stri
 	return preferred // Admission will reject when no role satisfies the model.
 }
 
+func tack2aiVideoRatio(model, mode, ratio string) string {
+	if mode == "image_to_video" || mode == "first_last_frame" {
+		switch model {
+		case "doubao-seedance-2-5-260628", "doubao-seedance-2-5-flash-261115", "minimax h3":
+			return "adaptive"
+		}
+	}
+	return ratio
+}
+
 func validateTack2AIVideoRequest(profile *VideoCapabilityConfig, input canvasGenerationInput, seconds int) error {
 	contract := profile.Tack2AI
 	if contract == nil {
@@ -171,7 +187,7 @@ func validateTack2AIVideoRequest(profile *VideoCapabilityConfig, input canvasGen
 			}
 		}
 	}
-	ratio := firstNonEmpty(input.Config.Size, profile.DefaultRatio)
+	ratio := tack2aiVideoRatio(input.Config.Model, mode, firstNonEmpty(input.Config.Size, profile.DefaultRatio))
 	resolution := firstNonEmpty(videoResolutionNameRequest(profile, input.Config.VQuality), profile.DefaultResolution)
 	options, _ := input.Metadata["providerOptions"].(map[string]any)
 	wire, _ := options["tack2ai-video"].(map[string]any)

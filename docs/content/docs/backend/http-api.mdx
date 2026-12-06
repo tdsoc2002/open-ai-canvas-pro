@@ -618,6 +618,10 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 `POST /admin/channels/:id/models/import` 接收 `{ models, catalogFingerprints? }`；源点动力新模型必须同时提交以原始模型 ID 为键的预览指纹。服务端重取目录并验证所选模型；模型消失、能力变更、协议不支持或指纹不匹配时，不新增任何所选条目。新增条目预填可表达的能力参数，仍停用且未定价，不更新已有模型。动态报价等不由导入接口转换成固定价格。
 
+启用支持目录输出参数的源点动力 TD 插件后，新导入的视频模型按当前 Key 可见目录预填「生成声音」和「水印」的支持状态及默认值。声音映射到视频请求 `parameters.generate_audio` 或 `parameters.audio`，水印映射到 `parameters.watermark` 或 `parameters.aigc_watermark`，具体字段由型号声明决定。关闭某项的「支持」时省略该字段，保留支持但关掉生成选项时传 `false`。
+
+源点动力 TD v1.1.4 支持图片目录中的像素尺寸、通过 `size` 发送比例、仅发送 `aspect_ratio`，以及分辨率档位配合独立比例。图片附加参数按目录和插件共同声明的字段开放。Seedance 2.5 官方标准版、Flash 和 MiniMax H3 的首帧或首尾帧请求使用 `adaptive`。官方 Seedance 2.5 标准版的样片固定提交 480p，生成成片时提交原上游样片任务 ID 和 1080p。
+
 ## 模型规格报价
 
 ### 管理员批量调价

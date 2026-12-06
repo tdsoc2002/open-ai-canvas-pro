@@ -22,14 +22,22 @@ func applyTack2AIH3VideoContract(spec *protocol.RequestSpec, request protocol.Ge
 		mode = "text_to_video"
 	}
 	parameters := map[string]any{"context_ir_enabled": irEnabled}
-	if watermark, ok := protocolBodyObject(original["metadata"])["aigc_watermark"].(bool); ok {
+	output := protocolBodyObject(original["metadata"])
+	if spec.Headers["X-TD-Contract"] == "td.video.v1" {
+		output = protocolBodyObject(original["parameters"])
+	}
+	if watermark, ok := output["aigc_watermark"].(bool); ok {
 		parameters["aigc_watermark"] = watermark
 	}
 	body := map[string]any{
 		"model": request.Model, "mode": mode, "prompt": original["prompt"],
 		"duration": request.Duration, "resolution": request.Resolution, "parameters": parameters,
 	}
-	if ratio := firstNonEmpty(stringValue(request.Extra["tack2aiVideoRatio"]), request.AspectRatio); ratio != "" {
+	ratio := firstNonEmpty(stringValue(request.Extra["tack2aiVideoRatio"]), request.AspectRatio)
+	if spec.Headers["X-TD-Contract"] == "td.video.v1" {
+		ratio = stringValue(original["ratio"])
+	}
+	if ratio != "" {
 		body["ratio"] = ratio
 	}
 	if len(request.Inputs) > 0 {

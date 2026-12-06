@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -59,6 +60,7 @@ type tack2aiCatalogModel struct {
 }
 
 type tack2aiContract struct {
+	ContractID string   `json:"contract_id"`
 	Modalities []string `json:"modalities"`
 	Operations []string `json:"operations"`
 	Revision   string   `json:"capability_revision"`
@@ -86,6 +88,7 @@ type tack2aiMediaInput struct {
 }
 
 type tack2aiParameter struct {
+	Type              json.RawMessage                   `json:"type"`
 	Semantic          string                            `json:"semantic_id"`
 	Values            []any                             `json:"values"`
 	Default           any                               `json:"default"`
@@ -197,6 +200,20 @@ func (s *Service) parseTack2AICatalog(channelID string, items []tack2aiCatalogMo
 			draft.info.UnavailableReason = err.Error()
 		} else {
 			draft.info.Capability, draft.info.Protocol = capability, protocolID
+			if contract.Image != nil {
+				if adapter, ok := registry.Resolve(protocolID); ok {
+					addTack2AIImageOptions(contract.Image, item.Contract.Parameters, adapter.Metadata().ImageParameters)
+				}
+			}
+			if contract.Video != nil && item.Contract.ContractID == "td.video.v1" {
+				if adapter, ok := registry.Resolve(protocolID); ok && tack2aiCatalogVideoOutputs(adapter.Metadata()) {
+					parameters := item.Contract.Parameters["parameters"].Properties
+					audioField, audio := tack2aiVideoOutputToggle(parameters, "generate_audio", "audio")
+					watermarkField, watermark := tack2aiVideoOutputToggle(parameters, "watermark", "aigc_watermark")
+					contract.Video.Tack2AI.OutputParameters = &tack2aiVideoOutputParameters{Audio: audioField, Watermark: watermarkField}
+					contract.Video.GenerateAudio, contract.Video.Watermark = audio, watermark
+				}
+			}
 			if err := validateGenerationInterfaceWithRegistry(registry, capability, protocolID); err != nil {
 				draft.info.UnavailableReason = "源点动力插件协议尚未安装或启用"
 			} else if normalized, err := NormalizeModelCapabilityConfigForModel(capability, protocolID, id, contract, registry); err != nil {
@@ -214,6 +231,22 @@ func (s *Service) parseTack2AICatalog(channelID string, items []tack2aiCatalogMo
 	}
 	sort.Strings(catalog.models)
 	return catalog
+}
+
+func tack2aiCatalogVideoOutputs(metadata protocol.Metadata) bool {
+	return slices.ContainsFunc(metadata.Parameters, func(parameter protocol.Parameter) bool {
+		return parameter.Name == "videoOutputParameters" && parameter.Mapping == "parameters"
+	})
+}
+
+func tack2aiVideoOutputToggle(parameters map[string]tack2aiParameter, fields ...string) (string, VideoBooleanConfig) {
+	for _, field := range fields {
+		if parameter := parameters[field]; string(parameter.Type) == `"boolean"` {
+			value, _ := parameter.Default.(bool)
+			return field, VideoBooleanConfig{Supported: true, Default: value}
+		}
+	}
+	return "", VideoBooleanConfig{}
 }
 
 func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapabilityConfig, error) {
@@ -252,6 +285,8 @@ func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapab
 	case capability == "image" && has("image-generation") && (c.Result.Resource == "" || c.Result.Resource == "image"):
 		id = "tack2ai-image"
 		cfg.Image, err = tack2aiImageConfig(c)
+	case c.ContractID == "td.video-upscale.v1":
+		return "", "", nil, errors.New("源点动力视频超分使用独立处理协议，当前生成插件未提供该能力")
 	case capability == "video" && has("openai-video") && (link == "" || link == "/v1/videos/{id}/content") && (c.Result.Resource == "" || c.Result.Resource == "video"):
 		id = "tack2ai-video"
 		cfg.Video, err = tack2aiVideoConfig(c)
@@ -266,11 +301,22 @@ func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapab
 
 var tack2aiPixels = regexp.MustCompile(`^[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$`)
 var tack2aiRatio = regexp.MustCompile(`^[1-9][0-9]{0,4}:[1-9][0-9]{0,4}$`)
+var tack2aiImageTier = regexp.MustCompile(`(?i)^[1-9][0-9]*k$`)
 
 func tack2aiImageConfig(c *tack2aiContract) (*ImageCapabilityConfig, error) {
 	p := c.Parameters
 	size, ratio, quality := p["size"], p["aspect_ratio"], p["quality"]
-	tiers := strings.Contains(size.Semantic, "tier")
+	sizeValues := slices.DeleteFunc(slices.Clone(size.Values), func(value any) bool { return tack2aiDeclaredString(value) == "auto" })
+	allSizesMatch := func(pattern *regexp.Regexp) bool {
+		for _, value := range sizeValues {
+			if !pattern.MatchString(tack2aiDeclaredString(value)) {
+				return false
+			}
+		}
+		return len(sizeValues) > 0
+	}
+	tiers := strings.Contains(size.Semantic, "tier") || allSizesMatch(tack2aiImageTier)
+	ratioInSize := allSizesMatch(tack2aiRatio)
 	sizeField, ratioField, tierField := "size", "aspectRatio", "imageResolution"
 	_, maskSupported := p["mask"]
 	image := &ImageCapabilityConfig{References: ImageReferenceConfig{
@@ -280,22 +326,12 @@ func tack2aiImageConfig(c *tack2aiContract) (*ImageCapabilityConfig, error) {
 	if !tack2aiRequiredParamsSupported(p, "model", "prompt", "size", "aspect_ratio", "quality", "n", "mask") {
 		return nil, errors.New("图片模型含无法预填的必填参数")
 	}
-	for _, value := range tack2aiStrings(size.Values) {
-		if value == "auto" && !tiers {
-			continue
-		}
-		if !tiers && !tack2aiPixels.MatchString(value) {
-			return nil, errors.New("图片目录未声明可识别的像素尺寸或档位")
-		}
+	if len(sizeValues) > 0 && !tiers && !ratioInSize && !allSizesMatch(tack2aiPixels) {
+		return nil, errors.New("图片目录未声明可识别的像素尺寸、比例或档位")
 	}
-	if !tiers {
-		// "auto" omits the wire field; import only concrete pixel choices so
-		// administrators can attach an unambiguous price tier.
-		size.Values = slices.DeleteFunc(slices.Clone(size.Values), func(value any) bool { return tack2aiDeclaredString(value) == "auto" })
-	}
+	size.Values = sizeValues
 	openPixels := size.Semantic == "image.size.dimensions" && len(p["size"].Values) == 0
-	if tiers && (len(size.Values) == 0 || (ratio.required() && len(ratio.Values) == 0)) ||
-		size.required() && len(size.Values) == 0 && !openPixels || !tiers && ratio.required() {
+	if (tiers || size.required()) && len(size.Values) == 0 && !openPixels || ratio.required() && len(ratio.Values) == 0 {
 		return nil, errors.New("图片尺寸缺少有效的可选值")
 	}
 	for _, value := range tack2aiStrings(ratio.Values) {
@@ -346,10 +382,15 @@ func tack2aiImageConfig(c *tack2aiContract) (*ImageCapabilityConfig, error) {
 			image.Parameters[index].Default = tack2aiChoice(param)
 		}
 	}
-	if tiers {
+	switch {
+	case tiers:
 		set(3, size)
 		set(4, ratio)
-	} else {
+	case ratioInSize:
+		image.Parameters = append(image.Parameters, protocol.ImageParameter{Name: "sizeRatio", Enabled: &enabled, Values: size.Values, Default: tack2aiChoice(size)})
+	case len(size.Values) == 0 && !openPixels:
+		set(4, ratio)
+	default:
 		set(2, size)
 		if openPixels {
 			image.Parameters[2].Enabled = &enabled
@@ -359,6 +400,23 @@ func tack2aiImageConfig(c *tack2aiContract) (*ImageCapabilityConfig, error) {
 		}
 	}
 	return image, nil
+}
+
+func addTack2AIImageOptions(image *ImageCapabilityConfig, parameters map[string]tack2aiParameter, definitions []protocol.ImageParameter) {
+	for _, definition := range definitions {
+		name := definition.Name
+		if definition.Binding != "providerOptions.tack2ai-image."+name {
+			continue
+		}
+		p := parameters[name]
+		if string(p.Type) != strconv.Quote(definition.Type) {
+			continue
+		}
+		image.Parameters = append(image.Parameters, protocol.ImageParameter{
+			Name: name, Enabled: tack2aiBool(true), Values: p.Values, Default: p.Default,
+			Min: p.Min, Max: p.Max, Step: p.Step, MaxLength: p.MaxLength,
+		})
+	}
 }
 
 func tack2aiVideoConfig(c *tack2aiContract) (*VideoCapabilityConfig, error) {

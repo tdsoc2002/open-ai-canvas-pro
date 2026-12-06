@@ -102,6 +102,10 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 		input.Config.Size, input.Config.VQuality = profile.Video.DefaultRatio, profile.Video.DefaultResolution
 		videoSeconds = profile.Video.Duration.Default
 		input.Config.VideoSeconds = strconv.Itoa(videoSeconds)
+		if adapter, ok := release.Registry.Resolve(string(protocol)); string(protocol) == "tack2ai-video" && ok && tack2aiCatalogVideoOutputs(adapter.Metadata()) {
+			input.Config.VideoGenerateAudio = strconv.FormatBool(profile.Video.GenerateAudio.Supported && profile.Video.GenerateAudio.Default)
+			input.Config.VideoWatermark = strconv.FormatBool(profile.Video.Watermark.Supported && profile.Video.Watermark.Default)
+		}
 	}
 	if capability == "audio" && string(protocol) == tack2aiAudioProtocol {
 		capabilityConfig := req.CapabilityConfig
