@@ -13059,16 +13059,19 @@
         align-items: flex-end;
     }
     .canvas-video-frame-pair[data-thumbnail-slots] {
+        --canvas-reference-chip-size: var(--space-10);
+        --canvas-reference-preview-radius: var(--r-md);
         display: flex;
         flex: none;
         align-items: flex-end;
+        gap: var(--space-half);
     }
     .canvas-video-frame-slot {
         display: grid;
         justify-items: center;
         gap: var(--space-1);
-        font-size: var(--fs-caption);
-        font-weight: 600;
+        font-size: var(--fs-label);
+        font-weight: 500;
         line-height: 1;
     }
     .canvas-video-frame-slot .canvas-video-frame-trigger {
@@ -13101,6 +13104,12 @@
     }
     .canvas-video-frame-pair[data-thumbnail-slots] .canvas-video-frame-swap {
         height: var(--canvas-reference-chip-size);
+        min-height: 0;
+        padding-inline: var(--space-1);
+    }
+    .canvas-video-frame-pair[data-thumbnail-slots] .canvas-video-frame-swap svg {
+        width: calc(var(--space-3) + var(--space-half));
+        height: calc(var(--space-3) + var(--space-half));
     }
 
     .canvas-node-composer-footer {

@@ -816,6 +816,11 @@ function CanvasViewportPage() {
         createFileNode,
         startUploadStatus,
         uploadModalOpen,
+        uploadQueue,
+        enqueueUploadFiles,
+        removeUploadQueueItem,
+        retryUploadQueue,
+        clearCompletedUploadQueue,
         uploadStatus,
     } = useCanvasUpload({
         canvasId: projectId,
@@ -3695,7 +3700,15 @@ function CanvasViewportPage() {
                                 onCreateDramaFromStoryboard={shortDramaEnabled ? createDramaFromStoryboard : undefined}
                             />
 
-                            <CanvasUploadModal open={uploadModalOpen} onClose={closeUploadModal} onUpload={handleUploadFiles} />
+                            <CanvasUploadModal
+                                open={uploadModalOpen}
+                                items={uploadQueue}
+                                onClose={closeUploadModal}
+                                onAddFiles={enqueueUploadFiles}
+                                onRemoveItem={removeUploadQueueItem}
+                                onRetry={retryUploadQueue}
+                                onClearCompleted={clearCompletedUploadQueue}
+                            />
 
                             <input ref={imageInputRef} type="file" accept="image/*,video/*,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav" className="hidden" onChange={handleImageInputChange} />
 

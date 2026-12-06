@@ -206,7 +206,13 @@ function FrameMenu({
             theme={theme}
             title={label}
             label={selected?.label || t("canvasC.videoPromptTools.none")}
-            icon={selected?.previewUrl ? <img src={selected.previewUrl} alt="" draggable={thumbnail ? false : undefined} className="size-6 shrink-0 rounded object-cover" /> : <PlaceholderIcon aria-hidden className="size-5 shrink-0 opacity-60" />}
+            icon={
+                selected?.previewUrl ? (
+                    <img src={selected.previewUrl} alt="" draggable={thumbnail ? false : undefined} className="size-6 shrink-0 rounded object-cover" />
+                ) : (
+                    <PlaceholderIcon aria-hidden className={`${thumbnail ? "size-4" : "size-5"} shrink-0 opacity-60`} />
+                )
+            }
             disabled={disabled}
             thumbnail={thumbnail}
             value={value}

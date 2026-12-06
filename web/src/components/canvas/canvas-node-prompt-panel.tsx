@@ -110,7 +110,7 @@ type CanvasNodePromptPanelProps = {
 export type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
 const PROMPT_REFERENCE_SHELF_HEIGHT = 56;
-const PROMPT_FRAME_SHELF_HEIGHT = 80;
+const PROMPT_FRAME_SHELF_HEIGHT = 64;
 // Reserve a useful writing area before content grows; references use their own shelf.
 export const PROMPT_EDITOR_MIN_HEIGHT = 72;
 export const PROMPT_EDITOR_EXPANDED_MIN_HEIGHT = 280;

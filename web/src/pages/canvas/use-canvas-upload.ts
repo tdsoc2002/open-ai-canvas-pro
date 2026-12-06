@@ -5,6 +5,7 @@ import { App } from "antd";
 
 import { CANVAS_IMAGE_ASSET_DND_TYPE } from "@/components/canvas/canvas-asset-tray";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
+import type { CanvasUploadQueueItem } from "@/components/canvas/canvas-upload-modal";
 import { CANVAS_PROJECT_CHAPTER_DND_TYPE, type CanvasProjectChapterPayload } from "@/lib/canvas/canvas-project-chapter-dnd";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -50,15 +51,111 @@ type CanvasUploadProgress = {
     fail: (detail?: string) => void;
 };
 
+type UploadBatchLayout = {
+    origin: Position;
+    anchorTopLeft?: Position;
+    orderedIds: string[];
+    autoPositions: Map<string, Position>;
+};
+
 type FileNodeUploadOptions = {
+    nodeId?: string;
     preserveSelection?: boolean;
+    layoutBatch?: UploadBatchLayout;
     // 批量上传由批量入口统一展示进度、选中结果和汇总提示，并在全部完成后只刷新一次项目。
     batch?: { onLocalOnly: () => void };
     // Agent 输入框添加的附件：用调用方给的节点 ID（输入框立即就能引用它），不弹全局进度、不改选区；
     // 进度、失败原因和「仅本机」都写在节点上，由输入框的附件卡片展示。占位节点还没建出来就失败时
     // （例如图片读不出尺寸），节点上没处写原因，由 onError 交给输入框。
-    quiet?: { nodeId: string; onError?: (details: string) => void };
+    quiet?: {
+        nodeId: string;
+        onProgress?: (percent: number) => void;
+        onLocalOnly?: () => void;
+        onError?: (details: string) => void;
+    };
 };
+
+const UPLOAD_GRID_COL_GAP = 104;
+const UPLOAD_GRID_ROW_GAP = 84;
+const UPLOAD_OBSTACLE_GAP = 104;
+
+function createUploadBatchLayout(origin: Position, orderedIds: string[] = []): UploadBatchLayout {
+    return { origin, orderedIds: [...orderedIds], autoPositions: new Map() };
+}
+
+function applyUploadBatchLayout(nodes: CanvasNodeData[], batch: UploadBatchLayout): CanvasNodeData[] {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const orderedNodes = batch.orderedIds.map((id) => byId.get(id)).filter((node): node is CanvasNodeData => Boolean(node));
+    const movable = orderedNodes.filter((node) => {
+        if (node.metadata?.locked) return false;
+        const autoPos = batch.autoPositions.get(node.id);
+        if (!autoPos) return true;
+        return Math.abs(node.position.x - autoPos.x) < 1 && Math.abs(node.position.y - autoPos.y) < 1;
+    });
+    if (!movable.length) return nodes;
+
+    const plannedCount = Math.max(movable.length, batch.orderedIds.length);
+    const columns = plannedCount <= 1 ? 1 : plannedCount === 2 ? 2 : plannedCount <= 9 ? 3 : 4;
+
+    const relativePositions = new Map<string, Position>();
+    let rowTop = 0;
+    let totalWidth = 0;
+    for (let start = 0; start < movable.length; start += columns) {
+        const row = movable.slice(start, start + columns);
+        let colLeft = 0;
+        let rowHeight = 0;
+        for (const node of row) {
+            relativePositions.set(node.id, { x: colLeft, y: rowTop });
+            colLeft += node.width + UPLOAD_GRID_COL_GAP;
+            rowHeight = Math.max(rowHeight, node.height);
+        }
+        totalWidth = Math.max(totalWidth, colLeft - UPLOAD_GRID_COL_GAP);
+        rowTop += rowHeight + UPLOAD_GRID_ROW_GAP;
+    }
+    const totalHeight = rowTop - UPLOAD_GRID_ROW_GAP;
+
+    const movableIds = new Set(movable.map((node) => node.id));
+    const obstacles = nodes.filter((node) => !movableIds.has(node.id) && node.type !== CanvasNodeType.Frame && !node.metadata?.batchRootId);
+
+    const firstRow = movable.slice(0, columns);
+    const firstRowWidth = firstRow.reduce((sum, node) => sum + node.width, 0) + Math.max(0, firstRow.length - 1) * UPLOAD_GRID_COL_GAP;
+    const firstRowHeight = Math.max(...firstRow.map((node) => node.height));
+
+    const baseTopLeft = batch.anchorTopLeft ?? {
+        x: Math.round(batch.origin.x - firstRowWidth / 2),
+        y: Math.round(batch.origin.y - firstRowHeight / 2),
+    };
+
+    let x = baseTopLeft.x;
+    let y = baseTopLeft.y;
+    const wrapRight = baseTopLeft.x + Math.max(totalWidth, 1600) + 1400;
+    for (let guard = 0; guard < 500; guard += 1) {
+        const rect = { left: x, top: y, right: x + totalWidth, bottom: y + totalHeight };
+        const hit = obstacles.find(
+            (obs) => rect.left < obs.position.x + obs.width + UPLOAD_OBSTACLE_GAP && rect.right + UPLOAD_OBSTACLE_GAP > obs.position.x && rect.top < obs.position.y + obs.height + UPLOAD_OBSTACLE_GAP && rect.bottom + UPLOAD_OBSTACLE_GAP > obs.position.y,
+        );
+        if (!hit) break;
+        const nextX = Math.round(hit.position.x + hit.width + UPLOAD_OBSTACLE_GAP);
+        if (nextX <= wrapRight) {
+            x = nextX;
+        } else {
+            x = baseTopLeft.x;
+            y = Math.round(hit.position.y + hit.height + UPLOAD_OBSTACLE_GAP);
+        }
+    }
+
+    if (movable.length >= Math.min(columns, plannedCount)) {
+        batch.anchorTopLeft = { x, y };
+    }
+
+    return nodes.map((node) => {
+        const rel = relativePositions.get(node.id);
+        if (!rel) return node;
+        const nextPos = { x: Math.round(x + rel.x), y: Math.round(y + rel.y) };
+        batch.autoPositions.set(node.id, nextPos);
+        return { ...node, position: nextPos };
+    });
+}
 
 const SILENT_UPLOAD_PROGRESS: CanvasUploadProgress = { update: () => {}, done: () => {}, fail: () => {} };
 const NODE_STATUS_SUCCESS = "success" as const;
@@ -67,9 +164,6 @@ const BATCH_UPLOAD_CONCURRENCY = 3;
 // 进度回调可能每几毫秒触发一次；节点进度按此间隔合并，避免整份节点数组被高频重建。
 const UPLOAD_PROGRESS_PAINT_MS = 120;
 const UPLOAD_WARM_TIMEOUT_MS = 1500;
-const BATCH_UPLOAD_COLUMNS = 3;
-const BATCH_UPLOAD_COLUMN_GAP = 380;
-const BATCH_UPLOAD_ROW_GAP = 300;
 const CANVAS_BATCH_TABLE_SELECTOR = "[data-canvas-batch-table]";
 
 function isBatchTableDragEvent(event: DragEvent<HTMLElement>) {
@@ -104,13 +198,29 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
     const fileDragDepthRef = useRef(0);
     const [assetPickerOpen, setAssetPickerOpen] = useState(false);
     const [uploadModalOpen, setUploadModalOpen] = useState(false);
+    const [uploadQueue, setUploadQueue] = useState<CanvasUploadQueueItem[]>([]);
     const [uploadStatus, setUploadStatus] = useState<CanvasUploadStatus | null>(null);
     const [fileDropActive, setFileDropActive] = useState(false);
+    const uploadModalOpenRef = useRef(false);
+    const uploadQueueRef = useRef<CanvasUploadQueueItem[]>([]);
+    const uploadBatchLayoutRef = useRef<UploadBatchLayout | null>(null);
+    const uploadQueueWorkersRef = useRef(0);
+
+    const updateUploadQueue = useCallback((updater: (current: CanvasUploadQueueItem[]) => CanvasUploadQueueItem[]) => {
+        const next = updater(uploadQueueRef.current);
+        uploadQueueRef.current = next;
+        setUploadQueue(next);
+        return next;
+    }, []);
 
     const uploadSessionRef = useRef({ active: true });
     useEffect(() => {
         const session = { active: true };
         uploadSessionRef.current = session;
+        uploadQueueRef.current = [];
+        setUploadQueue([]);
+        uploadBatchLayoutRef.current = null;
+        uploadQueueWorkersRef.current = 0;
         return () => {
             session.active = false;
             statusTimersRef.current.forEach((timer) => window.clearTimeout(timer));
@@ -172,7 +282,7 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
             const isCurrent = () => session.active && scope === getActiveUserScope();
             const original = replaceId ? nodesRef.current.find((node) => node.id === replaceId) : undefined;
             if (replaceId && (!original || activeUploadsRef.current.has(replaceId))) return null;
-            const id = replaceId || options.quiet?.nodeId || `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const id = replaceId || options.nodeId || options.quiet?.nodeId || `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             const batch = options.batch;
             const silent = Boolean(batch || options.quiet);
             activeUploadsRef.current.add(id);
@@ -195,7 +305,9 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                                     }
                                   : item,
                           )
-                        : [...current, placeholder],
+                        : options.layoutBatch
+                          ? applyUploadBatchLayout([...current, placeholder], options.layoutBatch)
+                          : [...current, placeholder],
                 );
                 if (!silent && !options.preserveSelection) selectInsertedNode(id, "close");
                 let lastPercent: number | undefined;
@@ -209,6 +321,7 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                     lastPercent = percent;
                     lastPaintAt = now;
                     setNodes((current) => current.map((item) => (item.id === id ? { ...item, metadata: { ...item.metadata, fileUploadProgress: percent } } : item)));
+                    options.quiet?.onProgress?.(percent);
                     progress.update(percent === 100 ? translate("canvasPage.upload.transferred") : translate("canvasPage.upload.uploadedPercent", { percent }), 2);
                 };
                 progress.update(translate("canvasPage.upload.uploadingAndSyncing"), 2);
@@ -295,6 +408,7 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                 );
                 if (localOnly) {
                     if (batch) batch.onLocalOnly();
+                    else if (options.quiet?.onLocalOnly) options.quiet.onLocalOnly();
                     else if (!options.quiet) message.warning(translate("canvasPage.upload.fileSavedLocalOnly"));
                 }
                 return id;
@@ -425,10 +539,175 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
         [getCanvasCenter, message, selectInsertedNode, setContextMenu, setNodes],
     );
 
+    const pumpUploadQueue = useCallback(
+        function pump() {
+            const session = uploadSessionRef.current;
+            const scope = getActiveUserScope();
+            const isCurrent = () => session.active && scope === getActiveUserScope();
+
+            while (uploadQueueWorkersRef.current < BATCH_UPLOAD_CONCURRENCY) {
+                const nextItem = uploadQueueRef.current.find((item) => item.status === "queued");
+                if (!nextItem) break;
+                const nodeId = nextItem.nodeId || `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                const layoutBatch = uploadBatchLayoutRef.current ?? createUploadBatchLayout(nextItem.position, [nodeId]);
+                if (!layoutBatch.orderedIds.includes(nodeId)) layoutBatch.orderedIds.push(nodeId);
+                uploadBatchLayoutRef.current = layoutBatch;
+                uploadQueueWorkersRef.current += 1;
+                updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, nodeId, status: "uploading", percent: 0, localOnly: undefined, error: undefined } : entry)));
+
+                void (async () => {
+                    let errorDetails: string | undefined;
+                    let savedLocalOnly = false;
+                    try {
+                        const hasExistingNode = nodesRef.current.some((node) => node.id === nodeId);
+                        const createdId = await createFileNode(nextItem.file, nextItem.position, hasExistingNode ? nodeId : undefined, {
+                            preserveSelection: true,
+                            layoutBatch,
+                            quiet: {
+                                nodeId,
+                                onProgress: (percent) => {
+                                    if (!isCurrent()) return;
+                                    updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id && entry.status === "uploading" ? { ...entry, percent } : entry)));
+                                },
+                                onLocalOnly: () => {
+                                    savedLocalOnly = true;
+                                },
+                                onError: (details) => {
+                                    errorDetails = details;
+                                },
+                            },
+                        });
+                        if (!isCurrent()) return;
+                        if (createdId) {
+                            updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "done", percent: 100, localOnly: savedLocalOnly, error: undefined } : entry)));
+                        } else if (!errorDetails && !nodesRef.current.some((node) => node.id === nodeId)) {
+                            updateUploadQueue((current) => current.filter((entry) => entry.id !== nextItem.id));
+                        } else {
+                            updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "error", percent: undefined, error: errorDetails || translate("canvasPage.upload.uploadFailed") } : entry)));
+                        }
+                    } finally {
+                        uploadQueueWorkersRef.current = Math.max(0, uploadQueueWorkersRef.current - 1);
+                        if (isCurrent()) {
+                            if (uploadQueueRef.current.some((item) => item.status === "queued")) {
+                                pump();
+                            } else if (uploadQueueWorkersRef.current === 0) {
+                                const snapshot = uploadQueueRef.current;
+                                const doneNodeIds = snapshot.filter((item) => item.status === "done" && item.nodeId && nodesRef.current.some((node) => node.id === item.nodeId)).map((item) => item.nodeId!);
+                                if (doneNodeIds.length && (uploadModalOpenRef.current || selectedNodeIdsRef.current.size === 0)) {
+                                    setSelectedNodeIds(new Set(doneNodeIds));
+                                    setSelectedConnectionId(null);
+                                    if (uploadModalOpenRef.current) setDialogNodeId(null);
+                                }
+                                if (!uploadModalOpenRef.current && snapshot.length) {
+                                    const failedCount = snapshot.filter((item) => item.status === "error").length;
+                                    const localCount = snapshot.filter((item) => item.status === "done" && item.localOnly).length;
+                                    if (!doneNodeIds.length && failedCount) {
+                                        message.error(translate("canvasPage.upload.allFailed"));
+                                    } else if (failedCount) {
+                                        message.warning(translate("canvasPage.upload.addedFilesPartial", { count: doneNodeIds.length, failed: failedCount }));
+                                    } else if (localCount) {
+                                        message.warning(translate("canvasPage.upload.addedFilesLocal", { count: doneNodeIds.length, local: localCount }));
+                                    } else if (doneNodeIds.length) {
+                                        message.success(translate("canvasPage.upload.addedFilesToCanvas", { count: doneNodeIds.length }));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                })();
+            }
+        },
+        [createFileNode, message, nodesRef, selectedNodeIdsRef, setDialogNodeId, setSelectedConnectionId, setSelectedNodeIds, updateUploadQueue],
+    );
+
+    const enqueueUploadFiles = useCallback(
+        (files: File[]) => {
+            const supported: File[] = [];
+            const unsupported: File[] = [];
+            for (const file of files) {
+                if (uploadNodeType(file)) supported.push(file);
+                else unsupported.push(file);
+            }
+            if (unsupported.length === 1) {
+                message.warning(`“${unsupported[0].name}”不是支持的图片、视频、音频或 TXT / Markdown 文件`);
+            } else if (unsupported.length > 1) {
+                message.warning(`已跳过 ${unsupported.length} 个不支持的文件，仅支持图片、视频、音频和 TXT / Markdown`);
+            }
+            if (!supported.length) return;
+            const origin = uploadBatchLayoutRef.current?.origin ?? (uploadTargetRef.current?.position || getCanvasCenter());
+            const layoutBatch = uploadBatchLayoutRef.current ?? createUploadBatchLayout(origin);
+            uploadBatchLayoutRef.current = layoutBatch;
+            const stamp = Date.now();
+            const added: CanvasUploadQueueItem[] = supported.map((file, index) => {
+                const nodeId = `upload-${stamp}-${Math.random().toString(36).slice(2, 7)}-${index}`;
+                layoutBatch.orderedIds.push(nodeId);
+                return {
+                    id: `queue-${stamp}-${Math.random().toString(36).slice(2, 8)}-${index}`,
+                    file,
+                    position: origin,
+                    nodeId,
+                    status: "queued",
+                };
+            });
+            updateUploadQueue((current) => [...current, ...added]);
+            pumpUploadQueue();
+        },
+        [getCanvasCenter, message, pumpUploadQueue, updateUploadQueue],
+    );
+
+    const removeUploadQueueItem = useCallback(
+        (id: string) => {
+            const target = uploadQueueRef.current.find((item) => item.id === id);
+            if (!target || target.status === "uploading") return;
+            const next = updateUploadQueue((current) => current.filter((item) => item.id !== id));
+            if (target.nodeId && target.status !== "done" && uploadBatchLayoutRef.current) {
+                uploadBatchLayoutRef.current.orderedIds = uploadBatchLayoutRef.current.orderedIds.filter((nodeId) => nodeId !== target.nodeId);
+                uploadBatchLayoutRef.current.autoPositions.delete(target.nodeId);
+            }
+            if (next.length === 0) {
+                uploadBatchLayoutRef.current = null;
+            }
+            if (target.status === "error" && target.nodeId) {
+                setNodes((current) => current.filter((node) => !(node.id === target.nodeId && node.metadata?.fileUpload === "error" && !node.metadata?.content)));
+            }
+        },
+        [setNodes, updateUploadQueue],
+    );
+
+    const retryUploadQueue = useCallback(
+        (id?: string) => {
+            let changed = false;
+            updateUploadQueue((current) =>
+                current.map((item) => {
+                    if (item.status !== "error" || (id && item.id !== id)) return item;
+                    changed = true;
+                    return { ...item, status: "queued", percent: undefined, error: undefined };
+                }),
+            );
+            if (changed) pumpUploadQueue();
+        },
+        [pumpUploadQueue, updateUploadQueue],
+    );
+
+    const clearCompletedUploadQueue = useCallback(() => {
+        const next = updateUploadQueue((current) => current.filter((item) => item.status !== "done"));
+        if (next.length === 0) {
+            uploadBatchLayoutRef.current = createUploadBatchLayout(getCanvasCenter());
+        }
+    }, [getCanvasCenter, updateUploadQueue]);
+
     const handleUploadRequest = useCallback(
         (nodeId?: string, position?: Position, options?: Pick<FileNodeUploadOptions, "preserveSelection">) => {
             uploadTargetRef.current = { nodeId, position, ...options };
             if (!nodeId) {
+                const hasActiveOrFailed = uploadQueueRef.current.some((item) => item.status !== "done");
+                if (!hasActiveOrFailed) {
+                    updateUploadQueue(() => []);
+                    uploadBatchLayoutRef.current = createUploadBatchLayout(position || getCanvasCenter());
+                } else if (position) {
+                    uploadBatchLayoutRef.current = createUploadBatchLayout(position);
+                }
+                uploadModalOpenRef.current = true;
                 setUploadModalOpen(true);
                 return;
             }
@@ -447,11 +726,12 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
             }
             imageInputRef.current?.click();
         },
-        [nodesRef],
+        [getCanvasCenter, nodesRef, updateUploadQueue],
     );
 
     const closeUploadModal = useCallback(() => {
         uploadTargetRef.current = null;
+        uploadModalOpenRef.current = false;
         setUploadModalOpen(false);
     }, []);
 
@@ -464,12 +744,9 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
             }
             const center = uploadTargetRef.current?.position || getCanvasCenter();
             const total = supportedFiles.length;
-            const columns = Math.min(BATCH_UPLOAD_COLUMNS, total);
-            const originX = center.x - ((columns - 1) * BATCH_UPLOAD_COLUMN_GAP) / 2;
-            const positionAt = (index: number) => ({
-                x: originX + (index % columns) * BATCH_UPLOAD_COLUMN_GAP,
-                y: center.y + Math.floor(index / columns) * BATCH_UPLOAD_ROW_GAP,
-            });
+            const stamp = Date.now();
+            const orderedIds = supportedFiles.map((_, index) => `upload-${stamp}-${Math.random().toString(36).slice(2, 7)}-${index}`);
+            const layoutBatch = createUploadBatchLayout(center, orderedIds);
             // 单个文件沿用逐步进度；多个文件改为有限并发，整体进度按已完成数量展示。
             const progress = total > 1 ? startUploadStatus(translate("canvasPage.upload.uploadingFiles", { count: total }), translate("canvasPage.upload.completedCount", { done: 0, total }), total, 0) : null;
             const results: Array<string | null> = new Array(total).fill(null);
@@ -487,7 +764,7 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                 while (nextIndex < total) {
                     const index = nextIndex;
                     nextIndex += 1;
-                    results[index] = await createFileNode(supportedFiles[index], positionAt(index), undefined, { batch });
+                    results[index] = await createFileNode(supportedFiles[index], center, undefined, { nodeId: orderedIds[index], layoutBatch, batch });
                     settled += 1;
                     progress?.update(translate("canvasPage.upload.completedCount", { done: settled, total }), settled);
                 }
@@ -849,16 +1126,13 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
             const session = uploadSessionRef.current;
             const scope = getActiveUserScope();
             try {
-                const created = await Promise.all(
-                    payloads.map((payload, index) =>
-                        createAssetPayloadNode(payload, {
-                            x: origin.x + (index % BATCH_UPLOAD_COLUMNS) * BATCH_UPLOAD_COLUMN_GAP,
-                            y: origin.y + Math.floor(index / BATCH_UPLOAD_COLUMNS) * BATCH_UPLOAD_ROW_GAP,
-                        }),
-                    ),
-                );
+                const created = await Promise.all(payloads.map((payload) => createAssetPayloadNode(payload, origin)));
                 if (!session.active || scope !== getActiveUserScope()) return [];
-                setNodes((current) => [...current, ...created]);
+                const layoutBatch = createUploadBatchLayout(
+                    origin,
+                    created.map((node) => node.id),
+                );
+                setNodes((current) => applyUploadBatchLayout([...current, ...created], layoutBatch));
                 setSelectedNodeIds(new Set(created.map((node) => node.id)));
                 setSelectedConnectionId(null);
                 setDialogNodeId(null);
@@ -913,6 +1187,11 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
         replaceNodeMedia,
         startUploadStatus,
         uploadModalOpen,
+        uploadQueue,
+        enqueueUploadFiles,
+        removeUploadQueueItem,
+        retryUploadQueue,
+        clearCompletedUploadQueue,
         uploadStatus,
     };
 }

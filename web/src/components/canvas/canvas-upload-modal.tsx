@@ -1,175 +1,323 @@
-import { useEffect, useState } from "react";
-import { App, Button, Upload, type UploadFile } from "antd";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import { Button } from "antd";
+import { StatusBadge } from "@/components/ui/base/badges";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { FileImage, FileText, Film, Music2, UploadCloud, X } from "@/components/ui/icons";
-
+import { FileImage, FileText, Film, Music2, RotateCw, UploadCloud, X } from "@/components/ui/icons";
+import { formatBytes } from "@/lib/image-utils";
 import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
+import { CANVAS_UPLOAD_ACCEPT, isTextUploadFile } from "@/lib/canvas/canvas-file-upload";
+import type { Position } from "@/types/canvas";
 
-import { CANVAS_UPLOAD_ACCEPT, isTextUploadFile, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+export type CanvasUploadQueueItemStatus = "queued" | "uploading" | "done" | "error";
+
+export type CanvasUploadQueueItem = {
+    id: string;
+    file: File;
+    position: Position;
+    nodeId?: string;
+    status: CanvasUploadQueueItemStatus;
+    percent?: number;
+    localOnly?: boolean;
+    error?: string;
+};
 
 type CanvasUploadModalProps = {
     open: boolean;
+    items: CanvasUploadQueueItem[];
     onClose: () => void;
-    onUpload: (files: File[]) => Promise<boolean>;
+    onAddFiles: (files: File[]) => void;
+    onRemoveItem: (id: string) => void;
+    onRetry: (id?: string) => void;
+    onClearCompleted: () => void;
 };
 
-export function CanvasUploadModal({ open, onClose, onUpload }: CanvasUploadModalProps) {
-    const { message } = App.useApp();
-    const [fileList, setFileList] = useState<UploadFile[]>([]);
-    const [uploading, setUploading] = useState(false);
+const SUPPORTED_TYPE_TAGS = [
+    { icon: FileImage, label: "图片" },
+    { icon: Film, label: "视频" },
+    { icon: Music2, label: "音频" },
+    { icon: FileText, label: "TXT / Markdown" },
+] as const;
+
+export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveItem, onRetry, onClearCompleted }: CanvasUploadModalProps) {
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const dragDepthRef = useRef(0);
+    const [dragging, setDragging] = useState(false);
 
     useEffect(() => {
         if (!open) {
-            setFileList([]);
-            setUploading(false);
+            dragDepthRef.current = 0;
+            setDragging(false);
         }
     }, [open]);
 
-    const submit = async () => {
-        const files = fileList.flatMap((item) => (item.originFileObj ? [item.originFileObj] : []));
-        if (!files.length) return;
-        setUploading(true);
-        try {
-            const pendingUpload = onUpload(files);
-            onClose();
-            await pendingUpload;
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "文件上传失败，请稍后重试");
-        } finally {
-            setUploading(false);
+    const queuedCount = items.filter((item) => item.status === "queued").length;
+    const uploadingCount = items.filter((item) => item.status === "uploading").length;
+    const doneCount = items.filter((item) => item.status === "done").length;
+    const failedCount = items.filter((item) => item.status === "error").length;
+    const activeCount = queuedCount + uploadingCount;
+    const hasItems = items.length > 0;
+
+    const openFilePicker = () => {
+        fileInputRef.current?.click();
+    };
+
+    const handleDragEnter = (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+        dragDepthRef.current += 1;
+        setDragging(true);
+    };
+
+    const handleDragOver = (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (Array.from(event.dataTransfer.types).includes("Files")) {
+            event.dataTransfer.dropEffect = "copy";
         }
     };
 
+    const handleDragLeave = (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) setDragging(false);
+    };
+
+    const handleDrop = (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dragDepthRef.current = 0;
+        setDragging(false);
+        const dropped = Array.from(event.dataTransfer.files || []);
+        if (dropped.length) onAddFiles(dropped);
+    };
+
     return (
-        <AppModal open={open} title={null} footer={null} width="min(720px, calc(100vw - 24px))" destroyOnHidden closable={!uploading} keyboard={!uploading} mask={{ closable: !uploading }} onCancel={onClose} flush>
-            <div className="flex min-h-96 flex-col overflow-hidden">
-                <header className="flex h-14 shrink-0 items-center justify-between border-b border-border py-0 pl-5 pr-12">
-                    <div className="min-w-0">
-                        <div role="heading" aria-level={2} className="text-sm font-semibold leading-5">
-                            上传文件
-                        </div>
-                        <div className="mt-0.5 text-[var(--fs-label)] leading-4 text-foreground/45">批量导入图片、视频、音频和文本到当前画布</div>
+        <AppModal open={open} title={null} footer={null} width="min(560px, calc(100vw - 24px))" destroyOnHidden onCancel={onClose} flush>
+            <div className="flex flex-col overflow-hidden" onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+                <header className="flex h-12 shrink-0 items-center border-b border-border px-5 pr-12">
+                    <div role="heading" aria-level={2} className="text-[var(--fs-heading)] font-semibold leading-[var(--lh-heading)] text-foreground">
+                        上传文件
                     </div>
-                    <span className="shrink-0 text-[var(--fs-label)] text-foreground/45">已选 {fileList.length} 项</span>
                 </header>
 
-                <section className="min-h-0 flex-1 overflow-y-auto p-4">
-                    <Upload.Dragger
-                        accept={CANVAS_UPLOAD_ACCEPT}
-                        multiple
-                        disabled={uploading}
-                        fileList={fileList}
-                        beforeUpload={(file) => {
-                            if (isCanvasUploadFile(file)) return false;
-                            message.warning(`“${file.name}”不是支持的图片、视频、音频或 TXT / Markdown 文件`);
-                            return Upload.LIST_IGNORE;
-                        }}
-                        onChange={({ fileList: nextFileList }) => setFileList(nextFileList)}
-                        showUploadList={false}
-                        styles={{
-                            root: { display: "block", width: "100%" },
-                            trigger: { borderColor: "var(--border)", borderRadius: "var(--r-lg)", background: "var(--workspace-surface)" },
-                        }}
-                    >
-                        <div className="flex min-h-48 flex-col items-center justify-center px-6 py-8 text-center">
-                            <span className="grid size-12 place-items-center rounded-lg bg-foreground/[.06] text-foreground/70">
-                                <UploadCloud className="size-6" aria-hidden="true" />
-                            </span>
-                            <p className="mt-4 text-sm font-medium">拖动文件到这里，或点击选择</p>
-                            <p className="mt-1 text-xs text-foreground/45">支持同时选择多个文件</p>
-                            <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-[var(--fs-label)] text-foreground/45" aria-label="支持的文件类型">
-                                <span className="inline-flex items-center gap-1">
-                                    <FileImage className="size-3.5" aria-hidden="true" />
-                                    图片
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                    <Film className="size-3.5" aria-hidden="true" />
-                                    视频
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                    <Music2 className="size-3.5" aria-hidden="true" />
-                                    音频
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                    <FileText className="size-3.5" aria-hidden="true" />
-                                    TXT / Markdown
-                                </span>
-                            </div>
-                        </div>
-                    </Upload.Dragger>
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    hidden
+                    multiple
+                    accept={CANVAS_UPLOAD_ACCEPT}
+                    onChange={(event) => {
+                        const selected = Array.from(event.target.files || []);
+                        event.currentTarget.value = "";
+                        if (selected.length) onAddFiles(selected);
+                    }}
+                />
 
-                    {fileList.length ? (
-                        <div className="thin-scrollbar mt-3 flex max-h-52 flex-wrap gap-3 overflow-y-auto" aria-label="已选文件">
-                            {fileList.map((file) => (
-                                <article key={file.uid} className="group w-24 min-w-0 overflow-hidden rounded-lg bg-muted">
-                                    <div className="relative aspect-square overflow-hidden bg-muted">
-                                        <CanvasUploadFilePreview file={file} />
-                                        <button
-                                            type="button"
-                                            title={`移除 ${file.name}`}
-                                            aria-label={`移除 ${file.name}`}
-                                            disabled={uploading}
-                                            className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-black/60 text-white transition-opacity hover:bg-black/75 disabled:cursor-not-allowed disabled:opacity-50"
-                                            onClick={() => setFileList((current) => current.filter((item) => item.uid !== file.uid))}
-                                        >
-                                            <X className="size-3.5" aria-hidden="true" />
+                <section className="min-h-0 flex-1 p-4">
+                    {!hasItems ? (
+                        <button
+                            type="button"
+                            onClick={openFilePicker}
+                            className={`flex w-full cursor-pointer flex-col items-center justify-center rounded-[var(--r-lg)] border border-dashed px-6 py-9 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                                dragging ? "border-ring bg-ring/8" : "border-border bg-foreground/[0.02] hover:border-foreground/25 hover:bg-foreground/[0.04]"
+                            }`}
+                        >
+                            <span className="grid size-11 place-items-center rounded-[var(--r-lg)] border border-border/70 bg-background text-foreground/80 shadow-2xs">
+                                <UploadCloud className="size-5" aria-hidden="true" />
+                            </span>
+                            <span className="mt-3.5 text-[var(--fs-body)] font-medium text-foreground">拖动文件到这里，或点击选择</span>
+                            <span className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label="支持的文件类型">
+                                {SUPPORTED_TYPE_TAGS.map(({ icon: Icon, label }) => (
+                                    <span key={label} className="inline-flex items-center gap-1 rounded-[var(--r-md)] bg-foreground/[0.045] px-2 py-1 text-[var(--fs-label)] text-muted-foreground">
+                                        <Icon className="size-3.5 opacity-75" aria-hidden="true" />
+                                        {label}
+                                    </span>
+                                ))}
+                            </span>
+                        </button>
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                onClick={openFilePicker}
+                                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--r-lg)] border border-dashed px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                                    dragging ? "border-ring bg-ring/8" : "border-border bg-foreground/[0.02] hover:border-foreground/25 hover:bg-foreground/[0.04]"
+                                }`}
+                            >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                    <span className="grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] border border-border/70 bg-background text-foreground/75">
+                                        <UploadCloud className="size-4" aria-hidden="true" />
+                                    </span>
+                                    <span className="truncate text-[var(--fs-ui)] font-medium text-foreground">继续拖入或点击添加文件</span>
+                                </span>
+                                <span className="shrink-0 whitespace-nowrap rounded-[var(--r-md)] bg-foreground/[0.06] px-2.5 py-1 text-[var(--fs-label)] font-medium text-foreground/80">添加文件</span>
+                            </button>
+
+                            <div className="mt-3.5 mb-2 flex items-center justify-between gap-2 px-0.5">
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[var(--fs-caption)] text-muted-foreground tabular-nums">
+                                    <span className="font-medium text-foreground/85">上传队列</span>
+                                    <span>· 共 {items.length} 项</span>
+                                    {uploadingCount > 0 ? <span>· 上传中 {uploadingCount}</span> : null}
+                                    {queuedCount > 0 ? <span>· 排队 {queuedCount}</span> : null}
+                                    {doneCount > 0 ? <span>· 已完成 {doneCount}</span> : null}
+                                    {failedCount > 0 ? <span className="text-status-error">· 失败 {failedCount}</span> : null}
+                                </div>
+                                <div className="flex shrink-0 items-center gap-3 text-[var(--fs-label)]">
+                                    {failedCount > 0 ? (
+                                        <button type="button" onClick={() => onRetry()} className="cursor-pointer font-medium text-foreground/75 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                                            全部重试
                                         </button>
-                                    </div>
-                                    <div className="truncate px-2 py-2 text-[var(--fs-micro)] text-foreground/70" title={file.name}>
-                                        {file.name}
-                                    </div>
-                                </article>
-                            ))}
-                        </div>
-                    ) : null}
+                                    ) : null}
+                                    {doneCount > 0 ? (
+                                        <button type="button" onClick={onClearCompleted} className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                                            清空已完成
+                                        </button>
+                                    ) : null}
+                                </div>
+                            </div>
+
+                            <div className="thin-scrollbar max-h-64 divide-y divide-border/70 overflow-y-auto rounded-[var(--r-lg)] border border-border bg-foreground/[0.015]" role="list" aria-label="上传队列">
+                                {items.map((item, index) => {
+                                    const sizeText = formatBytes(item.file.size);
+                                    const canRemove = item.status !== "uploading";
+                                    const removeTitle = item.status === "queued" ? `取消排队 ${item.file.name}` : `移除 ${item.file.name}`;
+                                    return (
+                                        <div key={item.id} role="listitem" className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.025]">
+                                            <span className="min-w-6 shrink-0 whitespace-nowrap text-center text-[var(--fs-label)] text-muted-foreground tabular-nums" aria-hidden="true">
+                                                {index + 1}
+                                            </span>
+                                            <div className="relative size-10 shrink-0 overflow-hidden rounded-[var(--r-md)] border border-border/60 bg-muted">
+                                                <CanvasUploadFilePreview file={item.file} />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="truncate text-[var(--fs-ui)] font-medium leading-5 text-foreground" title={item.file.name}>
+                                                    {item.file.name}
+                                                </div>
+                                                <div className="mt-0.5 flex items-center gap-2 text-[var(--fs-label)] leading-4 text-muted-foreground tabular-nums">
+                                                    <span className="shrink-0 whitespace-nowrap">
+                                                        {uploadFileKindLabel(item.file)}
+                                                        {sizeText ? ` · ${sizeText}` : ""}
+                                                    </span>
+                                                    {item.status === "uploading" ? (
+                                                        <span className="h-1 w-20 shrink-0 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+                                                            <span className="block h-full rounded-full bg-status-loading motion-safe:transition-[width] motion-safe:duration-150" style={{ width: `${Math.max(6, item.percent ?? 8)}%` }} />
+                                                        </span>
+                                                    ) : null}
+                                                    {item.status === "error" && item.error ? (
+                                                        <span className="min-w-0 truncate text-status-error" title={item.error}>
+                                                            · {item.error}
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                            </div>
+                                            <div className="flex shrink-0 items-center gap-1.5">
+                                                {item.status === "queued" ? (
+                                                    <StatusBadge tone="neutral" size="sm" label="排队中" />
+                                                ) : item.status === "uploading" ? (
+                                                    <StatusBadge tone="loading" size="sm" label={item.percent !== undefined ? `上传中 ${item.percent}%` : "上传中"} />
+                                                ) : item.status === "done" ? (
+                                                    <StatusBadge tone={item.localOnly ? "warning" : "success"} size="sm" label={item.localOnly ? "仅本机" : "已添加"} />
+                                                ) : (
+                                                    <StatusBadge tone="error" size="sm" label="失败" title={item.error} />
+                                                )}
+                                                {item.status === "error" ? (
+                                                    <button
+                                                        type="button"
+                                                        title={`重试 ${item.file.name}`}
+                                                        aria-label={`重试 ${item.file.name}`}
+                                                        onClick={() => onRetry(item.id)}
+                                                        className="grid size-6 cursor-pointer place-items-center rounded-[var(--r-md)] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                                    >
+                                                        <RotateCw className="size-3.5" aria-hidden="true" />
+                                                    </button>
+                                                ) : null}
+                                                {canRemove ? (
+                                                    <button
+                                                        type="button"
+                                                        title={removeTitle}
+                                                        aria-label={removeTitle}
+                                                        onClick={() => onRemoveItem(item.id)}
+                                                        className="grid size-6 cursor-pointer place-items-center rounded-[var(--r-md)] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                                    >
+                                                        <X className="size-3.5" aria-hidden="true" />
+                                                    </button>
+                                                ) : (
+                                                    <span className="size-6 shrink-0" aria-hidden="true" />
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
                 </section>
 
-                <footer className="flex h-14 shrink-0 items-center justify-between border-t border-border px-4">
-                    <span className="hidden text-[var(--fs-label)] text-foreground/45 sm:inline">文件将在确认后按顺序添加到画布</span>
-                    <div className="ml-auto flex gap-2">
-                        <Button disabled={uploading} onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button type="primary" icon={<UploadCloud className="size-4" />} disabled={!fileList.length} loading={uploading} onClick={() => void submit()}>
-                            添加到画布{fileList.length ? `（${fileList.length}）` : ""}
-                        </Button>
-                    </div>
+                <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
+                    {!hasItems ? (
+                        <>
+                            <Button onClick={onClose}>关闭</Button>
+                            <Button type="primary" icon={<UploadCloud className="size-4" />} onClick={openFilePicker}>
+                                选择文件
+                            </Button>
+                        </>
+                    ) : activeCount > 0 ? (
+                        <>
+                            <Button onClick={openFilePicker}>继续添加</Button>
+                            <Button type="primary" onClick={onClose}>
+                                后台继续
+                            </Button>
+                        </>
+                    ) : failedCount > 0 ? (
+                        <>
+                            <Button onClick={onClose}>关闭</Button>
+                            <Button type="primary" icon={<RotateCw className="size-3.5" />} onClick={() => onRetry()}>
+                                重试失败项（{failedCount}）
+                            </Button>
+                        </>
+                    ) : (
+                        <>
+                            <Button onClick={openFilePicker}>继续添加</Button>
+                            <Button type="primary" onClick={onClose}>
+                                完成
+                            </Button>
+                        </>
+                    )}
                 </footer>
             </div>
         </AppModal>
     );
 }
 
-function CanvasUploadFilePreview({ file }: { file: UploadFile }) {
-    const source = file.originFileObj;
+function CanvasUploadFilePreview({ file }: { file: File }) {
     const [previewUrl, setPreviewUrl] = useState("");
 
     useEffect(() => {
-        if (!source || (!source.type.startsWith("image/") && !source.type.startsWith("video/"))) return;
-        const objectUrl = URL.createObjectURL(source);
+        if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) return;
+        const objectUrl = URL.createObjectURL(file);
         setPreviewUrl(objectUrl);
         return () => URL.revokeObjectURL(objectUrl);
-    }, [source]);
+    }, [file]);
 
-    if (source?.type.startsWith("image/") && previewUrl) {
-        return <img src={previewUrl} alt={`预览：${file.name}`} className="size-full object-cover" />;
+    if (file.type.startsWith("image/") && previewUrl) {
+        return <img src={previewUrl} alt={`预览：${file.name}`} className="size-full object-cover" decoding="async" />;
     }
-    if (source?.type.startsWith("video/") && previewUrl) {
+    if (file.type.startsWith("video/") && previewUrl) {
         return <video src={previewUrl} aria-label={`预览：${file.name}`} muted playsInline preload="metadata" className="size-full object-cover" />;
     }
     return (
-        <div className="grid size-full place-items-center text-foreground/45">
-            {source && isTextUploadFile(source) ? (
-                <FileText className="size-7" aria-hidden="true" />
-            ) : source && (source.type.startsWith("audio/") || isAudioFile(source)) ? (
-                <Music2 className="size-7" aria-hidden="true" />
-            ) : (
-                <FileImage className="size-7" aria-hidden="true" />
-            )}
+        <div className="grid size-full place-items-center text-muted-foreground">
+            {isTextUploadFile(file) ? <FileText className="size-4" aria-hidden="true" /> : file.type.startsWith("audio/") || isAudioFile(file) ? <Music2 className="size-4" aria-hidden="true" /> : <FileImage className="size-4" aria-hidden="true" />}
         </div>
     );
 }
 
-function isCanvasUploadFile(file: File) {
-    return Boolean(uploadNodeType(file));
+function uploadFileKindLabel(file: File) {
+    if (file.type.startsWith("image/")) return "图片";
+    if (file.type.startsWith("video/")) return "视频";
+    if (file.type.startsWith("audio/") || isAudioFile(file)) return "音频";
+    if (isTextUploadFile(file)) return "文本";
+    return "文件";
 }
