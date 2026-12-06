@@ -198,8 +198,27 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                 ),
             );
             setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, imageBatchExpanded: !node.metadata?.imageBatchExpanded } } : node)));
+            if (isExpanded) {
+                const childIds = new Set(root.metadata.batchChildIds || []);
+                setSelectedNodeIds((current) => {
+                    let hadChild = false;
+                    const next = new Set<string>();
+                    current.forEach((id) => {
+                        if (childIds.has(id)) hadChild = true;
+                        else next.add(id);
+                    });
+                    if (!hadChild) return current;
+                    next.add(nodeId);
+                    return next;
+                });
+                setDialogNodeId((current) => (current && (current === nodeId || childIds.has(current)) ? null : current));
+                setToolbarNodeId((current) => (current && childIds.has(current) ? null : current));
+                setHoveredNodeId((current) => (current && childIds.has(current) ? null : current));
+            } else {
+                setDialogNodeId((current) => (current === nodeId ? null : current));
+            }
         },
-        [nodesRef, setNodes],
+        [nodesRef, setDialogNodeId, setHoveredNodeId, setNodes, setSelectedNodeIds, setToolbarNodeId],
     );
 
     const setBatchPrimary = useCallback(

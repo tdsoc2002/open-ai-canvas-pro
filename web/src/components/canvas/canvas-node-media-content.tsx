@@ -70,13 +70,7 @@ export function ImageNodeContent(props: CanvasNodeContentProps) {
 
 export function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, onToggleBatch }: CanvasNodeContentProps) {
     const isCharacterReference = node.metadata?.workflowKind === "character" && node.metadata?.characterView === "multi";
-    const content = (
-        <EmptyMediaContent
-            icon="image"
-            label={isCharacterReference ? `${node.metadata?.characterName || node.title} · 多视角参考待生成` : "空图片节点"}
-            theme={theme}
-        />
-    );
+    const content = <EmptyMediaContent icon="image" label={isCharacterReference ? `${node.metadata?.characterName || node.title} · 多视角参考待生成` : "空图片节点"} theme={theme} />;
     if (isBatchRoot)
         return (
             <BatchFrame batchPreviewNodes={batchPreviewNodes} batchCount={batchCount} batchExpanded={batchExpanded} batchOpening={batchOpening} batchRecovering={batchRecovering} theme={theme} onToggleBatch={onToggleBatch}>
@@ -466,19 +460,7 @@ const emptyMediaIcons = {
     audio: Music2,
 } as const;
 
-export function EmptyMediaIcon({
-    icon,
-    label,
-    theme,
-    iconWidth = 52,
-    className = "flex size-full items-center justify-center",
-}: {
-    icon: keyof typeof emptyMediaIcons;
-    label: string;
-    theme: CanvasTheme;
-    iconWidth?: number;
-    className?: string;
-}) {
+export function EmptyMediaIcon({ icon, label, theme, iconWidth = 52, className = "flex size-full items-center justify-center" }: { icon: keyof typeof emptyMediaIcons; label: string; theme: CanvasTheme; iconWidth?: number; className?: string }) {
     const Icon = emptyMediaIcons[icon];
     const responsiveWidth =
         icon === "audio"
@@ -891,23 +873,37 @@ export function BatchFrame({
         >
             {isBatchRoot ? (
                 <div className="pointer-events-none absolute inset-0 overflow-visible">
-                    {Array.from({ length: Math.min(batchCount - 1, 5) }).map((_, index) => (
-                        <div
-                            key={index}
-                            className="absolute rounded-[var(--r-lg)] transition-[transform,opacity] duration-200"
-                            style={{
-                                inset: 0,
-                                background: theme.node.panel,
-                                boxShadow: `inset 0 0 0 1px ${theme.node.stroke}`,
-                                opacity: batchExpanded && !batchOpening ? 0.34 : 1,
-                                transform:
-                                    batchOpening || batchRecovering ? `translate(${54 + index * 22}px, ${20 + index * 12}px) rotate(${8 + index * 5}deg) scale(.98)` : `translate(${34 + index * 18}px, ${14 + index * 10}px) rotate(${6 + index * 4}deg)`,
-                                zIndex: -index - 1,
-                            }}
-                        >
-                            {batchPreviewNodes?.[index] ? <BatchPreviewImage node={batchPreviewNodes[index]} /> : null}
-                        </div>
-                    ))}
+                    {Array.from({ length: Math.min(batchCount - 1, 5) }).map((_, index) => {
+                        const canClickStack = !batchExpanded && Boolean(onToggleBatch);
+                        return (
+                            <div
+                                key={index}
+                                className={`absolute rounded-[var(--r-lg)] transition-[transform,opacity] duration-200 ${canClickStack ? "pointer-events-auto cursor-pointer" : "pointer-events-none"}`}
+                                title={canClickStack ? "点击展开图片组" : undefined}
+                                onPointerDown={canClickStack ? (event) => event.stopPropagation() : undefined}
+                                onMouseDown={canClickStack ? (event) => event.stopPropagation() : undefined}
+                                onClick={
+                                    canClickStack
+                                        ? (event) => {
+                                              event.stopPropagation();
+                                              onToggleBatch?.();
+                                          }
+                                        : undefined
+                                }
+                                style={{
+                                    inset: 0,
+                                    background: theme.node.panel,
+                                    boxShadow: `inset 0 0 0 1px ${theme.node.stroke}`,
+                                    opacity: batchExpanded && !batchOpening ? 0.34 : 1,
+                                    transform:
+                                        batchOpening || batchRecovering ? `translate(${54 + index * 22}px, ${20 + index * 12}px) rotate(${8 + index * 5}deg) scale(.98)` : `translate(${34 + index * 18}px, ${14 + index * 10}px) rotate(${6 + index * 4}deg)`,
+                                    zIndex: -index - 1,
+                                }}
+                            >
+                                {batchPreviewNodes?.[index] ? <BatchPreviewImage node={batchPreviewNodes[index]} /> : null}
+                            </div>
+                        );
+                    })}
                 </div>
             ) : null}
             {children}

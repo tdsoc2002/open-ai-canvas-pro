@@ -27,15 +27,7 @@ import copyToClipboard from "copy-to-clipboard";
 import { saveAs } from "file-saver";
 import { serializeSrtEntries } from "@/lib/timeline/srt-parser";
 import { nanoid } from "nanoid";
-import {
-    canvasAppearanceForTheme,
-    DEFAULT_CANVAS_BACKGROUND_MODE,
-    normalizeCanvasAppearance,
-    resolveCanvasAppearance,
-    switchCanvasAppearanceTheme,
-    writeCanvasAppearanceDefault,
-    type CanvasAppearance,
-} from "@/lib/canvas/canvas-appearance";
+import { canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, resolveCanvasAppearance, switchCanvasAppearanceTheme, writeCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { filterCanvasDisplayConnections, persistCanvasHideNodeConnections, readCanvasHideNodeConnections } from "@/lib/canvas/canvas-connection-visibility";
 import { summarizeCanvasContext } from "@/lib/canvas/canvas-context-summary";
@@ -1137,10 +1129,7 @@ function CanvasViewportPage() {
             let nextNodes = previousNodes;
             if (targetNode) {
                 const updatedNode = newRef
-                    ? writeCanvasNodePrompt(
-                          targetNode,
-                          replaceCanvasReferenceMentions(targetNode.metadata?.composerContent ?? targetNode.metadata?.prompt ?? "", oldReference, `@${newRef.label}`, sourceNode.title ? sourceNode.title : newRef.label),
-                      )
+                    ? writeCanvasNodePrompt(targetNode, replaceCanvasReferenceMentions(targetNode.metadata?.composerContent ?? targetNode.metadata?.prompt ?? "", oldReference, `@${newRef.label}`, sourceNode.title ? sourceNode.title : newRef.label))
                     : targetNode;
                 const framePatch =
                     sourceNode.type === CanvasNodeType.Image && sourceNode.metadata?.workflowKind !== "character" && oldReference.nodeId
@@ -1262,6 +1251,12 @@ function CanvasViewportPage() {
             } else if (node.type === CanvasNodeType.Panorama) {
                 // 全景节点是纯查看器，没有可编辑提示词，不弹提示词面板。
                 setDialogNodeId(null);
+            } else if (node.type === CanvasNodeType.Image && Boolean(node.metadata?.batchRootId)) {
+                // 批次展开后的子图点击时只选中，不自动弹出提示词面板；主图直接点击仍展开主图提示词，子图可通过工具栏「显示提示词」按需查看。
+                setDialogNodeId((current) => {
+                    const currentNode = current ? nodesRef.current.find((item) => item.id === current) : undefined;
+                    return currentNode?.type === CanvasNodeType.Config ? current : null;
+                });
             } else if (node.type === CanvasNodeType.Video && node.metadata?.videoDraftSourceTaskId) {
                 setDialogNodeId(node.id);
             } else {
@@ -1297,6 +1292,10 @@ function CanvasViewportPage() {
                 (node.metadata?.workflowKind === "character" && (node.metadata.characterAssetId || node.metadata.officialAssetId))
             ) {
                 setDialogNodeId(null);
+                return;
+            }
+            if (node.type === CanvasNodeType.Image && Boolean(node.metadata?.batchRootId)) {
+                setDialogNodeId((current) => (current === node.id ? current : null));
                 return;
             }
             // A drag selects a new node even though it is not a click. Keep the
@@ -3544,6 +3543,7 @@ function CanvasViewportPage() {
                                 onEditText={openTextNodeEditor}
                                 onDecreaseFont={(node) => handleFontSizeChange(node.id, Math.max(10, (node.metadata?.fontSize || 14) - 2))}
                                 onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}
+                                dialogOpen={Boolean(toolbarNode && dialogNodeId === toolbarNode.id)}
                                 onToggleDialog={(node) => setDialogNodeId((current) => (current === node.id ? null : node.id))}
                                 onGenerateImage={generateImageFromTextNode}
                                 onUpload={(node) => handleUploadRequest(node.id)}

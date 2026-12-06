@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Link2 } from "@/components/ui/icons";
 import { CANVAS_CONNECTION_STROKE_WIDTH, canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/use-theme-store";
@@ -159,6 +159,27 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
         ],
         [props.nodeStackOrder, visibleNodes],
     );
+    const connectionSvgRef = useRef<SVGSVGElement>(null);
+    const previousVisibleIdsRef = useRef<Set<string>>(new Set());
+    useLayoutEffect(() => {
+        const currentIds = new Set(orderedVisibleNodes.map((node) => node.id));
+        let removed = false;
+        for (const id of previousVisibleIdsRef.current) {
+            if (!currentIds.has(id)) {
+                removed = true;
+                break;
+            }
+        }
+        previousVisibleIdsRef.current = currentIds;
+        // 含溢出外部标题的节点从缩放合成层卸载时，强制 Chromium 失效旧瓦片，避免残留幽灵文字。
+        const raster = removed ? connectionSvgRef.current?.parentElement : null;
+        if (!raster) return;
+        raster.style.outline = "1px solid transparent";
+        const frame = requestAnimationFrame(() => {
+            raster.style.outline = "";
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [orderedVisibleNodes]);
     const batchPreviewsRef = useRef(new Map<string, CanvasNodeData[]>());
     const batchPreviews = useMemo(() => {
         const previous = batchPreviewsRef.current;
@@ -189,6 +210,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
     return (
         <>
             <svg
+                ref={connectionSvgRef}
                 className="absolute overflow-visible"
                 viewBox={`${props.connectionLayerBounds.left} ${props.connectionLayerBounds.top} ${props.connectionLayerBounds.width} ${props.connectionLayerBounds.height}`}
                 style={{ left: props.connectionLayerBounds.left, top: props.connectionLayerBounds.top, width: props.connectionLayerBounds.width, height: props.connectionLayerBounds.height, pointerEvents: "none", zIndex: 0 }}

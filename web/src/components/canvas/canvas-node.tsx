@@ -11,6 +11,7 @@ import {
     Download,
     History,
     Image as ImageIcon,
+    Images,
     Lock,
     Maximize2,
     Music2,
@@ -55,6 +56,7 @@ import { canvasNodeRendersStatusContent, canvasNodeUsesCustomContent, CanvasNode
 import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
+const NODE_EXTERNAL_HEADER_MIN_SCALE = 0.35;
 
 type CanvasNodeProps = {
     data: CanvasNodeData;
@@ -174,13 +176,16 @@ export const CanvasNode = React.memo(function CanvasNode({
     const showVersionBadge = !readOnly && Boolean(openMediaVersions) && hasMediaVersionHistory(data);
     const dramaStale = !readOnly && Boolean(dramaStaleNodeIds?.has(data.id));
     const visibleResourceLabel = isVideoNode || data.type === CanvasNodeType.Image || data.type === CanvasNodeType.Text ? undefined : resourceLabel;
-    const showStorageBadge = !readOnly && (hasImageContent || hasAudioContent);
-    const showStatusTrack = Boolean(visibleResourceLabel || data.metadata?.locked || isBatchRoot || (isBatchChild && !readOnly) || showStorageBadge || showVersionBadge || dramaStale);
+    const hasArkBadge = data.type === CanvasNodeType.Image && hasImageContent && Boolean(data.metadata?.assetId);
+    const storageLocation = resourceStorageLocation(data.metadata?.storageKey);
+    const showStorageBadge = !readOnly && (hasImageContent || hasAudioContent) && data.metadata?.status !== "loading" && !data.metadata?.fileUpload && !data.metadata?.importSource && storageLocation !== "oss";
+    const hasLayerControls = Boolean(data.metadata?.imageLayerGroup && !readOnly);
+    const showStatusTrack = Boolean(visibleResourceLabel || hasArkBadge || data.metadata?.locked || hasLayerControls || (isBatchChild && !readOnly) || showStorageBadge || showVersionBadge || dramaStale);
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const showConnectionRails = !isConnecting && (hovered || isSelected || isFocusRelated);
     const mediaActive = Boolean(mediaPlayback);
     const effectiveRenderLOD: CanvasNodeRenderLOD = renderLOD === "full" || hovered || isEditingContent || isEditingTitle || mediaActive ? "full" : renderLOD;
-    const showChrome = effectiveRenderLOD === "full";
+    const showChrome = effectiveRenderLOD === "full" && !(isBatchChild && batchClosing);
     const showOverviewOutline = renderLOD !== "full" && !isSelected;
     const overviewOutlineWidth = "calc(var(--stroke-1) * var(--canvas-live-inverse-scale, 1))";
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
@@ -264,7 +269,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`,
                     width: data.width,
                     height: data.height,
-                    contain: "layout style",
+                    contain: isBatchChild && batchClosing ? undefined : "layout style",
                     ...(entranceDelay === null ? {} : { "--agent-enter-delay": `${entranceDelay}ms` }),
                 } as CSSProperties
             }
@@ -289,6 +294,15 @@ export const CanvasNode = React.memo(function CanvasNode({
                     editing={isEditingTitle}
                     draft={titleDraft}
                     theme={theme}
+                    batchToggle={
+                        isBatchRoot && onToggleBatch
+                            ? {
+                                  expanded: batchExpanded,
+                                  isLayerGroup: Boolean(data.metadata?.imageLayerGroup),
+                                  onToggle: () => onToggleBatch(data.id),
+                              }
+                            : undefined
+                    }
                     onDraftChange={(value) => {
                         setTitleDraft(value);
                         onTitleChange?.(data.id, value);
@@ -458,11 +472,11 @@ export const CanvasNode = React.memo(function CanvasNode({
                 ) : null}
 
                 {showChrome && showStatusTrack ? (
-                    <div className="absolute right-3 top-3 z-[var(--node-z-overlay)] flex min-w-0 items-center justify-end gap-1 max-w-[calc(100%-24px)]">
+                    <div className="absolute right-3 top-3 z-[var(--node-z-overlay)] flex min-w-0 max-w-[calc(100%-24px)] items-center justify-end gap-1">
                         {visibleResourceLabel ? <ResourceLabelBadge reference={visibleResourceLabel} theme={theme} /> : null}
                         {data.type === CanvasNodeType.Image && hasImageContent && data.metadata?.assetId ? <ArkCertificationBadge assetId={data.metadata.assetId} storageKey={data.metadata.storageKey} /> : null}
-                        {showStorageBadge ? <ResourceStorageBadge storageKey={data.metadata?.storageKey} active={isActive} theme={theme} /> : null}
-                        {isBatchRoot ? <BatchToggleBadge count={batchCount} expanded={batchExpanded} theme={theme} onToggle={() => onToggleBatch?.(data.id)} /> : null}
+                        {showStorageBadge ? <ResourceStorageBadge storageKey={data.metadata?.storageKey} active={isActive} /> : null}
+                        {data.metadata?.imageLayerGroup && !readOnly ? <CanvasImageLayerControls node={data} /> : null}
                         {data.metadata?.imageLayerGroup && !readOnly ? <CanvasImageLayerControls node={data} /> : null}
                         {isBatchChild && !data.metadata?.imageLayer && !data.metadata?.layerExtraction && !readOnly ? (
                             <BatchPrimaryBadge visible={batchPrimary || hovered || isSelected} selected={batchPrimary} theme={theme} onSelect={() => onSetBatchPrimary?.(data)} />
@@ -614,15 +628,16 @@ function ArkCertificationBadge({ assetId, storageKey }: { assetId: string; stora
     );
 }
 
-function ResourceStorageBadge({ storageKey, active, theme }: { storageKey?: string; active: boolean; theme: CanvasTheme }) {
+function ResourceStorageBadge({ storageKey, active }: { storageKey?: string; active: boolean }) {
     const location = resourceStorageLocation(storageKey);
-    const background = active ? (location === "local" ? "rgba(245,158,11,.9)" : theme.accent.primary) : "rgba(0,0,0,.35)";
+    if (location === "oss") return null;
     return (
         <span
-            className="pointer-events-auto shrink-0 rounded-md px-2 py-1 text-[var(--fs-tiny)] font-medium leading-none"
-            style={{ background, color: active && location !== "local" ? theme.accent.onPrimary : "#ffffff", opacity: active ? 1 : 0.75 }}
+            className="pointer-events-auto inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[var(--fs-tiny)] font-medium leading-none"
+            style={{ background: active ? "rgba(245,158,11,.92)" : "rgba(0,0,0,.55)", color: "#ffffff", opacity: active ? 1 : 0.88 }}
             title={resourceStorageTitle(storageKey)}
         >
+            <AlertCircle aria-hidden className="size-3" style={{ color: active ? "#ffffff" : "var(--status-warning)" }} />
             {resourceStorageLabel(storageKey)}
         </span>
     );
@@ -687,14 +702,17 @@ function NodeLockBadge({ theme }: { theme: CanvasTheme }) {
     );
 }
 
-function BatchToggleBadge({ count, expanded, theme, onToggle }: { count: number; expanded: boolean; theme: CanvasTheme; onToggle: () => void }) {
+function BatchToggleBadge({ expanded, isLayerGroup = false, theme, onToggle }: { expanded: boolean; isLayerGroup?: boolean; theme: CanvasTheme; onToggle: () => void }) {
+    const text = expanded ? "收起" : "展开";
+    const ariaLabel = expanded ? (isLayerGroup ? "收起图层" : "收起图片组") : isLayerGroup ? "展开图层" : "展开图片组";
     return (
         <button
             type="button"
-            className="canvas-node-tool-button inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[var(--fs-tiny)] font-semibold backdrop-blur-md"
-            style={{ background: `${theme.toolbar.panel}d9`, borderColor: `${theme.toolbar.border}cc`, color: theme.node.text }}
+            className="canvas-node-tool-button inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--r-md)] border px-2 text-xs font-medium shadow-[var(--elevation-card)]"
+            style={{ background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }}
             aria-expanded={expanded}
-            aria-label={expanded ? "收起图片组" : "展开图片组"}
+            aria-label={ariaLabel}
+            title={ariaLabel}
             onClick={(event) => {
                 event.stopPropagation();
                 onToggle();
@@ -702,10 +720,9 @@ function BatchToggleBadge({ count, expanded, theme, onToggle }: { count: number;
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            <span className="leading-none" style={{ color: theme.accent.primary }}>
-                {count}
-            </span>
-            <ChevronRight className={`size-3 opacity-55 transition-transform ${expanded ? "rotate-90" : ""}`} />
+            <Images className="size-3.5 shrink-0 opacity-75" />
+            <span className="leading-none">{text}</span>
+            <ChevronRight className={`size-3 shrink-0 opacity-60 transition-transform ${expanded ? "rotate-90" : ""}`} />
         </button>
     );
 }
@@ -779,8 +796,6 @@ function ResizeHandle({ corner, onPointerDown }: { corner: NodeResizeCorner; onP
     return <div data-resize-corner={corner} className={`absolute z-[var(--node-z-handle)] size-7 touch-none ${positionClass}`} onPointerDown={(event) => onPointerDown(event, corner)} onMouseDown={(event) => event.stopPropagation()} />;
 }
 
-const NODE_EXTERNAL_HEADER_MIN_SCALE = 0.35;
-
 function formatMediaDimensionLabel(node: CanvasNodeData, hasVisualMediaContent: boolean) {
     const width = node.metadata?.naturalWidth;
     const height = node.metadata?.naturalHeight;
@@ -797,6 +812,7 @@ function NodeExternalHeader({
     editing,
     draft,
     theme,
+    batchToggle,
     onDraftChange,
     onEdit,
     onCommit,
@@ -810,24 +826,29 @@ function NodeExternalHeader({
     editing: boolean;
     draft: string;
     theme: CanvasTheme;
+    batchToggle?: { expanded: boolean; isLayerGroup: boolean; onToggle: () => void };
     onDraftChange: (value: string) => void;
     onEdit: () => void;
     onCommit: () => void;
     onCancel: () => void;
 }) {
-    // 标题保持屏幕尺寸只适用于近景；远景继续反向缩放会遮住节点和连线。
-    if (scale < NODE_EXTERNAL_HEADER_MIN_SCALE && !editing) return null;
+    // 标题保持屏幕尺寸只适用于近景；远景继续反向缩放会遮住节点和连线。多图折叠入口在可见 LOD 下始终保留。
+    const showTitle = scale >= NODE_EXTERNAL_HEADER_MIN_SCALE || editing;
+    if (!showTitle && !batchToggle) return null;
     const inverseScale = 1 / Math.max(scale, 0.05);
     const Icon = nodeTypeIcon(node);
-    const maxHeaderWidth = Math.min(240, node.width * scale);
+    const screenNodeWidth = node.width * scale;
+    const maxHeaderWidth = Math.min(240, screenNodeWidth);
+    const fullWidth = Boolean(dimensionLabel || batchToggle);
+    const showDimension = Boolean(dimensionLabel && showTitle && (!batchToggle || screenNodeWidth >= 240));
 
     return (
         <div
-            className="canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex h-6 items-center gap-1 overflow-hidden"
+            className={`canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex items-center gap-2 ${batchToggle ? "h-8 pb-1.5 overflow-visible" : "h-6 overflow-hidden"}`}
             style={
                 {
-                    width: dimensionLabel ? "calc(var(--canvas-node-width) * var(--canvas-live-scale, 1))" : undefined,
-                    maxWidth: dimensionLabel ? undefined : maxHeaderWidth,
+                    width: fullWidth ? "calc(var(--canvas-node-width) * var(--canvas-live-scale, 1))" : undefined,
+                    maxWidth: fullWidth ? undefined : maxHeaderWidth,
                     "--canvas-node-width": `${node.width}px`,
                     borderRadius: "var(--r-sm)",
                     background: "transparent",
@@ -840,47 +861,54 @@ function NodeExternalHeader({
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            <div className="flex min-w-0 items-center gap-1" style={{ maxWidth: maxHeaderWidth }}>
-                <Icon className="size-3 shrink-0" strokeWidth={1.8} />
-                {editing ? (
-                    <input
-                        autoFocus
-                        value={draft}
-                        readOnly={!editable}
-                        className="h-6 min-w-20 max-w-[190px] flex-1 truncate rounded bg-transparent px-2 text-xs font-medium outline-none"
-                        style={{ background: "transparent", color: theme.node.text }}
-                        onChange={(event) => onDraftChange(event.target.value)}
-                        onFocus={(event) => event.currentTarget.select()}
-                        onBlur={onCommit}
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter") event.currentTarget.blur();
-                            if (event.key === "Escape") onCancel();
-                        }}
-                        aria-label="节点名称"
-                    />
-                ) : editable ? (
-                    <button
-                        type="button"
-                        className="group flex min-w-0 flex-1 items-center gap-1 rounded px-0.5 text-xs font-medium outline-none transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1"
-                        style={{ opacity: active ? 1 : 0.78, outlineColor: theme.node.muted }}
-                        onClick={onEdit}
-                        aria-label={`编辑节点名称：${node.title}`}
-                    >
-                        <span className="min-w-0 flex-1 truncate" title={node.title}>
+            {showTitle ? (
+                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" style={{ maxWidth: maxHeaderWidth }}>
+                    <Icon className="size-3 shrink-0" strokeWidth={1.8} />
+                    {editing ? (
+                        <input
+                            autoFocus
+                            value={draft}
+                            readOnly={!editable}
+                            className="h-6 min-w-20 max-w-[190px] flex-1 truncate rounded bg-transparent px-2 text-xs font-medium outline-none"
+                            style={{ background: "transparent", color: theme.node.text }}
+                            onChange={(event) => onDraftChange(event.target.value)}
+                            onFocus={(event) => event.currentTarget.select()}
+                            onBlur={onCommit}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") event.currentTarget.blur();
+                                if (event.key === "Escape") onCancel();
+                            }}
+                            aria-label="节点名称"
+                        />
+                    ) : editable ? (
+                        <button
+                            type="button"
+                            className="group flex min-w-0 flex-1 items-center gap-1 rounded px-0.5 text-xs font-medium outline-none transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1"
+                            style={{ opacity: active ? 1 : 0.78, outlineColor: theme.node.muted }}
+                            onClick={onEdit}
+                            aria-label={`编辑节点名称：${node.title}`}
+                        >
+                            <span className="min-w-0 flex-1 truncate" title={node.title}>
+                                {node.title}
+                            </span>
+                            <Pencil className="size-2.5 shrink-0 opacity-55 transition-opacity group-hover:opacity-100" />
+                        </button>
+                    ) : (
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium" title={node.title} style={{ opacity: active ? 1 : 0.78 }}>
                             {node.title}
                         </span>
-                        <Pencil className="size-2.5 shrink-0 opacity-55 transition-opacity group-hover:opacity-100" />
-                    </button>
-                ) : (
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium" title={node.title} style={{ opacity: active ? 1 : 0.78 }}>
-                        {node.title}
-                    </span>
-                )}
-            </div>
-            {dimensionLabel ? (
-                <span className="ml-auto shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums" style={{ color: theme.node.muted }}>
-                    {dimensionLabel}
-                </span>
+                    )}
+                </div>
+            ) : null}
+            {showDimension || batchToggle ? (
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                    {showDimension ? (
+                        <span className="shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums" style={{ color: theme.node.muted }}>
+                            {dimensionLabel}
+                        </span>
+                    ) : null}
+                    {batchToggle ? <BatchToggleBadge expanded={batchToggle.expanded} isLayerGroup={batchToggle.isLayerGroup} theme={theme} onToggle={batchToggle.onToggle} /> : null}
+                </div>
             ) : null}
         </div>
     );

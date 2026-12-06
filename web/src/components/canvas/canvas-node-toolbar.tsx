@@ -38,6 +38,7 @@ type CanvasNodeToolbarProps = {
     onDecreaseFont: (node: CanvasNodeData) => void;
     onIncreaseFont: (node: CanvasNodeData) => void;
     onToggleDialog: (node: CanvasNodeData) => void;
+    dialogOpen?: boolean;
     onAnnotate: (node: CanvasNodeData) => void;
     onAnnotationEdit: (node: CanvasNodeData) => void;
     onTextEdit: (node: CanvasNodeData) => void;
@@ -114,6 +115,7 @@ export function CanvasNodeToolbar({
     onDecreaseFont,
     onIncreaseFont,
     onToggleDialog,
+    dialogOpen = false,
     onAnnotate,
     onAnnotationEdit,
     onTextEdit,
@@ -214,7 +216,8 @@ export function CanvasNodeToolbar({
             const preferredLeft = nodeLeft + nodeWidth / 2;
             const halfToolbar = toolbarWidth / 2;
             const preferredAnchorLeft = Math.min(Math.max(preferredLeft, availableBounds.left + halfToolbar), Math.max(availableBounds.left + halfToolbar, availableBounds.right - halfToolbar));
-            const above = nodeTop - 30;
+            const hasBatchHeader = Boolean(visualNode.metadata?.isBatchRoot && ((visualNode.metadata.batchChildIds?.length || 0) > 1 || visualNode.metadata.imageLayerGroup));
+            const above = nodeTop - (hasBatchHeader ? 40 : 30);
             const preferredAnchorTop = Math.max(availableBounds.top + toolbarHeight, Math.min(above, availableBounds.bottom));
             // 面板在定位时发布矩形；这里不读取 DOM，可在实时平移和尺寸收敛后继续避让。
             const { left, top } = avoidCanvasNodePanels({ left: preferredAnchorLeft, top: preferredAnchorTop }, { width: toolbarWidth, height: toolbarHeight }, availableBounds, canvasNodePanelBounds(container));
@@ -367,6 +370,7 @@ export function CanvasNodeToolbar({
         canRedo: false,
         node,
         nodeMetadata: node.metadata,
+        dialogOpen,
         extractingVideoFrames,
         extractingAudio,
         trimmingVideo,
