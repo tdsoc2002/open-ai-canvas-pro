@@ -1,6 +1,6 @@
-import { Bot, Command, Home, Search, X } from "@/components/ui/icons";
+import { Bot, Command, Home, Search, X, type IconComponent } from "@/components/ui/icons";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { navigationTools } from "@/constant/navigation-tools";
@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 type PaletteEntry = {
     id: string;
     title: string;
-    icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+    icon: IconComponent;
     to?: string;
     run?: () => void;
 };

@@ -581,7 +581,7 @@ export function CanvasNodePromptPanel({
                 menuItemSelectedIcon={null}
                 listHeight={480}
                 virtual={false}
-                getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
+                getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                 ariaLabel={t("canvasC.videoPromptTools.mode")}
                 value={videoMode}
                 disabled={Boolean(node.metadata?.locked)}
@@ -830,7 +830,7 @@ export function CanvasNodePromptPanel({
                         countLimit={batchLimit}
                         composerTrigger
                         placement={expanded ? "bottomRight" : "bottomLeft"}
-                        getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
+                        getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                         onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
                         onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                         onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
@@ -843,7 +843,7 @@ export function CanvasNodePromptPanel({
                         videoCount={videoGenerationCount}
                         composerTrigger
                         placement={expanded ? "bottomRight" : "bottomLeft"}
-                        getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
+                        getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                         onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
                     />
                 ) : mode === "audio" ? (
@@ -852,7 +852,7 @@ export function CanvasNodePromptPanel({
                         references={activeReferences}
                         referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
                         placement={expanded ? "bottomRight" : "bottomLeft"}
-                        getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
+                        getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                         onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
                         onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
                     />

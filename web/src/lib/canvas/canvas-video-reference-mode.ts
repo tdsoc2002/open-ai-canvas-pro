@@ -76,7 +76,7 @@ export function canvasVideoFrameIssue(metadata: CanvasNodeMetadata | undefined, 
     return "";
 }
 
-export function attachVideoFrameConnection(nodes: CanvasNodeData[], connections: readonly Pick<CanvasConnection, "fromNodeId" | "toNodeId">[], connection: Pick<CanvasConnection, "fromNodeId" | "toNodeId">) {
+export function attachVideoFrameConnection(nodes: CanvasNodeData[], connections: readonly Pick<CanvasConnection, "fromNodeId" | "toNodeId">[], connection: Pick<CanvasConnection, "fromNodeId" | "toNodeId">): CanvasNodeData[] {
     const source = nodes.find((node) => node.id === connection.fromNodeId);
     const target = nodes.find((node) => node.id === connection.toNodeId);
     if (!source || !target || target.type !== CanvasNodeType.Video) return nodes;

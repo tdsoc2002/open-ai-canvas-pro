@@ -615,8 +615,8 @@ export function ModelPickerOption({
     const capabilityTag = referenceCapabilityTag(references);
     const capabilityItems = [
         { key: "image", label: "图片", count: references?.maxImages, Icon: ImageIcon },
-        { key: "video", label: "视频", count: references?.maxVideos, Icon: Video },
-        { key: "audio", label: "音频", count: references?.maxAudios, Icon: Music2 },
+        { key: "video", label: "视频", count: references && "maxVideos" in references ? references.maxVideos : undefined, Icon: Video },
+        { key: "audio", label: "音频", count: references && "maxAudios" in references ? references.maxAudios : undefined, Icon: Music2 },
     ].filter((item): item is { key: string; label: string; count: number; Icon: typeof ImageIcon } => typeof item.count === "number" && Number.isFinite(item.count) && item.count > 0);
     const costTags = cost?.tags;
     const name = label || pickerModelDisplayName(config, model, showConfiguredModelName);

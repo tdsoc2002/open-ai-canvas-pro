@@ -50,8 +50,8 @@ export function CanvasAgentVideoApprovalSettings({ initial, value, theme, disabl
         });
     };
 
-    const changeOption = (key: "vquality" | "size" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoArkPrivateAssetUpload", next: string) => {
-        if (disabled) return;
+    const changeOption = (key: "vquality" | "size" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoArkPrivateAssetUpload" | "videoCount", next: string) => {
+        if (disabled || key === "videoCount") return;
         const nextSettings: AgentMediaSettings = {
             ...settings,
             size: key === "size" ? next : settings.size,
