@@ -216,6 +216,7 @@ export type PublicChannelModel = {
 export type PublicChannelModelAvailability = {
     rate24h: number | null;
     sampleCount24h: number;
+    estimatedDurationMs?: number;
     trend7d: PublicChannelModelAvailabilityDay[];
     recentResults?: boolean[];
     dataState: "ready" | "insufficient" | "no_data";

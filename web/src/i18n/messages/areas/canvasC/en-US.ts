@@ -14,7 +14,6 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         allMode: "References",
         imageMode: "Image to video",
         frameMode: "Start/end frames",
-        imageRefMode: "Image reference",
         editMode: "Video edit",
         extendMode: "Video extend",
         swap: "Swap start and end frames",

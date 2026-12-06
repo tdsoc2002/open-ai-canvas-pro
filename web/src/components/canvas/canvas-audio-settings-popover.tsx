@@ -33,17 +33,26 @@ type AudioPopoverProps = {
     onBindingsChange?: (bindings: CanvasAudioVoiceBinding[]) => void;
     onConfigChange: (key: CanvasAudioSettingKey, value: string) => void;
     placement?: CanvasSettingsPlacement;
+    getPopupContainer?: (triggerNode: HTMLElement) => HTMLElement;
 };
 
-export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], references, onBindingsChange, onConfigChange, placement }: AudioPopoverProps) {
+export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], references, onBindingsChange, onConfigChange, placement, getPopupContainer }: AudioPopoverProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const source = canvasAudioSource(config, referenceAudioLabels);
     const referenceVoice = source.mode === "unified_edit" && referenceAudioLabels.length > 0;
     const parts = [source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice ? [] : [audioSpeedLabel(config.audioSpeed)])];
     return (
-        <CanvasSettingsPopover label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")} composerValues={parts} placement={placement}>
-            <AudioSettingsPanel config={{ ...config, audioMode: source.mode }} referenceAudioLabels={referenceAudioLabels} references={references} onBindingsChange={onBindingsChange} onConfigChange={onConfigChange} theme={theme} className="space-y-4" />
+        <CanvasSettingsPopover label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")} composerValues={parts} placement={placement} getPopupContainer={getPopupContainer}>
+            <AudioSettingsPanel
+                config={{ ...config, audioMode: source.mode }}
+                referenceAudioLabels={referenceAudioLabels}
+                references={references}
+                onBindingsChange={onBindingsChange}
+                onConfigChange={onConfigChange}
+                theme={theme}
+                className="canvas-audio-settings-panel space-y-4"
+            />
         </CanvasSettingsPopover>
     );
 }

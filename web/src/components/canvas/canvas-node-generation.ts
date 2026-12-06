@@ -20,7 +20,6 @@ import {
     VIDEO_EDIT_EMPTY_ISSUE,
     VIDEO_EXTEND_EMPTY_ISSUE,
     VIDEO_FRAME_MENTION_ISSUE,
-    VIDEO_IMAGE_REF_EMPTY_ISSUE,
     canvasVideoFrameIssue,
     canvasVideoFrameNodeIds,
     canvasVideoReferenceMode,
@@ -142,17 +141,12 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
             ? []
             : useFrameSlots
               ? frameIds
-              : videoMode === "image_ref"
-                ? mentionInputs.filter((input) => input.type === "image" || input.type === "character").map((input) => input.nodeId)
-                : videoMode === "edit" || videoMode === "extend"
-                  ? mentionInputs.filter((input) => input.type === "video" || input.type === "image" || input.type === "character").map((input) => input.nodeId)
-                  : undefined;
+              : videoMode === "edit" || videoMode === "extend"
+                ? mentionInputs.filter((input) => input.type === "video" || input.type === "image" || input.type === "character").map((input) => input.nodeId)
+                : undefined;
     const assertVideoModeContext = (context: NodeGenerationContext) => {
         if (videoMode === "all" && !context.referenceImages.length && !context.referenceVideos.length && !context.referenceAudios.length && !context.characterReferences.length) {
             throw new Error(VIDEO_ALL_EMPTY_ISSUE);
-        }
-        if (videoMode === "image_ref" && !context.referenceImages.length && !context.characterReferences.length) {
-            throw new Error(VIDEO_IMAGE_REF_EMPTY_ISSUE);
         }
         if (videoMode === "edit" && !context.referenceVideos.length) {
             throw new Error(VIDEO_EDIT_EMPTY_ISSUE);
@@ -168,11 +162,15 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
         const autoMediaIds =
             videoMode === "text" || useFrameSlots
                 ? (onlyMediaIds ?? frameIds)
-                : videoMode === "image_ref"
-                  ? (includeConnectedMedia ? connectedInputs.filter((input) => input.type === "image" || input.type === "character").map((input) => input.nodeId) : [])
-                  : videoMode === "edit" || videoMode === "extend"
-                    ? (includeConnectedMedia ? connectedInputs.filter((input) => input.type === "video" || input.type === "image" || input.type === "character").map((input) => input.nodeId) : [])
-                    : (includeConnectedMedia ? connectedInputs.filter((input) => input.type !== "text").map((input) => input.nodeId) : videoMode ? [] : frameIds);
+                : videoMode === "edit" || videoMode === "extend"
+                  ? includeConnectedMedia
+                      ? connectedInputs.filter((input) => input.type === "video" || input.type === "image" || input.type === "character").map((input) => input.nodeId)
+                      : []
+                  : includeConnectedMedia
+                    ? connectedInputs.filter((input) => input.type !== "text").map((input) => input.nodeId)
+                    : videoMode
+                      ? []
+                      : frameIds;
         const context = buildComposerGenerationContext(mentionInputs, prompt, autoMediaIds, onlyMediaIds, videoFrameMentionIssue(videoMode));
         assertVideoModeContext(context);
         return context;

@@ -92,9 +92,9 @@ test("grouping uses display name even when model keys differ, without merging ch
     expect(groups[0].models.map((item) => item.label)).toEqual(["秘塔（满血渠道）", "秘塔（满血渠道）"]);
 });
 
-test("源点动力 TD 和腾讯直连共用 Seedance 2.5 分组，Flash 独立显示", () => {
+test("不同渠道同名 Seedance 2.5 共用产品分组，Flash 独立显示", () => {
     const channels = systemChannelModelChannels([
-        { id: "relay", name: "源点动力 TD", displayName: "源点动力 TD", models: [model("源点动力 TD", 560_000, "doubao-seedance-2-5-260628", "Seedance 2.5（源点动力 TD）")] },
+        { id: "ark", name: "火山方舟", displayName: "火山方舟", models: [model("火山方舟", 560_000, "doubao-seedance-2-5-260628", "Seedance 2.5")] },
         {
             id: "vod",
             name: "腾讯直连",
@@ -106,7 +106,7 @@ test("源点动力 TD 和腾讯直连共用 Seedance 2.5 分组，Flash 独立�
     const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
     expect(groups.map(({ label }) => label)).toEqual(["Seedance 2.5", "Seedance 2.5 Flash"]);
     expect(groups[0].models.map(({ label, key }) => [label, key])).toEqual([
-        ["源点动力 TD", "relay::doubao-seedance-2-5-260628"],
+        ["火山方舟", "ark::doubao-seedance-2-5-260628"],
         ["腾讯直连", "vod::vs-seedance-2.5"],
     ]);
 });

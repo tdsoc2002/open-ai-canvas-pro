@@ -2306,7 +2306,7 @@ function CanvasViewportPage() {
             if (!target || target.metadata?.locked || isCanvasNodeGenerating(target, runningNodeId)) return;
             const fileNodeType = uploadNodeType(file);
             const initialVideoMode = target.type === CanvasNodeType.Video ? canvasVideoReferenceMode(target, false) : undefined;
-            const imageOnlyVideo = target.type === CanvasNodeType.Video && (Boolean(frame) || isVideoFrameReferenceMode(initialVideoMode) || initialVideoMode === "image_ref");
+            const imageOnlyVideo = target.type === CanvasNodeType.Video && (Boolean(frame) || isVideoFrameReferenceMode(initialVideoMode));
             const videoOrImageOnly = target.type === CanvasNodeType.Video && (initialVideoMode === "edit" || initialVideoMode === "extend");
             const allowedTypes =
                 target.type === CanvasNodeType.Audio
@@ -2355,7 +2355,7 @@ function CanvasViewportPage() {
                     (!referenceMode ||
                         (frame && (!isVideoFrameReferenceMode(referenceMode) || fileNodeType !== CanvasNodeType.Image)) ||
                         (frame === "videoEndFrameNodeId" && referenceMode === "image") ||
-                        ((isVideoFrameReferenceMode(referenceMode) || referenceMode === "image_ref") && fileNodeType !== CanvasNodeType.Image) ||
+                        (isVideoFrameReferenceMode(referenceMode) && fileNodeType !== CanvasNodeType.Image) ||
                         ((referenceMode === "edit" || referenceMode === "extend") && fileNodeType === CanvasNodeType.Audio)))
             ) {
                 message.warning(`${mediaLabel}已加入画布，当前节点无法连接该素材`);

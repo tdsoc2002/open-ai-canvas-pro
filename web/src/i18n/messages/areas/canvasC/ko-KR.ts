@@ -14,7 +14,6 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         allMode: "통합 참조",
         imageMode: "이미지로 생성",
         frameMode: "시작·끝 프레임",
-        imageRefMode: "이미지 참조",
         editMode: "동영상 편집",
         extendMode: "동영상 이어쓰기",
         swap: "시작·끝 프레임 바꾸기",

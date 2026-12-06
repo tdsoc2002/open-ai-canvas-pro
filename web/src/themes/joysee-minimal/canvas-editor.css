@@ -373,7 +373,6 @@
     border-radius: var(--r-2xl);
     background: var(--canvas-composer-surface);
     box-shadow: var(--shadow-sm);
-    padding-inline: var(--space-3);
 }
 
 :root[data-skin="joysee-minimal"]:not(.dark) .joysee-canvas-editor .canvas-node-composer-editor [data-placeholder]::after,

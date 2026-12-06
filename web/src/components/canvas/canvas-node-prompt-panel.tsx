@@ -24,7 +24,6 @@ import {
     VIDEO_ALL_EMPTY_ISSUE,
     VIDEO_EDIT_EMPTY_ISSUE,
     VIDEO_EXTEND_EMPTY_ISSUE,
-    VIDEO_IMAGE_REF_EMPTY_ISSUE,
     canvasVideoFrameIssue,
     canvasVideoFrameNodeIds,
     canvasVideoOperation,
@@ -163,14 +162,6 @@ const VIDEO_MODE_ICONS: Record<CanvasVideoReferenceMode, IconComponent> = {
             <rect x="10" y="4.25" width="10" height="13.5" rx="2.5" />
         </>,
     ),
-    image_ref: createVideoModeIcon(
-        <>
-            <path d={VIDEO_MODE_CORNER_FRAME_PATH} />
-            <circle cx="9" cy="9.5" r="1.35" />
-            <path d="m19.7 15.8-3.8-3.8a1.4 1.4 0 0 0-2 0L7.2 18.7" />
-            <path d={VIDEO_MODE_SPARKLE_PATH} fill="currentColor" stroke="none" />
-        </>,
-    ),
     edit: createVideoModeIcon(
         <>
             <path d={VIDEO_MODE_CORNER_FRAME_PATH} />
@@ -297,19 +288,15 @@ export function CanvasNodePromptPanel({
             ? resolvedMentionReferences.filter((item) => item.kind === "text" || item.kind === "skill" || item.kind === "tool")
             : showFrameSlots
               ? resolvedMentionReferences.filter((item) => item.kind !== "image" || !frameIds.includes(item.nodeId))
-              : videoMode === "image_ref"
-                ? resolvedMentionReferences.filter((item) => item.kind === "text" || item.kind === "image" || item.kind === "character" || item.kind === "skill" || item.kind === "tool")
-                : videoMode === "edit" || videoMode === "extend"
-                  ? resolvedMentionReferences.filter((item) => item.kind !== "audio")
-                  : resolvedMentionReferences;
+              : videoMode === "edit" || videoMode === "extend"
+                ? resolvedMentionReferences.filter((item) => item.kind !== "audio")
+                : resolvedMentionReferences;
     const usedReferences =
         videoMode === "text" || showFrameSlots
             ? inputReferences.filter((item) => item.kind === "text" || (showFrameSlots && item.kind === "image" && frameIds.includes(item.nodeId)))
-            : videoMode === "image_ref"
-              ? inputReferences.filter((item) => item.kind === "text" || item.kind === "image" || item.kind === "character")
-              : videoMode === "edit" || videoMode === "extend"
-                ? inputReferences.filter((item) => item.kind !== "audio")
-                : inputReferences;
+            : videoMode === "edit" || videoMode === "extend"
+              ? inputReferences.filter((item) => item.kind !== "audio")
+              : inputReferences;
     const inputSummary = {
         textCount: (prompt.trim() ? 1 : 0) + usedReferences.filter((item) => item.kind === "text").length,
         imageCount: usedReferences.filter((item) => item.kind === "image").length,
@@ -350,7 +337,6 @@ export function CanvasNodePromptPanel({
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const imageToVideoProfile = videoProfile ? videoProfileForOperation(videoProfile, "image_to_video") : undefined;
     const supportsReferenceToVideo = videoProfile ? videoProfile.operations.includes("reference_to_video") || videoProfile.operations.includes("audio_to_video") : true;
-    const supportsImageReference = videoProfile ? videoProfile.operations.includes("reference_to_video") && videoProfile.references.maxImages >= 1 : true;
     const supportsImageToVideo = videoProfile ? videoProfile.operations.includes("image_to_video") && (imageToVideoProfile?.references.maxImages ?? 0) >= 1 : true;
     const supportsVideoEdit = videoProfile ? videoProfile.operations.includes("inpaint") && videoProfile.references.maxVideos >= 1 : false;
     const supportsVideoExtend = videoProfile ? videoProfile.operations.includes("extend") && videoProfile.references.maxVideos >= 1 : false;
@@ -409,41 +395,28 @@ export function CanvasNodePromptPanel({
               videoMode,
           )
         : "";
-    const modeEmptyIssue =
-        videoMode === "all" && !hasMedia
-            ? VIDEO_ALL_EMPTY_ISSUE
-            : videoMode === "image_ref" && inputSummary.imageCount + inputSummary.characterCount === 0
-              ? VIDEO_IMAGE_REF_EMPTY_ISSUE
-              : videoMode === "edit" && inputSummary.videoCount === 0
-                ? VIDEO_EDIT_EMPTY_ISSUE
-                : videoMode === "extend" && inputSummary.videoCount === 0
-                  ? VIDEO_EXTEND_EMPTY_ISSUE
-                  : "";
+    const modeEmptyIssue = videoMode === "all" && !hasMedia ? VIDEO_ALL_EMPTY_ISSUE : videoMode === "edit" && inputSummary.videoCount === 0 ? VIDEO_EDIT_EMPTY_ISSUE : videoMode === "extend" && inputSummary.videoCount === 0 ? VIDEO_EXTEND_EMPTY_ISSUE : "";
     const mentionIssue =
         videoMode === "text" && mediaMentions.length
             ? videoFrameMentionIssue("text")
             : showFrameSlots && mediaMentions.some((item) => !frameIds.includes(item.nodeId))
               ? videoFrameMentionIssue(videoMode)
-              : videoMode === "image_ref" && mediaMentions.some((item) => item.kind !== "image" && item.kind !== "character")
-                ? videoFrameMentionIssue("image_ref")
-                : (videoMode === "edit" || videoMode === "extend") && mediaMentions.some((item) => item.kind === "audio")
-                  ? videoFrameMentionIssue(videoMode)
-                  : "";
+              : (videoMode === "edit" || videoMode === "extend") && mediaMentions.some((item) => item.kind === "audio")
+                ? videoFrameMentionIssue(videoMode)
+                : "";
     const remakeIssue = videoRemakeInputIssue(node.metadata, inputSummary.imageCount + inputSummary.characterCount, inputSummary.videoDurationsMs || [], config);
     const modeSupportIssue =
         videoMode === "all" && !supportsReferenceToVideo
             ? "当前模型不支持全能参考，请切换模式或更换模型"
-            : videoMode === "image_ref" && !supportsImageReference
-              ? "当前模型不支持图片参考，请切换模式或更换模型"
-              : !supportsImageToVideo && isVideoFrameReferenceMode(videoMode)
-                ? "当前模型不支持图生视频，请切换模式或更换模型"
-                : videoMode === "frames" && singleFrame
-                  ? "当前模型不支持首尾帧，请切换到图生视频或更换模型"
-                  : videoMode === "edit" && !supportsVideoEdit
-                    ? "当前模型不支持视频编辑，请切换模式或更换模型"
-                    : videoMode === "extend" && !supportsVideoExtend
-                      ? "当前模型不支持视频续写，请切换模式或更换模型"
-                      : "";
+            : !supportsImageToVideo && isVideoFrameReferenceMode(videoMode)
+              ? "当前模型不支持图生视频，请切换模式或更换模型"
+              : videoMode === "frames" && singleFrame
+                ? "当前模型不支持首尾帧，请切换到图生视频或更换模型"
+                : videoMode === "edit" && !supportsVideoEdit
+                  ? "当前模型不支持视频编辑，请切换模式或更换模型"
+                  : videoMode === "extend" && !supportsVideoExtend
+                    ? "当前模型不支持视频续写，请切换模式或更换模型"
+                    : "";
     let videoIssue = remakeIssue || modeSupportIssue || (node.metadata?.videoStartFrameNodeId ? frameIssue : "");
     if (!videoIssue && !frameIssue && !modeEmptyIssue) {
         videoIssue = mentionIssue || (videoMode && config.model ? modelCompatibilityError(config, config.model, resolvedRequirements) : "");
@@ -612,12 +585,6 @@ export function CanvasNodePromptPanel({
                 ariaLabel={t("canvasC.videoPromptTools.mode")}
                 value={videoMode}
                 disabled={Boolean(node.metadata?.locked)}
-                popupRender={(menu) => (
-                    <div className="canvas-video-reference-mode-menu">
-                        <div className="canvas-video-reference-mode-header">{t("canvasC.videoPromptTools.mode")}</div>
-                        {menu}
-                    </div>
-                )}
                 optionRender={(option) => {
                     const OptionIcon = VIDEO_MODE_ICONS[option.data.value as CanvasVideoReferenceMode] ?? Video;
                     return (
@@ -632,7 +599,6 @@ export function CanvasNodePromptPanel({
                     { value: "all", label: t("canvasC.videoPromptTools.allMode"), disabled: isRunning ? videoMode !== "all" : !supportsReferenceToVideo },
                     { value: "image", label: t("canvasC.videoPromptTools.imageMode"), disabled: isRunning ? videoMode !== "image" : !supportsImageToVideo },
                     { value: "frames", label: t("canvasC.videoPromptTools.frameMode"), disabled: isRunning ? videoMode !== "frames" : !supportsImageToVideo || singleFrame },
-                    { value: "image_ref", label: t("canvasC.videoPromptTools.imageRefMode"), disabled: isRunning ? videoMode !== "image_ref" : !supportsImageReference },
                     { value: "edit", label: t("canvasC.videoPromptTools.editMode"), disabled: isRunning ? videoMode !== "edit" : !supportsVideoEdit },
                     { value: "extend", label: t("canvasC.videoPromptTools.extendMode"), disabled: isRunning ? videoMode !== "extend" : !supportsVideoExtend },
                 ]}
@@ -662,7 +628,7 @@ export function CanvasNodePromptPanel({
                                   ? "上传待编辑视频"
                                   : videoMode === "extend" && inputSummary.videoCount === 0
                                     ? "上传待续写视频"
-                                    : showFrameSlots || videoMode === "image_ref"
+                                    : showFrameSlots
                                       ? "上传参考图"
                                       : "上传参考素材"
                               : "上传参考图"}
@@ -809,13 +775,13 @@ export function CanvasNodePromptPanel({
                     videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
                     onVideoDraftModeChange={
                         mode === "video"
-                                ? (enabled) => {
-                                      if (enabled === Boolean(node.metadata?.videoDraftMode)) return;
-                                      onConfigChange(node.id, {
-                                          videoDraftMode: enabled,
-                                          ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
-                                      });
-                                  }
+                            ? (enabled) => {
+                                  if (enabled === Boolean(node.metadata?.videoDraftMode)) return;
+                                  onConfigChange(node.id, {
+                                      videoDraftMode: enabled,
+                                      ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
+                                  });
+                              }
                             : undefined
                     }
                 />
@@ -864,6 +830,7 @@ export function CanvasNodePromptPanel({
                         countLimit={batchLimit}
                         composerTrigger
                         placement={expanded ? "bottomRight" : "bottomLeft"}
+                        getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                         onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
                         onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                         onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
@@ -885,6 +852,7 @@ export function CanvasNodePromptPanel({
                         references={activeReferences}
                         referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
                         placement={expanded ? "bottomRight" : "bottomLeft"}
+                        getPopupContainer={expanded ? (trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                         onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
                         onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
                     />
@@ -991,17 +959,7 @@ export function CanvasNodePromptPanel({
                     <input
                         ref={referenceInputRef}
                         type="file"
-                        accept={
-                            mode === "audio"
-                                ? "audio/*,.mp3,.wav"
-                                : mode === "video"
-                                  ? showFrameSlots || videoMode === "image_ref"
-                                      ? "image/*"
-                                      : videoMode === "edit" || videoMode === "extend"
-                                        ? "video/*,image/*"
-                                        : "image/*,video/*,audio/*,.mp3,.wav"
-                                  : "image/*"
-                        }
+                        accept={mode === "audio" ? "audio/*,.mp3,.wav" : mode === "video" ? (showFrameSlots ? "image/*" : videoMode === "edit" || videoMode === "extend" ? "video/*,image/*" : "image/*,video/*,audio/*,.mp3,.wav") : "image/*"}
                         hidden
                         onChange={async (event) => {
                             const file = event.currentTarget.files?.[0];

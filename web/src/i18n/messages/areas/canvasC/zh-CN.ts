@@ -13,7 +13,6 @@ export const zhCN = {
         allMode: "全能参考",
         imageMode: "图生视频",
         frameMode: "首尾帧",
-        imageRefMode: "图片参考",
         editMode: "视频编辑",
         extendMode: "视频续写",
         swap: "交换首尾帧",

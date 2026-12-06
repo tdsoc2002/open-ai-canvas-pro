@@ -34,7 +34,6 @@ export function CanvasVideoSettingsPopover({ config, operation, compact = false,
     const supportsAudio = !compact && profile?.generateAudio.supported === true;
     const audioEnabled = boolConfig(config.videoGenerateAudio, profile?.generateAudio.default ?? false);
     const AudioIcon = audioEnabled ? Volume2 : VolumeX;
-    const audioStatusLabel = `${t("library.tasks.params.audio")}：${t(audioEnabled ? "library.tasks.params.enabled" : "library.tasks.params.disabled")}`;
     const triggerStatus =
         supportsAudio && !composerTrigger
             ? {
@@ -51,25 +50,9 @@ export function CanvasVideoSettingsPopover({ config, operation, compact = false,
     const outputCount = composerTrigger ? t("canvasC.videoSettings.outputCount", { count: resolvedCount }) : undefined;
     const composerRatio = selected?.ratio === "auto" || selected?.ratio === "adaptive" ? ratio && "Auto" : ratio;
     const composerValues = [composerRatio, resolution, seconds, outputCount].filter((value): value is string => Boolean(value));
-    const settingsPopover = (
+    return (
         <CanvasSettingsPopover {...popover} label={label} summary={[...parts, outputCount].filter(Boolean).join(" · ")} triggerStatus={triggerStatus} composerValues={composerTrigger ? composerValues : undefined} renderTrigger={renderTrigger} width={300}>
             <VideoSettingsPanel config={config} operation={operation} compact={compact} countLimit={countLimit} videoCount={resolvedCount} onConfigChange={onConfigChange} theme={theme} className="canvas-video-settings space-y-2" />
         </CanvasSettingsPopover>
-    );
-    if (!composerTrigger || !supportsAudio) return settingsPopover;
-    return (
-        <div className="inline-flex items-center gap-[var(--space-half)]">
-            {settingsPopover}
-            <button
-                type="button"
-                className="canvas-node-composer-control"
-                aria-pressed={audioEnabled}
-                aria-label={audioStatusLabel}
-                title={audioStatusLabel}
-                onClick={() => onConfigChange("videoGenerateAudio", String(!audioEnabled))}
-            >
-                <AudioIcon className="canvas-node-composer-control-icon" aria-hidden />
-            </button>
-        </div>
     );
 }

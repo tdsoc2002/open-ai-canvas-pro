@@ -7,13 +7,17 @@ import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AtSign, FileText, GripVertical, ImageIcon, Link2, Music2, Pencil, Play, UserRound, Video, X } from "@/components/ui/icons";
 import { type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 import { resolveVideoMediaUrl } from "@/services/file-storage";
 import { CanvasNodeType } from "@/types/canvas";
 import type { CanvasTheme } from "./canvas-node-prompt-panel";
 
 const referenceHoverMediaClassName = "block max-h-[var(--canvas-mention-hover-preview-size)] max-w-[var(--canvas-mention-hover-preview-size)] rounded-[var(--r-md)] object-contain";
+
+const REFERENCE_TOOLS_POPOVER_GAP = 8;
+const REFERENCE_TOOLS_MIN_DOWNWARD_SPACE = 180;
+const REFERENCE_TOOLS_COMPOSER_SELECTOR = ".canvas-node-composer, .creation-chat-composer, .wb-composer";
 
 export function ReferenceToolsPopover({
     canAutoMention,
@@ -29,14 +33,50 @@ export function ReferenceToolsPopover({
     compact: boolean;
 }) {
     const [open, setOpen] = useState(false);
+    const [popupLayout, setPopupLayout] = useState({ preferBelow: true, offsetY: REFERENCE_TOOLS_POPOVER_GAP });
     const popoverRef = usePopoverAnchorAlign(open);
+
+    const syncPopupLayout = useCallback(() => {
+        const anchor = popoverRef.current?.nativeElement;
+        if (!anchor) return;
+        const { top, bottom } = anchor.getBoundingClientRect();
+        const composerRect = anchor.closest<HTMLElement>(REFERENCE_TOOLS_COMPOSER_SELECTOR)?.getBoundingClientRect();
+        const anchorBottom = composerRect && composerRect.bottom >= bottom && composerRect.bottom - bottom <= 40 ? composerRect.bottom : bottom;
+        const anchorTop = composerRect && top >= composerRect.top && composerRect.top >= 180 ? composerRect.top : top;
+        const spaceAbove = Math.max(0, anchorTop);
+        const spaceBelow = Math.max(0, window.innerHeight - anchorBottom);
+        const preferBelow = spaceBelow >= REFERENCE_TOOLS_MIN_DOWNWARD_SPACE || spaceBelow >= spaceAbove;
+        const offsetY = preferBelow ? Math.round(anchorBottom - bottom + REFERENCE_TOOLS_POPOVER_GAP) : -Math.round(top - anchorTop + REFERENCE_TOOLS_POPOVER_GAP);
+        setPopupLayout((prev) => (prev.preferBelow === preferBelow && prev.offsetY === offsetY ? prev : { preferBelow, offsetY }));
+    }, [popoverRef]);
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        syncPopupLayout();
+        window.addEventListener("resize", syncPopupLayout);
+        window.addEventListener("scroll", syncPopupLayout, true);
+        return () => {
+            window.removeEventListener("resize", syncPopupLayout);
+            window.removeEventListener("scroll", syncPopupLayout, true);
+        };
+    }, [open, syncPopupLayout]);
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        popoverRef.current?.forceAlign();
+    }, [open, popoverRef, popupLayout]);
+
     return (
         <Popover
             ref={popoverRef}
             open={open}
-            onOpenChange={setOpen}
+            onOpenChange={(next) => {
+                if (next) syncPopupLayout();
+                setOpen(next);
+            }}
             trigger="click"
-            placement="bottomRight"
+            placement={popupLayout.preferBelow ? "bottomRight" : "topRight"}
+            align={{ offset: [0, popupLayout.offsetY], overflow: { adjustX: true, adjustY: false, shiftX: true, shiftY: true } }}
             classNames={{ root: "canvas-reference-tools-popover", container: "canvas-reference-tools-surface" }}
             styles={{
                 root: { width: "min(232px, calc(100vw - 24px))", filter: "none" },

@@ -1,8 +1,10 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, CircleHelp } from "@/components/ui/icons";
+import { Check, ChevronDown, CircleHelp, ImageIcon, Music2, Video } from "@/components/ui/icons";
+import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { Popover } from "antd";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
+import { observeMovablePopupAnchor } from "@/lib/movable-popup-anchor";
 
 import { imageQualityLabel } from "@/lib/image-quality";
 import { buildImagePriceTable } from "@/lib/image-price-table";
@@ -11,7 +13,7 @@ import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
 import { compatibleModelInGroup, configuredModelDisplayName, modelCompatibilityError, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
-import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel, SEEDANCE_25_PRODUCT_LABEL, type ModelPickerGroup } from "@/lib/model-picker-groups";
+import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel, type ModelPickerGroup } from "@/lib/model-picker-groups";
 import { isSeedanceVideoModel } from "@/lib/seedance-video";
 import { compareVideoResolutions, formatVideoResolutionLabel, videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { cn } from "@/lib/utils";
@@ -48,16 +50,19 @@ type ModelPickerProps = {
     modelDisabledReason?: (model: string) => string;
     /** 窄宽度时渐进收纳触发器文案（全量→只留分组名→只留图标），由容器查询实现；仅画布 Agent 输入框启用。 */
     adaptiveTrigger?: boolean;
-    /** 仅视频节点使用：Seedance 2.5 的 480p Draft → 1080p 模式。 */
+    /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
     videoDraftMode?: boolean;
     onVideoDraftModeChange?: (enabled: boolean) => void;
 };
 
-function videoDraftOptionLabel(productLabel: string | undefined, modelLabel: string) {
-    return productLabel === SEEDANCE_25_PRODUCT_LABEL ? "sd2.5样片模式" : `${modelLabel}（样片模式）`;
+function videoDraftOptionLabel(modelLabel: string) {
+    return `${modelLabel}（样片模式）`;
 }
 
 const MODEL_PICKER_MIN_DOWNWARD_SPACE = 240;
+const MODEL_PICKER_POPOVER_GAP = 8;
+const MODEL_PICKER_COMPACT_GAP = 6;
+const MODEL_PICKER_COMPOSER_SELECTOR = ".canvas-node-composer, .creation-chat-composer, .wb-composer";
 
 export function ModelPicker({
     config,
@@ -95,6 +100,7 @@ export function ModelPicker({
     const [availableHeight, setAvailableHeight] = useState(380);
     const [availableWidth, setAvailableWidth] = useState(0);
     const [preferBelow, setPreferBelow] = useState(true);
+    const [popupOffsetY, setPopupOffsetY] = useState(MODEL_PICKER_POPOVER_GAP);
     const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -126,8 +132,9 @@ export function ModelPicker({
     const creationVariant = variant === "creation";
     const compact = layout === "agent-compact";
     const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.key === current)) : undefined;
+    const selectedChannelLabel = selectedProduct?.models.find((item) => item.key === current)?.label;
     const selectedVideoDraft = videoDraftMode && current && videoDraftCapabilityFor(config, current);
-    const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedProduct?.label, pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedProduct?.models.find((item) => item.key === current)?.label;
+    const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedChannelLabel ?? pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedChannelLabel;
     const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
     const triggerLabel = selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel);
 
@@ -136,13 +143,19 @@ export function ModelPicker({
         if (!trigger) return;
         const { top, bottom, left } = trigger.getBoundingClientRect();
         const bounds = compact ? trigger.closest(".canvas-agent-panel")?.getBoundingClientRect() : undefined;
+        const composerRect = !compact ? trigger.closest<HTMLElement>(MODEL_PICKER_COMPOSER_SELECTOR)?.getBoundingClientRect() : undefined;
         const topLimit = Math.max(0, bounds?.top ?? 0);
         const bottomLimit = bounds ? Math.min(bounds.bottom, window.innerHeight) : window.innerHeight;
-        const spaceAbove = Math.max(0, top - topLimit);
-        const spaceBelow = Math.max(0, bottomLimit - bottom);
+        const anchorBottom = composerRect && composerRect.bottom >= bottom && composerRect.bottom - bottom <= 40 ? composerRect.bottom : bottom;
+        const anchorTop = composerRect && top >= composerRect.top && composerRect.top - topLimit >= 180 ? composerRect.top : top;
+        const spaceAbove = Math.max(0, anchorTop - topLimit);
+        const spaceBelow = Math.max(0, bottomLimit - anchorBottom);
         const nextPreferBelow = spaceBelow >= MODEL_PICKER_MIN_DOWNWARD_SPACE || spaceBelow >= spaceAbove;
+        const gap = compact ? MODEL_PICKER_COMPACT_GAP : MODEL_PICKER_POPOVER_GAP;
+        const nextOffsetY = nextPreferBelow ? Math.round(anchorBottom - bottom + gap) : -Math.round(top - anchorTop + gap);
         setPreferBelow(nextPreferBelow);
-        setAvailableHeight(nextPreferBelow ? spaceBelow : spaceAbove);
+        setPopupOffsetY(nextOffsetY);
+        setAvailableHeight(Math.max(120, Math.floor(nextPreferBelow ? spaceBelow : spaceAbove)));
         if (compact) setAvailableWidth(Math.max(0, Math.min(bounds?.right ?? window.innerWidth, window.innerWidth) - left - 12));
     }, [compact]);
     // 触发器文案拆两段：primary 是模型显示名，secondary 是「· 渠道标签 /（渠道名）」。
@@ -154,18 +167,26 @@ export function ModelPicker({
         if (!open) return;
         const trigger = triggerRef.current;
         const panel = compact ? trigger?.closest(".canvas-agent-panel") : null;
+        const composer = !compact ? trigger?.closest<HTMLElement>(MODEL_PICKER_COMPOSER_SELECTOR) : null;
+        const syncSpace = () => {
+            updateAvailableSpace();
+            popoverRef.current?.forceAlign();
+        };
         updateAvailableSpace();
-        const observer = panel && typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateAvailableSpace) : undefined;
+        const observer = typeof ResizeObserver !== "undefined" && (panel || composer || (trigger && compact)) ? new ResizeObserver(syncSpace) : undefined;
         if (panel) observer?.observe(panel);
+        if (composer) observer?.observe(composer);
         if (trigger && compact) observer?.observe(trigger);
+        const disconnectAnchor = trigger ? observeMovablePopupAnchor(trigger, updateAvailableSpace) : undefined;
         window.addEventListener("resize", updateAvailableSpace);
         window.addEventListener("scroll", updateAvailableSpace, true);
         return () => {
             observer?.disconnect();
+            disconnectAnchor?.();
             window.removeEventListener("resize", updateAvailableSpace);
             window.removeEventListener("scroll", updateAvailableSpace, true);
         };
-    }, [compact, open, updateAvailableSpace]);
+    }, [compact, open, popoverRef, updateAvailableSpace]);
 
     useEffect(() => {
         if (!userId || !showSelectedPrice || !creditsEnabled || !quoteRequest) {
@@ -207,7 +228,7 @@ export function ModelPicker({
     useLayoutEffect(() => {
         if (!open) return;
         popoverRef.current?.forceAlign();
-    }, [activeGroupKey, availableHeight, open, popoverRef, preferBelow]);
+    }, [activeGroupKey, availableHeight, open, popupOffsetY, popoverRef, preferBelow]);
 
     const setPickerOpen = (nextOpen: boolean) => {
         if (nextOpen && !options.length && !catalogPending) onMissingConfig?.();
@@ -275,15 +296,15 @@ export function ModelPicker({
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
         const displayModel = model || (selected ? current : modelGroup.models[0]);
         const disabledReason = model ? "" : usable.length ? modelCompatibilityError(config, usable[0], selectionRequirements) || "当前输入不符合该模型能力" : modelDisabledReason?.(modelGroup.models[0]) || "该模型不可用";
-        const draftOnly = capability === "video" && Boolean(onVideoDraftModeChange) && group.kind === "product" && group.label === SEEDANCE_25_PRODUCT_LABEL && modelGroup.label === "源点动力 TD";
-        const regularOption = draftOnly ? null : (
+        const baseOptionLabel = modelName ?? (group.kind === "product" ? modelGroup.label : undefined);
+        const regularOption = (
             <ModelPickerOption
                 key={modelGroup.key}
                 config={config}
                 model={displayModel}
                 capability={capability}
                 showConfiguredModelName={showConfiguredModelName}
-                label={modelName ?? (group.kind === "product" ? modelGroup.label : undefined)}
+                label={baseOptionLabel}
                 inlineChannel={compact && modelName ? modelChannelLabel(config, displayModel) : undefined}
                 showPrice={showOptionPrices && creditsEnabled}
                 quoteUserId={open && !catalogPending && model ? userId : undefined}
@@ -300,7 +321,7 @@ export function ModelPicker({
                 }}
             />
         );
-        if (capability !== "video" || (!model && !draftOnly) || !videoDraftCapabilityFor(config, displayModel) || !onVideoDraftModeChange) return regularOption;
+        if (capability !== "video" || !model || !videoDraftCapabilityFor(config, displayModel) || !onVideoDraftModeChange) return regularOption;
         return (
             <Fragment key={`${modelGroup.key}:draft`}>
                 {regularOption}
@@ -309,7 +330,7 @@ export function ModelPicker({
                     model={displayModel}
                     capability={capability}
                     showConfiguredModelName={showConfiguredModelName}
-                    label={videoDraftOptionLabel(group.label, modelName ?? pickerModelDisplayName(config, displayModel, showConfiguredModelName))}
+                    label={videoDraftOptionLabel(baseOptionLabel ?? pickerModelDisplayName(config, displayModel, showConfiguredModelName))}
                     inlineChannel={compact ? modelChannelLabel(config, displayModel) : undefined}
                     showPrice={showOptionPrices && creditsEnabled}
                     quoteUserId={open && !catalogPending && model ? userId : undefined}
@@ -404,13 +425,16 @@ export function ModelPicker({
                                     }}
                                 >
                                     <span className="canvas-model-picker-brand-icon">
-                                        <ModelLogo icon={group.icon} size={22} />
+                                        <ModelLogo icon={group.icon} size={20} />
                                     </span>
                                     <span className="canvas-model-picker-brand-copy">
                                         <span className="flex items-center gap-2 min-w-0">
-                                            <strong className="truncate">{group.label}</strong>
+                                            <strong className="truncate" title={group.label}>
+                                                {group.label}
+                                            </strong>
                                         </span>
                                     </span>
+                                    {groupCurrent ? <span className="canvas-model-picker-brand-dot" aria-hidden="true" /> : null}
                                     <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
                                 </button>
                             );
@@ -420,16 +444,27 @@ export function ModelPicker({
                     <div className="canvas-model-picker-two-pane">
                         <div className="canvas-model-picker-brand-rail" aria-label="产品模型">
                             {optionGroups.map((group) => {
+                                const groupCurrent = group.models.some((item) => item.models.includes(current));
                                 return (
-                                    <button key={group.key} type="button" className={cn("canvas-model-picker-brand", activeGroupKey === group.key && "is-active")} aria-pressed={activeGroupKey === group.key} onClick={() => setActiveGroupKey(group.key)}>
+                                    <button
+                                        key={group.key}
+                                        type="button"
+                                        data-has-selected={groupCurrent || undefined}
+                                        className={cn("canvas-model-picker-brand", activeGroupKey === group.key && "is-active")}
+                                        aria-pressed={activeGroupKey === group.key}
+                                        onClick={() => setActiveGroupKey(group.key)}
+                                    >
                                         <span className="canvas-model-picker-brand-icon">
-                                            <ModelLogo icon={group.icon} size={22} />
+                                            <ModelLogo icon={group.icon} size={20} />
                                         </span>
                                         <span className="canvas-model-picker-brand-copy">
                                             <span className="flex items-center gap-2 min-w-0">
-                                                <strong className="truncate">{group.label}</strong>
+                                                <strong className="truncate" title={group.label}>
+                                                    {group.label}
+                                                </strong>
                                             </span>
                                         </span>
+                                        {groupCurrent ? <span className="canvas-model-picker-brand-dot" aria-hidden="true" /> : null}
                                         <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
                                     </button>
                                 );
@@ -438,12 +473,8 @@ export function ModelPicker({
                         {optionGroups
                             .filter((group) => group.key === activeGroupKey)
                             .map((group) => (
-                                <section key={group.key} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
-                                    <div className="canvas-model-picker-subheading">
-                                        <span>{group.label}</span>
-                                        <small>{`${group.models.length} 个可用线路`}</small>
-                                    </div>
-                                    <div className="canvas-model-picker-options">{group.models.map((modelGroup) => renderModelOption(group, modelGroup))}</div>
+                                <section key={group.key} aria-label={group.label} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
+                                    <div className="canvas-model-picker-options">{group.models.map((modelGroup) => renderModelOption(group, modelGroup, group.kind === "product" ? group.label : modelGroup.label))}</div>
                                 </section>
                             ))}
                     </div>
@@ -472,7 +503,7 @@ export function ModelPicker({
                 }}
                 trigger="click"
                 placement={preferBelow ? "bottomLeft" : "topLeft"}
-                align={{ overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: false } }}
+                align={{ offset: [0, popupOffsetY], overflow: { adjustX: true, adjustY: false, shiftX: true, shiftY: false } }}
                 arrow={false}
                 motion={{ motionName: "" }}
                 content={content}
@@ -582,28 +613,62 @@ export function ModelPickerOption({
     const videoReferences = capability === "video" ? profiles.video?.references : undefined;
     const references = videoReferences ?? (capability === "text" ? profiles.text?.references : capability === "image" ? profiles.image?.references : undefined);
     const capabilityTag = referenceCapabilityTag(references);
-    const tags = capabilityTag ? [capabilityTag, ...(cost?.tags || [])] : cost?.tags;
+    const capabilityItems = [
+        { key: "image", label: "图片", count: references?.maxImages, Icon: ImageIcon },
+        { key: "video", label: "视频", count: references?.maxVideos, Icon: Video },
+        { key: "audio", label: "音频", count: references?.maxAudios, Icon: Music2 },
+    ].filter((item): item is { key: string; label: string; count: number; Icon: typeof ImageIcon } => typeof item.count === "number" && Number.isFinite(item.count) && item.count > 0);
+    const costTags = cost?.tags;
     const name = label || pickerModelDisplayName(config, model, showConfiguredModelName);
     const reason = disabledReason || (cost?.available === false ? "当前不可用" : "");
     const price = showPrice ? modelMenuPrice(config, model, capability, true) : undefined;
     const tariffLabel = price === null ? "价格未配置" : price?.kind === "fixed" ? `${formatCreditQuote(price.value, { fixed: true })} 积分/${price.unit}` : price ? price.label || "按量预估" : undefined;
     const seedance = capability === "video" && channel.scope === "system" && [cost?.model, cost?.displayName, cost?.protocol].some((item) => item && isSeedanceVideoModel(item));
     const estimateRequest = quoteUserId && price && seedance && !reason ? modelQuoteRequest(config, model, capability, requirements) : undefined;
+    const hasPrice = Boolean(estimateRequest || tariffLabel);
+    const etaLabel = formatEstimatedGenerationTime(cost?.availability?.estimatedDurationMs);
 
     return (
-        <div className="canvas-model-picker-option-row" data-selected={selected || undefined}>
+        <div className="canvas-model-picker-option-row" data-selected={selected || undefined} data-has-help={price ? "" : undefined}>
             <button type="button" data-model-picker-item aria-pressed={selected} disabled={Boolean(disabledReason)} className="canvas-model-picker-option disabled:cursor-not-allowed disabled:opacity-45" onClick={onSelect}>
-                <span className="canvas-model-picker-option-details">
+                <span className="canvas-model-picker-option-top">
                     <span className="canvas-model-picker-option-identity">
                         <span className="canvas-model-picker-option-name" title={name}>
                             {name}
                         </span>
                         {inlineChannel && inlineChannel !== name ? <span className="canvas-model-picker-compact-channel">{inlineChannel}</span> : null}
+                        <ModelTags tags={costTags} />
                     </span>
-                    {reason ? <span className="canvas-model-picker-description">{reason}</span> : null}
-                    {selected || tags?.length ? (
-                        <span className="canvas-model-picker-option-meta">
-                            <ModelTags tags={tags} />
+                    {capabilityTag || selected ? (
+                        <span className="canvas-model-picker-option-top-end">
+                            {capabilityTag && capabilityItems.length ? (
+                                <AntTooltip
+                                    mouseEnterDelay={0.15}
+                                    placement="topRight"
+                                    arrow={false}
+                                    classNames={{ root: "canvas-model-picker-capability-tooltip" }}
+                                    title={
+                                        <div className="canvas-model-picker-capability-card">
+                                            <span className="canvas-model-picker-capability-heading">{capability === "text" ? "输入上限" : "参考上限"}</span>
+                                            <span className="canvas-model-picker-capability-list">
+                                                {capabilityItems.map(({ key, label: itemLabel, count, Icon }) => (
+                                                    <span key={key} className="canvas-model-picker-capability-item">
+                                                        <Icon aria-hidden="true" />
+                                                        <span>{itemLabel}</span>
+                                                        <strong>{count}</strong>
+                                                    </span>
+                                                ))}
+                                            </span>
+                                        </div>
+                                    }
+                                >
+                                    <span className="canvas-model-picker-capability" aria-label={capabilityTag.text}>
+                                        {capabilityItems.map(({ key, Icon }) => (
+                                            <Icon key={key} aria-hidden="true" />
+                                        ))}
+                                    </span>
+                                </AntTooltip>
+                            ) : null}
                             {selected ? (
                                 <span className="canvas-model-picker-selected-badge" aria-hidden="true">
                                     <Check />
@@ -613,19 +678,41 @@ export function ModelPickerOption({
                         </span>
                     ) : null}
                 </span>
-                {estimateRequest || tariffLabel ? (
-                    <span className="canvas-model-picker-option-price">
-                        {quoteUserId && estimateRequest ? (
-                            <SeedanceTariffRates userId={quoteUserId} request={estimateRequest} resolutions={profiles.video?.resolutions ?? []} />
-                        ) : (
-                            <ModelTariffLabel label={tariffLabel} title={price && price.kind !== "fixed" ? price.title : undefined} wrapTiers />
-                        )}
+                {reason || hasPrice || etaLabel ? (
+                    <span className="canvas-model-picker-option-meta">
+                        {reason ? (
+                            <span className="canvas-model-picker-description" title={reason}>
+                                {reason}
+                            </span>
+                        ) : null}
+                        {hasPrice ? (
+                            <span className="canvas-model-picker-option-price">
+                                {quoteUserId && estimateRequest ? (
+                                    <SeedanceTariffRates userId={quoteUserId} request={estimateRequest} resolutions={profiles.video?.resolutions ?? []} />
+                                ) : (
+                                    <ModelTariffLabel label={tariffLabel} title={price && price.kind !== "fixed" ? price.title : undefined} wrapTiers />
+                                )}
+                            </span>
+                        ) : null}
+                        {etaLabel ? (
+                            <span className="canvas-model-picker-option-eta" title="按近期已完成任务的实际生成耗时中位数估算">
+                                {etaLabel}
+                            </span>
+                        ) : null}
                     </span>
                 ) : null}
             </button>
             {price ? <ModelTariffHelp label={name} price={price} tiers={price.kind === "tiers" ? cost?.logicalPriceTiers : undefined} capability={capability} owner={owner} popoverClassName={popoverClassName} /> : null}
         </div>
     );
+}
+
+function formatEstimatedGenerationTime(durationMs?: number) {
+    if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs <= 0) return undefined;
+    const rawSeconds = Math.max(1, Math.round(durationMs / 1000));
+    const roundedSeconds = rawSeconds >= 15 ? Math.round(rawSeconds / 5) * 5 : rawSeconds;
+    if (roundedSeconds < 60) return `预计 ${roundedSeconds} 秒`;
+    return `预计 ${Math.max(1, Math.round(rawSeconds / 60))} 分钟`;
 }
 
 type ModelMenuPrice = { kind: "tiers"; label: string; title: string } | { kind: "estimate"; label?: string; title?: string } | { kind: "fixed"; value: number; unit: "次" | "秒" };

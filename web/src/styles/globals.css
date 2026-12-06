@@ -1713,7 +1713,7 @@
         border-radius: 8px !important;
     }
 
-    .canvas-settings-popover-surface:has(:is(.canvas-image-settings-panel, .canvas-video-settings)) {
+    .canvas-settings-popover-surface:has(:is(.canvas-image-settings-panel, .canvas-video-settings, .canvas-audio-settings-panel)) {
         border: var(--stroke-1) solid var(--border) !important;
         border-radius: var(--r-2xl) !important;
         background: var(--background) !important;
@@ -11557,7 +11557,7 @@
         background: color-mix(in srgb, var(--bg-secondary) 94%, var(--cn-text));
         color: var(--cn-text);
         box-shadow: var(--canvas-composer-shadow);
-        padding: var(--canvas-composer-inset) var(--space-2);
+        padding: var(--canvas-composer-inset) var(--space-4);
     }
 
     /* 摄像机控制覆盖在提示词编辑区上方，不参与编辑区的尺寸计算。 */
@@ -12755,11 +12755,11 @@
 
     .canvas-node-composer-camera-panel {
         position: absolute;
-        right: var(--space-3);
+        right: var(--space-4);
         bottom: calc(var(--space-8) + var(--space-3));
         z-index: 20;
         display: block;
-        width: min(780px, calc(100% - (var(--space-3) * 2)));
+        width: min(780px, calc(100% - (var(--space-4) * 2)));
         max-height: min(620px, calc(100dvh - 32px));
         min-width: 0;
         overflow: auto;
@@ -14231,9 +14231,7 @@
         gap: var(--space-3);
         overflow: hidden;
         border-radius: inherit;
-        background:
-            radial-gradient(90% 65% at 50% 0%, color-mix(in srgb, var(--canvas-gen-ink) 4%, transparent), transparent 70%),
-            color-mix(in srgb, var(--canvas-gen-ink) 2%, var(--canvas-gen-surface));
+        background: radial-gradient(90% 65% at 50% 0%, color-mix(in srgb, var(--canvas-gen-ink) 4%, transparent), transparent 70%), color-mix(in srgb, var(--canvas-gen-ink) 2%, var(--canvas-gen-surface));
         box-shadow: inset 0 0 0 calc(1px / var(--canvas-committed-scale, 1)) color-mix(in srgb, var(--canvas-gen-ink) 10%, transparent);
         padding: var(--space-4);
         color: var(--canvas-gen-ink);
@@ -14322,11 +14320,7 @@
         position: absolute;
         z-index: 1;
         inset: 0;
-        background-image: radial-gradient(
-            circle,
-            color-mix(in srgb, var(--canvas-gen-ink) 5.5%, transparent) var(--canvas-gen-grid-dot),
-            transparent calc(var(--canvas-gen-grid-dot) + 0.4px)
-        );
+        background-image: radial-gradient(circle, color-mix(in srgb, var(--canvas-gen-ink) 5.5%, transparent) var(--canvas-gen-grid-dot), transparent calc(var(--canvas-gen-grid-dot) + 0.4px));
         background-position: center;
         background-size: var(--canvas-gen-grid-step) var(--canvas-gen-grid-step);
         -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 15%, transparent 78%);
@@ -14365,12 +14359,7 @@
         left: 0;
         height: clamp(28px, calc(36px / var(--canvas-committed-scale, 1)), 90px);
         border-bottom: clamp(1px, calc(1.1px / var(--canvas-committed-scale, 1)), 2.8px) solid color-mix(in srgb, var(--canvas-gen-beam-color) 72%, transparent);
-        background: linear-gradient(
-            180deg,
-            transparent 0%,
-            color-mix(in srgb, var(--canvas-gen-ink) 5%, transparent) 80%,
-            color-mix(in srgb, var(--canvas-gen-ink) 28%, transparent) 100%
-        );
+        background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--canvas-gen-ink) 5%, transparent) 80%, color-mix(in srgb, var(--canvas-gen-ink) 28%, transparent) 100%);
         transform: translateY(-100%);
         content: "";
     }
@@ -27083,7 +27072,7 @@ button.workspace-wallet-balance {
     border-color: var(--user-border-strong) !important;
     box-shadow: none !important;
 }
-.app-user-workspace .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open) {
+.app-user-workspace .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
     outline: 1px solid var(--user-border-strong);
     outline-offset: 2px;
 }
@@ -27152,7 +27141,7 @@ button.workspace-wallet-balance {
 
 /* 旧的 workspace 局部规则曾用 outline 表达 focus，鼠标点击时会误触发白边；
    这里只保留键盘 focus-visible 的可见 ring。 */
-.app-user-workspace .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open) {
+.app-user-workspace .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
     outline: 2px solid var(--unified-select-focus) !important;
     outline-offset: 2px;
 }
@@ -27212,24 +27201,32 @@ button.workspace-wallet-balance {
 .ant-select.app-unified-select.canvas-node-composer-select {
     --unified-select-surface: transparent;
     --unified-select-surface-hover: var(--canvas-composer-control-surface);
-    --unified-select-surface-open: var(--canvas-composer-control-surface);
+    --unified-select-surface-open: transparent;
     align-items: center;
-    column-gap: var(--space-1);
+    column-gap: calc(var(--space-1) + var(--space-half));
     min-width: 0;
     height: var(--canvas-composer-footer-control-height);
     min-height: var(--canvas-composer-footer-control-height);
-    padding: 0 var(--space-1);
-    font-size: var(--fs-body);
+    padding: 0 var(--space-2);
+    border-radius: var(--button-radius) !important;
+    font-family: var(--font-sans);
+    font-size: var(--fs-ui);
+    font-weight: 400;
     line-height: var(--lh-heading);
 }
 
-.ant-select.app-unified-select.canvas-node-composer-select.canvas-video-reference-mode {
-    --unified-select-surface: var(--canvas-composer-control-surface);
-    --unified-select-surface-hover: color-mix(in srgb, var(--cn-text) 8%, var(--canvas-composer-control-surface));
-    --unified-select-surface-open: color-mix(in srgb, var(--cn-text) 8%, var(--canvas-composer-control-surface));
-    min-width: calc(5em + var(--space-8));
-    padding: 0 var(--space-2);
-    column-gap: var(--space-1-5, 6px);
+.ant-select.app-unified-select.canvas-node-composer-select .canvas-node-composer-control-icon {
+    width: calc(var(--space-3) + var(--space-half));
+    height: calc(var(--space-3) + var(--space-half));
+}
+
+.ant-select.app-unified-select.ant-select-focused {
+    border: 0 !important;
+    border-width: 0 !important;
+    border-color: transparent !important;
+    background: var(--unified-select-surface) !important;
+    box-shadow: none !important;
+    outline: none !important;
 }
 
 .ant-select.app-unified-select:hover:not(.ant-select-disabled) {
@@ -27239,14 +27236,18 @@ button.workspace-wallet-balance {
     box-shadow: none !important;
 }
 
-.ant-select.app-unified-select.ant-select-focused,
-.ant-select.app-unified-select.ant-select-open {
+.ant-select.app-unified-select.ant-select-open,
+.ant-select.app-unified-select.ant-select-show-search.ant-select-focused {
     border: 0 !important;
     border-width: 0 !important;
     border-color: transparent !important;
     background: var(--unified-select-surface-open) !important;
     box-shadow: none !important;
     outline: none !important;
+}
+
+.ant-select.app-unified-select.canvas-node-composer-select:is(.ant-select-open, .ant-select-focused[data-input-modality="pointer"]) {
+    background: transparent !important;
 }
 
 .ant-select.app-unified-select .ant-select-content,
@@ -27274,8 +27275,16 @@ button.workspace-wallet-balance {
     margin-inline-end: 0 !important;
 }
 
+.ant-select.app-unified-select.canvas-node-composer-select :is(.ant-select-content, .ant-select-selection-item, .ant-select-placeholder) {
+    padding-inline-start: 0 !important;
+}
+
 .ant-select.app-unified-select.canvas-node-composer-select .ant-select-content {
     color: var(--cn-text);
+}
+
+.ant-select.app-unified-select:not(.ant-select-show-search).ant-select-open .ant-select-content-has-value {
+    opacity: 1;
 }
 
 .ant-select.app-unified-select[data-input-modality="pointer"],
@@ -27285,7 +27294,7 @@ button.workspace-wallet-balance {
     box-shadow: none !important;
 }
 
-.ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open) {
+.ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
     outline: 1px solid color-mix(in srgb, var(--ring) 30%, transparent) !important;
     outline-offset: 0;
 }
@@ -27318,76 +27327,68 @@ button.workspace-wallet-balance {
     color: var(--popover-foreground) !important;
 }
 
-.canvas-video-reference-mode-popup {
-    min-width: 196px !important;
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) {
     max-height: var(--select-popup-max-height, none);
-    padding: var(--space-2) !important;
-    border-radius: var(--r-2xl) !important;
+    padding: var(--space-1) !important;
+    border-radius: var(--r-lg) !important;
+    font-family: var(--font-sans);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
 }
 
-.canvas-video-reference-mode-popup::-webkit-scrollbar {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup)::-webkit-scrollbar {
     display: none;
 }
 
-.canvas-video-reference-mode-popup .rc-virtual-list-holder {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .rc-virtual-list-holder {
     max-height: none !important;
     overflow-y: visible !important;
 }
 
-.canvas-video-reference-mode-popup .rc-virtual-list-scrollbar {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .rc-virtual-list-scrollbar {
     display: none !important;
 }
 
-.canvas-video-reference-mode-header {
-    padding: 6px 10px 8px;
-    font-size: var(--fs-label);
-    line-height: 1.35;
-    font-weight: 400;
-    color: var(--muted-foreground);
-    user-select: none;
-}
-
-.canvas-video-reference-mode-popup .ant-select-item-option {
-    min-height: 36px;
-    padding: 7px 10px !important;
-    border-radius: var(--r-lg) !important;
-    font-size: var(--fs-body);
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option {
+    min-height: var(--space-7);
+    padding: var(--space-1) !important;
+    border-radius: var(--r-md) !important;
+    font-size: var(--fs-ui);
     font-weight: 400 !important;
 }
 
-.canvas-video-reference-mode-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
     background: color-mix(in srgb, var(--popover-foreground) 6%, var(--popover)) !important;
 }
 
-.canvas-video-reference-mode-popup .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
     background: color-mix(in srgb, var(--popover-foreground) 8%, var(--popover)) !important;
-    font-weight: 500 !important;
+    font-weight: 400 !important;
 }
 
 .canvas-video-reference-mode-option {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: calc(var(--space-1) + var(--space-half));
     width: 100%;
-    line-height: 1.35;
+    line-height: 1.3;
+    white-space: nowrap;
 }
 
 .canvas-video-reference-mode-option-icon {
-    width: 16px;
-    height: 16px;
+    width: calc(var(--space-3) + var(--space-half));
+    height: calc(var(--space-3) + var(--space-half));
     flex-shrink: 0;
     opacity: 0.9;
 }
 
-.canvas-video-reference-mode-popup .ant-select-item-option.ant-select-item-option-disabled {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option.ant-select-item-option-disabled {
     color: var(--control-disabled-fg) !important;
     cursor: not-allowed;
 }
 
-.canvas-video-reference-mode-popup .ant-select-item-option.ant-select-item-option-disabled .canvas-video-reference-mode-option-icon {
+:is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option.ant-select-item-option-disabled .canvas-video-reference-mode-option-icon {
     opacity: 0.45;
 }
 

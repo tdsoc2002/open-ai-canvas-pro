@@ -41,6 +41,7 @@ export const Select = forwardRef<RefSelectProps, SelectProps>(function Select(
     ref,
 ) {
     const [inputModality, setInputModality] = useState<"unknown" | "pointer" | "keyboard">("unknown");
+    const pointerSessionRef = useRef(false);
     const [availablePopupHeight, setAvailablePopupHeight] = useState<number | undefined>();
     const selectRef = useRef<RefSelectProps>(null);
     useImperativeHandle(ref, () => selectRef.current!);
@@ -55,6 +56,10 @@ export const Select = forwardRef<RefSelectProps, SelectProps>(function Select(
                 const spaceBelow = Math.max(0, window.innerHeight - rect.bottom);
                 setAvailablePopupHeight(Math.max(110, Math.floor(Math.max(spaceAbove, spaceBelow) - 16)));
             }
+        }
+        if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-pointer-focus")) {
+            pointerSessionRef.current = true;
+            setInputModality("pointer");
         }
         setInternalOpen(next);
         onOpenChange?.(next);
@@ -89,19 +94,30 @@ export const Select = forwardRef<RefSelectProps, SelectProps>(function Select(
             className={cn("app-unified-select", `app-unified-select--${appearance}`, className)}
             data-input-modality={inputModality}
             onMouseDown={(event) => {
+                pointerSessionRef.current = true;
                 setInputModality("pointer");
                 onMouseDown?.(event);
             }}
             onKeyDown={(event) => {
-                setInputModality("keyboard");
+                if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "Tab" || (inputModality !== "pointer" && (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ")))) {
+                    pointerSessionRef.current = false;
+                    setInputModality("keyboard");
+                }
                 onKeyDown?.(event);
             }}
             onFocus={(event) => {
-                setInputModality((current) => (current === "unknown" ? "keyboard" : current));
+                const pointerFocus = pointerSessionRef.current || (typeof document !== "undefined" && document.documentElement.hasAttribute("data-pointer-focus"));
+                if (pointerFocus) {
+                    pointerSessionRef.current = true;
+                }
+                setInputModality((current) => (pointerFocus ? "pointer" : current === "unknown" ? "keyboard" : current));
                 onFocus?.(event);
             }}
             onBlur={(event) => {
-                setInputModality("unknown");
+                if (!actualOpen) {
+                    pointerSessionRef.current = false;
+                    setInputModality("unknown");
+                }
                 onBlur?.(event);
             }}
         />

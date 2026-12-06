@@ -7,7 +7,16 @@ import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 
 export type CanvasSettingsPlacement = "topLeft" | "top" | "topRight" | "bottomLeft" | "bottom" | "bottomRight";
 const SETTINGS_POPOVER_VIEWPORT_GAP = 8;
+const SETTINGS_POPOVER_MIN_DOWNWARD_SPACE = 240;
 const SETTINGS_POPOVER_CHROME_HEIGHT = SETTINGS_POPOVER_VIEWPORT_GAP * 2 + 40;
+const SETTINGS_COMPOSER_SELECTOR = ".canvas-node-composer, .creation-chat-composer, .wb-composer";
+
+function resolveVerticalPlacement(placement: CanvasSettingsPlacement, preferBelow: boolean): CanvasSettingsPlacement {
+    if (placement.endsWith("Left")) return preferBelow ? "bottomLeft" : "topLeft";
+    if (placement.endsWith("Right")) return preferBelow ? "bottomRight" : "topRight";
+    return preferBelow ? "bottom" : "top";
+}
+
 type SettingsPopoverProps = {
     label: string;
     summary: string;
@@ -26,6 +35,7 @@ type SettingsPopoverProps = {
 export function CanvasSettingsPopover({ label, summary, children, placement = "bottomLeft", buttonClassName, composerValues, renderTrigger, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
     const [open, setOpen] = useState(false);
     const [availableHeight, setAvailableHeight] = useState(0);
+    const [composerAlign, setComposerAlign] = useState<{ active: boolean; preferBelow: boolean; offsetY: number }>({ active: false, preferBelow: true, offsetY: 0 });
     const popoverRef = usePopoverAnchorAlign(open);
     const id = useId();
     const theme = canvasThemes[useActiveTheme()];
@@ -36,12 +46,24 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "b
         if (!anchor) return;
         const rect = anchor.getBoundingClientRect();
         const container = getPopupContainer?.(anchor);
-        const bounds =
-            container && container !== document.body && container !== document.documentElement
-                ? container.getBoundingClientRect()
-                : { top: 0, bottom: window.innerHeight };
-        const spaceAbove = Math.max(0, rect.top - Math.max(0, bounds.top));
-        const spaceBelow = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - rect.bottom);
+        const bounds = container && container !== document.body && container !== document.documentElement ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+        const topLimit = Math.max(0, bounds.top);
+        const bottomLimit = Math.min(bounds.bottom, window.innerHeight);
+        const composerRect = anchor.closest<HTMLElement>(SETTINGS_COMPOSER_SELECTOR)?.getBoundingClientRect();
+        if (composerRect) {
+            const anchorBottom = composerRect.bottom >= rect.bottom && composerRect.bottom - rect.bottom <= 40 ? composerRect.bottom : rect.bottom;
+            const anchorTop = rect.top >= composerRect.top && composerRect.top - topLimit >= 180 ? composerRect.top : rect.top;
+            const spaceAbove = Math.max(0, anchorTop - topLimit);
+            const spaceBelow = Math.max(0, bottomLimit - anchorBottom);
+            const preferBelow = spaceBelow >= SETTINGS_POPOVER_MIN_DOWNWARD_SPACE || spaceBelow >= spaceAbove;
+            const offsetY = preferBelow ? Math.round(anchorBottom - rect.bottom) : -Math.round(rect.top - anchorTop);
+            setComposerAlign((prev) => (prev.active && prev.preferBelow === preferBelow && prev.offsetY === offsetY ? prev : { active: true, preferBelow, offsetY }));
+            setAvailableHeight(Math.floor(preferBelow ? spaceBelow : spaceAbove));
+            return;
+        }
+        const spaceAbove = Math.max(0, rect.top - topLimit);
+        const spaceBelow = Math.max(0, bottomLimit - rect.bottom);
+        setComposerAlign((prev) => (prev.active ? { active: false, preferBelow: true, offsetY: 0 } : prev));
         setAvailableHeight(Math.max(spaceAbove, spaceBelow));
     }, [getPopupContainer, popoverRef]);
     useLayoutEffect(() => {
@@ -57,27 +79,30 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "b
     useLayoutEffect(() => {
         if (!open) return;
         popoverRef.current?.forceAlign();
-    }, [availableHeight, open, popoverRef]);
+    }, [availableHeight, composerAlign, open, popoverRef]);
     const change = (next: boolean) => {
         if (next) updateAvailableHeight();
         setOpen(next);
         onOpenChange?.(next);
     };
-    const sectionMaxHeight =
-        autoAdjustOverflow && availableHeight > 0
-            ? `min(560px, calc(100dvh - 100px), ${Math.max(88, Math.floor(availableHeight - SETTINGS_POPOVER_CHROME_HEIGHT))}px)`
-            : "min(560px, calc(100dvh - 100px))";
+    const sectionMaxHeight = autoAdjustOverflow && availableHeight > 0 ? `min(560px, calc(100dvh - 100px), ${Math.max(88, Math.floor(availableHeight - SETTINGS_POPOVER_CHROME_HEIGHT))}px)` : "min(560px, calc(100dvh - 100px))";
+    const resolvedPlacement = autoAdjustOverflow && composerAlign.active ? resolveVerticalPlacement(placement, composerAlign.preferBelow) : placement;
+    const resolvedAlign = autoAdjustOverflow
+        ? composerAlign.active
+            ? { offset: [0, composerAlign.offsetY], overflow: { adjustX: true, adjustY: false, shiftX: true, shiftY: true } }
+            : { offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: true } }
+        : undefined;
     return (
         <Popover
             ref={popoverRef}
             open={open}
             onOpenChange={change}
             trigger="click"
-            placement={placement}
+            placement={resolvedPlacement}
             getPopupContainer={getPopupContainer}
             autoAdjustOverflow={autoAdjustOverflow}
             // align.overflow 会替换内置配置，显式启用上下翻转，再处理剩余的边缘溢出。
-            align={autoAdjustOverflow ? { offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: true } } : undefined}
+            align={resolvedAlign}
             arrow={false}
             destroyOnHidden
             classNames={{ container: "canvas-settings-popover-surface" }}

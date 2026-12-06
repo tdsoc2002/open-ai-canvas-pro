@@ -46,7 +46,7 @@ export function VideoSettingsPanel(props: VideoSettingsPanelProps) {
     );
 }
 
-function VideoSettingsControls({ config, operation, compact = false, showTitle = !compact, className = "w-[276px] space-y-2", ...props }: VideoSettingsPanelProps) {
+function VideoSettingsControls({ config, operation, compact = false, showTitle = false, className = "w-[276px] space-y-2", ...props }: VideoSettingsPanelProps) {
     const modelProfile = modelCapabilityConfigFor(config, config.model).video!;
     const operationProfile = operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
     const draft = config.videoDraftMode ? operationProfile.draft : undefined;
@@ -124,7 +124,18 @@ export function VideoProfileControls({
     );
 }
 
-function JiMengVideoSettingsPanel({ config, profile, priceTiers, onConfigChange, theme, showTitle, compact, className, countLimit, videoCount }: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
+function JiMengVideoSettingsPanel({
+    config,
+    profile,
+    priceTiers,
+    onConfigChange,
+    theme,
+    showTitle,
+    compact,
+    className,
+    countLimit,
+    videoCount,
+}: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
     const { seconds, ratio } = preserveVideoSettings(profile, { seconds: config.videoSeconds, ratio: config.size });
     return (
         <ImageSettingsTheme theme={theme}>
@@ -142,7 +153,18 @@ function JiMengVideoSettingsPanel({ config, profile, priceTiers, onConfigChange,
     );
 }
 
-function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChange, theme, showTitle, compact, className, countLimit, videoCount }: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
+function SeedanceVideoSettingsPanel({
+    config,
+    profile,
+    priceTiers,
+    onConfigChange,
+    theme,
+    showTitle,
+    compact,
+    className,
+    countLimit,
+    videoCount,
+}: VideoSettingsPanelProps & { profile: VideoCapabilityConfig; priceTiers: ReturnType<typeof modelPriceTiers> }) {
     const model = modelOptionName(config.model || config.videoModel);
     const { resolution, ratio, seconds } = preserveVideoSettings(profile, { resolution: config.vquality, ratio: config.size, seconds: config.videoSeconds }, resolveModelRequestConfig(config, config.model || config.videoModel).interfaceType);
     const duration = Number(seconds);
@@ -155,17 +177,15 @@ function SeedanceVideoSettingsPanel({ config, profile, priceTiers, onConfigChang
                 {showTitle ? <div className="text-[var(--fs-ui)] font-semibold">视频设置</div> : null}
                 <SettingGroup title="分辨率">
                     <div className={optionGrid}>
-                        {profile.resolutions
-                            .toSorted(compareVideoResolutions)
-                            .map((value) => {
-                                const item = { value, label: formatVideoResolutionLabel(value) };
-                                const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
-                                return (
-                                    <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
-                                        {item.label}
-                                    </OptionPill>
-                                );
-                            })}
+                        {profile.resolutions.toSorted(compareVideoResolutions).map((value) => {
+                            const item = { value, label: formatVideoResolutionLabel(value) };
+                            const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
+                            return (
+                                <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
+                                    {item.label}
+                                </OptionPill>
+                            );
+                        })}
                     </div>
                     {isSeedanceFastModel(model) ? <div className="text-[var(--fs-tiny)] leading-4 opacity-55">fast 模型自动使用 720P</div> : null}
                 </SettingGroup>

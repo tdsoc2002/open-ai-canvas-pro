@@ -6,14 +6,12 @@ export const VIDEO_FRAME_MENTION_ISSUE = "提示词引用了首尾帧以外的�
 export const VIDEO_IMAGE_MENTION_ISSUE = "提示词引用了首帧以外的素材，请调整引用或切换到全能参考";
 export const VIDEO_TEXT_MENTION_ISSUE = "提示词引用了参考素材，请移除引用或切换到全能参考";
 export const VIDEO_ALL_EMPTY_ISSUE = "请上传或连接参考素材，或切换到文生视频";
-export const VIDEO_IMAGE_REF_EMPTY_ISSUE = "请上传或连接参考图片，或切换生成模式";
-export const VIDEO_IMAGE_REF_MENTION_ISSUE = "图片参考不支持视频或音频，请调整引用或切换到全能参考";
 export const VIDEO_EDIT_EMPTY_ISSUE = "请上传或连接待编辑视频";
 export const VIDEO_EXTEND_EMPTY_ISSUE = "请上传或连接待续写视频";
 export const VIDEO_VIDEO_MODE_AUDIO_ISSUE = "当前模式不支持参考音频，请移除音频引用或切换到全能参考";
 
 const VIDEO_EDIT_OPERATIONS = new Set(["inpaint", "replace_element", "camera_motion", "style_transfer"]);
-const EXPLICIT_VIDEO_MODES = new Set<CanvasVideoReferenceMode>(["text", "all", "image", "frames", "image_ref", "edit", "extend"]);
+const EXPLICIT_VIDEO_MODES = new Set<CanvasVideoReferenceMode>(["text", "all", "image", "frames", "edit", "extend"]);
 
 export function isVideoFrameReferenceMode(mode: CanvasVideoReferenceMode | undefined): mode is "image" | "frames" {
     return mode === "image" || mode === "frames";
@@ -22,7 +20,6 @@ export function isVideoFrameReferenceMode(mode: CanvasVideoReferenceMode | undef
 export function videoFrameMentionIssue(mode: CanvasVideoReferenceMode | undefined) {
     if (mode === "text") return VIDEO_TEXT_MENTION_ISSUE;
     if (mode === "image") return VIDEO_IMAGE_MENTION_ISSUE;
-    if (mode === "image_ref") return VIDEO_IMAGE_REF_MENTION_ISSUE;
     if (mode === "edit" || mode === "extend") return VIDEO_VIDEO_MODE_AUDIO_ISSUE;
     return VIDEO_FRAME_MENTION_ISSUE;
 }
@@ -64,7 +61,6 @@ export function canvasVideoOperation(node: CanvasNodeData | undefined, input: Mo
 export function videoReferenceOperation(mode: CanvasVideoReferenceMode, hasVisual: boolean, hasAudio = false) {
     if (mode === "text") return "text_to_video";
     if (isVideoFrameReferenceMode(mode)) return "image_to_video";
-    if (mode === "image_ref") return "reference_to_video";
     if (mode === "edit") return "inpaint";
     if (mode === "extend") return "extend";
     return hasVisual || !hasAudio ? "reference_to_video" : "audio_to_video";
@@ -110,13 +106,7 @@ export function attachVideoFrameConnection(nodes: CanvasNodeData[], connections:
     const start = target.metadata?.videoStartFrameNodeId;
     const end = target.metadata?.videoEndFrameNodeId;
     const patch: Partial<CanvasNodeMetadata> | undefined =
-        !start || !connectedImageIds.has(start)
-            ? end === source.id
-                ? undefined
-                : { videoStartFrameNodeId: source.id }
-            : mode === "frames" && (!end || !connectedImageIds.has(end)) && start !== source.id
-              ? { videoEndFrameNodeId: source.id }
-              : undefined;
+        !start || !connectedImageIds.has(start) ? (end === source.id ? undefined : { videoStartFrameNodeId: source.id }) : mode === "frames" && (!end || !connectedImageIds.has(end)) && start !== source.id ? { videoEndFrameNodeId: source.id } : undefined;
     if (!patch) return nodes;
     return nodes.map((node) => (node.id === target.id ? { ...node, metadata: { ...node.metadata, ...patch } } : node));
 }

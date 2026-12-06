@@ -14,7 +14,6 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         allMode: "素材参照",
         imageMode: "画像から動画",
         frameMode: "開始・終了フレーム",
-        imageRefMode: "画像参照",
         editMode: "動画編集",
         extendMode: "動画の続き",
         swap: "開始・終了フレームを入れ替える",

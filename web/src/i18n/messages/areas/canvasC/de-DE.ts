@@ -14,7 +14,6 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         allMode: "Referenzen",
         imageMode: "Bild zu Video",
         frameMode: "Start-/Endbild",
-        imageRefMode: "Bildreferenz",
         editMode: "Videobearbeitung",
         extendMode: "Video fortsetzen",
         swap: "Start- und Endbild tauschen",
