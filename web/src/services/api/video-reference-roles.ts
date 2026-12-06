@@ -14,9 +14,11 @@ type VideoReferenceContext = {
     audioCount?: number;
 };
 
+const NON_FRAME_REFERENCE_OPERATIONS = new Set(["reference_to_video", "extend", "inpaint", "replace_element", "camera_motion", "style_transfer"]);
+
 export function resolveVideoImageReferences(images: ReferenceImage[], options?: RequestOptions, context: VideoReferenceContext = {}): ResolvedVideoImageReference[] {
     const operation = options?.videoEditOperation?.trim();
-    if (operation === "reference_to_video") {
+    if (operation && NON_FRAME_REFERENCE_OPERATIONS.has(operation)) {
         return images.map((image) => ({ image, role: "reference_image" }));
     }
 
@@ -41,5 +43,5 @@ export function resolveVideoImageReferences(images: ReferenceImage[], options?: 
 }
 
 export function hasExplicitVideoFrames(options?: RequestOptions) {
-    return options?.videoEditOperation !== "reference_to_video" && Boolean(options?.videoStartFrameNodeId || options?.videoEndFrameNodeId);
+    return !(options?.videoEditOperation && NON_FRAME_REFERENCE_OPERATIONS.has(options.videoEditOperation)) && Boolean(options?.videoStartFrameNodeId || options?.videoEndFrameNodeId);
 }

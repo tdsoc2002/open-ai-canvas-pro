@@ -34,7 +34,7 @@ export function CanvasPromptFontSizeControl({ compact = false }: { compact?: boo
     );
     if (!compact) return slider;
     return (
-        <Popover trigger="click" arrow={false} placement="topRight" content={slider} getPopupContainer={(trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body} styles={{ root: { zIndex: "var(--z-dialog-popover)" } }}>
+        <Popover trigger="click" arrow={false} placement="bottomRight" content={slider} getPopupContainer={(trigger) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body} styles={{ root: { zIndex: "var(--z-dialog-popover)" } }}>
             <button type="button" className="canvas-node-composer-header-action is-icon" aria-label={t("canvasB.promptFontSize.label")} title={t("canvasB.promptFontSize.title")}>
                 <Type aria-hidden />
             </button>

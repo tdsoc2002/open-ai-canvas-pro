@@ -14,6 +14,7 @@ import { resolveCanvasConnectionTarget, type CanvasConnectionDropTarget as Conne
 import { CANVAS_WHEEL_POPUP_SELECTOR } from "@/lib/canvas/canvas-wheel-intent";
 import { audioModelForConnectionInput } from "@/lib/model-selection";
 import { attachNodeToStoryboardRow, createCanvasNode, normalizeConnection, storyboardPromptTemplateMetadata, storyboardRowFromHandle, storyboardRowVideoPrompt } from "@/lib/canvas/canvas-project-domain";
+import { attachVideoFrameConnection } from "@/lib/canvas/canvas-video-reference-mode";
 import { canvasImageNodeDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { imageNodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { createCanvasDrawingFromImage } from "@/lib/canvas/canvas-drawing-storage";
@@ -208,7 +209,12 @@ export function useCanvasConnectionController({
             message.warning(reason);
             return plan;
         }
-        setNodes((currentNodes) => plan.connections.reduce((current, connection) => attachNodeToStoryboardRow(current, connection), currentNodes));
+        setNodes((currentNodes) =>
+            plan.connections.reduce(
+                (current, connection, index) => attachVideoFrameConnection(attachNodeToStoryboardRow(current, connection), [...connectionsRef.current, ...plan.connections.slice(0, index)], connection),
+                currentNodes,
+            ),
+        );
         setConnections((currentConnections) => [...currentConnections, ...plan.connections]);
         setContextMenu(null);
         const skippedCount = plan.skipped.length;
@@ -249,7 +255,7 @@ export function useCanvasConnectionController({
             setConnections((currentConnections) => currentConnections.map((item) => item.id === exists.id ? { ...item, fromAnchorRatio, toAnchorRatio } : item));
         } else {
             setConnections((currentConnections) => [...currentConnections, { id: `conn-${Date.now()}`, fromNodeId, toNodeId, fromHandleId, toHandleId, fromAnchorRatio, toAnchorRatio }]);
-            setNodes((currentNodes) => attachNodeToStoryboardRow(currentNodes, { fromNodeId, toNodeId, fromHandleId, toHandleId }));
+            setNodes((currentNodes) => attachVideoFrameConnection(attachNodeToStoryboardRow(currentNodes, { fromNodeId, toNodeId, fromHandleId, toHandleId }), connectionsRef.current, { fromNodeId, toNodeId }));
         }
         setContextMenu(null);
     }, [config, connectionsRef, message, nodesRef, onBatchCellConnect, setConnections, setContextMenu, setNodes]);
@@ -423,7 +429,7 @@ export function useCanvasConnectionController({
         const fromAnchorRatio = connection.fromNodeId === pending.connection.nodeId ? pending.connection.anchorRatio : 0.5;
         const toAnchorRatio = connection.toNodeId === pending.connection.nodeId ? pending.connection.anchorRatio : 0.5;
         const connected = { ...connection, fromHandleId, toHandleId, fromAnchorRatio, toAnchorRatio };
-        setNodes((currentNodes) => attachNodeToStoryboardRow([...currentNodes, newNode], connected));
+        setNodes((currentNodes) => attachVideoFrameConnection(attachNodeToStoryboardRow([...currentNodes, newNode], connected), connectionsRef.current, connected));
         setConnections((currentConnections) => [...currentConnections, { id: nanoid(), ...connected }]);
         setSelectedNodeIds(new Set([newNode.id]));
         setSelectedConnectionId(null);

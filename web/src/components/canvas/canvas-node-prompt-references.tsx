@@ -36,7 +36,7 @@ export function ReferenceToolsPopover({
             open={open}
             onOpenChange={setOpen}
             trigger="click"
-            placement="topRight"
+            placement="bottomRight"
             classNames={{ root: "canvas-reference-tools-popover", container: "canvas-reference-tools-surface" }}
             styles={{
                 root: { width: "min(232px, calc(100vw - 24px))", filter: "none" },

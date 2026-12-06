@@ -99,7 +99,7 @@ export function ImageProfileControls({
         return (
             <ImageSettingsTheme theme={theme}>
                 <div className={className}>
-                    {showTitle ? <div className="mb-3 text-base font-semibold">图像设置</div> : null}
+                    {showTitle ? <div className="mb-2 text-[var(--fs-ui)] font-semibold">图像设置</div> : null}
                     <ImageParameterFields
                         profile={profile}
                         config={config}
@@ -128,7 +128,7 @@ export function ImageProfileControls({
                     if (document.activeElement instanceof HTMLInputElement && event.currentTarget.contains(document.activeElement)) document.activeElement.blur();
                 }}
             >
-                {showTitle ? <div className="text-base font-semibold">图像设置</div> : null}
+                {showTitle ? <div className="text-[var(--fs-ui)] font-semibold">图像设置</div> : null}
                 {/* 张数与透明背景放在最前：尺寸列表较长，放在后面时需要滚动才能看到。 */}
                 {showCount && effectiveMaxCount > 1 ? (
                     <div className="space-y-2">

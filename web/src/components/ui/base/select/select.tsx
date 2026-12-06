@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type ReactElement, type ReactNode, type RefAttributes } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefAttributes } from "react";
 import AntSelect, { type BaseOptionType, type DefaultOptionType, type RefSelectProps, type SelectProps as AntSelectProps } from "antd/es/select";
 
 import { cn } from "@/lib/utils";
@@ -36,22 +36,51 @@ const sizeMap: Record<SelectSize, "small" | "middle"> = {
     md: "middle",
 };
 
-export const Select = forwardRef<RefSelectProps, SelectProps>(function Select({ size, ariaLabel, appearance = "pill", className, variant, onMouseDown, onKeyDown, onFocus, onBlur, open, defaultOpen, onOpenChange, ...props }, ref) {
+export const Select = forwardRef<RefSelectProps, SelectProps>(function Select(
+    { size, ariaLabel, appearance = "pill", className, variant, placement, listHeight, styles, onMouseDown, onKeyDown, onFocus, onBlur, open, defaultOpen, onOpenChange, ...props },
+    ref,
+) {
     const [inputModality, setInputModality] = useState<"unknown" | "pointer" | "keyboard">("unknown");
+    const [availablePopupHeight, setAvailablePopupHeight] = useState<number | undefined>();
     const selectRef = useRef<RefSelectProps>(null);
     useImperativeHandle(ref, () => selectRef.current!);
     const [internalOpen, setInternalOpen] = useState(defaultOpen ?? false);
     const actualOpen = open ?? internalOpen;
     const changeOpen = (next: boolean) => {
+        if (next) {
+            const anchor = selectRef.current?.nativeElement;
+            if (anchor) {
+                const rect = anchor.getBoundingClientRect();
+                const spaceAbove = Math.max(0, rect.top);
+                const spaceBelow = Math.max(0, window.innerHeight - rect.bottom);
+                setAvailablePopupHeight(Math.max(110, Math.floor(Math.max(spaceAbove, spaceBelow) - 16)));
+            }
+        }
         setInternalOpen(next);
         onOpenChange?.(next);
     };
     useDismissPopupOnAnchorMove(actualOpen, selectRef, () => changeOpen(false));
     const normalizedSize = size && size in sizeMap ? sizeMap[size as SelectSize] : size;
+    const resolvedStyles: AntSelectProps["styles"] =
+        availablePopupHeight && typeof styles !== "function"
+            ? {
+                  ...styles,
+                  popup: {
+                      ...styles?.popup,
+                      root: {
+                          "--select-popup-max-height": `${availablePopupHeight}px`,
+                          ...styles?.popup?.root,
+                      } as CSSProperties,
+                  },
+              }
+            : styles;
     return (
         <AntSelect
             ref={selectRef}
             {...props}
+            placement={placement ?? "bottomLeft"}
+            listHeight={availablePopupHeight ? Math.min(listHeight ?? 256, Math.max(88, availablePopupHeight - 16)) : listHeight}
+            styles={resolvedStyles}
             open={actualOpen}
             onOpenChange={changeOpen}
             variant={variant ?? "filled"}

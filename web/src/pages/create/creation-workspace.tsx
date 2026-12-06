@@ -273,7 +273,7 @@ export function CreationModeMenu({
     return (
         <Dropdown
             trigger={["click"]}
-            placement="topLeft"
+            placement="bottomLeft"
             autoFocus
             open={open}
             onOpenChange={setOpen}
@@ -702,7 +702,7 @@ export function CreationComposer(props: ComposerProps) {
                             ) : null}
                             <Dropdown
                                 trigger={["click"]}
-                                placement="topLeft"
+                                placement="bottomLeft"
                                 autoFocus
                                 open={referenceMenuOpen}
                                 onOpenChange={setReferenceMenuOpen}
@@ -1098,8 +1098,8 @@ function ImageSettingsMenu(props: ComposerProps) {
             open={open}
             onOpenChange={setOpen}
             trigger="click"
-            placement="topLeft"
-            align={{ offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: false } }}
+            placement="bottomLeft"
+            align={{ offset: [0, 0], overflow: { adjustY: true, shiftX: true, shiftY: true } }}
             arrow={false}
             classNames={{
                 root: "creation-control-popover is-image-settings",

@@ -1,8 +1,36 @@
 import { inferVideoOperation, type ModelInputSummary } from "@/lib/model-selection";
-import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoReferenceMode } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoReferenceMode } from "@/types/canvas";
 import { isCanvasWorkflowProvider } from "./canvas-workflow";
 
 export const VIDEO_FRAME_MENTION_ISSUE = "提示词引用了首尾帧以外的素材，请调整引用或切换到全能参考";
+export const VIDEO_IMAGE_MENTION_ISSUE = "提示词引用了首帧以外的素材，请调整引用或切换到全能参考";
+export const VIDEO_TEXT_MENTION_ISSUE = "提示词引用了参考素材，请移除引用或切换到全能参考";
+export const VIDEO_ALL_EMPTY_ISSUE = "请上传或连接参考素材，或切换到文生视频";
+export const VIDEO_IMAGE_REF_EMPTY_ISSUE = "请上传或连接参考图片，或切换生成模式";
+export const VIDEO_IMAGE_REF_MENTION_ISSUE = "图片参考不支持视频或音频，请调整引用或切换到全能参考";
+export const VIDEO_EDIT_EMPTY_ISSUE = "请上传或连接待编辑视频";
+export const VIDEO_EXTEND_EMPTY_ISSUE = "请上传或连接待续写视频";
+export const VIDEO_VIDEO_MODE_AUDIO_ISSUE = "当前模式不支持参考音频，请移除音频引用或切换到全能参考";
+
+const VIDEO_EDIT_OPERATIONS = new Set(["inpaint", "replace_element", "camera_motion", "style_transfer"]);
+const EXPLICIT_VIDEO_MODES = new Set<CanvasVideoReferenceMode>(["text", "all", "image", "frames", "image_ref", "edit", "extend"]);
+
+export function isVideoFrameReferenceMode(mode: CanvasVideoReferenceMode | undefined): mode is "image" | "frames" {
+    return mode === "image" || mode === "frames";
+}
+
+export function videoFrameMentionIssue(mode: CanvasVideoReferenceMode | undefined) {
+    if (mode === "text") return VIDEO_TEXT_MENTION_ISSUE;
+    if (mode === "image") return VIDEO_IMAGE_MENTION_ISSUE;
+    if (mode === "image_ref") return VIDEO_IMAGE_REF_MENTION_ISSUE;
+    if (mode === "edit" || mode === "extend") return VIDEO_VIDEO_MODE_AUDIO_ISSUE;
+    return VIDEO_FRAME_MENTION_ISSUE;
+}
+
+export function canvasVideoFrameNodeIds(metadata: CanvasNodeMetadata | undefined, mode?: CanvasVideoReferenceMode) {
+    if (mode === "image") return [metadata?.videoStartFrameNodeId].filter((id): id is string => Boolean(id));
+    return [metadata?.videoStartFrameNodeId, metadata?.videoEndFrameNodeId].filter((id): id is string => Boolean(id));
+}
 
 export function usesProjectedVideoReferences(node: CanvasNodeData | undefined) {
     const metadata = node?.metadata;
@@ -12,33 +40,83 @@ export function usesProjectedVideoReferences(node: CanvasNodeData | undefined) {
 export function canvasVideoReferenceMode(node: CanvasNodeData | undefined, hasMedia: boolean): CanvasVideoReferenceMode | undefined {
     if (node?.type !== CanvasNodeType.Video || isCanvasWorkflowProvider(node.metadata)) return undefined;
     const { videoReferenceMode, videoEditOperation, videoStartFrameNodeId, videoEndFrameNodeId } = node.metadata ?? {};
-    if (videoEditOperation && !["text_to_video", "reference_to_video", "image_to_video", "audio_to_video"].includes(videoEditOperation)) return undefined;
-    if (videoReferenceMode === "frames") return videoReferenceMode;
+    if (videoEditOperation && !["text_to_video", "reference_to_video", "image_to_video", "audio_to_video", "extend", ...VIDEO_EDIT_OPERATIONS].includes(videoEditOperation)) return undefined;
+    if (videoReferenceMode && EXPLICIT_VIDEO_MODES.has(videoReferenceMode)) return videoReferenceMode;
+    if (videoEditOperation === "extend") return "extend";
+    if (videoEditOperation && VIDEO_EDIT_OPERATIONS.has(videoEditOperation)) return "edit";
     if (usesProjectedVideoReferences(node)) return "all";
-    if (!videoReferenceMode && videoEditOperation !== "reference_to_video" && (videoStartFrameNodeId || videoEndFrameNodeId)) return "frames";
+    if (!videoReferenceMode && videoEditOperation !== "reference_to_video" && (videoStartFrameNodeId || videoEndFrameNodeId)) {
+        return videoEndFrameNodeId ? "frames" : "image";
+    }
     return hasMedia ? "all" : "text";
 }
 
 export function canvasVideoOperation(node: CanvasNodeData | undefined, input: ModelInputSummary) {
     const hasVisual = input.imageCount + input.characterCount + input.videoCount > 0;
-    const mode = canvasVideoReferenceMode(node, hasVisual || input.audioCount > 0);
+    const hasAudio = input.audioCount > 0;
+    const mode = canvasVideoReferenceMode(node, hasVisual || hasAudio);
     if (!mode) return node?.metadata?.videoEditOperation;
+    if (mode === "edit" && node?.metadata?.videoEditOperation && VIDEO_EDIT_OPERATIONS.has(node.metadata.videoEditOperation)) return node.metadata.videoEditOperation;
     if (usesProjectedVideoReferences(node)) return inferVideoOperation(input);
-    return videoReferenceOperation(mode, hasVisual);
+    return videoReferenceOperation(mode, hasVisual, hasAudio);
 }
 
-export function videoReferenceOperation(mode: CanvasVideoReferenceMode, hasVisual: boolean) {
+export function videoReferenceOperation(mode: CanvasVideoReferenceMode, hasVisual: boolean, hasAudio = false) {
     if (mode === "text") return "text_to_video";
-    if (mode === "frames") return "image_to_video";
-    return hasVisual ? "reference_to_video" : "audio_to_video";
+    if (isVideoFrameReferenceMode(mode)) return "image_to_video";
+    if (mode === "image_ref") return "reference_to_video";
+    if (mode === "edit") return "inpaint";
+    if (mode === "extend") return "extend";
+    return hasVisual || !hasAudio ? "reference_to_video" : "audio_to_video";
 }
 
-export function canvasVideoFrameIssue(metadata: CanvasNodeMetadata | undefined, imageIds: readonly string[]) {
+export function canvasVideoFrameIssue(metadata: CanvasNodeMetadata | undefined, imageIds: readonly string[], mode?: CanvasVideoReferenceMode) {
     const start = metadata?.videoStartFrameNodeId;
-    const end = metadata?.videoEndFrameNodeId;
-    if (!start && (!end || metadata?.videoReferenceMode === "frames")) return "请选择首帧图片";
+    const end = mode === "image" || metadata?.videoReferenceMode === "image" ? undefined : metadata?.videoEndFrameNodeId;
+    if (!start && (!end || isVideoFrameReferenceMode(metadata?.videoReferenceMode))) return "请选择首帧图片";
     if (start && !imageIds.includes(start)) return "首帧图片已断开，请重新选择";
     if (end && !imageIds.includes(end)) return "尾帧图片已断开，请重新选择或移除尾帧";
     if (start && start === end) return "首帧和尾帧不能使用同一张图片";
     return "";
+}
+
+export function attachVideoFrameConnection(nodes: CanvasNodeData[], connections: readonly Pick<CanvasConnection, "fromNodeId" | "toNodeId">[], connection: Pick<CanvasConnection, "fromNodeId" | "toNodeId">) {
+    const source = nodes.find((node) => node.id === connection.fromNodeId);
+    const target = nodes.find((node) => node.id === connection.toNodeId);
+    if (!source || !target || target.type !== CanvasNodeType.Video) return nodes;
+    const isMediaSource = source.type === CanvasNodeType.Image || source.type === CanvasNodeType.Video || source.type === CanvasNodeType.Audio;
+    if (!isMediaSource) return nodes;
+    const mode = target.metadata?.videoReferenceMode;
+    if (mode === "text") {
+        const hasVisual =
+            source.type !== CanvasNodeType.Audio ||
+            connections.some((item) => {
+                if (item.toNodeId !== target.id) return false;
+                const candidate = nodes.find((node) => node.id === item.fromNodeId);
+                return candidate?.type === CanvasNodeType.Image || candidate?.type === CanvasNodeType.Video;
+            });
+        return nodes.map((node) => (node.id === target.id ? { ...node, metadata: { ...node.metadata, videoReferenceMode: "all", videoEditOperation: hasVisual ? "reference_to_video" : "audio_to_video" } } : node));
+    }
+    if (source.type !== CanvasNodeType.Image || source.metadata?.workflowKind === "character" || !isVideoFrameReferenceMode(mode)) return nodes;
+    const connectedImageIds = new Set(
+        [...connections, connection]
+            .filter((item) => item.toNodeId === target.id)
+            .map((item) => item.fromNodeId)
+            .filter((id) => {
+                const candidate = nodes.find((node) => node.id === id);
+                return candidate?.type === CanvasNodeType.Image && candidate.metadata?.workflowKind !== "character";
+            }),
+    );
+    const start = target.metadata?.videoStartFrameNodeId;
+    const end = target.metadata?.videoEndFrameNodeId;
+    const patch: Partial<CanvasNodeMetadata> | undefined =
+        !start || !connectedImageIds.has(start)
+            ? end === source.id
+                ? undefined
+                : { videoStartFrameNodeId: source.id }
+            : mode === "frames" && (!end || !connectedImageIds.has(end)) && start !== source.id
+              ? { videoEndFrameNodeId: source.id }
+              : undefined;
+    if (!patch) return nodes;
+    return nodes.map((node) => (node.id === target.id ? { ...node, metadata: { ...node.metadata, ...patch } } : node));
 }

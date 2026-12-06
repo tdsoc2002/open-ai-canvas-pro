@@ -17,13 +17,23 @@ export function isSeedanceConfig(config: ResolvedAiConfig) {
     return isVolcengineArkVideoProtocol(config.interfaceType) || isSeedanceVideoConfig(config);
 }
 
-export async function createSeedanceTask(deps: VideoProviderDeps, config: ResolvedAiConfig, model: string, prompt: string, references: ReferenceImage[], videoReferences: ReferenceVideo[], audioReferences: ReferenceAudio[], options?: RequestOptions): Promise<VideoGenerationTask> {
+export async function createSeedanceTask(
+    deps: VideoProviderDeps,
+    config: ResolvedAiConfig,
+    model: string,
+    prompt: string,
+    references: ReferenceImage[],
+    videoReferences: ReferenceVideo[],
+    audioReferences: ReferenceAudio[],
+    options?: RequestOptions,
+): Promise<VideoGenerationTask> {
     assertSeedanceVideoReferences(videoReferences);
     assertSeedanceAudioReferences(audioReferences);
     const isVolcengineArk = isVolcengineArkVideoProtocol(config.interfaceType);
-    const payload = isVolcengineArk || isArkPlanBaseUrl(config.baseUrl)
-        ? await buildSeedanceAgentPlanPayload(config, model, prompt, references, videoReferences, audioReferences, deps, options)
-        : await buildSeedanceVideosPayload(config, model, prompt, references, videoReferences, audioReferences, deps, options);
+    const payload =
+        isVolcengineArk || isArkPlanBaseUrl(config.baseUrl)
+            ? await buildSeedanceAgentPlanPayload(config, model, prompt, references, videoReferences, audioReferences, deps, options)
+            : await buildSeedanceVideosPayload(config, model, prompt, references, videoReferences, audioReferences, deps, options);
 
     try {
         const raw = await deps.transport.post<ApiEnvelope<SeedanceTask>>(seedanceApiUrl(config), payload, options);
@@ -83,7 +93,7 @@ function seedanceApiUrl(config: ResolvedAiConfig, taskId?: string) {
 }
 
 async function buildSeedanceAgentPlanPayload(config: ResolvedAiConfig, model: string, prompt: string, references: ReferenceImage[], videoReferences: ReferenceVideo[], audioReferences: ReferenceAudio[], deps: VideoProviderDeps, options?: RequestOptions) {
-    if (audioReferences.length && !references.length && !videoReferences.length) {
+    if (config.interfaceType !== "volcengine-ark-seedance-25" && audioReferences.length && !references.length && !videoReferences.length) {
         throw new Error(isVolcengineArkVideoProtocol(config.interfaceType) ? "火山方舟全模态参考不支持纯音频或文本+音频，请同时添加参考图片或参考视频" : "Seedance 参考音频不能单独使用，请同时添加参考图或参考视频");
     }
     const content = isVolcengineArkVideoProtocol(config.interfaceType)
@@ -91,12 +101,21 @@ async function buildSeedanceAgentPlanPayload(config: ResolvedAiConfig, model: st
         : await buildSeedanceContent(config, prompt, references, videoReferences, audioReferences, deps, options);
     if (!content.length) throw new Error("请输入视频提示词，或连接参考图片/视频/音频");
     const profile = modelCapabilityConfigFor(config, model).video!;
+    const seedance25TaskType =
+        config.interfaceType === "volcengine-ark-seedance-25"
+            ? options?.videoEditOperation === "extend"
+                ? "extend"
+                : options?.videoEditOperation && ["inpaint", "replace_element", "camera_motion", "style_transfer"].includes(options.videoEditOperation)
+                  ? "edit"
+                  : undefined
+            : undefined;
     return {
         model: modelOptionName(model),
         content,
-        ratio: normalizeSeedanceRatio(config.size),
+        ratio: seedance25TaskType ? "adaptive" : normalizeSeedanceRatio(config.size),
         resolution: normalizeSeedanceResolution(config.vquality, modelOptionName(model)),
-        duration: normalizeSeedanceDuration(config.videoSeconds),
+        duration: seedance25TaskType === "edit" ? -1 : normalizeSeedanceDuration(config.videoSeconds),
+        ...(seedance25TaskType ? { omni_reference_task_type: seedance25TaskType } : {}),
         ...(profile.generateAudio.supported ? { generate_audio: boolConfig(config.videoGenerateAudio, profile.generateAudio.default) } : {}),
         ...(profile.watermark.supported ? { watermark: boolConfig(config.videoWatermark, profile.watermark.default) } : {}),
     };
@@ -141,7 +160,10 @@ async function buildSeedanceVideosPayload(config: AiConfig, model: string, promp
     if (options?.videoEditOperation === "reference_to_video") {
         if (imageUrls.length) imagePayload.reference_image_urls = imageUrls;
     } else if (hasExplicitVideoFrames(options)) {
-        imagePayload.image_urls = orderedImageUrls(imageUrls, imagePlan.map(({ role }) => role));
+        imagePayload.image_urls = orderedImageUrls(
+            imageUrls,
+            imagePlan.map(({ role }) => role),
+        );
     } else if (imageUrls.length) {
         imagePayload.image_url = imageUrls[0];
         if (imageUrls.length > 1) imagePayload.reference_image_urls = imageUrls.slice(1);

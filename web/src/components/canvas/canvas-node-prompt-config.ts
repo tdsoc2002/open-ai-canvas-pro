@@ -112,7 +112,8 @@ export function promptPlaceholder(mode: CanvasNodeGenerationMode, hasImageConten
     return hasTextContent ? "请输入你想要将本段文本修改成什么" : "请输入你想要生成的文本内容";
 }
 
-export function videoConfigPatch(key: keyof AiConfig, value: string) {
+export function videoConfigPatch(key: keyof AiConfig | "videoCount", value: string) {
+    if (key === "videoCount") return { videoCount: Math.max(1, Math.min(4, Math.floor(Number(value)) || 1)) };
     if (key === "videoSeconds") return { seconds: value };
     if (key === "videoGenerateAudio") return { generateAudio: value };
     if (key === "videoWatermark") return { watermark: value };

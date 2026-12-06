@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -109,6 +110,26 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 		for namespace, raw := range configured {
 			if options, ok := raw.(map[string]any); ok {
 				request.ProviderOptions[strings.TrimSpace(namespace)] = options
+			}
+		}
+	}
+	if input.Mode == "video" && strings.TrimSpace(input.Config.InterfaceType) == string(model.ChannelInterfaceVolcengineArkSeedance25) {
+		var taskType string
+		switch input.videoOperation() {
+		case "extend":
+			taskType = "extend"
+		case "inpaint", "replace_element", "camera_motion", "style_transfer":
+			taskType = "edit"
+		}
+		if taskType != "" {
+			namespace := string(model.ChannelInterfaceVolcengineArkSeedance25)
+			options := maps.Clone(request.ProviderOptions[namespace])
+			if options == nil {
+				options = make(map[string]any)
+			}
+			if _, exists := options["omni_reference_task_type"]; !exists {
+				options["omni_reference_task_type"] = taskType
+				request.ProviderOptions[namespace] = options
 			}
 		}
 	}

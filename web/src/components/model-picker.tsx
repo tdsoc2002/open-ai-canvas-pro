@@ -57,6 +57,8 @@ function videoDraftOptionLabel(productLabel: string | undefined, modelLabel: str
     return productLabel === SEEDANCE_25_PRODUCT_LABEL ? "sd2.5样片模式" : `${modelLabel}（样片模式）`;
 }
 
+const MODEL_PICKER_MIN_DOWNWARD_SPACE = 240;
+
 export function ModelPicker({
     config,
     value,
@@ -90,8 +92,9 @@ export function ModelPicker({
     const theme = (canvasThemes[rawTheme as keyof typeof canvasThemes] ?? canvasThemes.dark) as CanvasTheme;
     const [open, setOpen] = useState(false);
     const popoverRef = usePopoverAnchorAlign(open);
-    const [availableHeight, setAvailableHeight] = useState(0);
+    const [availableHeight, setAvailableHeight] = useState(380);
     const [availableWidth, setAvailableWidth] = useState(0);
+    const [preferBelow, setPreferBelow] = useState(true);
     const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -133,7 +136,13 @@ export function ModelPicker({
         if (!trigger) return;
         const { top, bottom, left } = trigger.getBoundingClientRect();
         const bounds = compact ? trigger.closest(".canvas-agent-panel")?.getBoundingClientRect() : undefined;
-        setAvailableHeight(compact ? Math.max(0, top - Math.max(0, bounds?.top ?? 0)) : Math.max(top, window.innerHeight - bottom));
+        const topLimit = Math.max(0, bounds?.top ?? 0);
+        const bottomLimit = bounds ? Math.min(bounds.bottom, window.innerHeight) : window.innerHeight;
+        const spaceAbove = Math.max(0, top - topLimit);
+        const spaceBelow = Math.max(0, bottomLimit - bottom);
+        const nextPreferBelow = spaceBelow >= MODEL_PICKER_MIN_DOWNWARD_SPACE || spaceBelow >= spaceAbove;
+        setPreferBelow(nextPreferBelow);
+        setAvailableHeight(nextPreferBelow ? spaceBelow : spaceAbove);
         if (compact) setAvailableWidth(Math.max(0, Math.min(bounds?.right ?? window.innerWidth, window.innerWidth) - left - 12));
     }, [compact]);
     // 触发器文案拆两段：primary 是模型显示名，secondary 是「· 渠道标签 /（渠道名）」。
@@ -195,11 +204,16 @@ export function ModelPicker({
         return () => window.removeEventListener("pointerdown", closeOnOutsidePointer, true);
     }, [open, pickerId]);
 
+    useLayoutEffect(() => {
+        if (!open) return;
+        popoverRef.current?.forceAlign();
+    }, [activeGroupKey, availableHeight, open, popoverRef, preferBelow]);
+
     const setPickerOpen = (nextOpen: boolean) => {
         if (nextOpen && !options.length && !catalogPending) onMissingConfig?.();
         if (nextOpen) window.dispatchEvent(new CustomEvent("model-picker-open", { detail: pickerId }));
         if (nextOpen) {
-            if (compact) updateAvailableSpace();
+            updateAvailableSpace();
             const selectedGroup = compact ? undefined : optionGroups.find((group) => group.models.some((item) => item.models.includes(current)));
             setActiveGroupKey(selectedGroup?.key ?? null);
         }
@@ -457,8 +471,8 @@ export function ModelPicker({
                     if (compact && nextOpen) focusMenuOption();
                 }}
                 trigger="click"
-                placement={compact ? "topLeft" : "bottomLeft"}
-                align={{ overflow: { adjustY: !compact, shiftX: !compact } }}
+                placement={preferBelow ? "bottomLeft" : "topLeft"}
+                align={{ overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: false } }}
                 arrow={false}
                 motion={{ motionName: "" }}
                 content={content}
@@ -711,7 +725,7 @@ function ModelTariffHelp({ label, price, tiers, capability, owner, popoverClassN
             open={open}
             onOpenChange={setOpen}
             trigger="click"
-            placement="topRight"
+            placement="bottomRight"
             destroyOnHidden
             classNames={{ root: popoverClassName }}
             content={

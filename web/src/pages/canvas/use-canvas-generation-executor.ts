@@ -315,7 +315,11 @@ export function useCanvasGenerationExecutor({
                         mode,
                         prompt: effectivePrompt,
                         model: generationConfig.model,
-                        options: { ...modelRequestOptions(generationConfig, mode), ...(generationConfig.videoDraftMode ? { draft: true } : {}) },
+                        options: {
+                            ...modelRequestOptions(generationConfig, mode),
+                            ...(generationConfig.videoDraftMode ? { draft: true } : {}),
+                            ...(mode === "video" && !generationConfig.videoDraftMode ? { videoCount: Math.max(1, Math.min(4, Math.floor(Number(sourceNode?.metadata?.videoCount) || 1))) } : {}),
+                        },
                         workflow:
                             generationConfig.taskWorkflowProvider && generationConfig.taskWorkflowProvider !== "model"
                                 ? {
@@ -327,7 +331,7 @@ export function useCanvasGenerationExecutor({
                                 : undefined,
                         operation: mode === "video" ? canvasVideoOperation(sourceNode, { ...generationContext, characterCount: generationContext.characterReferences.length }) : undefined,
                         videoStartFrameNodeId: mode === "video" ? sourceNode?.metadata?.videoStartFrameNodeId : undefined,
-                        videoEndFrameNodeId: mode === "video" ? sourceNode?.metadata?.videoEndFrameNodeId : undefined,
+                        videoEndFrameNodeId: mode === "video" && sourceNode?.metadata?.videoReferenceMode !== "image" ? sourceNode?.metadata?.videoEndFrameNodeId : undefined,
                         audioInstructions: generationConfig.audioInstructions,
                         audioEmotionControlMethod: generationConfig.audioEmotionControlMethod,
                         audioEmotionRandom: generationConfig.audioEmotionRandom,

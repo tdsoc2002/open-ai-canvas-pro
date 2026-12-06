@@ -10,11 +10,11 @@ import { useActiveTheme } from "@/stores/use-theme-store";
 
 type CanvasPortraitTexturePopoverProps = {
     value: unknown;
-    placement?: "topLeft" | "topRight";
+    placement?: "bottomLeft" | "bottomRight" | "topLeft" | "topRight";
     onChange: (settings: PortraitTextureSettings) => void;
 };
 
-export function CanvasPortraitTexturePopover({ value, placement = "topLeft", onChange }: CanvasPortraitTexturePopoverProps) {
+export function CanvasPortraitTexturePopover({ value, placement = "bottomLeft", onChange }: CanvasPortraitTexturePopoverProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const popoverRef = usePopoverAnchorAlign(open);

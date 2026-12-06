@@ -678,7 +678,7 @@ export function AgentChatComposer({
                                         }}
                                     />
                                     {/* 「+」固定在最左：上传图片、从素材库选择、引用选中节点。 */}
-                                    <Dropdown trigger={["click"]} placement="topLeft" menu={{ items: addItems }}>
+                                    <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addItems }}>
                                         <button type="button" className="agent-composer-add" disabled={disabled} aria-label="添加图片、素材或引用" title={addMenu?.disabledReason || "添加：上传图片、从素材库选择、引用选中节点（也可以直接粘贴或拖入图片）"}>
                                             <Plus className="size-4" aria-hidden="true" />
                                         </button>

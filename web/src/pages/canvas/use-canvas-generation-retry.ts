@@ -36,7 +36,7 @@ import {
     supportsVideoReferenceAudio,
 } from "@/lib/canvas/canvas-project-generation";
 import { isCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
-import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture";
+import { canvasGenerationInputPrompt } from "@/lib/canvas/canvas-generation-input-prompt";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { generationFailureMetadata, unchangedModeratedPrompt } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -364,7 +364,7 @@ export function useCanvasGenerationRetry({
             }
 
             const retryPromptSource = node.metadata?.layerDecomposition || node.metadata?.layerExtraction ? nodeGenerationPrompt(node) : nodeGenerationPrompt(sourceNode) || nodeGenerationPrompt(node);
-            const retryContextPrompt = retryMode === "image" && sourceNode.metadata?.portraitTexture ? buildPortraitTexturePrompt(retryPromptSource, sourceNode.metadata.portraitTexture) : retryPromptSource;
+            const retryContextPrompt = canvasGenerationInputPrompt(sourceNode, retryMode, retryPromptSource);
             if (unchangedModeratedPrompt(node.metadata, retryPromptSource)) {
                 message.warning(translate("canvasPage.retry.promptRejected"));
                 return;

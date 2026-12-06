@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { Input, Popover } from "antd";
 import { LayoutTemplate, Search } from "@/components/ui/icons";
 
@@ -30,10 +30,34 @@ export function CanvasPresetPicker({
 }) {
     const theme = canvasThemes[useActiveTheme()];
     const [internalOpen, setInternalOpen] = useState(false);
+    const [availableHeight, setAvailableHeight] = useState(0);
     const [query, setQuery] = useState("");
     const actualOpen = open ?? internalOpen;
     const popoverRef = usePopoverAnchorAlign(actualOpen);
+    const updateAvailableHeight = useCallback(() => {
+        const anchor = popoverRef.current?.nativeElement;
+        if (!anchor) return;
+        const rect = anchor.getBoundingClientRect();
+        const spaceAbove = Math.max(0, rect.top);
+        const spaceBelow = Math.max(0, window.innerHeight - rect.bottom);
+        setAvailableHeight(Math.max(spaceAbove, spaceBelow));
+    }, [popoverRef]);
+    useLayoutEffect(() => {
+        if (!actualOpen) return;
+        updateAvailableHeight();
+        window.addEventListener("resize", updateAvailableHeight);
+        window.addEventListener("scroll", updateAvailableHeight, true);
+        return () => {
+            window.removeEventListener("resize", updateAvailableHeight);
+            window.removeEventListener("scroll", updateAvailableHeight, true);
+        };
+    }, [actualOpen, updateAvailableHeight]);
+    useLayoutEffect(() => {
+        if (!actualOpen) return;
+        popoverRef.current?.forceAlign();
+    }, [actualOpen, availableHeight, popoverRef]);
     const setOpen = (next: boolean) => {
+        if (next) updateAvailableHeight();
         if (!next) setQuery("");
         setInternalOpen(next);
         onOpenChange?.(next);
@@ -69,7 +93,10 @@ export function CanvasPresetPicker({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
             />
-            <div className="thin-scrollbar mt-1 max-h-72 space-y-0.5 overflow-y-auto">
+            <div
+                className="thin-scrollbar mt-1 max-h-72 space-y-0.5 overflow-y-auto"
+                style={availableHeight > 0 ? { maxHeight: Math.min(288, Math.max(80, Math.floor(availableHeight - 68))) } : undefined}
+            >
                 {presets.length ? (
                     presets.map((preset) => (
                         <button
@@ -112,7 +139,8 @@ export function CanvasPresetPicker({
             open={actualOpen}
             onOpenChange={setOpen}
             trigger="click"
-            placement="topLeft"
+            placement="bottomLeft"
+            align={{ overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }}
             arrow={false}
             content={content}
             classNames={{ root: "canvas-preset-picker-popover", container: "canvas-composer-popover-surface", content: "canvas-composer-popover-content" }}

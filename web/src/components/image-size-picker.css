@@ -110,28 +110,46 @@
 .canvas-image-settings-popover .image-size-output + .image-size-hint {
     display: none;
 }
+.canvas-image-settings-panel {
+    --image-parameter-choice-width: 3rem;
+}
 .canvas-image-settings-panel :is(.image-size-picker, .image-size-tiers, .image-size-ratios) {
     gap: var(--space-1);
 }
 .canvas-image-settings-panel .image-size-ratios {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--space-20)), 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .canvas-image-settings-panel .image-size-ratios button {
-    min-height: var(--space-12);
-    gap: var(--space-1);
-    padding: var(--space-1);
+    min-height: 40px;
+    gap: 2px;
+    padding: 4px 2px;
+    font-variant-numeric: tabular-nums;
+}
+.canvas-image-settings-panel .image-size-ratios button:has(> :is(.image-size-ratio-icon, .image-size-ratio-adaptive-icon)) {
+    display: grid;
+    grid-template-rows: var(--space-4) auto;
+    place-items: center;
+}
+.canvas-image-settings-panel .image-size-ratio-icon {
+    scale: 0.68;
+}
+.canvas-image-settings-panel .image-size-ratio-adaptive-icon {
+    width: 15px;
+    height: 15px;
 }
 .canvas-image-settings-panel :is(.image-size-tiers button, .image-size-auto) {
-    padding-block: var(--space-1);
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: var(--fs-label);
 }
-.canvas-image-settings-panel button[aria-pressed] {
+:is(.canvas-image-settings-panel, .canvas-video-settings) button[aria-pressed] {
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--r-md);
     background-color: transparent !important;
     color: inherit;
 }
-.canvas-image-settings-panel button[aria-pressed="true"] {
-    border-color: color-mix(in srgb, var(--control-selected-fg) 50%, var(--control-selected-border));
+:is(.canvas-image-settings-panel, .canvas-video-settings) button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--control-selected-fg) 50%, var(--control-selected-border)) !important;
     background-color: color-mix(in srgb, var(--control-selected-bg) 75%, transparent) !important;
     box-shadow: none;
 }

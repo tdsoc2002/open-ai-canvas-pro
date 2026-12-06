@@ -132,7 +132,7 @@ import { bindStoryboardKeyframes, storyboardKeyframeTime, storyboardRowsFromBatc
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { IMAGE_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
-import { canvasVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
+import { canvasVideoReferenceMode, isVideoFrameReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
 import { uploadNodeType } from "@/lib/canvas/canvas-file-upload";
 import { stampCanvasNodeChanges, updateCanvasNode, updateCanvasNodes } from "@/lib/canvas/canvas-node-timestamps";
 import { canvasAssetHandoffAttempt, finalizeCanvasAssetHandoff, uninsertedCanvasAssetHandoffPayloads } from "@/lib/canvas/canvas-asset-handoff";
@@ -1135,12 +1135,23 @@ function CanvasViewportPage() {
 
             const targetNode = previousNodes.find((n) => n.id === targetNodeId);
             let nextNodes = previousNodes;
-            if (targetNode && newRef) {
-                const currentPrompt = targetNode.metadata?.composerContent ?? targetNode.metadata?.prompt ?? "";
-                const replacementToken = `@${newRef.label}`;
-                const updatedPrompt = replaceCanvasReferenceMentions(currentPrompt, oldReference, replacementToken, sourceNode.title ? sourceNode.title : newRef.label);
-
-                nextNodes = previousNodes.map((n) => (n.id === targetNodeId ? writeCanvasNodePrompt(n, updatedPrompt) : n));
+            if (targetNode) {
+                const updatedNode = newRef
+                    ? writeCanvasNodePrompt(
+                          targetNode,
+                          replaceCanvasReferenceMentions(targetNode.metadata?.composerContent ?? targetNode.metadata?.prompt ?? "", oldReference, `@${newRef.label}`, sourceNode.title ? sourceNode.title : newRef.label),
+                      )
+                    : targetNode;
+                const framePatch =
+                    sourceNode.type === CanvasNodeType.Image && sourceNode.metadata?.workflowKind !== "character" && oldReference.nodeId
+                        ? {
+                              ...(updatedNode.metadata?.videoStartFrameNodeId === oldReference.nodeId ? { videoStartFrameNodeId: sourceNodeId } : {}),
+                              ...(updatedNode.metadata?.videoEndFrameNodeId === oldReference.nodeId ? { videoEndFrameNodeId: sourceNodeId } : {}),
+                          }
+                        : {};
+                if (updatedNode !== targetNode || Object.keys(framePatch).length) {
+                    nextNodes = previousNodes.map((n) => (n.id === targetNodeId ? { ...updatedNode, metadata: { ...updatedNode.metadata, ...framePatch } } : n));
+                }
             }
 
             nodesRef.current = nextNodes;
@@ -2294,35 +2305,81 @@ function CanvasViewportPage() {
         async (nodeId: string, file: File, frame?: CanvasVideoFrameKey) => {
             const target = nodesRef.current.find((node) => node.id === nodeId);
             if (!target || target.metadata?.locked || isCanvasNodeGenerating(target, runningNodeId)) return;
-            const audio = target.type === CanvasNodeType.Audio;
-            if (uploadNodeType(file) !== (audio ? CanvasNodeType.Audio : CanvasNodeType.Image)) {
-                message.warning(audio ? "请选择音频文件作为参考" : "请选择图片作为参考");
+            const fileNodeType = uploadNodeType(file);
+            const initialVideoMode = target.type === CanvasNodeType.Video ? canvasVideoReferenceMode(target, false) : undefined;
+            const imageOnlyVideo = target.type === CanvasNodeType.Video && (Boolean(frame) || isVideoFrameReferenceMode(initialVideoMode) || initialVideoMode === "image_ref");
+            const videoOrImageOnly = target.type === CanvasNodeType.Video && (initialVideoMode === "edit" || initialVideoMode === "extend");
+            const allowedTypes =
+                target.type === CanvasNodeType.Audio
+                    ? [CanvasNodeType.Audio]
+                    : target.type === CanvasNodeType.Video && !imageOnlyVideo
+                      ? videoOrImageOnly
+                          ? [CanvasNodeType.Video, CanvasNodeType.Image]
+                          : [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Audio]
+                      : [CanvasNodeType.Image];
+            if (!fileNodeType || !allowedTypes.includes(fileNodeType)) {
+                message.warning(
+                    target.type === CanvasNodeType.Audio
+                        ? "请选择音频文件作为参考"
+                        : videoOrImageOnly
+                          ? "请选择视频或图片文件作为参考"
+                          : target.type === CanvasNodeType.Video && !imageOnlyVideo
+                            ? "请选择图片、视频或音频文件作为参考"
+                            : "请选择图片作为参考",
+                );
                 return;
             }
-            const size = audio ? getNodeSpec(CanvasNodeType.Audio) : IMAGE_NODE_MAX_SIZE;
+            const mediaLabel = fileNodeType === CanvasNodeType.Audio ? "音频" : fileNodeType === CanvasNodeType.Video ? "视频" : "图片";
+            const size = fileNodeType === CanvasNodeType.Image ? IMAGE_NODE_MAX_SIZE : getNodeSpec(fileNodeType);
             const area = findAvailableGenerationGroupPosition(nodesRef.current, { x: target.position.x - size.width - 96, y: target.position.y }, size);
             const sourceId = await createFileNode(file, { x: area.x + size.width / 2, y: area.y + size.height / 2 }, undefined, { preserveSelection: true });
             if (!sourceId) return;
             const current = nodesRef.current.find((node) => node.id === nodeId);
-            const referenceMode = canvasVideoReferenceMode(current, false);
-            if (!current || current.type !== target.type || current.metadata?.locked || isCanvasNodeGenerating(current, runningNodeId) || (current.type === CanvasNodeType.Video && (!referenceMode || (frame && referenceMode !== "frames")))) {
-                message.warning(`${audio ? "音频" : "图片"}已加入画布，当前节点无法连接该素材`);
+            const hasExistingVisual = connectionsRef.current.some((edge) => {
+                if (edge.toNodeId !== nodeId) return false;
+                const upstream = nodesRef.current.find((item) => item.id === edge.fromNodeId);
+                return upstream?.type === CanvasNodeType.Image || upstream?.type === CanvasNodeType.Video;
+            });
+            const hasExistingMedia =
+                hasExistingVisual ||
+                connectionsRef.current.some((edge) => {
+                    if (edge.toNodeId !== nodeId) return false;
+                    return nodesRef.current.find((item) => item.id === edge.fromNodeId)?.type === CanvasNodeType.Audio;
+                });
+            const referenceMode = canvasVideoReferenceMode(current, hasExistingMedia);
+            if (
+                !current ||
+                current.type !== target.type ||
+                current.metadata?.locked ||
+                isCanvasNodeGenerating(current, runningNodeId) ||
+                (current.type === CanvasNodeType.Video &&
+                    (!referenceMode ||
+                        (frame && (!isVideoFrameReferenceMode(referenceMode) || fileNodeType !== CanvasNodeType.Image)) ||
+                        (frame === "videoEndFrameNodeId" && referenceMode === "image") ||
+                        ((isVideoFrameReferenceMode(referenceMode) || referenceMode === "image_ref") && fileNodeType !== CanvasNodeType.Image) ||
+                        ((referenceMode === "edit" || referenceMode === "extend") && fileNodeType === CanvasNodeType.Audio)))
+            ) {
+                message.warning(`${mediaLabel}已加入画布，当前节点无法连接该素材`);
                 return;
             }
             const connection = { id: nanoid(), fromNodeId: sourceId, toNodeId: nodeId };
             const issue = canvasConnectionError(effectiveConfig, nodesRef.current, connectionsRef.current, connection);
             if (issue) {
-                message.warning(`${audio ? "音频" : "图片"}已加入画布。${issue}`);
+                message.warning(`${mediaLabel}已加入画布。${issue}`);
                 return;
             }
             const nextConnections = [...connectionsRef.current, connection];
             connectionsRef.current = nextConnections;
             setConnections(nextConnections);
-            if (referenceMode === "frames") {
+            if (isVideoFrameReferenceMode(referenceMode)) {
                 if (frame) handleConfigNodeChange(nodeId, { [frame]: sourceId });
                 else if (!current.metadata?.videoStartFrameNodeId) handleConfigNodeChange(nodeId, { videoStartFrameNodeId: sourceId });
-            } else if (referenceMode && current.metadata?.videoReferenceMode === "text") {
-                handleConfigNodeChange(nodeId, { videoReferenceMode: "all", videoEditOperation: "reference_to_video" });
+                else if (referenceMode === "frames" && !current.metadata?.videoEndFrameNodeId) handleConfigNodeChange(nodeId, { videoEndFrameNodeId: sourceId });
+            } else if (referenceMode === "all" || referenceMode === "text") {
+                const nextOperation = fileNodeType === CanvasNodeType.Audio && !hasExistingVisual ? "audio_to_video" : "reference_to_video";
+                if (current.metadata?.videoReferenceMode !== "all" || current.metadata?.videoEditOperation !== nextOperation) {
+                    handleConfigNodeChange(nodeId, { videoReferenceMode: "all", videoEditOperation: nextOperation });
+                }
             }
         },
         [connectionsRef, createFileNode, effectiveConfig, handleConfigNodeChange, message, nodesRef, runningNodeId, setConnections],

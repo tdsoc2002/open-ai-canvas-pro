@@ -695,7 +695,7 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
                             <div className="canvas-prompt-optimizer-composer-leading">
                                 <Dropdown
                                     trigger={["click"]}
-                                    placement="topLeft"
+                                    placement="bottomLeft"
                                     classNames={{ root: "canvas-prompt-optimizer-mode-dropdown" }}
                                     menu={{
                                         items: modeMenuItems,
@@ -756,7 +756,7 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
                 if (!nextOpen) onClose();
             }}
             trigger={[]}
-            placement="top"
+            placement="bottom"
             arrow={false}
             autoAdjustOverflow
             motion={{ motionName: "" }}

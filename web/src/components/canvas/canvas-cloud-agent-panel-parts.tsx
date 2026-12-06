@@ -531,7 +531,7 @@ export function AgentContextRing({ view, theme }: { view: AgentContextUsageView;
             open={open}
             onOpenChange={setOpen}
             trigger="click"
-            placement="topRight"
+            placement="bottomRight"
             autoAdjustOverflow
             arrow={false}
             classNames={{ root: "agent-context-popover" }}
@@ -880,7 +880,7 @@ export function ComposerControls({ config, selectedModel, permissionMode, theme,
                     open={thinkingOpen}
                     onOpenChange={setThinkingOpen}
                     trigger="click"
-                    placement="top"
+                    placement="bottom"
                     arrow={false}
                     content={
                         <div className="agent-thinking-popover">
@@ -896,7 +896,7 @@ export function ComposerControls({ config, selectedModel, permissionMode, theme,
                 </Popover>
             ) : null}
             {/* 审批模式是常驻状态，不随面板收窄而隐藏。 */}
-            <Dropdown trigger={["click"]} placement="topLeft" menu={{ items: agentPermissionMenuItems(permissionMode, onPermissionChange) }}>
+            <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: agentPermissionMenuItems(permissionMode, onPermissionChange) }}>
                 <button
                     type="button"
                     className="agent-permission-trigger"

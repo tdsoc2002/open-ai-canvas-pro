@@ -75,7 +75,7 @@ export function CanvasNineGridPicker({
             open={actualOpen}
             onOpenChange={setOpen}
             trigger={["click"]}
-            placement={toolbar ? "top" : "bottomLeft"}
+            placement={toolbar ? "bottom" : "bottomLeft"}
             autoFocus
             align={{ offset: [0, 0], overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }}
             styles={{ root: { padding: 8 } }}

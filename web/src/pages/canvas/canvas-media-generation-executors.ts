@@ -5,8 +5,9 @@ import { canGenerateMediaInPlace, findAvailableGenerationGroupPosition } from "@
 import { buildGenerationNodeTitle, manualNodeTitle } from "@/lib/canvas/canvas-generation-title";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { nextCanvasVersionLabel } from "@/lib/canvas/canvas-layout";
-import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
+import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, isGenerationCanceled, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
+import { generationFailureMetadata } from "@/lib/generation-error";
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
 import { restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
@@ -18,6 +19,7 @@ import type { CanvasGenerationExecution } from "./canvas-generation-executor-typ
 
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
+const NODE_STATUS_ERROR = "error" as const;
 
 export async function executeVideoGeneration({
     nodeId,
@@ -41,31 +43,41 @@ export async function executeVideoGeneration({
     skillMetadata,
     taskContext,
     retryContext,
+    showError,
 }: CanvasGenerationExecution) {
     const draftMode = generationConfig.videoDraftMode === true;
+    const videoBatchCount = draftMode ? 1 : Math.max(1, Math.min(4, Math.floor(Number(sourceNode?.metadata?.videoCount) || 1)));
     const spec = nodeSizeFromRatio(generationConfig.size, NODE_DEFAULT_SIZE[CanvasNodeType.Video].width, NODE_DEFAULT_SIZE[CanvasNodeType.Video].height) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
     const sourceHasVideo = sourceNode?.type === CanvasNodeType.Video && Boolean(sourceNode.metadata?.content || sourceNode.metadata?.storageKey);
     const createDraftSibling = draftMode && sourceHasVideo;
     const reuseSourceNode = !createDraftSibling && canGenerateMediaInPlace(sourceNode, CanvasNodeType.Video);
     const isExistingVideoNode = sourceHasVideo && !reuseSourceNode;
     const videoId = reuseSourceNode ? nodeId : nanoid();
+    const extraIds = Array.from({ length: Math.max(0, videoBatchCount - 1) }, () => nanoid());
+    const targetIds = [videoId, ...extraIds];
     const versionRootId = isExistingVideoNode && sourceNode ? sourceNode.metadata?.versionOfNodeId || sourceNode.id : undefined;
     const parent = sourceNode?.position || { x: 0, y: 0 };
     const videoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, generationConfig);
     // 原位重新生成沿用用户起的名称（命名标记随旧 metadata 一起保留）；新建的结果节点仍按提示词命名。
     const keptVideoTitle = reuseSourceNode ? manualNodeTitle(canvasNodes.find((node) => node.id === nodeId)) : undefined;
-    const videoNode: CanvasNodeData = {
-        id: videoId,
+    const baseTitle = keptVideoTitle ?? buildGenerationNodeTitle(effectivePrompt, "Generated Video");
+    const buildTargetVideoNode = (id: string, index: number, inPlace: boolean): CanvasNodeData => ({
+        id,
         type: CanvasNodeType.Video,
-        title: keptVideoTitle ?? buildGenerationNodeTitle(effectivePrompt, "Generated Video"),
-        position: reuseSourceNode ? sourceNode!.position : { x: parent.x + (sourceNode?.width || spec.width) + 96, y: parent.y },
-        width: reuseSourceNode ? sourceNode!.width : spec.width,
-        height: reuseSourceNode ? sourceNode!.height : spec.height,
+        title: videoBatchCount > 1 ? `${baseTitle} · ${index + 1}` : baseTitle,
+        position: inPlace
+            ? sourceNode!.position
+            : {
+                  x: reuseSourceNode ? parent.x : parent.x + (sourceNode?.width || spec.width) + 96,
+                  y: parent.y + index * ((inPlace ? sourceNode!.height : spec.height) + 24),
+              },
+        width: inPlace ? sourceNode!.width : spec.width,
+        height: inPlace ? sourceNode!.height : spec.height,
         metadata: {
             // 就地重生成不能继承旧任务的计时字段；媒体内容与提示词不在清理范围内。
-            ...resetGenerationTaskMetadata(reuseSourceNode ? sourceNode?.metadata : undefined, NODE_STATUS_LOADING),
+            ...resetGenerationTaskMetadata(inPlace ? sourceNode?.metadata : undefined, NODE_STATUS_LOADING),
             manualTitle: Boolean(keptVideoTitle),
-            ...(reuseSourceNode ? mediaVersionFieldsBeforeReplace(sourceNode) : {}),
+            ...(inPlace ? mediaVersionFieldsBeforeReplace(sourceNode) : {}),
             taskCreatedAt: new Date().toISOString(),
             ...canvasGenerationPromptMetadata(prompt, effectivePrompt),
             status: NODE_STATUS_LOADING,
@@ -80,6 +92,7 @@ export async function executeVideoGeneration({
             vquality: generationConfig.vquality,
             generateAudio: generationConfig.videoGenerateAudio,
             watermark: generationConfig.videoWatermark,
+            videoCount: videoBatchCount > 1 ? videoBatchCount : undefined,
             references: generationReferenceUrls(generationContext),
             ...videoGenerationMetadata,
             videoDraftStage: draftMode ? "draft_generating" : undefined,
@@ -92,76 +105,102 @@ export async function executeVideoGeneration({
             ...styleMetadata,
             ...skillMetadata,
         },
-    };
-    registerPendingNodeIds([videoId]);
+    });
+    const videoNode = buildTargetVideoNode(videoId, 0, reuseSourceNode);
+    const extraNodes = extraIds.map((id, idx) => buildTargetVideoNode(id, idx + 1, false));
+    registerPendingNodeIds(targetIds);
     // 待生成版本先加入版本族，但只有成功结果才能替换当前主版本。
     setNodes((current) => {
-        if (reuseSourceNode) return current.map((node) => (node.id === nodeId ? { ...node, ...videoNode } : node));
+        if (reuseSourceNode) {
+            const placedExtras = extraNodes.map((extra, idx) => ({
+                ...extra,
+                position: findAvailableGenerationGroupPosition([...current, ...extraNodes.slice(0, idx)], extra.position, extra),
+            }));
+            return [...current.map((node) => (node.id === nodeId ? { ...node, ...videoNode } : node)), ...placedExtras];
+        }
         if (createDraftSibling) return [...current, { ...videoNode, position: findAvailableGenerationGroupPosition(current, videoNode.position, videoNode) }];
-        if (!isExistingVideoNode || !sourceNode) return [...current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_SUCCESS } } : node)), videoNode];
+        if (!isExistingVideoNode || !sourceNode) return [...current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_SUCCESS } } : node)), videoNode, ...extraNodes];
         const rootId = versionRootId!;
-        const nextLabel = nextCanvasVersionLabel(rootId, current);
         const hasPrimaryVersion = current.some((node) => (node.metadata?.versionOfNodeId || node.id) === rootId && node.metadata?.versionPrimary);
-        return [
-            ...current.map((node) => {
-                if ((node.metadata?.versionOfNodeId || node.id) !== rootId) return node;
-                return {
-                    ...node,
-                    metadata: {
-                        ...node.metadata,
-                        versionOfNodeId: rootId,
-                        versionLabel: node.metadata?.versionLabel || "A",
-                        versionPrimary: node.metadata?.versionPrimary || (!hasPrimaryVersion && node.id === sourceNode.id),
-                        status: node.id === nodeId ? NODE_STATUS_SUCCESS : node.metadata?.status,
-                    },
-                };
-            }),
-            { ...videoNode, metadata: { ...videoNode.metadata, versionOfNodeId: rootId, versionLabel: nextLabel, versionPrimary: false } },
-        ];
+        let working = current.map((node) => {
+            if ((node.metadata?.versionOfNodeId || node.id) !== rootId) return node;
+            return {
+                ...node,
+                metadata: {
+                    ...node.metadata,
+                    versionOfNodeId: rootId,
+                    versionLabel: node.metadata?.versionLabel || "A",
+                    versionPrimary: node.metadata?.versionPrimary || (!hasPrimaryVersion && node.id === sourceNode.id),
+                    status: node.id === nodeId ? NODE_STATUS_SUCCESS : node.metadata?.status,
+                },
+            };
+        });
+        for (const candidate of [videoNode, ...extraNodes]) {
+            const nextLabel = nextCanvasVersionLabel(rootId, working);
+            working = [...working, { ...candidate, metadata: { ...candidate.metadata, versionOfNodeId: rootId, versionLabel: nextLabel, versionPrimary: false } }];
+        }
+        return working;
     });
     // 重新生成已有视频时，新节点继承源视频的上游连接，与源视频保持并行关系，而不是作为其下游子节点。
-    if (!reuseSourceNode) {
+    const newTargetIds = reuseSourceNode ? extraIds : targetIds;
+    if (newTargetIds.length) {
         setConnections((current) => {
-            if (!isExistingVideoNode) return [...current, { id: nanoid(), fromNodeId: nodeId, toNodeId: videoId }];
-            return [...current, ...canvasConnections.filter((connection) => connection.toNodeId === nodeId).map((connection) => ({ ...connection, id: nanoid(), toNodeId: videoId }))];
+            if (!isExistingVideoNode && !reuseSourceNode) return [...current, ...newTargetIds.map((targetId) => ({ id: nanoid(), fromNodeId: nodeId, toNodeId: targetId }))];
+            const upstream = canvasConnections.filter((connection) => connection.toNodeId === nodeId);
+            return [...current, ...newTargetIds.flatMap((targetId) => upstream.map((connection) => ({ ...connection, id: nanoid(), toNodeId: targetId })))];
         });
     }
 
-    startGenerationRequest(videoId, nodeId, nodeId, controller);
-    try {
-        await runCanvasGenerationTaskToConsumer(
-            {
-                projectId,
-                nodeId: videoId,
-                ...retryContext,
-                mode: "video",
-                prompt: effectivePrompt,
-                config: generationConfig,
-                referenceImages: generationContext.referenceImages,
-                referenceVideos: generationContext.referenceVideos,
-                referenceAudios: generationContext.referenceAudios,
-                signal: controller.signal,
-                metadata: {
-                    assetTitle: videoNode.title,
-                    sourceNodeId: nodeId,
-                    ...taskContext,
-                    resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
-                    resolvedCharacterVoices: generationContext.resolvedCharacterVoices,
-                    promptTemplateOperation: sourceNode?.metadata?.promptTemplateOperation,
-                    promptTemplateVariables: sourceNode?.metadata?.promptTemplateVariables,
-                    ...videoGenerationMetadata,
-                    ...styleMetadata,
-                    ...skillMetadata,
+    const singleTaskConfig = { ...generationConfig, count: "1" };
+    targetIds.forEach((targetId) => startGenerationRequest(targetId, nodeId, nodeId, controller));
+    const targets = [videoNode, ...extraNodes];
+    const results = await Promise.allSettled(
+        targets.map((target) =>
+            runCanvasGenerationTaskToConsumer(
+                {
+                    projectId,
+                    nodeId: target.id,
+                    ...retryContext,
+                    mode: "video",
+                    prompt: effectivePrompt,
+                    config: singleTaskConfig,
+                    referenceImages: generationContext.referenceImages,
+                    referenceVideos: generationContext.referenceVideos,
+                    referenceAudios: generationContext.referenceAudios,
+                    signal: controller.signal,
+                    metadata: {
+                        assetTitle: target.title,
+                        sourceNodeId: nodeId,
+                        ...taskContext,
+                        resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
+                        resolvedCharacterVoices: generationContext.resolvedCharacterVoices,
+                        promptTemplateOperation: sourceNode?.metadata?.promptTemplateOperation,
+                        promptTemplateVariables: sourceNode?.metadata?.promptTemplateVariables,
+                        ...videoGenerationMetadata,
+                        ...styleMetadata,
+                        ...skillMetadata,
+                    },
                 },
-            },
-            {
-                bindTask: (task) => bindGenerationTask(videoId, task),
-                consumeTask: (task) => applyGenerationTaskResult(videoId, task),
-            },
-        );
-    } finally {
-        finishGenerationRequest(videoId, controller);
-    }
+                {
+                    bindTask: (task) => bindGenerationTask(target.id, task),
+                    consumeTask: (task) => applyGenerationTaskResult(target.id, task),
+                },
+            ).finally(() => finishGenerationRequest(target.id, controller)),
+        ),
+    );
+    const failed = results.flatMap((result, index) => (result.status === "rejected" ? [{ targetId: targets[index].id, reason: result.reason }] : []));
+    if (!failed.length) return;
+    const canceled = failed.find((item) => isGenerationCanceled(item.reason));
+    if (canceled || failed.length === targets.length) throw (canceled ?? failed[0]).reason;
+    const firstFailure = generationFailureMetadata(failed[0].reason, prompt);
+    showError(firstFailure.errorDetails);
+    const failureByTarget = new Map(failed.map((item) => [item.targetId, generationFailureMetadata(item.reason, prompt)]));
+    setNodes((current) =>
+        current.map((node) => {
+            const failure = failureByTarget.get(node.id);
+            return failure ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...failure } } : node;
+        }),
+    );
 }
 
 export async function executeVideoDraftUpgrade(

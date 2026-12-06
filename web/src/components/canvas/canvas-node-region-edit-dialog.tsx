@@ -506,7 +506,7 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
                                     onChange={(model) => setSettings((previous) => ({ ...previous, ...defaultImageParamsForModel(previous, model), imageModel: model, model }))}
                                 />
                             </div>
-                            <CanvasImageSettingsPopover config={settings} placement="topLeft" buttonClassName="canvas-node-composer-settings-trigger" onConfigChange={(key, value) => setSettings((previous) => ({ ...previous, [key]: value }))} />
+                            <CanvasImageSettingsPopover config={settings} placement="bottomLeft" buttonClassName="canvas-node-composer-settings-trigger" onConfigChange={(key, value) => setSettings((previous) => ({ ...previous, [key]: value }))} />
                             <div className="canvas-node-composer-send-tools">
                                 <SubmitButton className="canvas-node-generate-button" size="small" shape="default" label="生成区域修改" disabled={!canSubmit} onClick={submit} />
                             </div>

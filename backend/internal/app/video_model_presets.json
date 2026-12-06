@@ -40,7 +40,7 @@
       "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],"defaultRatio":"adaptive",
       "resolutions":["480p","720p","1080p"],"defaultResolution":"720p",
       "generateAudio":{"supported":true,"default":true},"watermark":{"supported":true,"default":false},
-      "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video"],"defaultOperation":"text_to_video"
+      "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video","inpaint","extend"],"defaultOperation":"text_to_video"
     }
   },
   {
@@ -51,7 +51,7 @@
       "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],"defaultRatio":"adaptive",
       "resolutions":["480p","720p"],"defaultResolution":"720p",
       "generateAudio":{"supported":true,"default":true},"watermark":{"supported":true,"default":false},
-      "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video"],"defaultOperation":"text_to_video"
+      "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video","inpaint","extend"],"defaultOperation":"text_to_video"
     }
   },
   {

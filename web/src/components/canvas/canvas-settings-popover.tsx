@@ -1,4 +1,4 @@
-import { useId, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useId, useLayoutEffect, useState, type ReactElement, type ReactNode } from "react";
 import { Button, Popover } from "antd";
 import { ChevronDown, PictureInPicture2, Settings2 } from "@/components/ui/icons";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -6,7 +6,8 @@ import { useActiveTheme } from "@/stores/use-theme-store";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 
 export type CanvasSettingsPlacement = "topLeft" | "top" | "topRight" | "bottomLeft" | "bottom" | "bottomRight";
-const SETTINGS_POPOVER_VIEWPORT_GAP = 12;
+const SETTINGS_POPOVER_VIEWPORT_GAP = 8;
+const SETTINGS_POPOVER_CHROME_HEIGHT = SETTINGS_POPOVER_VIEWPORT_GAP * 2 + 40;
 type SettingsPopoverProps = {
     label: string;
     summary: string;
@@ -22,17 +23,50 @@ type SettingsPopoverProps = {
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, composerValues, renderTrigger, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
+export function CanvasSettingsPopover({ label, summary, children, placement = "bottomLeft", buttonClassName, composerValues, renderTrigger, triggerStatus, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
     const [open, setOpen] = useState(false);
+    const [availableHeight, setAvailableHeight] = useState(0);
     const popoverRef = usePopoverAnchorAlign(open);
     const id = useId();
     const theme = canvasThemes[useActiveTheme()];
     const triggerSummary = triggerStatus ? `${summary} · ${triggerStatus.label}` : summary;
     const triggerProps = { "aria-expanded": open, "aria-controls": open ? id : undefined, "aria-label": `${label}：${triggerSummary}` };
+    const updateAvailableHeight = useCallback(() => {
+        const anchor = popoverRef.current?.nativeElement;
+        if (!anchor) return;
+        const rect = anchor.getBoundingClientRect();
+        const container = getPopupContainer?.(anchor);
+        const bounds =
+            container && container !== document.body && container !== document.documentElement
+                ? container.getBoundingClientRect()
+                : { top: 0, bottom: window.innerHeight };
+        const spaceAbove = Math.max(0, rect.top - Math.max(0, bounds.top));
+        const spaceBelow = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - rect.bottom);
+        setAvailableHeight(Math.max(spaceAbove, spaceBelow));
+    }, [getPopupContainer, popoverRef]);
+    useLayoutEffect(() => {
+        if (!open) return;
+        updateAvailableHeight();
+        window.addEventListener("resize", updateAvailableHeight);
+        window.addEventListener("scroll", updateAvailableHeight, true);
+        return () => {
+            window.removeEventListener("resize", updateAvailableHeight);
+            window.removeEventListener("scroll", updateAvailableHeight, true);
+        };
+    }, [open, updateAvailableHeight]);
+    useLayoutEffect(() => {
+        if (!open) return;
+        popoverRef.current?.forceAlign();
+    }, [availableHeight, open, popoverRef]);
     const change = (next: boolean) => {
+        if (next) updateAvailableHeight();
         setOpen(next);
         onOpenChange?.(next);
     };
+    const sectionMaxHeight =
+        autoAdjustOverflow && availableHeight > 0
+            ? `min(560px, calc(100dvh - 100px), ${Math.max(88, Math.floor(availableHeight - SETTINGS_POPOVER_CHROME_HEIGHT))}px)`
+            : "min(560px, calc(100dvh - 100px))";
     return (
         <Popover
             ref={popoverRef}
@@ -55,9 +89,9 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "t
                     aria-label={label}
                     data-canvas-no-zoom
                     data-canvas-wheel-scroll
-                    className="canvas-image-settings-popover overflow-y-auto overscroll-contain"
-                    // 100px 已覆盖外层上下间距与容器内边距（共 48px），整体始终落在视口内。
-                    style={{ width: `min(${width}px, calc(100vw - 48px))`, maxHeight: "min(560px, calc(100dvh - 100px))" }}
+                    className="canvas-image-settings-popover thin-scrollbar overflow-y-auto overscroll-contain"
+                    // 预留外层上下间距与容器内边距，按展开侧最大可用空间限制高度，避免翻转到上方后仍被压缩。
+                    style={{ width: `min(${width}px, calc(100vw - 48px))`, maxHeight: sectionMaxHeight }}
                     onPointerDown={(event) => event.stopPropagation()}
                     onMouseDown={(event) => event.stopPropagation()}
                     onClick={(event) => event.stopPropagation()}

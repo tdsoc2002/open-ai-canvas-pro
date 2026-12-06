@@ -15,7 +15,18 @@ import { compileCharacterReferencePrompt, normalizeCharacterImageMentions } from
 import { createCanvasReferenceLabeler } from "@/lib/canvas/canvas-reference-slots";
 import { nodeReferenceImage } from "@/lib/canvas/canvas-project-generation";
 import { isCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
-import { VIDEO_FRAME_MENTION_ISSUE, canvasVideoFrameIssue, canvasVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
+import {
+    VIDEO_ALL_EMPTY_ISSUE,
+    VIDEO_EDIT_EMPTY_ISSUE,
+    VIDEO_EXTEND_EMPTY_ISSUE,
+    VIDEO_FRAME_MENTION_ISSUE,
+    VIDEO_IMAGE_REF_EMPTY_ISSUE,
+    canvasVideoFrameIssue,
+    canvasVideoFrameNodeIds,
+    canvasVideoReferenceMode,
+    isVideoFrameReferenceMode,
+    videoFrameMentionIssue,
+} from "@/lib/canvas/canvas-video-reference-mode";
 import { nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
 import type { ModelReferenceLimits } from "@/lib/model-selection";
 import type { Asset } from "@/stores/use-asset-store";
@@ -116,22 +127,70 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     const isWorkflowSource = sourceNode?.type === CanvasNodeType.Config && isCanvasWorkflowProvider(sourceNode.metadata);
     const hasConnectedMedia = connectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
     const videoMode = canvasVideoReferenceMode(sourceNode, hasConnectedMedia);
-    const frameIds = [sourceNode?.metadata?.videoStartFrameNodeId, sourceNode?.metadata?.videoEndFrameNodeId].filter((id): id is string => Boolean(id));
-    if (videoMode === "frames") {
+    const useFrameSlots = isVideoFrameReferenceMode(videoMode);
+    const frameIds = canvasVideoFrameNodeIds(sourceNode?.metadata, videoMode);
+    if (useFrameSlots) {
         const issue = canvasVideoFrameIssue(
             sourceNode?.metadata,
             connectedInputs.filter((input) => input.image).map((input) => input.nodeId),
+            videoMode,
         );
         if (issue) throw new Error(issue);
     }
-    const onlyMediaIds = videoMode === "frames" ? frameIds : undefined;
+    const onlyMediaIds =
+        videoMode === "text"
+            ? []
+            : useFrameSlots
+              ? frameIds
+              : videoMode === "image_ref"
+                ? mentionInputs.filter((input) => input.type === "image" || input.type === "character").map((input) => input.nodeId)
+                : videoMode === "edit" || videoMode === "extend"
+                  ? mentionInputs.filter((input) => input.type === "video" || input.type === "image" || input.type === "character").map((input) => input.nodeId)
+                  : undefined;
+    const assertVideoModeContext = (context: NodeGenerationContext) => {
+        if (videoMode === "all" && !context.referenceImages.length && !context.referenceVideos.length && !context.referenceAudios.length && !context.characterReferences.length) {
+            throw new Error(VIDEO_ALL_EMPTY_ISSUE);
+        }
+        if (videoMode === "image_ref" && !context.referenceImages.length && !context.characterReferences.length) {
+            throw new Error(VIDEO_IMAGE_REF_EMPTY_ISSUE);
+        }
+        if (videoMode === "edit" && !context.referenceVideos.length) {
+            throw new Error(VIDEO_EDIT_EMPTY_ISSUE);
+        }
+        if (videoMode === "extend" && !context.referenceVideos.length) {
+            throw new Error(VIDEO_EXTEND_EMPTY_ISSUE);
+        }
+    };
     // 豆包音频按连线决定纯文本、参考音频或参考图片，不能因为提示词里没有逐个 @ 就丢掉已连接素材。
     const includeConnectedAudioMedia = Boolean(sourceNode && getNodeGenerationMode(sourceNode) === "audio");
     if (onlyMediaIds || (promptOnly && hasConnectedMedia) || (sourceNode ? Boolean(nodeGenerationPrompt(sourceNode).trim()) && (sourceNode.type === CanvasNodeType.Config || isWorkflowSource) : false) || hasExplicitResourceMention) {
         const includeConnectedMedia = isWorkflowSource || includeConnectedAudioMedia || (promptOnly && hasConnectedMedia);
-        const autoMediaIds = onlyMediaIds ?? (includeConnectedMedia ? connectedInputs.filter((input) => input.type !== "text").map((input) => input.nodeId) : videoMode ? [] : frameIds);
-        return buildComposerGenerationContext(mentionInputs, prompt, autoMediaIds, onlyMediaIds);
+        const autoMediaIds =
+            videoMode === "text" || useFrameSlots
+                ? (onlyMediaIds ?? frameIds)
+                : videoMode === "image_ref"
+                  ? (includeConnectedMedia ? connectedInputs.filter((input) => input.type === "image" || input.type === "character").map((input) => input.nodeId) : [])
+                  : videoMode === "edit" || videoMode === "extend"
+                    ? (includeConnectedMedia ? connectedInputs.filter((input) => input.type === "video" || input.type === "image" || input.type === "character").map((input) => input.nodeId) : [])
+                    : (includeConnectedMedia ? connectedInputs.filter((input) => input.type !== "text").map((input) => input.nodeId) : videoMode ? [] : frameIds);
+        const context = buildComposerGenerationContext(mentionInputs, prompt, autoMediaIds, onlyMediaIds, videoFrameMentionIssue(videoMode));
+        assertVideoModeContext(context);
+        return context;
     }
+    assertVideoModeContext({
+        prompt,
+        referenceImages: connectedInputs.map((input) => input.image).filter((image): image is ReferenceImage => Boolean(image)),
+        referenceVideos: connectedInputs.map((input) => input.video).filter((video): video is ReferenceVideo => Boolean(video)),
+        referenceAudios: connectedInputs.map((input) => input.audio).filter((audio): audio is ReferenceAudio => Boolean(audio)),
+        referenceImageSlots: [],
+        characterReferences: connectedInputs.map((input) => input.character).filter((item): item is CharacterGenerationReference => Boolean(item)),
+        resolvedCharacterVersions: [],
+        resolvedCharacterVoices: [],
+        textCount: 0,
+        imageCount: 0,
+        videoCount: 0,
+        audioCount: 0,
+    });
 
     const isStoryboardMedia = sourceNode?.type === CanvasNodeType.Image || sourceNode?.type === CanvasNodeType.Video;
     const basePrompt = isStoryboardMedia && storyboardInputs.length ? removeTrailingInputBlocks(prompt, storyboardInputs) : prompt;
@@ -210,7 +269,7 @@ function removeTrailingInputBlocks(prompt: string, inputs: NodeGenerationInput[]
     return next;
 }
 
-function buildComposerGenerationContext(inputs: NodeGenerationInput[], prompt: string, autoMediaIds: string[], onlyMediaIds?: string[]): NodeGenerationContext {
+function buildComposerGenerationContext(inputs: NodeGenerationInput[], prompt: string, autoMediaIds: string[], onlyMediaIds?: string[], onlyMediaIssue = VIDEO_FRAME_MENTION_ISSUE): NodeGenerationContext {
     const normalizedPrompt = normalizeGenerationNodeMentionTokens(prompt, inputs);
     const slotInputByToken = new Map(generationSlotEntries(inputs).map(({ token, input }) => [token, input]));
     const assetInputById = new Map(inputs.filter((input) => input.nodeId.startsWith("asset:")).map((input) => [input.nodeId.slice("asset:".length), input]));
@@ -223,7 +282,7 @@ function buildComposerGenerationContext(inputs: NodeGenerationInput[], prompt: s
     for (const { input } of mentions) {
         if (!input) continue;
         if (onlyMediaIds && input.type !== "text" && !onlyMediaIds.includes(input.nodeId)) {
-            throw new Error(VIDEO_FRAME_MENTION_ISSUE);
+            throw new Error(onlyMediaIssue);
         }
         selectedIds.add(input.nodeId);
     }

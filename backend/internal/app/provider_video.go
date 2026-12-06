@@ -509,11 +509,20 @@ func videoImageRole(input canvasGenerationInput, image providerMedia) string {
 	return videoImageRoleOrDefault(input, image, "reference_image")
 }
 
+func isVideoNonFrameReferenceOperation(operation string) bool {
+	switch operation {
+	case "reference_to_video", "extend", "inpaint", "replace_element", "camera_motion", "style_transfer":
+		return true
+	default:
+		return false
+	}
+}
+
 func videoImageRoleOrDefault(input canvasGenerationInput, image providerMedia, fallback string) string {
 	if image.Role == "first_frame" || image.Role == "last_frame" {
 		return image.Role
 	}
-	if input.videoOperation() == "reference_to_video" {
+	if isVideoNonFrameReferenceOperation(input.videoOperation()) {
 		return "reference_image"
 	}
 	if id := metadataString(input.Metadata, "videoStartFrameNodeId"); id != "" && image.ID == id {
@@ -526,7 +535,7 @@ func videoImageRoleOrDefault(input canvasGenerationInput, image providerMedia, f
 }
 
 func videoFrameImageURLs(input canvasGenerationInput, imageURLs []string) ([]string, error) {
-	if input.videoOperation() == "reference_to_video" {
+	if isVideoNonFrameReferenceOperation(input.videoOperation()) {
 		return nil, nil
 	}
 	startFrameID := metadataString(input.Metadata, "videoStartFrameNodeId")

@@ -210,7 +210,7 @@ export function ImageParameterFields({
         />
     ) : null;
     return (
-        <div className="space-y-3" data-canvas-no-zoom onPointerDown={(event) => event.stopPropagation()}>
+        <div className="space-y-2" data-canvas-no-zoom onPointerDown={(event) => event.stopPropagation()}>
             {sizePicker && compact ? (
                 <details className="image-size-picker-compact">
                     <summary>
@@ -234,9 +234,9 @@ export function ImageParameterFields({
                     // 传了 countLimit 时 config.count 才是拆单数，参数里的 count 固定为每单 1 张。
                     const countVal = countLimit === undefined ? Number(values.count ?? config.count ?? 1) : Math.max(1, Math.min(max, Math.floor(Number(config.count ?? 1)) || 1));
                     return (
-                        <div className="space-y-2" key="count">
-                            <div className="text-xs font-medium">生成张数</div>
-                            <div className="grid grid-cols-4 gap-2">
+                        <div className="space-y-1" key="count">
+                            <div className="text-xs font-semibold">生成张数</div>
+                            <div className="grid grid-cols-4 gap-1">
                                 {Array.from({ length: Math.min(3, max) }, (_, i) => i + 1).map((val) => (
                                     <button
                                         key={val}
@@ -244,7 +244,7 @@ export function ImageParameterFields({
                                         aria-pressed={countVal === val}
                                         onClick={() => onChange("count", String(val))}
                                         className={cn(
-                                            "flex h-8 items-center justify-center rounded-full text-xs font-medium transition-colors duration-150 select-none",
+                                            "flex h-7 items-center justify-center rounded-full text-xs font-medium transition-colors duration-150 select-none",
                                             countVal === val ? "bg-primary/20 text-primary border border-primary/40 font-semibold" : "bg-muted/40 hover:bg-muted/70 text-muted-foreground hover:text-foreground border border-border/40",
                                         )}
                                     >
@@ -260,8 +260,8 @@ export function ImageParameterFields({
 
                 const showFieldRatio = showSizeAsRatio && (field.name === "size" || field.name === "aspectRatio") && Boolean(field.values?.length);
                 return (
-                    <div className="space-y-2" key={field.name}>
-                        <div className="text-xs font-medium">{showFieldRatio ? "画幅尺寸" : field.label}</div>
+                    <div className="space-y-1" key={field.name}>
+                        <div className="text-xs font-semibold">{showFieldRatio ? "画幅尺寸" : field.label}</div>
                         <ImageParameterInput
                             field={field}
                             inlineChoices
@@ -682,7 +682,7 @@ function ImageCountStepper({ value, max, onChange }: { value: number; max: numbe
     return (
         <div
             className={cn(
-                "group relative flex h-8 items-center overflow-hidden rounded-full border text-xs transition-colors cursor-pointer select-none",
+                "group relative flex h-7 items-center overflow-hidden rounded-full border text-xs transition-colors cursor-pointer select-none",
                 isSelected ? "bg-primary/20 text-primary border-primary/40 font-semibold" : "bg-muted/40 hover:bg-muted/70 text-muted-foreground hover:text-foreground border-border/40",
             )}
             onClick={handleSelectThis}
