@@ -1,12 +1,11 @@
 import { workspacePath } from "@/lib/workspace-routes";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
-import { Clapperboard, CloudDownload, CopyPlus, Eraser, Focus, FolderKanban, Home, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "@/components/ui/icons";
+import { BrandMark, Clapperboard, CloudDownload, CopyPlus, Eraser, Focus, FolderKanban, Home, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "@/components/ui/icons";
 import { Button, Dropdown } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
-import { AnimatedBrandMark } from "@/components/ui/animated-icon";
 import { WorkspaceAccountMenu } from "@/components/layout/workspace-account-menu";
 import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
 import { useWalletBalance } from "@/hooks/use-wallet-balance";
@@ -130,7 +129,7 @@ export function CanvasProjectMenu({
             >
                 <button type="button" className="canvas-project-menu-trigger canvas-topbar-action grid size-9 place-items-center rounded-full" style={{ color: theme.node.text }} aria-label="打开画布菜单" aria-haspopup="menu">
                     {inRail ? (
-                        <BrandLogoFrame className={`app-workspace-brand-mark grid shrink-0 place-items-center${logoConfigured ? "" : " is-builtin"}`} logoClassName="size-5 object-contain" fallback={<AnimatedBrandMark size={18} />} />
+                        <BrandLogoFrame className={`app-workspace-brand-mark grid shrink-0 place-items-center${logoConfigured ? "" : " is-builtin"}`} logoClassName="size-5 object-contain" fallback={<BrandMark size={18} />} />
                     ) : (
                         <Menu className="size-5" />
                     )}

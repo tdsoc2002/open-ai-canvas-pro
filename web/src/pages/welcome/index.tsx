@@ -1,10 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ConfigProvider, Tabs } from "antd";
-import { ArrowDown, ArrowRight, ArrowUpRight, Code2, Menu, Pause, Play, X } from "@/components/ui/icons";
+import { ArrowDown, ArrowRight, ArrowUpRight, BrandMark, Code2, Menu, Pause, Play, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
-import { AnimatedBrandMark } from "@/components/ui/animated-icon";
 import { IconButton } from "@/components/ui/base/buttons";
 import { getAntThemeConfig } from "@/lib/app-theme";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -111,7 +110,7 @@ function WelcomeExperience({ look, brandName, onLookChange }: { look: WelcomeLoo
             </a>
             <header className="welcome-header">
                 <a className="welcome-brand" href="/welcome" aria-label={t("shell.brandHome", { brand: brandName })}>
-                    <BrandLogo theme="dark" className="welcome-brand-logo" alt="" fallback={<AnimatedBrandMark size={26} />} />
+                    <BrandLogo theme="dark" className="welcome-brand-logo" alt="" fallback={<BrandMark size={26} />} />
                     {brandName}
                 </a>
                 <nav className={menu ? "welcome-nav is-open" : "welcome-nav"} aria-label={t("account.welcome.nav")}>

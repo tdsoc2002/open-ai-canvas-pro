@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Switch } from "@/components/ui/base/switch";
-import { Ellipsis, Palette, Info } from "@/components/ui/icons";
+import { Ellipsis, GitBranch, Info, LayoutGrid, Palette } from "@/components/ui/icons";
 
 import { FloatingDock } from "@/components/ui/aceternity/floating-dock";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
@@ -295,13 +295,13 @@ export function CanvasToolbar({
                       <>
                           {railAdd ? (
                               <button type="button" className="canvas-workspace-rail-button" aria-expanded={panel === "add"} aria-controls={panel === "add" ? addPanelId : undefined} onClick={railAdd.onClick}>
-                                  {railAdd.icon}
+                                  <GitBranch aria-hidden="true" />
                                   <span>{railAdd.label}</span>
                               </button>
                           ) : null}
                           {hasMoreCommands ? (
                               <button type="button" className="canvas-workspace-rail-button" aria-haspopup="menu" aria-expanded={panel === "more"} aria-controls={panel === "more" ? moreId : undefined} onClick={moreCommand.onClick}>
-                                  {moreCommand.icon}
+                                  <LayoutGrid aria-hidden="true" />
                                   <span>{moreLabel}</span>
                               </button>
                           ) : null}

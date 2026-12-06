@@ -1,6 +1,5 @@
 import { App, Modal } from "antd";
-import { Images, MoreHorizontal, Trash2 } from "@/components/ui/icons";
-import { HistoryIcon } from "@/components/ui/ecommerce-icons";
+import { History as HistoryIcon, Images, MoreHorizontal, Trash2 } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { deleteEcommerceProjects, listEcommerceProjectPage, projectDraft, type EcommerceProject } from "@/services/api/ecommerce";
 import { resourceStorageKey } from "@/services/api/resources";

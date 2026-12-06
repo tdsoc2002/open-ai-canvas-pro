@@ -1,4 +1,5 @@
 import { App, Button } from "antd";
+import { CheckCircle2 } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -145,10 +146,7 @@ export function GenerationSuccessNotifier() {
 function GenerationSuccessMark() {
     return (
         <span className="generation-success-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M7.5 12.4l3 3 6-6.4" pathLength={1} />
-            </svg>
+            <CheckCircle2 />
         </span>
     );
 }

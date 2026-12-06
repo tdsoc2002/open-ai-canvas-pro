@@ -2,9 +2,8 @@ import { CanvasWorkspaceAssetPanel } from "./canvas-workspace-asset-panel";
 import { CanvasWorkspaceHistoryPanel } from "./canvas-workspace-history-panel";
 import type { InsertAssetPayload } from "./asset-picker-modal";
 import { useDeferredValue, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
-import { Button, Grid } from "antd";
-import { Home, Layers3, Images, ListChecks, History, PanelLeftClose, PanelLeftOpen, X } from "@/components/ui/icons";
-import { AppDrawer } from "@/components/ui/product/app-drawer";
+import { Button } from "antd";
+import { ClipboardCheck, Folder, History, Layers3, X } from "@/components/ui/icons";
 import { searchCanvasNodes } from "@/lib/canvas/canvas-node-search";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
@@ -107,8 +106,8 @@ export function CanvasWorkspacePanel({
     );
     const entries = [
         { id: "nodes", label: "节点", icon: Layers3 },
-        { id: "assets", label: "素材库", icon: Images },
-        { id: "tasks", label: "任务", icon: ListChecks },
+        { id: "assets", label: "素材库", icon: Folder },
+        { id: "tasks", label: "任务", icon: ClipboardCheck },
         { id: "history", label: "历史", icon: History },
     ];
     return (

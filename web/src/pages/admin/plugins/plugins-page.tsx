@@ -1,6 +1,6 @@
 import { App, Button, Input } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlipayCircleFilled, WechatFilled } from "@ant-design/icons";
+import { BrandAlipay, BrandWechat } from "@/components/ui/icons";
 import { ZHIFUFM_LOGO_SRC } from "@/components/payment-brand-icons";
 import type { ColumnsType } from "antd/es/table";
 import { CloudUpload, FileText, PlugZap, RefreshCw, Search, SlidersHorizontal, Trash2, UsersRound } from "@/components/ui/icons";
@@ -358,14 +358,14 @@ function PluginBrandIcon({ pluginId }: { pluginId: string }) {
     if (pluginId === "official-payment-wechat-native") {
         return (
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#07c160]/10 text-[#07c160]">
-                <WechatFilled className="text-lg" aria-hidden />
+                <BrandWechat className="size-[18px]" aria-hidden />
             </span>
         );
     }
     if (pluginId === "official-payment-alipay-page" || pluginId === "official-payment-alipay-qr") {
         return (
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#1677ff]/10 text-[#1677ff]">
-                <AlipayCircleFilled className="text-lg" aria-hidden />
+                <BrandAlipay className="size-[18px]" aria-hidden />
             </span>
         );
     }

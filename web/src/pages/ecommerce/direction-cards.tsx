@@ -1,6 +1,5 @@
-import { ArrowUpRight, Check, PencilLine, Sparkles, X } from "@/components/ui/icons";
+import { ArrowUpRight, Check, LayoutGrid as StyleLibraryIcon, PencilLine, RefreshCw as RefreshIcon, Sparkles, Sparkles as NavCreateIcon, X } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
-import { NavCreateIcon, RefreshIcon, StyleLibraryIcon } from "@/components/ui/ecommerce-icons";
 import type { EcommerceCreativeDirection, EcommerceStyleRewrite } from "@/services/api/ecommerce";
 import "./style-picker.css";
 

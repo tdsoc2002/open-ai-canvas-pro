@@ -4,9 +4,9 @@ import { agentNodeEntranceDelay } from "@/lib/canvas/agent-canvas-entrance";
 import {
     AlertCircle,
     BookOpenCheck,
+    Brush,
     Check,
     ChevronRight,
-    Clapperboard,
     Copy,
     Download,
     History,
@@ -14,16 +14,17 @@ import {
     Lock,
     Maximize2,
     Music2,
+    Notes,
     Pencil,
     RefreshCw,
     RotateCcw,
     ScanSearch,
+    ScrollText,
     Settings2,
     ShieldAlert,
     ShieldCheck,
     Star,
     Trash2,
-    Type,
     UserRound,
     Video,
 } from "@/components/ui/icons";
@@ -891,12 +892,12 @@ function nodeTypeIcon(node: CanvasNodeData) {
     if (type === CanvasNodeType.Image) return ImageIcon;
     if (type === CanvasNodeType.Video) return Video;
     if (type === CanvasNodeType.Audio) return Music2;
-    if (type === CanvasNodeType.Drawing) return Pencil;
-    if (type === CanvasNodeType.Script) return Clapperboard;
+    if (type === CanvasNodeType.Drawing) return Brush;
+    if (type === CanvasNodeType.Script) return ScrollText;
     if (type === CanvasNodeType.Config) return Settings2;
     if (type === CanvasNodeType.Skill) return BookOpenCheck;
     if (type === ART_CRITIQUE_NODE_TYPE) return ScanSearch;
-    return Type;
+    return Notes;
 }
 
 // 刚生成完成的出现动画窗口：覆盖图片解码等待和完成徽章的停留，过后撤掉标记，避免重复播放。

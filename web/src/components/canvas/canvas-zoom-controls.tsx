@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Eye, EyeOff, Focus, HelpCircle, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw, Search } from "@/components/ui/icons";
+import { ChevronDown, Eye, EyeOff, Focus, HelpCircle, LayoutGrid, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw } from "@/components/ui/icons";
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { canvasBottomRowLayout, canvasOverlayBounds } from "@/lib/canvas/canvas-overlay-layout";
 import { CanvasZoomReadout, useCanvasZoomPercent } from "./canvas-zoom-readout";
@@ -192,12 +192,7 @@ export function CanvasZoomControls({
     const FollowIcon = followAgent ? LocateFixed : LocateOff;
     const arrangeControl = onAutoArrange ? (
         <button type="button" aria-label="自动整理节点" title="自动整理节点" onClick={onAutoArrange}>
-            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" focusable="false">
-                <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
-                <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
-                <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
-                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
-            </svg>
+            <LayoutGrid aria-hidden="true" />
             {compact ? "自动整理节点" : null}
         </button>
     ) : null;
@@ -270,11 +265,11 @@ export function CanvasZoomControls({
                     aria-controls={precisionOpen ? panelId : undefined}
                     onClick={() => setPrecisionOpen(!precisionOpen)}
                 >
-                    <Search />
                     <span ref={dockLabelRef} id={scaleDescriptionId} className="sr-only">
                         {Math.round(scale * 100)}%
                     </span>
                     <CanvasZoomReadout target={targetPercent} />
+                    <ChevronDown aria-hidden="true" />
                 </button>
                 {precisionOpen && (
                     <div

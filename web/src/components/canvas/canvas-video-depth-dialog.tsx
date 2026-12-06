@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FireFilled } from "@ant-design/icons";
+import { FlameFilled } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Select } from "@/components/ui/base/select";
@@ -56,7 +56,7 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
             okText={cost === undefined ? "开始处理" : <span className="tabular-nums">开始处理 · {cost}</span>}
             okButtonProps={{
                 disabled: !ready || (creditsEnabled && (!quote || Boolean(quoteError))),
-                icon: cost === undefined ? undefined : <FireFilled data-slot="submit-cost-icon" aria-hidden />,
+                icon: cost === undefined ? undefined : <FlameFilled data-slot="submit-cost-icon" aria-hidden />,
                 title: creditsEnabled && quote ? modelQuoteDescription(quote) : undefined,
                 "aria-label": cost === undefined ? undefined : `开始处理（${cost} 积分）`,
             }}

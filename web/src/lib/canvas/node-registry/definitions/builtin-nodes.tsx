@@ -1,4 +1,4 @@
-import { Clapperboard, Globe, Image as ImageIcon, Music2, PanelTop, Palette, Pencil, Settings2, Table2, Type, Video, ArrowRightLeft, Blocks } from "@/components/ui/icons";
+import { ArrowRightLeft, Blocks, Brush, Globe, Image as ImageIcon, Music2, Notes, Palette, PanelTop, ScrollText, Settings2, Table2, Video } from "@/components/ui/icons";
 
 import { NODE_SPECS } from "@/constant/canvas";
 import { MEDIA_NODE_MIN_SIZE } from "@/lib/canvas/canvas-node-size";
@@ -31,7 +31,7 @@ const BUILTIN_NODE_TRAITS = {
     },
     [CanvasNodeType.Text]: {
         label: "文本",
-        icon: <Type />,
+        icon: <Notes />,
         minSize: DEFAULT_MIN_SIZE,
         showInCreateMenu: true,
         resourceKind: (node: CanvasNodeData) => (node.metadata?.content || node.metadata?.prompt ? "text" : null),
@@ -40,7 +40,7 @@ const BUILTIN_NODE_TRAITS = {
     },
     [CanvasNodeType.Drawing]: {
         label: "绘图",
-        icon: <Pencil />,
+        icon: <Brush />,
         minSize: DEFAULT_MIN_SIZE,
         showInCreateMenu: true,
         // 绘图产出的是图像，所以作为素材与输入都按图片计。
@@ -49,7 +49,7 @@ const BUILTIN_NODE_TRAITS = {
     },
     [CanvasNodeType.Script]: {
         label: "分镜脚本",
-        icon: <Clapperboard />,
+        icon: <ScrollText />,
         // 分镜脚本的表格布局需要更宽的下限；高度仍由内容动态撑开（见 canvas-node.tsx）。
         minSize: { width: 800, height: DEFAULT_MIN_SIZE.height },
         showInCreateMenu: true,

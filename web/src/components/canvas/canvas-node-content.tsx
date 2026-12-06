@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { BookOpenCheck, FileText, Image as ImageIcon, Music2, Pencil, Video } from "@/components/ui/icons";
+import { BookOpenCheck, Brush, FileText, Image as ImageIcon, Music2, Video } from "@/components/ui/icons";
 
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -112,7 +112,10 @@ function CanvasNodeShellContent({ node, theme }: { node: CanvasNodeData; theme: 
     if (isEmptyIdle) {
         if (node.type === CanvasNodeType.Video) return <EmptyVideoContent theme={theme} />;
         if (node.type === CanvasNodeType.Image) return <EmptyMediaIcon icon="image" label="空图片节点" theme={theme} />;
-        if (node.type === CanvasNodeType.Audio) return <EmptyMediaIcon icon="audio" label="空音频节点" theme={theme} iconWidth={46} />;
+        if (node.type === CanvasNodeType.Audio) return <EmptyMediaIcon icon="audio" label="空音频节点" theme={theme} iconWidth={32} />;
+        if (node.type === CanvasNodeType.Text && !node.metadata?.richText && !node.metadata?.prompt && !node.metadata?.composerContent) {
+            return <EmptyMediaIcon icon="text" label="空文本节点" theme={theme} iconWidth={40} />;
+        }
     }
     const Icon = node.type === CanvasNodeType.Video ? Video : node.type === CanvasNodeType.Audio ? Music2 : node.type === CanvasNodeType.Image ? ImageIcon : FileText;
     return (
@@ -230,7 +233,7 @@ function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProp
                 <div className="absolute inset-0 grid place-items-center" style={{ background: theme.node.panel, backgroundImage: `radial-gradient(circle, ${theme.node.stroke} 1px, transparent 1px)`, backgroundSize: "18px 18px" }}>
                     <div className="flex flex-col items-center gap-2 rounded-[var(--r-lg)] px-4 py-3" style={{ border: `1px solid ${theme.node.edge}`, background: theme.node.fill, color: theme.node.muted }}>
                         <span className="grid size-10 place-items-center rounded-[var(--r-md)]" style={{ background: theme.toolbar.panel, border: `1px solid ${theme.node.edge}`, color: theme.node.text }}>
-                            <Pencil className="size-5" />
+                            <Brush className="size-5" />
                         </span>
                         <span className="text-[var(--fs-tiny)] font-medium">打开绘图</span>
                     </div>
@@ -245,7 +248,7 @@ function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProp
                         {shapeCount} 个图形 · {pageCount} 个页面
                     </div>
                 </div>
-                <Pencil className="size-3.5 shrink-0" style={{ color: theme.accent.primary }} />
+                <Brush className="size-3.5 shrink-0" style={{ color: theme.accent.primary }} />
             </div>
         </div>
     );
@@ -267,9 +270,10 @@ function TextContent({ node, theme, isEditingContent, contentReadOnly, textareaR
               .map((part) => (part.type === "mention" ? `@${part.reference.displayLabel || part.reference.label}` : part.text))
               .join("")
         : draftPrompt;
+    const isEmptyText = !textContent && !richTextHTML && !draftPreview;
 
     return (
-        <div className="flex h-full w-full flex-col overflow-hidden pt-10">
+        <div className={`flex h-full w-full flex-col overflow-hidden ${isEditingContent || !isEmptyText ? "pt-10" : ""}`}>
             {isEditingContent ? (
                 <CanvasResourceMentionTextarea
                     ref={textareaRef}
@@ -288,6 +292,8 @@ function TextContent({ node, theme, isEditingContent, contentReadOnly, textareaR
                     onPointerDown={(event) => event.stopPropagation()}
                     onWheel={(event) => event.stopPropagation()}
                 />
+            ) : isEmptyText ? (
+                <EmptyMediaIcon icon="text" label="空文本节点" theme={theme} iconWidth={40} />
             ) : markdown ? (
                 <MarkdownTextPreview node={node} theme={theme} />
             ) : richTextHTML ? (

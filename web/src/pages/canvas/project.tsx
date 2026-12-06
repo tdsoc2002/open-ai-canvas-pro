@@ -3036,13 +3036,13 @@ function CanvasViewportPage() {
                                     type="button"
                                     className="canvas-workspace-rail-button"
                                     aria-label="画布快捷键"
+                                    title="画布快捷键"
                                     aria-haspopup="dialog"
                                     aria-expanded={shortcutsOpen}
                                     aria-controls={shortcutsOpen ? CANVAS_SHORTCUTS_PANEL_ID : undefined}
                                     onClick={() => setShortcutsOpen((open) => !open)}
                                 >
                                     <Keyboard aria-hidden="true" />
-                                    <span>快捷键</span>
                                 </button>
                             ) : undefined
                         }

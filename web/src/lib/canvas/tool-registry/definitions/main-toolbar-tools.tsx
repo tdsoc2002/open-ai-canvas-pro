@@ -1,27 +1,10 @@
-import { PanelsTopLeft, Eraser, FolderOpen, PersonStanding, Plus, Redo2, Undo2 } from "@/components/ui/icons";
+import { Eraser, FolderOpen, Hand, MousePointer2, Palette, PanelsTopLeft, PersonStanding, Plus, Redo2, Undo2 } from "@/components/ui/icons";
 
 import { registerToolbarTools, type ToolDefinition } from "@/lib/canvas/tool-registry";
 import type { CanvasToolMode } from "@/types/canvas";
 
-const canvasSelectionIcon = (
-    <svg viewBox="0 0 24 24" data-icon="canvas-select" aria-hidden="true" focusable="false">
-        <path
-            fill="currentColor"
-            stroke="none"
-            d="M5.3 3.2a.8.8 0 0 0-1.1.9l3.1 15.3a.8.8 0 0 0 1.4.4l3.2-4.2 3.9 4.5a1 1 0 0 0 1.4.1l1.1-1a1 1 0 0 0 .1-1.4l-3.8-4.4 5.2-1.3a.8.8 0 0 0 .2-1.5L5.3 3.2Z"
-        />
-    </svg>
-);
-
-const canvasPanIcon = (
-    <svg viewBox="0 0 24 24" data-icon="canvas-pan" aria-hidden="true" focusable="false">
-        <path
-            fill="currentColor"
-            stroke="none"
-            d="M7.6 18.8v-.4c0-1.1-.4-2.1-1.2-3l-2.5-2.9a1.9 1.9 0 0 1 2.8-2.5l1.5 1.6V6.7a1.9 1.9 0 0 1 3.8 0V4.9a1.9 1.9 0 0 1 3.8 0v1.8a1.9 1.9 0 0 1 3.8 0v6c0 3.2-1.9 4.2-1.9 5.7v.4H7.6ZM9 20.2h7.4a1.1 1.1 0 1 1 0 2.2H9a1.1 1.1 0 1 1 0-2.2Z"
-        />
-    </svg>
-);
+const canvasSelectionIcon = <MousePointer2 data-icon="canvas-select" />;
+const canvasPanIcon = <Hand data-icon="canvas-pan" />;
 
 const canvasModeOptions = [
     { id: "box-select", label: "区域选择", icon: canvasSelectionIcon, value: "box-select" },
@@ -117,16 +100,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         toolbar: "main",
         category: "appearance",
         label: "画布外观",
-        icon: (
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path
-                    fill="currentColor"
-                    fillRule="evenodd"
-                    stroke="none"
-                    d="M12 3a9 9 0 1 0 0 18h.9a2.2 2.2 0 0 0 1.6-3.7 1.1 1.1 0 0 1 .8-1.9h2a3.8 3.8 0 0 0 3.7-4C21 6.8 17 3 12 3ZM7.5 10.5a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Zm2.6-4a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Zm5.2.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z"
-                />
-            </svg>
-        ),
+        icon: <Palette />,
         defaultVisible: true,
         defaultOrder: 70,
         expands: true,

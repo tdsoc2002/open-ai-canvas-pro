@@ -1,8 +1,7 @@
 import { createClientUUID } from "@/lib/client-id";
 import { formatCreditQuote } from "@/lib/credit-format";
 import { App, Button, Input, Select } from "antd";
-import { AlertCircle, ArrowDownToLine, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "@/components/ui/icons";
-import { HistoryIcon, LightbulbIcon } from "@/components/ui/ecommerce-icons";
+import { AlertCircle, ArrowDownToLine, ChevronDown, Clapperboard, History as HistoryIcon, Image as ImageIcon, Lightbulb as LightbulbIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "@/components/ui/icons";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";

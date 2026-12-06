@@ -1,13 +1,10 @@
 import { Popover } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import moon from "react-useanimations/lib/moon";
-import sun from "react-useanimations/lib/sun";
-import user from "react-useanimations/lib/user";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AuthLoginLink } from "@/components/auth/auth-login-link";
-import { AnimatedIcon } from "@/components/ui/animated-icon";
+import { Moon, Sun, UserRound } from "@/components/ui/icons";
 import { WorkspaceAccountCard } from "./workspace-account-card";
 import { UserAvatar } from "./user-avatar";
 import { UserGroupAvatarRing } from "./user-group-badge";
@@ -45,7 +42,7 @@ export function WorkspaceAccountMenu() {
                     >
                         <div className="workspace-account-menu-footer">
                             <label className="workspace-account-menu-row">
-                                <AnimatedIcon animation={theme === "dark" ? moon : sun} size={18} />
+                                {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
                                 <span className="workspace-account-menu-label">{t("shell.darkMode")}</span>
                                 <Switch size="sm" checked={theme === "dark"} onChange={(checked) => setTheme(checked ? "dark" : "light")} aria-label={t("shell.darkMode")} />
                             </label>
@@ -62,7 +59,7 @@ export function WorkspaceAccountMenu() {
         </>
     ) : (
         <AuthLoginLink className="inline-flex items-center gap-2 px-2 text-xs text-foreground/55" aria-label={t("shell.login")} title={t("shell.login")}>
-            <AnimatedIcon animation={user} size={20} />
+            <UserRound size={20} />
             <span className="hidden sm:inline">{t("shell.guestShort")}</span>
         </AuthLoginLink>
     );

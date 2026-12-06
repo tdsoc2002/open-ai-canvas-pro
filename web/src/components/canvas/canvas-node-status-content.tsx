@@ -2,7 +2,7 @@
 
 import { type GenerationTask } from "@/services/api/task-center";
 import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, isGenerationTaskSubmissionUncertain, type GenerationMediaKind, type GenerationPhase } from "@/lib/generation-task-display";
-import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, type IconComponent } from "@/components/ui/icons";
+import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, Sparkles, type IconComponent } from "@/components/ui/icons";
 import { type CSSProperties, type MouseEvent } from "react";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
 import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
@@ -139,10 +139,7 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
                         <i />
                     </span>
                     <span className="canvas-gen-center">
-                        <svg className="canvas-gen-sparkle" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M11 3.5c.45 3.6 2.9 6.05 6.5 6.5-3.6.45-6.05 2.9-6.5 6.5-.45-3.6-2.9-6.05-6.5-6.5 3.6-.45 6.05-2.9 6.5-6.5Z" />
-                            <path opacity="0.55" d="M18 14c.2 1.6 1.3 2.7 2.9 2.9-1.6.2-2.7 1.3-2.9 2.9-.2-1.6-1.3-2.7-2.9-2.9 1.6-.2 2.7-1.3 2.9-2.9Z" />
-                        </svg>
+                        <Sparkles className="canvas-gen-sparkle" aria-hidden="true" />
                         <span key={title} className="canvas-gen-label" role="status">
                             {title}
                         </span>

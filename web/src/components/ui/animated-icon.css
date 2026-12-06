@@ -1,8 +1,0 @@
-:where(svg[data-useanimations]) > g > svg {
-    width: 100%;
-    height: 100%;
-}
-
-:where(svg[data-useanimations]) path[stroke^="rgb"]:not([stroke="rgb(255,255,255)"]) {
-    stroke-width: inherit;
-}

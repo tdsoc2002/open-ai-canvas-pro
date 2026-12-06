@@ -1,20 +1,10 @@
 import { Popover } from "antd";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import chevronDown from "react-useanimations/lib/chevronDown";
-import chevronRight from "react-useanimations/lib/chevronRight";
-import clock from "react-useanimations/lib/clock";
-import creditCard from "react-useanimations/lib/creditCard";
-import image from "react-useanimations/lib/image";
-import shoppingBag from "react-useanimations/lib/shoppingBag";
-import user from "react-useanimations/lib/user";
-import users from "react-useanimations/lib/users";
-import zap from "react-useanimations/lib/zap";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { EventProps } from "react-useanimations";
 
 import { AuthLoginLink } from "@/components/auth/auth-login-link";
 import { UserGroupAvatarRing, UserGroupBadge } from "@/components/layout/user-group-badge";
@@ -35,8 +25,7 @@ import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { AnimatedBrandMark, createAnimatedIcon } from "@/components/ui/animated-icon";
-import { ChevronsLeft, ChevronsRight, Film } from "@/components/ui/icons";
+import { BrandMark, ChevronRight, ChevronsLeft, ChevronsRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, ShoppingBag, Users, Wallet, type IconComponent } from "@/components/ui/icons";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
@@ -44,20 +33,10 @@ import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { teamIdFromPath } from "@/lib/team-query-keys";
 import "./workspace-sidebar-history.css";
 
-const ChevronRight = createAnimatedIcon(chevronRight);
-const ChevronsUpDown = createAnimatedIcon(chevronDown);
-const CircleUserRound = createAnimatedIcon(user);
-const HistoryIcon = createAnimatedIcon(clock);
-const ImageIcon = createAnimatedIcon(image);
-const Lightbulb = createAnimatedIcon(zap);
-const ShoppingBag = createAnimatedIcon(shoppingBag);
-const Users = createAnimatedIcon(users);
-const Wallet = createAnimatedIcon(creditCard);
-
 export type WorkspaceNavItem = {
     id: string;
     title: string;
-    icon?: ReturnType<typeof createAnimatedIcon>;
+    icon?: IconComponent;
     to?: string;
     shortcut?: string;
     badge?: string | number;
@@ -171,7 +150,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     // 未上传自定义 Logo 时使用内置动态图标，放在墨色实底方块里；
     // 自定义 Logo 的配色不可预知，改用中性浅底方块承托。
-    const mark = <BrandLogoFrame className={cn("app-workspace-brand-mark grid shrink-0 place-items-center", !appearance.logoConfigured && "is-builtin")} logoClassName="size-5 object-contain" alt="" fallback={<AnimatedBrandMark size={18} />} />;
+    const mark = <BrandLogoFrame className={cn("app-workspace-brand-mark grid shrink-0 place-items-center", !appearance.logoConfigured && "is-builtin")} logoClassName="size-5 object-contain" alt="" fallback={<BrandMark size={18} />} />;
     return (
         <div className={cn("app-workspace-sidebar-brand-row relative shrink-0", collapsed && "is-collapsed")}>
             {user && teamsEnabled ? (
@@ -279,11 +258,10 @@ function NavItem({
     // 局部 const：闭包内 TS 保留窄化，供 preload 回调使用。
     const linkTo = item.to;
 
-    const renderRow = (icon?: ReactElement, events?: EventProps) => (
+    const renderRow = (icon?: ReactElement) => (
         <AntTooltip title={collapsed ? accessibleTitle : null} placement="right" trigger={["hover", "focus"]}>
             {linkTo ? (
                 <Link
-                    {...events}
                     to={linkTo}
                     viewTransition
                     className={rowClassName}
@@ -292,21 +270,15 @@ function NavItem({
                     aria-label={collapsed || item.unread ? accessibleTitle : undefined}
                     aria-current={isActive ? "page" : undefined}
                     onClick={handleClick}
-                    onFocus={(event) => {
-                        events?.onFocus(event);
-                        preloadWorkspaceRoute(linkTo);
-                    }}
+                    onFocus={() => preloadWorkspaceRoute(linkTo)}
                     onPointerDown={() => preloadWorkspaceRoute(linkTo)}
-                    onPointerEnter={(event) => {
-                        events?.onPointerEnter(event);
-                        preloadWorkspaceRoute(linkTo);
-                    }}
+                    onPointerEnter={() => preloadWorkspaceRoute(linkTo)}
                 >
                     {activePill}
                     {rowContent(icon)}
                 </Link>
             ) : (
-                <button {...events} type="button" className={rowClassName} data-nav-id={item.id} style={rowStyle} aria-label={collapsed ? item.title : undefined} onClick={handleClick} aria-expanded={hasChildren ? isOpen : undefined}>
+                <button type="button" className={rowClassName} data-nav-id={item.id} style={rowStyle} aria-label={collapsed ? item.title : undefined} onClick={handleClick} aria-expanded={hasChildren ? isOpen : undefined}>
                     {activePill}
                     {rowContent(icon)}
                 </button>
@@ -316,7 +288,7 @@ function NavItem({
 
     return (
         <div className="flex w-full flex-col">
-            {Icon ? <Icon strokeWidth={2.2} renderTrigger={renderRow} /> : renderRow()}
+            {renderRow(Icon ? <Icon strokeWidth={1.75} /> : undefined)}
 
             {hasChildren && !collapsed ? (
                 <div className={cn("grid transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none", isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")} inert={!isOpen}>

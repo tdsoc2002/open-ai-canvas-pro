@@ -1,6 +1,5 @@
 import { Button } from "antd";
-import { Check, ChevronDown, X } from "@/components/ui/icons";
-import { GlobeIcon } from "@/components/ui/ecommerce-icons";
+import { Check, ChevronDown, Globe as GlobeIcon, X } from "@/components/ui/icons";
 import { useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { commercePlatformGroups, labelOf, languageVisuals, languages, platforms } from "./catalog";

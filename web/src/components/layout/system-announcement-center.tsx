@@ -1,13 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Tag } from "antd";
-import notification from "react-useanimations/lib/notification";
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { getAnnouncementFeed, markAnnouncementsRead } from "@/services/api/announcements";
-import { AnimatedIcon } from "@/components/ui/animated-icon";
+import { Bell } from "@/components/ui/icons";
 
 const AnnouncementTimelineModal = lazy(() => import("@/components/ui/aceternity/announcement-timeline-modal").then((module) => ({ default: module.AnnouncementTimelineModal })));
 
@@ -94,7 +93,7 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
                 data-icon-only={showLabel ? undefined : true}
             >
                 <span className="relative shrink-0">
-                    <AnimatedIcon animation={notification} size={16} />
+                    <Bell size={16} />
                     <AnimatePresence initial={false}>
                         {unreadCount > 0 ? (
                             <motion.span

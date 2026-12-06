@@ -1,569 +1,815 @@
-import type { ComponentType } from "react";
+import { createElement, type ComponentType, type SVGProps } from "react";
+import {
+    IconActivity,
+    IconAddressBook,
+    IconAdjustmentsHorizontal,
+    IconAlertCircle,
+    IconAlertTriangle,
+    IconAlignCenter,
+    IconAlignLeft,
+    IconAlignLeftJustified,
+    IconAlignRight,
+    IconAperture,
+    IconAppWindow,
+    IconApps,
+    IconArchive,
+    IconArchiveOff,
+    IconArrowBackUp,
+    IconArrowBarToDown,
+    IconArrowBarToUp,
+    IconArrowDown,
+    IconArrowDownLeft,
+    IconArrowForwardUp,
+    IconArrowLeft,
+    IconArrowNarrowRight,
+    IconArrowRight,
+    IconArrowUp,
+    IconArrowUpRight,
+    IconArrowsLeftRight,
+    IconArrowsMaximize,
+    IconArrowsMinimize,
+    IconArrowsRightLeft,
+    IconArrowsShuffle,
+    IconAspectRatio,
+    IconAt,
+    IconBadgeCc,
+    IconBan,
+    IconBell,
+    IconBellOff,
+    IconBellRinging,
+    IconBlocks,
+    IconBold,
+    IconBolt,
+    IconBone,
+    IconBook,
+    IconBook2,
+    IconBookmark,
+    IconBookmarkPlus,
+    IconBooks,
+    IconBox,
+    IconBraces,
+    IconBrain,
+    IconBrandAlipay,
+    IconBrandQq,
+    IconBrandWechat,
+    IconBroadcast,
+    IconBrush,
+    IconBug,
+    IconBuilding,
+    IconBuildingBank,
+    IconBuildingStore,
+    IconBulb,
+    IconCalendarMonth,
+    IconCamera,
+    IconCarrot,
+    IconCat,
+    IconCategory2,
+    IconChartArrowsVertical,
+    IconChartBar,
+    IconChartLine,
+    IconCheck,
+    IconChecklist,
+    IconChecks,
+    IconChevronDown,
+    IconChevronLeft,
+    IconChevronRight,
+    IconChevronUp,
+    IconChevronsDown,
+    IconChevronsLeft,
+    IconChevronsRight,
+    IconCircle,
+    IconCircleCheck,
+    IconCircleDot,
+    IconCircleOff,
+    IconCirclePause,
+    IconCirclePlay,
+    IconCircleX,
+    IconClick,
+    IconClipboard,
+    IconClipboardCheck,
+    IconClipboardCopy,
+    IconClock,
+    IconClockCancel,
+    IconClockHour3,
+    IconCloud,
+    IconCloudCheck,
+    IconCloudDownload,
+    IconCloudFog,
+    IconCloudOff,
+    IconCloudRain,
+    IconCloudStorm,
+    IconCloudUpload,
+    IconCode,
+    IconCoin,
+    IconCoins,
+    IconColumns2,
+    IconColumns3,
+    IconCommand,
+    IconCompass,
+    IconContrast,
+    IconCopy,
+    IconCopyPlus,
+    IconCopyright,
+    IconCornerDownRight,
+    IconCornerUpLeft,
+    IconCpu,
+    IconCpu2,
+    IconCreditCard,
+    IconCrop,
+    IconCrosshair,
+    IconCrown,
+    IconCube,
+    IconCurrentLocation,
+    IconDatabase,
+    IconDeviceDesktop,
+    IconDeviceDesktopCog,
+    IconDeviceFloppy,
+    IconDiamond,
+    IconDice5,
+    IconDimensions,
+    IconDots,
+    IconDownload,
+    IconEdit,
+    IconEraser,
+    IconExternalLink,
+    IconEye,
+    IconEyeOff,
+    IconFaceId,
+    IconFile,
+    IconFile3d,
+    IconFileAlert,
+    IconFileCode,
+    IconFileCode2,
+    IconFileDownload,
+    IconFileImport,
+    IconFileMusic,
+    IconFilePlus,
+    IconFileTime,
+    IconFileTypePng,
+    IconFileUpload,
+    IconFileZip,
+    IconFilter,
+    IconFlag,
+    IconFlame,
+    IconFlask,
+    IconFocusCentered,
+    IconFolder,
+    IconFolderOpen,
+    IconFolderPlus,
+    IconFolderSymlink,
+    IconFolders,
+    IconFrame,
+    IconGauge,
+    IconGift,
+    IconGitBranch,
+    IconGizmo,
+    IconGridDots,
+    IconGripHorizontal,
+    IconGripVertical,
+    IconHandStop,
+    IconHash,
+    IconHeart,
+    IconHelpCircle,
+    IconHierarchy2,
+    IconHighlight,
+    IconHistory,
+    IconHome,
+    IconId,
+    IconInbox,
+    IconInfinity,
+    IconInfoCircle,
+    IconItalic,
+    IconJson,
+    IconKey,
+    IconKeyboard,
+    IconLamp,
+    IconLanguage,
+    IconLassoPolygon,
+    IconLayoutAlignBottom,
+    IconLayoutAlignCenter,
+    IconLayoutAlignLeft,
+    IconLayoutAlignMiddle,
+    IconLayoutAlignRight,
+    IconLayoutAlignTop,
+    IconLayoutBoard,
+    IconLayoutBottombar,
+    IconLayoutDashboard,
+    IconLayoutDistributeHorizontal,
+    IconLayoutDistributeVertical,
+    IconLayoutGrid,
+    IconLayoutList,
+    IconLayoutNavbar,
+    IconLayoutRows,
+    IconLayoutSidebar,
+    IconLayoutSidebarLeftCollapse,
+    IconLayoutSidebarLeftExpand,
+    IconLayoutSidebarRight,
+    IconLayoutSidebarRightCollapse,
+    IconLayoutSidebarRightExpand,
+    IconLibraryPhoto,
+    IconLink,
+    IconList,
+    IconListCheck,
+    IconListDetails,
+    IconListNumbers,
+    IconLoader2,
+    IconLocationOff,
+    IconLock,
+    IconLockOpen,
+    IconLogin2,
+    IconLogout,
+    IconMagnet,
+    IconMail,
+    IconMailCheck,
+    IconMailQuestion,
+    IconMailSearch,
+    IconMan,
+    IconMap,
+    IconMapPin,
+    IconMapPinCheck,
+    IconMarquee,
+    IconMarquee2,
+    IconMaximize,
+    IconMenu2,
+    IconMessage,
+    IconMessage2,
+    IconMessageCircle,
+    IconMessagePlus,
+    IconMicrophone,
+    IconMicrophoneOff,
+    IconMinus,
+    IconMoodPlus,
+    IconMoodSmile,
+    IconMoon,
+    IconMountain,
+    IconMovie,
+    IconNotes,
+    IconPackage,
+    IconPackageExport,
+    IconPackages,
+    IconPaint,
+    IconPalette,
+    IconPaperclip,
+    IconPencil,
+    IconPencilMinus,
+    IconPhotoOff,
+    IconPhotoPlus,
+    IconPhotoScan,
+    IconPhotoUp,
+    IconPhotoVideo,
+    IconPictureInPicture,
+    IconPin,
+    IconPlanet,
+    IconPlayerPause,
+    IconPlayerPlay,
+    IconPlayerSkipBack,
+    IconPlayerSkipForward,
+    IconPlayerStop,
+    IconPlayerTrackNext,
+    IconPlayerTrackPrev,
+    IconPlaylistAdd,
+    IconPlug,
+    IconPlugConnected,
+    IconPlus,
+    IconPointer2,
+    IconPower,
+    IconPuzzle,
+    IconQuote,
+    IconReceipt,
+    IconRefresh,
+    IconResize,
+    IconRobot,
+    IconRocket,
+    IconRosetteDiscountCheck,
+    IconRotate2,
+    IconRotate3d,
+    IconRotateClockwise2,
+    IconRoute,
+    IconScan,
+    IconScanEye,
+    IconSchema,
+    IconScissors,
+    IconScreenShare,
+    IconScript,
+    IconSearch,
+    IconSelector,
+    IconSend,
+    IconServer,
+    IconServer2,
+    IconServerCog,
+    IconSettings,
+    IconShare,
+    IconShieldCheck,
+    IconShieldExclamation,
+    IconShieldX,
+    IconShirt,
+    IconShoe,
+    IconShoppingBag,
+    IconSitemapPlus,
+    IconSnowflake,
+    IconSortAscendingLetters,
+    IconSparkles,
+    IconSpeakerphone,
+    IconSquare,
+    IconSquareCheck,
+    IconSquarePlus,
+    IconStack,
+    IconStack2,
+    IconStar,
+    IconStopwatch,
+    IconStrikethrough,
+    IconSubtask,
+    IconSun,
+    IconSunWind,
+    IconTable,
+    IconTags,
+    IconTarget,
+    IconTemplate,
+    IconTextScan2,
+    IconTextSize,
+    IconTicket,
+    IconToggleLeft,
+    IconTool,
+    IconTrash,
+    IconTrees,
+    IconUnderline,
+    IconUnlink,
+    IconUpload,
+    IconUser,
+    IconUserCheck,
+    IconUserCircle,
+    IconUserCog,
+    IconUserPlus,
+    IconUsers,
+    IconVolume,
+    IconVolumeOff,
+    IconWallet,
+    IconWand,
+    IconWaveSine,
+    IconWaveform,
+    IconWifi,
+    IconWorld,
+    IconX,
+    IconZoomCancel,
+    IconZoomIn,
+    IconZoomOut,
+    IconZoomScan,
+    type TablerIcon,
+} from "@tabler/icons-react";
 
-import animation_activity from "react-useanimations/lib/activity";
-import animation_alertCircle from "react-useanimations/lib/alertCircle";
-import animation_alertTriangle from "react-useanimations/lib/alertTriangle";
-import animation_alignCenter from "react-useanimations/lib/alignCenter";
-import animation_alignJustify from "react-useanimations/lib/alignJustify";
-import animation_alignLeft from "react-useanimations/lib/alignLeft";
-import animation_alignRight from "react-useanimations/lib/alignRight";
-import animation_aperture from "react-useanimations/lib/aperture";
-import animation_archive from "react-useanimations/lib/archive";
-import animation_arrowDownLeft from "react-useanimations/lib/arrowDownLeft";
-import animation_arrowLeft from "react-useanimations/lib/arrowLeft";
-import animation_arrowRight from "react-useanimations/lib/arrowRight";
-import animation_arrowUpRight from "react-useanimations/lib/arrowUpRight";
-import animation_atSign from "react-useanimations/lib/atSign";
-import animation_award from "react-useanimations/lib/award";
-import animation_barChart from "react-useanimations/lib/barChart";
-import animation_barChart2 from "react-useanimations/lib/barChart2";
-import animation_bold from "react-useanimations/lib/bold";
-import animation_book from "react-useanimations/lib/book";
-import animation_bookOpen from "react-useanimations/lib/bookOpen";
-import animation_bookmark from "react-useanimations/lib/bookmark";
-import animation_box from "react-useanimations/lib/box";
-import animation_calendar from "react-useanimations/lib/calendar";
-import animation_camera from "react-useanimations/lib/camera";
-import animation_check from "react-useanimations/lib/check";
-import animation_checkBox from "react-useanimations/lib/checkBox";
-import animation_checkCircle from "react-useanimations/lib/checkCircle";
-import animation_chevronDown from "react-useanimations/lib/chevronDown";
-import animation_chevronLeft from "react-useanimations/lib/chevronLeft";
-import animation_chevronRight from "react-useanimations/lib/chevronRight";
-import animation_chevronUp from "react-useanimations/lib/chevronUp";
-import animation_chevronsDown from "react-useanimations/lib/chevronsDown";
-import animation_chevronsLeft from "react-useanimations/lib/chevronsLeft";
-import animation_chevronsRight from "react-useanimations/lib/chevronsRight";
-import animation_circle from "react-useanimations/lib/circle";
-import animation_clipboard from "react-useanimations/lib/clipboard";
-import animation_clock from "react-useanimations/lib/clock";
-import animation_cloud from "react-useanimations/lib/cloud";
-import animation_cloudLightning from "react-useanimations/lib/cloudLightning";
-import animation_cloudOff from "react-useanimations/lib/cloudOff";
-import animation_cloudRain from "react-useanimations/lib/cloudRain";
-import animation_cloudSnow from "react-useanimations/lib/cloudSnow";
-import animation_code from "react-useanimations/lib/code";
-import animation_columns from "react-useanimations/lib/columns";
-import animation_command from "react-useanimations/lib/command";
-import animation_copy from "react-useanimations/lib/copy";
-import animation_cornerDownRight from "react-useanimations/lib/cornerDownRight";
-import animation_cornerUpLeft from "react-useanimations/lib/cornerUpLeft";
-import animation_cpu from "react-useanimations/lib/cpu";
-import animation_creditCard from "react-useanimations/lib/creditCard";
-import animation_crop from "react-useanimations/lib/crop";
-import animation_crosshair from "react-useanimations/lib/crosshair";
-import animation_database from "react-useanimations/lib/database";
-import animation_dollarSign from "react-useanimations/lib/dollarSign";
-import animation_download from "react-useanimations/lib/download";
-import animation_downloadCloud from "react-useanimations/lib/downloadCloud";
-import animation_edit from "react-useanimations/lib/edit";
-import animation_edit3 from "react-useanimations/lib/edit3";
-import animation_externalLink from "react-useanimations/lib/externalLink";
-import animation_fastForward from "react-useanimations/lib/fastForward";
-import animation_file from "react-useanimations/lib/file";
-import animation_filePlus from "react-useanimations/lib/filePlus";
-import animation_fileText from "react-useanimations/lib/fileText";
-import animation_film from "react-useanimations/lib/film";
-import animation_filter from "react-useanimations/lib/filter";
-import animation_flag from "react-useanimations/lib/flag";
-import animation_folder from "react-useanimations/lib/folder";
-import animation_folderPlus from "react-useanimations/lib/folderPlus";
-import animation_gift from "react-useanimations/lib/gift";
-import animation_gitBranch from "react-useanimations/lib/gitBranch";
-import animation_globe from "react-useanimations/lib/globe";
-import animation_grid from "react-useanimations/lib/grid";
-import animation_hardDrive from "react-useanimations/lib/hardDrive";
-import animation_hash from "react-useanimations/lib/hash";
-import animation_heart from "react-useanimations/lib/heart";
-import animation_help from "react-useanimations/lib/help";
-import animation_home from "react-useanimations/lib/home";
-import animation_image from "react-useanimations/lib/image";
-import animation_inbox from "react-useanimations/lib/inbox";
-import animation_infinity from "react-useanimations/lib/infinity";
-import animation_info from "react-useanimations/lib/info";
-import animation_italic from "react-useanimations/lib/italic";
-import animation_key from "react-useanimations/lib/key";
-import animation_layers from "react-useanimations/lib/layers";
-import animation_layout from "react-useanimations/lib/layout";
-import animation_link from "react-useanimations/lib/link";
-import animation_link2 from "react-useanimations/lib/link2";
-import animation_list from "react-useanimations/lib/list";
-import animation_loading2 from "react-useanimations/lib/loading2";
-import animation_lock from "react-useanimations/lib/lock";
-import animation_logIn from "react-useanimations/lib/logIn";
-import animation_logOut from "react-useanimations/lib/logOut";
-import animation_mail from "react-useanimations/lib/mail";
-import animation_map from "react-useanimations/lib/map";
-import animation_mapPin from "react-useanimations/lib/mapPin";
-import animation_maximize2 from "react-useanimations/lib/maximize2";
-import animation_menu from "react-useanimations/lib/menu";
-import animation_messageCircle from "react-useanimations/lib/messageCircle";
-import animation_messageSquare from "react-useanimations/lib/messageSquare";
-import animation_micOff from "react-useanimations/lib/micOff";
-import animation_microphone from "react-useanimations/lib/microphone";
-import animation_minimize2 from "react-useanimations/lib/minimize2";
-import animation_minus from "react-useanimations/lib/minus";
-import animation_monitor from "react-useanimations/lib/monitor";
-import animation_moon from "react-useanimations/lib/moon";
-import animation_moreHorizontal from "react-useanimations/lib/moreHorizontal";
-import animation_mousePointer from "react-useanimations/lib/mousePointer";
-import animation_move from "react-useanimations/lib/move";
-import animation_music from "react-useanimations/lib/music";
-import animation_navigation from "react-useanimations/lib/navigation";
-import animation_notification from "react-useanimations/lib/notification";
-import animation_paperclip from "react-useanimations/lib/paperclip";
-import animation_penTool from "react-useanimations/lib/penTool";
-import animation_playPause from "react-useanimations/lib/playPause";
-import animation_playPauseCircle from "react-useanimations/lib/playPauseCircle";
-import animation_plusToX from "react-useanimations/lib/plusToX";
-import animation_power from "react-useanimations/lib/power";
-import animation_radio from "react-useanimations/lib/radio";
-import animation_refresh from "react-useanimations/lib/refresh";
-import animation_rewind from "react-useanimations/lib/rewind";
-import animation_rotateCcw from "react-useanimations/lib/rotateCcw";
-import animation_rotateCw from "react-useanimations/lib/rotateCw";
-import animation_save from "react-useanimations/lib/save";
-import animation_scissors from "react-useanimations/lib/scissors";
-import animation_scrollDown from "react-useanimations/lib/scrollDown";
-import animation_searchToX from "react-useanimations/lib/searchToX";
-import animation_send from "react-useanimations/lib/send";
-import animation_server from "react-useanimations/lib/server";
-import animation_settings from "react-useanimations/lib/settings";
-import animation_settings2 from "react-useanimations/lib/settings2";
-import animation_share from "react-useanimations/lib/share";
-import animation_shield from "react-useanimations/lib/shield";
-import animation_shieldOff from "react-useanimations/lib/shieldOff";
-import animation_shoppingBag from "react-useanimations/lib/shoppingBag";
-import animation_shuffle from "react-useanimations/lib/shuffle";
-import animation_sidebar from "react-useanimations/lib/sidebar";
-import animation_skipBack from "react-useanimations/lib/skipBack";
-import animation_skipForward from "react-useanimations/lib/skipForward";
-import animation_slash from "react-useanimations/lib/slash";
-import animation_smile from "react-useanimations/lib/smile";
-import animation_square from "react-useanimations/lib/square";
-import animation_star from "react-useanimations/lib/star";
-import animation_stopCircle from "react-useanimations/lib/stopCircle";
-import animation_sun from "react-useanimations/lib/sun";
-import animation_table from "react-useanimations/lib/table";
-import animation_tag from "react-useanimations/lib/tag";
-import animation_target from "react-useanimations/lib/target";
-import animation_toggle from "react-useanimations/lib/toggle";
-import animation_tool from "react-useanimations/lib/tool";
-import animation_trash from "react-useanimations/lib/trash";
-import animation_trash2 from "react-useanimations/lib/trash2";
-import animation_triangle from "react-useanimations/lib/triangle";
-import animation_type from "react-useanimations/lib/type";
-import animation_underline from "react-useanimations/lib/underline";
-import animation_upload from "react-useanimations/lib/upload";
-import animation_uploadCloud from "react-useanimations/lib/uploadCloud";
-import animation_user from "react-useanimations/lib/user";
-import animation_userCheck from "react-useanimations/lib/userCheck";
-import animation_userPlus from "react-useanimations/lib/userPlus";
-import animation_users from "react-useanimations/lib/users";
-import animation_video from "react-useanimations/lib/video";
-import animation_visibility from "react-useanimations/lib/visibility";
-import animation_volume from "react-useanimations/lib/volume";
-import animation_wifi from "react-useanimations/lib/wifi";
-import animation_xSquare from "react-useanimations/lib/xSquare";
-import animation_zap from "react-useanimations/lib/zap";
-import animation_zoomIn from "react-useanimations/lib/zoomIn";
-import animation_zoomOut from "react-useanimations/lib/zoomOut";
-
-import { createAnimatedIcon as animatedIcon, type IconProps } from "./animated-icon";
-import { arrowDown, arrowUp, bot, cat, coins, hand, panelLeftClose, panelLeftOpen, panelRightClose, panelRightOpen, rabbit, rocket } from "./extended-icon-animations";
+export type IconProps = SVGProps<SVGSVGElement> & {
+    size?: number | string;
+};
 
 export type IconComponent = ComponentType<IconProps>;
 
-const firstFrame = { interaction: "click-toggle", active: false } as const;
-const lastFrame = { interaction: "click-toggle", active: true } as const;
+const DEFAULT_STROKE = 1.6;
 
-export const Activity = /* @__PURE__ */ animatedIcon(animation_activity);
-export const AlertCircle = /* @__PURE__ */ animatedIcon(animation_alertCircle);
-export const AlertTriangle = /* @__PURE__ */ animatedIcon(animation_alertTriangle);
-export const AlignCenter = /* @__PURE__ */ animatedIcon(animation_alignCenter);
-export const AlignHorizontalJustifyCenter = /* @__PURE__ */ animatedIcon(animation_alignCenter);
-export const AlignHorizontalJustifyEnd = /* @__PURE__ */ animatedIcon(animation_alignRight);
-export const AlignHorizontalJustifyStart = /* @__PURE__ */ animatedIcon(animation_alignLeft);
-export const AlignHorizontalSpaceAround = /* @__PURE__ */ animatedIcon(animation_alignJustify);
-export const AlignHorizontalSpaceBetween = /* @__PURE__ */ animatedIcon(animation_alignJustify);
-export const AlignJustify = /* @__PURE__ */ animatedIcon(animation_alignJustify);
-export const AlignLeft = /* @__PURE__ */ animatedIcon(animation_alignLeft);
-export const AlignRight = /* @__PURE__ */ animatedIcon(animation_alignRight);
-export const AlignVerticalJustifyCenter = /* @__PURE__ */ animatedIcon(animation_alignCenter);
-export const AlignVerticalJustifyEnd = /* @__PURE__ */ animatedIcon(animation_alignRight);
-export const AlignVerticalJustifyStart = /* @__PURE__ */ animatedIcon(animation_alignLeft);
-export const AlignVerticalSpaceAround = /* @__PURE__ */ animatedIcon(animation_alignJustify);
-export const AlignVerticalSpaceBetween = /* @__PURE__ */ animatedIcon(animation_alignJustify);
-export const Aperture = /* @__PURE__ */ animatedIcon(animation_aperture);
-export const AppWindow = /* @__PURE__ */ animatedIcon(animation_layout);
-export const Archive = /* @__PURE__ */ animatedIcon(animation_archive);
-export const ArchiveRestore = /* @__PURE__ */ animatedIcon(animation_archive);
-export const ArchiveX = /* @__PURE__ */ animatedIcon(animation_archive);
-export const ArrowDown = /* @__PURE__ */ animatedIcon(arrowDown);
-export const ArrowDownAZ = /* @__PURE__ */ animatedIcon(arrowDown);
-export const ArrowDownLeft = /* @__PURE__ */ animatedIcon(animation_arrowDownLeft);
-export const ArrowDownToLine = /* @__PURE__ */ animatedIcon(animation_download);
-export const ArrowLeft = /* @__PURE__ */ animatedIcon(animation_arrowLeft);
-export const ArrowLeftRight = /* @__PURE__ */ animatedIcon(animation_arrowRight);
-export const ArrowRight = /* @__PURE__ */ animatedIcon(animation_arrowRight);
-export const ArrowRightLeft = /* @__PURE__ */ animatedIcon(animation_arrowLeft);
-export const ArrowUp = /* @__PURE__ */ animatedIcon(arrowUp);
-export const ArrowUpRight = /* @__PURE__ */ animatedIcon(animation_arrowUpRight);
-export const ArrowUpToLine = /* @__PURE__ */ animatedIcon(animation_upload);
-export const AtSign = /* @__PURE__ */ animatedIcon(animation_atSign);
-export const AudioLines = /* @__PURE__ */ animatedIcon(animation_music);
-export const BadgeCheck = /* @__PURE__ */ animatedIcon(animation_checkCircle);
-export const Ban = /* @__PURE__ */ animatedIcon(animation_slash);
-export const BarChart3 = /* @__PURE__ */ animatedIcon(animation_barChart);
-export const Bell = /* @__PURE__ */ animatedIcon(animation_notification, firstFrame);
-export const BellOff = /* @__PURE__ */ animatedIcon(animation_notification, lastFrame);
-export const BellRing = /* @__PURE__ */ animatedIcon(animation_notification);
-export const Blocks = /* @__PURE__ */ animatedIcon(animation_layers);
-export const Bold = /* @__PURE__ */ animatedIcon(animation_bold);
-export const Bone = /* @__PURE__ */ animatedIcon(animation_tool);
-export const BookMarked = /* @__PURE__ */ animatedIcon(animation_bookmark);
-export const BookOpen = /* @__PURE__ */ animatedIcon(animation_bookOpen);
-export const BookOpenCheck = /* @__PURE__ */ animatedIcon(animation_bookOpen);
-export const BookOpenText = /* @__PURE__ */ animatedIcon(animation_bookOpen);
-export const Bookmark = /* @__PURE__ */ animatedIcon(animation_bookmark);
-export const BookmarkPlus = /* @__PURE__ */ animatedIcon(animation_bookmark);
-export const Bot = /* @__PURE__ */ animatedIcon(bot);
-export const Box = /* @__PURE__ */ animatedIcon(animation_box);
-export const BoxSelect = /* @__PURE__ */ animatedIcon(animation_box);
-export const Boxes = /* @__PURE__ */ animatedIcon(animation_box);
-export const Braces = /* @__PURE__ */ animatedIcon(animation_code);
-export const BrainCircuit = /* @__PURE__ */ animatedIcon(animation_activity);
-export const Brush = /* @__PURE__ */ animatedIcon(animation_penTool);
-export const Bug = /* @__PURE__ */ animatedIcon(animation_alertCircle);
-export const Building2 = /* @__PURE__ */ animatedIcon(animation_home);
-export const Cable = /* @__PURE__ */ animatedIcon(animation_link);
-export const CalendarDays = /* @__PURE__ */ animatedIcon(animation_calendar);
-export const Camera = /* @__PURE__ */ animatedIcon(animation_camera);
-export const Captions = /* @__PURE__ */ animatedIcon(animation_type);
-export const Cat = /* @__PURE__ */ animatedIcon(cat);
-export const ChartGantt = /* @__PURE__ */ animatedIcon(animation_barChart2);
-export const ChartNoAxesCombined = /* @__PURE__ */ animatedIcon(animation_barChart2);
-export const Check = /* @__PURE__ */ animatedIcon(animation_check);
-export const CheckCheck = Check;
-export const CheckCircle2 = /* @__PURE__ */ animatedIcon(animation_checkCircle);
-export const CheckSquare2 = /* @__PURE__ */ animatedIcon(animation_checkBox, lastFrame);
-export const ChevronDown = /* @__PURE__ */ animatedIcon(animation_chevronDown);
-export const ChevronLeft = /* @__PURE__ */ animatedIcon(animation_chevronLeft);
-export const ChevronRight = /* @__PURE__ */ animatedIcon(animation_chevronRight);
-export const ChevronUp = /* @__PURE__ */ animatedIcon(animation_chevronUp);
-export const ChevronsDownUp = /* @__PURE__ */ animatedIcon(animation_chevronsDown);
-export const ChevronsLeft = /* @__PURE__ */ animatedIcon(animation_chevronsLeft);
-export const ChevronsRight = /* @__PURE__ */ animatedIcon(animation_chevronsRight);
-export const ChevronsUpDown = /* @__PURE__ */ animatedIcon(animation_chevronsDown);
-export const Circle = /* @__PURE__ */ animatedIcon(animation_circle);
-export const CircleAlert = /* @__PURE__ */ animatedIcon(animation_alertCircle);
-export const CircleCheckBig = /* @__PURE__ */ animatedIcon(animation_checkCircle);
-export const CircleDollarSign = /* @__PURE__ */ animatedIcon(animation_dollarSign);
-export const CircleDot = /* @__PURE__ */ animatedIcon(animation_circle);
-export const CircleHelp = /* @__PURE__ */ animatedIcon(animation_help);
-export const CirclePlay = /* @__PURE__ */ animatedIcon(animation_playPauseCircle, lastFrame);
-export const CircleSlash = /* @__PURE__ */ animatedIcon(animation_slash);
-export const CircleStop = /* @__PURE__ */ animatedIcon(animation_stopCircle);
-export const CircleUserRound = /* @__PURE__ */ animatedIcon(animation_user);
-export const Clapperboard = /* @__PURE__ */ animatedIcon(animation_film);
-export const Clipboard = /* @__PURE__ */ animatedIcon(animation_clipboard);
-export const ClipboardCheck = /* @__PURE__ */ animatedIcon(animation_clipboard);
-export const ClipboardPaste = /* @__PURE__ */ animatedIcon(animation_clipboard);
-export const Clock = /* @__PURE__ */ animatedIcon(animation_clock);
-export const Clock3 = /* @__PURE__ */ animatedIcon(animation_clock);
-export const Cloud = /* @__PURE__ */ animatedIcon(animation_cloud);
-export const CloudCheck = /* @__PURE__ */ animatedIcon(animation_cloud);
-export const CloudDownload = /* @__PURE__ */ animatedIcon(animation_downloadCloud);
-export const CloudFog = /* @__PURE__ */ animatedIcon(animation_cloud);
-export const CloudLightning = /* @__PURE__ */ animatedIcon(animation_cloudLightning);
-export const CloudOff = /* @__PURE__ */ animatedIcon(animation_cloudOff);
-export const CloudRain = /* @__PURE__ */ animatedIcon(animation_cloudRain);
-export const CloudSun = /* @__PURE__ */ animatedIcon(animation_cloud);
-export const CloudUpload = /* @__PURE__ */ animatedIcon(animation_uploadCloud);
-export const Code2 = /* @__PURE__ */ animatedIcon(animation_code);
-export const Coins = /* @__PURE__ */ animatedIcon(coins);
-export const Columns2 = /* @__PURE__ */ animatedIcon(animation_columns);
-export const Columns3 = /* @__PURE__ */ animatedIcon(animation_columns);
-export const Command = /* @__PURE__ */ animatedIcon(animation_command);
-export const Compass = /* @__PURE__ */ animatedIcon(animation_navigation);
-export const ContactRound = /* @__PURE__ */ animatedIcon(animation_user);
-export const Contrast = /* @__PURE__ */ animatedIcon(animation_aperture);
-export const Copy = /* @__PURE__ */ animatedIcon(animation_copy);
-export const CopyPlus = /* @__PURE__ */ animatedIcon(animation_copy);
-export const Copyright = /* @__PURE__ */ animatedIcon(animation_info);
-export const CornerDownRight = /* @__PURE__ */ animatedIcon(animation_cornerDownRight);
-export const CornerUpLeft = /* @__PURE__ */ animatedIcon(animation_cornerUpLeft);
-export const Cpu = /* @__PURE__ */ animatedIcon(animation_cpu);
-export const CreditCard = /* @__PURE__ */ animatedIcon(animation_creditCard);
-export const Crop = /* @__PURE__ */ animatedIcon(animation_crop);
-export const Crosshair = /* @__PURE__ */ animatedIcon(animation_crosshair);
-export const Crown = /* @__PURE__ */ animatedIcon(animation_award);
-export const Cuboid = /* @__PURE__ */ animatedIcon(animation_box);
-export const Database = /* @__PURE__ */ animatedIcon(animation_database);
-export const Dice5 = /* @__PURE__ */ animatedIcon(animation_shuffle);
-export const Download = /* @__PURE__ */ animatedIcon(animation_download);
-export const Edit3 = /* @__PURE__ */ animatedIcon(animation_edit3);
-export const Ellipsis = /* @__PURE__ */ animatedIcon(animation_moreHorizontal);
-export const Eraser = /* @__PURE__ */ animatedIcon(animation_trash);
-export const Expand = /* @__PURE__ */ animatedIcon(animation_maximize2);
-export const ExternalLink = /* @__PURE__ */ animatedIcon(animation_externalLink);
-export const Eye = /* @__PURE__ */ animatedIcon(animation_visibility, firstFrame);
-export const EyeOff = /* @__PURE__ */ animatedIcon(animation_visibility, lastFrame);
-export const FastForward = /* @__PURE__ */ animatedIcon(animation_fastForward);
-export const File = /* @__PURE__ */ animatedIcon(animation_file);
-export const FileArchive = /* @__PURE__ */ animatedIcon(animation_archive);
-export const FileAudio = /* @__PURE__ */ animatedIcon(animation_file);
-export const FileBox = /* @__PURE__ */ animatedIcon(animation_box);
-export const FileBraces = /* @__PURE__ */ animatedIcon(animation_code);
-export const FileClock = /* @__PURE__ */ animatedIcon(animation_file);
-export const FileCode2 = /* @__PURE__ */ animatedIcon(animation_file);
-export const FileDown = /* @__PURE__ */ animatedIcon(animation_download);
-export const FileImage = /* @__PURE__ */ animatedIcon(animation_image);
-export const FileJson = /* @__PURE__ */ animatedIcon(animation_fileText);
-export const FilePlus = /* @__PURE__ */ animatedIcon(animation_filePlus);
-export const FileText = /* @__PURE__ */ animatedIcon(animation_fileText);
-export const FileUp = /* @__PURE__ */ animatedIcon(animation_upload);
-export const FileVideo = /* @__PURE__ */ animatedIcon(animation_video);
-export const FileWarning = /* @__PURE__ */ animatedIcon(animation_alertTriangle);
-export const Film = /* @__PURE__ */ animatedIcon(animation_film);
-export const Filter = /* @__PURE__ */ animatedIcon(animation_filter);
-export const Flag = /* @__PURE__ */ animatedIcon(animation_flag);
-export const Flame = /* @__PURE__ */ animatedIcon(animation_zap);
-export const FlaskConical = /* @__PURE__ */ animatedIcon(animation_tool);
-export const Focus = /* @__PURE__ */ animatedIcon(animation_crosshair);
-export const FoldVertical = /* @__PURE__ */ animatedIcon(animation_chevronsDown);
-export const Folder = /* @__PURE__ */ animatedIcon(animation_folder);
-export const FolderInput = /* @__PURE__ */ animatedIcon(animation_folder);
-export const FolderKanban = /* @__PURE__ */ animatedIcon(animation_folder);
-export const FolderOpen = /* @__PURE__ */ animatedIcon(animation_folder);
-export const FolderPlus = /* @__PURE__ */ animatedIcon(animation_folderPlus);
-export const FolderTree = /* @__PURE__ */ animatedIcon(animation_folder);
-export const Footprints = /* @__PURE__ */ animatedIcon(animation_navigation);
-export const Frame = /* @__PURE__ */ animatedIcon(animation_square);
-export const Gauge = /* @__PURE__ */ animatedIcon(animation_activity);
-export const Gem = /* @__PURE__ */ animatedIcon(animation_star);
-export const Gift = /* @__PURE__ */ animatedIcon(animation_gift);
-export const GitBranch = /* @__PURE__ */ animatedIcon(animation_gitBranch);
-export const Globe = /* @__PURE__ */ animatedIcon(animation_globe);
-export const Globe2 = /* @__PURE__ */ animatedIcon(animation_globe);
-export const Grid2X2 = /* @__PURE__ */ animatedIcon(animation_grid);
-export const Grid2x2 = /* @__PURE__ */ animatedIcon(animation_grid);
-export const Grid3X3 = /* @__PURE__ */ animatedIcon(animation_grid);
-export const Grid3x3 = /* @__PURE__ */ animatedIcon(animation_grid);
-export const Grip = /* @__PURE__ */ animatedIcon(animation_move);
-export const GripVertical = /* @__PURE__ */ animatedIcon(animation_move);
-export const Hand = /* @__PURE__ */ animatedIcon(hand);
-export const HardDrive = /* @__PURE__ */ animatedIcon(animation_hardDrive);
-export const HardDriveUpload = /* @__PURE__ */ animatedIcon(animation_uploadCloud);
-export const Hash = /* @__PURE__ */ animatedIcon(animation_hash);
-export const Heart = /* @__PURE__ */ animatedIcon(animation_heart);
-export const HelpCircle = /* @__PURE__ */ animatedIcon(animation_help);
-export const Highlighter = /* @__PURE__ */ animatedIcon(animation_edit);
-export const History = /* @__PURE__ */ animatedIcon(animation_clock);
-export const Home = /* @__PURE__ */ animatedIcon(animation_home);
-export const IdCard = /* @__PURE__ */ animatedIcon(animation_user);
-export const Image = /* @__PURE__ */ animatedIcon(animation_image);
-export const ImageIcon = /* @__PURE__ */ animatedIcon(animation_image);
-export const ImageOff = /* @__PURE__ */ animatedIcon(animation_image);
-export const ImagePlus = /* @__PURE__ */ animatedIcon(animation_image);
-export const ImageUp = /* @__PURE__ */ animatedIcon(animation_upload);
-export const ImageUpscale = /* @__PURE__ */ animatedIcon(animation_image);
-export const Images = /* @__PURE__ */ animatedIcon(animation_image);
-export const Import = /* @__PURE__ */ animatedIcon(animation_download);
-export const Inbox = /* @__PURE__ */ animatedIcon(animation_inbox);
-export const Infinity = /* @__PURE__ */ animatedIcon(animation_infinity);
-export const Info = /* @__PURE__ */ animatedIcon(animation_info);
-export const Italic = /* @__PURE__ */ animatedIcon(animation_italic);
-export const KeyRound = /* @__PURE__ */ animatedIcon(animation_key);
-export const Keyboard = /* @__PURE__ */ animatedIcon(animation_command);
-export const LampDesk = /* @__PURE__ */ animatedIcon(animation_sun);
-export const Landmark = /* @__PURE__ */ animatedIcon(animation_home);
-export const Languages = /* @__PURE__ */ animatedIcon(animation_globe);
-export const Layers = /* @__PURE__ */ animatedIcon(animation_layers);
-export const Layers2 = /* @__PURE__ */ animatedIcon(animation_layers);
-export const Layers3 = /* @__PURE__ */ animatedIcon(animation_layers);
-export const LayoutGrid = /* @__PURE__ */ animatedIcon(animation_grid);
-export const LayoutList = /* @__PURE__ */ animatedIcon(animation_list);
-export const LayoutTemplate = /* @__PURE__ */ animatedIcon(animation_layout);
-export const Library = /* @__PURE__ */ animatedIcon(animation_book);
-export const LibraryBig = /* @__PURE__ */ animatedIcon(animation_bookOpen);
-export const Lightbulb = /* @__PURE__ */ animatedIcon(animation_zap);
-export const Link2 = /* @__PURE__ */ animatedIcon(animation_link2);
-export const List = /* @__PURE__ */ animatedIcon(animation_list);
-export const ListChecks = /* @__PURE__ */ animatedIcon(animation_list);
-export const ListFilter = /* @__PURE__ */ animatedIcon(animation_filter);
-export const ListOrdered = /* @__PURE__ */ animatedIcon(animation_list);
-export const ListPlus = /* @__PURE__ */ animatedIcon(animation_list);
-export const ListTodo = /* @__PURE__ */ animatedIcon(animation_list);
-export const ListTree = /* @__PURE__ */ animatedIcon(animation_list);
-export const Loader2 = /* @__PURE__ */ animatedIcon(animation_loading2, { interaction: "loop" });
-export const LoaderCircle = Loader2;
-export const LocateFixed = /* @__PURE__ */ animatedIcon(animation_crosshair);
-export const LocateOff = /* @__PURE__ */ animatedIcon(animation_crosshair);
-export const Lock = /* @__PURE__ */ animatedIcon(animation_lock, firstFrame);
-export const LockKeyhole = Lock;
-export const LockOpen = /* @__PURE__ */ animatedIcon(animation_lock, lastFrame);
-export const LogIn = /* @__PURE__ */ animatedIcon(animation_logIn);
-export const LogOut = /* @__PURE__ */ animatedIcon(animation_logOut);
-export const Magnet = /* @__PURE__ */ animatedIcon(animation_link);
-export const Mail = /* @__PURE__ */ animatedIcon(animation_mail);
-export const MailCheck = /* @__PURE__ */ animatedIcon(animation_mail);
-export const MailQuestion = /* @__PURE__ */ animatedIcon(animation_mail);
-export const MailSearch = /* @__PURE__ */ animatedIcon(animation_searchToX);
-export const Map = /* @__PURE__ */ animatedIcon(animation_map);
-export const MapPin = /* @__PURE__ */ animatedIcon(animation_mapPin);
-export const MapPinned = /* @__PURE__ */ animatedIcon(animation_mapPin);
-export const Maximize = /* @__PURE__ */ animatedIcon(animation_maximize2);
-export const Maximize2 = /* @__PURE__ */ animatedIcon(animation_maximize2);
-export const Megaphone = /* @__PURE__ */ animatedIcon(animation_messageSquare);
-export const MemoryStick = /* @__PURE__ */ animatedIcon(animation_cpu);
-export const Menu = /* @__PURE__ */ animatedIcon(animation_menu);
-export const MessageCircle = /* @__PURE__ */ animatedIcon(animation_messageCircle);
-export const MessageSquare = /* @__PURE__ */ animatedIcon(animation_messageSquare);
-export const MessageSquarePlus = /* @__PURE__ */ animatedIcon(animation_messageSquare);
-export const MessageSquareText = /* @__PURE__ */ animatedIcon(animation_messageSquare);
-export const Mic = /* @__PURE__ */ animatedIcon(animation_microphone);
-export const MicOff = /* @__PURE__ */ animatedIcon(animation_micOff);
-export const Minimize2 = /* @__PURE__ */ animatedIcon(animation_minimize2);
-export const Minus = /* @__PURE__ */ animatedIcon(animation_minus);
-export const Monitor = /* @__PURE__ */ animatedIcon(animation_monitor);
-export const MonitorCog = /* @__PURE__ */ animatedIcon(animation_monitor);
-export const MonitorPlay = /* @__PURE__ */ animatedIcon(animation_playPause);
-export const MonitorUp = /* @__PURE__ */ animatedIcon(animation_monitor);
-export const Moon = /* @__PURE__ */ animatedIcon(animation_moon);
-export const MoreHorizontal = /* @__PURE__ */ animatedIcon(animation_moreHorizontal);
-export const Mountain = /* @__PURE__ */ animatedIcon(animation_triangle);
-export const MousePointer2 = /* @__PURE__ */ animatedIcon(animation_mousePointer);
-export const MousePointerClick = /* @__PURE__ */ animatedIcon(animation_mousePointer);
-export const Move3D = /* @__PURE__ */ animatedIcon(animation_move);
-export const Move3d = /* @__PURE__ */ animatedIcon(animation_move);
-export const MoveRight = /* @__PURE__ */ animatedIcon(animation_arrowRight);
-export const Music2 = /* @__PURE__ */ animatedIcon(animation_music);
-export const Network = /* @__PURE__ */ animatedIcon(animation_share);
-export const Orbit = /* @__PURE__ */ animatedIcon(animation_navigation);
-export const Package = /* @__PURE__ */ animatedIcon(animation_box);
-export const PackageCheck = /* @__PURE__ */ animatedIcon(animation_box);
-export const Paintbrush = /* @__PURE__ */ animatedIcon(animation_penTool);
-export const Paintbrush2 = /* @__PURE__ */ animatedIcon(animation_penTool);
-export const Palette = /* @__PURE__ */ animatedIcon(animation_aperture);
-export const PanelBottom = /* @__PURE__ */ animatedIcon(animation_layout);
-export const PanelLeft = /* @__PURE__ */ animatedIcon(animation_sidebar);
-export const PanelLeftClose = /* @__PURE__ */ animatedIcon(panelLeftClose);
-export const PanelLeftOpen = /* @__PURE__ */ animatedIcon(panelLeftOpen);
-export const PanelRight = /* @__PURE__ */ animatedIcon(animation_layout);
-export const PanelRightClose = /* @__PURE__ */ animatedIcon(panelRightClose);
-export const PanelRightOpen = /* @__PURE__ */ animatedIcon(panelRightOpen);
-export const PanelTop = /* @__PURE__ */ animatedIcon(animation_layout);
-export const PanelsLeftBottom = /* @__PURE__ */ animatedIcon(animation_layout);
-export const PanelsTopLeft = /* @__PURE__ */ animatedIcon(animation_layout);
-export const Paperclip = /* @__PURE__ */ animatedIcon(animation_paperclip);
-export const Pause = /* @__PURE__ */ animatedIcon(animation_playPause, firstFrame);
-export const PauseCircle = /* @__PURE__ */ animatedIcon(animation_playPauseCircle, firstFrame);
-export const PenLine = /* @__PURE__ */ animatedIcon(animation_penTool);
-export const Pencil = /* @__PURE__ */ animatedIcon(animation_edit);
-export const PencilLine = /* @__PURE__ */ animatedIcon(animation_edit);
-export const PersonStanding = /* @__PURE__ */ animatedIcon(animation_user);
-export const PictureInPicture2 = /* @__PURE__ */ animatedIcon(animation_layout);
-export const Pin = /* @__PURE__ */ animatedIcon(animation_bookmark);
-export const Play = /* @__PURE__ */ animatedIcon(animation_playPause, lastFrame);
-export const Plug = /* @__PURE__ */ animatedIcon(animation_link);
-export const PlugZap = /* @__PURE__ */ animatedIcon(animation_zap);
-export const Plus = /* @__PURE__ */ animatedIcon(animation_plusToX, firstFrame);
-export const Power = /* @__PURE__ */ animatedIcon(animation_power);
-export const PowerOff = /* @__PURE__ */ animatedIcon(animation_power);
-export const Puzzle = /* @__PURE__ */ animatedIcon(animation_tool);
-export const Quote = /* @__PURE__ */ animatedIcon(animation_messageSquare);
-export const Rabbit = /* @__PURE__ */ animatedIcon(rabbit);
-export const RadioTower = /* @__PURE__ */ animatedIcon(animation_radio);
-export const Ratio = /* @__PURE__ */ animatedIcon(animation_square);
-export const ReceiptText = /* @__PURE__ */ animatedIcon(animation_fileText);
-export const Redo2 = /* @__PURE__ */ animatedIcon(animation_rotateCw);
-export const RefreshCw = /* @__PURE__ */ animatedIcon(animation_refresh);
-export const Rewind = /* @__PURE__ */ animatedIcon(animation_rewind);
-export const Rocket = /* @__PURE__ */ animatedIcon(rocket);
-export const Rotate3D = /* @__PURE__ */ animatedIcon(animation_rotateCw);
-export const Rotate3d = /* @__PURE__ */ animatedIcon(animation_rotateCw);
-export const RotateCcw = /* @__PURE__ */ animatedIcon(animation_rotateCcw);
-export const RotateCw = /* @__PURE__ */ animatedIcon(animation_rotateCw);
-export const Route = /* @__PURE__ */ animatedIcon(animation_navigation);
-export const Rows3 = /* @__PURE__ */ animatedIcon(animation_list);
-export const Save = /* @__PURE__ */ animatedIcon(animation_save);
-export const Scale3d = /* @__PURE__ */ animatedIcon(animation_maximize2);
-export const Scaling = /* @__PURE__ */ animatedIcon(animation_maximize2);
-export const Scan = /* @__PURE__ */ animatedIcon(animation_crosshair);
-export const ScanEye = /* @__PURE__ */ animatedIcon(animation_visibility);
-export const ScanFace = /* @__PURE__ */ animatedIcon(animation_user);
-export const ScanSearch = /* @__PURE__ */ animatedIcon(animation_searchToX);
-export const ScanText = /* @__PURE__ */ animatedIcon(animation_searchToX);
-export const Scissors = /* @__PURE__ */ animatedIcon(animation_scissors);
-export const ScrollText = /* @__PURE__ */ animatedIcon(animation_scrollDown);
-export const Search = /* @__PURE__ */ animatedIcon(animation_searchToX, firstFrame);
-export const SearchX = /* @__PURE__ */ animatedIcon(animation_searchToX, lastFrame);
-export const Send = /* @__PURE__ */ animatedIcon(animation_send);
-export const Server = /* @__PURE__ */ animatedIcon(animation_server);
-export const ServerCog = /* @__PURE__ */ animatedIcon(animation_server);
-export const Settings = /* @__PURE__ */ animatedIcon(animation_settings);
-export const Settings2 = /* @__PURE__ */ animatedIcon(animation_settings2);
-export const Shapes = /* @__PURE__ */ animatedIcon(animation_circle);
-export const Share2 = /* @__PURE__ */ animatedIcon(animation_share);
-export const ShieldAlert = /* @__PURE__ */ animatedIcon(animation_shield);
-export const ShieldCheck = /* @__PURE__ */ animatedIcon(animation_shield);
-export const ShieldX = /* @__PURE__ */ animatedIcon(animation_shieldOff);
-export const Shirt = /* @__PURE__ */ animatedIcon(animation_user);
-export const ShoppingBag = /* @__PURE__ */ animatedIcon(animation_shoppingBag);
-export const Shuffle = /* @__PURE__ */ animatedIcon(animation_shuffle);
-export const SkipBack = /* @__PURE__ */ animatedIcon(animation_skipBack);
-export const SkipForward = /* @__PURE__ */ animatedIcon(animation_skipForward);
-export const SlidersHorizontal = /* @__PURE__ */ animatedIcon(animation_filter);
-export const Smile = /* @__PURE__ */ animatedIcon(animation_smile);
-export const SmilePlus = /* @__PURE__ */ animatedIcon(animation_smile);
-export const Snowflake = /* @__PURE__ */ animatedIcon(animation_cloudSnow);
-export const Sparkles = /* @__PURE__ */ animatedIcon(animation_star);
-export const Square = /* @__PURE__ */ animatedIcon(animation_square);
-export const SquareArrowOutUpRight = /* @__PURE__ */ animatedIcon(animation_externalLink);
-export const SquareDashed = /* @__PURE__ */ animatedIcon(animation_square);
-export const SquareDashedMousePointer = /* @__PURE__ */ animatedIcon(animation_mousePointer);
-export const SquarePen = /* @__PURE__ */ animatedIcon(animation_edit);
-export const Star = /* @__PURE__ */ animatedIcon(animation_star);
-export const Store = /* @__PURE__ */ animatedIcon(animation_shoppingBag);
-export const Strikethrough = /* @__PURE__ */ animatedIcon(animation_slash);
-export const Sun = /* @__PURE__ */ animatedIcon(animation_sun);
-export const Table2 = /* @__PURE__ */ animatedIcon(animation_table);
-export const Tags = /* @__PURE__ */ animatedIcon(animation_tag);
-export const Target = /* @__PURE__ */ animatedIcon(animation_target);
-export const TicketCheck = CheckCircle2;
-export const Timer = /* @__PURE__ */ animatedIcon(animation_clock);
-export const TimerReset = /* @__PURE__ */ animatedIcon(animation_refresh);
-export const ToggleLeft = /* @__PURE__ */ animatedIcon(animation_toggle);
-export const Trash2 = /* @__PURE__ */ animatedIcon(animation_trash2);
-export const Trees = /* @__PURE__ */ animatedIcon(animation_layers);
-export const TriangleAlert = /* @__PURE__ */ animatedIcon(animation_alertTriangle);
-export const Type = /* @__PURE__ */ animatedIcon(animation_type);
-export const Underline = /* @__PURE__ */ animatedIcon(animation_underline);
-export const Undo2 = /* @__PURE__ */ animatedIcon(animation_rotateCcw);
-export const Unlink = /* @__PURE__ */ animatedIcon(animation_link2);
-export const Unlock = LockOpen;
-export const Upload = /* @__PURE__ */ animatedIcon(animation_upload);
-export const UploadCloud = /* @__PURE__ */ animatedIcon(animation_uploadCloud);
-export const UserPlus = /* @__PURE__ */ animatedIcon(animation_userPlus);
-export const UserRound = /* @__PURE__ */ animatedIcon(animation_user);
-export const UserRoundCheck = /* @__PURE__ */ animatedIcon(animation_userCheck);
-export const UserRoundCog = /* @__PURE__ */ animatedIcon(animation_user);
-export const UserRoundPlus = /* @__PURE__ */ animatedIcon(animation_userPlus);
-export const Users = /* @__PURE__ */ animatedIcon(animation_users);
-export const UsersRound = /* @__PURE__ */ animatedIcon(animation_users);
-export const Video = /* @__PURE__ */ animatedIcon(animation_video);
-export const Volume2 = /* @__PURE__ */ animatedIcon(animation_volume, firstFrame);
-export const VolumeX = /* @__PURE__ */ animatedIcon(animation_volume, lastFrame);
-export const Wallet = /* @__PURE__ */ animatedIcon(animation_creditCard);
-export const WalletCards = /* @__PURE__ */ animatedIcon(animation_creditCard);
-export const Wand2 = /* @__PURE__ */ animatedIcon(animation_star);
-export const Waves = /* @__PURE__ */ animatedIcon(animation_activity);
-export const Wifi = /* @__PURE__ */ animatedIcon(animation_wifi);
-export const Workflow = /* @__PURE__ */ animatedIcon(animation_layout);
-export const Wrench = /* @__PURE__ */ animatedIcon(animation_tool);
-export const X = /* @__PURE__ */ animatedIcon(animation_plusToX, lastFrame);
-export const XCircle = /* @__PURE__ */ animatedIcon(animation_xSquare);
-export const Zap = /* @__PURE__ */ animatedIcon(animation_zap);
-export const ZoomIn = /* @__PURE__ */ animatedIcon(animation_zoomIn);
-export const ZoomOut = /* @__PURE__ */ animatedIcon(animation_zoomOut);
+function tablerIcon(Component: TablerIcon, options?: { name?: string; active?: boolean }): IconComponent {
+    function WrappedTablerIcon({ size = 24, width, height, strokeWidth, stroke, color, children, ...props }: IconProps) {
+        const hidden = !(props["aria-label"] || props["aria-labelledby"] || children);
+        return createElement(
+            Component,
+            {
+                ...props,
+                size,
+                ...(width !== undefined ? { width } : undefined),
+                ...(height !== undefined ? { height } : undefined),
+                color: stroke ?? color,
+                stroke: strokeWidth ?? DEFAULT_STROKE,
+                "aria-hidden": props["aria-hidden"] ?? (hidden || undefined),
+                role: props.role ?? (hidden ? undefined : "img"),
+                focusable: props.focusable ?? "false",
+                ...(options?.name ? { "data-icon": options.name } : undefined),
+                ...(options?.active !== undefined ? { "data-icon-active": options.active } : undefined),
+            },
+            children,
+        );
+    }
+    WrappedTablerIcon.displayName = Component.displayName || Component.name;
+    return WrappedTablerIcon;
+}
+
+export const Braces = /* @__PURE__ */ tablerIcon(IconBraces);
+export const BrainCircuit = /* @__PURE__ */ tablerIcon(IconBrain);
+export const BrandAlipay = /* @__PURE__ */ tablerIcon(IconBrandAlipay);
+export const BrandMark = /* @__PURE__ */ tablerIcon(IconInfinity);
+export const BrandQq = /* @__PURE__ */ tablerIcon(IconBrandQq);
+export const BrandWechat = /* @__PURE__ */ tablerIcon(IconBrandWechat);
+export const Activity = /* @__PURE__ */ tablerIcon(IconActivity);
+export const AlertCircle = /* @__PURE__ */ tablerIcon(IconAlertCircle);
+export const AlertTriangle = /* @__PURE__ */ tablerIcon(IconAlertTriangle, { name: "alert-triangle" });
+export const AlignCenter = /* @__PURE__ */ tablerIcon(IconAlignCenter);
+export const AlignHorizontalJustifyCenter = /* @__PURE__ */ tablerIcon(IconLayoutAlignCenter);
+export const AlignHorizontalJustifyEnd = /* @__PURE__ */ tablerIcon(IconLayoutAlignRight);
+export const AlignHorizontalJustifyStart = /* @__PURE__ */ tablerIcon(IconLayoutAlignLeft);
+export const AlignHorizontalSpaceAround = /* @__PURE__ */ tablerIcon(IconLayoutDistributeHorizontal);
+export const AlignHorizontalSpaceBetween = /* @__PURE__ */ tablerIcon(IconLayoutDistributeHorizontal);
+export const AlignJustify = /* @__PURE__ */ tablerIcon(IconAlignLeftJustified);
+export const AlignLeft = /* @__PURE__ */ tablerIcon(IconAlignLeft);
+export const AlignRight = /* @__PURE__ */ tablerIcon(IconAlignRight);
+export const AlignVerticalJustifyCenter = /* @__PURE__ */ tablerIcon(IconLayoutAlignMiddle);
+export const AlignVerticalJustifyEnd = /* @__PURE__ */ tablerIcon(IconLayoutAlignBottom);
+export const AlignVerticalJustifyStart = /* @__PURE__ */ tablerIcon(IconLayoutAlignTop);
+export const AlignVerticalSpaceAround = /* @__PURE__ */ tablerIcon(IconLayoutDistributeVertical);
+export const AlignVerticalSpaceBetween = /* @__PURE__ */ tablerIcon(IconLayoutDistributeVertical);
+export const Aperture = /* @__PURE__ */ tablerIcon(IconAperture);
+export const AppWindow = /* @__PURE__ */ tablerIcon(IconAppWindow);
+export const Apps = /* @__PURE__ */ tablerIcon(IconApps);
+export const Archive = /* @__PURE__ */ tablerIcon(IconArchive);
+export const ArchiveRestore = /* @__PURE__ */ tablerIcon(IconArchive);
+export const ArchiveX = /* @__PURE__ */ tablerIcon(IconArchiveOff);
+export const ArrowDown = /* @__PURE__ */ tablerIcon(IconArrowDown);
+export const ArrowDownAZ = /* @__PURE__ */ tablerIcon(IconSortAscendingLetters);
+export const ArrowDownLeft = /* @__PURE__ */ tablerIcon(IconArrowDownLeft);
+export const ArrowDownToLine = /* @__PURE__ */ tablerIcon(IconArrowBarToDown);
+export const ArrowLeft = /* @__PURE__ */ tablerIcon(IconArrowLeft);
+export const ArrowLeftRight = /* @__PURE__ */ tablerIcon(IconArrowsLeftRight);
+export const ArrowRight = /* @__PURE__ */ tablerIcon(IconArrowRight);
+export const ArrowRightLeft = /* @__PURE__ */ tablerIcon(IconArrowsRightLeft);
+export const ArrowUp = /* @__PURE__ */ tablerIcon(IconArrowUp);
+export const ArrowUpRight = /* @__PURE__ */ tablerIcon(IconArrowUpRight);
+export const ArrowUpToLine = /* @__PURE__ */ tablerIcon(IconArrowBarToUp);
+export const AtSign = /* @__PURE__ */ tablerIcon(IconAt);
+export const AudioLines = /* @__PURE__ */ tablerIcon(IconWaveform);
+export const BadgeCheck = /* @__PURE__ */ tablerIcon(IconRosetteDiscountCheck);
+export const Ban = /* @__PURE__ */ tablerIcon(IconBan);
+export const BarChart3 = /* @__PURE__ */ tablerIcon(IconChartBar);
+export const Bell = /* @__PURE__ */ tablerIcon(IconBell);
+export const BellOff = /* @__PURE__ */ tablerIcon(IconBellOff);
+export const BellRing = /* @__PURE__ */ tablerIcon(IconBellRinging);
+export const Blocks = /* @__PURE__ */ tablerIcon(IconBlocks);
+export const Bold = /* @__PURE__ */ tablerIcon(IconBold);
+export const Bone = /* @__PURE__ */ tablerIcon(IconBone);
+export const BookMarked = /* @__PURE__ */ tablerIcon(IconBook2);
+export const BookOpen = /* @__PURE__ */ tablerIcon(IconBook);
+export const BookOpenCheck = /* @__PURE__ */ tablerIcon(IconBook);
+export const BookOpenText = /* @__PURE__ */ tablerIcon(IconBook);
+export const Bookmark = /* @__PURE__ */ tablerIcon(IconBookmark);
+export const BookmarkPlus = /* @__PURE__ */ tablerIcon(IconBookmarkPlus);
+export const Bot = /* @__PURE__ */ tablerIcon(IconRobot, { name: "bot" });
+export const Box = /* @__PURE__ */ tablerIcon(IconBox);
+export const BoxSelect = /* @__PURE__ */ tablerIcon(IconMarquee);
+export const Boxes = /* @__PURE__ */ tablerIcon(IconPackages);
+export const Brush = /* @__PURE__ */ tablerIcon(IconBrush);
+export const Bug = /* @__PURE__ */ tablerIcon(IconBug);
+export const Building2 = /* @__PURE__ */ tablerIcon(IconBuilding);
+export const Cable = /* @__PURE__ */ tablerIcon(IconPlugConnected);
+export const CalendarDays = /* @__PURE__ */ tablerIcon(IconCalendarMonth);
+export const Camera = /* @__PURE__ */ tablerIcon(IconCamera, { name: "camera" });
+export const Captions = /* @__PURE__ */ tablerIcon(IconBadgeCc);
+export const Cat = /* @__PURE__ */ tablerIcon(IconCat, { name: "cat" });
+export const ChartGantt = /* @__PURE__ */ tablerIcon(IconChartArrowsVertical);
+export const ChartNoAxesCombined = /* @__PURE__ */ tablerIcon(IconChartLine);
+export const Check = /* @__PURE__ */ tablerIcon(IconCheck);
+export const CheckCheck = /* @__PURE__ */ tablerIcon(IconChecks);
+export const CheckCircle2 = /* @__PURE__ */ tablerIcon(IconCircleCheck);
+export const CheckSquare2 = /* @__PURE__ */ tablerIcon(IconSquareCheck);
+export const ChevronDown = /* @__PURE__ */ tablerIcon(IconChevronDown, { name: "chevron-down" });
+export const ChevronLeft = /* @__PURE__ */ tablerIcon(IconChevronLeft);
+export const ChevronRight = /* @__PURE__ */ tablerIcon(IconChevronRight);
+export const ChevronUp = /* @__PURE__ */ tablerIcon(IconChevronUp);
+export const ChevronsDownUp = /* @__PURE__ */ tablerIcon(IconChevronsDown);
+export const ChevronsLeft = /* @__PURE__ */ tablerIcon(IconChevronsLeft);
+export const ChevronsRight = /* @__PURE__ */ tablerIcon(IconChevronsRight);
+export const ChevronsUpDown = /* @__PURE__ */ tablerIcon(IconSelector);
+export const Circle = /* @__PURE__ */ tablerIcon(IconCircle);
+export const CircleAlert = /* @__PURE__ */ tablerIcon(IconAlertCircle);
+export const CircleCheckBig = /* @__PURE__ */ tablerIcon(IconCircleCheck);
+export const CircleDollarSign = /* @__PURE__ */ tablerIcon(IconCoin);
+export const CircleDot = /* @__PURE__ */ tablerIcon(IconCircleDot);
+export const CircleHelp = /* @__PURE__ */ tablerIcon(IconHelpCircle);
+export const CirclePlay = /* @__PURE__ */ tablerIcon(IconCirclePlay, { name: "play-pause-circle" });
+export const CircleSlash = /* @__PURE__ */ tablerIcon(IconCircleOff);
+export const CircleStop = /* @__PURE__ */ tablerIcon(IconPlayerStop);
+export const CircleUserRound = /* @__PURE__ */ tablerIcon(IconUserCircle, { name: "user" });
+export const Clapperboard = /* @__PURE__ */ tablerIcon(IconMovie, { name: "film" });
+export const Clipboard = /* @__PURE__ */ tablerIcon(IconClipboard);
+export const ClipboardCheck = /* @__PURE__ */ tablerIcon(IconClipboardCheck);
+export const ClipboardPaste = /* @__PURE__ */ tablerIcon(IconClipboardCopy);
+export const Clock = /* @__PURE__ */ tablerIcon(IconClock);
+export const Clock3 = /* @__PURE__ */ tablerIcon(IconClockHour3);
+export const Cloud = /* @__PURE__ */ tablerIcon(IconCloud);
+export const CloudCheck = /* @__PURE__ */ tablerIcon(IconCloudCheck);
+export const CloudDownload = /* @__PURE__ */ tablerIcon(IconCloudDownload);
+export const CloudFog = /* @__PURE__ */ tablerIcon(IconCloudFog);
+export const CloudLightning = /* @__PURE__ */ tablerIcon(IconCloudStorm);
+export const CloudOff = /* @__PURE__ */ tablerIcon(IconCloudOff);
+export const CloudRain = /* @__PURE__ */ tablerIcon(IconCloudRain);
+export const CloudSun = /* @__PURE__ */ tablerIcon(IconSunWind);
+export const CloudUpload = /* @__PURE__ */ tablerIcon(IconCloudUpload);
+export const Code2 = /* @__PURE__ */ tablerIcon(IconCode);
+export const Coins = /* @__PURE__ */ tablerIcon(IconCoins);
+export const Columns2 = /* @__PURE__ */ tablerIcon(IconColumns2);
+export const Columns3 = /* @__PURE__ */ tablerIcon(IconColumns3);
+export const Command = /* @__PURE__ */ tablerIcon(IconCommand);
+export const Compass = /* @__PURE__ */ tablerIcon(IconCompass);
+export const ContactRound = /* @__PURE__ */ tablerIcon(IconAddressBook);
+export const Contrast = /* @__PURE__ */ tablerIcon(IconContrast);
+export const Copy = /* @__PURE__ */ tablerIcon(IconCopy);
+export const CopyPlus = /* @__PURE__ */ tablerIcon(IconCopyPlus);
+export const Copyright = /* @__PURE__ */ tablerIcon(IconCopyright);
+export const CornerDownRight = /* @__PURE__ */ tablerIcon(IconCornerDownRight);
+export const CornerUpLeft = /* @__PURE__ */ tablerIcon(IconCornerUpLeft);
+export const Cpu = /* @__PURE__ */ tablerIcon(IconCpu);
+export const CreditCard = /* @__PURE__ */ tablerIcon(IconCreditCard);
+export const Crop = /* @__PURE__ */ tablerIcon(IconCrop);
+export const Crosshair = /* @__PURE__ */ tablerIcon(IconCrosshair);
+export const Crown = /* @__PURE__ */ tablerIcon(IconCrown);
+export const Cuboid = /* @__PURE__ */ tablerIcon(IconCube);
+export const Database = /* @__PURE__ */ tablerIcon(IconDatabase);
+export const Dice5 = /* @__PURE__ */ tablerIcon(IconDice5);
+export const Download = /* @__PURE__ */ tablerIcon(IconDownload);
+export const Edit3 = /* @__PURE__ */ tablerIcon(IconEdit);
+export const Ellipsis = /* @__PURE__ */ tablerIcon(IconDots);
+export const Eraser = /* @__PURE__ */ tablerIcon(IconEraser);
+export const Expand = /* @__PURE__ */ tablerIcon(IconArrowsMaximize);
+export const ExternalLink = /* @__PURE__ */ tablerIcon(IconExternalLink);
+export const Eye = /* @__PURE__ */ tablerIcon(IconEye, { name: "visibility", active: false });
+export const EyeOff = /* @__PURE__ */ tablerIcon(IconEyeOff, { name: "visibility", active: true });
+export const FastForward = /* @__PURE__ */ tablerIcon(IconPlayerTrackNext);
+export const File = /* @__PURE__ */ tablerIcon(IconFile);
+export const FileArchive = /* @__PURE__ */ tablerIcon(IconFileZip);
+export const FileAudio = /* @__PURE__ */ tablerIcon(IconFileMusic);
+export const FileBox = /* @__PURE__ */ tablerIcon(IconFile3d);
+export const FileBraces = /* @__PURE__ */ tablerIcon(IconFileCode);
+export const FileClock = /* @__PURE__ */ tablerIcon(IconFileTime);
+export const FileCode2 = /* @__PURE__ */ tablerIcon(IconFileCode2);
+export const FileDown = /* @__PURE__ */ tablerIcon(IconFileDownload);
+export const FileImage = /* @__PURE__ */ tablerIcon(IconFileTypePng);
+export const FileJson = /* @__PURE__ */ tablerIcon(IconJson);
+export const FilePlus = /* @__PURE__ */ tablerIcon(IconFilePlus);
+export const FileText = /* @__PURE__ */ tablerIcon(IconNotes);
+export const FileUp = /* @__PURE__ */ tablerIcon(IconFileUpload);
+export const FileVideo = /* @__PURE__ */ tablerIcon(IconMovie);
+export const FileWarning = /* @__PURE__ */ tablerIcon(IconFileAlert);
+export const Film = /* @__PURE__ */ tablerIcon(IconMovie, { name: "film" });
+export const Filter = /* @__PURE__ */ tablerIcon(IconFilter);
+export const Flag = /* @__PURE__ */ tablerIcon(IconFlag);
+export const Flame = /* @__PURE__ */ tablerIcon(IconFlame);
+export const FlameFilled: IconComponent = function FlameFilled({ size = 24, width = size, height = size, color = "currentColor", className, ...props }: IconProps) {
+    const hidden = !(props["aria-label"] || props["aria-labelledby"]);
+    return createElement(
+        "svg",
+        {
+            xmlns: "http://www.w3.org/2000/svg",
+            width,
+            height,
+            viewBox: "0 0 24 24",
+            fill: "none",
+            color,
+            className,
+            "aria-hidden": props["aria-hidden"] ?? (hidden || undefined),
+            role: props.role ?? (hidden ? undefined : "img"),
+            focusable: props.focusable ?? "false",
+            ...props,
+        },
+        createElement("path", {
+            d: "M13.2 1.8C14.4 7 7.5 8.4 9 13.2C6.5 12.8 5.6 10.9 5.5 9C.4 14.5 3.5 22 11.8 22C19.8 22 23.2 13.3 18.5 7.8C18.8 11.3 17.2 12.3 15.9 12.5C17.8 7.7 14.9 3 13.2 1.8Z M12.4 12.6C12.6 15.3 9.5 15.5 9.5 18.1C9.5 20.4 14.8 21.5 15.1 17.8C15.2 15.9 13.5 13.8 12.4 12.6Z",
+            fill: "currentColor",
+            fillRule: "evenodd",
+        }),
+    );
+};
+export const FlaskConical = /* @__PURE__ */ tablerIcon(IconFlask);
+export const Focus = /* @__PURE__ */ tablerIcon(IconFocusCentered);
+export const FoldVertical = /* @__PURE__ */ tablerIcon(IconArrowsMinimize);
+export const Folder = /* @__PURE__ */ tablerIcon(IconFolder);
+export const FolderInput = /* @__PURE__ */ tablerIcon(IconFolderSymlink);
+export const FolderKanban = /* @__PURE__ */ tablerIcon(IconFolder);
+export const FolderOpen = /* @__PURE__ */ tablerIcon(IconFolderOpen);
+export const FolderPlus = /* @__PURE__ */ tablerIcon(IconFolderPlus);
+export const FolderTree = /* @__PURE__ */ tablerIcon(IconFolders);
+export const Footprints = /* @__PURE__ */ tablerIcon(IconShoe);
+export const Frame = /* @__PURE__ */ tablerIcon(IconFrame);
+export const Gauge = /* @__PURE__ */ tablerIcon(IconGauge);
+export const Gem = /* @__PURE__ */ tablerIcon(IconDiamond);
+export const Gift = /* @__PURE__ */ tablerIcon(IconGift);
+export const GitBranch = /* @__PURE__ */ tablerIcon(IconGitBranch);
+export const Globe = /* @__PURE__ */ tablerIcon(IconWorld);
+export const Globe2 = /* @__PURE__ */ tablerIcon(IconWorld);
+export const Grid2X2 = /* @__PURE__ */ tablerIcon(IconLayoutGrid);
+export const Grid2x2 = /* @__PURE__ */ tablerIcon(IconLayoutGrid);
+export const Grid3X3 = /* @__PURE__ */ tablerIcon(IconGridDots);
+export const Grid3x3 = /* @__PURE__ */ tablerIcon(IconGridDots);
+export const Grip = /* @__PURE__ */ tablerIcon(IconGripHorizontal);
+export const GripVertical = /* @__PURE__ */ tablerIcon(IconGripVertical);
+export const Hand = /* @__PURE__ */ tablerIcon(IconHandStop);
+export const HardDrive = /* @__PURE__ */ tablerIcon(IconServer2);
+export const HardDriveUpload = /* @__PURE__ */ tablerIcon(IconCloudUpload);
+export const Hash = /* @__PURE__ */ tablerIcon(IconHash);
+export const Heart = /* @__PURE__ */ tablerIcon(IconHeart);
+export const HelpCircle = /* @__PURE__ */ tablerIcon(IconHelpCircle);
+export const Highlighter = /* @__PURE__ */ tablerIcon(IconHighlight);
+export const History = /* @__PURE__ */ tablerIcon(IconHistory);
+export const Home = /* @__PURE__ */ tablerIcon(IconHome);
+export const IdCard = /* @__PURE__ */ tablerIcon(IconId);
+export const Image = /* @__PURE__ */ tablerIcon(IconLibraryPhoto);
+export const ImageIcon = /* @__PURE__ */ tablerIcon(IconLibraryPhoto);
+export const ImageOff = /* @__PURE__ */ tablerIcon(IconPhotoOff);
+export const ImagePlus = /* @__PURE__ */ tablerIcon(IconPhotoPlus);
+export const ImageUp = /* @__PURE__ */ tablerIcon(IconPhotoUp);
+export const ImageUpscale = /* @__PURE__ */ tablerIcon(IconPhotoScan);
+export const Images = /* @__PURE__ */ tablerIcon(IconPhotoVideo);
+export const Import = /* @__PURE__ */ tablerIcon(IconFileImport);
+export const Inbox = /* @__PURE__ */ tablerIcon(IconInbox);
+export const Infinity = /* @__PURE__ */ tablerIcon(IconInfinity);
+export const Info = /* @__PURE__ */ tablerIcon(IconInfoCircle);
+export const Italic = /* @__PURE__ */ tablerIcon(IconItalic);
+export const KeyRound = /* @__PURE__ */ tablerIcon(IconKey);
+export const Keyboard = /* @__PURE__ */ tablerIcon(IconKeyboard);
+export const LampDesk = /* @__PURE__ */ tablerIcon(IconLamp);
+export const Landmark = /* @__PURE__ */ tablerIcon(IconBuildingBank);
+export const Languages = /* @__PURE__ */ tablerIcon(IconLanguage);
+export const Layers = /* @__PURE__ */ tablerIcon(IconStack2, { name: "layers" });
+export const Layers2 = /* @__PURE__ */ tablerIcon(IconStack, { name: "layers" });
+export const Layers3 = /* @__PURE__ */ tablerIcon(IconStack2, { name: "layers" });
+export const LayoutGrid = /* @__PURE__ */ tablerIcon(IconLayoutGrid);
+export const LayoutList = /* @__PURE__ */ tablerIcon(IconLayoutList);
+export const LayoutTemplate = /* @__PURE__ */ tablerIcon(IconTemplate);
+export const Library = /* @__PURE__ */ tablerIcon(IconBooks);
+export const LibraryBig = /* @__PURE__ */ tablerIcon(IconBooks);
+export const Lightbulb = /* @__PURE__ */ tablerIcon(IconBulb);
+export const Link2 = /* @__PURE__ */ tablerIcon(IconLink);
+export const List = /* @__PURE__ */ tablerIcon(IconList);
+export const ListChecks = /* @__PURE__ */ tablerIcon(IconChecklist);
+export const ListDetails = /* @__PURE__ */ tablerIcon(IconListDetails);
+export const ListFilter = /* @__PURE__ */ tablerIcon(IconFilter);
+export const ListOrdered = /* @__PURE__ */ tablerIcon(IconListNumbers);
+export const ListPlus = /* @__PURE__ */ tablerIcon(IconPlaylistAdd);
+export const ListTodo = /* @__PURE__ */ tablerIcon(IconListCheck);
+export const ListTree = /* @__PURE__ */ tablerIcon(IconSubtask);
+export const Loader2 = /* @__PURE__ */ tablerIcon(IconLoader2);
+export const LoaderCircle = /* @__PURE__ */ tablerIcon(IconLoader2);
+export const LocateFixed = /* @__PURE__ */ tablerIcon(IconCurrentLocation);
+export const LocateOff = /* @__PURE__ */ tablerIcon(IconLocationOff);
+export const Lock = /* @__PURE__ */ tablerIcon(IconLock, { name: "lock" });
+export const LockKeyhole = /* @__PURE__ */ tablerIcon(IconLock, { name: "lock" });
+export const LockOpen = /* @__PURE__ */ tablerIcon(IconLockOpen);
+export const LogIn = /* @__PURE__ */ tablerIcon(IconLogin2);
+export const LogOut = /* @__PURE__ */ tablerIcon(IconLogout);
+export const Magnet = /* @__PURE__ */ tablerIcon(IconMagnet);
+export const Mail = /* @__PURE__ */ tablerIcon(IconMail);
+export const MailCheck = /* @__PURE__ */ tablerIcon(IconMailCheck);
+export const MailQuestion = /* @__PURE__ */ tablerIcon(IconMailQuestion);
+export const MailSearch = /* @__PURE__ */ tablerIcon(IconMailSearch);
+export const Map = /* @__PURE__ */ tablerIcon(IconMap);
+export const MapPin = /* @__PURE__ */ tablerIcon(IconMapPin);
+export const MapPinned = /* @__PURE__ */ tablerIcon(IconMapPinCheck);
+export const Maximize = /* @__PURE__ */ tablerIcon(IconMaximize);
+export const Maximize2 = /* @__PURE__ */ tablerIcon(IconArrowsMaximize);
+export const Megaphone = /* @__PURE__ */ tablerIcon(IconSpeakerphone);
+export const MemoryStick = /* @__PURE__ */ tablerIcon(IconCpu2);
+export const Menu = /* @__PURE__ */ tablerIcon(IconMenu2);
+export const MessageCircle = /* @__PURE__ */ tablerIcon(IconMessageCircle);
+export const MessageSquare = /* @__PURE__ */ tablerIcon(IconMessage);
+export const MessageSquarePlus = /* @__PURE__ */ tablerIcon(IconMessagePlus);
+export const MessageSquareText = /* @__PURE__ */ tablerIcon(IconMessage2);
+export const Mic = /* @__PURE__ */ tablerIcon(IconMicrophone);
+export const MicOff = /* @__PURE__ */ tablerIcon(IconMicrophoneOff);
+export const Minimize2 = /* @__PURE__ */ tablerIcon(IconArrowsMinimize);
+export const Minus = /* @__PURE__ */ tablerIcon(IconMinus);
+export const Monitor = /* @__PURE__ */ tablerIcon(IconDeviceDesktop);
+export const MonitorCog = /* @__PURE__ */ tablerIcon(IconDeviceDesktopCog);
+export const MonitorPlay = /* @__PURE__ */ tablerIcon(IconPlayerPlay);
+export const MonitorUp = /* @__PURE__ */ tablerIcon(IconScreenShare);
+export const Moon = /* @__PURE__ */ tablerIcon(IconMoon);
+export const MoreHorizontal = /* @__PURE__ */ tablerIcon(IconDots);
+export const Mountain = /* @__PURE__ */ tablerIcon(IconMountain);
+export const MousePointer2 = /* @__PURE__ */ tablerIcon(IconPointer2);
+export const MousePointerClick = /* @__PURE__ */ tablerIcon(IconClick);
+export const Move3D = /* @__PURE__ */ tablerIcon(IconGizmo);
+export const Move3d = /* @__PURE__ */ tablerIcon(IconGizmo);
+export const MoveRight = /* @__PURE__ */ tablerIcon(IconArrowNarrowRight);
+export const Music2 = /* @__PURE__ */ tablerIcon(IconWaveform);
+export const Network = /* @__PURE__ */ tablerIcon(IconHierarchy2);
+export const Notes = /* @__PURE__ */ tablerIcon(IconNotes);
+export const Orbit = /* @__PURE__ */ tablerIcon(IconPlanet);
+export const Package = /* @__PURE__ */ tablerIcon(IconPackage);
+export const PackageCheck = /* @__PURE__ */ tablerIcon(IconPackageExport);
+export const Paintbrush = /* @__PURE__ */ tablerIcon(IconPaint);
+export const Paintbrush2 = /* @__PURE__ */ tablerIcon(IconBrush);
+export const Palette = /* @__PURE__ */ tablerIcon(IconPalette);
+export const PanelBottom = /* @__PURE__ */ tablerIcon(IconLayoutBottombar);
+export const PanelLeft = /* @__PURE__ */ tablerIcon(IconLayoutSidebar);
+export const PanelLeftClose = /* @__PURE__ */ tablerIcon(IconLayoutSidebarLeftCollapse);
+export const PanelLeftOpen = /* @__PURE__ */ tablerIcon(IconLayoutSidebarLeftExpand);
+export const PanelRight = /* @__PURE__ */ tablerIcon(IconLayoutSidebarRight);
+export const PanelRightClose = /* @__PURE__ */ tablerIcon(IconLayoutSidebarRightCollapse);
+export const PanelRightOpen = /* @__PURE__ */ tablerIcon(IconLayoutSidebarRightExpand);
+export const PanelTop = /* @__PURE__ */ tablerIcon(IconLayoutNavbar);
+export const PanelsLeftBottom = /* @__PURE__ */ tablerIcon(IconLayoutBoard);
+export const PanelsTopLeft = /* @__PURE__ */ tablerIcon(IconLayoutDashboard);
+export const Paperclip = /* @__PURE__ */ tablerIcon(IconPaperclip);
+export const Pause = /* @__PURE__ */ tablerIcon(IconPlayerPause);
+export const PauseCircle = /* @__PURE__ */ tablerIcon(IconCirclePause);
+export const PenLine = /* @__PURE__ */ tablerIcon(IconPencil);
+export const Pencil = /* @__PURE__ */ tablerIcon(IconPencil);
+export const PencilLine = /* @__PURE__ */ tablerIcon(IconPencilMinus);
+export const PersonStanding = /* @__PURE__ */ tablerIcon(IconMan);
+export const PictureInPicture2 = /* @__PURE__ */ tablerIcon(IconPictureInPicture);
+export const Pin = /* @__PURE__ */ tablerIcon(IconPin);
+export const Play = /* @__PURE__ */ tablerIcon(IconPlayerPlay);
+export const Plug = /* @__PURE__ */ tablerIcon(IconPlug);
+export const PlugZap = /* @__PURE__ */ tablerIcon(IconPlugConnected);
+export const Plus = /* @__PURE__ */ tablerIcon(IconPlus);
+export const Power = /* @__PURE__ */ tablerIcon(IconPower);
+export const PowerOff = /* @__PURE__ */ tablerIcon(IconPower);
+export const Puzzle = /* @__PURE__ */ tablerIcon(IconPuzzle);
+export const Quote = /* @__PURE__ */ tablerIcon(IconQuote);
+export const Rabbit = /* @__PURE__ */ tablerIcon(IconCarrot, { name: "rabbit" });
+export const RadioTower = /* @__PURE__ */ tablerIcon(IconBroadcast);
+export const Ratio = /* @__PURE__ */ tablerIcon(IconAspectRatio);
+export const ReceiptText = /* @__PURE__ */ tablerIcon(IconReceipt);
+export const Redo2 = /* @__PURE__ */ tablerIcon(IconArrowForwardUp);
+export const RefreshCw = /* @__PURE__ */ tablerIcon(IconRefresh);
+export const Rewind = /* @__PURE__ */ tablerIcon(IconPlayerTrackPrev);
+export const Rocket = /* @__PURE__ */ tablerIcon(IconRocket, { name: "rocket" });
+export const Rotate3D = /* @__PURE__ */ tablerIcon(IconRotate3d);
+export const Rotate3d = /* @__PURE__ */ tablerIcon(IconRotate3d);
+export const RotateCcw = /* @__PURE__ */ tablerIcon(IconRotate2);
+export const RotateCw = /* @__PURE__ */ tablerIcon(IconRotateClockwise2);
+export const Route = /* @__PURE__ */ tablerIcon(IconRoute);
+export const Rows3 = /* @__PURE__ */ tablerIcon(IconLayoutRows);
+export const Save = /* @__PURE__ */ tablerIcon(IconDeviceFloppy);
+export const Scale3d = /* @__PURE__ */ tablerIcon(IconDimensions);
+export const Scaling = /* @__PURE__ */ tablerIcon(IconResize);
+export const Scan = /* @__PURE__ */ tablerIcon(IconScan);
+export const ScanEye = /* @__PURE__ */ tablerIcon(IconScanEye);
+export const ScanFace = /* @__PURE__ */ tablerIcon(IconFaceId);
+export const ScanSearch = /* @__PURE__ */ tablerIcon(IconZoomScan);
+export const ScanText = /* @__PURE__ */ tablerIcon(IconTextScan2);
+export const Scissors = /* @__PURE__ */ tablerIcon(IconScissors);
+export const ScrollText = /* @__PURE__ */ tablerIcon(IconScript);
+export const Search = /* @__PURE__ */ tablerIcon(IconSearch);
+export const SearchX = /* @__PURE__ */ tablerIcon(IconZoomCancel);
+export const Send = /* @__PURE__ */ tablerIcon(IconSend);
+export const Server = /* @__PURE__ */ tablerIcon(IconServer);
+export const ServerCog = /* @__PURE__ */ tablerIcon(IconServerCog);
+export const Settings = /* @__PURE__ */ tablerIcon(IconSettings);
+export const Settings2 = /* @__PURE__ */ tablerIcon(IconAdjustmentsHorizontal);
+export const Shapes = /* @__PURE__ */ tablerIcon(IconCategory2);
+export const Share2 = /* @__PURE__ */ tablerIcon(IconShare);
+export const ShieldAlert = /* @__PURE__ */ tablerIcon(IconShieldExclamation, { name: "shield" });
+export const ShieldCheck = /* @__PURE__ */ tablerIcon(IconShieldCheck, { name: "shield" });
+export const ShieldX = /* @__PURE__ */ tablerIcon(IconShieldX, { name: "shield" });
+export const Shirt = /* @__PURE__ */ tablerIcon(IconShirt);
+export const ShoppingBag = /* @__PURE__ */ tablerIcon(IconShoppingBag);
+export const Shuffle = /* @__PURE__ */ tablerIcon(IconArrowsShuffle);
+export const SitemapPlus = /* @__PURE__ */ tablerIcon(IconSitemapPlus);
+export const SkipBack = /* @__PURE__ */ tablerIcon(IconPlayerSkipBack);
+export const SkipForward = /* @__PURE__ */ tablerIcon(IconPlayerSkipForward);
+export const SlidersHorizontal = /* @__PURE__ */ tablerIcon(IconAdjustmentsHorizontal);
+export const Smile = /* @__PURE__ */ tablerIcon(IconMoodSmile);
+export const SmilePlus = /* @__PURE__ */ tablerIcon(IconMoodPlus);
+export const Snowflake = /* @__PURE__ */ tablerIcon(IconSnowflake);
+export const Sparkles = /* @__PURE__ */ tablerIcon(IconSparkles, { name: "star" });
+export const Square = /* @__PURE__ */ tablerIcon(IconSquare);
+export const SquareArrowOutUpRight = /* @__PURE__ */ tablerIcon(IconExternalLink);
+export const SquareDashed = /* @__PURE__ */ tablerIcon(IconMarquee2);
+export const SquareDashedMousePointer = /* @__PURE__ */ tablerIcon(IconLassoPolygon);
+export const SquarePen = /* @__PURE__ */ tablerIcon(IconEdit);
+export const SquarePlus = /* @__PURE__ */ tablerIcon(IconSquarePlus);
+export const Star = /* @__PURE__ */ tablerIcon(IconStar, { name: "star" });
+export const Store = /* @__PURE__ */ tablerIcon(IconBuildingStore);
+export const Strikethrough = /* @__PURE__ */ tablerIcon(IconStrikethrough);
+export const Sun = /* @__PURE__ */ tablerIcon(IconSun);
+export const Table2 = /* @__PURE__ */ tablerIcon(IconTable);
+export const Tags = /* @__PURE__ */ tablerIcon(IconTags);
+export const Target = /* @__PURE__ */ tablerIcon(IconTarget);
+export const TicketCheck = /* @__PURE__ */ tablerIcon(IconTicket);
+export const Timer = /* @__PURE__ */ tablerIcon(IconStopwatch);
+export const TimerReset = /* @__PURE__ */ tablerIcon(IconClockCancel);
+export const ToggleLeft = /* @__PURE__ */ tablerIcon(IconToggleLeft);
+export const Trash2 = /* @__PURE__ */ tablerIcon(IconTrash);
+export const Trees = /* @__PURE__ */ tablerIcon(IconTrees);
+export const TriangleAlert = /* @__PURE__ */ tablerIcon(IconAlertTriangle, { name: "alert-triangle" });
+export const Type = /* @__PURE__ */ tablerIcon(IconTextSize);
+export const Underline = /* @__PURE__ */ tablerIcon(IconUnderline);
+export const Undo2 = /* @__PURE__ */ tablerIcon(IconArrowBackUp);
+export const Unlink = /* @__PURE__ */ tablerIcon(IconUnlink);
+export const Unlock = /* @__PURE__ */ tablerIcon(IconLockOpen);
+export const Upload = /* @__PURE__ */ tablerIcon(IconUpload);
+export const UploadCloud = /* @__PURE__ */ tablerIcon(IconCloudUpload);
+export const UserPlus = /* @__PURE__ */ tablerIcon(IconUserPlus);
+export const UserRound = /* @__PURE__ */ tablerIcon(IconUser, { name: "user" });
+export const UserRoundCheck = /* @__PURE__ */ tablerIcon(IconUserCheck);
+export const UserRoundCog = /* @__PURE__ */ tablerIcon(IconUserCog);
+export const UserRoundPlus = /* @__PURE__ */ tablerIcon(IconUserPlus);
+export const Users = /* @__PURE__ */ tablerIcon(IconUsers);
+export const UsersRound = /* @__PURE__ */ tablerIcon(IconUsers);
+export const Video = /* @__PURE__ */ tablerIcon(IconCirclePlay, { name: "video" });
+export const Volume2 = /* @__PURE__ */ tablerIcon(IconVolume);
+export const VolumeX = /* @__PURE__ */ tablerIcon(IconVolumeOff);
+export const Wallet = /* @__PURE__ */ tablerIcon(IconWallet);
+export const WalletCards = /* @__PURE__ */ tablerIcon(IconWallet);
+export const Wand2 = /* @__PURE__ */ tablerIcon(IconWand);
+export const Waves = /* @__PURE__ */ tablerIcon(IconWaveSine);
+export const Wifi = /* @__PURE__ */ tablerIcon(IconWifi);
+export const Workflow = /* @__PURE__ */ tablerIcon(IconSchema);
+export const Wrench = /* @__PURE__ */ tablerIcon(IconTool);
+export const X = /* @__PURE__ */ tablerIcon(IconX);
+export const XCircle = /* @__PURE__ */ tablerIcon(IconCircleX);
+export const Zap = /* @__PURE__ */ tablerIcon(IconBolt);
+export const ZoomIn = /* @__PURE__ */ tablerIcon(IconZoomIn);
+export const ZoomOut = /* @__PURE__ */ tablerIcon(IconZoomOut);

@@ -1,10 +1,8 @@
 import { useCallback, useRef, type ComponentPropsWithoutRef } from "react";
 import { flushSync } from "react-dom";
-import moon from "react-useanimations/lib/moon";
-import sun from "react-useanimations/lib/sun";
 import { useTranslation } from "react-i18next";
 
-import { AnimatedIcon } from "@/components/ui/animated-icon";
+import { Moon, Sun } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import type { ThemeName } from "@/stores/use-theme-store";
 
@@ -190,7 +188,7 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
 
     return (
         <button type="button" ref={buttonRef} onClick={changeTheme} className={cn(className)} {...buttonProps}>
-            {children ?? <AnimatedIcon animation={theme === "dark" ? sun : moon} size={16} />}
+            {children ?? (theme === "dark" ? <Sun size={16} /> : <Moon size={16} />)}
             <span className="sr-only">{buttonProps["aria-label"] || t("shell.toggleTheme")}</span>
         </button>
     );

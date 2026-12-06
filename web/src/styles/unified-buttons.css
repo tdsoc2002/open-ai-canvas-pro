@@ -69,25 +69,29 @@
 
 /* 图标统一 16px（紧凑 14px）、1.75 描边。只处理默认尺寸与默认描边：
    调用方用 size-* / size / strokeWidth 显式指定的图标保持原样。 */
-:root .ant-btn .ant-btn-icon > svg[data-useanimations][width="24"]:not([class*="size-"]) {
+:root .ant-btn .ant-btn-icon > svg.tabler-icon[width="24"]:not([class*="size-"]) {
     width: var(--button-icon-size);
     height: var(--button-icon-size);
 }
 
-:root .ant-btn.ant-btn-sm .ant-btn-icon > svg[data-useanimations][width="24"]:not([class*="size-"]) {
+:root .ant-btn.ant-btn-sm .ant-btn-icon > svg.tabler-icon[width="24"]:not([class*="size-"]) {
     width: var(--button-icon-size-sm);
     height: var(--button-icon-size-sm);
 }
 
-:root .ant-btn .ant-btn-icon > svg[data-useanimations][stroke-width="2"] {
+:root .ant-btn .ant-btn-icon > svg.tabler-icon[stroke-width="1.6"] {
     stroke-width: var(--button-icon-stroke);
 }
 
 :root .ant-btn .ant-btn-icon > [data-slot="submit-cost-icon"] {
+    width: var(--button-icon-size);
+    height: var(--button-icon-size);
     font-size: var(--button-icon-size);
 }
 
 :root .ant-btn.ant-btn-sm .ant-btn-icon > [data-slot="submit-cost-icon"] {
+    width: var(--button-icon-size-sm);
+    height: var(--button-icon-size-sm);
     font-size: var(--button-icon-size-sm);
 }
 

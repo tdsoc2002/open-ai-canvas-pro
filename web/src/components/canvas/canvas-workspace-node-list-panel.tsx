@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudioLines, Clock3, FileText, Image, Layers, Pencil, Search, X } from "@/components/ui/icons";
+import { AudioLines, Brush, Clock3, FileText, Image, Layers, ScrollText, Search, X } from "@/components/ui/icons";
 
 import { CanvasVideoPreviewImage } from "@/components/canvas/canvas-video-preview-image";
 import { WorkspaceState } from "@/components/layout/workspace-state";
@@ -147,7 +147,9 @@ function CanvasNodeListThumbnail({ node }: { node: CanvasNodeData }) {
             ) : node.type === CanvasNodeType.Audio ? (
                 <AudioLines className="size-3.5" />
             ) : node.type === CanvasNodeType.Drawing ? (
-                <Pencil className="size-3.5" />
+                <Brush className="size-3.5" />
+            ) : node.type === CanvasNodeType.Script ? (
+                <ScrollText className="size-3.5" />
             ) : (
                 <FileText className="size-3.5" />
             )}

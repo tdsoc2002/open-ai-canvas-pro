@@ -1,5 +1,3 @@
-import chevronRight from "react-useanimations/lib/chevronRight";
-import userPlus from "react-useanimations/lib/userPlus";
 import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { currentLocale } from "@/i18n";
@@ -22,8 +20,7 @@ import { workspacePageTitleKey } from "@/lib/workspace-page-title";
 import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
 import { openTeamInvitations } from "./team-invitation-center";
 import { openSpaceDirectory } from "./team-space-directory";
-import { AnimatedIcon } from "@/components/ui/animated-icon";
-import { Coins, PanelLeftClose, PanelLeftOpen } from "@/components/ui/icons";
+import { ChevronRight, Coins, PanelLeftClose, PanelLeftOpen, UserPlus } from "@/components/ui/icons";
 
 export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
@@ -57,7 +54,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                 <Link to="/" className="font-medium text-foreground/65 transition-colors hover:text-foreground">
                     {brandName}
                 </Link>
-                <AnimatedIcon animation={chevronRight} size={16} />
+                <ChevronRight size={16} />
                 <span className="truncate" aria-current="page">
                     {pageTitle}
                 </span>
@@ -95,7 +92,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                     {user ? <TopbarFeedbackButton /> : null}
                     {user && teamsEnabled ? (
                         <button type="button" className="app-workspace-topbar-icon-button" aria-label="团队邀请" title="团队邀请" onClick={openTeamInvitations}>
-                            <AnimatedIcon animation={userPlus} size={18} />
+                            <UserPlus size={18} />
                         </button>
                     ) : null}
                     {user ? <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button" autoOpen /> : null}

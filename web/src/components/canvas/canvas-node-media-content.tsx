@@ -2,7 +2,7 @@
 //
 // 视频节点优先展示静态封面，缺图才按需抽帧，悬停或手动播放时启动播放器。
 
-import { Image as ImageIcon, ImageOff, RotateCw, Video } from "@/components/ui/icons";
+import { Image as ImageIcon, ImageOff, Music2, Notes, RotateCw, Video } from "@/components/ui/icons";
 import "./canvas-image-state.css";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
@@ -213,7 +213,7 @@ export function inferVideoHasAudio(metadata: CanvasNodeData["metadata"]): boolea
 }
 
 export function AudioNodeContent({ node, theme }: CanvasNodeContentProps) {
-    if (!node.metadata?.content && !node.metadata?.storageKey) return <EmptyMediaContent icon="audio" label="空音频节点" theme={theme} iconWidth={46} />;
+    if (!node.metadata?.content && !node.metadata?.storageKey) return <EmptyMediaContent icon="audio" label="空音频节点" theme={theme} iconWidth={32} />;
     return <CanvasAudioPlayer node={node} theme={theme} />;
 }
 
@@ -460,34 +460,17 @@ export function InactiveMediaCard({ icon, title, hint, theme }: { icon: ReactNod
 }
 
 const emptyMediaIcons = {
-    image: (
-        <>
-            <path opacity="0.45" d="M9.2 11.8a3.4 3.4 0 0 1 2.86-3.84l14.6-2.18a3.4 3.4 0 0 1 3.84 2.86l.15 1H15.2a4.6 4.6 0 0 0-4.6 4.6v10.2L9.2 11.8Z" />
-            <path
-                fillRule="evenodd"
-                clipRule="evenodd"
-                d="M14 11.5h17.5a3.5 3.5 0 0 1 3.5 3.5v11.5a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V15a3.5 3.5 0 0 1 3.5-3.5Zm13.2 3c.32 1.85 1.45 2.98 3.3 3.3-1.85.32-2.98 1.45-3.3 3.3-.32-1.85-1.45-2.98-3.3-3.3 1.85-.32 2.98-1.45 3.3-3.3ZM13.5 26.8l5.8-5.6a2 2 0 0 1 2.82.04l4.1 4.18 2.4-2.2a1.6 1.6 0 0 1 2.2 0l1.68 1.58v2h-19Z"
-            />
-        </>
-    ),
-    video: (
-        <>
-            <path d="M5.2 15.6h33.6v10.4a3.6 3.6 0 0 1-3.6 3.6H8.8a3.6 3.6 0 0 1-3.6-3.6V15.6Z" />
-            <path
-                fillRule="evenodd"
-                clipRule="evenodd"
-                d="M4.9 10.6a2.7 2.7 0 0 1 2.4-2.97l27.9-2.92a2.7 2.7 0 0 1 2.97 2.4l.27 2.58-33.27 3.49-.27-2.58Zm6.7-3.38 2.7 5.07 3.7-.39-2.7-5.07-3.7.39Zm8.8-.92 2.7 5.07 3.7-.39-2.7-5.07-3.7.39Zm8.8-.92 2.7 5.07 3.7-.39-2.7-5.07-3.7.39Z"
-            />
-        </>
-    ),
-    audio: <path d="M17 8.8c0-1.28.9-2.38 2.16-2.63l11.6-2.32A2.4 2.4 0 0 1 33.6 6.2v16.1a5.1 5.1 0 1 1-3.2-4.73v-8.1l-10.2 2.04v12.79a5.1 5.1 0 1 1-3.2-4.73V8.8Z" />,
-};
+    text: Notes,
+    image: ImageIcon,
+    video: Video,
+    audio: Music2,
+} as const;
 
 export function EmptyMediaIcon({
     icon,
     label,
     theme,
-    iconWidth = 72,
+    iconWidth = 52,
     className = "flex size-full items-center justify-center",
 }: {
     icon: keyof typeof emptyMediaIcons;
@@ -496,12 +479,16 @@ export function EmptyMediaIcon({
     iconWidth?: number;
     className?: string;
 }) {
-    const responsiveWidth = icon === "audio" ? `clamp(${iconWidth}px, calc(30px / var(--canvas-committed-scale, 1)), 64px)` : `clamp(${iconWidth}px, calc(46px / var(--canvas-committed-scale, 1)), 114px)`;
+    const Icon = emptyMediaIcons[icon];
+    const responsiveWidth =
+        icon === "audio"
+            ? `clamp(${iconWidth}px, calc(22px / var(--canvas-committed-scale, 1)), 54px)`
+            : icon === "text"
+              ? `clamp(${iconWidth}px, calc(26px / var(--canvas-committed-scale, 1)), 70px)`
+              : `clamp(${iconWidth}px, calc(34px / var(--canvas-committed-scale, 1)), 92px)`;
     return (
-        <div className={className} style={{ color: `color-mix(in srgb, ${theme.node.muted} 76%, ${theme.node.fill})` }}>
-            <svg viewBox="0 0 44 36" width={iconWidth} height={(iconWidth * 9) / 11} style={{ width: responsiveWidth, height: "auto" }} className="pointer-events-none max-h-1/2 max-w-1/2 shrink-0" fill="currentColor" data-icon={icon} aria-hidden="true">
-                {emptyMediaIcons[icon]}
-            </svg>
+        <div className={className} style={{ color: `color-mix(in srgb, ${theme.node.muted} 74%, ${theme.node.fill})` }}>
+            <Icon size={iconWidth} strokeWidth={1.5} style={{ width: responsiveWidth, height: "auto" }} className="pointer-events-none max-h-1/2 max-w-1/2 shrink-0" data-icon={icon} aria-hidden="true" />
             <span className="sr-only">{label}</span>
         </div>
     );

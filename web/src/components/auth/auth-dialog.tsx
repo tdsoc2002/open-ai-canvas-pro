@@ -1,12 +1,11 @@
 import { useReducedMotion } from "motion/react";
 import { useState } from "react";
-import { Clapperboard, LayoutGrid, Sparkles } from "@/components/ui/icons";
+import { BrandMark, Clapperboard, LayoutGrid, Sparkles } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { SiteComplianceFooter } from "@/components/layout/site-compliance-footer";
-import { AnimatedBrandMark } from "@/components/ui/animated-icon";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useAuthDialogStore } from "@/stores/use-auth-dialog-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -97,7 +96,7 @@ function AuthDialogStage() {
             <div aria-hidden className="auth-dialog-stage-scrim" />
 
             <div className="auth-dialog-brand">
-                <BrandLogo theme="dark" className="auth-dialog-brand-logo" alt="" fallback={<AnimatedBrandMark size={26} />} />
+                <BrandLogo theme="dark" className="auth-dialog-brand-logo" alt="" fallback={<BrandMark size={26} />} />
                 <span>{appearance.brandName}</span>
             </div>
 

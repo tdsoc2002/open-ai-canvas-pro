@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { InputNumber } from "antd";
-import { FireFilled } from "@ant-design/icons";
-import { ChevronDown } from "@/components/ui/icons";
+import { ChevronDown, FlameFilled } from "@/components/ui/icons";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
@@ -107,7 +106,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
             okText={cost === undefined ? "开始增强" : <span className="tabular-nums">开始增强 · {cost}</span>}
             okButtonProps={{
                 disabled: !ready,
-                icon: cost === undefined ? undefined : <FireFilled data-slot="submit-cost-icon" aria-hidden />,
+                icon: cost === undefined ? undefined : <FlameFilled data-slot="submit-cost-icon" aria-hidden />,
                 title: quote?.billingMode === "per_second" && quoteText ? `${quoteText}；按源视频时长预扣，完成后按实际输出时长结算，多退少补` : quoteText,
                 "aria-label": cost === undefined ? undefined : `开始增强（${cost} 积分）`,
             }}

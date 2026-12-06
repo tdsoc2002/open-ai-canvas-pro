@@ -712,7 +712,7 @@
     :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) .ant-btn-icon-only {
         width: var(--user-control-height);
     }
-    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-prefix, .ant-select-prefix, .ant-select-suffix, .ant-btn-icon, .ant-btn) > svg[data-useanimations] {
+    :is(.app-product-workspace, .app-product-overlays) :is(.collection-toolbar, .workspace-toolbar) :is(.ant-input-prefix, .ant-select-prefix, .ant-select-suffix, .ant-btn-icon, .ant-btn) > svg.tabler-icon {
         width: var(--user-button-icon-size);
         height: var(--user-button-icon-size);
         flex-shrink: 0;
