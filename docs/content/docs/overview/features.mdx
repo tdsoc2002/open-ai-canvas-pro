@@ -247,6 +247,8 @@ MediaKit 深度插件独立且默认关闭，由管理员启用并配置系统�
 
 本地包解析、上传启停与重载、请求映射、模拟 HTTP 和视频原任务恢复验证通过；未进行真实账号、收费模型或浏览器验收。语音第一版不含音乐、转写与音色克隆，视频不含草稿转正式、拼车管理或通用取消。
 
+「源点动力 · TD」插件（`tack2ai` v1.1.5）在同一插件 ID 和四个协议 ID 下切换为公共 TD 契约（`td.chat.v1`、`td.image.v1`、`td.video.v1`、`td.audio.v1`）：图片支持目录像素尺寸、比例或分辨率档位组合，以及分离式异步任务回查（`GET /v1/tasks/{{taskId}}`）与 `artifacts` 产物清单拉取（`GET /v1/tasks/{{taskId}}/artifacts`，等待 `delivery_status=ready`）；视频支持按目录或内置型号（含 `MAGI-2`、Seedance 2.0/2.5、Wan 3.0）映射生成声音与水印开关、关键帧 `adaptive` 画幅，以及官方 Seedance 2.5 标准版 480p 样片与 1080p 成片转正。
+
 ## MiniMax H3 图片
 
 `minimax-h3-image` 独立插件接入 MiniMax `MiniMax-H3-Image` 与 `MiniMax-H3-Image-Highspeed`，无参考图走 `/v1/images/generations`，有 1–16 张参考图时走 `/v1/images/edits` 并保持参考图顺序。支持比例或像素尺寸、1K/2K/4K（默认 2K）和 1–10 张输出；蒙版、透明背景和质量档位不支持。与旧 `minimax-image` 插件并存，结果由宿主下载持久化。配置见[MiniMax H3 图片](/docs/backend/minimax-h3-image)。
