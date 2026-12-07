@@ -778,7 +778,7 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
     const [localReload, setLocalReload] = useState(0);
     const initialResource = { identity, url: initialUrl, loading: !initialUrl && needsAccess && eager };
     const [resolved, setResolved] = useState<{ identity: string; url: string; loading: boolean; failed?: boolean; originalWidth?: number; originalHeight?: number }>(initialResource);
-    const current = resolved.identity === identity ? resolved : initialResource;
+    const current: typeof resolved = resolved.identity === identity ? resolved : initialResource;
 
     useEffect(() => {
         if (!needsAccess) {

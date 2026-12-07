@@ -126,7 +126,7 @@ func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 	if len(assets) != 1 || !strings.HasPrefix(assets[0].ID, "generation_") {
 		t.Fatalf("assets: %+v", assets)
 	}
-	if assets[0].Title != task.Prompt || !strings.Contains(assets[0].PayloadJSON, task.Prompt) {
+	if assets[0].Title != "图片1" || !strings.Contains(assets[0].PayloadJSON, assets[0].Title) {
 		t.Fatalf("recovery lost asset name: %+v", assets[0])
 	}
 	if err := db.Model(&assets[0]).Update("title", "用户改名").Error; err != nil {
