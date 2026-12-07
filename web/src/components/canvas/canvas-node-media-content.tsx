@@ -15,6 +15,7 @@ import { type CanvasNodeData, CanvasNodeType } from "@/types/canvas";
 import { CanvasAudioPlayer } from "./canvas-audio-player";
 import { buildLibTVImagePreviewUrl, buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import { resolveVideoMediaUrl } from "@/services/file-storage";
+import { resolveImageUrl } from "@/services/image-storage";
 import { hydrateCanvasVideoPreview } from "@/services/canvas-video-preview";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { fitImageMaterialNodeSize, fitImageNodeSize, fitVideoNodeToSource } from "@/lib/canvas/canvas-node-size";
@@ -493,7 +494,7 @@ export function ImageContent({
     const imageContainerRef = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(imageContainerRef, renderLOD !== "shell");
     const resourceVariant = renderLOD === "full" && (node.metadata?.imageLayer || node.metadata?.imageLayerGroup) ? "original" : "thumbnail";
-    const { url, loading, failed: accessFailed, originalWidth, originalHeight } = useNodeResourceUrl(node, nearViewport, resourceVariant);
+    const { url, loading, failed: accessFailed, originalWidth, originalHeight, reloadLocalImage } = useNodeResourceUrl(node, nearViewport, resourceVariant);
     const importedFromLibTV = node.metadata?.importSource?.provider === "libtv";
     const { updateMediaNode } = useCanvasNodeActions();
     const measuredSizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -557,6 +558,7 @@ export function ImageContent({
                     className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`}
                     loading={loading}
                     accessFailed={accessFailed}
+                    onReload={reloadLocalImage}
                     theme={theme}
                 />
                 {node.metadata?.imageLayerGroup?.incomplete ? (
@@ -588,6 +590,7 @@ export function RetainedCanvasImage({
     className,
     loading,
     accessFailed = false,
+    onReload,
     theme,
 }: {
     identity: string;
@@ -601,6 +604,7 @@ export function RetainedCanvasImage({
     loading: boolean;
     /** 访问地址换取失败且没有回退地址。 */
     accessFailed?: boolean;
+    onReload?: () => void;
     theme: CanvasTheme;
 }) {
     const [displayed, setDisplayed] = useState<{ identity: string; src: string } | null>(null);
@@ -693,6 +697,7 @@ export function RetainedCanvasImage({
     const reload = () => {
         setFailedIdentity("");
         setRetry((current) => ({ identity, count: (current.identity === identity ? current.count : 0) + 1 }));
+        onReload?.();
     };
 
     return (
@@ -761,18 +766,22 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
     // still expensive. Images must wait for the same viewport gate as remote
     // resources; otherwise DOM virtualization does not reduce image work.
     const isLazyVisual = node.type === CanvasNodeType.Image;
+    const isLocalImage = isLazyVisual && /^(image|generation-image):/.test(storageKey);
+    const needsAccess = isRemoteResource || isLocalImage;
     const isHttpUrl = Boolean(fallback && !fallback.startsWith("data:"));
     // 上传后的有界缓存可直接借用；节点卸载再释放租约，不会被磁盘/LRU 淘汰撤销正在显示的地址。
     // 只用于图片：音视频播放仍走播放副本合同。
     const sessionBlobUrl = useCachedResourceUrl(isRemoteResource && isLazyVisual ? storageKey : undefined, eager);
-    const initialUrl = sessionBlobUrl || (eager && !isRemoteResource && isLazyVisual && isHttpUrl ? fallback : isRemoteResource || isLazyVisual ? "" : fallback);
+    const initialUrl = sessionBlobUrl || (eager && !needsAccess && isLazyVisual && isHttpUrl ? fallback : needsAccess || isLazyVisual ? "" : fallback);
     const scope = getActiveUserScope();
     const identity = `${scope}:${node.id}:${storageKey || fallback}`;
-    const [resolved, setResolved] = useState<{ identity: string; url: string; loading: boolean; failed?: boolean; originalWidth?: number; originalHeight?: number }>(() => ({ identity, url: initialUrl, loading: !initialUrl && isRemoteResource && eager }));
-    const current = resolved.identity === identity ? resolved : { identity, url: initialUrl, loading: !initialUrl && isRemoteResource && eager };
+    const [localReload, setLocalReload] = useState(0);
+    const initialResource = { identity, url: initialUrl, loading: !initialUrl && needsAccess && eager };
+    const [resolved, setResolved] = useState<{ identity: string; url: string; loading: boolean; failed?: boolean; originalWidth?: number; originalHeight?: number }>(initialResource);
+    const current = resolved.identity === identity ? resolved : initialResource;
 
     useEffect(() => {
-        if (!isRemoteResource) {
+        if (!needsAccess) {
             setResolved({ identity, url: isLazyVisual && !eager ? "" : fallback, loading: false });
             return;
         }
@@ -787,21 +796,32 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
         }
         let cancelled = false;
         setResolved({ identity, url: "", loading: true });
-        void getResourceAccess(storageKey, "display", variant)
-            .then((access) => {
-                if (!cancelled) setResolved({ identity, url: resolveResourceAccessURL(access.url), loading: false, originalWidth: access.originalWidth, originalHeight: access.originalHeight });
+        // IndexedDB 原件跨刷新保存，节点快照里的 blob 地址只在旧页面会话有效。
+        const fallbackUrl = isLocalImage && fallback.startsWith("blob:") ? "" : fallback;
+        const resolve = isLocalImage
+            ? resolveImageUrl(storageKey, fallbackUrl).then((url) => ({ url }))
+            : getResourceAccess(storageKey, "display", variant).then((access) => ({ url: resolveResourceAccessURL(access.url), originalWidth: access.originalWidth, originalHeight: access.originalHeight }));
+        void resolve
+            .then((result) => {
+                if (!cancelled) setResolved({ identity, ...result, loading: false, failed: !result.url });
             })
             .catch(() => {
-                // 没有可用的回退地址时标记失败，节点显示「加载失败 + 重新加载」，而不是一块无提示的空白。
-                if (!cancelled) setResolved({ identity, url: fallback, loading: false, failed: !fallback });
+                if (!cancelled) setResolved({ identity, url: fallbackUrl, loading: false, failed: !fallbackUrl });
             });
         return () => {
             cancelled = true;
         };
-    }, [eager, fallback, identity, isLazyVisual, isRemoteResource, storageKey, variant, sessionBlobUrl]);
+    }, [eager, fallback, identity, isLazyVisual, isLocalImage, localReload, needsAccess, storageKey, variant, sessionBlobUrl]);
 
     const isThumbnail = variant === "thumbnail";
-    return { url: current.url, loading: current.loading, failed: Boolean(current.failed), originalWidth: isThumbnail ? current.originalWidth : undefined, originalHeight: isThumbnail ? current.originalHeight : undefined };
+    return {
+        url: current.url,
+        loading: current.loading,
+        failed: Boolean(current.failed),
+        originalWidth: isThumbnail ? current.originalWidth : undefined,
+        originalHeight: isThumbnail ? current.originalHeight : undefined,
+        reloadLocalImage: isLocalImage ? () => setLocalReload((count) => count + 1) : undefined,
+    };
 }
 
 export function useNearViewport(ref: RefObject<Element | null>, enabled = true) {

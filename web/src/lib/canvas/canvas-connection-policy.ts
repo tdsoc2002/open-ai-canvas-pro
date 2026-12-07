@@ -1,7 +1,8 @@
 import { isTack2AIAudioConfig } from "@/lib/audio-generation";
 import { audioModelForConnection, audioReferenceCapacity, doubaoAudioInputError, isDoubaoAudioModel, maxModelInputCapacity, modelCompatibilityError, resolveCompatibleModel, type ModelInputSummary } from "@/lib/model-selection";
-import { getNodeAcceptedInputKinds, getNodeGenerationMode, getNodeInputKind, getNodeMaxInputCount } from "@/lib/canvas/node-registry";
+import { getNodeAcceptedInputKinds, getNodeGenerationMode, getNodeInputKind, getNodeMaxInputCount, getNodeResourceKind } from "@/lib/canvas/node-registry";
 import { readNodeGenerationSpec, resolveGenerationSelection } from "@/lib/canvas/generation-contract";
+import { canvasVideoReferenceMode, isIncompatibleVideoFrameMedia, isVideoFrameReferenceMode, isVideoReferenceConnectionSource, VIDEO_FRAME_MEDIA_ISSUE } from "@/lib/canvas/canvas-video-reference-mode";
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 
@@ -43,6 +44,11 @@ export function canvasConnectionError(config: AiConfig, nodes: CanvasNodeData[],
         return options.ignoreCapacity ? "" : capacityError(config, mode, "image", visualInputCount, "参考图");
     }
     if (mode === "video") {
+        if (isVideoFrameReferenceMode(canvasVideoReferenceMode(target, false))) {
+            const source = nodes.find((node) => node.id === candidate.fromNodeId);
+            const kind = source?.metadata?.workflowKind === "character" ? "character" : source ? (getNodeResourceKind(source) ?? getNodeInputKind(source.type)) : undefined;
+            if (isIncompatibleVideoFrameMedia(kind) && !isVideoReferenceConnectionSource(source)) return VIDEO_FRAME_MEDIA_ISSUE;
+        }
         return options.ignoreCapacity ? "" : capacityError(config, mode, "image", visualInputCount, "参考图") || capacityError(config, mode, "video", input.videoCount, "参考视频") || capacityError(config, mode, "audio", input.audioCount, "参考音频");
     }
     if (mode === "text" && input.audioCount > 0) return "文本生成节点不能连接参考音频";

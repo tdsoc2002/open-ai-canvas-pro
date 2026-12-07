@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CANVAS_PROMPT_FONT_SIZES, DEFAULT_CANVAS_PROMPT_FONT_SIZE, normalizeCanvasPromptFontSize } from "@/stores/canvas/use-canvas-prompt-preferences-store";
-import { clampPromptHeight, estimatePromptContentHeight, promptEditorBounds } from "@/components/canvas/canvas-node-prompt-resize";
+import { clampPromptHeight, promptEditorBounds } from "@/components/canvas/canvas-node-prompt-resize";
 
 describe("canvas prompt reading preferences", () => {
     test("accepts supported font sizes and discards malformed persisted values", () => {
@@ -19,15 +19,13 @@ describe("canvas prompt reading preferences", () => {
         expect(promptEditorBounds(true, 64).min).toBe(344);
         expect(promptEditorBounds(false, 80).min).toBe(152);
         expect(promptEditorBounds(true, 80).min).toBe(360);
-        expect(estimatePromptContentHeight("", false)).toBe(72);
     });
 
-    test("larger fonts get larger scroll and resize bounds without invalid ranges", () => {
-        const text = "long prompt ".repeat(100);
+    test("larger fonts preserve the default height and allow a larger manual resize", () => {
         const small = promptEditorBounds(false, 64, 12);
         const large = promptEditorBounds(false, 64, 24);
         expect(large.max).toBeGreaterThan(small.max);
-        expect(estimatePromptContentHeight(text, false, 24)).toBeGreaterThan(estimatePromptContentHeight(text, false, 12));
+        expect(large.min).toBe(small.min);
         for (const size of CANVAS_PROMPT_FONT_SIZES) {
             for (const expanded of [false, true]) {
                 const bounds = promptEditorBounds(expanded, 0, size);

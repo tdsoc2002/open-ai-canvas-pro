@@ -19,10 +19,12 @@ import {
     VIDEO_ALL_EMPTY_ISSUE,
     VIDEO_EDIT_EMPTY_ISSUE,
     VIDEO_EXTEND_EMPTY_ISSUE,
+    VIDEO_FRAME_MEDIA_ISSUE,
     VIDEO_FRAME_MENTION_ISSUE,
     canvasVideoFrameIssue,
     canvasVideoFrameNodeIds,
     canvasVideoReferenceMode,
+    isIncompatibleVideoFrameMedia,
     isVideoFrameReferenceMode,
     videoFrameMentionIssue,
 } from "@/lib/canvas/canvas-video-reference-mode";
@@ -125,10 +127,11 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     const hasExplicitResourceMention = hasResolvableGenerationMention(prompt, mentionInputs);
     const isWorkflowSource = sourceNode?.type === CanvasNodeType.Config && isCanvasWorkflowProvider(sourceNode.metadata);
     const hasConnectedMedia = connectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
-    const videoMode = canvasVideoReferenceMode(sourceNode, hasConnectedMedia);
+    const videoMode = canvasVideoReferenceMode(sourceNode, hasConnectedMedia, connectedInputs.some((input) => input.type === "video"));
     const useFrameSlots = isVideoFrameReferenceMode(videoMode);
     const frameIds = canvasVideoFrameNodeIds(sourceNode?.metadata, videoMode);
     if (useFrameSlots) {
+        if (connectedInputs.some((input) => isIncompatibleVideoFrameMedia(input.type))) throw new Error(VIDEO_FRAME_MEDIA_ISSUE);
         const issue = canvasVideoFrameIssue(
             sourceNode?.metadata,
             connectedInputs.filter((input) => input.image).map((input) => input.nodeId),

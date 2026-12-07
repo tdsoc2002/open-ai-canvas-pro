@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
@@ -16,14 +17,24 @@ var (
 	tencentCOSBucketHost = regexp.MustCompile(`^[a-z0-9-]+-[0-9]+\.cos\.[a-z0-9-]+\.myqcloud\.com$`)
 	tencentCOSPublicDNS  = &net.Resolver{
 		PreferGo: true,
-		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, network, "119.29.29.29:53")
-		},
+		Dial:     dialTencentCOSPublicDNS,
 	}
 	tencentCOSDirectTransport = newOutboundTransportWithEnvironmentProxy(func(ctx context.Context, host string) ([]net.IP, error) {
 		return resolveTencentCOSHost(ctx, host, tencentCOSPublicDNS)
 	}, false)
 )
+
+func dialTencentCOSPublicDNS(ctx context.Context, network, _ string) (net.Conn, error) {
+	// TUN 客户端可能拦截明文 DNS，即使指定公网解析器也会得到 Fake-IP。
+	tlsCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	dialer := tls.Dialer{Config: &tls.Config{ServerName: "dot.pub", MinVersion: tls.VersionTLS12}}
+	conn, err := dialer.DialContext(tlsCtx, "tcp", "1.12.12.12:853")
+	if err == nil {
+		return conn, nil
+	}
+	return (&net.Dialer{}).DialContext(ctx, network, "119.29.29.29:53")
+}
 
 func IsStandardTencentCOSBucketURL(bucketURL *url.URL) bool {
 	return bucketURL.Scheme == "https" && bucketURL.User == nil && (bucketURL.Port() == "" || bucketURL.Port() == "443") &&

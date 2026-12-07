@@ -66,6 +66,7 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "onS
     /** 页面外部入口（如参考图货架）按当前光标/选区插入文本。 */
     actionsRef?: { current: CanvasResourceMentionTextareaActions | null };
     onSelectReference?: (reference: CanvasResourceReference) => CanvasResourceReference | undefined;
+    canMentionReference?: (reference: CanvasResourceReference) => boolean;
     onChange: (value: string) => boolean | void;
     /** modifier：本次是 ⌘/Ctrl+Enter 触发（调用方可据此区分主次动作，例如 Agent 运行中的排队与插话）。 */
     onSubmit?: (event: { modifier: boolean }) => void;
@@ -95,6 +96,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         value,
         references,
         onSelectReference,
+        canMentionReference,
         onChange,
         onSubmit,
         onKeyDown,
@@ -143,9 +145,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const assetReferences = useResolvedCanvasResourceReferences(rawAssetReferences);
     const activeCanvasReferences = useMemo(() => canvasReferences.filter((item) => item.active), [canvasReferences]);
     // 工具标签只能经九宫格等面板入口插入，@ 引用菜单不再重复展示。
-    const mentionCanvasReferences = useMemo(() => canvasReferences.filter((item) => item.kind !== "tool"), [canvasReferences]);
+    const mentionCanvasReferences = useMemo(() => canvasReferences.filter((item) => item.kind !== "tool" && (!canMentionReference || canMentionReference(item))), [canvasReferences, canMentionReference]);
     const activeMentionCanvasReferences = useMemo(() => mentionCanvasReferences.filter((item) => item.active), [mentionCanvasReferences]);
-    const availableReferences = useMemo(() => [...(onSelectReference ? mentionCanvasReferences : activeMentionCanvasReferences), ...assetReferences], [onSelectReference, mentionCanvasReferences, activeMentionCanvasReferences, assetReferences]);
+    const mentionAssetReferences = useMemo(() => (canMentionReference ? assetReferences.filter(canMentionReference) : assetReferences), [assetReferences, canMentionReference]);
+    const availableReferences = useMemo(() => [...(onSelectReference ? mentionCanvasReferences : activeMentionCanvasReferences), ...mentionAssetReferences], [onSelectReference, mentionCanvasReferences, activeMentionCanvasReferences, mentionAssetReferences]);
     // 只在有查询词时使用；空查询时菜单按连线节点、技能和素材库分类分组展示。
     const mentionQuery = mention?.query.trim().toLowerCase() || "";
     const filteredReferences = useMemo(
@@ -164,10 +167,11 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         if (container) return observeCanvasEditorWheelZoom(container);
     }, [useRichEditor]);
     const hoverPreview = useMentionHoverPreview(activeReferences);
-    const autoLinkMatch = useMemo<CanvasResourceAutoLinkMatch | null>(
-        () => (autoLinkEnabled && autoLinkCursor !== null ? findCanvasResourceAutoLinkMatch(value, autoLinkCursor, activeCanvasReferences) : null),
-        [activeCanvasReferences, autoLinkCursor, autoLinkEnabled, value],
-    );
+    const autoLinkMatch = useMemo<CanvasResourceAutoLinkMatch | null>(() => {
+        if (!autoLinkEnabled || autoLinkCursor === null) return null;
+        const match = findCanvasResourceAutoLinkMatch(value, autoLinkCursor, activeCanvasReferences);
+        return match && (!canMentionReference || canMentionReference(match.reference)) ? match : null;
+    }, [activeCanvasReferences, autoLinkCursor, autoLinkEnabled, canMentionReference, value]);
     const reportContentSize = useCallback(
         (element: HTMLElement | null) => {
             if (!element || !onContentSizeChange) return;
@@ -398,7 +402,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     };
 
     const insertReference = (reference: CanvasResourceReference) => {
-        if (readOnly || !mention) return;
+        if (readOnly || !mention || (canMentionReference && !canMentionReference(reference))) return;
         const selected = onSelectReference ? onSelectReference(reference) : reference;
         if (!selected) return;
         if (mention.fromShelf) {
@@ -519,7 +523,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                 key={mention.start}
                 anchor={menuAnchor}
                 connectedReferences={activeMentionCanvasReferences}
-                assetReferences={assetReferences}
+                assetReferences={mentionAssetReferences}
                 filteredReferences={filteredReferences}
                 query={mention.query}
                 cursorOffset={mention.end}

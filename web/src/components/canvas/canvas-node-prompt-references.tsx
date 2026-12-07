@@ -133,6 +133,7 @@ export function ConnectedReferenceShelf({
     frameSlots,
     theme,
     onInsert,
+    canInsert,
     onRemove,
     onReorder,
     onReplaceReference,
@@ -143,6 +144,7 @@ export function ConnectedReferenceShelf({
     frameSlots?: ReactNode;
     theme: CanvasTheme;
     onInsert: (reference: CanvasResourceReference) => void;
+    canInsert?: (reference: CanvasResourceReference) => boolean;
     onRemove?: (reference: CanvasResourceReference) => void;
     onReorder?: (orderedNodeIds: string[]) => void;
     onReplaceReference?: (oldReference: CanvasResourceReference, sourceNodeId: string) => void;
@@ -178,6 +180,7 @@ export function ConnectedReferenceShelf({
                 <div className="canvas-node-composer-references-track thin-scrollbar">
                     {frameSlots}
                     {activeReferences.map((reference, index) => {
+                        const insertable = !canInsert || canInsert(reference);
                         const isVideo = reference.kind === "video";
                         const previewUrl = isVideo || reference.kind === "image" || reference.kind === "character" ? reference.previewUrl : undefined;
                         const videoSourceUrl = reference.videoSourceUrl || reference.mediaUrl;
@@ -187,7 +190,7 @@ export function ConnectedReferenceShelf({
                         const duration = isVideo && reference.durationMs && reference.durationMs > 0 ? (reference.durationMs / 1000).toFixed(1) : "";
                         const previewStyle = { background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.activeStroke };
                         const isDropTarget = dropTargetReferenceId === reference.id;
-                        const previewLabel = canPreviewImage ? `预览 ${reference.title}` : `插入 @${reference.label}`;
+                        const previewLabel = canPreviewImage ? `预览 ${reference.title}` : insertable ? `插入 @${reference.label}` : reference.title || reference.label;
                         const thumbnail =
                             hasPreview && isVideo ? (
                                 <span
@@ -217,6 +220,7 @@ export function ConnectedReferenceShelf({
                                     style={previewStyle}
                                     title={previewUrl ? undefined : previewLabel}
                                     aria-label={previewLabel}
+                                    disabled={!canPreviewImage && !insertable}
                                     onClick={() => (canPreviewImage ? setImagePreview(reference) : onInsert(reference))}
                                 >
                                     <ReferenceThumbnail reference={reference} />
@@ -339,10 +343,12 @@ export function ConnectedReferenceShelf({
                                 ) : (
                                     thumbnail
                                 )}
-                                <button type="button" className="canvas-node-reference-label" aria-label={`插入 @${reference.label}`} title={`插入 @${reference.label}`} onClick={() => onInsert(reference)}>
-                                    <span className="opacity-55">@</span>
-                                    <span className="truncate">{reference.displayLabel || reference.title || reference.label}</span>
-                                </button>
+                                {insertable ? (
+                                    <button type="button" className="canvas-node-reference-label" aria-label={`插入 @${reference.label}`} title={`插入 @${reference.label}`} onClick={() => onInsert(reference)}>
+                                        <span className="opacity-55">@</span>
+                                        <span className="truncate">{reference.displayLabel || reference.title || reference.label}</span>
+                                    </button>
+                                ) : null}
                                 {onRemove ? (
                                     <button
                                         type="button"

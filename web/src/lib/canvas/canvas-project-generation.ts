@@ -358,7 +358,7 @@ export function buildVideoGenerationMetadata(
     if (remakeIssue) throw new Error(remakeIssue);
     const workflowVideo = node?.type === CanvasNodeType.Config && (config?.taskWorkflowProvider === "runninghub" || isCanvasWorkflowProvider(metadata));
     const hasContextMedia = Boolean(context && (context.referenceImages.length || context.referenceVideos.length || context.referenceAudios.length));
-    const videoMode = canvasVideoReferenceMode(node, hasContextMedia);
+    const videoMode = canvasVideoReferenceMode(node, hasContextMedia, Boolean(context?.referenceVideos.length));
     const useFrames = !workflowVideo && (videoMode === undefined || isVideoFrameReferenceMode(videoMode) || usesProjectedVideoReferences(node));
     const startFrame = useFrames ? requireConnectedVideoFrame(metadata?.videoStartFrameNodeId, "首帧", referenceImageIds) : undefined;
     const endFrame = useFrames && videoMode !== "image" ? requireConnectedVideoFrame(metadata?.videoEndFrameNodeId, "尾帧", referenceImageIds) : undefined;

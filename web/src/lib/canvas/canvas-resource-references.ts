@@ -179,7 +179,7 @@ export function normalizeCanvasNodeMentionTokens(prompt: string, references: Can
 }
 
 /** 将提示词内已连接素材的名称替换为对应引用；同名的每处指代都会保留为独立引用。 */
-export function autoMentionCanvasResourceReferences(prompt: string, references: CanvasResourceReference[]) {
+export function autoMentionCanvasResourceReferences(prompt: string, references: CanvasResourceReference[], canMentionReference?: (reference: CanvasResourceReference) => boolean) {
     const referenceByName = new Map<string, CanvasResourceReference | null>();
     references
         .filter((reference) => reference.active && !reference.assetId && reference.kind !== "skill" && reference.kind !== "tool")
@@ -193,7 +193,7 @@ export function autoMentionCanvasResourceReferences(prompt: string, references: 
             });
         });
     const names = [...referenceByName]
-        .filter(([, reference]) => Boolean(reference))
+        .filter(([, reference]) => reference && (!canMentionReference || canMentionReference(reference)))
         .map(([name]) => name)
         .sort((left, right) => right.length - left.length);
     if (!names.length) return prompt;

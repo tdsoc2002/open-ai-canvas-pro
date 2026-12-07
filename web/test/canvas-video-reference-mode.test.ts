@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
 import { buildVideoGenerationMetadata } from "@/lib/canvas/canvas-project-generation";
-import { canvasVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
+import { attachVideoFrameConnection, canvasVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import type { Asset } from "@/stores/use-asset-store";
 import { createModelChannel, defaultConfig, encodeChannelModel } from "@/stores/use-config-store";
@@ -46,6 +47,35 @@ describe("画布视频提示词模式与实际任务", () => {
             operation: "image_to_video",
             prompt: "从 @图片1 转到 @图片2",
             input: { referenceImages: [{ id: "end" }, { id: "start" }], metadata: { videoEditOperation: "image_to_video", videoStartFrameNodeId: "end", videoEndFrameNodeId: "start" } },
+        });
+    });
+
+    test("首尾帧节点连入视频时切换为全能参考，已有图片作为普通参考发送", () => {
+        const image = { ...videoNode({ storageKey: "resource:first" }), id: "first", type: CanvasNodeType.Image };
+        const clip = { ...videoNode({ storageKey: "resource:clip", durationMs: 4000 }), id: "clip" };
+        const target = videoNode({ videoReferenceMode: "frames", videoEditOperation: "image_to_video", videoStartFrameNodeId: image.id, videoEndFrameNodeId: "disconnected" });
+        const nodes = [image, clip, target];
+        const existing = [{ id: "image-edge", fromNodeId: image.id, toNodeId: target.id }];
+        const connection = { id: "video-edge", fromNodeId: clip.id, toNodeId: target.id };
+
+        expect(canvasConnectionError(config, nodes, existing, connection)).toBe("");
+        const updatedNodes = attachVideoFrameConnection(nodes, existing, connection);
+        const updatedTarget = updatedNodes[2];
+        expect(updatedTarget.metadata?.videoReferenceMode).toBe("all");
+        expect(updatedTarget.metadata?.videoStartFrameNodeId).toBeUndefined();
+        expect(updatedTarget.metadata?.videoEndFrameNodeId).toBeUndefined();
+        const context = buildNodeGenerationContext(target.id, updatedNodes, [...existing, connection], "镜头拉远", [], true);
+        expect(context.referenceImages.map((item) => item.id)).toEqual([image.id]);
+        expect(context.referenceVideos.map((item) => item.id)).toEqual([clip.id]);
+        expect(buildVideoGenerationMetadata(updatedTarget, context, config).videoEditOperation).toBe("reference_to_video");
+
+        const existingVideoContext = buildNodeGenerationContext(target.id, nodes, [...existing, connection], "镜头拉远", [], true);
+        expect(canvasVideoReferenceMode(target, true, true)).toBe("all");
+        expect(existingVideoContext.referenceVideos.map((item) => item.id)).toEqual([clip.id]);
+        expect(buildVideoGenerationMetadata(target, existingVideoContext, config)).toMatchObject({
+            videoEditOperation: "reference_to_video",
+            videoStartFrameNodeId: undefined,
+            videoEndFrameNodeId: undefined,
         });
     });
 

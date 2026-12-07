@@ -1,8 +1,10 @@
 import { inferVideoOperation, type ModelInputSummary } from "@/lib/model-selection";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoReferenceMode } from "@/types/canvas";
+import type { CanvasResourceKind } from "./canvas-resource-references";
 import { isCanvasWorkflowProvider } from "./canvas-workflow";
 
 export const VIDEO_FRAME_MENTION_ISSUE = "提示词引用了首尾帧以外的素材，请调整引用或切换到全能参考";
+export const VIDEO_FRAME_MEDIA_ISSUE = "图生视频和首尾帧只接受图片";
 export const VIDEO_IMAGE_MENTION_ISSUE = "提示词引用了首帧以外的素材，请调整引用或切换到全能参考";
 export const VIDEO_TEXT_MENTION_ISSUE = "提示词引用了参考素材，请移除引用或切换到全能参考";
 export const VIDEO_ALL_EMPTY_ISSUE = "请上传或连接参考素材，或切换到文生视频";
@@ -15,6 +17,14 @@ const EXPLICIT_VIDEO_MODES = new Set<CanvasVideoReferenceMode>(["text", "all", "
 
 export function isVideoFrameReferenceMode(mode: CanvasVideoReferenceMode | undefined): mode is "image" | "frames" {
     return mode === "image" || mode === "frames";
+}
+
+export function isIncompatibleVideoFrameMedia(kind: CanvasResourceKind | "table_data" | null | undefined) {
+    return kind === "video" || kind === "audio" || kind === "character";
+}
+
+export function isVideoReferenceConnectionSource(node: CanvasNodeData | undefined) {
+    return node?.type === CanvasNodeType.Video && node.metadata?.workflowKind !== "character";
 }
 
 export function videoFrameMentionIssue(mode: CanvasVideoReferenceMode | undefined) {
@@ -34,16 +44,16 @@ export function usesProjectedVideoReferences(node: CanvasNodeData | undefined) {
     return metadata?.dramaRef?.kind === "segment" && !metadata.videoReferenceMode && Boolean(metadata.videoStartFrameNodeId || metadata.videoEndFrameNodeId);
 }
 
-export function canvasVideoReferenceMode(node: CanvasNodeData | undefined, hasMedia: boolean): CanvasVideoReferenceMode | undefined {
+export function canvasVideoReferenceMode(node: CanvasNodeData | undefined, hasMedia: boolean, hasVideoReference = false): CanvasVideoReferenceMode | undefined {
     if (node?.type !== CanvasNodeType.Video || isCanvasWorkflowProvider(node.metadata)) return undefined;
     const { videoReferenceMode, videoEditOperation, videoStartFrameNodeId, videoEndFrameNodeId } = node.metadata ?? {};
     if (videoEditOperation && !["text_to_video", "reference_to_video", "image_to_video", "audio_to_video", "extend", ...VIDEO_EDIT_OPERATIONS].includes(videoEditOperation)) return undefined;
-    if (videoReferenceMode && EXPLICIT_VIDEO_MODES.has(videoReferenceMode)) return videoReferenceMode;
+    if (videoReferenceMode && EXPLICIT_VIDEO_MODES.has(videoReferenceMode)) return hasVideoReference && isVideoFrameReferenceMode(videoReferenceMode) ? "all" : videoReferenceMode;
     if (videoEditOperation === "extend") return "extend";
     if (videoEditOperation && VIDEO_EDIT_OPERATIONS.has(videoEditOperation)) return "edit";
     if (usesProjectedVideoReferences(node)) return "all";
     if (!videoReferenceMode && videoEditOperation !== "reference_to_video" && (videoStartFrameNodeId || videoEndFrameNodeId)) {
-        return videoEndFrameNodeId ? "frames" : "image";
+        return hasVideoReference ? "all" : videoEndFrameNodeId ? "frames" : "image";
     }
     return hasMedia ? "all" : "text";
 }
@@ -51,7 +61,7 @@ export function canvasVideoReferenceMode(node: CanvasNodeData | undefined, hasMe
 export function canvasVideoOperation(node: CanvasNodeData | undefined, input: ModelInputSummary) {
     const hasVisual = input.imageCount + input.characterCount + input.videoCount > 0;
     const hasAudio = input.audioCount > 0;
-    const mode = canvasVideoReferenceMode(node, hasVisual || hasAudio);
+    const mode = canvasVideoReferenceMode(node, hasVisual || hasAudio, input.videoCount > 0);
     if (!mode) return node?.metadata?.videoEditOperation;
     if (mode === "edit" && node?.metadata?.videoEditOperation && VIDEO_EDIT_OPERATIONS.has(node.metadata.videoEditOperation)) return node.metadata.videoEditOperation;
     if (usesProjectedVideoReferences(node)) return inferVideoOperation(input);
@@ -80,6 +90,15 @@ export function attachVideoFrameConnection(nodes: CanvasNodeData[], connections:
     const source = nodes.find((node) => node.id === connection.fromNodeId);
     const target = nodes.find((node) => node.id === connection.toNodeId);
     if (!source || !target || target.type !== CanvasNodeType.Video) return nodes;
+    if (isVideoReferenceConnectionSource(source) && isVideoFrameReferenceMode(canvasVideoReferenceMode(target, false))) {
+        const patch: Partial<CanvasNodeMetadata> = {
+            videoReferenceMode: "all",
+            videoEditOperation: "reference_to_video",
+            videoStartFrameNodeId: undefined,
+            videoEndFrameNodeId: undefined,
+        };
+        return nodes.map((node) => (node.id === target.id ? { ...node, metadata: { ...node.metadata, ...patch } } : node));
+    }
     const isMediaSource = source.type === CanvasNodeType.Image || source.type === CanvasNodeType.Video || source.type === CanvasNodeType.Audio;
     if (!isMediaSource) return nodes;
     const mode = target.metadata?.videoReferenceMode;

@@ -13050,11 +13050,6 @@
     .canvas-video-frame-pair button:focus-visible {
         outline: var(--stroke-2) solid var(--control-focus-ring);
     }
-    .canvas-video-reference-issue {
-        color: var(--cn-muted);
-        font-size: var(--fs-caption);
-        padding-inline: var(--space-2);
-    }
     .canvas-node-composer-references-track:has(> [data-thumbnail-slots]) {
         align-items: flex-end;
     }
@@ -13766,6 +13761,24 @@
         min-height: 0;
         overflow-y: auto;
         padding: 0 var(--space-2) var(--space-2);
+    }
+
+    .canvas-resource-mention-menu[data-fixed-height] {
+        --canvas-mention-search-height: var(--space-8);
+    }
+
+    .canvas-resource-mention-menu[data-fixed-height] .canvas-resource-mention-search > input::placeholder {
+        font-size: var(--fs-label);
+    }
+
+    .canvas-resource-mention-menu[data-fixed-height] .canvas-resource-mention-search:has(> input:focus-visible) {
+        outline: var(--stroke-1) solid var(--control-focus-ring);
+    }
+
+    .canvas-resource-mention-menu[data-fixed-height] .canvas-resource-mention-scroll {
+        flex: 1 1 auto;
+        overscroll-behavior-y: contain;
+        scrollbar-gutter: stable;
     }
 
     .canvas-resource-mention-section {

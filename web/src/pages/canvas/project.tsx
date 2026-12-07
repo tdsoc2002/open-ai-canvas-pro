@@ -105,6 +105,7 @@ import {
     buildCanvasNodeMentionReferenceMap,
     buildCanvasResourceReferences,
     getContextResourceNodes,
+    getGenerationResourceNodes,
     normalizeCanvasNodeMentionTokens,
     reorderCanvasResourceConnections,
     replaceCanvasReferenceMentions,
@@ -124,7 +125,7 @@ import { bindStoryboardKeyframes, storyboardKeyframeTime, storyboardRowsFromBatc
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { IMAGE_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
-import { canvasVideoReferenceMode, isVideoFrameReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
+import { canvasVideoReferenceMode, isVideoFrameReferenceMode, isVideoReferenceConnectionSource } from "@/lib/canvas/canvas-video-reference-mode";
 import { uploadNodeType } from "@/lib/canvas/canvas-file-upload";
 import { stampCanvasNodeChanges, updateCanvasNode, updateCanvasNodes } from "@/lib/canvas/canvas-node-timestamps";
 import { canvasAssetHandoffAttempt, finalizeCanvasAssetHandoff, uninsertedCanvasAssetHandoffPayloads } from "@/lib/canvas/canvas-asset-handoff";
@@ -2310,7 +2311,7 @@ function CanvasViewportPage() {
             const target = nodesRef.current.find((node) => node.id === nodeId);
             if (!target || target.metadata?.locked || isCanvasNodeGenerating(target, runningNodeId)) return;
             const fileNodeType = uploadNodeType(file);
-            const initialVideoMode = target.type === CanvasNodeType.Video ? canvasVideoReferenceMode(target, false) : undefined;
+            const initialVideoMode = target.type === CanvasNodeType.Video ? canvasVideoReferenceMode(target, false, getGenerationResourceNodes(nodeId, nodesRef.current, connectionsRef.current).some(isVideoReferenceConnectionSource)) : undefined;
             const imageOnlyVideo = target.type === CanvasNodeType.Video && (Boolean(frame) || isVideoFrameReferenceMode(initialVideoMode));
             const videoOrImageOnly = target.type === CanvasNodeType.Video && (initialVideoMode === "edit" || initialVideoMode === "extend");
             const allowedTypes =
@@ -2350,7 +2351,7 @@ function CanvasViewportPage() {
                     if (edge.toNodeId !== nodeId) return false;
                     return nodesRef.current.find((item) => item.id === edge.fromNodeId)?.type === CanvasNodeType.Audio;
                 });
-            const referenceMode = canvasVideoReferenceMode(current, hasExistingMedia);
+            const referenceMode = canvasVideoReferenceMode(current, hasExistingMedia, current?.type === CanvasNodeType.Video && getGenerationResourceNodes(nodeId, nodesRef.current, connectionsRef.current).some(isVideoReferenceConnectionSource));
             if (
                 !current ||
                 current.type !== target.type ||

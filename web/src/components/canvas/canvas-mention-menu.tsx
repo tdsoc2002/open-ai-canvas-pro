@@ -17,10 +17,9 @@ import { observeMovablePopupAnchor } from "@/lib/movable-popup-anchor";
 // 菜单实际宽度放得下多列卡片和侧边大图时用画廊布局；Agent、批量表等窄菜单保持单列列表。
 const GALLERY_MIN_WIDTH = 520;
 const LIST_MAX_HEIGHT = 320;
-const GALLERY_MAX_HEIGHT = 480;
+const GALLERY_HEIGHT = 360;
 // 光标下方剩余高度不足该值、且上方更宽裕时，菜单翻到光标上方。
 const LIST_COMFORT_HEIGHT = 220;
-const GALLERY_COMFORT_HEIGHT = 360;
 
 export type MentionMenuKeyEvent = { key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean };
 
@@ -277,9 +276,10 @@ export function MentionMenu({
         <div
             ref={menuRef}
             data-canvas-resource-mention-menu="true"
+            data-fixed-height={position.height !== undefined || undefined}
             className={`canvas-resource-mention-menu pointer-events-auto fixed z-[var(--z-tooltip)] ${gallery ? "is-gallery" : ""}`}
             data-placement={position.showAbove ? "top" : "bottom"}
-            style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight, transform: position.showAbove ? "translateY(-100%)" : undefined }}
+            style={{ left: position.left, top: position.top, width: position.width, height: position.height, maxHeight: position.maxHeight, transform: position.showAbove ? "translateY(-100%)" : undefined }}
             onPointerDown={stopCanvasInteraction}
             onMouseDown={stopCanvasInteraction}
             onClick={(event) => event.stopPropagation()}
@@ -554,13 +554,15 @@ export function mentionMenuPosition(anchor: HTMLElement, cursorOffset: number, p
     const availableWidth = Math.max(0, boundary.right - boundary.left - inset * 2);
     const width = Math.min(preferredWidth, availableWidth);
     const gallery = width >= GALLERY_MIN_WIDTH;
+    const fixedHeight = preferredWidth >= GALLERY_MIN_WIDTH;
+    const targetHeight = gallery ? GALLERY_HEIGHT : LIST_MAX_HEIGHT;
     const left = clamp(caret.left, boundary.left + inset, boundary.right - width - inset);
     const spaceAbove = Math.max(0, caret.top - boundary.top - gap - inset);
     const spaceBelow = Math.max(0, boundary.bottom - caret.bottom - gap - inset);
-    const showAbove = spaceBelow < (gallery ? GALLERY_COMFORT_HEIGHT : LIST_COMFORT_HEIGHT) && spaceAbove > spaceBelow;
-    const maxHeight = Math.min(gallery ? GALLERY_MAX_HEIGHT : LIST_MAX_HEIGHT, showAbove ? spaceAbove : spaceBelow);
+    const showAbove = spaceBelow < (fixedHeight ? targetHeight : LIST_COMFORT_HEIGHT) && spaceAbove > spaceBelow;
+    const maxHeight = Math.min(targetHeight, showAbove ? spaceAbove : spaceBelow);
     const top = showAbove ? caret.top - gap : caret.bottom + gap;
-    return { left, top, width, maxHeight, showAbove, gallery };
+    return { left, top, width, height: fixedHeight ? maxHeight : undefined, maxHeight, showAbove, gallery };
 }
 
 export function mentionCaretRect(anchor: HTMLElement, cursorOffset: number): MentionAnchorRect {
