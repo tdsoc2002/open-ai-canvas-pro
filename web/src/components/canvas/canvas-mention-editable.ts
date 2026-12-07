@@ -174,6 +174,10 @@ export function editableMentionTokenEndingAt(root: HTMLElement, offset: number) 
     return editableLeaves(root).find((leaf) => leaf.token !== undefined && leaf.offset + leaf.token.length === offset)?.token ?? null;
 }
 
+export function isEditableMentionOffset(root: HTMLElement, offset: number) {
+    return editableLeaves(root).some((leaf) => leaf.token !== undefined && leaf.offset <= offset && offset < leaf.offset + leaf.token.length);
+}
+
 export function serializeEditableValue(root: HTMLElement) {
     return editableText(serializeNodeList(root.childNodes)).replace(/\u00a0/g, " ");
 }

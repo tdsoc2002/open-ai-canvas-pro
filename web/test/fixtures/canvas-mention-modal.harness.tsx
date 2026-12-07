@@ -181,6 +181,44 @@ test("行首参考图前后都能放置光标，零宽锚点不进入提示词",
     expect(getEditableSelection(editor)).toEqual({ start: token.length, end: token.length });
 });
 
+test("图片引用及其尾随空格可一次退格删除，不重新打开引用菜单", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const image: CanvasResourceReference = { id: "image", nodeId: "image", kind: "image", label: "图片1", title: "参考图片", active: true };
+    const token = canvasResourceMentionToken(image);
+    const render = (value: string) => root.render(<CanvasResourceMentionTextarea value={value} references={[image]} onChange={render} />);
+    try {
+        for (const separator of ["", " "]) {
+            const prompt = `${token}${separator}s`;
+            await act(async () => render(prompt));
+            const editor = host.querySelector<HTMLElement>('[role="textbox"]')!;
+            await act(async () => {
+                editor.focus();
+                setEditableSelection(editor, prompt.length);
+                editor.dispatchEvent(new dom.KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }));
+            });
+            expect(document.querySelector("[data-canvas-resource-mention-menu]")).toBeNull();
+
+            const backspace = new dom.KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true });
+            await act(async () => {
+                setEditableSelection(editor, token.length + separator.length);
+                editor.dispatchEvent(backspace);
+            });
+            await act(async () => {
+                editor.dispatchEvent(new dom.KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
+            });
+            expect(backspace.defaultPrevented).toBe(true);
+            expect(serializeEditableValue(editor)).toBe("s");
+            expect(getEditableSelection(editor)).toEqual({ start: 0, end: 0 });
+            expect(document.querySelector("[data-canvas-resource-mention-menu]")).toBeNull();
+        }
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
+
 test("空提示词包含浏览器换行时，占位提示仍使用首行定位", async () => {
     const host = document.createElement("div");
     document.body.append(host);

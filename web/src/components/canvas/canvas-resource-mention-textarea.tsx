@@ -16,6 +16,7 @@ import {
     editableMentionTokenEndingAt,
     getEditableSelection,
     hasMentionTokenBoundary,
+    isEditableMentionOffset,
     redrawEditableParts,
     renderEditableContent,
     repairEditableMentionBoundaries,
@@ -361,18 +362,39 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         return true;
     };
 
-    const syncMention = (nextValue: string, cursor: number) => {
+    const syncMention = (nextValue: string, cursor: number, editor?: HTMLElement) => {
         if (readOnly) return;
         setAutoLinkCursor(cursor);
         const prefix = nextValue.slice(0, cursor);
         const match = /@([^\s@,.;:!?，。；：！？、)\]}】）]*)$/.exec(prefix);
-        if (!match) {
+        if (!match || (editor && isEditableMentionOffset(editor, match.index))) {
             closeMention();
             return;
         }
         const nextMention = { start: match.index, end: cursor, query: match[1] };
         const isSameMention = mention?.start === nextMention.start && mention.end === nextMention.end && mention.query === nextMention.query;
         if (!isSameMention) setMention(nextMention);
+    };
+
+    const deleteEditableMentionBackward = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key !== "Backspace" || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229) return false;
+        const editor = event.currentTarget;
+        const selection = getEditableSelection(editor);
+        if (!selection || selection.start !== selection.end) return false;
+        const cursor = selection.start;
+        const currentValue = serializeEditableValue(editor);
+        const tokenEnd = currentValue[cursor - 1] === " " ? cursor - 1 : cursor;
+        const token = editableMentionTokenEndingAt(editor, tokenEnd);
+        if (!token) return false;
+
+        event.preventDefault();
+        event.stopPropagation();
+        closeMention();
+        setAutoLinkCursor(null);
+        const start = tokenEnd - token.length;
+        const next = currentValue.slice(0, start) + currentValue.slice(cursor);
+        if (updateValue(next, start)) lastSelectionRef.current = { value: next, start, end: start };
+        return true;
     };
 
     const insertReference = (reference: CanvasResourceReference) => {
@@ -456,7 +478,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         }
         pendingSelectionRef.current = cursor;
         lastRenderedValueRef.current = next;
-        syncMention(next, cursor);
+        syncMention(next, cursor, editor);
         reportContentSize(editor);
     };
 
@@ -468,12 +490,13 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             setAutoLinkCursor(null);
             return;
         }
-        lastSelectionRef.current = { value: serializeEditableValue(editor), start: selection.start, end: selection.end };
+        const currentValue = serializeEditableValue(editor);
+        lastSelectionRef.current = { value: currentValue, start: selection.start, end: selection.end };
         if (selection.start !== selection.end) {
             setAutoLinkCursor(null);
             return;
         }
-        syncMention(serializeEditableValue(editor), selection.start);
+        syncMention(currentValue, selection.start, editor);
     };
 
     const referenceForDropTarget = (target: EventTarget | null) => {
@@ -618,6 +641,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                             return;
                         }
                         if (handleMentionKeyDown(event)) return;
+                        if (deleteEditableMentionBackward(event)) return;
                         if (event.key === "Enter") {
                             event.preventDefault();
                             const shouldSubmit = shouldSubmitOnEnter(event, sendOnEnter);
@@ -631,7 +655,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                         onKeyDown?.(event as unknown as React.KeyboardEvent<HTMLTextAreaElement>);
                     }}
                     onKeyUp={(event) => {
-                        syncEditableMentionFromSelection();
+                        if (event.key !== "Backspace") syncEditableMentionFromSelection();
                         props.onKeyUp?.(event as unknown as React.KeyboardEvent<HTMLTextAreaElement>);
                     }}
                     onMouseDown={(event) => props.onMouseDown?.(event as unknown as React.MouseEvent<HTMLTextAreaElement>)}
