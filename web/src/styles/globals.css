@@ -12744,8 +12744,11 @@
 
     /* 点击输入区或恢复光标时，浏览器也可能匹配 :focus-visible。 */
     .canvas-node-composer-input:focus-visible:not([data-input-modality="pointer"], [data-editor-focus-restored]) {
-        outline: var(--stroke-1) solid var(--control-focus-ring);
-        outline-offset: -1px;
+        box-shadow: inset 0 calc(-1 * var(--stroke-2)) 0 var(--cn-muted);
+
+        @media (forced-colors: active) {
+            border-block-end: var(--stroke-2) solid Highlight;
+        }
     }
 
     .canvas-node-composer-input::placeholder {

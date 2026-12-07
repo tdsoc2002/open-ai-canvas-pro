@@ -147,6 +147,7 @@ test("参考栏加号复用引用菜单，取消不写入，选择时插入到�
         editor.focus();
         setEditableSelection(editor, 2);
         await act(async () => actions.current!.openReferencePicker());
+        expect(editor.dataset.editorFocusRestored).toBeUndefined();
         expect(document.querySelector("[data-canvas-resource-mention-menu]")).not.toBeNull();
         await act(async () => editor.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         expect(document.querySelector("[data-canvas-resource-mention-menu]")).toBeNull();
@@ -155,6 +156,16 @@ test("参考栏加号复用引用菜单，取消不写入，选择时插入到�
         await act(async () => editor.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
         expect(writes).toEqual([`前景 ${canvasResourceMentionToken(reference)} 远景`]);
         expect(document.querySelector("[data-canvas-resource-mention-menu]")).toBeNull();
+        const trigger = document.createElement("button");
+        host.append(trigger);
+        await act(async () => {
+            trigger.focus();
+            actions.current!.openReferencePicker();
+        });
+        expect(document.activeElement).toBe(editor);
+        expect(editor.dataset.editorFocusRestored).toBe("true");
+        await act(async () => trigger.focus());
+        expect(editor.dataset.editorFocusRestored).toBeUndefined();
     } finally {
         await act(async () => root.unmount());
         host.remove();

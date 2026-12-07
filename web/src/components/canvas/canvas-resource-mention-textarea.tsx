@@ -338,7 +338,11 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             openReferencePicker() {
                 if (readOnly) return;
                 const { selection } = currentEditorRange();
-                (editorRef.current ?? textareaRef.current)?.focus({ preventScroll: true });
+                const editor = editorRef.current ?? textareaRef.current;
+                if (editor && editor !== document.activeElement) {
+                    editor.dataset.editorFocusRestored = "true";
+                    editor.focus({ preventScroll: true });
+                }
                 setMention({ ...selection, query: "", fromShelf: true });
             },
         };
