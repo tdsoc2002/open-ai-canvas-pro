@@ -17,8 +17,8 @@ afterEach(() => mock.restore());
 const executors = { image: executeImageGeneration, video: executeVideoGeneration, audio: executeAudioGeneration };
 const noop = () => {};
 
-async function generate(mode: keyof typeof executors, source: CanvasNodeData, prompt: string, live = source, count = 1) {
-    const nodes = { current: [live] };
+async function generate(mode: keyof typeof executors, source: CanvasNodeData, prompt: string, live = source, count = 1, peers: CanvasNodeData[] = []) {
+    const nodes = { current: [live, ...peers] };
     const controller = new AbortController();
     const submittedTitles: string[] = [];
     spyOn(generation, "runBackendGenerationTask").mockImplementation(async (request) => {
@@ -82,14 +82,28 @@ for (const mode of [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.A
         expect(submittedTitles).toEqual([renamed.title]);
     });
 
-    test(`${mode} 默认名的节点首次生成与重试分别采用各自的提示词`, async () => {
+    test(`${mode} 默认名称在首次生成和重试时按媒体类型确定`, async () => {
         const source = writeCanvasNodePrompt(createCanvasNode(mode, { x: 0, y: 0 }), prompt);
         const first = await generate(mode, source, prompt);
-        expect(first.submittedTitles).toEqual([prompt]);
+        const title = mode === "image" ? "图片1" : mode === "video" ? "视频1" : prompt;
+        expect(first.submittedTitles).toEqual([title]);
+        const asset = canvasNodeToAsset({ ...first.nodes[0], metadata: { ...first.nodes[0].metadata, storageKey: "resource:sample" } }, { canvasId: "canvas", source: "canvas-generation" });
+        expect(asset?.title).toBe(title);
         const retry = writeCanvasNodePrompt({ ...first.nodes[0], metadata: { ...first.nodes[0].metadata, status: "error" } }, "灯光渐暗");
-        expect((await generate(mode, retry, "灯光渐暗")).submittedTitles).toEqual(["灯光渐暗"]);
+        expect((await generate(mode, retry, "灯光渐暗")).submittedTitles).toEqual([mode === "audio" ? "灯光渐暗" : title]);
     });
 }
+
+test("图片与视频分别接续同类编号并给批量结果分配连续的名称", async () => {
+    const image = createCanvasNode(CanvasNodeType.Image, { x: 0, y: 0 });
+    const video = createCanvasNode(CanvasNodeType.Video, { x: 0, y: 0 }, { videoCount: 2 });
+    const peers = [
+        { ...createCanvasNode(CanvasNodeType.Image, { x: 0, y: 0 }), title: "图片3" },
+        { ...createCanvasNode(CanvasNodeType.Video, { x: 0, y: 0 }), title: "视频1" },
+    ];
+    expect((await generate("image", image, "侧光", image, 2, peers)).submittedTitles).toEqual(["图片4", "图片5"]);
+    expect((await generate("video", video, "运镜", video, 1, peers)).submittedTitles).toEqual(["视频2", "视频3"]);
+});
 
 test("同批子图按手动命名编号，迟到的任务结果保留节点与子图的改名", async () => {
     const source = writeCanvasNodePrompt({ ...createCanvasNode(CanvasNodeType.Image, { x: 0, y: 0 }), title: "月台初遇" }, "侧光");

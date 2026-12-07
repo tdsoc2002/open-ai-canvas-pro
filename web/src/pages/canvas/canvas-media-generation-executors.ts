@@ -2,7 +2,8 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { canGenerateMediaInPlace, findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
-import { buildGenerationNodeTitle, manualNodeTitle } from "@/lib/canvas/canvas-generation-title";
+import { buildGenerationNodeTitle, canvasMediaTitleNumber, manualNodeTitle, nextCanvasMediaTitleNumber } from "@/lib/canvas/canvas-generation-title";
+import { generationMediaTitlePrefix } from "@/lib/generation-asset-title";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { nextCanvasVersionLabel } from "@/lib/canvas/canvas-layout";
 import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, isGenerationCanceled, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
@@ -58,13 +59,19 @@ export async function executeVideoGeneration({
     const versionRootId = isExistingVideoNode && sourceNode ? sourceNode.metadata?.versionOfNodeId || sourceNode.id : undefined;
     const parent = sourceNode?.position || { x: 0, y: 0 };
     const videoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, generationConfig);
-    // 原位重新生成沿用用户起的名称（命名标记随旧 metadata 一起保留）；新建的结果节点仍按提示词命名。
-    const keptVideoTitle = reuseSourceNode ? manualNodeTitle(canvasNodes.find((node) => node.id === nodeId)) : undefined;
-    const baseTitle = keptVideoTitle ?? buildGenerationNodeTitle(effectivePrompt, "Generated Video");
+    const reusedNode = reuseSourceNode ? canvasNodes.find((node) => node.id === nodeId) : undefined;
+    const keptVideoTitle = manualNodeTitle(reusedNode);
+    const keptVideoNumber = reusedNode ? canvasMediaTitleNumber(reusedNode.title, "video") : 0;
+    let nextVideoNumber = nextCanvasMediaTitleNumber(canvasNodes, "video");
+    const videoTitles = targetIds.map((_, index) => {
+        if (keptVideoTitle) return videoBatchCount > 1 ? `${keptVideoTitle} · ${index + 1}` : keptVideoTitle;
+        const number = index === 0 && keptVideoNumber ? keptVideoNumber : nextVideoNumber++;
+        return `${generationMediaTitlePrefix.video}${number}`;
+    });
     const buildTargetVideoNode = (id: string, index: number, inPlace: boolean): CanvasNodeData => ({
         id,
         type: CanvasNodeType.Video,
-        title: videoBatchCount > 1 ? `${baseTitle} · ${index + 1}` : baseTitle,
+        title: videoTitles[index],
         position: inPlace
             ? sourceNode!.position
             : {

@@ -21,7 +21,7 @@ export function canvasNodeToAsset(node: CanvasNodeData, options: CanvasNodeAsset
     if (node.type === CanvasNodeType.Text && !content) return null;
     if (isMedia && !content && !storageKey) return null;
     if (!isMedia && node.type !== CanvasNodeType.Text) return null;
-    const preferNodeTitle = node.metadata?.manualTitle || node.metadata?.originalFileName;
+    const preferNodeTitle = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.metadata?.manualTitle || node.metadata?.originalFileName;
     const title = (preferNodeTitle ? node.title || node.metadata?.originalFileName : node.metadata?.prompt?.slice(0, 24)) || node.title || canvasAssetFallbackTitle(node.type);
     const metadata = {
         librarySaved: false,

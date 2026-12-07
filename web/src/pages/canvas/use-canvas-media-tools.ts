@@ -25,6 +25,7 @@ import { isValidGridSplit, layoutGridSplitCells } from "@/lib/canvas/canvas-grid
 import { audioMetadata, buildSourceImageLayerNodeResult, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { commitProducedModel } from "@/lib/canvas/produced-model";
 import { findAvailableGenerationGroupPosition, imageGenerationChildPosition, imageGenerationGroupSize } from "@/lib/canvas/canvas-generation-layout";
+import { buildImageGenerationNodeTitle, nextCanvasMediaTitleNumber } from "@/lib/canvas/canvas-generation-title";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { cancelIncompleteImageBatch, reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-result";
@@ -785,12 +786,13 @@ export function useCanvasMediaTools({
             const childIds = requestedCount > 1 ? Array.from({ length: requestedCount }, () => nanoid()) : [];
             const targetIds = requestedCount > 1 ? childIds : [rootId];
             const imageSize = { width: node.width, height: node.height };
+            const imageNumber = nextCanvasMediaTitleNumber(nodesRef.current, "image");
             const preferredPosition = { x: node.position.x + node.width + 96, y: node.position.y };
             const rootPosition = findAvailableGenerationGroupPosition(nodesRef.current, preferredPosition, imageGenerationGroupSize(imageSize, imageSize, childIds.length));
             const rootNode: CanvasNodeData = {
                 id: rootId,
                 type: CanvasNodeType.Image,
-                title: userPrompt.slice(0, 32) || translate("canvasPage.mediaTools.regionEditResult"),
+                title: buildImageGenerationNodeTitle(imageNumber),
                 position: rootPosition,
                 width: node.width,
                 height: node.height,
@@ -808,7 +810,7 @@ export function useCanvasMediaTools({
             const childNodes: CanvasNodeData[] = childIds.map((id, index) => ({
                 id,
                 type: CanvasNodeType.Image,
-                title: translate("canvasPage.mediaTools.titleIndexed", { title: userPrompt.slice(0, 28) || translate("canvasPage.mediaTools.regionEditResult"), index: index + 1 }),
+                title: buildImageGenerationNodeTitle(imageNumber + index),
                 position: imageGenerationChildPosition(rootNode.position, rootNode.width, imageSize, index),
                 width: node.width,
                 height: node.height,
@@ -832,7 +834,7 @@ export function useCanvasMediaTools({
             let representativeError: string | undefined;
             try {
                 await Promise.all(
-                    targetIds.map(async (targetId) => {
+                    targetIds.map(async (targetId, index) => {
                         try {
                             await runCanvasGenerationTaskToConsumer(
                                 {
@@ -844,7 +846,14 @@ export function useCanvasMediaTools({
                                     referenceImages,
                                     mask,
                                     signal: controller.signal,
-                                    metadata: { sourceNodeId: node.id, edit: "region", regionCount: payload.regions.length, annotationReference: useAnnotatedReference || undefined, ...styleMetadata },
+                                    metadata: {
+                                        assetTitle: childNodes[index]?.title ?? rootNode.title,
+                                        sourceNodeId: node.id,
+                                        edit: "region",
+                                        regionCount: payload.regions.length,
+                                        annotationReference: useAnnotatedReference || undefined,
+                                        ...styleMetadata,
+                                    },
                                 },
                                 {
                                     bindTask: (task) => {
@@ -936,6 +945,7 @@ export function useCanvasMediaTools({
             if (!styleExecution) return;
             const { prompt, metadata: styleMetadata } = styleExecution;
             const childId = nanoid();
+            const assetTitle = buildImageGenerationNodeTitle(nextCanvasMediaTitleNumber(nodesRef.current, "image"));
             const imageSpec = { width: node.width, height: node.height };
             const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, [source]);
             setImageEditNodeId(null);
@@ -945,7 +955,7 @@ export function useCanvasMediaTools({
                 {
                     id: childId,
                     type: CanvasNodeType.Image,
-                    title: payload.prompt.trim().slice(0, 32) || translate("canvasPage.mediaTools.imageEditResult"),
+                    title: assetTitle,
                     position: { x: node.position.x + node.width + 96, y: node.position.y },
                     width: imageSpec.width,
                     height: imageSpec.height,
@@ -960,7 +970,7 @@ export function useCanvasMediaTools({
             let taskId: string | undefined;
             try {
                 await runCanvasGenerationTaskToConsumer(
-                    { projectId, nodeId: childId, mode: "image", prompt, config: generationConfig, referenceImages: [source], signal: controller.signal, metadata: { sourceNodeId: node.id, edit: "text", ...styleMetadata } },
+                    { projectId, nodeId: childId, mode: "image", prompt, config: generationConfig, referenceImages: [source], signal: controller.signal, metadata: { assetTitle, sourceNodeId: node.id, edit: "text", ...styleMetadata } },
                     {
                         bindTask: (task) => {
                             taskId = task.id;
@@ -988,6 +998,7 @@ export function useCanvasMediaTools({
             finishGenerationRequest,
             isAiConfigReady,
             message,
+            nodesRef,
             projectId,
             resolveImageEditStyle,
             setConnections,
