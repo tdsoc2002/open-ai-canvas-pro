@@ -133,6 +133,7 @@ import { useSkillCuration, curationQuery } from "@/components/skills/skill-curat
 import { CanvasCloudAgentSettings, agentPermissionLabel, type AgentContextKey } from "./canvas-cloud-agent-settings";
 import { AgentConnectorsBar, type AgentMCPDestination } from "./canvas-cloud-agent-connectors";
 import { AgentOutboxTray, type AgentOutboxPrimaryAction } from "./canvas-cloud-agent-outbox";
+import { useAgentBudgetPreference } from "./use-agent-budget-preference";
 import { useAgentPanelLayout } from "./use-agent-panel-layout";
 import { useAgentPanelDock } from "./use-agent-panel-dock";
 import { useAgentReasoningPreference } from "./use-agent-reasoning-preference";
@@ -287,9 +288,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const approvalTargetGenerating = useGlobalAgentStore((state) => (approvalDetail ? agentApprovalTargetGenerating(approvalDetail, state.canvas?.canvasNodes, state.canvas?.runningNodeId) : undefined));
     const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
     const [contextScope, setContextScope] = useState<AgentContextKey[]>(["canvas"]);
-    const [maxCredits, setMaxCredits] = useState("200");
-    const [maxGenerationTasks, setMaxGenerationTasks] = useState("0");
-    const [maxVideoSeconds, setMaxVideoSeconds] = useState("0");
+    const budgetSaveError = () => void appMessage.error("预算未能保存到当前浏览器");
+    const [maxCredits, setMaxCredits] = useAgentBudgetPreference(userId, "maxCredits", budgetSaveError);
+    const [maxGenerationTasks, setMaxGenerationTasks] = useAgentBudgetPreference(userId, "maxGenerationTasks", budgetSaveError);
+    const [maxVideoSeconds, setMaxVideoSeconds] = useAgentBudgetPreference(userId, "maxVideoSeconds", budgetSaveError);
     const [conversations, setConversations] = useState<CloudAgentConversation[]>([]);
     const conversationSnapshots = useRef(conversations);
     conversationSnapshots.current = conversations;
