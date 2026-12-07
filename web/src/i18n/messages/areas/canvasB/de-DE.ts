@@ -310,7 +310,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
     },
     textDetection: {
         unsupported: "Das aktuelle Textmodell unterstützt keine Bildeingabe. Wählen Sie in den Einstellungen ein Textmodell mit Bildverständnis",
-        price: "Etwa {{credits}} Credits pro Durchlauf",
+        price: "{{credits}} Credits pro Durchlauf",
     },
     portraitTexture: {
         title: "Hauttextur",

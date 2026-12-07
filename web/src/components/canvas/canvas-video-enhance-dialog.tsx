@@ -93,7 +93,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const seconds = node.metadata?.durationMs ? Math.ceil(node.metadata.durationMs / 1000) : 0;
     const width = node.metadata?.naturalWidth;
     const height = node.metadata?.naturalHeight;
-    const cost = creditsEnabled && quote ? `${quote.estimated ? "约 " : ""}${formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true })}` : undefined;
+    const cost = creditsEnabled && quote ? formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true }) : undefined;
     const quoteText = creditsEnabled && quote ? modelQuoteDescription(quote) : undefined;
 
     return (

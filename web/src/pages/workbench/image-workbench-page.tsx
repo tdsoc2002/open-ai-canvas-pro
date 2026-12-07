@@ -1643,15 +1643,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     />
                 </div>
             ) : null}
-            <ComposerFooter
-                model={modelInFooter ? modelContent : undefined}
-                estimate={estimateDisplay}
-                showApproximate={kind === "video" && !studioLayout && (estimate.estimated || estimate.tone !== "quote")}
-                roundEstimateUp={studioLayout}
-                busy={busy}
-                disabledReason={disabledReason}
-                onSubmit={() => void submit()}
-            />
+            <ComposerFooter model={modelInFooter ? modelContent : undefined} estimate={estimateDisplay} roundEstimateUp={studioLayout} busy={busy} disabledReason={disabledReason} onSubmit={() => void submit()} />
         </>
     );
     const galleryContent = (

@@ -310,7 +310,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
     },
     textDetection: {
         unsupported: "Le modèle de texte actuel n'accepte pas les images. Choisissez un modèle de texte avec vision dans les paramètres",
-        price: "Environ {{credits}} crédits par exécution",
+        price: "{{credits}} crédits par exécution",
     },
     portraitTexture: {
         title: "Texture de peau",

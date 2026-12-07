@@ -141,7 +141,7 @@ export function EcommerceAgentFeed({
                                 content={<SingleImageEditor key={`${image.id}:${image.taskId}`} config={config} draft={image.sourceDraft || draft} image={image} imageModels={imageModels} onClose={() => setEditing(undefined)} onGenerate={onRegenerate} />}
                             >
                                 <Button size="small" icon={<RotateCcw size={14} />} onClick={() => setEditing(image.id)}>
-                                    重新生成{imageCost == null ? "" : `（约 ${formatCreditQuote(imageCost)} 积分）`}
+                                    重新生成{imageCost == null ? "" : `（${formatCreditQuote(imageCost)} 积分）`}
                                 </Button>
                             </Popover>
                             <Button size="small" icon={<Images size={14} />} onClick={() => setExpanded((id) => (id === image.id ? undefined : image.id))} aria-expanded={expanded === image.id}>

@@ -310,7 +310,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
     },
     textDetection: {
         unsupported: "현재 텍스트 모델은 이미지 입력을 지원하지 않습니다. 설정에서 이미지 인식이 가능한 텍스트 모델을 선택하세요",
-        price: "회당 약 {{credits}} 크레딧",
+        price: "회당 {{credits}} 크레딧",
     },
     portraitTexture: {
         title: "질감 조정",

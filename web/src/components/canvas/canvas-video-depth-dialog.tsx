@@ -45,7 +45,7 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
         return () => controller.abort();
     }, [creditsEnabled, quoteRequest]);
 
-    const cost = creditsEnabled && quote ? `${quote.estimated ? "约 " : ""}${formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true })}` : undefined;
+    const cost = creditsEnabled && quote ? formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true }) : undefined;
     return (
         <AppModal
             open

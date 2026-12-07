@@ -239,17 +239,7 @@ type ComposerProps = {
 type CreationReferenceFilter = "all" | "image" | "video" | "audio" | "file";
 
 /** 与 LJCanvas 首页一致的模式入口，所有动作仍走当前页面的真实状态。 */
-export function CreationModeMenu({
-    mode,
-    onModeChange,
-    disabled = false,
-    showAll = false,
-}: {
-    mode: CreationMode;
-    onModeChange: (mode: CreationMode) => void;
-    disabled?: boolean;
-    showAll?: boolean;
-}) {
+export function CreationModeMenu({ mode, onModeChange, disabled = false, showAll = false }: { mode: CreationMode; onModeChange: (mode: CreationMode) => void; disabled?: boolean; showAll?: boolean }) {
     const [open, setOpen] = useState(false);
     const items = [
         { key: "image", label: "图片生成", icon: <ImageIcon aria-hidden="true" /> },
@@ -368,7 +358,7 @@ export function CreationComposer(props: ComposerProps) {
     const formattedCredits = creditsEnabled && generationCredits != null ? formatCreditQuote(generationCredits, { roundUp: routeQuote?.billingMode === "image_usage" }) : undefined;
     const costPending = Boolean(quoteRequest) && quoteQuery.isPending && formattedCredits === undefined;
     const estimatedCredits = !userId || routeQuote?.estimated;
-    const cost = formattedCredits === undefined ? undefined : estimatedCredits ? `约 ${formattedCredits}` : formattedCredits;
+    const cost = formattedCredits;
     const quoteDescription = routeQuote && cost !== undefined ? (props.mode === "image" && imageTaskCount > 1 ? `共 ${cost} 积分，单张报价：${modelQuoteDescription(routeQuote)}` : modelQuoteDescription(routeQuote)) : undefined;
     const showWorkingSpinner = interactionBusy || (props.generationActive && !canSubmit);
     const showWorkingGlow = props.generationActive && !canSubmit;
@@ -1002,15 +992,7 @@ function ImageSettingsMenu(props: ComposerProps) {
     const declaredAspectRatio = mergedProfile.size.parameter === "none" ? parseImageParameters(declaredImageSettings?.imageParameters ?? props.imageParameters).aspectRatio : undefined;
     const summarySize = mergedProfile.size.parameter !== "none" ? imageSize : typeof declaredAspectRatio === "string" ? declaredAspectRatio : "";
     const summary = [
-        ...(summarySize
-            ? [
-                  referenceImageSizeSelected
-                      ? referenceImageSizeLabel
-                      : imageResolutionOptions.length
-                        ? formatImageResolutionSize(summarySize, imageResolutionOptions)
-                        : imageSizePresentation(summarySize)?.ratio ?? summarySize,
-              ]
-            : []),
+        ...(summarySize ? [referenceImageSizeSelected ? referenceImageSizeLabel : imageResolutionOptions.length ? formatImageResolutionSize(summarySize, imageResolutionOptions) : (imageSizePresentation(summarySize)?.ratio ?? summarySize)] : []),
         ...(imageResolutionSupported ? [!imageResolution || imageResolution.toLowerCase() === "auto" ? "自动分辨率" : imageResolution.toUpperCase()] : []),
         ...(props.imageProfile.quality.supported ? [qualityLabel] : []),
         ...(imageBatchLimit > 1 ? [`${props.count} 张`] : []),

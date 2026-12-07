@@ -310,7 +310,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
     },
     textDetection: {
         unsupported: "現在のテキストモデルは画像入力に対応していません。設定で画像を扱えるテキストモデルを選択してください",
-        price: "約 {{credits}} クレジット/回",
+        price: "{{credits}} クレジット/回",
     },
     portraitTexture: {
         title: "質感調整",

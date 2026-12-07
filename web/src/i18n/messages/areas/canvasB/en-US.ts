@@ -310,7 +310,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
     },
     textDetection: {
         unsupported: "The current text model doesn't accept image input. Choose a vision-capable text model in Settings",
-        price: "About {{credits}} credits per run",
+        price: "{{credits}} credits per run",
     },
     portraitTexture: {
         title: "Skin texture",
