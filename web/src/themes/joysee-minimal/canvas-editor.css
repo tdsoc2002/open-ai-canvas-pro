@@ -22,7 +22,7 @@
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor.canvas-edge-layout {
     --canvas-topbar-h: var(--space-12);
     --canvas-workspace-left: 0px;
-    --canvas-workspace-rail-width: calc(var(--space-16) - var(--space-1) + env(safe-area-inset-left));
+    --canvas-workspace-rail-width: calc(var(--space-16) - var(--space-2) + env(safe-area-inset-left));
     --canvas-edge-topbar-height: calc(var(--canvas-topbar-h) + env(safe-area-inset-top));
     --canvas-topbar-offset: calc(var(--canvas-edge-topbar-height) + var(--space-2));
     --canvas-edge-frame-border: var(--border);
@@ -75,12 +75,19 @@
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail {
     --canvas-rail-start-padding: calc(var(--space-1) + env(safe-area-inset-left));
+    --canvas-rail-icon-box: calc(var(--space-8) + var(--space-1));
+    --canvas-rail-icon-size: calc(var(--space-4) + var(--space-half));
+    --canvas-rail-icon-radius: calc(var(--r-md) + var(--space-half));
     width: var(--canvas-workspace-rail-width);
     padding-block: 0 max(var(--space-3), env(safe-area-inset-bottom));
     padding-inline: var(--canvas-rail-start-padding) var(--space-1);
-    gap: var(--space-3-half);
+    gap: var(--space-3);
     background: var(--canvas-edge-navigation, var(--canvas-edge-surface));
     pointer-events: auto;
+}
+
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-menu + .canvas-workspace-rail-items {
+    margin-block-start: calc(-1 * var(--space-1));
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-tools {
@@ -89,7 +96,7 @@
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items {
-    row-gap: var(--space-3-half);
+    row-gap: var(--space-3);
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items:not(:empty)::before {
@@ -97,16 +104,16 @@
     align-self: center;
     width: var(--space-4);
     height: var(--stroke-1);
-    margin-block: var(--space-half);
+    margin-block: 0;
     background: color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button {
-    grid-template-rows: var(--space-8) auto;
+    grid-template-rows: var(--canvas-rail-icon-box) auto;
     min-height: 0;
     padding: 0;
-    gap: var(--space-half);
-    border-radius: var(--r-md);
+    gap: var(--space-1);
+    border-radius: var(--canvas-rail-icon-radius);
     background: transparent;
     font-size: var(--fs-tiny);
     font-weight: 400;
@@ -114,11 +121,11 @@
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:not(:is(:hover, [aria-pressed="true"], [aria-expanded="true"])) {
-    color: color-mix(in srgb, var(--foreground) 54%, transparent);
+    color: color-mix(in srgb, var(--foreground) 62%, transparent);
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:not(:is(:hover, [aria-pressed="true"], [aria-expanded="true"])) > svg {
-    color: color-mix(in srgb, var(--foreground) 88%, transparent);
+    color: color-mix(in srgb, var(--foreground) 78%, transparent);
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
@@ -126,12 +133,16 @@
     color: var(--foreground);
 }
 
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:is([aria-pressed="true"], [aria-expanded="true"]) {
+    font-weight: 500;
+}
+
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button > svg {
     box-sizing: border-box;
-    width: var(--space-8);
-    height: var(--space-8);
-    padding: calc((var(--space-8) - var(--space-5)) / 2);
-    border-radius: var(--r-md);
+    width: var(--canvas-rail-icon-box);
+    height: var(--canvas-rail-icon-box);
+    padding: calc((var(--canvas-rail-icon-box) - var(--canvas-rail-icon-size)) / 2);
+    border-radius: var(--canvas-rail-icon-radius);
     stroke-width: 1.65;
     transition:
         background-color var(--motion-instant) ease-out,
@@ -199,8 +210,8 @@
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-footer .canvas-workspace-rail-button > svg {
-    width: var(--space-5);
-    height: var(--space-5);
+    width: var(--canvas-rail-icon-size);
+    height: var(--canvas-rail-icon-size);
     stroke-width: 1.65;
 }
 

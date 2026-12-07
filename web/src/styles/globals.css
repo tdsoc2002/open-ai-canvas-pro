@@ -12723,7 +12723,6 @@
         overflow: hidden;
         border-radius: var(--r-md);
         background: transparent;
-        margin-top: var(--space-1);
     }
 
     .canvas-node-composer-input {
@@ -12736,7 +12735,7 @@
         border: 0;
         background: transparent;
         color: var(--cn-text);
-        padding-block: var(--space-2);
+        padding-block: var(--space-1);
         font-size: var(--fs-body);
         outline: none;
         box-shadow: none;
@@ -13115,7 +13114,6 @@
         align-items: center;
         flex-wrap: wrap;
         gap: var(--space-1);
-        padding-top: var(--space-1);
     }
 
     .canvas-node-composer-model {
@@ -13285,7 +13283,6 @@
         .canvas-node-composer-footer {
             column-gap: var(--space-2);
             row-gap: var(--space-2);
-            padding-top: var(--space-2);
         }
 
         .canvas-node-composer-footer .canvas-node-composer-model {
