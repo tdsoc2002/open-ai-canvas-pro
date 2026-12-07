@@ -48,49 +48,128 @@
     --user-page-bg: var(--joysee-navigation);
 }
 :root[data-skin="joysee-minimal"] .app-workspace-sidebar-nav {
-    --workspace-nav-active-bg: color-mix(in srgb, var(--joysee-brand) 10%, var(--joysee-navigation));
+    --workspace-nav-active-bg: color-mix(in srgb, var(--joysee-brand) 11%, var(--joysee-navigation));
     --workspace-nav-active-hover-bg: var(--workspace-nav-active-bg);
-    --workspace-nav-label-gap: var(--space-2);
-    --workspace-history-thumb-size: var(--space-7);
+    --workspace-nav-label-gap: calc(var(--space-2) + var(--space-half));
+    --workspace-history-thumb-size: calc(var(--space-6) + var(--space-half));
     background: var(--joysee-navigation);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-brand-button {
+    font-size: 13.5px;
+    letter-spacing: 0.005em;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-brand-button .font-semibold {
+    font-weight: 500;
 }
 :root[data-skin="joysee-minimal"] .app-workspace-sidebar-nav:not(.is-collapsed) .app-workspace-sidebar-navigation {
-    gap: var(--space-3);
+    gap: calc(var(--space-3) + var(--space-half));
 }
 :root[data-skin="joysee-minimal"] .app-workspace-sidebar-nav:not(.is-collapsed) .app-workspace-sidebar-navigation > .app-workspace-nav-group + .app-workspace-nav-group {
     padding-top: 0;
     border-top: 0;
 }
-:root[data-skin="joysee-minimal"] .app-workspace-sidebar-navigation .app-workspace-nav-group-label {
-    margin-bottom: var(--space-2);
+:root[data-skin="joysee-minimal"] .app-user-workspace :is(.app-workspace-sidebar-navigation .app-workspace-nav-group-label, .workspace-history-heading h2) {
+    color: color-mix(in srgb, var(--user-ink) 46%, transparent);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    letter-spacing: 0.04em;
 }
-:root[data-skin="joysee-minimal"] .app-workspace-sidebar-navigation .app-workspace-nav-link:not(.is-active) {
+:root[data-skin="joysee-minimal"] .app-workspace-sidebar-navigation .app-workspace-nav-group-label {
+    margin-bottom: calc(var(--space-1) + var(--space-half));
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link {
+    font-size: 13.5px !important;
+    letter-spacing: 0.01em;
+}
+@media (width >= 1024px) {
+    :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link {
+        min-height: 36px !important;
+    }
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link .app-workspace-nav-icon {
+    color: currentColor;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link .app-workspace-nav-icon > svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.75;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link:not(.is-active) {
+    color: color-mix(in srgb, var(--user-ink) 74%, transparent) !important;
+    font-weight: 400 !important;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link:not(.is-active):is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--user-ink) 5.5%, transparent) !important;
+    color: var(--user-ink) !important;
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link:not(.is-active):is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--user-ink) 7%, transparent) !important;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link.is-active {
+    color: var(--joysee-brand) !important;
     font-weight: 500 !important;
 }
-:root[data-skin="joysee-minimal"] .app-workspace-sidebar-navigation .app-workspace-nav-link:not(.is-active) .app-workspace-nav-icon {
-    color: var(--user-ink-muted);
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link.is-active .app-workspace-nav-icon > svg {
+    stroke-width: 1.9;
 }
-:root[data-skin="joysee-minimal"] .app-workspace-sidebar-navigation .app-workspace-nav-link.is-active {
-    color: var(--joysee-brand) !important;
+:root[data-skin="joysee-minimal"] .app-user-workspace .workspace-history-item {
+    min-height: 33px;
+    color: color-mix(in srgb, var(--user-ink) 70%, transparent);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.005em;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .workspace-history-item:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--user-ink) 5.5%, transparent);
+    color: var(--user-ink);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .workspace-history-item:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--user-ink) 7%, transparent);
 }
 :root[data-skin="joysee-minimal"] .app-workspace-brand-mark.is-builtin {
     background: var(--primary);
     color: var(--primary-foreground);
 }
-/* 工作区舞台的背景不参与内容排版。 */
-:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace .app-workspace-stage {
+/* 工作区舞台的背景不参与内容排版：首页采用上下贯通的全屏画境舞台，进入多轮对话流后回退安静底色。 */
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-stage {
+    border-radius: 0;
     background:
-        radial-gradient(54% 58% at 0% 0%, color-mix(in srgb, var(--joysee-brand) 18%, transparent), transparent 74%), radial-gradient(52% 54% at 100% 0%, color-mix(in srgb, var(--status-warning) 13%, transparent), transparent 76%), var(--background) !important;
-}
-:root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-shell.is-creation-workspace .app-workspace-stage {
-    background:
-        linear-gradient(180deg, color-mix(in srgb, var(--background) 14%, transparent), transparent 52%, var(--background) 82%),
-        url("/images/creation-workspace-dusk.webp") center -14dvh / cover no-repeat,
+        url("/images/creation-workspace-dawn.webp?v=8") center center / cover no-repeat,
         var(--background) !important;
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-stage {
+    background:
+        url("/images/creation-workspace-dusk.webp?v=8") center center / cover no-repeat,
+        var(--background) !important;
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace .app-workspace-topbar {
     border-bottom: 0 !important;
     background: transparent !important;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-topbar-breadcrumb {
+    display: none;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-topbar-actions {
+    grid-column: -2 / -1;
+    margin-inline-start: auto;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-topbar-credit-pill {
+    border-color: color-mix(in srgb, var(--background) 52%, var(--border));
+    background: color-mix(in srgb, var(--card) 78%, transparent);
+    backdrop-filter: blur(16px) saturate(1.18);
+    -webkit-backdrop-filter: blur(16px) saturate(1.18);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-topbar-credit-pill {
+    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+    background: color-mix(in srgb, var(--card) 66%, transparent);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-topbar-icon-button:hover {
+    background: color-mix(in srgb, var(--card) 64%, transparent) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-home,
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll {
@@ -127,6 +206,7 @@
     font-weight: 600;
     letter-spacing: -0.055em;
     line-height: 1.08;
+    text-shadow: 0 2px 24px color-mix(in srgb, var(--background) 56%, transparent);
     text-wrap: balance;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-start-heading::before,
@@ -141,12 +221,12 @@
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-start-heading::before {
     left: calc(50% - 240px);
-    background: color-mix(in srgb, var(--joysee-brand) 42%, transparent);
+    background: color-mix(in srgb, var(--joysee-brand) 56%, transparent);
     transform: translateY(-50%) rotate(26deg);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-start-heading::after {
     right: calc(50% - 240px);
-    background: color-mix(in srgb, var(--status-warning) 42%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 56%, transparent);
     transform: translateY(-50%) rotate(-26deg);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-composer-stage.is-home-mode {
@@ -177,10 +257,21 @@
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-composer-shell {
     width: 100%;
     overflow: hidden;
-    border: var(--control-border-width) solid var(--joysee-home-edge);
+    border: var(--control-border-width) solid color-mix(in srgb, var(--background) 70%, var(--joysee-home-edge));
     border-radius: var(--joysee-home-radius);
-    background: var(--user-surface);
-    box-shadow: var(--joysee-home-shadow, var(--shadow-sm));
+    background: color-mix(in srgb, var(--card) 82%, transparent);
+    box-shadow:
+        0 22px 50px -22px color-mix(in srgb, var(--foreground) 22%, transparent),
+        0 1px 0 inset color-mix(in srgb, var(--background) 82%, transparent);
+    backdrop-filter: blur(24px) saturate(1.18);
+    -webkit-backdrop-filter: blur(24px) saturate(1.18);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-launchpad .creation-composer-shell {
+    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+    background: color-mix(in srgb, var(--card) 74%, transparent);
+    box-shadow:
+        0 26px 58px -22px color-mix(in srgb, #000000 62%, transparent),
+        0 1px 0 inset color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-composer {
     border: 0 !important;
@@ -240,6 +331,7 @@
     flex-wrap: wrap !important;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control,
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control[aria-pressed="true"],
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-model-picker.canvas-composer-model-picker {
     padding-inline: calc(var(--space-1) + var(--space-half));
     border: var(--control-border-width) solid transparent !important;
@@ -253,8 +345,7 @@
     min-width: 0;
     max-width: 100%;
 }
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control[aria-expanded="true"],
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control[aria-pressed="true"] {
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-control[aria-expanded="true"] {
     background: var(--joysee-home-tool-active-background, var(--control-selected-bg)) !important;
     color: var(--control-selected-fg) !important;
 }
@@ -276,8 +367,8 @@
     padding: 0;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-dock .creation-reference-trigger > svg {
-    width: var(--space-8);
-    height: var(--space-8);
+    width: var(--space-5);
+    height: var(--space-5);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-chat-dock :is(.creation-mode-trigger, .creation-chat-select) > svg:first-child {
     width: var(--space-5);
@@ -400,8 +491,79 @@
 :root[data-skin="joysee-minimal"] .creation-launchpad-footer .creation-history-entry span {
     display: inline;
 }
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll :is(.creation-history-entry, .creation-section-link) {
+    border: var(--control-border-width) solid color-mix(in srgb, var(--background) 46%, var(--border));
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--card) 58%, transparent);
+    color: var(--user-ink);
+    backdrop-filter: blur(14px) saturate(1.15);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-home-scroll :is(.creation-history-entry, .creation-section-link) {
+    border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+    background: color-mix(in srgb, var(--card) 48%, transparent);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll :is(.creation-history-entry, .creation-section-link):hover {
+    background: color-mix(in srgb, var(--card) 82%, transparent);
+    color: var(--user-ink);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-home-scroll :is(.creation-history-entry, .creation-section-link):hover {
+    background: color-mix(in srgb, var(--card) 70%, transparent);
+}
 :root[data-skin="joysee-minimal"] .creation-recent-canvases {
     margin-top: var(--space-6);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-section-heading h2 {
+    height: var(--user-control-height-sm);
+    padding: 0 var(--space-3);
+    border: var(--control-border-width) solid color-mix(in srgb, var(--background) 46%, var(--border));
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--card) 58%, transparent);
+    backdrop-filter: blur(14px) saturate(1.15);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-home-scroll .creation-section-heading h2 {
+    border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+    background: color-mix(in srgb, var(--card) 48%, transparent);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-section-heading h2 svg {
+    color: color-mix(in srgb, var(--user-ink) 78%, transparent);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-canvas-tile {
+    border: var(--control-border-width) solid color-mix(in srgb, var(--background) 60%, var(--border));
+    background: color-mix(in srgb, var(--card) 68%, transparent);
+    box-shadow:
+        0 12px 28px -18px color-mix(in srgb, var(--foreground) 18%, transparent),
+        0 1px 0 inset color-mix(in srgb, var(--background) 72%, transparent);
+    backdrop-filter: blur(18px) saturate(1.16);
+    -webkit-backdrop-filter: blur(18px) saturate(1.16);
+    transition:
+        background var(--user-motion),
+        border-color var(--user-motion),
+        box-shadow var(--user-motion),
+        transform var(--user-motion);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-home-scroll .creation-canvas-tile {
+    border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+    background: color-mix(in srgb, var(--card) 60%, transparent);
+    box-shadow:
+        0 16px 34px -18px color-mix(in srgb, #000000 54%, transparent),
+        0 1px 0 inset color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-canvas-tile:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--background) 80%, var(--border));
+    background: color-mix(in srgb, var(--card) 86%, transparent);
+    transform: translateY(-1px);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-home-scroll .creation-canvas-tile:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+    background: color-mix(in srgb, var(--card) 76%, transparent);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-canvas-thumbnail.is-create {
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+:root[data-skin="joysee-minimal"].dark .app-user-workspace .creation-home-scroll .creation-canvas-thumbnail.is-create {
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 @media (width > 720px) {
     :root[data-skin="joysee-minimal"] .creation-recent-canvases .creation-canvas-strip-item {
@@ -514,7 +676,11 @@
     :root[data-skin="joysee-minimal"] .joysee-agent-orb[data-state="work"] .joysee-agent-orb-ring {
         animation: none;
     }
-    :root[data-skin="joysee-minimal"] .creation-mode-trigger > svg:last-child {
+    :root[data-skin="joysee-minimal"] .creation-mode-trigger > svg:last-child,
+    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-canvas-tile {
         transition: none;
+    }
+    :root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll .creation-canvas-tile:is(:hover, :focus-visible) {
+        transform: none;
     }
 }
