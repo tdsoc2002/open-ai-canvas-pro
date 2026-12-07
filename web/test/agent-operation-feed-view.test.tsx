@@ -16,8 +16,8 @@ test("consecutive reasoning messages share one collapsed entry", () => {
         { id: "a1", role: "assistant", text: "我开始处理。" },
     ];
     const segments = buildAgentFeedSegments(messages);
-    expect(segments.map((segment) => segment.kind)).toEqual(["activity", "message"]);
-    expect(segments[0]?.kind === "activity" ? segments[0].items : []).toHaveLength(2);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ kind: "reply", item: messages[2], activities: messages.slice(0, 2) });
 
     const html = renderToStaticMarkup(<AgentActivityFeed items={messages.slice(0, 2)} theme={canvasThemes.light} />);
     expect(html).toContain("2 段思考");

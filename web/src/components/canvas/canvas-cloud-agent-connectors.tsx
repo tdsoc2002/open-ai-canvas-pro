@@ -91,3 +91,30 @@ export function AgentConnectorsBar({ onOpenMCP }: AgentConnectorsBarProps) {
         </div>
     );
 }
+
+/** 输入框顶部右侧紧凑版 MCP 连接器胶囊。 */
+export function AgentConnectorsChip({ onOpenMCP }: AgentConnectorsBarProps) {
+    const userId = useUserStore((state) => state.user?.id);
+    const connections = useQuery({
+        queryKey: ["agent-mcp", userId, "user", "connections"],
+        queryFn: ({ signal }) => listMCPConnections("user", signal),
+        enabled: Boolean(userId),
+        staleTime: 15_000,
+        retry: false,
+    });
+    const items = connections.data?.items ?? [];
+    const readyCount = items.filter((item) => item.enabled).length;
+    return (
+        <button
+            type="button"
+            className="agent-composer-top-chip agent-connectors-chip"
+            onClick={() => onOpenMCP?.("connections")}
+            aria-label={readyCount ? `管理连接器，${readyCount} 个已启用` : "连接器与插件市场"}
+            title={readyCount ? `MCP 连接器 · ${readyCount} 个已启用` : "连接器与插件市场"}
+        >
+            <Cable className="agent-connectors-brand size-3.5 shrink-0" aria-hidden="true" />
+            <span>连接器</span>
+            {readyCount > 0 ? <span className="tabular-nums opacity-75">{readyCount}</span> : null}
+        </button>
+    );
+}

@@ -115,6 +115,10 @@ export function thinkingLevelsFor(config?: TextThinkingConfig): ThinkingLevel[] 
     return [...(config.levels || [])].sort((a, b) => rank(a) - rank(b));
 }
 
+export function hasAdjustableThinkingStrength(config?: TextThinkingConfig) {
+    return (config?.mode === "levels" || config?.mode === "always") && config.intensity.kind !== "none" && (config.levels?.filter((level) => level !== "off").length ?? 0) > 1;
+}
+
 /** 与后端 resolveThinkingLevel 相同：空字符串表示不发送思考参数。 */
 export function resolveThinkingLevel(config: TextThinkingConfig | undefined, requested: ThinkingRequest | "" | undefined): ThinkingLevel | "" {
     const levels = thinkingLevelsFor(config);

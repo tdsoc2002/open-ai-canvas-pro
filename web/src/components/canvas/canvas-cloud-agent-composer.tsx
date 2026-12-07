@@ -233,6 +233,7 @@ export function AgentChatComposer({
     blockReason,
     onLongTextPaste,
     topActions,
+    topRight,
     left,
     submitAccessory,
     tray,
@@ -283,6 +284,8 @@ export function AgentChatComposer({
     onLongTextPaste?: (text: string) => void;
     /** 输入卡片上方的独立工具行，不占用输入区或拖拽手柄。 */
     topActions?: ReactNode;
+    /** 输入卡片上方右侧的独立动作（例如连接器入口）。 */
+    topRight?: ReactNode;
     left?: ReactNode;
     /** 发送按钮左侧的附属控件，例如上下文用量环。 */
     submitAccessory?: ReactNode;
@@ -467,7 +470,41 @@ export function AgentChatComposer({
 
     return (
         <div className="agent-composer-wrap min-w-0 shrink-0" onWheelCapture={(event) => event.stopPropagation()}>
-            {topActions ? <div className="agent-composer-top-actions">{topActions}</div> : null}
+            {onAddFiles || topActions || topRight ? (
+                <div className="agent-composer-top-actions">
+                    <div className="agent-composer-top-left">
+                        {onAddFiles ? (
+                            <>
+                                <input
+                                    ref={fileInputRef}
+                                    hidden
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/gif"
+                                    multiple
+                                    onChange={(event) => {
+                                        void onAddFiles(event.target.files);
+                                        event.target.value = "";
+                                    }}
+                                />
+                                <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addItems }}>
+                                    <button
+                                        type="button"
+                                        className="agent-composer-top-chip agent-composer-add"
+                                        disabled={disabled}
+                                        aria-label="添加图片、素材或引用"
+                                        title={addMenu?.disabledReason || "添加：上传图片、从素材库选择、引用选中节点（也可以直接粘贴或拖入图片）"}
+                                    >
+                                        <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                                        <span>添加</span>
+                                    </button>
+                                </Dropdown>
+                            </>
+                        ) : null}
+                        {topActions}
+                    </div>
+                    {topRight}
+                </div>
+            ) : null}
             {/* 队列托盘由外壳承载；连接器并入输入卡，保持单一表面。 */}
             <div className="agent-composer-shell relative" data-has-footer={tray ? "" : undefined}>
                 <AnimatePresence initial={false}>
@@ -510,7 +547,7 @@ export function AgentChatComposer({
                         <span />
                     </button>
                     {canvasSelection ? (
-                        <div className="agent-composer-canvas-selection">
+                        <div className="agent-composer-canvas-selection" hidden={!canvasSelection.count}>
                             <AgentContextChip
                                 tone={!canvasSelection.count || canvasSelection.excluded ? "off" : "default"}
                                 title="发送时会把选中的节点作为重点交给 Agent"
@@ -666,31 +703,8 @@ export function AgentChatComposer({
                         </div>
                     ) : null}
                     <div className="agent-composer-toolbar mt-2">
-                        <div className="agent-composer-controls flex min-w-0 items-center gap-1">
-                            {onAddFiles ? (
-                                <>
-                                    <input
-                                        ref={fileInputRef}
-                                        hidden
-                                        type="file"
-                                        accept="image/png,image/jpeg,image/webp,image/gif"
-                                        multiple
-                                        onChange={(event) => {
-                                            void onAddFiles(event.target.files);
-                                            event.target.value = "";
-                                        }}
-                                    />
-                                    {/* 「+」固定在最左：上传图片、从素材库选择、引用选中节点。 */}
-                                    <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addItems }}>
-                                        <button type="button" className="agent-composer-add" disabled={disabled} aria-label="添加图片、素材或引用" title={addMenu?.disabledReason || "添加：上传图片、从素材库选择、引用选中节点（也可以直接粘贴或拖入图片）"}>
-                                            <Plus className="size-4" aria-hidden="true" />
-                                        </button>
-                                    </Dropdown>
-                                </>
-                            ) : null}
-                            {left}
-                        </div>
-                        <div className="agent-composer-submit flex items-center gap-2">
+                        <div className="agent-composer-controls flex min-w-0 items-center gap-1">{left}</div>
+                        <div className="agent-composer-submit flex items-center gap-1">
                             {submitAccessory}
                             <AnimatePresence initial={false}>
                                 {canStop ? (

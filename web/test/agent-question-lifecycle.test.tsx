@@ -62,7 +62,7 @@ async function questionFixture(initial: CloudAgentUserQuestion) {
     };
     try {
         await render(initial);
-        return { host, answers, errors, render, dispose, commits: () => commits };
+        return { host, answers, errors, render, dispose, commits: () => commits, resetCommits: () => (commits = 0) };
     } catch (error) {
         await dispose();
         throw error;
@@ -153,7 +153,7 @@ test("同一表单保留已选值，切换新问题后使用新默认值", async
     }
 });
 
-test("视频规格单选可修改，多选字段提交稳定 ID 数组", async () => {
+test("单选自动进入下一题，返回时保留选择，多选等待最后确认", async () => {
     const fixture = await questionFixture({
         kind: "form",
         questionId: "video-specs",
@@ -196,10 +196,16 @@ test("视频规格单选可修改，多选字段提交稳定 ID 数组", async (
     const button = (label: string) => Array.from(fixture.host.querySelectorAll("button")).find((item) => item.textContent === label)!;
     try {
         expect(button("9:16").getAttribute("aria-pressed")).toBe("true");
-        expect(button("视频").getAttribute("aria-pressed")).toBe("true");
+        expect(button("视频")).toBeUndefined();
         await act(async () => button("16:9").click());
+        expect(button("16:9")).toBeUndefined();
+        await act(async () => button("上一题").click());
+        expect(button("16:9").getAttribute("aria-pressed")).toBe("true");
+        await act(async () => button("下一题").click());
         await act(async () => button("480P").click());
+        expect(button("视频").getAttribute("aria-pressed")).toBe("true");
         await act(async () => button("字幕").click());
+        expect(fixture.answers).toHaveLength(0);
         await act(async () => button("确认并继续").click());
         const answer = JSON.parse(fixture.answers[0]);
         expect(answer.answers).toEqual({ aspectRatio: "16:9", resolution: "480P", outputs: ["video", "cover", "subtitle"] });
@@ -209,7 +215,7 @@ test("视频规格单选可修改，多选字段提交稳定 ID 数组", async (
     }
 });
 
-test("长表单只有内容区滚动，操作按钮位于滚动区外且提示上下位置", async () => {
+test("长表单每步只显示一道题，导航始终在内容区外", async () => {
     const fixture = await questionFixture({
         kind: "form",
         questionId: "long-form",
@@ -217,27 +223,22 @@ test("长表单只有内容区滚动，操作按钮位于滚动区外且提示�
         options: [],
         fields: Array.from({ length: 16 }, (_, i) => ({ id: `field-${i}`, title: `字段${i}`, type: "text" as const })),
     });
+    const button = (label: string) => [...fixture.host.querySelectorAll("button")].find((item) => item.textContent === label)!;
     try {
         const scroll = fixture.host.querySelector<HTMLElement>(".agent-question-scroll")!;
         const actions = fixture.host.querySelector(".agent-question-actions")!;
-        expect(scroll).not.toBeNull();
         expect(scroll.contains(actions)).toBe(false);
-        expect(scroll.querySelectorAll("[data-agent-field-id]").length).toBe(16);
-        expect(scroll.querySelector("#agent-question-additional-notes")).not.toBeNull();
-        expect(scroll.getAttribute("tabindex")).toBe("0");
-        Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 120 });
-        Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 700 });
-        await act(async () => scroll.dispatchEvent(new dom.Event("scroll")));
-        const up = fixture.host.querySelector<HTMLButtonElement>('[aria-label="向上查看表单"]')!;
-        const down = fixture.host.querySelector<HTMLButtonElement>('[aria-label="向下查看更多选项"]')!;
-        expect(up.disabled).toBe(true);
-        expect(down.disabled).toBe(false);
-        expect(fixture.host.textContent).toContain("下方还有更多选项");
-        scroll.scrollTop = 580;
-        await act(async () => scroll.dispatchEvent(new dom.Event("scroll")));
-        expect(up.disabled).toBe(false);
-        expect(down.disabled).toBe(true);
-        expect(fixture.host.textContent).toContain("已到表单底部");
+        for (let index = 0; index < 16; index += 1) {
+            const fields = [...scroll.querySelectorAll("[data-agent-field-id]")];
+            expect(fields.map((field) => field.getAttribute("data-agent-field-id"))).toEqual([`field-${index}`]);
+            expect(fixture.host.textContent).toContain(`第 ${index + 1} / 16 题`);
+            if (index < 15) {
+                fixture.resetCommits();
+                await act(async () => button("下一题").click());
+            }
+        }
+        expect(scroll.querySelector("details")?.open).toBe(false);
+        expect(button("确认并继续")).toBeDefined();
     } finally {
         await fixture.dispose();
     }
@@ -246,15 +247,10 @@ test("长表单只有内容区滚动，操作按钮位于滚动区外且提示�
 test("必填字段缺失时定位字段，保留表单并且不提交", async () => {
     const fixture = await questionFixture({ kind: "form", questionId: "required", question: "补充需求", options: [], fields: [{ id: "missing", title: "必填需求", type: "text", required: true }] });
     try {
-        const field = fixture.host.querySelector<HTMLElement>('[data-agent-field-id="missing"]')!;
-        let scrolled = false;
-        field.scrollIntoView = () => {
-            scrolled = true;
-        };
+        const input = fixture.host.querySelector('[data-agent-field-id="missing"] input');
         const submit = [...fixture.host.querySelectorAll("button")].find((button) => button.textContent === "确认并继续")!;
         await act(async () => submit.click());
-        expect(scrolled).toBe(true);
-        expect(document.activeElement?.id).toBe("agent-field-missing");
+        expect(document.activeElement).toBe(input);
         expect(fixture.host.querySelector('[role="alert"]')?.textContent).toContain("必填需求");
         expect(fixture.answers).toHaveLength(0);
     } finally {

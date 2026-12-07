@@ -1,10 +1,6 @@
 import { agentToolCategory, agentToolName, agentToolRetryLabel, agentToolStatus, friendlyAgentToolSummary } from "./agent-tool-presentation";
 import { agentToolRetry } from "./agent-tool-retry";
 
-/**
- * 只把辅助活动折进工作记录。正文、错误和需要用户决定的事项始终是独立入口。
- */
-
 export type AgentFeedRecord = {
     id: string;
     role: string;
@@ -17,7 +13,7 @@ export type AgentFeedRecord = {
     mediaBatch?: unknown;
 };
 
-export type AgentFeedSegment<T> = { kind: "activity"; key: string; items: T[] } | { kind: "message"; key: string; item: T };
+export type AgentFeedSegment<T> = { kind: "reply"; key: string; item?: T; previousText: string; activities: T[]; latest: T } | { kind: "message"; key: string; item: T };
 
 function record(value: unknown): Record<string, unknown> {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -97,7 +93,8 @@ export function agentOperationSegmentLabel(items: readonly AgentFeedRecord[]): s
 }
 
 /**
- * 段 key 取第一条活动的 id；思考与工具交替追加时，用户展开的仍是同一份记录。
+ * 正文与辅助活动共用一条回复。沿用首个事件的 key，流式输出和工具追加时保留展开状态。
+ * 用户消息、可见的系统通知、错误和待处理的审批保留在原来的时间线位置。
  */
 export function buildAgentFeedSegments<T extends AgentFeedRecord>(messages: readonly T[]): AgentFeedSegment<T>[] {
     const segments: AgentFeedSegment<T>[] = [];
@@ -107,13 +104,24 @@ export function buildAgentFeedSegments<T extends AgentFeedRecord>(messages: read
         const failureRunId = item.role === "error" ? item.id.match(/^(.+):\d+$/)?.[1] : undefined;
         if (failureRunId && terminalErrors.has(`terminal-${failureRunId}`)) continue;
         if (isAgentCarrierRecord(item)) continue;
-        if (isAgentReasoningRecord(item) || isAgentOperationRecord(item)) {
-            const last = segments[segments.length - 1];
-            if (last?.kind === "activity") last.items.push(item);
-            else segments.push({ kind: "activity", key: item.id, items: [item] });
+        const isActivity = isAgentReasoningRecord(item) || isAgentOperationRecord(item);
+        if (!isActivity && item.role !== "assistant") {
+            segments.push({ kind: "message", key: item.id, item });
             continue;
         }
-        segments.push({ kind: "message", key: item.id, item });
+        if (!isActivity && !item.text.trim()) continue;
+
+        let reply = segments.at(-1);
+        if (reply?.kind !== "reply") {
+            reply = { kind: "reply", key: item.id, previousText: "", activities: [], latest: item };
+            segments.push(reply);
+        }
+        reply.latest = item;
+        if (isActivity) reply.activities.push(item);
+        else {
+            if (reply.item) reply.previousText += `${reply.item.text}\n\n`;
+            reply.item = item;
+        }
     }
     return segments;
 }

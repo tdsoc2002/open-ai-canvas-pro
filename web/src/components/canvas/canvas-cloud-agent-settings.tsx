@@ -5,8 +5,8 @@ import { ArrowLeft, BookMarked, Check, ChevronRight, Cpu, Gauge, LockKeyhole, Se
 
 import { ModelPicker } from "@/components/model-picker";
 import { ThinkingLevelSlider } from "@/components/thinking-level-slider";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { LEGACY_TEXT_THINKING_CONFIG, resolveThinkingLevel, thinkingLevelsFor } from "@/lib/text-thinking";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { hasAdjustableThinkingStrength, resolveThinkingLevel, thinkingLevelsFor, type TextThinkingConfig } from "@/lib/text-thinking";
 import { Switch } from "@/components/ui/base/switch";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import AgentMemoryPane from "@/pages/settings/agent-memory-pane";
@@ -30,6 +30,7 @@ type AgentSettingsProps = {
     config: AiConfig;
     selectedModel: string;
     permissionMode: AgentPermissionMode;
+    thinking?: TextThinkingConfig;
     reasoningMode: AgentReasoningMode;
     onReasoningModeChange: (value: AgentReasoningMode) => void;
     profileView: AgentProfileView | null;
@@ -127,12 +128,32 @@ export function CanvasCloudAgentSettings(props: AgentSettingsProps) {
 
 function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; theme: CanvasTheme; onOpen: (section: SettingsSection) => void }) {
     const canUseSkills = useSkillLibraryAccess();
-    const thinking = modelCapabilityConfigFor(props.config, props.selectedModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG;
+    const { thinking, reasoningMode, onReasoningModeChange } = props;
+    const levels = thinkingLevelsFor(thinking);
+    const enabledLevel = levels.includes("off") ? levels.find((level) => level !== "off") : undefined;
     return (
         <div className="canvas-agent-settings-scroll thin-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
-            <section>
-                <ThinkingLevelSlider levels={thinkingLevelsFor(thinking)} value={props.reasoningMode} resolvedLevel={resolveThinkingLevel(thinking, props.reasoningMode)} onChange={props.onReasoningModeChange} />
-            </section>
+            {hasAdjustableThinkingStrength(thinking) ? (
+                <section>
+                    <SettingLabel label="推理强度" />
+                    <ThinkingLevelSlider levels={levels} value={reasoningMode} resolvedLevel={resolveThinkingLevel(thinking, reasoningMode)} onChange={onReasoningModeChange} />
+                </section>
+            ) : enabledLevel ? (
+                <section>
+                    <SettingLabel label="推理" />
+                    <SegmentedControl<AgentReasoningMode>
+                        ariaLabel="推理"
+                        size="sm"
+                        value={reasoningMode === "auto" || reasoningMode === "off" ? reasoningMode : enabledLevel}
+                        onChange={onReasoningModeChange}
+                        options={[
+                            { value: "auto", label: "模型默认" },
+                            { value: "off", label: "关闭" },
+                            { value: enabledLevel, label: "开启" },
+                        ]}
+                    />
+                </section>
+            ) : null}
             <section>
                 <SettingLabel label="对话模型" />
                 <div className="min-w-0 rounded-xl px-2 py-2" style={{ background: theme.node.fill }}>

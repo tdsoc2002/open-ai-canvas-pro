@@ -515,6 +515,27 @@ test("执行工具时只保留过程行状态，展开可查看真实操作，�
     await render(conversation({ messages: [mutation, { id: "answer", role: "assistant", text: "镜头标题已调整。" }] }));
     expect(liveIndicators()).toHaveLength(0);
     expect(host.textContent).toContain("镜头标题已调整。");
+    expect(host.querySelector(".agent-operation-toggle")).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("同一轮的回复正文连续显示，工具调用集中到一份折叠记录", async () => {
+    const ask: CloudAgentChatMessage = { id: "ask", role: "tool", title: "ask_user", text: "工具执行成功", detail: { eventType: "tool_completed" } };
+    await render(
+        conversation({
+            messages: [{ id: "user", role: "user", text: "制作宣传片" }, { id: "first", role: "assistant", text: "建议拆成两段。" }, mutation, { id: "second", role: "assistant", text: "先确认创作规格。" }, ask],
+        }),
+    );
+    const replies = host.querySelectorAll('[data-agent-role="assistant"]');
+    expect(replies).toHaveLength(1);
+    expect(replies[0].textContent).toContain("建议拆成两段。");
+    expect(replies[0].textContent).toContain("先确认创作规格。");
+    expect(host.querySelectorAll(".agent-operation-toggle")).toHaveLength(1);
+    expect(host.textContent).not.toContain("ask_user");
+    const toggle = host.querySelector<HTMLButtonElement>(".agent-operation-toggle")!;
+    expect(toggle.textContent).toContain("工作记录");
+    await act(async () => toggle.click());
+    expect(host.querySelectorAll(".agent-operation-list > li")).toHaveLength(2);
 });
 
 test("思考和工具交替时只有一份记录，追加步骤保留展开和焦点", async () => {
@@ -672,16 +693,11 @@ test("正文、节点引用、错误重试与展开后的撤销操作仍可访�
     expect(undone).toEqual([{ runId: "run-1", canvasId: "sidebar-canvas", stepId: "call-1", expectedSnapshotHash: "a".repeat(64) }]);
 });
 
-test("结构化提问保留选择和回答动作，不被无正文载体处理吞掉", async () => {
+test("结构化提问和正文共用滚动区，仍可点击回答", async () => {
     const answers: string[] = [];
     const question = { questionId: "question-1", question: "选择创作方向", options: [{ label: "制作短片" }, { label: "制作预告" }] };
-    await render(
-        <>
-            {conversation({ messages: [{ id: "question-1", role: "tool", text: "", question }] })}
-            <AgentQuestionBar question={question} theme={theme} onAnswer={(value) => answers.push(value)} />
-        </>,
-    );
-    expect(host.textContent).toContain("选择创作方向");
+    await render(conversation({ messages: [{ id: "question-1", role: "tool", text: "", question }], actions: <AgentQuestionBar question={question} theme={theme} onAnswer={(value) => answers.push(value)} /> }));
+    expect(host.querySelector("[data-agent-conversation] .agent-question-bar")?.textContent).toContain("选择创作方向");
     expect(host.querySelector(".agent-working-indicator")).toBeNull();
     const choice = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.textContent?.includes("制作短片"));
     expect(choice).toBeDefined();

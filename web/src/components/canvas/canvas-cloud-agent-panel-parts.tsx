@@ -40,7 +40,7 @@ import { agentPermissionLabel, agentPermissionMenuItems, agentPermissionShortLab
 import { Kbd } from "@/components/ui/base/kbd";
 import { ThinkingLevelSlider } from "@/components/thinking-level-slider";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { LEGACY_TEXT_THINKING_CONFIG, THINKING_LEVEL_LABELS, resolveThinkingLevel, thinkingLevelsFor } from "@/lib/text-thinking";
+import { LEGACY_TEXT_THINKING_CONFIG, THINKING_LEVEL_LABELS, hasAdjustableThinkingStrength, resolveThinkingLevel, thinkingLevelsFor, type TextThinkingConfig } from "@/lib/text-thinking";
 import { agentImageApproval, agentVideoApproval, agentApprovalModel } from "@/lib/canvas/agent-media-approval";
 import { mediaSettingIssues } from "@/lib/media-settings";
 import { agentApprovalPresentation } from "@/lib/canvas/agent-approval-presentation";
@@ -549,7 +549,7 @@ export function AgentContextRing({ view, theme }: { view: AgentContextUsageView;
                 onPointerDown={(event) => event.stopPropagation()}
             >
                 {view.compactionError ? (
-                    <TriangleAlert className="size-4.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+                    <TriangleAlert className="size-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
                 ) : (
                     <span
                         className="agent-context-ring-visual"
@@ -627,6 +627,7 @@ export function AgentConversation({
     theme,
     messages,
     references,
+    actions,
     busy,
     activity = "running",
     compact = false,
@@ -655,6 +656,8 @@ export function AgentConversation({
     theme: CanvasTheme;
     messages: CloudAgentChatMessage[];
     references: CanvasResourceReference[];
+    /** 本轮待处理的事项和消息共用滚动区，短窗口时也能滚到。 */
+    actions?: ReactNode;
     busy: boolean;
     activity?: "submitting" | "queued" | "running" | "stopping";
     compact?: boolean;
@@ -698,11 +701,10 @@ export function AgentConversation({
     // 只渲染最近的一小段历史：几千条消息全部挂到 DOM 会让画布拖动明显掉帧。
     const [visibleCount, setVisibleCount] = useState(80);
     const startIndex = Math.max(0, segments.length - visibleCount);
-    const lastMessage = messages.at(-1);
     const tail = segments.at(-1);
     const liveActivity = busy && !approval && activity === "running";
-    const tailItem = tail?.kind === "activity" ? tail.items.at(-1) : tail?.item;
-    const inlineActivity = liveActivity && ((tail?.kind === "activity" && tailItem?.role === "tool") || (tailItem?.role === "assistant" && tailItem.streaming));
+    const latestReplyEvent = tail?.kind === "reply" ? tail.latest : undefined;
+    const inlineActivity = liveActivity && (latestReplyEvent?.role === "tool" || latestReplyEvent?.streaming === true);
     const activityLabel = { submitting: "正在发送…", queued: "等待启动", running: "正在处理", stopping: "正在停止…" }[activity];
     const replyOptionsEnabled = Boolean(onReplyOption) && !busy && !approval;
     const replyTarget = useMemo(() => (replyOptionsEnabled ? agentReplyOptionsTarget(messages) : null), [messages, replyOptionsEnabled]);
@@ -773,25 +775,47 @@ export function AgentConversation({
                             查看更早的 {Math.min(startIndex, 80)} 条记录
                         </button>
                     ) : null}
-                    {segments.slice(startIndex).map((segment, offset) => {
-                        const index = startIndex + offset;
-                        return segment.kind === "activity" ? (
-                            <AgentActivityFeed
-                                key={segment.key}
-                                items={segment.items}
-                                onInspect={pauseFollow}
-                                theme={theme}
-                                references={linkReferences}
-                                onFocusNode={onFocusNode}
-                                onUndo={onUndo ? stableUndo : undefined}
-                                undoStates={undoStates}
-                                live={liveActivity && index === segments.length - 1}
-                            />
-                        ) : (
+                    {segments.slice(startIndex).map((segment) => {
+                        const item = segment.item;
+                        if (segment.kind === "reply") {
+                            const activityLive = liveActivity && segment === tail && segment.latest !== item;
+                            const options = replyTarget && replyTarget.id === item?.id ? replyTarget.options : null;
+                            return (
+                                <div key={segment.key} className="agent-conversation-reply">
+                                    {item ? (
+                                        <AgentChatMessage
+                                            item={item}
+                                            assistantName={appearance.agentName}
+                                            theme={theme}
+                                            references={linkReferences}
+                                            onFocusNode={onFocusNode}
+                                            precedingReplyText={segment.previousText}
+                                            isStreaming={liveActivity && segment === tail && item === latestReplyEvent && item.streaming === true}
+                                            replyOptions={options}
+                                            onReplyOption={options && onReplyOption ? stableReply : undefined}
+                                            replyOptionsDisabled={replyOptionsDisabled}
+                                        />
+                                    ) : null}
+                                    {segment.activities.length ? (
+                                        <AgentActivityFeed
+                                            items={segment.activities}
+                                            onInspect={pauseFollow}
+                                            theme={theme}
+                                            references={linkReferences}
+                                            onFocusNode={onFocusNode}
+                                            onUndo={onUndo ? stableUndo : undefined}
+                                            undoStates={undoStates}
+                                            live={activityLive}
+                                            collapsedLabel={!activityLive || item ? "工作记录" : undefined}
+                                        />
+                                    ) : null}
+                                </div>
+                            );
+                        }
+                        return (
                             <AgentChatMessage
                                 key={segment.key}
                                 item={segment.item}
-                                assistantName={appearance.agentName}
                                 theme={theme}
                                 references={linkReferences}
                                 onFocusNode={onFocusNode}
@@ -800,10 +824,6 @@ export function AgentConversation({
                                 onWithdrawInterjection={onWithdrawInterjection ? stableWithdraw : undefined}
                                 withdrawing={withdrawingInterjectionId === segment.item.id}
                                 onRequeueInterjection={onRequeueInterjection ? stableRequeue : undefined}
-                                isStreaming={liveActivity && segment.item.streaming === true && segment.item === lastMessage}
-                                replyOptions={replyTarget?.id === segment.item.id ? replyTarget.options : null}
-                                onReplyOption={replyTarget?.id === segment.item.id && onReplyOption ? stableReply : undefined}
-                                replyOptionsDisabled={replyOptionsDisabled}
                                 onRetry={onRetryRun && retryableErrorId === segment.item.id ? stableRetry : undefined}
                                 retrying={retryingRun && retryableErrorId === segment.item.id}
                             />
@@ -837,6 +857,7 @@ export function AgentConversation({
                             </motion.div>
                         ) : null}
                     </AnimatePresence>
+                    {actions ? <div className="agent-conversation-actions">{actions}</div> : null}
                 </div>
             </div>
             {awayFromBottom && (messages.length > 0 || busy || approval) ? (
@@ -928,25 +949,105 @@ export function ComposerControls({ config, selectedModel, permissionMode, theme,
     );
 }
 
-export function ComposerModelPicker({ config, selectedModel, onModelChange }: Pick<ComposerControlsProps, "config" | "selectedModel"> & { onModelChange: (model: string) => void }) {
+export function ComposerModelPicker({
+    config,
+    selectedModel,
+    onModelChange,
+    thinking,
+    reasoningMode,
+    onReasoningModeChange,
+}: Pick<ComposerControlsProps, "config" | "selectedModel"> & {
+    onModelChange: (model: string) => void;
+    thinking?: TextThinkingConfig;
+    reasoningMode?: AgentReasoningMode;
+    onReasoningModeChange?: (value: AgentReasoningMode) => void;
+}) {
     return (
-        <div className="agent-composer-model-slot">
-            <ModelPicker
-                config={config}
-                value={selectedModel}
-                capability="text"
-                onChange={onModelChange}
-                variant="creation"
-                layout="agent-compact"
-                adaptiveTrigger
-                fullWidth
-                className="agent-composer-model-trigger !h-7 !min-w-0 !w-full !border-0 !bg-transparent !px-2 !shadow-none"
-                popoverClassName="agent-model-picker-popover"
-                showSelectedPrice={false}
-                showOptionPrices
-                placeholder="选择文本模型"
-            />
-        </div>
+        <>
+            <div className="agent-composer-model-slot">
+                <ModelPicker
+                    config={config}
+                    value={selectedModel}
+                    capability="text"
+                    onChange={onModelChange}
+                    variant="creation"
+                    layout="agent-compact"
+                    adaptiveTrigger
+                    fullWidth
+                    className="agent-composer-model-trigger !h-7 !min-w-0 !w-full !border-0 !bg-transparent !px-2 !shadow-none"
+                    popoverClassName="agent-model-picker-popover"
+                    showSelectedPrice={false}
+                    showOptionPrices
+                    placeholder="选择文本模型"
+                />
+            </div>
+            {hasAdjustableThinkingStrength(thinking) && reasoningMode && onReasoningModeChange ? (
+                <div className="agent-model-thinking-inline">
+                    <ThinkingLevelSlider levels={thinkingLevelsFor(thinking)} value={reasoningMode} resolvedLevel={resolveThinkingLevel(thinking, reasoningMode)} onChange={onReasoningModeChange} />
+                </div>
+            ) : null}
+        </>
+    );
+}
+
+export function ComposerTopSkillActions({
+    skillsOpen,
+    onSkillsOpenChange,
+    selectedSkills,
+    onRemoveSkill,
+}: {
+    skillsOpen: boolean;
+    onSkillsOpenChange: (open: boolean) => void;
+    selectedSkills: Array<{ skillId: string; skillName: string }>;
+    onRemoveSkill?: (skillId: string) => void;
+}) {
+    const { agentName } = useEffectiveCanvasAppearance();
+    const canUseSkills = useSkillLibraryAccess();
+    if (!canUseSkills) return null;
+    return (
+        <>
+            <button
+                type="button"
+                className="agent-composer-top-chip agent-skills-trigger"
+                aria-label={`打开 Skills 技能库${selectedSkills.length ? `，本对话已固定 ${selectedSkills.length} 个` : ""}`}
+                aria-expanded={skillsOpen}
+                aria-haspopup="dialog"
+                title={selectedSkills.length ? `打开技能库 · 本对话已固定 ${selectedSkills.length} 个；${agentName}会按需使用其他已安装技能` : `打开技能库 · ${agentName}会按需使用已安装的技能`}
+                onClick={() => onSkillsOpenChange(true)}
+            >
+                <Blocks className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>技能</span>
+            </button>
+            {selectedSkills.map((skill) => (
+                <span key={skill.skillId} className="agent-composer-skill-tag" title={`本对话已固定技能：${skill.skillName}`}>
+                    <span className="truncate">{skill.skillName}</span>
+                    {onRemoveSkill ? (
+                        <button type="button" className="agent-composer-skill-remove" aria-label={`取消固定技能 ${skill.skillName}`} title="取消固定" onClick={() => onRemoveSkill(skill.skillId)}>
+                            <X className="size-3" aria-hidden="true" />
+                        </button>
+                    ) : null}
+                </span>
+            ))}
+        </>
+    );
+}
+
+export function AgentPermissionControl({ permissionMode, onPermissionChange }: { permissionMode: AgentPermissionMode; onPermissionChange: (mode: AgentPermissionMode) => void }) {
+    const permissionVisual = agentPermissionVisual(permissionMode);
+    const PermissionIcon = permissionVisual.icon;
+    return (
+        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: agentPermissionMenuItems(permissionMode, onPermissionChange) }}>
+            <button
+                type="button"
+                className="agent-permission-trigger"
+                style={{ "--agent-permission-color": permissionVisual.color } as CSSProperties}
+                aria-label={`执行权限：${agentPermissionLabel(permissionMode)}，点击切换`}
+                title={`执行权限：${agentPermissionLabel(permissionMode)}，点击切换`}
+            >
+                <PermissionIcon className="size-3 shrink-0" aria-hidden="true" />
+                <span className="agent-permission-label">{agentPermissionShortLabel(permissionMode)}</span>
+            </button>
+        </Dropdown>
     );
 }
 

@@ -1,8 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { LEGACY_TEXT_THINKING_CONFIG, resolveThinkingLevel, thinkingLevelsFor, thinkingPresetConfig, withThinkingLevels, type TextThinkingConfig } from "../src/lib/text-thinking";
+import { LEGACY_TEXT_THINKING_CONFIG, hasAdjustableThinkingStrength, resolveThinkingLevel, thinkingLevelsFor, thinkingPresetConfig, withThinkingLevels, type TextThinkingConfig } from "../src/lib/text-thinking";
 
 const levels: TextThinkingConfig = { mode: "levels", levels: ["off", "low", "high", "max"], default: "high", switch: { kind: "thinking-type" }, intensity: { kind: "effort" } };
 const always: TextThinkingConfig = { mode: "always", levels: ["low", "high"], switch: { kind: "none" }, intensity: { kind: "gemini-level" } };
+
+test("推理强度需要至少两个可用的开启档位和上游强度映射", () => {
+    expect(hasAdjustableThinkingStrength(levels)).toBe(true);
+    expect(hasAdjustableThinkingStrength(always)).toBe(true);
+    expect(hasAdjustableThinkingStrength(undefined)).toBe(false);
+    expect(hasAdjustableThinkingStrength(LEGACY_TEXT_THINKING_CONFIG)).toBe(false);
+    expect(hasAdjustableThinkingStrength({ ...always, levels: ["high"] })).toBe(false);
+    expect(hasAdjustableThinkingStrength({ ...levels, levels: ["off", "high"] })).toBe(false);
+    expect(hasAdjustableThinkingStrength({ ...levels, intensity: { kind: "none" } })).toBe(false);
+});
 
 // 与后端 TestResolveThinkingLevel 同一组用例，前后端归一规则必须一致。
 describe("resolveThinkingLevel", () => {

@@ -115,7 +115,6 @@ import { loadCloudAgentConversation, mergeCloudAgentConversations, refreshCloudA
 import { canvasCloudAgentConversation, cloudAgentFollowDecision } from "@/lib/canvas/cloud-agent-follow";
 import { resolveCloudAgentModel } from "@/lib/canvas/cloud-agent-model-restore";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { LEGACY_TEXT_THINKING_CONFIG } from "@/lib/text-thinking";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { modelSupportsImageInspection, selectImageInspectionModel } from "@/lib/canvas/image-to-previs-agent";
 import { useActiveTheme } from "@/stores/use-theme-store";
@@ -131,7 +130,7 @@ import { AGENT_SCENE_DEFS, AgentContextChip, AgentSceneCapsules, type AgentScene
 import { CanvasAgentSkillLibraryModal } from "./canvas-agent-skill-library-modal";
 import { useSkillCuration, curationQuery } from "@/components/skills/skill-curation-browser";
 import { CanvasCloudAgentSettings, agentPermissionLabel, type AgentContextKey } from "./canvas-cloud-agent-settings";
-import { AgentConnectorsBar, type AgentMCPDestination } from "./canvas-cloud-agent-connectors";
+import { AgentConnectorsChip, type AgentMCPDestination } from "./canvas-cloud-agent-connectors";
 import { AgentOutboxTray, type AgentOutboxPrimaryAction } from "./canvas-cloud-agent-outbox";
 import { useAgentBudgetPreference } from "./use-agent-budget-preference";
 import { useAgentPanelLayout } from "./use-agent-panel-layout";
@@ -139,7 +138,7 @@ import { useAgentPanelDock } from "./use-agent-panel-dock";
 import { useAgentReasoningPreference } from "./use-agent-reasoning-preference";
 import "./canvas-cloud-agent.css";
 import { appendAgentError, appendUniqueMessage, applyAgentEvent, positiveNumber, type ApprovalState } from "./canvas-cloud-agent-events";
-import { AgentContextRing, AgentConversation, AgentHeader, AgentHistory, AgentLauncher, ComposerControls, ComposerModelPicker } from "./canvas-cloud-agent-panel-parts";
+import { AgentContextRing, AgentConversation, AgentHeader, AgentHistory, AgentLauncher, AgentPermissionControl, ComposerModelPicker, ComposerTopSkillActions } from "./canvas-cloud-agent-panel-parts";
 import { useGlobalAgentStore, type AgentInsertedNode } from "@/stores/use-global-agent-store";
 
 type AgentPanelView = "chat" | "history" | "settings";
@@ -327,6 +326,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const mediaBatch = useMemo(() => latestAgentMediaBatch(messages), [messages]);
     const [dismissedMediaBatchId, setDismissedMediaBatchId] = useState<string | null>(null);
     const pendingQuestion = useMemo(() => pendingAgentQuestion(messages), [messages]);
+    const formQuestion = pendingQuestion?.fields?.length ? pendingQuestion : undefined;
+    const [expandedQuestionPlan, setExpandedQuestionPlan] = useState<typeof pendingQuestion>();
     const [scenePresets, setScenePresets] = useState<SkillPreset[]>([]);
     const [presetApplyingId, setPresetApplyingId] = useState("");
     const presetApplyingRef = useRef<string | null>(null);
@@ -480,7 +481,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         const preferred = config.textModel || config.model || "";
         return textModels.includes(preferred) ? preferred : textModels[0] || "";
     }, [config, restoredModelResolution]);
-    const thinking = useMemo(() => modelCapabilityConfigFor(config, selectedModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG, [config, selectedModel]);
+    const thinking = useMemo(() => modelCapabilityConfigFor(config, selectedModel).text?.thinking, [config, selectedModel]);
     const [reasoningMode, setReasoningMode] = useAgentReasoningPreference(userId, selectedModel, thinking);
     const browsingSkills = canUseSkills && open && (skillsOpen || view === "settings");
     const choosingSceneSkill = canUseSkills && open && skillsOpen;
@@ -489,6 +490,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     // 消息和输入框共用的引用表：每次渲染都新建会让全部消息重新解析 Markdown。
     const conversationReferences = useMemo(() => [...references.filter((reference) => canUseSkills || reference.kind !== "skill"), ...buildSkillMentionReferences(installedSkills)], [references, installedSkills, canUseSkills]);
     const installedSkillIds = useMemo(() => new Set(installedSkills.map((skill) => skill.skillId)), [installedSkills]);
+    const selectedSkills = useMemo(() => {
+        if (!canUseSkills || !selectedSkillIds.length) return [];
+        const byId = new Map(skills.map((skill) => [skill.skillId, skill.skillName]));
+        return selectedSkillIds.flatMap((skillId) => {
+            const skillName = byId.get(skillId);
+            return skillName ? [{ skillId, skillName }] : [];
+        });
+    }, [canUseSkills, selectedSkillIds, skills]);
 
     const [createdSkills, setCreatedSkills] = useState<Skill[]>([]);
     useEffect(() => {
@@ -2554,8 +2563,38 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         </button>
     );
 
-    const panelHidden = !reducedMotion && dock.active ? { opacity: 0, x: 24 } : { opacity: 0 };
     if (hidden) return null;
+
+    const visibleMediaBatch = mediaBatch && mediaBatch.batchId !== dismissedMediaBatchId && mediaBatch.phase !== "approval" ? mediaBatch : null;
+    const conversationActions =
+        planVisible || visibleMediaBatch || pendingQuestion ? (
+            <>
+                {planVisible ? (
+                    <AgentPlanBar
+                        items={planItems}
+                        theme={theme}
+                        minimized={formQuestion ? expandedQuestionPlan !== formQuestion : planMinimized}
+                        terminal={planTerminal || Boolean(run && ["completed", "failed", "cancelled", "rejected"].includes(run.status))}
+                        waitingUser={Boolean(pendingQuestion)}
+                        onToggle={() => {
+                            if (formQuestion) setExpandedQuestionPlan((current) => (current === formQuestion ? undefined : formQuestion));
+                            else setPlanMinimized((value) => !value);
+                        }}
+                    />
+                ) : null}
+                {visibleMediaBatch ? <AgentMediaBatchBar batch={visibleMediaBatch} theme={theme} onFocusNode={onFocusNode} onDismiss={() => setDismissedMediaBatchId(visibleMediaBatch.batchId)} /> : null}
+                {pendingQuestion ? (
+                    <AgentQuestionBar
+                        key={activeConversationId}
+                        question={pendingQuestion}
+                        theme={theme}
+                        disabled={busy || otherAgentRunning || approvalSubmitting || connectionStatus !== "connected"}
+                        onAnswer={(label) => void submit(label)}
+                        onRecordDecision={insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
+                    />
+                ) : null}
+            </>
+        ) : null;
 
     return (
         <>
@@ -2564,9 +2603,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 {open ? (
                     <motion.aside
                         ref={panelElementRef}
-                        initial={panelHidden}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={panelHidden}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
                         transition={{ duration: reducedMotion ? 0 : 0.26, ease: [0.16, 1, 0.3, 1] }}
                         className={`canvas-agent-panel fixed z-[calc(var(--z-toast)+1)] flex min-w-0 flex-col overflow-hidden${dock.active ? " is-docked" : maximized ? " is-maximized" : ""}`}
                         style={
@@ -2638,6 +2677,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         onCollapse={onCollapse}
                                         onModelChange={setModel}
                                         onPermissionChange={setPermissionMode}
+                                        thinking={thinking}
                                         reasoningMode={reasoningMode}
                                         onReasoningModeChange={setReasoningMode}
                                         profileView={profileView}
@@ -2680,14 +2720,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                     />
                                 </motion.div>
                             ) : (
-                                <motion.div
-                                    key="chat"
-                                    className={`flex min-h-0 flex-1 flex-col${pendingQuestion ? " overflow-y-auto overscroll-contain" : ""}`}
-                                    initial={{ opacity: 0, x: -12 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    exit={{ opacity: 0, x: -12 }}
-                                    transition={{ duration: reducedMotion ? 0 : 0.18 }}
-                                >
+                                <div key="chat" className="flex min-h-0 flex-1 flex-col">
                                     <AgentHeader
                                         theme={theme}
                                         compact={joysee}
@@ -2761,6 +2794,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         onUndo={busy || running || otherAgentRunning ? undefined : (target) => void undoCanvasStep(target)}
                                         undoStates={undoStates}
                                         references={conversationReferences}
+                                        actions={conversationActions}
                                         busy={busy || running}
                                         activity={stopping ? "stopping" : busy ? "submitting" : status === "queued" ? "queued" : "running"}
                                         approval={approval}
@@ -2806,28 +2840,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                             {canvasAgent?.cleanupPending ? "当前画布的 Agent 正在收尾，完成后即可使用" : "当前画布有正在执行的 Agent 任务，正在同步对话；同步前暂不重复发送"}
                                         </div>
                                     ) : null}
-                                    {planVisible ? (
-                                        <AgentPlanBar
-                                            items={planItems}
-                                            theme={theme}
-                                            minimized={planMinimized}
-                                            terminal={planTerminal || Boolean(run && ["completed", "failed", "cancelled", "rejected"].includes(run.status))}
-                                            waitingUser={Boolean(pendingQuestion)}
-                                            onToggle={() => setPlanMinimized((value) => !value)}
-                                        />
-                                    ) : null}
-                                    {mediaBatch && mediaBatch.batchId !== dismissedMediaBatchId && mediaBatch.phase !== "approval" ? (
-                                        <AgentMediaBatchBar batch={mediaBatch} theme={theme} onFocusNode={onFocusNode} onDismiss={() => setDismissedMediaBatchId(mediaBatch.batchId)} />
-                                    ) : null}
-                                    {pendingQuestion ? (
-                                        <AgentQuestionBar
-                                            question={pendingQuestion}
-                                            theme={theme}
-                                            disabled={otherAgentRunning || approvalSubmitting || connectionStatus !== "connected"}
-                                            onAnswer={(label) => void submit(label)}
-                                            onRecordDecision={insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
-                                        />
-                                    ) : null}
                                     {historyHydrated && !pendingHydrated ? (
                                         <div className="flex items-center gap-2 px-5 py-2 text-xs" role="status">
                                             <span>提交记录尚未确认，输入保留；画布可继续编辑。</span>
@@ -2857,15 +2869,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         onSubmit={handleComposerSubmit}
                                         onEscape={handleComposerEscape}
                                         tray={outboxTray}
-                                        footer={
-                                            <AgentConnectorsBar
-                                                onOpenMCP={(destination) => {
-                                                    setSettingsSection("mcp");
-                                                    setSettingsMcpTab(destination);
-                                                    setView("settings");
-                                                }}
-                                            />
-                                        }
                                         attachments={composerAttachments}
                                         onAddFiles={addComposerFiles}
                                         onRemoveAttachment={removeDraftAttachment}
@@ -2886,24 +2889,32 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         references={conversationReferences}
                                         slashSkills={installedSkills}
                                         includeAssetLibrary={false}
-                                        submitAccessory={<AgentContextRing view={contextUsageView} theme={theme} />}
-                                        topActions={<ComposerModelPicker config={config} selectedModel={selectedModel} onModelChange={setModel} />}
-                                        left={
-                                            <ComposerControls
-                                                config={config}
-                                                selectedModel={selectedModel}
-                                                permissionMode={permissionMode}
-                                                theme={theme}
-                                                onPermissionChange={setPermissionMode}
-                                                reasoningMode={reasoningMode}
-                                                onReasoningModeChange={setReasoningMode}
+                                        topActions={
+                                            <ComposerTopSkillActions
                                                 skillsOpen={skillsOpen}
                                                 onSkillsOpenChange={setSkillsOpen}
-                                                selectedSkillCount={selectedSkillIds.length}
+                                                selectedSkills={selectedSkills}
+                                                onRemoveSkill={(skillId) => setSelectedSkillIds((current) => current.filter((item) => item !== skillId))}
                                             />
                                         }
+                                        topRight={
+                                            <AgentConnectorsChip
+                                                onOpenMCP={(destination) => {
+                                                    setSettingsSection("mcp");
+                                                    setSettingsMcpTab(destination);
+                                                    setView("settings");
+                                                }}
+                                            />
+                                        }
+                                        left={<ComposerModelPicker config={config} selectedModel={selectedModel} onModelChange={setModel} thinking={thinking} reasoningMode={reasoningMode} onReasoningModeChange={setReasoningMode} />}
+                                        submitAccessory={
+                                            <>
+                                                <AgentPermissionControl permissionMode={permissionMode} onPermissionChange={setPermissionMode} />
+                                                <AgentContextRing view={contextUsageView} theme={theme} />
+                                            </>
+                                        }
                                     />
-                                </motion.div>
+                                </div>
                             )}
                         </AnimatePresence>
                     </motion.aside>
