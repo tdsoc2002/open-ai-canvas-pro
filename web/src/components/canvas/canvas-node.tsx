@@ -10,7 +10,6 @@ import {
     Copy,
     Download,
     History,
-    Image as ImageIcon,
     Images,
     Lock,
     Maximize2,
@@ -863,13 +862,13 @@ function NodeExternalHeader({
         >
             {showTitle ? (
                 <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" style={{ maxWidth: maxHeaderWidth }}>
-                    <Icon className="size-3 shrink-0" strokeWidth={1.8} />
+                    {Icon ? <Icon className="size-3 shrink-0" strokeWidth={1.8} /> : null}
                     {editing ? (
                         <input
                             autoFocus
                             value={draft}
                             readOnly={!editable}
-                            className="h-6 min-w-20 max-w-[190px] flex-1 truncate rounded bg-transparent px-2 text-xs font-medium outline-none"
+                            className={`h-6 min-w-20 max-w-[190px] flex-1 truncate rounded bg-transparent text-xs font-medium outline-none ${Icon ? "px-2" : "pl-0 pr-2 text-left"}`}
                             style={{ background: "transparent", color: theme.node.text }}
                             onChange={(event) => onDraftChange(event.target.value)}
                             onFocus={(event) => event.currentTarget.select()}
@@ -883,12 +882,12 @@ function NodeExternalHeader({
                     ) : editable ? (
                         <button
                             type="button"
-                            className="group flex min-w-0 flex-1 items-center gap-1 rounded px-0.5 text-xs font-medium outline-none transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1"
+                            className={`group flex min-w-0 flex-1 items-center gap-1 rounded text-xs font-medium outline-none transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 ${Icon ? "px-0.5" : "px-0 text-left"}`}
                             style={{ opacity: active ? 1 : 0.78, outlineColor: theme.node.muted }}
                             onClick={onEdit}
                             aria-label={`编辑节点名称：${node.title}`}
                         >
-                            <span className="min-w-0 flex-1 truncate" title={node.title}>
+                            <span className={`min-w-0 truncate${Icon ? " flex-1" : ""}`} title={node.title}>
                                 {node.title}
                             </span>
                             <Pencil className="size-2.5 shrink-0 opacity-55 transition-opacity group-hover:opacity-100" />
@@ -915,9 +914,9 @@ function NodeExternalHeader({
 }
 
 function nodeTypeIcon(node: CanvasNodeData) {
+    if (node.type === CanvasNodeType.Image) return null;
     if (node.metadata?.workflowKind === "character") return UserRound;
     const type = node.type;
-    if (type === CanvasNodeType.Image) return ImageIcon;
     if (type === CanvasNodeType.Video) return Video;
     if (type === CanvasNodeType.Audio) return Music2;
     if (type === CanvasNodeType.Drawing) return Brush;
