@@ -66,7 +66,7 @@ let composer: Record<string, any>;
 let header: Record<string, any>;
 let conversationUI: Record<string, any>;
 let historyUI: Record<string, any>;
-let controls: Record<string, any>;
+let skillControls: Record<string, any>;
 let modelPicker: Record<string, any>;
 const silent = () => {};
 mock.module("file-saver", () => ({ saveAs: silent }));
@@ -217,8 +217,9 @@ mock.module("@/components/canvas/canvas-cloud-agent-panel-parts", () => ({
             </button>
         );
     },
-    ComposerControls: (props: any) => {
-        controls = props;
+    AgentPermissionControl: () => null,
+    ComposerTopSkillActions: (props: any) => {
+        skillControls = props;
         return (
             <button type="button" onClick={() => props.onSkillsOpenChange(true)}>
                 打开技能库
@@ -249,7 +250,7 @@ mock.module("@/components/skills/skill-recommendations-modal", () => ({ SkillRec
 mock.module("@/components/canvas/canvas-cloud-agent-settings", () => ({ CanvasCloudAgentSettings: () => null, agentPermissionLabel: (mode: string) => mode }));
 mock.module("@/components/canvas/canvas-cloud-agent-composer", () => ({ AGENT_SCENE_DEFS: [], AgentContextChip: () => null, AgentSceneCapsules: () => null }));
 mock.module("@/services/cloud-agent-outbox", () => ({ loadCloudAgentOutbox: async () => null, saveCloudAgentOutbox: async () => {}, clearCloudAgentOutbox: async () => {} }));
-mock.module("@/components/canvas/canvas-cloud-agent-connectors", () => ({ AgentConnectorsBar: () => null }));
+mock.module("@/components/canvas/canvas-cloud-agent-connectors", () => ({ AgentConnectorsChip: () => null }));
 mock.module("@/components/canvas/use-agent-panel-layout", () => ({ useAgentPanelLayout: () => ({ style: {}, pointerHandlers: {}, reset: silent, onResizeKeyDown: silent }) }));
 
 const { CanvasCloudAgentPanel } = await import("@/components/canvas/canvas-cloud-agent-panel");
@@ -366,7 +367,7 @@ function configureModels(ambiguous: boolean, thinking?: TextThinkingConfig) {
     useConfigStore.setState({ config });
 }
 
-test("技能组合只在主动打开技能库后请求，模型控件独立置于输入区顶部", async () => {
+test("技能组合只在主动打开技能库后请求，技能和模型控件分列输入区上下", async () => {
     const mounted = await mount(chat("empty", null), []);
     try {
         expect(skillRequests).not.toContain("presets");
@@ -374,10 +375,10 @@ test("技能组合只在主动打开技能库后请求，模型控件独立置�
         const modelButton = document.querySelector("[data-test-composer-model]");
         const draft = document.querySelector("textarea");
         expect(Boolean(modelButton && draft && skills)).toBe(true);
-        expect(Boolean(modelButton!.compareDocumentPosition(draft!) & dom.Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-        expect(Boolean(draft!.compareDocumentPosition(skills!) & dom.Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        expect(Boolean(skills!.compareDocumentPosition(draft!) & dom.Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        expect(Boolean(draft!.compareDocumentPosition(modelButton!) & dom.Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         await act(async () => skills!.click());
-        expect(controls.skillsOpen).toBe(true);
+        expect(skillControls.skillsOpen).toBe(true);
         expect(skillRequests.filter((request) => request === "presets")).toHaveLength(1);
     } finally {
         await mounted.close();
@@ -395,7 +396,7 @@ test("普通聊天和窗口聚焦跳过技能查询，输入技能快捷键才�
         expect(skillRequests).toEqual(["installed"]);
         await act(async () => composer.onPromptChange("/"));
         expect(skillRequests).toEqual(["installed"]);
-        await act(async () => controls.onSkillsOpenChange(true));
+        await act(async () => skillControls.onSkillsOpenChange(true));
         expect(skillRequests).toContain("presets");
         expect(skillRequests).toContain("created");
         await act(async () => composer.onPromptChange("请用/分镜。"));
@@ -1176,11 +1177,11 @@ test("Agent 推理档位按账号和模型保存，面板重建后恢复并用�
     const mounted = await mount(initial, [initial]);
     try {
         await act(async () => configureModels(false, alwaysThinking));
-        expect(controls.reasoningMode).toBe("auto");
-        await act(async () => controls.onReasoningModeChange("high"));
+        expect(modelPicker.reasoningMode).toBe("auto");
+        await act(async () => modelPicker.onReasoningModeChange("high"));
         await act(async () => modelPicker.onModelChange("local-test::local-agent-test"));
-        expect(controls.reasoningMode).toBe("auto");
-        await act(async () => controls.onReasoningModeChange("low"));
+        expect(modelPicker.reasoningMode).toBe("auto");
+        await act(async () => modelPicker.onReasoningModeChange("low"));
     } finally {
         await mounted.close();
     }
@@ -1188,11 +1189,11 @@ test("Agent 推理档位按账号和模型保存，面板重建后恢复并用�
     const reloaded = await mount(initial, [initial]);
     try {
         await act(async () => configureModels(false, alwaysThinking));
-        expect(controls.reasoningMode).toBe("high");
+        expect(modelPicker.reasoningMode).toBe("high");
         await act(async () => modelPicker.onModelChange("local-test::local-agent-test"));
-        expect(controls.reasoningMode).toBe("low");
+        expect(modelPicker.reasoningMode).toBe("low");
         await act(async () => modelPicker.onModelChange("paid-channel::paid-model"));
-        expect(controls.reasoningMode).toBe("high");
+        expect(modelPicker.reasoningMode).toBe("high");
         await act(async () => composer.onPromptChange("沿用上次的推理档位"));
         await act(async () => {
             composer.onSubmit();
@@ -1206,7 +1207,7 @@ test("Agent 推理档位按账号和模型保存，面板重建后恢复并用�
             useUserStore.setState({ user: { id: "other-user", username: "other", displayName: "other", role: "user", status: "active" } });
             await settle();
         });
-        expect(controls.reasoningMode).toBe("auto");
+        expect(modelPicker.reasoningMode).toBe("auto");
     } finally {
         await reloaded.close();
     }
@@ -1217,8 +1218,8 @@ test("后台取消关闭档位后，Agent 读取和提交模型默认档", async
     const mounted = await mount(initial, [initial]);
     try {
         await act(async () => configureModels(false, { ...alwaysThinking, mode: "levels", levels: ["off", "low", "medium", "high"] }));
-        await act(async () => controls.onReasoningModeChange("off"));
-        expect(controls.reasoningMode).toBe("off");
+        await act(async () => modelPicker.onReasoningModeChange("off"));
+        expect(modelPicker.reasoningMode).toBe("off");
     } finally {
         await mounted.close();
     }
@@ -1226,7 +1227,7 @@ test("后台取消关闭档位后，Agent 读取和提交模型默认档", async
     const reloaded = await mount(initial, [initial]);
     try {
         await act(async () => configureModels(false, alwaysThinking));
-        expect(controls.reasoningMode).toBe("auto");
+        expect(modelPicker.reasoningMode).toBe("auto");
         await act(async () => composer.onPromptChange("使用模型默认的推理档位"));
         await act(async () => {
             composer.onSubmit();

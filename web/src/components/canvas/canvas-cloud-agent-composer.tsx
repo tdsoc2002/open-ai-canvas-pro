@@ -440,7 +440,7 @@ export function AgentChatComposer({
             : Array.from(data.items || [])
                   .filter((entry) => entry.kind === "file")
                   .map((entry) => entry.getAsFile())
-                  .filter((file): file is File => Boolean(file) && isImageFile(file));
+                  .filter((file): file is File => file !== null && isImageFile(file));
         const text = data.getData("text/plain");
         // 从访达复制文件时 text/plain 是文件名，不当成要粘贴的文字。
         const pastedText = images.some((file) => file.name === text.trim()) ? "" : text;
