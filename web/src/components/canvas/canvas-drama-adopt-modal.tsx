@@ -141,8 +141,6 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
 
     return (
         <AppModal open centered title={t("canvasA.dramaAdopt.title")} width={520} onCancel={onClose} okText={t("canvasA.dramaAdopt.ok")} confirmLoading={submitting} okButtonProps={{ disabled: Boolean(blocker) }} onOk={() => void submit()}>
-            <p className="mb-4 text-sm text-muted-foreground">{isVideo ? t("canvasA.dramaAdopt.videoIntro") : t("canvasA.dramaAdopt.imageIntro")}</p>
-
             {isVideo ? (
                 <div className="grid gap-3">
                     <label className="grid gap-1 text-xs text-muted-foreground">

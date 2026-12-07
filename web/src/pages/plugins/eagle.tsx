@@ -152,7 +152,6 @@ export default function EagleLibraryPage() {
             <WorkspacePage grid className="library-page eagle-library-page">
                 <PageHeader
                     title="Eagle 素材库"
-                    description={`把 Eagle 作为${brandName}的外部素材来源，直接浏览和管理 Eagle 原始文件。`}
                     actions={
                         <Button icon={<ArrowLeft className="size-3.5" />} onClick={() => navigate("/assets")}>
                             返回{brandName}素材库
@@ -164,7 +163,6 @@ export default function EagleLibraryPage() {
                         <FolderOpen className="size-7" aria-hidden="true" />
                     </span>
                     <h2 className="mt-4 text-base font-semibold">先启用 Eagle 素材来源</h2>
-                    <p className="mt-2 max-w-md text-sm leading-6 text-foreground/55">启用后，这里会直接显示 Eagle 原本的文件夹和文件，不会把素材复制成{brandName}本地素材。</p>
                     <Button type="primary" className="mt-5" icon={<Settings2 className="size-4" />} onClick={() => navigate("/plugins?search=Eagle")}>
                         管理 Eagle 连接
                     </Button>

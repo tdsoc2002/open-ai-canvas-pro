@@ -210,9 +210,6 @@ export function PromptPreferencesPane() {
                 <section className="flex min-h-0 flex-col lg:col-span-2">
                     <div className="mb-3 shrink-0">
                         <h3 className="text-sm font-semibold">{mode === "inherit" ? t("account.settings.prompts.inheritTitle") : mode === "append" ? t("account.settings.prompts.appendTitle") : t("account.settings.prompts.rewriteTitle")}</h3>
-                        <p className="mt-1 text-xs leading-5 text-foreground/50">
-                            {mode === "inherit" ? t("account.settings.prompts.inheritHint") : mode === "append" ? t("account.settings.prompts.appendHint") : t("account.settings.prompts.rewriteHint")}
-                        </p>
                     </div>
                     {mode === "append" ? (
                         <Input.TextArea className="min-h-96 resize-none" value={appendContent} maxLength={12000} showCount placeholder={t("account.settings.prompts.appendPlaceholder")} onChange={(event) => setAppendContent(event.target.value)} />

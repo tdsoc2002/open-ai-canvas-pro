@@ -143,7 +143,6 @@ export function TeamMembersPane() {
         <TeamManagementPage fill>
             <PageHeader
                 title="成员与邀请"
-                description="成员共享团队内容，个人账号与个人积分保持独立。"
                 actions={
                     owner ? (
                         <Button type="primary" icon={<UserPlus aria-hidden />} onClick={() => setOpen(true)}>
@@ -171,7 +170,6 @@ export function TeamMembersPane() {
             <AppModal centered title={team.parentId ? "邀请公司成员加入小组" : "邀请平台用户"} open={open} onCancel={() => setOpen(false)} footer={null}>
                 <div className="space-y-4">
                     <Input.Search value={search} onChange={(event) => setSearch(event.target.value)} placeholder="输入账号或名称" aria-label="查找平台用户" />
-                    <p className="text-xs text-foreground/60">{team.parentId ? `可邀请已加入「${team.parentName}」的成员。` : "对方接受后才会加入团队。"}同名用户请核对账号。</p>
                     {candidates.isError ? <Alert type="error" title={candidates.error.message} /> : null}
                     {query && candidates.isFetching ? <p role="status">正在搜索…</p> : null}
                     {query && candidates.data?.length === 0 ? <p>未找到可匹配的用户</p> : null}

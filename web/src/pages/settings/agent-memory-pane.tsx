@@ -308,15 +308,6 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
             <div className="grid w-full shrink-0 gap-y-4 rounded-xl border border-border bg-surface-secondary/25 px-4 py-4 @sm:px-6 @2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] @2xl:px-10">
                 <div className="flex min-w-0 flex-col items-start justify-center gap-2.5 @2xl:pe-10">
                     <SegmentedControl size="sm" ariaLabel={t("account.settings.memory.mode")} value={doc?.mode || "auto"} options={AGENT_MEMORY_MODES} onChange={(value) => void changeMode(value)} disabled={savingMode || !doc} />
-                    {doc ? (
-                        <div className="grid w-full text-caption text-muted-foreground">
-                            {AGENT_MEMORY_MODES.map(({ value }) => (
-                                <p key={value} className={`col-start-1 row-start-1 ${value === doc.mode ? "" : "invisible"}`} aria-hidden={value !== doc.mode}>
-                                    {t(`account.settings.memory.modeDescriptions.${value}`)}
-                                </p>
-                            ))}
-                        </div>
-                    ) : null}
                 </div>
                 {doc ? (
                     <div className="flex min-w-0 flex-col justify-center gap-1.5 border-t border-border/70 pt-4 @2xl:border-s @2xl:border-t-0 @2xl:ps-12 @2xl:pt-0">
@@ -365,11 +356,6 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
                         icon={<BookMarked size={32} className="text-foreground" aria-hidden="true" />}
                         className={compact ? "min-h-0 flex-1 py-8" : "min-h-[200px] grow py-10"}
                         title={t("account.settings.memory.emptyTitle")}
-                        description={
-                            <span className={doc.mode === "off" ? "invisible" : undefined} aria-hidden={doc.mode === "off"}>
-                                {t("account.settings.memory.emptyDescription")}
-                            </span>
-                        }
                         action={
                             <Button type="primary" icon={<Plus className="size-4" />} onClick={() => setEditorOpen(true)}>
                                 {t("account.settings.memory.add")}

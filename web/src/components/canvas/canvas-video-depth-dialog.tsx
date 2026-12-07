@@ -71,7 +71,6 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
                 </div>
             )}
         >
-            <p className="mb-4 text-sm text-muted-foreground">逐帧生成相对深度视频，用于动作与运镜参考。确认后创建连接原视频的结果节点，原视频保留。</p>
             <p className="mb-4 text-sm text-muted-foreground">源视频最长 {maxSeconds} 秒，分辨率不超过 2K。输出为 HEVC 视频，部分浏览器可能无法直接播放，可下载使用。</p>
             {node.metadata?.durationMs ? <p className="mb-4 text-sm">源视频：{(node.metadata.durationMs / 1000).toFixed(1)} 秒</p> : null}
             {models.length > 1 ? <Select aria-label="深度处理模型" className="mb-4 w-full" value={model} onChange={setModel} options={models.map((value) => ({ value, label: modelDisplayName(config, value) }))} /> : null}

@@ -159,7 +159,6 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
             <WorkspaceState
                 compact
                 title="姿势库还没有内容"
-                description={isAdmin ? "在后台「姿势库」导入姿势数据并同步图片后，就能在这里选用。" : "站点管理员添加姿势后即可在这里选用。"}
                 action={
                     isAdmin ? (
                         <Button type="primary" href="/admin/pose-library" target="_blank" rel="noopener">

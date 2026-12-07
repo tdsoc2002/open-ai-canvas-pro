@@ -410,7 +410,6 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
                     <header className="rgn-panel-header">
                         <div className="rgn-panel-heading">
                             <h2>区域标注</h2>
-                            <p>框选区域后，用 @区域N 分别描述要怎么改</p>
                         </div>
                         <button type="button" className="rgn-close" aria-label="关闭" onClick={onClose}>
                             <X className="size-4" />

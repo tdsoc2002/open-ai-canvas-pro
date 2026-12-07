@@ -119,7 +119,6 @@ export function ArkRealGroupComposer({ config, resume, onCancel, onVerified, onS
             <header className="ark-composer-head">
                 <div>
                     <h3>{t("library.ark.create.real")}</h3>
-                    <p>{t("library.ark.kindHints.real")}</p>
                 </div>
                 <Button type="text" icon={<X className="size-4" />} aria-label={t("common.cancel")} onClick={() => (session ? void cancel() : onCancel())} />
             </header>
@@ -216,7 +215,6 @@ export function ArkVirtualGroupComposer({ config, onCancel, onCreated }: Compose
             <header className="ark-composer-head">
                 <div>
                     <h3>{t("library.ark.virtualFlow.title")}</h3>
-                    <p>{t("library.ark.kindHints.virtual")}</p>
                 </div>
                 <Button type="text" icon={<X className="size-4" />} aria-label={t("common.cancel")} onClick={onCancel} />
             </header>

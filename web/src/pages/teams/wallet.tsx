@@ -128,7 +128,6 @@ export function TeamWalletPane() {
         <TeamManagementPage fill>
             <PageHeader
                 title={owner ? "团队积分" : "我的团队额度"}
-                description="公共池中的积分由所有者划拨。分给你的额度只能在当前空间消费。"
                 actions={
                     owner ? (
                         <>

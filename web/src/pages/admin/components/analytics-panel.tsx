@@ -357,10 +357,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
             <div className="admin-analytics-overview-grid">
                 <section className="admin-analytics-trend-section" aria-labelledby="admin-analytics-trend-title">
                     <div className="admin-analytics-section-heading">
-                        <div>
-                            <h2 id="admin-analytics-trend-title">{trendTitle}</h2>
-                            <p>{trendMetric === "volume" ? "生成任务与模型生成请求分开统计，不含状态查询、下载与保存。" : trendMetric === "quality" ? "成功率按模型生成请求计算；没有请求的日期留空。" : "活跃用户按自然日去重统计。"}</p>
-                        </div>
+                        <h2 id="admin-analytics-trend-title">{trendTitle}</h2>
                         <div className="admin-analytics-trend-switch" role="group" aria-label="趋势指标">
                             {(
                                 [

@@ -66,7 +66,6 @@ export function CreationAgentEntry({ compact = false, modeControl }: { compact?:
             <div className="creation-agent-copy">
                 {compact ? null : <span className="creation-agent-eyebrow">{agentName}</span>}
                 <h2>{t(compact ? "create.agentEntry.compactTitle" : "create.agentEntry.title")}</h2>
-                <p>{t("create.agentEntry.description", { agentName })}</p>
             </div>
             <div className="creation-agent-actions">
                 <Button type="primary" loading={busy} disabled={!hydrated} onClick={() => void start()}>

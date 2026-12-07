@@ -66,9 +66,6 @@ export function CanvasDramaEmptyState({ dramaName, studioPath, episodeLabel, onP
                     </span>
                     <div className="min-w-0">
                         <h2 className="truncate text-sm font-semibold">{dramaName} · 精修画布</h2>
-                        <p className="mt-0.5 text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
-                            从左侧短剧侧栏投送设定、剧情段或成片；精修后在节点工具栏点“采用到短剧”写回。
-                        </p>
                     </div>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2">

@@ -96,7 +96,6 @@ export function CanvasNodeTextEditDialog({ dataUrl, open, onClose, onDetect, onC
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <h3 className="text-lg font-semibold">识别图片文字</h3>
-                            <p className="mt-1 text-sm opacity-60">逐行修改文字，位置描述只用于帮助模型定位。</p>
                         </div>
                         {requested ? (
                             <Button size="small" icon={<RefreshCw className="size-3.5" />} onClick={() => void detect()} disabled={loading}>

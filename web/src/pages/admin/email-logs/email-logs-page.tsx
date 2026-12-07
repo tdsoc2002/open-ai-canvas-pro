@@ -127,7 +127,6 @@ export default function EmailLogsPage() {
     return (
         <AdminPageFrame
             title="邮件发送记录"
-            description="保留 90 天 · 不保存正文和验证码"
             actions={
                 <div className="flex items-center gap-2">
                     <Link to="/admin/settings/email">

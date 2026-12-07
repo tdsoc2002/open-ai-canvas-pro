@@ -30,7 +30,6 @@ export function TokenPriceRulesSection({ form, onDirty }: { form: FormInstance<F
             <div className="admin-token-rules-header">
                 <header className="admin-model-editor-section-heading">
                     <h2>分时与上下文价格</h2>
-                    <p>按上海时间的时段和输入 Token 区间设置独立 Token 价格；任务创建时锁定时段，结算时按上游真实输入 Token 选档，都未命中时使用基础价格。</p>
                 </header>
                 <div className="admin-price-tier-toggle">
                     <span>启用扩展</span>

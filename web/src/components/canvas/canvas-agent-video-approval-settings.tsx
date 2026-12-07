@@ -112,9 +112,6 @@ export function CanvasAgentVideoApprovalSettings({ initial, value, theme, disabl
             <p className="text-xs" style={{ color: theme.node.text }}>
                 {t("canvasA.approval.spec", { spec: [settings.size, settings.quality, settings.durationSeconds ? t("canvasA.approval.seconds", { count: settings.durationSeconds }) : ""].filter(Boolean).join(" · ") })}
             </p>
-            <p className="text-xs" style={{ color: theme.node.muted }}>
-                {t("canvasA.approval.note")}
-            </p>
         </fieldset>
     );
 }

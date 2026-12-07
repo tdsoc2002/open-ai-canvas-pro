@@ -45,7 +45,6 @@ export function CreationHistoryConflicts({ session, status, busy }: { session: C
                 {t("create.historySync.manage", { count: status.backupCount })}
             </button>
             <AppModal open={open} title={t("create.historySync.backupsTitle")} onCancel={() => setOpen(false)} footer={null} width={680}>
-                <p className="mb-4 text-sm text-foreground/60">{t("create.historySync.backupsDescription")}</p>
                 <Button
                     className="mb-4"
                     onClick={() => {

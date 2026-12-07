@@ -209,7 +209,6 @@ export function CanvasWorkspaceToolPanel({ onInsert }: CanvasWorkspaceToolPanelP
     }
 
     const emptyTitle = feedTab === "favorites" ? "还没有收藏工具" : feedTab === "custom" ? "还没有自定义工具" : "没有匹配工具";
-    const emptyDescription = feedTab === "custom" ? "点击右上角“+”新建一个工具。" : "换一个分类或关键词继续搜索。";
     const preview = previewTool ? resolveToolPreview(previewTool) : null;
 
     return (
@@ -296,7 +295,7 @@ export function CanvasWorkspaceToolPanel({ onInsert }: CanvasWorkspaceToolPanelP
                         ) : null}
                     </>
                 ) : (
-                    <WorkspaceState icon="canvas" compact title={emptyTitle} description={emptyDescription} />
+                    <WorkspaceState icon="canvas" compact title={emptyTitle} />
                 )}
             </div>
 

@@ -225,7 +225,6 @@ export function RunningHubSettingsPane() {
             <div className="settings-pane-header">
                 <div className="min-w-0">
                     <h2>{t("settings.sections.runninghub.label")}</h2>
-                    <p>{t("account.settings.runninghub.description")}</p>
                 </div>
                 <Switch checked={runningHub.enabled} checkedChildren={t("account.layout.oss.switchOn")} unCheckedChildren={t("account.layout.oss.switchOff")} onChange={(enabled) => update({ enabled })} />
             </div>

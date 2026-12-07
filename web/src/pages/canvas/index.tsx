@@ -601,7 +601,7 @@ export default function CanvasPage() {
                 ) : null}
 
                 {folderId && foldersQuery.isSuccess && !activeFolder ? (
-                    <WorkspaceState icon="canvas" title="文件夹不存在" description="可返回画布库查找画布。" />
+                    <WorkspaceState icon="canvas" title="文件夹不存在" />
                 ) : userId && libraryQuery.isError && !hasRenderableProjects ? (
                     <WorkspaceErrorState compact title="画布列表读取失败" description={libraryQuery.error instanceof Error ? libraryQuery.error.message : "请检查网络后重试。"} actionLabel="重试" onRetry={() => void libraryQuery.refetch()} />
                 ) : !hydrated || (userId && ((folderId && foldersQuery.isPending) || (libraryQuery.isPending && !hasRenderableProjects))) ? (
@@ -661,7 +661,7 @@ export default function CanvasPage() {
                         }}
                     />
                 ) : folderId ? (
-                    <WorkspaceState icon="canvas" title="文件夹里还没有画布" description="可在画布库选择画布，再移动到这个文件夹。" />
+                    <WorkspaceState icon="canvas" title="文件夹里还没有画布" />
                 ) : (
                     <WorkspaceState
                         icon="canvas"
@@ -696,7 +696,6 @@ export default function CanvasPage() {
                 onOk={() => void associateSelected()}
                 centered
             >
-                <p className="mb-3 text-sm text-foreground/60">选中的画布会保留原有节点和本地媒体，只增加项目关联。</p>
                 <Select
                     className="w-full"
                     value={associationProjectId || undefined}

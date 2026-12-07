@@ -80,7 +80,7 @@ const permissionOptions: Array<{ value: AgentPermissionMode; label: string; shor
     { value: "auto", label: "自动执行", short: "自动", icon: CirclePlay, color: "var(--status-success)" },
 ];
 
-const contextOptions: Array<{ value: AgentContextKey; label: string; description: string }> = [{ value: "canvas", label: "画布节点目录", description: "每次请求只带节点 id、类型和标题；正文按页读取，不含媒体或未同步修改" }];
+const contextOptions: Array<{ value: AgentContextKey; label: string }> = [{ value: "canvas", label: "画布节点目录" }];
 
 export function CanvasCloudAgentSettings(props: AgentSettingsProps) {
     const agentName = useAppearanceStore(selectAgentName);
@@ -91,7 +91,6 @@ export function CanvasCloudAgentSettings(props: AgentSettingsProps) {
     const [mcpTab, setMcpTab] = useState<AgentMCPSettingsTab>(props.initialMcpTab || "connections");
     const { theme } = props;
     const title = section === "home" ? `${agentName}设置` : sectionTitle(section);
-    const subtitle = section === "home" ? "只影响下一次新运行" : section === "memories" ? "仅你可见" : null;
     const goHome = () => setSection("home");
 
     useEffect(() => {
@@ -106,7 +105,6 @@ export function CanvasCloudAgentSettings(props: AgentSettingsProps) {
                 <Button type="text" shape="circle" icon={<ArrowLeft className="size-4" />} onClick={section === "home" ? props.onBack : goHome} aria-label={section === "home" ? "返回对话" : "返回设置"} />
                 <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold">{title}</div>
-                    {subtitle ? <div className="mt-0.5 text-[var(--fs-label)] opacity-40">{subtitle}</div> : null}
                 </div>
                 {section === "skills" ? (
                     <span className="rounded-full px-2 py-1 text-[var(--fs-label)] opacity-50" style={{ background: theme.node.fill }}>
@@ -175,9 +173,6 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                         );
                     })}
                 </div>
-                <p className="mt-2 text-xs leading-5" style={{ color: theme.node.muted }}>
-                    自动执行受授权和预算限制；图片、视频生成仍需审批。
-                </p>
             </section>
             <section>
                 <SettingLabel label="能力与范围" />
@@ -205,7 +200,6 @@ function MemoriesWorkspace() {
 }
 
 function SkillsWorkspace({ props, theme, tab, onTabChange }: { props: AgentSettingsProps; theme: CanvasTheme; tab: "installed" | "market"; onTabChange: (tab: "installed" | "market") => void }) {
-    const agentName = useAppearanceStore(selectAgentName);
     const [modeSavingId, setModeSavingId] = useState("");
     const query = props.skillSearch.trim().toLocaleLowerCase();
     const source = tab === "installed" ? props.installedSkills.filter((skill) => `${skill.skillName} ${skill.description || ""}`.toLocaleLowerCase().includes(query)) : props.marketSkills;
@@ -244,9 +238,6 @@ function SkillsWorkspace({ props, theme, tab, onTabChange }: { props: AgentSetti
                     aria-label="搜索 Skills"
                     className="mt-3 !h-10 !rounded-xl"
                 />
-                <p className="mt-3 text-xs leading-5" style={{ color: theme.node.muted }}>
-                    {tab === "market" ? `安装后，${agentName}可按需使用。` : `「自动」允许按需使用；「固定」在本对话优先使用，最多 ${AGENT_PINNED_SKILL_LIMIT} 个。`}
-                </p>
             </div>
             <div className="canvas-agent-settings-scroll thin-scrollbar min-h-0 min-w-0 flex-1 space-y-1 overflow-y-auto p-4 pt-2">
                 {props.skillsLoading && !source.length ? (
@@ -340,10 +331,7 @@ function ProfileWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
     const disabled = profileUnavailable || props.profileSaving || (scope === "project" && !props.projectId) || (scope === "canvas" && !props.canvasId);
     return (
         <div className="canvas-agent-settings-scroll thin-scrollbar min-h-0 flex-1 overflow-y-auto p-4">
-            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                偏好只影响工作方式，不会扩大权限或预算。
-            </p>
-            <div className="mt-4 flex gap-1 rounded-xl p-1" style={{ background: theme.node.fill }}>
+            <div className="flex gap-1 rounded-xl p-1" style={{ background: theme.node.fill }}>
                 <TabButton theme={theme} active={scope === "user"} label="用户" onClick={() => setScope("user")} />
                 <TabButton theme={theme} active={scope === "project"} label="项目" onClick={() => setScope("project")} />
                 {props.canvasId ? <TabButton theme={theme} active={scope === "canvas"} label="画布" onClick={() => setScope("canvas")} /> : null}
@@ -379,8 +367,7 @@ function ProfileWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
                     style={{ background: theme.node.fill }}
                 />
             </label>
-            <div className="mt-7 flex items-center justify-between gap-3">
-                <span className="text-[var(--fs-label)] leading-4 opacity-45">保存后下次运行生效，不影响当前运行。</span>
+            <div className="mt-7 flex items-center justify-end gap-3">
                 <Button type="primary" onClick={() => void save()} loading={props.profileSaving} disabled={disabled || !draft.dirty}>
                     保存
                 </Button>
@@ -497,10 +484,7 @@ function McpWorkspace({ tab, onTabChange }: { tab: AgentMCPSettingsTab; onTabCha
 function ContextWorkspace({ props, theme }: { props: AgentSettingsProps; theme: CanvasTheme }) {
     return (
         <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-5">
-            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                下次运行生效。
-            </p>
-            <div className="mt-4 space-y-1">
+            <div className="space-y-1">
                 {contextOptions.map((option) => {
                     const active = props.contextScope.includes(option.value);
                     return (
@@ -517,7 +501,6 @@ function ContextWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span className="block text-xs font-medium">{option.label}</span>
-                                <span className="mt-0.5 block text-[var(--fs-label)] opacity-45">{option.description}</span>
                             </span>
                         </button>
                     );
@@ -530,9 +513,6 @@ function ContextWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
 function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: CanvasTheme }) {
     return (
         <div className="thin-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                各项用量按单轮运行累计。
-            </p>
             <BudgetInput label="积分上限" hint="必填且大于 0" value={props.maxCredits} onChange={props.onMaxCreditsChange} theme={theme} />
             <BudgetInput label="生成任务上限" hint="0 表示不限；只读模式不执行生成" value={props.maxGenerationTasks} onChange={props.onMaxGenerationTasksChange} theme={theme} />
             <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />

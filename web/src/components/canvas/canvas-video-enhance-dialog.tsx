@@ -121,8 +121,6 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                 </div>
             )}
         >
-            <p className="mb-4 text-sm text-muted-foreground">生成式画质增强，结果另存为新视频节点，原视频保留。处理耗时约为视频时长的 15–20 倍。</p>
-
             <div className="mb-5 flex flex-wrap gap-2 text-xs">
                 <InfoChip>{width && height ? `${width} × ${height}` : "尺寸未知"}</InfoChip>
                 {seconds ? <InfoChip>{seconds} 秒</InfoChip> : null}

@@ -278,7 +278,7 @@
 }
 .ark-composer-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
 }
@@ -288,12 +288,6 @@
     color: var(--user-ink);
     font-size: var(--fs-body-lg);
     font-weight: 600;
-}
-.ark-composer-head p {
-    margin: var(--space-1) 0 0;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    line-height: 1.6;
 }
 .ark-steps {
     display: grid;

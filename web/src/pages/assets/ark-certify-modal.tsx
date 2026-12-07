@@ -122,7 +122,6 @@ export function ArkCertifyModal({ asset, onClose }: { asset: ImageAsset | null; 
             }
         >
             <div className="flex flex-col gap-4 py-1">
-                <p className="m-0 text-[var(--fs-caption)] leading-relaxed text-muted-foreground">{t("library.ark.certify.description")}</p>
                 {overviewQuery.isLoading ? <p className="m-0 text-[var(--fs-caption)] text-muted-foreground">{t("library.ark.loading")}</p> : null}
                 {overviewQuery.isError ? <Callout tone="error">{overviewQuery.error instanceof Error ? overviewQuery.error.message : t("library.ark.loadFailed")}</Callout> : null}
                 {overview && blocked ? <Callout tone="warning">{blocked}</Callout> : null}

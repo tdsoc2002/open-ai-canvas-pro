@@ -370,7 +370,6 @@ export function Storyboard({ shots, segments, aspectRatio, castById, defaultVide
                 <div className="drama-genesis-card">
                     <div className={`drama-genesis-orb ${empty.active ? "" : "is-idle"}`} aria-hidden />
                     <h2>{empty.title}</h2>
-                    <p>{empty.text}</p>
                     {empty.action ? <div className="drama-genesis-action">{empty.action}</div> : null}
                 </div>
             </div>

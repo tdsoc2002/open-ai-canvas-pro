@@ -109,28 +109,14 @@
 
 .protocol-editor-toolbar {
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
     padding: calc(var(--admin-space) * 2);
-}
-
-.protocol-editor-toolbar > div {
-    flex: 1;
-    min-width: 0;
 }
 
 .protocol-editor-toolbar strong,
 .protocol-version-context strong {
     color: var(--admin-text);
     font-size: var(--fs-body, 14px);
-}
-
-.protocol-editor-toolbar p,
-.protocol-panel-heading p,
-.protocol-section-heading p {
-    margin: calc(var(--admin-space) / 2) 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--fs-label, 12px);
-    line-height: 1.6;
 }
 
 .protocol-editor-toolbar button {
@@ -214,13 +200,8 @@
 .protocol-panel-heading,
 .protocol-section-heading {
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
     margin-bottom: calc(var(--admin-space) * 2);
-}
-
-.protocol-panel-heading > div,
-.protocol-section-heading > div {
-    min-width: 0;
 }
 
 .protocol-editor h3,

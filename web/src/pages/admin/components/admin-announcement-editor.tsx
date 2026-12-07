@@ -97,7 +97,6 @@ export function AnnouncementEditor({
                         <section className="admin-announcement-editor-section">
                             <div className="admin-announcement-editor-section-heading">
                                 <h2>公告内容</h2>
-                                <p>支持换行以及链接、强调、列表等受控 HTML；Markdown 不会被解析。</p>
                             </div>
                             <div className="admin-announcement-form-grid">
                                 <Form.Item

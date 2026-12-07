@@ -245,7 +245,6 @@ function ExecutionFields({ profile, onChange, onEditAssets }: EditorFieldsProps 
             ) : (
                 <div className="grid min-h-36 place-items-center border-b border-border text-center text-xs text-foreground/38">尚未绑定执行资产，当前风格将只通过 Prompt 执行</div>
             )}
-            <p className="text-[var(--fs-tiny)] leading-5 text-foreground/42">LoRA 与参考图已支持绑定、验证和兼容判断；具体生成渠道没有原生适配器时，兼容策略会降级到 Prompt，严格策略会阻止生成。</p>
         </div>
     );
 }

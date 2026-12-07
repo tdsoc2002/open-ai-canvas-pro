@@ -191,7 +191,6 @@ export function AgentHistory({
                     <EmptyState
                         icon={keyword ? Search : History}
                         title={keyword ? "没有匹配的对话" : "还没有历史对话"}
-                        description={keyword ? "可以换个标题或摘要里的词。" : "发送第一条消息后，可以在这里继续对话。"}
                         action={
                             keyword ? (
                                 <Button

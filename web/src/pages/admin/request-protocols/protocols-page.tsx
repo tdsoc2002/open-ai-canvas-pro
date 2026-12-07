@@ -140,7 +140,6 @@ export default function RequestProtocolsPage() {
     return (
         <AdminPageFrame
             title="请求协议管理"
-            description="基于声明式 .yingce-plugin 发行模型在线配置、离线校验、发布归档版本并按插件版本绑定渠道模型。"
             actions={
                 <>
                     <Button icon={<PlugZap size={15} />} onClick={() => navigate("/admin/plugins")}>

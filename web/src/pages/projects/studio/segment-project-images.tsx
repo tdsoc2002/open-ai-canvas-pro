@@ -105,7 +105,6 @@ export function EpisodeReferencePicker({ projectId, onClose, onPick }: Props) {
                 onOk={() => setBrowsing(true)}
                 onCancel={onClose}
             >
-                <p className="mb-4 text-[var(--text-secondary)]">选择一集，查看其中各段的附加图片。选入的图片会加入项目素材，供后续各段复用。</p>
                 {summary.isError ? (
                     <WorkspaceErrorState compact title="分集列表读取失败" description={summary.error.message} onRetry={() => void summary.refetch()} />
                 ) : (

@@ -59,12 +59,6 @@
     font-size: var(--fs-body-lg);
     font-weight: 600;
 }
-.profile-security-heading p {
-    margin: var(--space-1) 0 0;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    line-height: 1.6;
-}
 .profile-security-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -82,9 +76,8 @@
 }
 .profile-card-heading {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-3);
-    min-height: 76px;
     margin-bottom: var(--space-4);
 }
 .profile-card-icon {
@@ -103,12 +96,6 @@
     color: var(--user-ink);
     font-size: var(--fs-body);
     font-weight: 600;
-}
-.profile-card-heading p {
-    margin: var(--space-1) 0 0;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    line-height: 1.6;
 }
 .profile-report-row {
     display: flex;
@@ -270,9 +257,6 @@
 @container (max-width: 740px) {
     .profile-security-grid {
         grid-template-columns: 1fr;
-    }
-    .profile-card-heading {
-        min-height: 0;
     }
 }
 @container (max-width: 470px) {

@@ -41,7 +41,6 @@ export function AigcQuotaPanel() {
                     </span>
                     <div>
                         <h2>VOD 渠道额度</h2>
-                        <p>每日凌晨 3 点自动同步</p>
                     </div>
                 </div>
                 <Button className="admin-aigc-quota-refresh" icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void refresh()}>

@@ -278,7 +278,6 @@ const PanoramaSetupForm = memo(
                         </span>
                         <div className="min-w-0">
                             <h2 className="text-[var(--fs-ui)] font-semibold leading-tight">全景图生成</h2>
-                            <p className="text-[var(--fs-label)] text-foreground/45">AI 补全环境或直接转换</p>
                         </div>
                     </header>
 

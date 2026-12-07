@@ -76,7 +76,6 @@ export function StyleAssetBindingModal({ open, profile, onClose, onApply }: Styl
                 <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 pr-12 sm:items-center sm:px-5">
                     <div className="min-w-0">
                         <h2 className="text-sm font-semibold">风格执行资产</h2>
-                        <p className="mt-0.5 text-[var(--fs-label)] text-foreground/45">绑定模型资产、兼容范围、执行参数和许可快照</p>
                     </div>
                     <Button
                         className="shrink-0"
@@ -95,7 +94,6 @@ export function StyleAssetBindingModal({ open, profile, onClose, onApply }: Styl
                             <label className="flex items-center justify-between gap-3 text-xs">
                                 <span className="min-w-0">
                                     <span className="block font-medium">执行策略</span>
-                                    <span className="mt-0.5 block text-[var(--fs-tiny)] text-foreground/42">不兼容、未验证资产如何处理</span>
                                 </span>
                                 <Select<NonNullable<StyleProfileSnapshot["executionPolicy"]>>
                                     className="shrink-0"
@@ -173,7 +171,6 @@ function AssetEditor({ asset, onChange, onDelete }: { asset: StyleAssetBinding; 
             <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
                 <div>
                     <h3 className="text-sm font-semibold">资产配置</h3>
-                    <p className="mt-1 text-[var(--fs-label)] text-foreground/45">已验证且启用的资产才会进入执行计划</p>
                 </div>
                 <Button danger type="text" icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
                     删除
@@ -346,7 +343,6 @@ function EmptyAssetList() {
             <div>
                 <Box className="mx-auto size-5 text-foreground/25" />
                 <p className="mt-2 text-xs font-medium">尚未绑定执行资产</p>
-                <p className="mt-1 text-[var(--fs-tiny)] leading-5 text-foreground/42">当前画风只通过项目 Prompt 执行</p>
             </div>
         </div>
     );

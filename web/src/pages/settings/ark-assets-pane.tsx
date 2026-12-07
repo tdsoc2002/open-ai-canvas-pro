@@ -267,7 +267,6 @@ export function ArkAssetsPane() {
                             compact
                             icon="assets"
                             title={kind === "ip" ? t("library.ark.empty.ip") : t("library.ark.empty.select")}
-                            description={t(`library.ark.kindHints.${kind}`)}
                             action={
                                 kind !== "ip" && effectiveScope === "owned" && !createDisabledReason ? (
                                     <Button type="primary" icon={<Plus className="size-4" />} onClick={openComposer}>
@@ -289,7 +288,6 @@ function PaneHeader({ action }: { action?: ReactNode }) {
         <div className="settings-pane-header">
             <div className="min-w-0">
                 <h2>{t("settings.sections.ark-assets.label")}</h2>
-                <p>{t("library.ark.description")}</p>
             </div>
             {action}
         </div>

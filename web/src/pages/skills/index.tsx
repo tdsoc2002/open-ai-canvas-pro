@@ -449,17 +449,6 @@ export default function SkillsPage() {
                 className="min-h-[188px]"
                 icon="skills"
                 title={filtersActive ? (search.trim() ? `没有找到与“${search.trim()}”相关的技能` : "没有符合筛选条件的技能") : scope === "created" ? "还没有创建技能" : scope === "public" ? "技能广场还是空的" : "这里还没有技能"}
-                description={
-                    filtersActive
-                        ? "换一个关键词或分类，或清除筛选后查看全部。"
-                        : scope === "favorites"
-                          ? "收藏的公开技能会显示在这里。"
-                          : scope === "mine"
-                            ? "从技能广场加入后会显示在这里。"
-                            : isAdmin
-                              ? "创建并公开第一个技能，其他用户就能直接加入使用。"
-                              : "管理员发布的公开技能会显示在这里。"
-                }
                 action={
                     filtersActive ? (
                         <Button onClick={resetFilters}>清除筛选</Button>

@@ -938,7 +938,6 @@ export function SkillWorkbench({ skillId, api, back, admin }: SkillWorkbenchProp
                                     <EmptyState
                                         icon={Code2}
                                         title="选择一个文件开始"
-                                        description={readOnly ? "从左侧资源管理器选择文件浏览。" : "从左侧资源管理器选择文件，或新建文件。修改后统一保存为一个新版本。"}
                                         action={
                                             <div className="skill-wb-shortcuts">
                                                 <span>

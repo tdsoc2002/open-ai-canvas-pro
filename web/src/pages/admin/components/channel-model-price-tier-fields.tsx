@@ -121,10 +121,7 @@ export function PriceTierFields({
                     {matchMode !== "default" && (
                         <section className="admin-price-tier-panel admin-price-tier-conditions-panel">
                             <div className="admin-price-tier-panel-heading">
-                                <div>
-                                    <h3>匹配条件</h3>
-                                    <p>精确规则优先。</p>
-                                </div>
+                                <h3>匹配条件</h3>
                             </div>
                             <div className="admin-price-tier-match-grid">
                                 <Form.Item className="mb-0" name={[index, "operation"]} label="生成方式" rules={[{ required: true, message: "请选择生成方式" }]}>

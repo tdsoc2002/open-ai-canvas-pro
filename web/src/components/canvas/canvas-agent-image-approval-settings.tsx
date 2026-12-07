@@ -125,9 +125,6 @@ export function CanvasAgentImageApprovalSettings({
             <p className="text-xs" style={{ color: theme.node.text }}>
                 {t("canvasA.approval.spec", { spec: [settings.size, settings.imageResolution && settings.imageResolution !== "auto" ? settings.imageResolution : "", settings.quality].filter(Boolean).join(" · ") })}
             </p>
-            <p className="text-xs" style={{ color: theme.node.muted }}>
-                {t("canvasA.approval.note")}
-            </p>
         </fieldset>
     );
 }

@@ -95,7 +95,6 @@ function AdminSkillRecommendationsModal({ open, onClose, onInstalled }: SkillRec
 
     return (
         <AppModal open={open} width={760} title="按行业推荐技能" className="library-modal skill-recommendations-modal" footer={null} onCancel={onClose} mask={{ closable: !installing }}>
-            <p className="mb-4 text-sm leading-6 text-foreground/65">按行业安装常用技能，{agentName}会在需要时使用。</p>
             {loading && !data ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">
                     <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -168,7 +167,6 @@ function AdminSkillRecommendationsModal({ open, onClose, onInstalled }: SkillRec
                             </li>
                         ))}
                     </ul>
-                    <p className="text-xs leading-5 text-muted-foreground">不想让某个技能被自动使用，可以在 Agent 设置的 Skills 里把它改成「仅手动」。</p>
                 </div>
             ) : null}
         </AppModal>

@@ -138,7 +138,6 @@ export default function LoginLogsPage() {
     return (
         <AdminPageFrame
             title="用户登录日志"
-            description="时间按当前设备时区显示"
             actions={
                 <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => setRetry((value) => value + 1)}>
                     刷新

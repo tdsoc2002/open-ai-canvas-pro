@@ -125,9 +125,6 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
             }
             centered
         >
-            <p className="mb-4 text-sm leading-6 text-foreground/55">
-                支持标准 <code>SKILL.md</code>、包含多层目录的 ZIP 技能包，或公开 GitHub 仓库。名称和简介会优先从技能入口自动读取。
-            </p>
             <SegmentedControl
                 className="skill-install-mode"
                 block

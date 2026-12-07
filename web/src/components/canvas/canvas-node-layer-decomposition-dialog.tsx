@@ -141,7 +141,6 @@ export function CanvasNodeLayerDecompositionDialog({
                 <div className="flex min-w-0 flex-col gap-4">
                     <div>
                         <h3 className="text-lg font-semibold">拆分图片图层</h3>
-                        <p className="mt-2 text-sm opacity-60">可在图片上拖拽框选重点区域，AI 将规划并拆出完整背景与独立图层，在画布中收纳为一组。</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {regions.length ? <Tag color="blue">已框选 {regions.length} 个区域</Tag> : <span className="rounded-md bg-black/5 px-2 py-1 text-xs dark:bg-white/5">未框选，按描述拆分</span>}

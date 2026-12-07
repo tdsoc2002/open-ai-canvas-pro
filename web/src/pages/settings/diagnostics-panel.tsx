@@ -63,10 +63,9 @@ export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanel
         <div className="settings-pane diagnostics-page">
             <div className="settings-section max-w-4xl">
                 <header className="border-b border-border/60 pb-6 pt-1">
-                    <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.72fr)] md:items-end md:gap-10">
+                    <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.72fr)] md:items-center md:gap-10">
                         <div className="min-w-0">
                             <h2 className="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">{t("settings.sections.diagnostics.label")}</h2>
-                            <p className="mt-2 max-w-xl text-sm leading-6 text-foreground/55">{t("account.settings.diagnostics.description")}</p>
                         </div>
                         <div className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[.06] px-4 py-3">
                             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/[.12] text-emerald-600 dark:text-emerald-400">

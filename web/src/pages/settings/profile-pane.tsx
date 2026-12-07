@@ -374,7 +374,6 @@ export function ProfilePane() {
 
                     <div className="profile-security-heading">
                         <h3>{t("account.settings.profile.securityTitle")}</h3>
-                        <p>{t("account.settings.profile.securityDescription")}</p>
                     </div>
                     <div className="profile-security-grid">
                         <section className="profile-security-card" aria-labelledby="profile-password-title">
@@ -384,7 +383,6 @@ export function ProfilePane() {
                                 </span>
                                 <div>
                                     <h4 id="profile-password-title">{profile.hasPassword ? t("account.settings.profile.changePassword") : t("account.settings.profile.setPassword")}</h4>
-                                    <p>{t("account.settings.profile.passwordHint")}</p>
                                 </div>
                             </div>
                             <Form
@@ -449,7 +447,6 @@ export function ProfilePane() {
                                 </span>
                                 <div>
                                     <h4 id="profile-email-title">{t("account.settings.profile.changeEmail")}</h4>
-                                    <p>{t("account.settings.profile.emailHint")}</p>
                                 </div>
                             </div>
                             <div className="profile-current-email">
@@ -665,7 +662,6 @@ function ConsumptionReportCard() {
                 </span>
                 <div>
                     <h4 id="profile-report-title">{t("account.settings.profile.reportTitle")}</h4>
-                    <p>{t("account.settings.profile.reportHint")}</p>
                 </div>
             </div>
             {query.isLoading ? (

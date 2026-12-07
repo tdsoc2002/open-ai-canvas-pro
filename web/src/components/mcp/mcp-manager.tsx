@@ -31,7 +31,7 @@ function ConnectionCard({ connection, editable, busy, disabled, onEdit, onTest, 
                             {status}
                         </span>
                     </div>
-                    <p className="mcp-card-subtitle">{connection.scope === "platform" ? "平台提供" : "个人连接"}</p>
+                    <p className="mcp-card-subtitle">{connection.scope === "platform" ? "平台连接" : "个人连接"}</p>
                 </div>
                 {connection.enabled ? <ShieldCheck className="mcp-card-status-icon" aria-label="已启用" /> : null}
             </header>
@@ -293,12 +293,6 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
                     )}
                 </div>
             </div>
-            <div className="mcp-manager-note shrink-0">
-                <ShieldCheck className="size-4" aria-hidden="true" />
-                <span>{admin ? "平台连接仅向指定账号开放，并按工具限制访问范围；市场条目供用户独立安装和配置。" : "安装连接并授权工具后，Agent 可在后续会话中使用。平台连接由管理员指定使用账号和访问范围。"}</span>
-                <span className="mcp-manager-note-separator" aria-hidden="true" />
-                <span>每次执行 MCP 工具前都会请求确认。</span>
-            </div>
             <div className="mcp-manager-search shrink-0">
                 <Search className="size-4" aria-hidden="true" />
                 <Input
@@ -327,7 +321,6 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
                             compact
                             icon="empty"
                             title={tab === "connections" ? "还没有 MCP 连接" : "市场暂时没有条目"}
-                            description={tab === "connections" ? "从市场安装或添加远端 MCP 服务，连接后选择 Agent 可以使用的工具。" : admin ? "添加服务地址和参数说明，发布后用户就可以安装。" : "可以先添加自定义连接，或等待管理员发布市场条目。"}
                             action={
                                 <Button
                                     type="primary"
@@ -378,6 +371,6 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
 
 export default function MCPManager({ scope = "user", initialTab = "connections", onTabChange }: { scope?: MCPManagementScope; initialTab?: "connections" | "market"; onTabChange?: (tab: "connections" | "market") => void }) {
     const userId = useUserStore((state) => state.user?.id);
-    if (!userId) return <WorkspaceState compact title="登录后配置 MCP" description="MCP 连接和参数按账号保存。" icon="empty" />;
+    if (!userId) return <WorkspaceState compact title="登录后配置 MCP" icon="empty" />;
     return <MCPManagerContent key={`${userId}:${scope}`} userId={userId} scope={scope} initialTab={initialTab} onTabChange={onTabChange} />;
 }

@@ -664,7 +664,6 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                         <section className="admin-credit-drawer-section">
                             <div className="admin-credit-drawer-section-heading">
                                 <h3>基础规则</h3>
-                                <p>积分支持最多 6 位小数，倍率支持最多 4 位小数。</p>
                             </div>
                             <div className="admin-credit-policy-grid">
                                 <Form.Item
@@ -705,10 +704,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                                 {(fields, { add, remove }) => (
                                     <>
                                         <div className="admin-credit-drawer-section-heading admin-credit-drawer-section-heading-with-action">
-                                            <div>
-                                                <h3>模型独立倍率</h3>
-                                                <p>仅为需要覆盖默认倍率的模型添加规则。</p>
-                                            </div>
+                                            <h3>模型独立倍率</h3>
                                             <Button type="text" size="small" icon={<Plus className="size-3.5" />} onClick={() => add({ model: "", multiplier: 1 })}>
                                                 添加模型
                                             </Button>

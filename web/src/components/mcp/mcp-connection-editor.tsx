@@ -187,7 +187,6 @@ export function MCPConnectionEditor({
                                 disabled={busy}
                                 onChange={(event) => updateConfiguration({ serverUrl: event.target.value })}
                             />
-                            <p className="text-[var(--fs-label)] text-muted-foreground">填写远端服务的 HTTP 或 SSE 地址；访问令牌填写在下方参数中。</p>
                         </div>
                         {parameters.map((parameter) => {
                             const id = `${fieldId}-parameter-${parameter.name}`;
@@ -340,18 +339,20 @@ export function MCPConnectionEditor({
                                 </div>
                             </>
                         ) : null}
-                        <div className="mcp-tools-footer">
-                            {verified && needsActivation ? <p className="text-caption text-muted-foreground">已选择 {draft.allowedTools.length} 个工具，点击「保存并启用」完成连接。</p> : null}
-                            {verified && !needsActivation ? (
-                                <div className="flex items-center justify-between gap-3 pt-2">
-                                    <label htmlFor={`${fieldId}-enabled`} className="text-caption font-medium">
-                                        {scope === "platform" ? "向授权用户开放" : "启用此连接"}
-                                    </label>
-                                    <Switch id={`${fieldId}-enabled`} checked={draft.enabled} disabled={busy || !verified || !draft.allowedTools.length} onChange={(enabled) => setDraft((current) => ({ ...current, enabled }))} />
-                                </div>
-                            ) : null}
-                            <p className="text-[var(--fs-label)] text-muted-foreground">每次执行 MCP 工具前，Agent 都会请求确认。</p>
-                        </div>
+                        {verified ? (
+                            <div className="mcp-tools-footer">
+                                {needsActivation ? (
+                                    <p className="text-caption text-muted-foreground">已选择 {draft.allowedTools.length} 个工具，点击「保存并启用」完成连接。</p>
+                                ) : (
+                                    <div className="flex items-center justify-between gap-3 pt-2">
+                                        <label htmlFor={`${fieldId}-enabled`} className="text-caption font-medium">
+                                            {scope === "platform" ? "向授权用户开放" : "启用此连接"}
+                                        </label>
+                                        <Switch id={`${fieldId}-enabled`} checked={draft.enabled} disabled={busy || !verified || !draft.allowedTools.length} onChange={(enabled) => setDraft((current) => ({ ...current, enabled }))} />
+                                    </div>
+                                )}
+                            </div>
+                        ) : null}
                     </section>
                 </div>
             </div>

@@ -60,7 +60,6 @@ export function TeamInvitationCenter() {
             ) : null}
             <AppModal centered title="团队邀请" open={open} onCancel={() => setOpen(false)} width={520} footer={null}>
                 <div className="max-h-[62dvh] space-y-4 overflow-y-auto overscroll-contain">
-                    <p className="text-sm text-foreground/60">接受后可进入相应的公司或小组，与成员共享素材。</p>
                     {acceptedTeam ? (
                         <Alert
                             type="success"

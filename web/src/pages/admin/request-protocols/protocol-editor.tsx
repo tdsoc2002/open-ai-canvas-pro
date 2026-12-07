@@ -135,15 +135,12 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
         }
         modal.confirm({ title: "放弃未发布的修改？", content: "当前修改尚未保存到服务端。", okText: "放弃修改", cancelText: "继续编辑", onOk: onClose });
     };
-    const operation = (key: "create" | "poll" | "result", title: string, description: string, optional: boolean, children?: ReactNode) => {
+    const operation = (key: "create" | "poll" | "result", title: string, optional: boolean, children?: ReactNode) => {
         const value = provider[key];
         return (
             <section className={"protocol-panel protocol-operation-panel" + (value ? "" : " is-disabled")} key={key}>
                 <div className="protocol-panel-heading">
-                    <div>
-                        <h3>{title}</h3>
-                        <p>{description}</p>
-                    </div>
+                    <h3>{title}</h3>
                     {optional && (
                         <label className="protocol-switch-label">
                             <span>{value ? "已启用" : "未启用"}</span>
@@ -217,10 +214,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
         >
             <div className="protocol-editor">
                 <div className="protocol-editor-toolbar">
-                    <div>
-                        <strong>接口配置</strong>
-                        <p>这里只描述请求与结果映射；渠道地址和密钥继续由渠道管理。示例校验不会访问供应商。</p>
-                    </div>
+                    <strong>接口配置</strong>
                     <Button icon={<Code2 size={15} />} onClick={() => setAdvanced(pretty(manifest))}>
                         高级 JSON
                     </Button>
@@ -252,10 +246,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                     <div className="protocol-tab-content">
                                         <section className="protocol-panel">
                                             <div className="protocol-panel-heading">
-                                                <div>
-                                                    <h3>基础信息</h3>
-                                                    <p>发布后会注册为统一插件体系中的声明式协议插件，与插件管理共享版本归档。</p>
-                                                </div>
+                                                <h3>基础信息</h3>
                                             </div>
                                             <div className="protocol-editor-fields">
                                                 <Form.Item label="协议名称" required>
@@ -291,10 +282,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                         </section>
                                         <section className="protocol-panel">
                                             <div className="protocol-panel-heading">
-                                                <div>
-                                                    <h3>鉴权方式</h3>
-                                                    <p>密钥由渠道在运行时注入，协议中不保存真实凭据。</p>
-                                                </div>
+                                                <h3>鉴权方式</h3>
                                             </div>
                                             <div className="protocol-editor-fields">
                                                 <Form.Item label="鉴权类型">
@@ -334,7 +322,6 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                         {operation(
                                             "create",
                                             "创建接口",
-                                            "提交生成任务，并接收任务 ID 或同步作品结果。",
                                             false,
                                             <>
                                                 <div className="protocol-request-format">
@@ -350,8 +337,8 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                                 <RequestMappings operation={provider.create} disabled={readOnly || busy} onChange={(create) => patch({ create })} onAdvanced={() => setAdvanced(pretty(manifest))} />
                                             </>,
                                         )}
-                                        {operation("poll", "查询接口", "按上游任务 ID 查询排队、处理中或成功状态。", true)}
-                                        {operation("result", "独立下载接口", "仅当供应商把状态和文件下载拆成两个接口时启用。", true)}
+                                        {operation("poll", "查询接口", true)}
+                                        {operation("result", "独立下载接口", true)}
                                         {provider.result && <Alert type="warning" showIcon title="仅在供应商明确提供独立下载接口时启用；直接返回成片地址的接口不需要此项。" />}
                                     </div>
                                 ),
@@ -363,10 +350,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                     <div className="protocol-tab-content">
                                         <section className="protocol-panel">
                                             <div className="protocol-panel-heading">
-                                                <div>
-                                                    <h3>结果字段</h3>
-                                                    <p>填写供应商响应中的字段路径。多个候选路径按顺序取第一个有效值。</p>
-                                                </div>
+                                                <h3>结果字段</h3>
                                             </div>
                                             <div className="protocol-editor-fields">
                                                 {pathField("taskId", "任务 ID 路径", "id, data.task_id")}
@@ -386,10 +370,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                     <div className="protocol-tab-content">
                                         <section className="protocol-panel">
                                             <div className="protocol-panel-heading">
-                                                <div>
-                                                    <h3>校验上下文</h3>
-                                                    <p>选择要核对的响应阶段，并提供一个示例任务 ID。</p>
-                                                </div>
+                                                <h3>校验上下文</h3>
                                             </div>
                                             <div className="protocol-editor-fields">
                                                 <Form.Item label="响应阶段">
@@ -420,10 +401,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                         <div className="protocol-check-grid">
                                             <section className="protocol-panel protocol-sample-panel">
                                                 <div className="protocol-panel-heading">
-                                                    <div>
-                                                        <h3>统一请求示例</h3>
-                                                        <p>填写业务字段，校验时会构造成供应商请求。</p>
-                                                    </div>
+                                                    <h3>统一请求示例</h3>
                                                 </div>
                                                 <Form.Item>
                                                     <Input.TextArea
@@ -441,10 +419,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                             </section>
                                             <section className="protocol-panel protocol-sample-panel">
                                                 <div className="protocol-panel-heading">
-                                                    <div>
-                                                        <h3>供应商响应示例</h3>
-                                                        <p>粘贴真实响应结构，用来说明任务状态和作品地址。</p>
-                                                    </div>
+                                                    <h3>供应商响应示例</h3>
                                                 </div>
                                                 <Form.Item>
                                                     <Input.TextArea
@@ -474,10 +449,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                                     <Alert key={warning} type="warning" showIcon title={warning} />
                                                 ))}
                                                 <div className="protocol-panel-heading">
-                                                    <div>
-                                                        <h3>构造与解析结果</h3>
-                                                        <p>确认请求字段和作品地址都落在预期位置后，再发布新版本。</p>
-                                                    </div>
+                                                    <h3>构造与解析结果</h3>
                                                 </div>
                                                 <pre>{pretty(result)}</pre>
                                             </section>
@@ -533,10 +505,7 @@ function RequestMappings({ operation, onChange, disabled, onAdvanced }: { operat
     return (
         <div className="protocol-mapping-block">
             <div className="protocol-section-heading">
-                <div>
-                    <h4>请求参数映射</h4>
-                    <p>左侧填写供应商字段名，右侧选择业务数据来源。</p>
-                </div>
+                <h4>请求参数映射</h4>
                 <Button
                     size="small"
                     disabled={disabled}

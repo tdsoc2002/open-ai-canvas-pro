@@ -241,7 +241,7 @@ export function ProjectAssetAudit({ projectId, episodes, cast, activeEpisodeId, 
                             detail.segments.length ? (
                                 <WorkspaceNoResultsState compact query={search || undefined} title="没有符合筛选的资产" onClear={resetFilters} />
                             ) : (
-                                <WorkspaceState compact title="本集还没有分镜资产配置" description="剧本与分镜生成后，这里会显示每一段的角色、环境、道具和参考素材。" />
+                                <WorkspaceState compact title="本集还没有分镜资产配置" />
                             )
                         ) : null}
                     </div>
