@@ -69,6 +69,14 @@ func (s *Service) prepareArkPrivateAssetReferences(ctx context.Context, userID s
 		return err
 	}
 	now := time.Now()
+	defaultSync := parseBool(input.Config.ArkPrivateAssetUpload, true)
+	shouldSyncVirtual := func(ref providerMedia) bool {
+		if ref.HasFace != nil {
+			// 带人脸参考图默认走 AIGC 虚拟人像组；明确无人脸的场景/道具图保持普通 URL。
+			return *ref.HasFace
+		}
+		return defaultSync
+	}
 	hasUnsyncedReference := false
 	for index := range input.ReferenceImages {
 		reference := &input.ReferenceImages[index]
@@ -88,9 +96,11 @@ func (s *Service) prepareArkPrivateAssetReferences(ctx context.Context, userID s
 			reference.DataURL = ""
 			continue
 		}
-		hasUnsyncedReference = true
+		if shouldSyncVirtual(*reference) {
+			hasUnsyncedReference = true
+		}
 	}
-	if !hasUnsyncedReference || !parseBool(input.Config.ArkPrivateAssetUpload, true) {
+	if !hasUnsyncedReference {
 		return nil
 	}
 	automaticSyncEnabled, err := arkPrivateAssetAutomaticSyncEnabled(setting)
@@ -105,7 +115,7 @@ func (s *Service) prepareArkPrivateAssetReferences(ctx context.Context, userID s
 	}
 	for index := range input.ReferenceImages {
 		reference := &input.ReferenceImages[index]
-		if strings.HasPrefix(strings.TrimSpace(reference.URL), "asset://") {
+		if strings.HasPrefix(strings.TrimSpace(reference.URL), "asset://") || !shouldSyncVirtual(*reference) {
 			continue
 		}
 		resourceID := arkPrivateAssetResourceID(*reference)

@@ -5,6 +5,8 @@ import { normalizeAudioFormatForConfig, normalizeAudioVoiceForConfig } from "@/l
 import { imageParameterRequest } from "@/lib/image-parameters";
 import { getMediaBlob } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
+import { detectCanvasFacesFromBlob } from "@/lib/canvas/canvas-face-detection";
+import { getActiveUserScope } from "@/lib/user-scope";
 import { resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { confirmTeamGenerationTaskCharge, createGenerationTask, waitForGenerationTask, type GenerationTask, type CreateTaskInput } from "@/services/api/task-center";
 import { workspaceTeamId } from "@/lib/workspace-routes";
@@ -106,7 +108,7 @@ export async function runBackendGenerationTask(
     throwIfAborted(signal);
     assertClientPromptLimit(mode, prompt, config, metadata);
     assertBackendRuntimeConfigured(config, mode);
-    const prepared = await prepareGenerationReferences({ config, mode, referenceImages, referenceVideos, referenceAudios, mask });
+    const prepared = await prepareGenerationReferences({ config, mode, referenceImages, referenceVideos, referenceAudios, mask, signal });
     throwIfAborted(signal);
     return createAndWaitGenerationTask(
         { projectId, mode, prompt, config, referenceImages, referenceVideos, referenceAudios, textHistory, signal, metadata, onTaskUpdate, onTextDelta, streamText, thinkingLevel, clientOperationId, retryOf, attemptGroupId },
@@ -249,7 +251,8 @@ async function prepareGenerationReferences({
     referenceVideos = [],
     referenceAudios = [],
     mask,
-}: Pick<BackendGenerationTaskOptions, "config" | "mode" | "referenceImages" | "referenceVideos" | "referenceAudios" | "mask">): Promise<PreparedGenerationReferences> {
+    signal,
+}: Pick<BackendGenerationTaskOptions, "config" | "mode" | "referenceImages" | "referenceVideos" | "referenceAudios" | "mask" | "signal">): Promise<PreparedGenerationReferences> {
     if (mode === "video" && (referenceVideos.length > 0 || referenceAudios.length > 0) && !logicalModelIDForConfig(config) && !resolveGenerationWorkflowExecution(config, mode)) {
         const channel = resolveModelChannel(config, config.model);
         const configured = channel.modelCosts?.find((cost) => cost.model === modelOptionName(config.model))?.capabilityConfig?.video;
@@ -273,12 +276,94 @@ async function prepareGenerationReferences({
     const preferArkAssetUrl = !workspaceTeamId && mode === "video" && usesArkVideoAssetReference(config);
     const requiresAudioReference = mode === "audio" && (config.audioMode === "unified_edit" || (config.audioMode !== "tts" && referenceAudios.length > 0));
     if (requiresAudioReference && referenceAudios.length === 0) throw new Error("全能配音需要连接参考音频；请检查音频是否已连接，或切换为文本朗读");
-    const preparedImages = await Promise.all(referenceImages.map((image) => prepareBackendImageReference(image, preferArkAssetUrl)));
+    let preparedImages = await Promise.all(referenceImages.map((image) => prepareBackendImageReference(image, preferArkAssetUrl)));
+    if (mode === "video" && preparedImages.length > 0 && !resolveGenerationWorkflowExecution(config, mode) && usesPortraitAssetVideoRouting(config)) {
+        preparedImages = await annotateVideoReferenceFaces(referenceImages, preparedImages, signal);
+    }
     const preparedVideos = await Promise.all(referenceVideos.map(prepareBackendMediaReference));
     const effectiveAudios = mode === "audio" && config.audioMode === "tts" ? [] : referenceAudios;
     const preparedAudios = await Promise.all(effectiveAudios.map(prepareBackendMediaReference));
     const preparedMask = mask ? await prepareBackendImageReference(mask, false) : undefined;
     return { referenceImages: preparedImages, referenceVideos: preparedVideos, referenceAudios: preparedAudios, mask: preparedMask };
+}
+
+const FACE_DETECTION_CACHE_LIMIT = 512;
+const FACE_DETECTION_TIMEOUT_MS = 12_000;
+const videoReferenceFaceCache = new Map<string, boolean>();
+
+function usesPortraitAssetVideoRouting(config: AiConfig) {
+    if (logicalModelIDForConfig(config)) return true;
+    const interfaceType = resolveModelRequestConfig(config, config.model).interfaceType;
+    if (interfaceType === "tencent-vod-vs") return true;
+    return usesArkVideoAssetReference(config);
+}
+
+async function annotateVideoReferenceFaces(originals: ReferenceImage[], prepared: ReferenceImage[], signal?: AbortSignal): Promise<ReferenceImage[]> {
+    if (typeof Worker === "undefined" || typeof createImageBitmap !== "function") return prepared;
+    const results = [...prepared];
+    let cursor = 0;
+    const workerCount = Math.min(2, prepared.length);
+    await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+            while (cursor < prepared.length) {
+                throwIfAborted(signal);
+                const index = cursor++;
+                const item = results[index];
+                if (typeof item.hasFace === "boolean" || item.url?.startsWith("asset://")) continue;
+                const hasFace = await detectReferenceImageHasFace(originals[index], item, signal);
+                throwIfAborted(signal);
+                if (typeof hasFace === "boolean") {
+                    results[index] = { ...item, hasFace };
+                }
+            }
+        }),
+    );
+    return results;
+}
+
+async function detectReferenceImageHasFace(original: ReferenceImage | undefined, prepared: ReferenceImage, signal?: AbortSignal): Promise<boolean | undefined> {
+    const identity = prepared.storageKey || original?.storageKey || prepared.url || "";
+    const cacheKey = identity ? `${getActiveUserScope()}\0${identity}` : "";
+    if (cacheKey && videoReferenceFaceCache.has(cacheKey)) {
+        return videoReferenceFaceCache.get(cacheKey);
+    }
+    const timeoutController = new AbortController();
+    const timer = setTimeout(() => timeoutController.abort(), FACE_DETECTION_TIMEOUT_MS);
+    const onAbort = () => timeoutController.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        const detectSignal = timeoutController.signal;
+        const storageKey = prepared.storageKey || original?.storageKey || "";
+        let blob: Blob | null = storageKey ? await getImageBlob(storageKey) : null;
+        if (!blob) {
+            const sourceUrl = original?.dataUrl || original?.url || prepared.url || "";
+            if (!sourceUrl) return undefined;
+            const response = await fetch(sourceUrl, {
+                credentials: sourceUrl.startsWith("/api/") ? "include" : "same-origin",
+                signal: detectSignal,
+            });
+            if (!response.ok) return undefined;
+            blob = await response.blob();
+        }
+        const detected = await detectCanvasFacesFromBlob(blob, detectSignal);
+        const hasFace = detected.faces.length > 0;
+        if (cacheKey) {
+            if (videoReferenceFaceCache.size >= FACE_DETECTION_CACHE_LIMIT) {
+                const oldest = videoReferenceFaceCache.keys().next().value;
+                if (oldest !== undefined) videoReferenceFaceCache.delete(oldest);
+            }
+            videoReferenceFaceCache.set(cacheKey, hasFace);
+        }
+        return hasFace;
+    } catch (error) {
+        if (signal?.aborted) throw error;
+        // 跨域外链或极端格式解码失败时交由服务端兜底判定，不阻断视频提交。
+        return undefined;
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+    }
 }
 
 // 与后端 isArkPrivateAssetVideoConfig 对齐：方舟视频渠道允许参考图直接 asset:// 引用，
@@ -413,6 +498,7 @@ function backendImageReference(image: ReferenceImage, override: Partial<Referenc
         ...(image.height ? { height: image.height } : {}),
         ...(image.role ? { role: image.role } : {}),
         ...(image.slotKey ? { slotKey: image.slotKey } : {}),
+        ...(typeof (override.hasFace ?? image.hasFace) === "boolean" ? { hasFace: override.hasFace ?? image.hasFace } : {}),
     };
 }
 

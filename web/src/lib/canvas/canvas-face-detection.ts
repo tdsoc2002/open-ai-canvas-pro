@@ -55,7 +55,12 @@ export async function detectCanvasFaces(dataUrl: string, signal?: AbortSignal): 
     // 画布 <img> 可能缓存了不带 CORS 头的响应，跳过 HTTP 缓存重新读取。
     const response = await fetch(dataUrl, { signal, cache: "no-store" });
     if (!response.ok) throw new Error("无法读取源图片，请重新上传后再试");
-    const image = await createImageBitmap(await response.blob());
+    return detectCanvasFacesFromBlob(await response.blob(), signal);
+}
+
+export async function detectCanvasFacesFromBlob(blob: Blob, signal?: AbortSignal): Promise<CanvasFaceDetectionResult> {
+    if (signal?.aborted) throw abortError();
+    const image = await createImageBitmap(blob);
     // 解码不支持 AbortSignal；取消发生在解码期间时，位图仍由主线程负责释放。
     if (signal?.aborted) {
         image.close();

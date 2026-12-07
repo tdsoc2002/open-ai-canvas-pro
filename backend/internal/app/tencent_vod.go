@@ -217,11 +217,16 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int) ([]ten
 			if usage == "Reference" {
 				references++
 			}
-			address, err := url.Parse(strings.TrimSpace(item.URL))
+			trimmedURL := strings.TrimSpace(item.URL)
+			if (group.category == "Image" || group.category == "Video") && isValidTencentVODAssetURL(trimmedURL) {
+				files = append(files, tencentVODFile{Category: group.category, Usage: usage, Type: "Url", URL: trimmedURL})
+				continue
+			}
+			address, err := url.Parse(trimmedURL)
 			if err != nil || address.Fragment != "" || outbound.ValidateTencentCOSBucketURL(address) != nil {
 				return nil, false, InvalidModelSelection("腾讯 VOD 参考素材须提供可公网访问的 HTTP(S) 链接")
 			}
-			files = append(files, tencentVODFile{Category: group.category, Usage: usage, Type: "Url", URL: item.URL})
+			files = append(files, tencentVODFile{Category: group.category, Usage: usage, Type: "Url", URL: trimmedURL})
 		}
 		if total > int64(maxSeconds)*1000 {
 			return nil, false, InvalidModelSelection("腾讯 VOD 同类参考素材的总时长超限")

@@ -127,6 +127,7 @@ type providerMedia struct {
 	SourceResourceID string `json:"sourceResourceId,omitempty"`
 	Role             string `json:"role,omitempty"`
 	SlotKey          string `json:"slotKey,omitempty"`
+	HasFace          *bool  `json:"hasFace,omitempty"`
 	MimeType         string `json:"mimeType"`
 	Bytes            int64  `json:"bytes"`
 	Width            int    `json:"width"`
@@ -260,6 +261,9 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 			return nil, err
 		}
 		if err := s.prepareArkPrivateAssetReferences(ctx, userID, &input); err != nil {
+			return nil, err
+		}
+		if err := s.prepareTencentVODMaterialReferences(ctx, userID, &input); err != nil {
 			return nil, err
 		}
 	}
