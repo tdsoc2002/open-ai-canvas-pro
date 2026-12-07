@@ -1216,7 +1216,6 @@
     --canvas-mention-chip-preview-size: 18px;
     --canvas-mention-hover-preview-size: 160px;
     --canvas-mention-gallery-card-min: 80px;
-    --canvas-mention-gallery-detail-width: 232px;
     --canvas-mention-chip-gap: 0.12em;
     --canvas-mention-chip-padding-inline: 0.16em;
     --canvas-mention-chip-offset-y: 0.14em;
@@ -12743,8 +12742,8 @@
         box-shadow: none;
     }
 
-    /* 可编辑区域点击时也可能命中 :focus-visible。 */
-    .canvas-node-composer-input:focus-visible:not([data-input-modality="pointer"]) {
+    /* 点击输入区或恢复光标时，浏览器也可能匹配 :focus-visible。 */
+    .canvas-node-composer-input:focus-visible:not([data-input-modality="pointer"], [data-editor-focus-restored]) {
         outline: var(--stroke-1) solid var(--control-focus-ring);
         outline-offset: -1px;
     }
@@ -13981,18 +13980,7 @@
         text-align: center;
     }
 
-    /* 画廊布局（菜单够宽时）：左侧多列卡片，右侧放大预览当前高亮的候选。列数由 auto-fill 决定，方向键读取实际列数。 */
-    .canvas-resource-mention-body {
-        display: flex;
-        min-height: 0;
-        flex: 1 1 auto;
-    }
-
-    .canvas-resource-mention-body > .canvas-resource-mention-scroll {
-        min-width: 0;
-        flex: 1 1 auto;
-    }
-
+    /* 列数由 auto-fill 决定，方向键读取实际列数。 */
     .canvas-resource-mention-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(var(--canvas-mention-gallery-card-min), 1fr));
@@ -14060,105 +14048,6 @@
         line-height: 1.35;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-
-    .canvas-resource-mention-detail {
-        display: flex;
-        width: var(--canvas-mention-gallery-detail-width);
-        min-width: 0;
-        min-height: 0;
-        flex: 0 0 var(--canvas-mention-gallery-detail-width);
-        flex-direction: column;
-        gap: var(--space-2);
-        overflow: hidden;
-        border-left: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
-        padding: var(--space-1) var(--space-3) var(--space-3);
-    }
-
-    /* 固定方框，切换候选时面板高度不跳；空间不足时方框先收缩。 */
-    .canvas-resource-mention-detail-media {
-        position: relative;
-        display: grid;
-        width: 100%;
-        min-height: 96px;
-        aspect-ratio: 1;
-        flex: 0 1 auto;
-        place-items: center;
-        overflow: hidden;
-        border-radius: var(--r-md);
-        background: var(--canvas-composer-control-surface);
-        color: var(--cn-faint);
-    }
-
-    .canvas-resource-mention-detail-media > img,
-    .canvas-resource-mention-detail-media > video {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-    }
-
-    .canvas-resource-mention-detail-media > svg {
-        width: var(--space-8);
-        height: var(--space-8);
-    }
-
-    .canvas-resource-mention-detail-media.is-text {
-        place-items: start;
-        padding: var(--space-2) var(--space-3);
-        color: var(--cn-muted);
-    }
-
-    .canvas-resource-mention-detail-media.is-text > p {
-        display: -webkit-box;
-        margin: 0;
-        overflow: hidden;
-        font-size: var(--fs-caption);
-        line-height: 1.55;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 9;
-    }
-
-    .canvas-resource-mention-detail-caption {
-        display: grid;
-        min-width: 0;
-        gap: var(--space-half);
-    }
-
-    .canvas-resource-mention-detail-caption > strong,
-    .canvas-resource-mention-detail-caption > span {
-        display: -webkit-box;
-        overflow: hidden;
-        overflow-wrap: anywhere;
-        -webkit-box-orient: vertical;
-    }
-
-    .canvas-resource-mention-detail-caption > strong {
-        font-size: var(--fs-ui);
-        font-weight: 600;
-        line-height: 1.4;
-        -webkit-line-clamp: 2;
-    }
-
-    .canvas-resource-mention-detail-caption > span {
-        color: var(--cn-muted);
-        font-size: var(--fs-caption);
-        line-height: 1.45;
-        -webkit-line-clamp: 3;
-    }
-
-    .canvas-resource-mention-detail-caption > small,
-    .canvas-resource-mention-detail-keys {
-        color: var(--cn-faint);
-        font-size: var(--fs-micro);
-        line-height: 1.4;
-    }
-
-    .canvas-resource-mention-detail-keys {
-        margin-top: auto;
     }
 
     [data-canvas-viewport-interacting="true"] .canvas-node-shell,

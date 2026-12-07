@@ -287,22 +287,16 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         return () => observer.disconnect();
     }, [onContentSizeChange, reportContentSize, style?.fontSize, style?.lineHeight, useRichEditor, value]);
 
-    const focusEditor = (selectionStart?: number) => {
+    const focusEditor = (selectionStart: number) => {
         requestAnimationFrame(() => {
-            const editor = editorRef.current;
-            if (editor) {
-                const scrollTop = editor.scrollTop;
-                editor.focus({ preventScroll: true });
-                if (typeof selectionStart === "number") setEditableSelection(editor, selectionStart);
-                editor.scrollTop = scrollTop;
-                return;
-            }
-            const textarea = textareaRef.current;
-            if (!textarea) return;
-            const scrollTop = textarea.scrollTop;
-            textarea.focus({ preventScroll: true });
-            if (typeof selectionStart === "number") textarea.setSelectionRange(selectionStart, selectionStart);
-            textarea.scrollTop = scrollTop;
+            const editor = editorRef.current ?? textareaRef.current;
+            if (!editor) return;
+            const scrollTop = editor.scrollTop;
+            editor.dataset.editorFocusRestored = "true";
+            editor.focus({ preventScroll: true });
+            if (editor instanceof HTMLTextAreaElement) editor.setSelectionRange(selectionStart, selectionStart);
+            else setEditableSelection(editor, selectionStart);
+            editor.scrollTop = scrollTop;
         });
     };
 
@@ -697,6 +691,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     onFocus={(event) => props.onFocus?.(event as unknown as React.FocusEvent<HTMLTextAreaElement>)}
                     onBlurCapture={(event) => props.onBlurCapture?.(event as unknown as React.FocusEvent<HTMLTextAreaElement>)}
                     onBlur={(event) => {
+                        delete event.currentTarget.dataset.editorFocusRestored;
                         setAutoLinkCursor(null);
                         if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-canvas-resource-mention-menu]")) return;
                         window.setTimeout(() => {
@@ -803,6 +798,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     props.onWheel?.(event);
                 }}
                 onBlur={(event) => {
+                    delete event.currentTarget.dataset.editorFocusRestored;
                     setAutoLinkCursor(null);
                     if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-canvas-resource-mention-menu]")) return;
                     window.setTimeout(() => {

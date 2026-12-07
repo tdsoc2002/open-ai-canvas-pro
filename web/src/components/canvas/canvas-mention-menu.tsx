@@ -1,4 +1,4 @@
-// @ 引用候选菜单：分组列表或画廊网格、侧边大图预览、方向键导航与定位。
+// @ 引用候选菜单：分组列表或画廊网格、方向键导航与定位。
 
 import { type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { Fragment, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
@@ -11,10 +11,9 @@ import { ArrowLeft, ChevronRight, FileText, Folder, Image as ImageIcon, Music2, 
 import { CanvasNodeType } from "@/types/canvas";
 import { primeVideoPreviewFrame } from "./canvas-mention-chips";
 import { pointForOffset } from "./canvas-mention-editable";
-import { reportResourcePreviewFailure } from "./use-resolved-canvas-resource-references";
 import { observeMovablePopupAnchor } from "@/lib/movable-popup-anchor";
 
-// 菜单实际宽度放得下多列卡片和侧边大图时用画廊布局；Agent、批量表等窄菜单保持单列列表。
+// 宽菜单用多列画廊布局，Agent、批量表等窄菜单保持单列列表。
 const GALLERY_MIN_WIDTH = 520;
 const LIST_MAX_HEIGHT = 320;
 const GALLERY_HEIGHT = 360;
@@ -259,25 +258,12 @@ export function MentionMenu({
         );
     };
 
-    const list = (
-        <div ref={scrollRef} className="canvas-resource-mention-scroll thin-scrollbar">
-            {browsingCategory ? (
-                <button type="button" className="canvas-resource-mention-back" onMouseDown={keepEditorFocus} onClick={() => closeCategory("pointer")}>
-                    <ArrowLeft aria-hidden />
-                    <span>{ASSET_CATEGORY_LABELS[browsingCategory]}</span>
-                    <small>{entries.length}</small>
-                </button>
-            ) : null}
-            {entries.length ? visibleSections.map(renderSection) : <div className="canvas-resource-mention-empty">{t("canvasB.mention.noMatches")}</div>}
-        </div>
-    );
-
     return createPortal(
         <div
             ref={menuRef}
             data-canvas-resource-mention-menu="true"
             data-fixed-height={position.height !== undefined || undefined}
-            className={`canvas-resource-mention-menu pointer-events-auto fixed z-[var(--z-tooltip)] ${gallery ? "is-gallery" : ""}`}
+            className="canvas-resource-mention-menu pointer-events-auto fixed z-[var(--z-tooltip)]"
             data-placement={position.showAbove ? "top" : "bottom"}
             style={{ left: position.left, top: position.top, width: position.width, height: position.height, maxHeight: position.maxHeight, transform: position.showAbove ? "translateY(-100%)" : undefined }}
             onPointerDown={stopCanvasInteraction}
@@ -302,14 +288,16 @@ export function MentionMenu({
                     }}
                 />
             </div>
-            {gallery ? (
-                <div className="canvas-resource-mention-body">
-                    {list}
-                    <MentionMenuDetail entry={activeEntry} connectedLabel={connectedLabel} keyHint={browsingCategory ? t("canvasB.mention.keyHintBack") : t("canvasB.mention.keyHint")} />
-                </div>
-            ) : (
-                list
-            )}
+            <div ref={scrollRef} className="canvas-resource-mention-scroll thin-scrollbar">
+                {browsingCategory ? (
+                    <button type="button" className="canvas-resource-mention-back" onMouseDown={keepEditorFocus} onClick={() => closeCategory("pointer")}>
+                        <ArrowLeft aria-hidden />
+                        <span>{ASSET_CATEGORY_LABELS[browsingCategory]}</span>
+                        <small>{entries.length}</small>
+                    </button>
+                ) : null}
+                {entries.length ? visibleSections.map(renderSection) : <div className="canvas-resource-mention-empty">{t("canvasB.mention.noMatches")}</div>}
+            </div>
         </div>,
         // Keep the popup inside the dialog's focus and pointer-event boundary.
         anchor.closest(".ant-modal") || document.body,
@@ -419,85 +407,6 @@ function MentionFolderRow({ entry, active, activeRef, onPointerMove, onOpen }: M
             <small>{entry.count}</small>
             <ChevronRight aria-hidden />
         </button>
-    );
-}
-
-/** 画廊右侧：放大显示当前高亮的候选；没有高亮时提示怎么选。 */
-function MentionMenuDetail({ entry, connectedLabel, keyHint }: { entry?: MentionMenuEntry; connectedLabel: string; keyHint: string }) {
-    const { t } = useTranslation();
-    return (
-        <aside className="canvas-resource-mention-detail">
-            {entry?.type === "reference" ? (
-                <MentionReferenceDetail key={entry.key} reference={entry.reference} connectedLabel={connectedLabel} />
-            ) : entry?.type === "folder" ? (
-                <>
-                    <div className="canvas-resource-mention-detail-media">
-                        <Folder aria-hidden />
-                    </div>
-                    <div className="canvas-resource-mention-detail-caption">
-                        <strong>{entry.label}</strong>
-                        <small>{t("canvasB.mention.folderCount", { count: entry.count })}</small>
-                    </div>
-                </>
-            ) : (
-                <>
-                    <div className="canvas-resource-mention-detail-media">
-                        <ImageIcon aria-hidden />
-                    </div>
-                    <div className="canvas-resource-mention-detail-caption">
-                        <span>{t("canvasB.mention.previewHint")}</span>
-                    </div>
-                </>
-            )}
-            <small className="canvas-resource-mention-detail-keys">{keyHint}</small>
-        </aside>
-    );
-}
-
-function MentionReferenceDetail({ reference, connectedLabel }: { reference: CanvasResourceReference; connectedLabel: string }) {
-    const { t } = useTranslation();
-    const [failedUrl, setFailedUrl] = useState("");
-    const imageUrl = reference.kind === "skill" || reference.kind === "text" ? "" : reference.previewUrl || "";
-    const videoUrl = !imageUrl && reference.kind === "video" ? reference.mediaUrl || "" : "";
-    const Icon = referenceFallbackIcon(reference);
-    const source = reference.assetId ? `${t("canvasB.mention.assetLibrary")} · ${ASSET_CATEGORY_LABELS[reference.category || "other"]}` : reference.kind === "skill" ? t("canvasB.mention.skillLibrary") : connectedLabel;
-    const description = reference.kind === "skill" ? reference.skill?.description || reference.text || t("canvasB.mention.workflowSkill") : reference.title && reference.title !== reference.label ? reference.title : "";
-    return (
-        <>
-            {reference.kind === "text" && reference.text ? (
-                <div className="canvas-resource-mention-detail-media is-text">
-                    <p>{reference.text}</p>
-                </div>
-            ) : (
-                <div className="canvas-resource-mention-detail-media">
-                    {imageUrl && failedUrl !== imageUrl ? (
-                        <img
-                            src={imageUrl}
-                            alt=""
-                            draggable={false}
-                            decoding="async"
-                            onError={() => {
-                                setFailedUrl(imageUrl);
-                                reportResourcePreviewFailure(imageUrl);
-                            }}
-                        />
-                    ) : videoUrl ? (
-                        <video src={videoUrl} muted playsInline preload="metadata" onLoadedMetadata={(event) => primeVideoPreviewFrame(event.currentTarget)} />
-                    ) : (
-                        <Icon aria-hidden />
-                    )}
-                </div>
-            )}
-            <div className="canvas-resource-mention-detail-caption">
-                <strong>{referenceDisplayLabel(reference)}</strong>
-                {description ? <span>{description}</span> : null}
-                <small>
-                    {source}
-                    {reference.skill?.version ? ` · v${reference.skill.version}` : ""}
-                    {reference.skill?.fileCount ? t("canvasB.mention.fileCount", { count: reference.skill.fileCount }) : ""}
-                </small>
-            </div>
-        </>
     );
 }
 
