@@ -55,7 +55,23 @@ export function priceTiersForCurrentSelection(tiers: ModelPriceTier[], capabilit
     return matched;
 }
 
-export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability, compactTokenUnit = false) {
+function tokenOutputPrices(tier: ModelPriceTier, at?: Date) {
+    const base = tier.outputTokenPriceMicrocredits;
+    const rules = tier.tokenPriceRules ?? [];
+    if (!rules.length) return [base];
+    if (!at) return [base, ...rules.map((rule) => rule.outputTokenPriceMicrocredits)];
+
+    // 后端用固定东八区判定时段，开始含、结束不含。
+    const shanghai = new Date(at.getTime() + 8 * 60 * 60 * 1000);
+    const weekday = shanghai.getUTCDay() || 7;
+    const clock = shanghai.toISOString().slice(11, 16);
+    const active = rules.filter((rule) => rule.enabled && rule.weekdays.includes(weekday) && rule.start <= clock && clock < rule.end);
+    // 单价只在输入 Token 分档的边界发生变化，每个区间取第一条命中的规则。
+    const boundaries = new Set([0, ...active.flatMap((rule) => (rule.maxInputTokens > 0 ? [rule.minInputTokens, rule.maxInputTokens] : [rule.minInputTokens]))]);
+    return Array.from(boundaries, (tokens) => active.find((rule) => tokens >= rule.minInputTokens && (rule.maxInputTokens === 0 || tokens < rule.maxInputTokens))?.outputTokenPriceMicrocredits ?? base);
+}
+
+export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability, compactTokenUnit = false, at?: Date) {
     if (tiers.some((tier) => tier.billingMode === "image_usage")) return "按图片输入张数及实际输出像素计费";
     const unitPrices = (billingMode: ModelPriceTier["billingMode"]) =>
         tiers
@@ -65,13 +81,12 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
     const fixedRequestValues = unitPrices("fixed_request");
     const perSecondValues = unitPrices("per_second");
     const h3Values = unitPrices("minimax_h3");
-    // 分时与上下文规则也计入输出价区间，用户看到的是可能被收取的全部输出单价。
     const tokenTiers = tiers.filter((tier) => tier.billingMode === "token");
     const tokenValues = tokenTiers
-        .flatMap((tier) => [tier.outputTokenPriceMicrocredits, ...(tier.tokenPriceRules || []).map((rule) => rule.outputTokenPriceMicrocredits)])
+        .flatMap((tier) => tokenOutputPrices(tier, at))
         .map((value) => value / 1_000_000)
         .filter((value) => Number.isFinite(value) && value >= 0);
-    const timeBased = tokenTiers.some((tier) => tier.tokenPriceRules?.length);
+    const timeBased = !at && tokenTiers.some((tier) => tier.tokenPriceRules?.length);
     return (
         [
             fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",

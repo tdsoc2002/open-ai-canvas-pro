@@ -11,6 +11,50 @@ export type ModelPickerGroup = {
 
 export { isDirectSystemModel } from "@/lib/model-selection";
 
+const textModelBrands = [
+    { icon: "DeepSeek", label: "DeepSeek", name: /^(?:deepseek|深度求索)(?=$|[\s._-]|\d)/i },
+    { icon: "Hunyuan", label: "腾讯混元", name: /^(?:腾讯\s*混元|混元|hunyuan)(?=$|[\s._-]|\d)/i, iconAliases: ["tencent"] },
+    { icon: "ChatGLM", label: "智谱 GLM", name: /^(?:智谱\s*glm|智谱|chatglm|glm|zhipu)(?=$|[\s._-]|\d)/i, iconAliases: ["zhipu"] },
+    { icon: "Kimi", label: "Kimi", name: /^(?:kimi|moonshot(?:ai)?|月之暗面)(?=$|[\s._-]|\d)/i, iconAliases: ["moonshot"] },
+    { icon: "Minimax", label: "MiniMax", name: /^(?:minimax|abab)(?=$|[\s._-]|\d)/i },
+    { icon: "Stepfun", label: "阶跃星辰", name: /^(?:阶跃星辰|stepfun|step)(?=$|[\s._-]|\d)/i },
+    { icon: "XiaomiMiMo", label: "小米 MiMo", name: /^(?:小米\s*mimo|小米|mimo)(?=$|[\s._-]|\d)/i },
+    { icon: "Qwen", label: "通义千问", name: /^(?:通义千问|千问|qwen)(?=$|[\s._-]|\d)/i, iconAliases: ["alibaba"] },
+    { icon: "Doubao", label: "豆包", name: /^(?:豆包|doubao)(?=$|[\s._-]|\d)/i, iconAliases: ["bytedance"] },
+    { icon: "OpenAI", label: "OpenAI", name: /^(?:openai|chatgpt|gpt|o[134])(?=$|[\s._-]|\d)/i },
+    { icon: "Claude", label: "Claude", name: /^(?:claude|anthropic)(?=$|[\s._-]|\d)/i, iconAliases: ["anthropic"] },
+    { icon: "Gemini", label: "Gemini", name: /^(?:gemini|gemma|google)(?=$|[\s._-]|\d)/i, iconAliases: ["google"] },
+    { icon: "Grok", label: "Grok", name: /^(?:grok|xai)(?=$|[\s._-]|\d)/i, iconAliases: ["xai"] },
+];
+
+export function groupAgentModelsByBrand(config: AiConfig, groups: ModelPickerGroup[]) {
+    const brands = new Map<string, Omit<ModelPickerGroup, "kind">>();
+    const other = { key: "other", label: "其他模型", icon: "", models: [] as DisplayModelGroup[] };
+    for (const group of groups) {
+        for (const option of group.models) {
+            const model = option.models[0];
+            const modelName = modelOptionName(model);
+            const displayName = group.kind === "product" ? group.label : option.label;
+            const icon = modelIcon(config, model).toLowerCase();
+            const brand =
+                textModelBrands.find((item) => item.name.test(displayName)) ??
+                textModelBrands.find((item) => item.name.test(modelName.slice(modelName.lastIndexOf("/") + 1))) ??
+                textModelBrands.find((item) => item.icon.toLowerCase() === icon || item.iconAliases?.includes(icon));
+            if (!brand) {
+                other.models.push(option);
+                continue;
+            }
+            let category = brands.get(brand.icon);
+            if (!category) {
+                category = { key: brand.icon, label: brand.label, icon: brand.icon, models: [] };
+                brands.set(brand.icon, category);
+            }
+            category.models.push(option);
+        }
+    }
+    return other.models.length ? [...brands.values(), other] : [...brands.values()];
+}
+
 const workbenchImageNames = new Map([
     ["gpt-image-2", "GPT Image 2"],
     ["tencent-image-2", "GPT Image 2"],

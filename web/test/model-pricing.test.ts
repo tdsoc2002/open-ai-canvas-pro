@@ -396,6 +396,43 @@ describe("model request pricing", () => {
         expect(priceTierSummaryLabel(tiers.slice(0, 1), "video")).toBe("0.00 积分/百万视频 Token");
     });
 
+    test("显示上海当前时段的输出价，按顺序解析仍生效的上下文档位", () => {
+        const rule = {
+            enabled: true,
+            weekdays: [1],
+            start: "08:00",
+            end: "16:00",
+            minInputTokens: 0,
+            maxInputTokens: 0,
+            inputTokenPriceMicrocredits: 0,
+            outputTokenPriceMicrocredits: 4_000_000,
+            cachedTokenPriceMicrocredits: 0,
+            cacheWriteTokenPriceMicrocredits: 0,
+        };
+        const tier: ModelPriceTier = {
+            selector: {},
+            resolution: "*",
+            videoSeconds: 0,
+            billingMode: "token",
+            unitPriceMicrocredits: 0,
+            inputTokenPriceMicrocredits: 0,
+            outputTokenPriceMicrocredits: 8_000_000,
+            cachedTokenPriceMicrocredits: 0,
+            tokenPriceRules: [{ ...rule, enabled: false, outputTokenPriceMicrocredits: 1_000_000 }, rule],
+        };
+        const summaryAt = (time: string, price = tier) => priceTierSummaryLabel([price], "text", true, new Date(time));
+        expect(summaryAt("2026-12-06T23:59:00Z")).toBe("输出 8 /M Token");
+        expect(summaryAt("2026-12-07T00:00:00Z")).toBe("输出 4 /M Token");
+        expect(summaryAt("2026-12-07T08:00:00Z")).toBe("输出 8 /M Token");
+        expect(summaryAt("2026-12-08T00:00:00Z")).toBe("输出 8 /M Token");
+
+        const shortContext = { ...rule, maxInputTokens: 32_000, outputTokenPriceMicrocredits: 3_000_000 };
+        const now = "2026-12-07T02:00:00Z";
+        expect(summaryAt(now, { ...tier, tokenPriceRules: [shortContext, rule] })).toBe("输出 3-4 /M Token");
+        expect(summaryAt(now, { ...tier, tokenPriceRules: [rule, shortContext] })).toBe("输出 4 /M Token");
+        expect(summaryAt(now, { ...tier, tokenPriceRules: [shortContext] })).toBe("输出 3-8 /M Token");
+    });
+
     test("builds a direct system-video quote without inventing a logical model ID", () => {
         const config = systemConfig({ tiers: [{ selector: {}, billingMode: "token", unitPriceMicrocredits: 0 }] });
         const requirements = { ...textVideoRequirements, options: { videoGenerateAudio: false, vquality: "1080p" } };

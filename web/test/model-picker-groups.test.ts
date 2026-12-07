@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
+import { groupAgentModelsByBrand, groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
 import { groupModelsByDisplayName, modelCompatibilityError, modelGroupReferenceLimits, resolveCompatibleModel } from "../src/lib/model-selection";
 import { modelQuoteRequest, priceTiersForCurrentSelection, priceTierSummaryLabel, systemModelQuoteRequest } from "../src/lib/model-pricing";
 import { systemChannelModelChannels } from "../src/lib/user-session";
@@ -90,6 +90,43 @@ test("grouping uses display name even when model keys differ, without merging ch
     expect(groups[0].label).toBe("MiniMax H3");
     expect(groups[0].models.map((item) => item.models)).toEqual([["mita::MiniMax H3"], ["other::minimax-h3-alt"]]);
     expect(groups[0].models.map((item) => item.label)).toEqual(["秘塔（满血渠道）", "秘塔（满血渠道）"]);
+});
+
+test("Agent 按品牌归类，二级保留各模型的最终名称和调用 ID", () => {
+    const textModel = (key: string, name: string, label: string, icon = "") => ({ ...model(label, 100_000, key, name), capability: "text", protocol: "openai-text", icon });
+    const config = {
+        ...defaultConfig,
+        channels: systemChannelModelChannels([
+            {
+                id: "direct",
+                name: "官方",
+                displayName: "官方",
+                models: [textModel("other-01", "实验模型", ""), textModel("MiniMax-M2.5", "MiniMax M2.5", "官方线路"), textModel("MiniMax-M2.7", "MiniMax", "M2.7 高速版"), textModel("relay-a", "月之暗面实验版", "Kimi 实验版", "Moonshot")],
+            },
+            { id: "backup", name: "备用", displayName: "备用", models: [textModel("minimax-m2.5", "MiniMax M2.5", "官方线路"), textModel("relay-kimi", "长文版", "Kimi 长文版", "Moonshot")] },
+        ]),
+    };
+    const options = selectableModelsByCapability(config, "text");
+    const categories = groupAgentModelsByBrand(config, groupModelsForPicker(config, options));
+
+    expect(categories.map(({ label, models }) => [label, models.map(({ label: name, models: values }) => [name, values])])).toEqual([
+        [
+            "MiniMax",
+            [
+                ["官方线路", ["direct::MiniMax-M2.5"]],
+                ["官方线路", ["backup::minimax-m2.5"]],
+                ["M2.7 高速版", ["direct::MiniMax-M2.7"]],
+            ],
+        ],
+        [
+            "Kimi",
+            [
+                ["Kimi 实验版", ["direct::relay-a"]],
+                ["Kimi 长文版", ["backup::relay-kimi"]],
+            ],
+        ],
+        ["其他模型", [["other-01", ["direct::other-01"]]]],
+    ]);
 });
 
 test("不同渠道同名 Seedance 2.5 共用产品分组，Flash 独立显示", () => {

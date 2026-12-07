@@ -323,34 +323,34 @@
         padding: 4px;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details) {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details) {
         scrollbar-width: thin;
         scrollbar-color: transparent transparent;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details):is(:hover, :focus-within) {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details):is(:hover, :focus-within) {
         scrollbar-color: color-mix(in srgb, currentColor 18%, transparent) transparent;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details)::-webkit-scrollbar {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar {
         width: 4px;
         height: 4px;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details)::-webkit-scrollbar-track {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar-track {
         background: transparent;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details)::-webkit-scrollbar-thumb {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar-thumb {
         border-radius: 999px;
         background: transparent;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details):is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details):is(:hover, :focus-within)::-webkit-scrollbar-thumb {
         background: color-mix(in srgb, currentColor 16%, transparent);
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .model-picker-tariff-details)::-webkit-scrollbar-thumb:hover {
+    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar-thumb:hover {
         background: color-mix(in srgb, currentColor 28%, transparent);
     }
 
@@ -612,6 +612,10 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     background: color-mix(in srgb, currentColor 9%, transparent);
     color: inherit;
 }
+.canvas-model-picker-menu .canvas-model-picker-brand[aria-current="true"] {
+    background: var(--control-selected-bg);
+    color: inherit;
+}
 .canvas-model-picker-menu .canvas-model-picker-brand[aria-pressed="true"] .canvas-model-picker-brand-arrow {
     color: color-mix(in srgb, currentColor 78%, transparent);
 }
@@ -726,25 +730,16 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     gap: var(--space-1);
     overscroll-behavior: contain;
 }
-.canvas-model-picker-compact-group {
-    width: 100%;
-    min-height: var(--space-10);
-}
-.canvas-model-picker-compact-group[data-selected] {
-    background: color-mix(in srgb, currentColor 6%, transparent);
-}
-.canvas-model-picker-compact-group[aria-expanded="true"] .canvas-model-picker-chevron {
-    transform: rotate(180deg);
-}
-.canvas-model-picker-compact-group .canvas-model-picker-option-check {
+.canvas-model-picker-compact-back {
     flex: none;
 }
-.canvas-model-picker-compact-channels:not([hidden]) {
+.canvas-model-picker-compact-list {
     display: grid;
+    min-height: 0;
+    align-content: start;
     gap: var(--space-1);
-    margin: var(--space-1) 0 var(--space-2) var(--space-3);
-    padding-inline-start: var(--space-2);
-    border-inline-start: var(--control-border-width) solid var(--border);
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 /* 选项和价目入口是并列按钮，查看价格不会切换渠道；卡片采用上下双行通栏且单行不折行。 */
@@ -845,7 +840,6 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     white-space: nowrap;
     overflow-wrap: anywhere;
 }
-.canvas-model-picker-compact-channel,
 .canvas-model-picker-description {
     color: color-mix(in srgb, currentColor 58%, transparent);
     font-size: var(--fs-caption);
