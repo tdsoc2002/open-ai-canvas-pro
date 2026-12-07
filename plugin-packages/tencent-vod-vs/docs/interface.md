@@ -6,7 +6,7 @@
 
 宿主限制参考素材为可公网访问的受策略约束链接；支持文生视频、首帧、首尾帧和全模态参考。2.0 系列固定时长 4–15 秒；2.5 支持 4–30 秒，首帧模式须选择自适应画幅。2.0 支持 480P/720P/1080P/4K，2.0-fast/mini 支持 480P/720P，2.5 支持 480P/720P/1080P。
 
-当前产品入口只开放固定秒数，自动时长仍待接入报价及结算。该直连不包含源点动力的网关计费、跨账号素材池、编辑或续写模式。
+当前产品入口只开放固定秒数，自动时长仍待接入报价及结算。2.5 支持视频编辑与续写，以及短剧参考图编号与带人脸参考图静默登记虚拟人像；该直连不包含源点动力的网关计费与跨账号素材池。
 
 官方接口：[创建 AIGC 视频](https://cloud.tencent.com/document/api/266/126239) · [查询任务详情](https://cloud.tencent.com/document/api/266/33431)。
 
@@ -20,7 +20,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-vod-vs",
   "name": "腾讯云 VOD VS 直连",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "乐见画布",
   "description": "管理员配置腾讯云点播，自主直连 VS 视频生成，不经过源点动力。",
   "permissions": [
@@ -50,6 +50,11 @@
     "providers": [
       {
         "id": "tencent-vod-vs",
+        "videoReferences": {
+          "layout": "tencent-file-infos",
+          "token": "参考图{n}",
+          "dramaTailFrame": "reference-image"
+        },
         "label": "腾讯云 VOD VS 直连",
         "capabilities": [
           "video"
@@ -139,6 +144,34 @@
             "required": false,
             "mapping": "OutputConfig.LogoAdd",
             "description": "是否添加水印。"
+          },
+          {
+            "name": "seed",
+            "type": "integer",
+            "required": false,
+            "mapping": "providerOptions.tencent-vod-vs.seed",
+            "description": "随机种子，写入 OutputConfig.Seed。"
+          },
+          {
+            "name": "omni_reference_task_type",
+            "type": "string",
+            "required": false,
+            "mapping": "providerOptions.tencent-vod-vs.omni_reference_task_type",
+            "description": "全模态任务类型：auto、reference、edit 或 extend（edit 与 extend 仅限 VS 2.5）。"
+          },
+          {
+            "name": "bitrate_mode",
+            "type": "string",
+            "required": false,
+            "mapping": "providerOptions.tencent-vod-vs.bitrate_mode",
+            "description": "码率模式，仅支持 high。"
+          },
+          {
+            "name": "return_last_frame",
+            "type": "boolean",
+            "required": false,
+            "mapping": "providerOptions.tencent-vod-vs.return_last_frame",
+            "description": "是否返回生成视频尾帧。"
           }
         ],
         "create": {
@@ -220,7 +253,14 @@
                   "when": {
                     "$eq": [
                       {
-                        "$ref": "response.Response.Status"
+                        "$coalesce": [
+                          {
+                            "$ref": "response.Response.Status"
+                          },
+                          {
+                            "$ref": "response.Response.AigcVideoTask.Status"
+                          }
+                        ]
                       },
                       "WAITING"
                     ]
@@ -260,7 +300,14 @@
               "condition": {
                 "$eq": [
                   {
-                    "$ref": "response.Response.Status"
+                    "$coalesce": [
+                      {
+                        "$ref": "response.Response.Status"
+                      },
+                      {
+                        "$ref": "response.Response.AigcVideoTask.Status"
+                      }
+                    ]
                   },
                   "WAITING"
                 ]

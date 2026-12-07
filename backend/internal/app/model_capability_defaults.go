@@ -236,6 +236,9 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		version, _ := tencentVODModelVersion(modelName)
 		seconds, images, videos, audios, resolutions := tencentVODLimits(version)
 		video.Operations = append(video.Operations, "reference_to_video", "audio_to_video")
+		if version == "2.5" {
+			video.Operations = append(video.Operations, "inpaint", "extend")
+		}
 		video.Duration = VideoDurationConfig{Selection: "range", Min: 4, Max: seconds, Step: 1, Default: 5}
 		video.Ratios = append([]string{"adaptive"}, video.Ratios...)
 		video.DefaultRatio, video.DefaultResolution, video.Resolutions = "adaptive", "720P", resolutions

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -73,6 +75,7 @@ type tencentVODRequest struct {
 	Prompt       string           `json:"Prompt,omitempty"`
 	Output       tencentVODOutput `json:"OutputConfig"`
 	Files        []tencentVODFile `json:"FileInfos,omitempty"`
+	ExtInfo      string           `json:"ExtInfo,omitempty"`
 }
 
 type tencentVODOutput struct {
@@ -82,6 +85,7 @@ type tencentVODOutput struct {
 	AspectRatio     string `json:"AspectRatio"`
 	AudioGeneration string `json:"AudioGeneration,omitempty"`
 	LogoAdd         string `json:"LogoAdd,omitempty"`
+	Seed            *int64 `json:"Seed,omitempty"`
 }
 
 type tencentVODFile struct {
@@ -142,7 +146,11 @@ func prepareTencentVODRequest(config *providerConfig, request *protocol.Generati
 	if len(request.Images) > maxImages || len(request.Videos) > maxVideos || len(request.Audios) > maxAudios {
 		return InvalidModelSelection("参考素材数量超过该腾讯 VOD VS 模型的限制")
 	}
-	files, hasFrame, err := tencentVODFiles(request, maxSeconds)
+	seed, taskType, extInfo, err := tencentVODOptions(request, version)
+	if err != nil {
+		return err
+	}
+	files, hasFrame, err := tencentVODFiles(request, version, maxSeconds, taskType)
 	if err != nil {
 		return err
 	}
@@ -164,11 +172,122 @@ func prepareTencentVODRequest(config *providerConfig, request *protocol.Generati
 	}
 	request.Extra["tencentVod"] = tencentVODRequest{SubAppID: config.tencentVODAppID, ModelName: "VS", ModelVersion: version, Prompt: prompt,
 		Output: tencentVODOutput{StorageMode: "Temporary", Duration: duration, Resolution: resolution, AspectRatio: ratio,
-			AudioGeneration: toggle(request.GenerateAudio, config.VideoGenerateAudio), LogoAdd: toggle(request.Watermark, config.VideoWatermark)}, Files: files}
+			AudioGeneration: toggle(request.GenerateAudio, config.VideoGenerateAudio), LogoAdd: toggle(request.Watermark, config.VideoWatermark), Seed: seed},
+		Files: files, ExtInfo: extInfo}
 	return nil
 }
 
-func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int) ([]tencentVODFile, bool, error) {
+func tencentVODOptions(request *protocol.GenerationRequest, version string) (*int64, string, string, error) {
+	const maxSafeSeed = int64(9007199254740991)
+	options := request.ProviderOptions[string(model.ChannelInterfaceTencentVODVS)]
+	var seed *int64
+	if raw, exists := options["seed"]; exists && raw != nil {
+		var parsed int64
+		hasSeed := true
+		switch v := raw.(type) {
+		case int:
+			parsed = int64(v)
+		case int64:
+			parsed = v
+		case float64:
+			if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || math.Abs(v) > float64(maxSafeSeed) {
+				return nil, "", "", BadAuthRequest("腾讯 VOD VS 的随机种子必须是有效整数")
+			}
+			parsed = int64(v)
+		case json.Number:
+			n, err := v.Int64()
+			if err != nil {
+				return nil, "", "", BadAuthRequest("腾讯 VOD VS 的随机种子必须是有效整数")
+			}
+			parsed = n
+		case string:
+			trimmed := strings.TrimSpace(v)
+			if trimmed == "" {
+				hasSeed = false
+			} else {
+				n, err := strconv.ParseInt(trimmed, 10, 64)
+				if err != nil {
+					return nil, "", "", BadAuthRequest("腾讯 VOD VS 的随机种子必须是有效整数")
+				}
+				parsed = n
+			}
+		default:
+			return nil, "", "", BadAuthRequest("腾讯 VOD VS 的随机种子必须是有效整数")
+		}
+		if hasSeed {
+			if parsed < -maxSafeSeed || parsed > maxSafeSeed {
+				return nil, "", "", BadAuthRequest("腾讯 VOD VS 的随机种子必须是有效整数")
+			}
+			seed = &parsed
+		}
+	}
+	var impliedTaskType string
+	switch request.Operation {
+	case "extend":
+		impliedTaskType = "extend"
+	case "inpaint", "replace_element", "camera_motion", "style_transfer":
+		impliedTaskType = "edit"
+	}
+	taskType := ""
+	if raw, exists := options["omni_reference_task_type"]; exists && raw != nil {
+		text, ok := raw.(string)
+		if !ok {
+			return nil, "", "", BadAuthRequest("腾讯 VOD VS 的全模态任务类型无效")
+		}
+		if trimmed := strings.TrimSpace(text); trimmed != "" {
+			if !slices.Contains([]string{"auto", "reference", "edit", "extend"}, trimmed) {
+				return nil, "", "", BadAuthRequest("腾讯 VOD VS 的全模态任务类型仅支持 auto、reference、edit 或 extend")
+			}
+			if impliedTaskType != "" && trimmed != impliedTaskType {
+				return nil, "", "", InvalidModelSelection("腾讯 VOD VS 任务类型与视频操作不一致")
+			}
+			taskType = trimmed
+		}
+	}
+	if taskType == "" {
+		taskType = impliedTaskType
+	}
+	if (taskType == "edit" || taskType == "extend") && version != "2.5" {
+		return nil, "", "", InvalidModelSelection("腾讯 VOD VS 仅 2.5 模型支持视频编辑与视频续写")
+	}
+	additional := map[string]any{}
+	if taskType != "" {
+		additional["omni_reference_task_type"] = taskType
+	}
+	if raw, exists := options["bitrate_mode"]; exists && raw != nil {
+		mode, ok := raw.(string)
+		if !ok {
+			return nil, "", "", BadAuthRequest("腾讯 VOD VS 的码率模式仅支持 high")
+		}
+		if trimmed := strings.TrimSpace(mode); trimmed != "" {
+			if trimmed != "high" {
+				return nil, "", "", BadAuthRequest("腾讯 VOD VS 的码率模式仅支持 high")
+			}
+			additional["bitrate_mode"] = trimmed
+		}
+	}
+	if raw, exists := options["return_last_frame"]; exists && raw != nil {
+		flag, ok := raw.(bool)
+		if !ok {
+			return nil, "", "", BadAuthRequest("腾讯 VOD VS 的返回尾帧参数必须是布尔值")
+		}
+		additional["return_last_frame"] = flag
+	}
+	if len(additional) == 0 {
+		return seed, taskType, "", nil
+	}
+	inner, err := json.Marshal(additional)
+	if err != nil {
+		return nil, "", "", err
+	}
+	outer, err := json.Marshal(map[string]string{"AdditionalParameters": string(inner)})
+	if err != nil {
+		return nil, "", "", err
+	}
+	return seed, taskType, string(outer), nil
+}
+
+func tencentVODFiles(request *protocol.GenerationRequest, version string, maxSeconds int, taskType string) ([]tencentVODFile, bool, error) {
 	var files []tencentVODFile
 	var first, last, references int
 	for _, group := range []struct {
@@ -209,7 +328,11 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int) ([]ten
 				}
 			} else {
 				duration, _ := strconv.ParseInt(fmt.Sprint(item.Metadata["durationMs"]), 10, 64)
-				if duration < 2000 || duration > int64(maxSeconds)*1000 {
+				minDuration := int64(2000)
+				if group.category == "Video" && taskType == "edit" {
+					minDuration = 4000
+				}
+				if duration < minDuration || duration > int64(maxSeconds)*1000 {
 					return nil, false, InvalidModelSelection("腾讯 VOD 参考视频或音频时长未知或超出范围")
 				}
 				total += duration
@@ -245,8 +368,18 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int) ([]ten
 		bad = bad || first != 1 || last != 1
 	case "reference_to_video", "multi_ref", "audio_to_video":
 		bad = bad || frames || references == 0
+	case "extend", "inpaint", "replace_element", "camera_motion", "style_transfer":
+		if version != "2.5" {
+			return nil, false, InvalidModelSelection("腾讯 VOD VS 仅 2.5 模型支持视频编辑与视频续写")
+		}
+		if frames || len(request.Videos) == 0 {
+			return nil, false, InvalidModelSelection("腾讯 VOD VS 视频编辑或续写须提供参考视频且不能混用首尾帧")
+		}
 	default:
 		return nil, false, InvalidModelSelection("该视频操作不在腾讯 VOD VS 直连支持范围内")
+	}
+	if (taskType == "edit" || taskType == "extend") && (frames || len(request.Videos) == 0) {
+		return nil, false, InvalidModelSelection("腾讯 VOD VS 视频编辑或续写须提供参考视频且不能混用首尾帧")
 	}
 	if bad {
 		return nil, false, InvalidModelSelection("腾讯 VOD VS 的首尾帧与混合参考不能混用，尾帧必须有首帧")

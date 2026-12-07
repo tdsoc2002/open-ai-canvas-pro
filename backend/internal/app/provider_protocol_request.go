@@ -36,7 +36,10 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 		aspectRatio = normalizePixelSize(aspectRatio)
 	}
 	images := protocolImageReferences(input)
-	if input.Mode == "video" && strings.TrimSpace(input.Config.InterfaceType) == string(model.ChannelInterfaceVolcengineArkSeedance25) {
+	interfaceType := strings.TrimSpace(input.Config.InterfaceType)
+	tencentVODVersion, _ := tencentVODModelVersion(input.Config.Model)
+	if input.Mode == "video" && (interfaceType == string(model.ChannelInterfaceVolcengineArkSeedance25) ||
+		(interfaceType == string(model.ChannelInterfaceTencentVODVS) && tencentVODVersion == "2.5")) {
 		for _, image := range images {
 			if image.Role == "first_frame" || image.Role == "last_frame" {
 				aspectRatio = "adaptive"
@@ -129,7 +132,8 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			}
 		}
 	}
-	if input.Mode == "video" && strings.TrimSpace(input.Config.InterfaceType) == string(model.ChannelInterfaceVolcengineArkSeedance25) {
+	if input.Mode == "video" && (interfaceType == string(model.ChannelInterfaceVolcengineArkSeedance25) ||
+		(interfaceType == string(model.ChannelInterfaceTencentVODVS) && tencentVODVersion == "2.5")) {
 		var taskType string
 		switch input.videoOperation() {
 		case "extend":
@@ -138,14 +142,13 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			taskType = "edit"
 		}
 		if taskType != "" {
-			namespace := string(model.ChannelInterfaceVolcengineArkSeedance25)
-			options := maps.Clone(request.ProviderOptions[namespace])
+			options := maps.Clone(request.ProviderOptions[interfaceType])
 			if options == nil {
 				options = make(map[string]any)
 			}
 			if _, exists := options["omni_reference_task_type"]; !exists {
 				options["omni_reference_task_type"] = taskType
-				request.ProviderOptions[namespace] = options
+				request.ProviderOptions[interfaceType] = options
 			}
 		}
 	}

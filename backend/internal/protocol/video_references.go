@@ -54,6 +54,7 @@ var videoReferenceReaders = map[string]videoReferenceReader{
 	"multipart-references":        multipartReferences,
 	"media-tokens":                explicitTokenReferences,
 	"indexed-images":              indexedReferences,
+	"tencent-file-infos":          tencentFileInfoReferences,
 }
 
 func (rule VideoReferenceContract) valid() bool {
@@ -126,6 +127,13 @@ func (rule VideoReferenceContract) Bind(request GenerationRequest, spec *Request
 		return BoundVideoPrompt{}, fmt.Errorf("无法核对视频协议的参考图布局 %q", rule.Layout)
 	}
 	body, ok := spec.Body.(map[string]any)
+	converted := false
+	if !ok && spec.Body != nil {
+		if normalized, err := requestAsManifestValue(spec.Body); err == nil {
+			body, ok = normalized.(map[string]any)
+			converted = ok
+		}
+	}
 	if !ok {
 		return BoundVideoPrompt{}, errors.New("视频请求缺少可核对的正文")
 	}
@@ -165,7 +173,33 @@ func (rule VideoReferenceContract) Bind(request GenerationRequest, spec *Request
 			return BoundVideoPrompt{}, fmt.Errorf("视频协议第 %d 个参考图片槽位无法对应本段资产，请检查协议配置", index+1)
 		}
 	}
+	if converted {
+		spec.Body = body
+	}
 	return BoundVideoPrompt{Tokens: byID, field: wire.body, key: wire.key}, nil
+}
+
+func tencentFileInfoReferences(body map[string]any, _ []RequestFilePart) (videoWirePrompt, error) {
+	wire := videoWirePrompt{body: body, key: "Prompt"}
+	if body["FileInfos"] == nil {
+		return wire, nil
+	}
+	items, ok := body["FileInfos"].([]any)
+	if !ok {
+		return wire, errors.New("视频协议的 FileInfos 不是素材数组")
+	}
+	for _, raw := range items {
+		item, _ := raw.(map[string]any)
+		if item["Category"] != "Image" {
+			continue
+		}
+		if usage, _ := item["Usage"].(string); usage != "Reference" {
+			return wire, errors.New("当前视频协议混合首尾帧时的参考图编号规则不明确，请改用纯参考图生成")
+		}
+		value, _ := item["Url"].(string)
+		wire.slots = append(wire.slots, videoImageSlot{value: value, role: "reference_image"})
+	}
+	return wire, nil
 }
 
 func arrayReferences(parent, field, role string, rejectFrames bool) videoReferenceReader {
