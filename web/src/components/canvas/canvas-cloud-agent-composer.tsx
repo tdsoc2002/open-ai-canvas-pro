@@ -427,14 +427,17 @@ export function AgentChatComposer({
     };
 
     // 粘贴图片成附件（contentEditable 模式内部会把粘贴转纯文本，capture 阶段先取图片）。
-    // 部分浏览器从网页复制图片只给 items，不给 files，两处都读，重复的由调用方去重。
+    // 部分浏览器从网页复制图片只给 items，不给 files；优先取 files，为空时再回退 items，避免同一次粘贴生成两个时间戳不同的 File。
     const handlePasteCapture = (event: ReactClipboardEvent) => {
         const data = event.clipboardData;
-        const itemFiles = Array.from(data.items || [])
-            .filter((entry) => entry.kind === "file")
-            .map((entry) => entry.getAsFile())
-            .filter((file): file is File => Boolean(file));
-        const images = [...Array.from(data.files), ...itemFiles].filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/iu.test(file.name));
+        const isImageFile = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/iu.test(file.name);
+        const fileImages = Array.from(data.files || []).filter(isImageFile);
+        const images = fileImages.length
+            ? fileImages
+            : Array.from(data.items || [])
+                  .filter((entry) => entry.kind === "file")
+                  .map((entry) => entry.getAsFile())
+                  .filter((file): file is File => Boolean(file) && isImageFile(file));
         const text = data.getData("text/plain");
         // 从访达复制文件时 text/plain 是文件名，不当成要粘贴的文字。
         const pastedText = images.some((file) => file.name === text.trim()) ? "" : text;

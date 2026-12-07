@@ -34,10 +34,12 @@ function supportedImageUrl(value: string, baseUrl?: string) {
 
 export function readCommerceImageTransfer(transfer: DataTransfer, baseUrl = globalThis.location?.href): CommerceImageTransfer {
     const files = Array.from(transfer.files || []);
-    for (const item of Array.from(transfer.items || [])) {
-        if (item.kind !== "file") continue;
-        const file = item.getAsFile();
-        if (file && !files.some((existing) => existing === file || (existing.name === file.name && existing.size === file.size && existing.type === file.type && existing.lastModified === file.lastModified))) files.push(file);
+    if (!files.length) {
+        for (const item of Array.from(transfer.items || [])) {
+            if (item.kind !== "file") continue;
+            const file = item.getAsFile();
+            if (file) files.push(file);
+        }
     }
     // Read synchronously while the browser still exposes the drag/clipboard store.
     const internal = transfer.getData(COMMERCE_IMAGE_RESOURCE_DND_TYPE);
