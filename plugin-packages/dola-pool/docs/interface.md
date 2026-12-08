@@ -39,8 +39,8 @@ Dola-pool 的任务按 API Key 隔离；创建与查询必须使用同一把 Key
   "apiVersion": "yingce.plugin/v2",
   "id": "dola-pool",
   "name": "Dola-pool Seedance Video",
-  "version": "1.0.0",
-  "author": "Dola-pool / 影策",
+  "version": "1.0.1",
+  "author": "Dola-pool / 乐见画布",
   "description": "Dola-pool Seedance 视频生成任务协议。",
   "permissions": [
     "generation.run",

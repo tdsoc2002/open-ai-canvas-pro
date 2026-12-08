@@ -8,7 +8,7 @@
 
 VS 2.5 的视频编辑使用一条 4–30 秒的原片。宿主将操作映射为 `omni_reference_task_type=edit`、`OutputConfig.Duration=-1` 和 `OutputConfig.AspectRatio=adaptive`，平台用原片时长估算生成用量。VS 2.5 的全能参考使用 `omni_reference_task_type=reference`，画幅和时长由调用方设置。
 
-影策支持短剧参考图编号与带人脸参考图静默登记虚拟人像。
+平台支持短剧参考图编号与带人脸参考图静默登记虚拟人像。
 
 官方接口：[创建 AIGC 视频](https://cloud.tencent.com/document/api/266/126239) · [查询任务详情](https://cloud.tencent.com/document/api/266/33431)。
 
@@ -22,7 +22,7 @@ VS 2.5 的视频编辑使用一条 4–30 秒的原片。宿主将操作映射�
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-vod-vs",
   "name": "腾讯云 VOD VS 直连",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "author": "乐见画布",
   "description": "管理员配置腾讯云点播，自主直连 VS 视频生成，不经过源点动力。",
   "permissions": [

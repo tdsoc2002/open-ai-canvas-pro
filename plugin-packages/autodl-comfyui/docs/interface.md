@@ -66,8 +66,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "autodl-comfyui",
   "name": "AutoDL ComfyUI 视频与音频",
-  "version": "2.5.1",
-  "author": "影策社区",
+  "version": "2.5.2",
+  "author": "乐见画布社区",
   "description": "通过 AutoDL.Art ComfyUI 工作流 API 接入异步视频生成。",
   "permissions": [
     "generation.run",

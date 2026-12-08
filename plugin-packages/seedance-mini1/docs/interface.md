@@ -78,8 +78,8 @@ zip -X -q ../seedance-mini1.yingce-plugin manifest.json README.md docs/interface
   "apiVersion": "yingce.plugin/v2",
   "id": "seedance-mini1",
   "name": "SeedanceMINI1",
-  "version": "1.0.1",
-  "author": "影策",
+  "version": "1.0.2",
+  "author": "乐见画布",
   "description": "SeedanceMINI1 视频生成插件，支持参考图、清晰度增强与异步任务。",
   "permissions": [
     "generation.run",

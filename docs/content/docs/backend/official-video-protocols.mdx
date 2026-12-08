@@ -22,7 +22,7 @@ description: 三家官方视频接口的输入模式、渠道配置与模型级�
 
 ## 可灵 4.0 接入与恢复
 
-1. `kling-v4-official.yingce-plugin` **1.2.0** 由社区维护，调用可灵官方 API。SHA-256 为 `db91510fd014f549afa4ff87784dd7f4a9d206e9c331de0ed8c84d9aae61a1c6`。从仓库根目录运行 `node plugin-packages/generate-catalog.mjs kling-v4-official` 和 `sh plugin-packages/build-packages.sh --protocol kling-v4-official` 可重建该包。旧接口保留独立的 `kling-video` 协议。
+1. `kling-v4-official.yingce-plugin` 由社区维护，调用可灵官方 API。当前版本和 SHA-256 可在后台「插件管理」的详情中查看。从仓库根目录运行 `node plugin-packages/generate-catalog.mjs kling-v4-official` 和 `sh plugin-packages/build-packages.sh --protocol kling-v4-official` 可核对并打包该协议。旧接口保留独立的 `kling-video` 协议。
 2. 管理员可在系统渠道导入 `plugin-packages/kling-v4-official/config/kling-v4-channels-CN.json`。**新渠道停用、无密钥**；同名导入会合并，先检查目标。中国区用 `https://api-beijing.klingai.com`，国际区按独立渠道使用 `https://api-singapore.klingai.com`。本仓库只随附 CN 示例；填写对应区域的新 API Key，不用旧协议的 AK/SK JWT。
 3. 启用前核对账号当前的币种、售价与成本。两版 Omni 都接受参考视频。CN 示例只开放无输入视频的可结算组合。参考图按图生档计价，有输入视频按 `video_to_video` 档匹配。输入视频与视频 Element 的用量需要单独核价。可灵 API 可省略目标时长，由上游推断。示例按秒预扣，提交时使用模型配置中的显式时长。
 4. 新任务的创建回执以插件声明的 `data.id` 为准；`request_id` 是本次 HTTP 调用追踪号。分离式回查以 `GET /tasks?task_ids=…` 查询，在 `data[]` 里匹配原 ID。轮询合并次数、状态和用量，不改任务、订单的关联 ID，也不覆盖创建回执正文。没有声明取消接口，不把停止本地等待解释为上游撤单。
@@ -61,7 +61,7 @@ description: 三家官方视频接口的输入模式、渠道配置与模型级�
 
 请求包升级时保留原始归档。同一插件同一版本只接受同一摘要。内置包随发布升级，历史版本来自该实例保存过的归档。模型导出保留 SHA-256，导入目标实例需要备有对应版本。
 
-如果旧站启动时提示 `seedance-videos-compatible@2.0.1` 已安装但包摘要不同，请更新到内置 `2.0.2` 的影策版本，并保留插件数据目录。启动后，已有任务仍可使用本站原来的 `2.0.1` 归档，插件的启用或停用设置也会保留。
+如果旧站启动时提示 `seedance-videos-compatible@2.0.1` 已安装但包摘要不同，请升级到当前正式发布的内置插件包，并保留插件数据目录。启动后，已有任务仍可使用本站原来的 `2.0.1` 归档，插件的启用或停用设置也会保留。
 
 从尚未记录插件发行版本的旧版升级后，模型会自动使用该实例当前启用的发行版；需要保持旧行为时，再在渠道模型的「基本信息」中明确选择实例保留的旧版。维护官方请求插件时，已发布的 `.yingce-plugin` 包字节一旦变化，就要递增插件版本并重新打包，单独更新文档也遵循此约定。
 

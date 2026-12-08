@@ -7,17 +7,20 @@ payment_plugins="official-payment-wechat-native official-payment-alipay-page off
 payments_only=false
 default_payment_targets="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
 
-package_plugin() {
+request_package_version() {
+  node -e 'const manifest = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (manifest.contributes?.providers?.length) process.stdout.write(manifest.version);'
+}
+
+package_plugin() (
   package_id=$1
   package_dir="$root_dir/$package_id"
   output_file="$root_dir/$package_id.yingce-plugin"
-  temporary_file="$root_dir/.$package_id.yingce-plugin.tmp"
-  rm -f "$temporary_file"
+  stage=$(mktemp -d "$root_dir/.$package_id.XXXXXX")
+  temporary_file="$stage/candidate.zip"
+  trap 'rm -rf "$stage"' EXIT
   (
     cd "$package_dir"
     if [ "$package_id" = kling-v4-official ]; then
-      stage=$(mktemp -d)
-      trap 'rm -rf "$stage"' EXIT
       cp -R manifest.json README.md docs LICENSE "$stage/"
       cd "$stage"
       export TZ=UTC
@@ -25,8 +28,25 @@ package_plugin() {
     fi
     find manifest.json README.md docs assets web backend LICENSE -type f 2>/dev/null | LC_ALL=C sort | zip -X -q "$temporary_file" -@
   )
+  if [ -f "$output_file" ]; then
+    version=$(request_package_version < "$package_dir/manifest.json")
+    if [ -n "$version" ]; then
+      unzip -p "$output_file" manifest.json > "$stage/previous-manifest.json"
+      if [ "$(request_package_version < "$stage/previous-manifest.json")" = "$version" ]; then
+        if ! cmp -s "$output_file" "$temporary_file"; then
+          unzip -q "$output_file" -d "$stage/previous"
+          unzip -q "$temporary_file" -d "$stage/candidate"
+          if ! diff -qr "$stage/previous" "$stage/candidate"; then
+            echo "插件 $package_id@$version 的内容已变化，请递增版本后重新打包。" >&2
+            exit 1
+          fi
+        fi
+        exit 0
+      fi
+    fi
+  fi
   mv "$temporary_file" "$output_file"
-}
+)
 
 if [ "${1:-}" = "--protocol" ] && [ "$#" -eq 2 ]; then
   case "$2" in ''|*[!a-z0-9-]*|official-payment-*) exit 2 ;; esac

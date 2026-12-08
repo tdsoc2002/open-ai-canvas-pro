@@ -83,8 +83,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "runway-video",
   "name": "Runway Video",
-  "version": "2.0.0",
-  "author": "Runway / 影策",
+  "version": "2.0.1",
+  "author": "Runway / 乐见画布",
   "description": "Runway Video 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
   "permissions": [

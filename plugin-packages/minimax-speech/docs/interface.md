@@ -30,8 +30,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "minimax-speech",
   "name": "MiniMax 语音合成",
-  "version": "1.0.0",
-  "author": "MiniMax / 影策",
+  "version": "1.0.1",
+  "author": "MiniMax / 乐见画布",
   "description": "MiniMax 同步文字转语音协议。",
   "permissions": [
     "generation.run",

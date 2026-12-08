@@ -15,7 +15,7 @@ const normalize = (value) => value.replace(/\r\n?/g, "\n").trimEnd();
 async function fixture(t) {
   const temp = await mkdtemp(join(tmpdir(), "yingce-catalog-"));
   t.after(() => rm(temp, { recursive: true, force: true }));
-  for (const name of ["generate-catalog.mjs", "embed-documentation.mjs", "package-directories.mjs", "kling-v4-official/protocol.mjs", "kling-v4-official/video-modes.json"]) {
+  for (const name of ["generate-catalog.mjs", "embed-documentation.mjs", "package-directories.mjs", "build-packages.sh", "kling-v4-official/protocol.mjs", "kling-v4-official/video-modes.json"]) {
     await cp(join(root, name), join(temp, name));
   }
   const ids = [];
@@ -128,4 +128,34 @@ test("Seedream regeneration preserves the published layer decomposition contract
   const provider = regenerated.contributes.providers[0];
   assert.ok(provider.create.body.layer_decomposition_options);
   assert.ok(provider.imageParameters.some((parameter) => parameter.name === "layerDecomposition"));
+});
+
+test("generated image and audio protocols match the release manifests", async (t) => {
+  const { temp } = await fixture(t);
+  const ids = ["xai-grok-images", "google-gemini-image", "agnes-image", "doubao-streaming-tts"];
+  generate(temp, ids);
+  for (const id of ids) {
+    const published = await json(join(root, id, "manifest.json"));
+    const generated = await json(join(temp, id, "manifest.json"));
+    assert.deepEqual(runtime(generated), runtime(published), id);
+  }
+});
+
+test("repacking a request protocol preserves its digest or requires a new version", async (t) => {
+  const { temp } = await fixture(t);
+  const id = "xai-grok-images";
+  const archive = `${id}.yingce-plugin`;
+  await cp(join(root, id), join(temp, id), { recursive: true });
+  await cp(join(root, archive), join(temp, archive));
+  const original = await readFile(join(temp, archive));
+  const pack = () => execFileSync("sh", [join(temp, "build-packages.sh"), "--protocol", id], { cwd: temp, encoding: "utf8" });
+
+  generate(temp, [id]);
+  pack();
+  assert.deepEqual(await readFile(join(temp, archive)), original);
+
+  const readme = join(temp, id, "README.md");
+  await writeFile(readme, `${await readFile(readme, "utf8")}\nUpdated documentation.\n`);
+  assert.throws(pack, /内容已变化，请递增版本/);
+  assert.deepEqual(await readFile(join(temp, archive)), original);
 });
