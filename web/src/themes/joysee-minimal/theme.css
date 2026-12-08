@@ -124,19 +124,14 @@
     background: var(--primary);
     color: var(--primary-foreground);
 }
-/* 工作区舞台的背景不参与内容排版：首页采用上下贯通的全屏画境舞台，进入多轮对话流后回退安静底色。 */
+/* 创作首页沿用启动遮罩中的海岸背景，多轮对话使用工作区底色。 */
 :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-stage {
     border-radius: 0;
-    background:
-        url("/images/creation-workspace-dawn.webp?v=8") center center / cover no-repeat,
-        var(--background) !important;
-    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--foreground) 8%, transparent);
+    background: var(--creation-coast-background, var(--background)) !important;
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 :root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-stage {
-    background:
-        url("/images/creation-workspace-dusk.webp?v=8") center center / cover no-repeat,
-        var(--background) !important;
-    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--foreground) 10%, transparent);
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-shell.is-creation-workspace .app-workspace-topbar {
     border-bottom: 0 !important;

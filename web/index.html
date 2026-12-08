@@ -22,6 +22,25 @@
             html.dark body {
                 background: #0f0f11;
             }
+            :root {
+                --creation-coast-base: var(--background, #ffffff);
+                --creation-coast-image: url("/images/creation-home-coast-dawn.webp");
+                --creation-coast-preview: url("/src/pages/create/assets/creation-home-coast-dawn-preview.webp?inline");
+                --creation-coast-center: color-mix(in srgb, var(--creation-coast-base) 91%, transparent);
+                --creation-coast-side: color-mix(in srgb, var(--creation-coast-base) 43%, transparent);
+                --creation-coast-height: clamp(300px, 30vw, 470px);
+                --creation-coast-background:
+                    linear-gradient(to bottom, var(--creation-coast-center), transparent var(--space-20, 80px), transparent calc(var(--creation-coast-height) * 0.46), var(--creation-coast-base) var(--creation-coast-height)),
+                    linear-gradient(90deg, var(--creation-coast-side), var(--creation-coast-center) 37% 63%, var(--creation-coast-side)), var(--creation-coast-image) center top / max(100%, 1080px) auto no-repeat,
+                    var(--creation-coast-preview) center top / max(100%, 1080px) auto no-repeat, var(--creation-coast-base);
+            }
+            html.dark {
+                --creation-coast-base: var(--background, #0f0f11);
+                --creation-coast-image: url("/images/creation-home-coast-dusk.webp");
+                --creation-coast-preview: url("/src/pages/create/assets/creation-home-coast-dusk-preview.webp?inline");
+                --creation-coast-center: color-mix(in srgb, var(--creation-coast-base) 82%, transparent);
+                --creation-coast-side: color-mix(in srgb, var(--creation-coast-base) 16%, transparent);
+            }
             #boot-recovery {
                 --boot-ink: #18181b;
                 --boot-caption: rgba(24, 24, 27, 0.56);
@@ -54,6 +73,9 @@
                 --boot-caption: rgba(244, 244, 245, 0.56);
                 --boot-border: rgba(255, 255, 255, 0.14);
                 background: #0f0f11;
+            }
+            html[data-creation-startup] #boot-recovery {
+                background: var(--creation-coast-background);
             }
             #boot-recovery .boot-ribbon {
                 grid-row: 2;
@@ -151,12 +173,25 @@
             }
         </style>
         <script>
-            try {
-                var s = JSON.parse(localStorage.getItem("yingce:theme_store") || "{}");
-                var t = s.state && s.state.theme === "dark" ? "dark" : "light";
-                document.documentElement.classList.toggle("dark", t === "dark");
-                document.documentElement.style.colorScheme = t;
-            } catch (e) {}
+            (() => {
+                let theme = "light";
+                try {
+                    const saved = JSON.parse(localStorage.getItem("yingce:theme_store") || "{}");
+                    if (saved?.state?.theme === "dark") theme = "dark";
+                } catch {}
+                document.documentElement.classList.toggle("dark", theme === "dark");
+                document.documentElement.style.colorScheme = theme;
+
+                const pathname = window.location.pathname;
+                if (pathname === "/" || /^(?:\/teams\/[^/]+)?\/create\/?$/i.test(pathname)) {
+                    document.documentElement.setAttribute("data-creation-startup", "");
+                    const preload = document.createElement("link");
+                    preload.rel = "preload";
+                    preload.as = "image";
+                    preload.href = theme === "dark" ? "/images/creation-home-coast-dusk.webp" : "/images/creation-home-coast-dawn.webp";
+                    document.head.append(preload);
+                }
+            })();
         </script>
     </head>
     <body class="bg-background text-foreground antialiased">
