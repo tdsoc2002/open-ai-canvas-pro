@@ -1,37 +1,147 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, UserRound, UsersRound } from "@/components/ui/icons";
-import { useLocation } from "react-router";
-import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
+import { Popover } from "antd";
+import { useId, useRef, useState } from "react";
+import { Link, useLocation } from "react-router";
+import { ArrowLeftRight, Check, Sparkles } from "@/components/ui/icons";
 import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
 import { listTeams } from "@/services/api/teams";
-import { useUserStore } from "@/stores/use-user-store";
-import { openSpaceDirectory } from "./team-space-directory";
+import type { LocalUser } from "@/stores/use-user-store";
+import { openTeamCreation } from "./team-creation-dialog";
+import "./team-spaces.css";
 
-export function TeamSpaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
-    const userId = useUserStore((state) => state.user?.id || "");
-    const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
+const TEAM_SPACE_LABEL = "团队空间";
+
+function SpaceInitial({ name }: { name: string }) {
+    const [initial] = name;
+    return (
+        <span className="workspace-space-initial" aria-hidden>
+            {initial?.toLocaleUpperCase()}
+        </span>
+    );
+}
+
+export function TeamSpaceSwitcher({ user, collapsed, mobile, onNavigate }: { user: Pick<LocalUser, "id" | "displayName" | "username">; collapsed: boolean; mobile: boolean; onNavigate: () => void }) {
+    const [open, setOpen] = useState(false);
+    const menuId = useId();
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const menuRef = useRef<HTMLElement>(null);
     const { pathname } = useLocation();
     const teamId = teamIdFromPath(pathname);
-    const overview = useSpaceCreditOverview();
-    const list = useQuery({ queryKey: teamKeys.list(userId), queryFn: ({ signal }) => listTeams(signal), enabled: Boolean(userId && teamId) && !creditsEnabled, staleTime: 15_000 });
-    const team = creditsEnabled ? !overview.isError && overview.data?.spaces.find((space) => space.teamId === teamId) : !list.isError && list.data?.find((space) => space.id === teamId);
-    const label = teamId ? (team && team.name) || "团队空间" : "个人空间";
-    const Icon = teamId ? UsersRound : UserRound;
+    const personalName = user.displayName.trim() || user.username;
+    const teams = useQuery({ queryKey: teamKeys.list(user.id), queryFn: ({ signal }) => listTeams(signal), staleTime: 15_000 });
+    const team = teams.data?.find((space) => space.id === teamId);
+    const label = teamId ? (team?.name ?? TEAM_SPACE_LABEL) : "个人空间";
+    const close = () => {
+        setOpen(false);
+        triggerRef.current?.focus();
+    };
+    const select = () => {
+        close();
+        onNavigate();
+    };
+    const spaceLink = (to: string, name: string, detail: string, current: boolean) => (
+        <Link to={to} className="workspace-space-menu-row" aria-current={current ? "location" : undefined} onClick={select}>
+            <SpaceInitial name={name} />
+            <span className="workspace-space-menu-name">
+                <strong title={name}>{name}</strong>
+                <small title={detail}>{detail}</small>
+            </span>
+            {current ? <Check aria-hidden /> : null}
+        </Link>
+    );
+
     return (
-        <button
-            type="button"
-            className="app-workspace-space-switcher"
-            aria-label={`切换空间：${label}`}
-            aria-haspopup="dialog"
-            title={team && team.parentName ? `${team.parentName} / ${label}` : label}
-            onClick={() => {
-                onNavigate();
-                openSpaceDirectory();
+        <Popover
+            open={open}
+            onOpenChange={setOpen}
+            afterOpenChange={(visible) => {
+                if (visible) {
+                    const menu = menuRef.current;
+                    (menu?.querySelector<HTMLElement>('[aria-current="location"]') ?? menu?.querySelector("a"))?.focus();
+                }
             }}
+            trigger="click"
+            placement={mobile ? "bottomLeft" : "rightTop"}
+            align={mobile ? undefined : { offset: [16, 0] }}
+            arrow={false}
+            destroyOnHidden
+            styles={{ root: { zIndex: "var(--z-popover)" }, container: { padding: 0, borderRadius: "var(--r-lg)", background: "var(--user-surface-raised, var(--popover))", boxShadow: "var(--shadow-xl)" } }}
+            content={
+                <section
+                    ref={menuRef}
+                    id={menuId}
+                    role="dialog"
+                    aria-label="切换空间"
+                    className="workspace-space-menu"
+                    onKeyDown={(event) => {
+                        if (event.key !== "Escape") return;
+                        event.stopPropagation();
+                        close();
+                    }}
+                >
+                    <div>
+                        <h2 className="workspace-space-menu-heading">个人空间</h2>
+                        {spaceLink("/", personalName, "仅自己可见", !teamId)}
+                    </div>
+                    <div>
+                        <h2 className="workspace-space-menu-heading">{TEAM_SPACE_LABEL}</h2>
+                        {teams.isError ? (
+                            <p className="workspace-space-menu-status" role="status">
+                                团队列表读取失败
+                                <button type="button" onClick={() => void teams.refetch()}>
+                                    重试
+                                </button>
+                            </p>
+                        ) : teams.isPending ? (
+                            <p className="workspace-space-menu-status" role="status">
+                                正在读取团队…
+                            </p>
+                        ) : teams.data?.length ? (
+                            <ul className="workspace-space-menu-teams">
+                                {teams.data.map((space) => {
+                                    const detail = space.parentName ? `${space.parentName} · 小组` : space.role === "owner" ? "所有者" : "成员";
+                                    return <li key={space.id}>{spaceLink(`/teams/${encodeURIComponent(space.id)}`, space.name, detail, space.id === teamId)}</li>;
+                                })}
+                            </ul>
+                        ) : null}
+                        <button
+                            type="button"
+                            className="workspace-space-menu-create"
+                            onClick={() => {
+                                select();
+                                openTeamCreation();
+                            }}
+                        >
+                            创建团队
+                            <Sparkles aria-hidden />
+                        </button>
+                    </div>
+                </section>
+            }
         >
-            <Icon aria-hidden />
-            <span className="truncate">{label}</span>
-            <ChevronDown className="text-muted-foreground" aria-hidden />
-        </button>
+            <button
+                ref={triggerRef}
+                type="button"
+                className="app-workspace-space-switcher"
+                aria-label={`切换空间：${label}`}
+                aria-expanded={open}
+                aria-haspopup="dialog"
+                aria-controls={open ? menuId : undefined}
+                title={team?.parentName ? `${team.parentName} / ${label}` : label}
+                onKeyDown={(event) => {
+                    if (!open || event.key !== "Escape") return;
+                    event.stopPropagation();
+                    close();
+                }}
+            >
+                <SpaceInitial name={teamId ? label : personalName} />
+                {!collapsed ? (
+                    <>
+                        <span className="truncate">{label}</span>
+                        <ArrowLeftRight aria-hidden />
+                    </>
+                ) : null}
+            </button>
+        </Popover>
     );
 }

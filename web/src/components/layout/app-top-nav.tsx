@@ -99,7 +99,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                         {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label={t("shell.collapseSidebar")} onClick={() => setMobileSidebarExpanded(false)} /> : null}
                         {!hideChrome ? (
                             <aside id="workspace-sidebar" className={cn("app-workspace-sidebar flex h-full shrink-0 flex-col overflow-hidden", mobileSidebarExpanded && "is-mobile-expanded", sidebarCollapsed && "is-collapsed")}>
-                                <WorkspaceSidebarNav collapsed={sidebarCollapsed} onNavigate={handleNavClick} onOpenSearch={() => setPaletteOpen(true)} />
+                                <WorkspaceSidebarNav collapsed={sidebarCollapsed} mobile={isMobile} onNavigate={handleNavClick} onOpenSearch={() => setPaletteOpen(true)} />
                             </aside>
                         ) : null}
 

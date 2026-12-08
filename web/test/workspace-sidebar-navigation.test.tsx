@@ -125,7 +125,6 @@ test("游客侧栏按站点开关展示入口", () => {
         ecommerceEnabled: true,
     });
     for (const [id, href] of [
-        ["teams", "/teams"],
         ["toolbox-image", "/toolbox/image"],
         ["toolbox-video", "/toolbox/video"],
         ["ecommerce", "/ecommerce"],
@@ -133,5 +132,6 @@ test("游客侧栏按站点开关展示入口", () => {
         expect(document.querySelector(`[data-nav-id="${id}"]`)?.getAttribute("href")).toBe(href);
     }
     expect(document.querySelector('[data-nav-id="projects"]')).toBeNull();
+    expect(document.querySelector('[data-nav-id="teams"]')).toBeNull();
     expect(document.querySelector('[data-nav-id="tasks"]')).toBeNull();
 });

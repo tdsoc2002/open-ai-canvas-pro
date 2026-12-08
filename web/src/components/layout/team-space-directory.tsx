@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Input, type InputRef } from "antd";
-import { ArrowUpRight, Building2, Check, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "@/components/ui/icons";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Building2, Check, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "@/components/ui/icons";
+import { useLocation, useNavigate } from "react-router";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
 import { teamCredits, teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { listTeams, type SpaceCreditOverview, type TeamSpaceCredit } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
+import { openTeamCreation } from "./team-creation-dialog";
 import "./team-spaces.css";
 
 const DIRECTORY_EVENT = "teams:open-space-directory";
@@ -137,8 +138,15 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
                     )}
                 </div>
                 <footer className="space-directory-footer">
-                    <Button type="text" icon={<Plus className="size-4" />} onClick={() => goto("/teams?create=1")}>
-                        创建空间
+                    <Button
+                        type="text"
+                        icon={<Plus className="size-4" />}
+                        onClick={() => {
+                            setOpen(false);
+                            openTeamCreation();
+                        }}
+                    >
+                        创建团队
                     </Button>
                     {creditsEnabled ? (
                         <Button
@@ -167,16 +175,11 @@ export function PersonalSpaceCreditOverview() {
     return (
         <section className="space-credit-home" aria-label="我的空间积分">
             <header>
-                <div>
-                    <h2>
-                        <Layers2 className="size-4" aria-hidden />
-                        我的空间积分
-                    </h2>
-                    <p>每个空间单独扣费，公共待分配积分由所有者划拨。</p>
-                </div>
-                <Link to="/teams">
-                    管理空间 <ArrowUpRight className="size-3.5" aria-hidden />
-                </Link>
+                <h2>
+                    <Layers2 className="size-4" aria-hidden />
+                    我的空间积分
+                </h2>
+                <p>每个空间单独扣费，公共待分配积分由所有者划拨。</p>
             </header>
             {overview.isError ? (
                 <Alert type="error" title="积分读取失败" description={overview.error.message} action={<Button onClick={() => void overview.refetch()}>重试</Button>} />
