@@ -16,14 +16,13 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWalletBalance } from "@/hooks/use-wallet-balance";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
-import { cn } from "@/lib/utils";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { workspacePageTitleKey } from "@/lib/workspace-page-title";
+import { cn } from "@/lib/utils";
+import { TEAMS_PAGE_TITLE, workspacePageTitleKey } from "@/lib/workspace-page-title";
 import { workspacePagePath } from "@/lib/workspace-routes";
 import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
 import { openTeamInvitations } from "./team-invitation-center";
 import { openSpaceDirectory } from "./team-space-directory";
-import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { BrandMark, Coins, PanelLeftClose, PanelLeftOpen, UserPlus } from "@/components/ui/icons";
 
 const TEAM_PAGE_TITLES: Record<string, string> = { "/members": "成员与邀请", "/wallet": "团队积分" };
@@ -50,13 +49,12 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
     const spaceLabel = `${spaceTitle} ${spaceBalance}，查看各空间额度`;
     const pagePath = workspacePagePath(pathname);
     const sectionKey = workspacePageTitleKey(pagePath);
-    const pageTitle = sectionKey ? t(sectionKey) : pagePath === "/teams" ? "公司与团队" : teamId ? TEAM_PAGE_TITLES[pagePath] : undefined;
+    const pageTitle = sectionKey ? t(sectionKey) : pagePath === "/teams" ? TEAMS_PAGE_TITLE : teamId ? TEAM_PAGE_TITLES[pagePath] : undefined;
     const balance = availableMicrocredits === null ? "--" : formatCreditDisplay(availableMicrocredits, currentLocale());
-    const showSpaceSwitcher = Boolean(user && teamsEnabled);
     const toggleLabel = t(sidebarOpen ? "shell.collapseSidebar" : "shell.expandSidebar");
 
     return (
-        <header className={cn("app-workspace-topbar", showSpaceSwitcher && "has-space-switcher")}>
+        <header className="app-workspace-topbar">
             <div className="app-workspace-topbar-start">
                 <div className="app-workspace-topbar-identity">
                     <Link to="/" onClick={onNavigate} className="app-workspace-topbar-brand" aria-label={t("shell.brandHome", { brand: brandName })}>
@@ -67,11 +65,6 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
                         {sidebarOpen ? <PanelLeftClose size={16} aria-hidden /> : <PanelLeftOpen size={16} aria-hidden />}
                     </button>
                 </div>
-                {showSpaceSwitcher ? (
-                    <div className="app-workspace-topbar-space">
-                        <TeamSpaceSwitcher onNavigate={onNavigate} />
-                    </div>
-                ) : null}
                 {pageTitle ? (
                     <div className="app-workspace-topbar-breadcrumb">
                         <span className="truncate" aria-current="page">

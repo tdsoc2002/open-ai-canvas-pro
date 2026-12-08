@@ -10,6 +10,7 @@ import { AuthLoginLink } from "@/components/auth/auth-login-link";
 import { UserGroupAvatarRing, UserGroupBadge } from "@/components/layout/user-group-badge";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { useThemePack } from "@/themes/use-theme-pack";
+import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { WorkspaceAccountCard } from "./workspace-account-card";
 import { UserAvatar } from "./user-avatar";
 import { Kbd } from "@/components/ui/base/kbd";
@@ -283,7 +284,7 @@ export function workspaceNavActiveId(pathname: string, section?: string | null) 
     return slug === "settings" && section ? `settings:${section}` : slug;
 }
 
-export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch }: { collapsed: boolean; onNavigate: () => void; onOpenSearch: () => void }) {
+export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onOpenSearch }: { collapsed: boolean; mobile?: boolean; onNavigate: () => void; onOpenSearch: () => void }) {
     const { pathname } = useLocation();
     const [searchParams] = useSearchParams();
     const features = useUserStore((state) => state.features);
@@ -344,6 +345,11 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch }: { c
 
     return (
         <div className={cn("app-workspace-sidebar-nav flex h-full shrink-0 flex-col", collapsed && "is-collapsed")}>
+            {user && features.teamsEnabled ? (
+                <div className="app-workspace-sidebar-space">
+                    <TeamSpaceSwitcher key={user.id} user={user} collapsed={collapsed} mobile={mobile} onNavigate={onNavigate} />
+                </div>
+            ) : null}
             <LayoutGroup id="workspace-sidebar-nav">
                 <div
                     ref={scrollRef}

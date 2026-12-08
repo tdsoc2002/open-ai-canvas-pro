@@ -23233,20 +23233,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     outline-offset: 2px;
 }
 
-.app-user-workspace .app-workspace-topbar-space {
-    display: flex;
-    min-width: 0;
-    max-width: min(16rem, 38vw);
-    align-items: center;
-}
-
-@media (width < 1024px) {
-    .app-user-workspace .app-workspace-topbar-space {
-        border-inline-start: var(--stroke-1) solid var(--user-border);
-        padding-inline-start: var(--space-2);
-    }
-}
-
 .app-user-workspace .app-workspace-sidebar-collapse-button {
     display: grid;
     width: 30px;
@@ -23407,11 +23393,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     align-items: center;
     white-space: nowrap;
     font-size: var(--fs-caption);
-}
-
-.app-user-workspace .app-workspace-topbar-space + .app-workspace-topbar-breadcrumb {
-    border-inline-start: var(--stroke-1) solid var(--user-border);
-    padding-inline-start: var(--space-2);
 }
 
 .app-workspace-topbar-breadcrumb [aria-current] {
@@ -26105,6 +26086,9 @@ button.workspace-wallet-balance {
     padding-inline: var(--space-2) !important;
     gap: var(--space-2) !important;
 }
+.app-user-workspace .app-workspace-sidebar.is-collapsed .app-workspace-sidebar-space + .app-workspace-sidebar-scroll-area {
+    padding-block-start: var(--space-3) !important;
+}
 .app-user-workspace .app-workspace-sidebar.is-collapsed .app-workspace-nav-group + .app-workspace-nav-group {
     padding-top: var(--space-2);
     border-top: 1px solid var(--user-border);
@@ -26225,10 +26209,7 @@ button.workspace-wallet-balance {
         margin-inline-start: auto;
         gap: var(--space-1);
     }
-    .app-user-workspace .app-workspace-topbar.has-space-switcher .app-workspace-topbar-start {
-        grid-column: 1 / -1;
-    }
-    .app-user-workspace .app-workspace-topbar:not(.has-space-switcher) .app-workspace-brand-wordmark {
+    .app-user-workspace .app-workspace-topbar .app-workspace-brand-wordmark {
         display: none;
     }
     .app-user-workspace .app-workspace-topbar-extension {

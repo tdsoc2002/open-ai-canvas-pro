@@ -1,3 +1,5 @@
+export const TEAMS_PAGE_TITLE = "团队空间";
+
 const PAGE_TITLE_KEYS: Record<string, string> = {
     create: "nav.pageTitles.home",
     inspirations: "nav.sidebar.inspirations",

@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Select } from "antd";
 import { ArrowRight, Building2, Plus, UserPlus, Users } from "@/components/ui/icons";
 import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
-import { PageHeader } from "@/components/layout/workspace-page";
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { openTeamInvitations } from "@/components/layout/team-invitation-center";
 import { StatusBadge } from "@/components/ui/base/badges";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { teamKeys } from "@/lib/team-query-keys";
+import { TEAMS_PAGE_TITLE } from "@/lib/workspace-page-title";
 import { createTeam, createTeamGroup, getTeam, listTeams } from "@/services/api/teams";
 import { ApiError } from "@/services/api/request";
 import { useUserStore } from "@/stores/use-user-store";
@@ -45,9 +46,9 @@ export default function TeamsPage() {
         onError: (error) => message.error(error.message),
     });
     return (
-        <TeamManagementPage fill={empty}>
+        <WorkspacePage className="flex flex-col [--joysee-content-max:100%] *:flex *:grow *:flex-col *:gap-3">
             <PageHeader
-                title="公司与团队"
+                title={TEAMS_PAGE_TITLE}
                 actions={
                     <>
                         <Button icon={<UserPlus aria-hidden />} onClick={openTeamInvitations}>
@@ -68,36 +69,47 @@ export default function TeamsPage() {
             {empty ? (
                 <EmptyState className="grow rounded-xl border border-border bg-card" icon={Users} title="还没有加入团队" />
             ) : (
-                <div className="grid items-start gap-4 @xl:grid-cols-2">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-4">
                     {!teams.isError &&
                         roots.map((team) => {
                             const groups = teams.data?.filter((group) => group.parentId === team.id);
                             return (
                                 <section key={team.id} className="min-w-0 rounded-xl border border-border bg-card p-3">
-                                    <Link to={`/teams/${encodeURIComponent(team.id)}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-surface-hover">
+                                    <Link to={`/teams/${encodeURIComponent(team.id)}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                                         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-[color:var(--brand,var(--foreground))]">
                                             <Building2 aria-hidden className="size-5" />
                                         </span>
-                                        <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{team.name}</h2>
-                                        <StatusBadge variant="filled" label={team.role === "owner" ? "所有者" : "成员"} />
+                                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                                            <h2 className="min-w-0 truncate text-base font-semibold" title={team.name}>
+                                                {team.name}
+                                            </h2>
+                                            <StatusBadge className="shrink-0" variant="filled" label={team.role === "owner" ? "所有者" : "成员"} />
+                                        </div>
                                         <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                                     </Link>
                                     {groups?.length ? (
-                                        <ul className="my-2 ml-7 space-y-1 border-l border-border pl-3">
+                                        <ul className="my-2 ms-7 space-y-1 border-s border-border ps-3">
                                             {groups.map((group) => (
                                                 <li key={group.id}>
-                                                    <Link className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-surface-hover" to={`/teams/${encodeURIComponent(group.id)}`}>
+                                                    <Link
+                                                        className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                                                        to={`/teams/${encodeURIComponent(group.id)}`}
+                                                    >
                                                         <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                                                        <span className="truncate">{group.name}</span>
+                                                        <span className="truncate" title={group.name}>
+                                                            {group.name}
+                                                        </span>
                                                     </Link>
                                                 </li>
                                             ))}
                                         </ul>
                                     ) : null}
                                     {team.role === "owner" ? (
-                                        <Button type="text" size="small" className="mt-2" icon={<Plus aria-hidden className="size-3.5" />} onClick={() => openCreate(team.id)}>
-                                            创建小组
-                                        </Button>
+                                        <div className="mt-2 border-t border-border pt-2">
+                                            <Button type="text" icon={<Plus aria-hidden className="size-4" />} onClick={() => openCreate(team.id)}>
+                                                创建小组
+                                            </Button>
+                                        </div>
                                     ) : null}
                                 </section>
                             );
@@ -142,7 +154,7 @@ export default function TeamsPage() {
                 </label>
                 <p className="mt-3 text-sm text-foreground/60">{parentId ? "可邀请公司成员，额度和素材库独立。" : "创建后可邀请成员、添加小组。"}</p>
             </AppModal>
-        </TeamManagementPage>
+        </WorkspacePage>
     );
 }
 
@@ -171,7 +183,7 @@ export function TeamWorkspacePage() {
                 <PageHeader title="团队空间无法访问" />
                 <TeamQueryError error={teamQuery.error} retry={teamQuery.refetch} />
                 <Link className="inline-block text-sm underline underline-offset-4" to="/teams">
-                    返回我的团队
+                    返回团队空间
                 </Link>
             </TeamManagementPage>
         );
