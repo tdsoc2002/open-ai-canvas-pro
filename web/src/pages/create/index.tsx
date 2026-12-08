@@ -89,9 +89,10 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationModeMenu, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationModeMenu, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { CreationRecentCanvases } from "./creation-recent-canvases";
+import { CreationWorkbenchShowcase } from "./creation-workbench-showcase";
 import { CreationAgentEntry } from "./creation-agent-entry";
 import { CreationHistoryConflicts } from "./creation-history-conflicts";
 import { createCreationSubmitGate } from "./creation-submit-gate";
@@ -1772,14 +1773,7 @@ export default function CreatePage() {
         setAgentMode(false);
         selectMode(next);
     };
-    const compactModeControl = compactHome ? (
-        <CreationModeMenu
-            mode={mode}
-            onModeChange={selectHomeMode}
-            disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy}
-            showAll={!userId}
-        />
-    ) : null;
+    const compactModeControl = compactHome ? <CreationModeMenu mode={mode} onModeChange={selectHomeMode} disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy} showAll={!userId} /> : null;
 
     return (
         <>
@@ -1890,18 +1884,18 @@ export default function CreatePage() {
                                             <span>{t("create.history.title")}</span>
                                         </button>
                                     </div>
-                                ) : !workspaceTeamId ? (
-                                    <CreationEmptySuggest
-                                        onStartPrompt={startPrompt}
-                                        onOpenLibrary={() => {
-                                            if (!requireCreationLogin()) return;
-                                            setAgentMode(false);
-                                            selectMode("image");
-                                            setLibraryOpen(true);
-                                        }}
-                                    />
                                 ) : null}
                             </section>
+                            {!workspaceTeamId ? (
+                                <CreationWorkbenchShowcase
+                                    onStartMode={(nextMode) => {
+                                        setAgentMode(false);
+                                        selectMode(nextMode);
+                                        threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+                                        window.requestAnimationFrame(() => composerFocusRef.current?.focus({ preventScroll: true }));
+                                    }}
+                                />
+                            ) : null}
                             <CreationRecentCanvases onRequireLogin={() => openAuth()} />
                         </main>
                     </>
