@@ -244,7 +244,7 @@ export function CreationRecentCanvases({ onRequireLogin, presentation = "strip" 
     }
 
     return (
-        <section className={`creation-recent-canvases${presentation === "cards" ? " is-canvas-home" : ""}`} aria-labelledby="creation-recent-title">
+        <section className="creation-recent-canvases" aria-labelledby="creation-recent-title">
             <header className="creation-section-heading">
                 <h2 id="creation-recent-title">
                     <Clock3 aria-hidden="true" />
