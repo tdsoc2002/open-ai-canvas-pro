@@ -3,9 +3,8 @@
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import type { CreationMode } from "./creation-assets";
 import { ArrowUp, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark } from "@/components/ui/icons";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { useState } from "react";
-import { aceternityMotion } from "@/lib/aceternity-motion";
 import { curatedInspirations, inspirationSourceOf, inspirationSources } from "@/lib/inspirations/catalog";
 import { modeLabels } from "./creation-types";
 import { Button } from "antd";
@@ -102,49 +101,25 @@ export const creationEmptySuggestions: Array<{ mode: CreationMode; icon: typeof 
 
 export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary }: { onStartPrompt: (mode: CreationMode, prompt: string) => void; onOpenLibrary: () => void }) {
     const { t } = useTranslation();
-    const reducedMotion = useReducedMotion();
-    const [hovered, setHovered] = useState<string | null>(null);
     return (
-        <LayoutGroup id="creation-empty-suggest">
-            <div className="creation-empty-suggest" aria-label={t("create.empty.suggestLabel")}>
-                {creationEmptySuggestions.map((item) => {
-                    const Icon = item.icon;
-                    const start = () => {
-                        if (item.openLibrary) onOpenLibrary();
-                        else onStartPrompt(item.mode, item.prompt);
-                    };
-                    return (
-                        <motion.button
-                            key={item.title}
-                            type="button"
-                            className="suggest-card"
-                            onClick={start}
-                            onHoverStart={() => setHovered(item.title)}
-                            onHoverEnd={() => setHovered(null)}
-                            whileHover={reducedMotion ? undefined : { y: -2 }}
-                            transition={aceternityMotion.spring.surface}
-                        >
-                            {hovered === item.title ? <motion.span layoutId="creation-suggest-hover" className="suggest-card-hover" aria-hidden transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.surface} /> : null}
-                            <span className="library-icon-tile suggest-icon">
-                                <Icon size={18} strokeWidth={2} />
-                            </span>
-                            <span className="suggest-copy">
-                                <strong>{item.title}</strong>
-                                <span>{item.hint}</span>
-                            </span>
-                        </motion.button>
-                    );
-                })}
-            </div>
-        </LayoutGroup>
+        <div className="creation-quick-actions" role="group" aria-label={t("create.empty.suggestLabel")}>
+            {creationEmptySuggestions.map(({ icon: Icon, title, hint, mode, prompt, openLibrary }) => (
+                <button key={title} type="button" title={hint} onClick={() => (openLibrary ? onOpenLibrary() : onStartPrompt(mode, prompt))}>
+                    <Icon aria-hidden />
+                    {title}
+                </button>
+            ))}
+        </div>
     );
 }
 
 export function CreationFeaturedWorks({ onStartPrompt }: { onStartPrompt: (mode: CreationMode, prompt: string) => void }) {
     const { t } = useTranslation();
     const [filter, setFilter] = useState<"all" | CreationMode>("all");
+    const [search, setSearch] = useState("");
     const [limit, setLimit] = useState(12);
-    const filtered = curatedInspirations.filter((item) => filter === "all" || item.mode === filter);
+    const query = search.trim().toLocaleLowerCase();
+    const filtered = curatedInspirations.filter((item) => (filter === "all" || item.mode === filter) && (!query || `${item.title} ${item.description}`.toLocaleLowerCase().includes(query)));
     // 只列出真正用到的外部来源；原创条目不写来源声明。
     const declaredSources = Array.from(new Set(curatedInspirations.map((item) => item.sourceId ?? "original")))
         .map((id) => inspirationSources[id])
@@ -155,24 +130,39 @@ export function CreationFeaturedWorks({ onStartPrompt }: { onStartPrompt: (mode:
                 <div>
                     <h2 id="creation-featured-title">{t("create.empty.featuredTitle")}</h2>
                 </div>
-                <p>{t("create.empty.featuredSummary")}</p>
             </div>
-            <div className="creation-inspiration-filters" role="group" aria-label={t("create.empty.filterLabel")}>
-                {(["all", "video", "image", "text"] as const).map((value) => (
-                    <button
-                        key={value}
-                        type="button"
-                        aria-pressed={filter === value}
-                        onClick={() => {
-                            setFilter(value);
-                            setLimit(12);
-                        }}
-                    >
-                        {value === "all" ? t("create.empty.allInspirations") : modeLabels[value]}
-                        <span>{curatedInspirations.filter((item) => value === "all" || item.mode === value).length}</span>
-                    </button>
-                ))}
+            <div className="creation-featured-toolbar">
+                <div className="creation-inspiration-filters" role="group" aria-label={t("create.empty.filterLabel")}>
+                    {(["all", "video", "image", "text"] as const).map((value) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={filter === value}
+                            onClick={() => {
+                                setFilter(value);
+                                setLimit(12);
+                            }}
+                        >
+                            {value === "all" ? t("create.empty.allInspirations") : modeLabels[value]}
+                        </button>
+                    ))}
+                </div>
+                <ListSearchInput
+                    className="creation-featured-search"
+                    aria-label={t("create.empty.searchPlaceholder")}
+                    placeholder={t("create.empty.searchPlaceholder")}
+                    value={search}
+                    onValueChange={(value) => {
+                        setSearch(value);
+                        setLimit(12);
+                    }}
+                />
             </div>
+            {!filtered.length ? (
+                <p className="creation-featured-empty" role="status">
+                    {t("create.empty.noResults")}
+                </p>
+            ) : null}
             <div className="creation-featured-layout">
                 {filtered.slice(0, limit).map((item, index) => (
                     <button key={item.title} type="button" className={`product-collection-card creation-featured-card ${index === 0 ? "is-featured-hero" : ""}`} onClick={() => onStartPrompt(item.mode, item.prompt)}>
@@ -200,9 +190,9 @@ export function CreationFeaturedWorks({ onStartPrompt }: { onStartPrompt: (mode:
                         {t("create.empty.showMore")}
                         <ChevronDown />
                     </Button>
-                ) : (
+                ) : filtered.length ? (
                     <span>{t("create.empty.allShown", { count: filtered.length })}</span>
-                )}
+                ) : null}
                 <details>
                     <summary>{t("create.empty.sourcesSummary")}</summary>
                     {declaredSources.map((source) => (

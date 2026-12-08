@@ -86,6 +86,7 @@ func TestTencentVODReferenceModesAndLimits(t *testing.T) {
 		resolution     string
 		seconds        int
 		images, videos []protocol.MediaReference
+		options        map[string]map[string]any
 		valid          bool
 	}{
 		{name: "canvas first-last frames", model: "2.5", operation: "image_to_video", images: []protocol.MediaReference{asset("first_frame", 0), asset("last_frame", 0)}, valid: true},
@@ -93,6 +94,12 @@ func TestTencentVODReferenceModesAndLimits(t *testing.T) {
 		{name: "last without first", model: "2.0", operation: "image_to_video", images: []protocol.MediaReference{asset("last_frame", 0)}},
 		{name: "reference duration", model: "2.0", operation: "reference_to_video", videos: []protocol.MediaReference{asset("", 8000), asset("", 8000)}},
 		{name: "reference allowed in 2.5", model: "2.5", operation: "reference_to_video", videos: []protocol.MediaReference{asset("", 8000), asset("", 8000)}, valid: true},
+		{name: "2.5 allows editing", model: "2.5", operation: "inpaint", ratio: "16:9", seconds: 5, videos: []protocol.MediaReference{asset("", 4000)}, valid: true},
+		{name: "2.5 rejects short edit source", model: "2.5", operation: "inpaint", videos: []protocol.MediaReference{asset("", 3999)}},
+		{name: "2.5 rejects multiple edit sources", model: "2.5", operation: "inpaint", videos: []protocol.MediaReference{asset("", 4000), asset("", 4000)}},
+		{name: "2.0 rejects editing", model: "2.0", operation: "inpaint", videos: []protocol.MediaReference{asset("", 4000)}},
+		{name: "2.5 rejects extension operation", model: "2.5", operation: "extend", videos: []protocol.MediaReference{asset("", 2000)}},
+		{name: "2.5 rejects extension task type", model: "2.5", operation: "reference_to_video", videos: []protocol.MediaReference{asset("", 2000)}, options: map[string]map[string]any{"tencent-vod-vs": {"omni_reference_task_type": "extend"}}},
 		{name: "2.0 fast rejects 4K", model: "2.0-fast", resolution: "4K"},
 		{name: "2.0 allows 4K", model: "2.0", resolution: "4K", valid: true},
 		{name: "too long for mini", model: "2.0-mini", seconds: 16},
@@ -100,9 +107,21 @@ func TestTencentVODReferenceModesAndLimits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
-			req := protocol.GenerationRequest{Model: tc.model, Prompt: "test", Duration: tc.seconds, AspectRatio: tc.ratio, Resolution: tc.resolution, Operation: tc.operation, Images: tc.images, Videos: tc.videos}
+			req := protocol.GenerationRequest{Model: tc.model, Prompt: "test", Duration: tc.seconds, AspectRatio: tc.ratio, Resolution: tc.resolution, Operation: tc.operation, Images: tc.images, Videos: tc.videos, ProviderOptions: tc.options}
 			if err := prepareTencentVODRequest(&cfg, &req); (err == nil) != tc.valid {
 				t.Fatalf("valid=%v, got %v", tc.valid, err)
+			}
+			if tc.valid && tc.operation == "inpaint" {
+				got := req.Extra["tencentVod"].(tencentVODRequest)
+				if got.Output.Duration != -1 || got.Output.AspectRatio != "adaptive" || !strings.Contains(got.ExtInfo, `"omni_reference_task_type\":\"edit`) {
+					t.Fatalf("wrong edit payload: %#v", got)
+				}
+			}
+			if tc.valid && tc.model == "2.5" && tc.operation == "reference_to_video" {
+				got := req.Extra["tencentVod"].(tencentVODRequest)
+				if !strings.Contains(got.ExtInfo, `"omni_reference_task_type\":\"reference`) {
+					t.Fatalf("wrong reference payload: %#v", got)
+				}
 			}
 		})
 	}

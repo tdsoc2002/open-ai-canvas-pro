@@ -7,6 +7,7 @@ import { systemModelQuoteRequest as modelQuoteRequest } from "../src/lib/model-p
 import { modelRequestOptions, resolveCompatibleModel, resolveModelGenerationDefaults } from "../src/lib/model-selection";
 import { buildNodeConfig } from "../src/components/canvas/canvas-node-prompt-config";
 import { buildGenerationConfig } from "../src/lib/canvas/canvas-project-generation";
+import { canvasVideoModelModeIssue, canvasVideoModeForModelSwitch, canvasVideoModesForModel } from "../src/lib/canvas/canvas-video-reference-mode";
 import { specFromConfig, generationSpecMetadata } from "../src/lib/canvas/generation-contract";
 import { applyNodeConfigPatch } from "../src/lib/canvas/canvas-project-domain";
 import { buildCanvasOperations } from "../src/services/user-data-sync";
@@ -48,6 +49,65 @@ test("画布批量张数适配不将小数或损坏类型伪装成一张", () =>
         expect(resolveModelGenerationDefaults(config, config.model, "image", { count }).count).toBe(count);
         expect(() => backendProviderConfig({ ...config, count }, "image")).toThrow();
     }
+});
+
+test("视频编辑只有一个可用模型时，面板与提交使用同一型号，切回参考恢复原选择", () => {
+    const models = ["doubao-seedance-2-0-mini", "doubao-seedance-2-5-260628"];
+    const channel = createModelChannel({
+        id: "tencent-vod",
+        scope: "system",
+        interfaceType: "tencent-vod-vs",
+        apiKey: "system",
+        models,
+        modelCosts: models.map((model) => ({ model, capability: "video", protocol: "tencent-vod-vs", billingMode: "fixed_request", unitPriceMicrocredits: 1 })),
+    });
+    const referenceModel = encodeChannelModel(channel.id, models[0]);
+    const editModel = encodeChannelModel(channel.id, models[1]);
+    const config = { ...defaultConfig, channels: [channel], videoModel: referenceModel };
+    const node: CanvasNodeData = {
+        id: "edit",
+        type: CanvasNodeType.Video,
+        title: "视频",
+        position: { x: 0, y: 0 },
+        width: 240,
+        height: 135,
+        metadata: { model: referenceModel, videoReferenceMode: "edit", videoEditOperation: "inpaint", seconds: "8", size: "9:16" },
+    };
+    expect(buildNodeConfig(config, node, "video", { capability: "video", videoOperation: "inpaint" }).model).toBe(editModel);
+    expect(buildGenerationConfig(config, node, "video").model).toBe(editModel);
+
+    const input = { textCount: 1, imageCount: 1, videoCount: 1, audioCount: 0, characterCount: 0 };
+    const current = { mode: "edit", operation: "inpaint", input } as const;
+    expect(canvasVideoModelModeIssue(config, editModel, current)).toBe("");
+    expect(canvasVideoModelModeIssue(config, referenceModel, current)).toBe("支持全能参考，暂不支持视频编辑");
+    expect(canvasVideoModelModeIssue(config, referenceModel, { mode: "all", operation: "reference_to_video", input })).toBe("");
+    const referenceProfile = defaultModelCapabilityConfig("tencent-vod-vs", models[0]).video!;
+    const editProfile = defaultModelCapabilityConfig("tencent-vod-vs", models[1]).video!;
+    expect(canvasVideoModesForModel(referenceProfile)).not.toContain("edit");
+    expect(canvasVideoModesForModel(editProfile)).toContain("edit");
+    expect(canvasVideoModeForModelSwitch(editProfile, "edit", input, 1)).toBe("edit");
+    const nextMode = canvasVideoModeForModelSwitch(referenceProfile, "edit", input, 1);
+    expect(nextMode).toBe("all");
+    const reference = applyNodeConfigPatch(node, { model: referenceModel, videoReferenceMode: nextMode, videoEditOperation: "reference_to_video" }, config);
+    expect(buildGenerationConfig(config, reference, "video")).toMatchObject({ model: referenceModel, videoSeconds: "8", size: "9:16" });
+    expect(buildNodeConfig(config, reference, "video", { capability: "video", videoOperation: "reference_to_video" }).model).toBe(referenceModel);
+});
+
+test("视频模型没有全能参考时，优先用素材可用的模式，再用模型默认模式", () => {
+    const profile = { ...defaultModelCapabilityConfig().video!, operations: ["text_to_video", "image_to_video"], defaultOperation: "text_to_video" };
+    const input = { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 };
+    expect(canvasVideoModesForModel(profile)).toEqual(["text", "image", "frames"]);
+    expect(canvasVideoModeForModelSwitch(profile, "all", input, 1)).toBe("image");
+    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 2 }, 2)).toBe("frames");
+    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 0, videoCount: 1 }, 0)).toBe("text");
+});
+
+test("源点动力目录分别声明首帧和首尾帧，素材数量上限不决定模式", () => {
+    const profile = defaultModelCapabilityConfig().video!;
+    const firstFrame = { ...profile, tack2ai: { modes: ["text_to_video", "image_to_video"] } };
+    const firstLast = { ...profile, tack2ai: { modes: ["text_to_video", "first_last_frame"] } };
+    expect(canvasVideoModesForModel(firstFrame)).toEqual(["text", "image"]);
+    expect(canvasVideoModesForModel(firstLast)).toEqual(["text", "frames"]);
 });
 
 test("真实 nano-banana-2 禁用质量：切换、旧节点重开、报价与提交都去除 high", async () => {

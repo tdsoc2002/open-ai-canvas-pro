@@ -6,7 +6,7 @@ import type { CloudAgentMessagePresentation } from "@/services/cloud-agent-conve
 import type { CanvasNodeData } from "@/types/canvas";
 import { agentPageContextKey, type AgentPageContext, type AgentRequestTarget } from "@/lib/agent-page-context";
 
-export type AgentPrefillRequest = CloudAgentMessagePresentation & { id: number; text: string; autoSubmit?: boolean; requiresVision?: boolean; target?: AgentRequestTarget };
+export type AgentPrefillRequest = CloudAgentMessagePresentation & { id: number; text: string; autoSubmit?: boolean; startNewConversation?: boolean; requiresVision?: boolean; target?: AgentRequestTarget };
 /** 画布为 Agent 输入框新建的节点，输入框据此显示附件卡片。 */
 export type AgentInsertedNode = { nodeId: string; title: string; kind: "image" | "text" | "video" | "audio"; previewUrl?: string };
 
@@ -132,7 +132,7 @@ export const useGlobalAgentStore = create<GlobalAgentStore>()((set, get) => ({
     setPage: (page) => set((state) => (state.page?.label === page?.label && agentPageContextKey(state.page?.context) === agentPageContextKey(page?.context) ? state : { page })),
     requestPrefill: (request) =>
         set((state) => ({
-            open: true,
+            open: request.startNewConversation ? state.open : true,
             prefillRequest: {
                 ...request,
                 id: ++prefillSequence,

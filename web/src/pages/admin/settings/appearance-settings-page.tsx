@@ -1,4 +1,4 @@
-import { commitPublicAppearance, DEFAULT_PUBLIC_APPEARANCE } from "@/stores/use-appearance-store";
+import { commitPublicAppearance, DEFAULT_HOME_CAROUSEL, DEFAULT_PUBLIC_APPEARANCE } from "@/stores/use-appearance-store";
 import { deleteAdminResources } from "@/services/api/admin-storage";
 import { AdminStatusBadge, SettingsSectionCard } from "@/pages/admin/components/admin-ui";
 import { AdminPageFrame } from "@/pages/admin/components/admin-shell";
@@ -8,6 +8,7 @@ import { Switch } from "@/pages/admin/ui/controls";
 import { WelcomeSetting } from "@/pages/admin/settings/components/welcome-setting";
 import { SkinThemeEditor } from "@/pages/admin/settings/components/skin-theme-editor";
 import { CanvasAppearanceEditor } from "./components/canvas-appearance-editor";
+import { HomeCarouselEditor, validateHomeCarouselDraft } from "./components/home-carousel-editor";
 import { App, Button, Tabs, Form, Input } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
@@ -19,6 +20,7 @@ import {
     type AdminAppearance,
     type AdminTurnstileSetting,
     type AppearanceAssetSlot,
+    type HomeCarousel,
     resetAdminAppearance,
     uploadAppearanceAsset,
     updateAdminAppearance,
@@ -162,6 +164,8 @@ export default function AppearanceSettingsPage() {
     const [activeTab, setActiveTab] = useState("brand");
     const [setting, setSetting] = useState<AdminAppearance | null>(null);
     const [brandName, setBrandName] = useState("");
+    const [homeCarousel, setHomeCarousel] = useState<HomeCarousel>(DEFAULT_HOME_CAROUSEL);
+    const [carouselUploading, setCarouselUploading] = useState(false);
     const [canvas, setCanvas] = useState<CanvasAppearance>(DEFAULT_CANVAS_APPEARANCE);
     const [canvasUploading, setCanvasUploading] = useState(false);
     const [brandSlug, setBrandSlug] = useState("");
@@ -194,7 +198,9 @@ export default function AppearanceSettingsPage() {
 
     const dirty =
         Boolean(setting) &&
-        (JSON.stringify(canvas) !== JSON.stringify(setting?.canvas || DEFAULT_CANVAS_APPEARANCE) ||
+        (JSON.stringify(homeCarousel) !== JSON.stringify(setting?.homeCarousel || DEFAULT_HOME_CAROUSEL) ||
+            carouselUploading ||
+            JSON.stringify(canvas) !== JSON.stringify(setting?.canvas || DEFAULT_CANVAS_APPEARANCE) ||
             canvasUploading ||
             brandName.trim() !== setting?.brandName ||
             brandSlug.trim().toLocaleLowerCase() !== setting?.brandSlug ||
@@ -218,6 +224,7 @@ export default function AppearanceSettingsPage() {
         const siteSkin = normalizeSiteSkin(value.skinThemes.find((theme) => theme.id === JOYSEE_MINIMAL_SKIN_ID));
         setSetting({ ...value, skinThemes: [siteSkin], skinId: JOYSEE_MINIMAL_SKIN_ID });
         setBrandName(value.brandName);
+        setHomeCarousel(value.homeCarousel || DEFAULT_HOME_CAROUSEL);
         setCanvas(value.canvas || DEFAULT_CANVAS_APPEARANCE);
         setBrandSlug(value.brandSlug);
         setAuthHeroTitle(value.authHeroTitle);
@@ -326,7 +333,8 @@ export default function AppearanceSettingsPage() {
     };
 
     const discardDraft = () => {
-        if (!setting || saving || restoring || canvasUploading) return;
+        if (!setting || saving || restoring || canvasUploading || carouselUploading) return;
+        setHomeCarousel(setting.homeCarousel || DEFAULT_HOME_CAROUSEL);
         setCanvas(setting.canvas || DEFAULT_CANVAS_APPEARANCE);
         setBrandName(setting.brandName);
         setBrandSlug(setting.brandSlug);
@@ -351,7 +359,7 @@ export default function AppearanceSettingsPage() {
     };
 
     const requestRefresh = () => {
-        if (canvasUploading) return;
+        if (canvasUploading || carouselUploading) return;
         if (!dirty) {
             void load(false);
             return;
@@ -367,7 +375,7 @@ export default function AppearanceSettingsPage() {
     };
 
     const restoreBuiltInAppearance = () => {
-        if (!setting?.configured || saving || refreshing || restoring || canvasUploading) return;
+        if (!setting?.configured || saving || refreshing || restoring || canvasUploading || carouselUploading) return;
         modal.confirm({
             title: "恢复乐见画布默认外观？",
             content: "站点外观配置会立即恢复为项目内置值，包含品牌、画布 Agent、登录弹窗、SEO、备案和皮肤主题。原配置引用的已上传文件仍保留在存储资源中。",
@@ -396,7 +404,13 @@ export default function AppearanceSettingsPage() {
     };
 
     const save = async () => {
-        if (!setting || saving || restoring || canvasUploading) return;
+        if (!setting || saving || restoring || canvasUploading || carouselUploading) return;
+        const carouselError = validateHomeCarouselDraft(homeCarousel);
+        if (carouselError) {
+            setActiveTab("carousel");
+            message.error(carouselError);
+            return;
+        }
         if (![canvas.agentName, canvas.panelTitle, canvas.welcomeTitle, canvas.inputPlaceholder].every((text) => text.trim())) {
             setActiveTab("canvas");
             message.error("请填写助手名称、面板标题、欢迎标题和输入框提示");
@@ -483,6 +497,7 @@ export default function AppearanceSettingsPage() {
                 ids[slot] = resource.id;
             }
             const updated = await updateAdminAppearance({
+                homeCarousel,
                 canvas,
                 brandName: nextBrandName,
                 brandSlug: nextBrandSlug,
@@ -559,17 +574,17 @@ export default function AppearanceSettingsPage() {
                         </div>
                         <div className="admin-appearance-command-actions">
                             {dirty ? (
-                                <Button icon={<Undo2 className="size-4" />} disabled={saving || restoring || canvasUploading} onClick={discardDraft}>
+                                <Button icon={<Undo2 className="size-4" />} disabled={saving || restoring || canvasUploading || carouselUploading} onClick={discardDraft}>
                                     撤销调整
                                 </Button>
                             ) : null}
-                            <Button icon={<RotateCcw className="size-4" />} loading={restoring} disabled={!setting.configured || saving || refreshing || canvasUploading} onClick={restoreBuiltInAppearance}>
+                            <Button icon={<RotateCcw className="size-4" />} loading={restoring} disabled={!setting.configured || saving || refreshing || canvasUploading || carouselUploading} onClick={restoreBuiltInAppearance}>
                                 恢复乐见画布默认
                             </Button>
-                            <Button icon={<RefreshCw className="size-4" />} loading={refreshing} disabled={saving || restoring || canvasUploading} onClick={requestRefresh}>
+                            <Button icon={<RefreshCw className="size-4" />} loading={refreshing} disabled={saving || restoring || canvasUploading || carouselUploading} onClick={requestRefresh}>
                                 刷新状态
                             </Button>
-                            <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || refreshing || restoring || canvasUploading} onClick={() => void save()}>
+                            <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || refreshing || restoring || canvasUploading || carouselUploading} onClick={() => void save()}>
                                 保存修改
                             </Button>
                         </div>
@@ -757,6 +772,11 @@ export default function AppearanceSettingsPage() {
                                         </div>
                                     </SettingsSectionCard>
                                 ),
+                            },
+                            {
+                                key: "carousel",
+                                label: "首页轮播",
+                                children: <HomeCarouselEditor value={homeCarousel} onChange={setHomeCarousel} disabled={saving || refreshing || restoring} onUploading={setCarouselUploading} />,
                             },
                             {
                                 key: "turnstile",

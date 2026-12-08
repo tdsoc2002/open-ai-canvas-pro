@@ -18,6 +18,8 @@ test("Tencent VOD VS only exposes the resolution, duration and reference modes o
     assert.equal(extended.defaultRatio, "adaptive");
     assert.equal(extended.references.maxVideos, 10);
     assert.ok(extended.operations.includes("reference_to_video"));
+    assert.ok(extended.operations.includes("inpaint"));
+    assert.ok(!extended.operations.includes("extend"));
 });
 
 test("workflow ratio choices use the direct selection control only for ratio values", () => {

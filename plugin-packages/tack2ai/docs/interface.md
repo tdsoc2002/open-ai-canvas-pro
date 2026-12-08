@@ -36,7 +36,7 @@
 
 `POST /v1/videos`，JSON，使用 OpenAI 编码：
 
-| 影策字段 | 网关字段 | 约束 |
+| 平台字段 | 网关字段 | 约束 |
 | --- | --- | --- |
 | `model` | `model` | 当前令牌可用模型，不猜测或替换模型 ID |
 | `prompt` | `prompt` | 必须非空 |
@@ -60,7 +60,7 @@
 - `queued` → pending；`in_progress` → processing；`completed` → succeeded；`failed` → failed；`cancelled/canceled` → cancelled。`unknown`、未识别状态保持待查，绝不因 metadata 存在 URL 就当成功。
 - 不把 `metadata.url` 当免鉴权媒体链接，完成后只走 `/content`，即使响应没有顶层 video_url 也可交付。
 - 声明 detachedPolling：已受理后释放执行位，由现有宿主按 15 秒间隔回查，现有总等待上限 48 小时。恢复只查询原任务，不重提生成。
-- 不声明通用 cancel；本网关 `/v1/videos/{id}` 没有通用 DELETE 合同，不冒充取消成功。影策停止本地等待不等于取消网关任务或退款。
+- 不声明通用 cancel；本网关 `/v1/videos/{id}` 没有通用 DELETE 合同，不冒充取消成功。平台停止本地等待不等于取消网关任务或退款。
 
 ## 语音：tack2ai-audio
 
@@ -78,7 +78,7 @@
 
 接口依据源点动力现有的 OpenAI 兼容路由、图片合同、视频标准编码和参考素材归一化、语音路由；没有修改网关。模型可用性取决于部署版本及同一 API Key 的 `/v1/catalog/models`。管理员主动拉取并选择导入；插件不定期同步能力和价格，模型目录读取成功也不证明真实生成已成功。
 
-本地专项验证使用真实影策包解析、安装运行时、声明式求值和 HTTP 执行器，配合本地模拟上游；不使用真实密钥、不连接网关数据库、不发起收费任务。真实账号、素材公网可达性、模型输出和账单需另行验收。
+本地专项验证使用真实插件包解析、安装运行时、声明式求值和 HTTP 执行器，配合本地模拟上游；不使用真实密钥、不连接网关数据库、不发起收费任务。真实账号、素材公网可达性、模型输出和账单需另行验收。
 
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
@@ -90,8 +90,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai",
   "name": "源点动力",
-  "version": "1.0.0",
-  "author": "源点动力 / 影策",
+  "version": "1.0.1",
+  "author": "源点动力 / 乐见画布",
   "description": "通过源点动力现有 OpenAI 通用协议生成文字、图片、视频和语音，不使用 TD 专用协议或修改网关逻辑。",
   "permissions": [
     "generation.run",

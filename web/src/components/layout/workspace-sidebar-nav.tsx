@@ -19,12 +19,12 @@ import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
-import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
+import { useUserStore } from "@/stores/use-user-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, ShoppingBag, Users, Wallet, type IconComponent } from "@/components/ui/icons";
+import { ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, Users, Wallet, type IconComponent } from "@/components/ui/icons";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
@@ -57,29 +57,26 @@ function buildNav(features: WorkspaceNavFeatures, t: TFunction, historyUnread: b
     const assets = { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") };
     const canvas = { ...toolItem("canvas", "/canvas", t), title: t(joysee ? "nav.sidebar.canvasLibrary" : "nav.sidebar.canvas") };
     const projects = features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : [];
-    const skills = { ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") };
-    const inspirations = { id: "inspirations", title: t(joysee ? "nav.sidebar.inspirationLibrary" : "nav.sidebar.inspirations"), icon: Lightbulb, to: "/inspirations" };
     const tasks = features.taskCenterEnabled ? [{ id: "tasks", title: t(joysee ? "nav.sidebar.generationHistory" : "nav.sidebar.history"), icon: HistoryIcon, to: "/tasks", unread: historyUnread }] : [];
     const groups: WorkspaceNavGroup[] = [
         {
             heading: t("nav.sections.create"),
-            items: [
-                { ...toolItem("create", "/", t), id: "home", title: t(joysee ? "nav.sidebar.creationWorkbench" : "nav.sidebar.home") },
-                ...(joysee ? [canvas, ...projects] : [assets, canvas, ...projects]),
-                ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: ShoppingBag, to: "/ecommerce" }] : []),
-            ],
+            items: [{ ...toolItem("create", "/", t), id: "home", title: t(joysee ? "nav.sidebar.creationWorkbench" : "nav.sidebar.home") }, ...(joysee ? [canvas, ...projects, assets] : [assets, canvas, ...projects]), ...tasks],
         },
         {
             heading: t(joysee ? "nav.sidebar.headingGenerate" : "nav.sidebar.headingGeneration"),
             items: [
                 ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImageIcon, to: "/toolbox/image" }] : []),
                 ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Film, to: "/toolbox/video" }] : []),
-                ...(!joysee && showSkills ? [skills] : []),
-                ...tasks,
-                ...(joysee ? [] : [inspirations]),
             ],
         },
-        ...(joysee ? [{ heading: t("nav.sidebar.headingResources"), items: [assets, inspirations, ...(showSkills ? [skills] : [])] }] : []),
+        {
+            heading: t("nav.sidebar.headingResources"),
+            items: [
+                ...(features.inspirationLibraryNavVisible ? [{ id: "inspirations", title: t(joysee ? "nav.sidebar.inspirationLibrary" : "nav.sidebar.inspirations"), icon: Lightbulb, to: "/inspirations" }] : []),
+                ...(showSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
+            ],
+        },
     ];
 
     return groups.filter(({ items }) => items.length > 0);
@@ -213,7 +210,6 @@ function NavItem({
             return;
         }
         if (item.to === "/" || item.to === "/create") trackSiteTrafficAction("open_create");
-        if (item.to === "/ecommerce") trackSiteTrafficAction("open_ecommerce");
         onSelect(item.id);
     };
 
@@ -303,7 +299,7 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
         queryFn: user ? skipToken : ({ signal }) => getPublicWorkspaceFeatures(signal),
     });
     const navFeatures = user ? features : (publicFeatures.data ?? features);
-    const showSkills = !user || canUseSkills;
+    const showSkills = navFeatures.skillLibraryNavVisible && (!user || canUseSkills);
     const personalNav = useMemo(() => buildNav(navFeatures, t, historyUnread, joysee, showSkills), [navFeatures, t, i18n.language, historyUnread, joysee, showSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";

@@ -15,7 +15,9 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         imageMode: "Bild zu Video",
         frameMode: "Start-/Endbild",
         editMode: "Videobearbeitung",
-        extendMode: "Video fortsetzen",
+        retiredExtendMode: "Video fortsetzen (deaktiviert)",
+        noVideoEditModel: "Kein Modell für die Videobearbeitung verfügbar. Bitte die Administration um Freischaltung.",
+        editVideoRequired: "Lade ein Video zur Bearbeitung hoch oder verknüpfe es.",
         swap: "Start- und Endbild tauschen",
         imageCount: "{{count}} Bilder",
         videoCount: "{{count}} Videos",
@@ -28,6 +30,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         none: "Keine",
     },
     videoSettings: {
+        followSource: "Wie im Original",
         label: "Videoeinstellungen",
         outputCount: "{{count}} Video",
     },

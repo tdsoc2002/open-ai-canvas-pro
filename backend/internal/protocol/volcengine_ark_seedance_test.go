@@ -34,7 +34,7 @@ func TestOfficialVolcengineArkSeedance20PackagesIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if pkg.Manifest.Metadata.ID != tc.pkgID || pkg.Manifest.Metadata.Version != "2.0.2" {
+		if pkg.Manifest.Metadata.ID != tc.pkgID || pkg.Manifest.Metadata.Version != "2.0.3" {
 			t.Fatalf("%s metadata = %#v", tc.pkgFile, pkg.Manifest.Metadata)
 		}
 		provider := pkg.Manifest.Contributes.Providers[0]

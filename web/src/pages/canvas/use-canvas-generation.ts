@@ -12,6 +12,7 @@ import { consumeGenerationTaskNode, ensureCanvasNodeAsset, isGenerationOutputAss
 import { listGenerationTasks, listTaskLogs, queryGenerationTask, subscribeGenerationTasks, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { useUserStore } from "@/stores/use-user-store";
 import { cinematicStoryboardColumns, storyboardRowsFromTask } from "@/lib/canvas/canvas-project-domain";
 import { generationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
 import { nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
@@ -257,7 +258,8 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
                 updatedAt: node.metadata?.taskUpdatedAt || new Date().toISOString(),
             });
             try {
-                const [task, logs] = await Promise.all([queryGenerationTask(taskId), listTaskLogs(taskId)]);
+                const isAdmin = useUserStore.getState().user?.role === "admin";
+                const [task, logs] = await Promise.all([queryGenerationTask(taskId), isAdmin ? listTaskLogs(taskId) : []]);
                 setTaskDetail(task);
                 setTaskDetailLogs(logs);
             } catch (error) {

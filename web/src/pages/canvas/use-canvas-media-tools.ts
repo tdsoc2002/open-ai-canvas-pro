@@ -487,31 +487,22 @@ export function useCanvasMediaTools({
         [domainProjectId, message, projectId, setConnections, setSelectedConnectionId, setSelectedNodeIds, setNodes, startUploadStatus],
     );
 
-    // 仅准备一个生成参考范围及其待生成节点，不承载手工多段剪辑。
     const runTrimVideoSegments = useCallback(
-        async (node: CanvasNodeData, params: CanvasVideoSegmentParams) => {
-            const segments = params.segments || [];
+        async (node: CanvasNodeData, params: Extract<CanvasVideoSegmentParams, { mode: "video" }>) => {
+            const { segments, model, operation } = params;
             if (segments.length !== 1) {
-                message.warning("请选择一个参考片段");
+                message.warning("请选择一个视频片段");
                 return;
             }
             const generationConfig = buildGenerationConfig(effectiveConfig, node, "video");
-            const selectedConfig = { ...generationConfig, model: params.model || generationConfig.model };
-            if (selectedConfig) {
-                const batchError = validateVideoSegmentBatch(selectedConfig, segments, params.operation);
-                if (batchError) {
-                    message.warning(batchError);
-                    return;
-                }
-            }
+            const editing = operation === "inpaint";
             const progress = startUploadStatus(translate("canvasPage.mediaTools.clipVideoTitle"), translate("canvasPage.mediaTools.loadingFfmpeg"), segments.length * 4);
             try {
-                const prepared: Array<{ segmentNode: CanvasNodeData; targetNode?: CanvasNodeData }> = [];
+                const prepared: Array<{ segmentNode: CanvasNodeData; targetNode: CanvasNodeData }> = [];
                 const failedSegments: string[] = [];
                 const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
                 const baseX = node.position.x + node.width + 96;
                 const baseY = node.position.y;
-                const effectivePrompt = (params.prompt || "保持画面主体与镜头，重新生成这一段视频").trim();
                 for (let index = 0; index < segments.length; index += 1) {
                     const segment = segments[index];
                     try {
@@ -539,24 +530,30 @@ export function useCanvasMediaTools({
                         const segmentNode: CanvasNodeData = {
                             id: segmentId,
                             type: CanvasNodeType.Video,
-                            title: translate("canvasPage.mediaTools.titleClip", { title: sourceNode?.title || node.title || translate("canvasPage.common.video"), index: index + 1 }),
+                            title: translate(editing ? "canvasPage.mediaTools.titleEditClip" : "canvasPage.mediaTools.titleClip", { title: sourceNode?.title || node.title || translate("canvasPage.common.video"), index: index + 1 }),
                             position: { x: baseX, y: baseY + index * (Math.max(size.height, spec.height) + 24) },
                             width: size.width,
                             height: size.height,
                             metadata: { ...videoMetadata(uploaded), prompt: `从「${sourceNode?.title || node.title || "视频"}」截取的片段 ${index + 1}`, status: NODE_STATUS_SUCCESS },
                         };
-                        const targetNode: CanvasNodeData | undefined =
-                            selectedConfig && generationConfig
-                                ? {
-                                      id: nanoid(),
-                                      type: CanvasNodeType.Video,
-                                      title: translate("canvasPage.mediaTools.titlePendingClip", { title: sourceNode?.title || node.title || translate("canvasPage.common.video"), index: index + 1 }),
-                                      position: { x: segmentNode.position.x + size.width + 96, y: segmentNode.position.y + (size.height - spec.height) / 2 },
-                                      width: spec.width,
-                                      height: spec.height,
-                                      metadata: { prompt: effectivePrompt, status: "idle", generationMode: "video", model: selectedConfig.model, videoEditOperation: params.operation, seconds: generationConfig.videoSeconds, size: generationConfig.size },
-                                  }
-                                : undefined;
+                        const targetNode: CanvasNodeData = {
+                            id: nanoid(),
+                            type: CanvasNodeType.Video,
+                            title: translate("canvasPage.mediaTools.titlePendingClip", { title: sourceNode?.title || node.title || translate("canvasPage.common.video"), index: index + 1 }),
+                            position: { x: segmentNode.position.x + size.width + 96, y: segmentNode.position.y + (size.height - spec.height) / 2 },
+                            width: spec.width,
+                            height: spec.height,
+                            metadata: {
+                                prompt: params.prompt,
+                                status: "idle",
+                                generationMode: "video",
+                                model,
+                                videoReferenceMode: editing ? "edit" : "all",
+                                videoEditOperation: operation,
+                                seconds: generationConfig.videoSeconds,
+                                size: generationConfig.size,
+                            },
+                        };
                         prepared.push({ segmentNode, targetNode });
                     } catch (segmentError) {
                         failedSegments.push(segmentError instanceof Error ? segmentError.message : translate("canvasPage.mediaTools.clipFailed"));
@@ -564,22 +561,21 @@ export function useCanvasMediaTools({
                 }
                 if (!prepared.length) throw new Error(failedSegments[0] || translate("canvasPage.mediaTools.clipFailed"));
                 const segmentNodes = prepared.map((item) => item.segmentNode);
-                const targetNodes = prepared.flatMap((item) => (item.targetNode ? [item.targetNode] : []));
+                const targetNodes = prepared.map((item) => item.targetNode);
                 const nextNodes = [...nodesRef.current, ...segmentNodes, ...targetNodes];
                 const nextConnections = [
                     ...connectionsRef.current,
-                    ...prepared.flatMap((item) => [{ id: nanoid(), fromNodeId: node.id, toNodeId: item.segmentNode.id }, ...(item.targetNode ? [{ id: nanoid(), fromNodeId: item.segmentNode.id, toNodeId: item.targetNode.id }] : [])]),
+                    ...prepared.flatMap((item) => [{ id: nanoid(), fromNodeId: node.id, toNodeId: item.segmentNode.id }, { id: nanoid(), fromNodeId: item.segmentNode.id, toNodeId: item.targetNode.id }]),
                 ];
                 nodesRef.current = nextNodes;
                 connectionsRef.current = nextConnections;
                 setNodes(nextNodes);
                 setConnections(nextConnections);
-                const selectedNodes = targetNodes.length ? targetNodes : segmentNodes;
-                const selection = new Set(selectedNodes.map((item) => item.id));
+                const selection = new Set(targetNodes.map((item) => item.id));
                 selectedNodeIdsRef.current = selection;
                 setSelectedNodeIds(selection);
                 setSelectedConnectionId(null);
-                progress.done(translate(targetNodes.length ? "canvasPage.mediaTools.clipsCreatedWithTargets" : "canvasPage.mediaTools.clipsCreated", { done: prepared.length, total: segments.length }));
+                progress.done(translate("canvasPage.mediaTools.clipsCreatedWithTargets", { done: prepared.length, total: segments.length }));
                 segmentNodes.forEach((segmentNode) => {
                     void ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId, node: segmentNode, source: "canvas-manual" })
                         .then((result) => setNodes((current) => current.map((item) => (item.id === segmentNode.id ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item))))
@@ -600,8 +596,8 @@ export function useCanvasMediaTools({
             if (segmentRunningRef.current || !node.metadata?.content) return;
             if (params.mode === "video") {
                 const generationConfig = buildGenerationConfig(effectiveConfig, node, "video");
-                const selectedConfig = { ...generationConfig, model: params.model || generationConfig.model };
-                const batchError = validateVideoSegmentBatch(selectedConfig, params.segments || [], params.operation);
+                const selectedConfig = { ...generationConfig, model: params.model };
+                const batchError = validateVideoSegmentBatch(selectedConfig, params.segments, params.operation);
                 if (batchError) {
                     message.warning(batchError);
                     return;

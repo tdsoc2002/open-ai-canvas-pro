@@ -40,6 +40,8 @@ export type FeatureAvailability = {
     teamsEnabled: boolean;
     frontendModelsEnabled: boolean;
     pluginCenterEnabled: boolean;
+    inspirationLibraryNavVisible: boolean;
+    skillLibraryNavVisible: boolean;
     inspirationSourcesVisible: boolean;
     imageWorkbenchEnabled: boolean;
     videoWorkbenchEnabled: boolean;
@@ -59,6 +61,8 @@ export const defaultFeatureAvailability: FeatureAvailability = {
     teamsEnabled: false,
     frontendModelsEnabled: false,
     pluginCenterEnabled: true,
+    inspirationLibraryNavVisible: false,
+    skillLibraryNavVisible: false,
     inspirationSourcesVisible: true,
     imageWorkbenchEnabled: false,
     videoWorkbenchEnabled: false,

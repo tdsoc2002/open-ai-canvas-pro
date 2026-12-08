@@ -13,6 +13,7 @@ import { CanvasSettingsPopover, type CanvasSettingsPlacement } from "./canvas-se
 type VideoPopoverProps = {
     config: AiConfig;
     operation?: string;
+    sourceDurationMs?: number;
     compact?: boolean;
     composerTrigger?: boolean;
     countLimit?: number;
@@ -24,7 +25,7 @@ type VideoPopoverProps = {
     autoAdjustOverflow?: boolean;
 } & Pick<ComponentProps<typeof CanvasSettingsPopover>, "renderTrigger">;
 
-export function CanvasVideoSettingsPopover({ config, operation, compact = false, composerTrigger = false, countLimit, videoCount = 1, onConfigChange, renderTrigger, ...popover }: VideoPopoverProps) {
+export function CanvasVideoSettingsPopover({ config, operation, sourceDurationMs, compact = false, composerTrigger = false, countLimit, videoCount = 1, onConfigChange, renderTrigger, ...popover }: VideoPopoverProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const modelProfile = modelCapabilityConfigFor(config, config.model).video;
@@ -42,17 +43,28 @@ export function CanvasVideoSettingsPopover({ config, operation, compact = false,
               }
             : undefined;
     const resolution = profile?.resolutions.length && selected ? videoResolutionLabel(selected.resolution) : undefined;
-    const ratio = profile?.ratios.length && selected ? videoSizeLabel(selected.ratio) : undefined;
-    const seconds = compact || profile?.durationSupported === false ? undefined : videoSecondsLabel(selected?.seconds || config.videoSeconds);
+    const followSource = sourceDurationMs !== undefined;
+    const ratio = followSource ? t("canvasC.videoSettings.followSource") : profile?.ratios.length && selected ? videoSizeLabel(selected.ratio) : undefined;
+    const seconds = followSource || compact || profile?.durationSupported === false ? undefined : videoSecondsLabel(selected?.seconds || config.videoSeconds);
     const parts = [resolution, ratio, seconds].filter(Boolean);
     if (compact && !parts.length) return null;
     const resolvedCount = Math.max(1, Math.min(4, countLimit ?? 1, Math.floor(Number(videoCount)) || 1));
     const outputCount = composerTrigger ? t("canvasC.videoSettings.outputCount", { count: resolvedCount }) : undefined;
-    const composerRatio = selected?.ratio === "auto" || selected?.ratio === "adaptive" ? ratio && "Auto" : ratio;
+    const composerRatio = !followSource && (selected?.ratio === "auto" || selected?.ratio === "adaptive") ? ratio && "Auto" : ratio;
     const composerValues = [composerRatio, resolution, seconds, outputCount].filter((value): value is string => Boolean(value));
     return (
         <CanvasSettingsPopover {...popover} label={label} summary={[...parts, outputCount].filter(Boolean).join(" · ")} triggerStatus={triggerStatus} composerValues={composerTrigger ? composerValues : undefined} renderTrigger={renderTrigger} width={300}>
-            <VideoSettingsPanel config={config} operation={operation} compact={compact} countLimit={countLimit} videoCount={resolvedCount} onConfigChange={onConfigChange} theme={theme} className="canvas-video-settings space-y-2" />
+            <VideoSettingsPanel
+                config={config}
+                operation={operation}
+                sourceDurationMs={sourceDurationMs}
+                compact={compact}
+                countLimit={countLimit}
+                videoCount={resolvedCount}
+                onConfigChange={onConfigChange}
+                theme={theme}
+                className="canvas-video-settings space-y-2"
+            />
         </CanvasSettingsPopover>
     );
 }

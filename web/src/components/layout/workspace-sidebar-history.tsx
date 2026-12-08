@@ -1,17 +1,16 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, ChevronUp, Image as ImageIcon, LoaderCircle, MessageSquare, PanelsTopLeft, Plus, SquarePen, Video } from "@/components/ui/icons";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link, NavLink, useNavigate } from "react-router";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { cn } from "@/lib/utils";
+import { useCreationSidebarHistory } from "@/hooks/use-creation-sidebar-history";
+import { useRecentCanvasProjects } from "@/hooks/use-recent-canvas-projects";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
-import { listRemoteCanvasProjectsPage, type CanvasLibrarySummary } from "@/services/api/user-data";
+import type { CanvasLibrarySummary } from "@/services/api/user-data";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { canvasDraftNavigationState, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveBackendApiUrl } from "@/stores/use-config-store";
-import { useCreationSidebarHistory } from "@/hooks/use-creation-sidebar-history";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasNodeType } from "@/types/canvas";
 
@@ -74,7 +73,7 @@ function HistoryPagination({ hasMore, expanded, loading, failed, onMore, onColla
     );
 }
 
-const conversationIcons = { video: Video, image: ImageIcon, text: FileText };
+const conversationIcons = { video: Video, image: ImageIcon, text: MessageSquare };
 
 function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
     const { t } = useTranslation();
@@ -87,7 +86,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
             action={
                 <Link
                     to="/?conversation=new"
-                    className="product-icon-button"
+                    className="workspace-history-action"
                     aria-label={t("nav.sidebar.newConversation")}
                     title={t(history.canSelect ? "nav.sidebar.newConversation" : "nav.sidebar.switchUnavailable")}
                     aria-disabled={!history.canSelect || undefined}
@@ -96,7 +95,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                         else onNavigate();
                     }}
                 >
-                    <Plus aria-hidden />
+                    <SquarePen aria-hidden />
                 </Link>
             }
         >
@@ -118,7 +117,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                         <li key={item.id}>
                             <Link
                                 to={`/?conversation=${encodeURIComponent(item.id)}`}
-                                className={cn("workspace-history-item", current && "is-active")}
+                                className="workspace-history-item"
                                 aria-current={current ? "page" : undefined}
                                 aria-disabled={disabled || undefined}
                                 title={disabled ? t("nav.sidebar.switchUnavailable") : item.title || t("nav.sidebar.newConversation")}
@@ -136,7 +135,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                     );
                 })}
             </ul>
-            {!history.loading && !history.items.length && !history.error ? <p className="workspace-history-state">{t("nav.sidebar.noConversations")}</p> : null}
+            {!history.loading && !history.items.length && !history.error ? <p className="workspace-history-state workspace-history-empty">{t("nav.sidebar.noConversations")}</p> : null}
             <HistoryPagination hasMore={history.items.length > visibleCount} expanded={visibleCount > PAGE_SIZE} onMore={() => setVisibleCount((count) => count + PAGE_SIZE)} onCollapse={() => setVisibleCount(PAGE_SIZE)} />
         </HistorySection>
     );
@@ -163,13 +162,7 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     const canvasHydrated = useCanvasStore((state) => state.hydrated);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     const loadingMore = useRef(false);
-    const query = useInfiniteQuery({
-        queryKey: ["canvas-library", userId, "sidebar", "updated", PAGE_SIZE],
-        queryFn: ({ pageParam, signal }) => listRemoteCanvasProjectsPage({ page: pageParam, pageSize: PAGE_SIZE, sort: "updated", signal }),
-        initialPageParam: 1,
-        getNextPageParam: (last) => (last.hasMore ? last.page + 1 : undefined),
-        enabled: hydrated,
-    });
+    const query = useRecentCanvasProjects(userId, hydrated);
     // 更新排序的分页可能重叠：保留首次出现的最新摘要，避免重复条目。
     const projects = useMemo(() => {
         const unique = new Map<string, CanvasLibrarySummary>();
@@ -221,10 +214,10 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
                 <ul className="workspace-history-list">
                     {projects.slice(0, visibleCount).map((project) => (
                         <li key={project.id}>
-                            <Link to={`/canvas/${project.id}`} className="workspace-history-item" title={project.title || t("create.recent.untitledCanvas")} onClick={onNavigate} onPointerEnter={preload} onFocus={preload}>
+                            <NavLink end to={`/canvas/${project.id}`} className="workspace-history-item" title={project.title || t("create.recent.untitledCanvas")} onClick={onNavigate} onPointerEnter={preload} onFocus={preload}>
                                 <CanvasThumbnail project={project} />
                                 <span className="workspace-history-title">{project.title || t("create.recent.untitledCanvas")}</span>
-                            </Link>
+                            </NavLink>
                         </li>
                     ))}
                 </ul>
@@ -239,7 +232,7 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
                     ) : null}
                 </div>
             ) : !query.isPending && !projects.length ? (
-                <p className="workspace-history-state">{t("nav.sidebar.noCanvases")}</p>
+                <p className="workspace-history-state workspace-history-empty">{t("nav.sidebar.noCanvases")}</p>
             ) : null}
             <HistoryPagination
                 hasMore={projects.length > visibleCount || Boolean(query.hasNextPage)}

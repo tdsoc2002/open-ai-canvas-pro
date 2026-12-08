@@ -14,7 +14,9 @@ export const zhCN = {
         imageMode: "图生视频",
         frameMode: "首尾帧",
         editMode: "视频编辑",
-        extendMode: "视频续写",
+        noVideoEditModel: "当前没有可用的视频编辑模型，请联系管理员开启。",
+        editVideoRequired: "请上传或连接一段待编辑视频。",
+        retiredExtendMode: "视频续写（已停用）",
         swap: "交换首尾帧",
         imageCount: "{{count}} 图",
         videoCount: "{{count}} 视频",
@@ -27,6 +29,7 @@ export const zhCN = {
         none: "不指定",
     },
     videoSettings: {
+        followSource: "跟随原片",
         label: "视频设置",
         outputCount: "{{count}}个",
     },

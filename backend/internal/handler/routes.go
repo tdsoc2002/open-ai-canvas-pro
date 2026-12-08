@@ -235,6 +235,10 @@ func registerPersonalTaskLifecycleRoutes(r *gin.RouterGroup, svc *service.Servic
 			failService(c, err)
 			return
 		}
+		if err := svc.RequireAdmin(user); err != nil {
+			failService(c, err)
+			return
+		}
 		result, err := svc.QueryFailedVideoTask(c.Request.Context(), user.ID, c.Param("id"))
 		if err != nil {
 			failService(c, err)
@@ -278,6 +282,10 @@ func registerPersonalTaskLifecycleRoutes(r *gin.RouterGroup, svc *service.Servic
 	r.GET("/tasks/:id/logs", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.RequireAdmin(user); err != nil {
 			failService(c, err)
 			return
 		}

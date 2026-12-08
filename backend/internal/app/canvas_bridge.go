@@ -201,8 +201,15 @@ func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage) (UserDataS
 	return s.canvasDomain().UpsertUserAsset(userID, raw)
 }
 
-func (s *Service) SaveAssetToLibrary(userID, assetID, resourceID string) (json.RawMessage, error) {
-	return s.canvasDomain().SaveAssetToLibrary(userID, assetID, resourceID)
+func (s *Service) SaveWorkspaceAssetToLibrary(actorID, teamID, assetID, resourceID string) (json.RawMessage, error) {
+	if teamID == "" {
+		return s.canvasDomain().SaveAssetToLibrary(actorID, assetID, resourceID, actorID, true)
+	}
+	member, err := s.requireTeamMember(actorID, teamID, false)
+	if err != nil {
+		return nil, err
+	}
+	return s.canvasDomain().SaveAssetToLibrary(model.TeamContentKey(teamID), assetID, resourceID, actorID, member.Role == model.TeamOwner)
 }
 
 func (s *Service) DeleteUserAsset(userID string, id string) error {

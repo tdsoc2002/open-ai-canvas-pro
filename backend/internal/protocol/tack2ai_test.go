@@ -18,7 +18,7 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.0.0" || len(pkg.Manifest.Contributes.Providers) != 4 {
+	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.0.1" || len(pkg.Manifest.Contributes.Providers) != 4 {
 		t.Fatalf("unexpected plugin identity or provider count: %#v", pkg.Manifest.Metadata)
 	}
 	assertManifestContractMatchesPackage(t, "tack2ai.yingce-plugin", pkg.ManifestRaw, string(pkg.Files["docs/interface.md"]))

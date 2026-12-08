@@ -11,15 +11,22 @@ import (
 	"yingce/backend/internal/model"
 )
 
-func (s *Service) SaveAssetToLibrary(userID, assetID, resourceID string) (json.RawMessage, error) {
+func (s *Service) SaveAssetToLibrary(ownerKey, assetID, resourceID, actorID string, manageAll bool) (json.RawMessage, error) {
 	var saved *model.Asset
 	err := s.host.WithStorageLock(func() error {
-		asset, err := s.repo.AssetForUser(userID, assetID)
+		asset, err := s.repo.AssetForUser(ownerKey, assetID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return kernel.NotFound("素材不存在")
 		}
 		if err != nil {
 			return err
+		}
+		status := asset.Status
+		if status == model.AssetVersionStatusArchived {
+			status = model.AssetVersionStatusConfirmed
+			if err := validateAssetArchiveChange(asset, status, actorID, manageAll); err != nil {
+				return err
+			}
 		}
 		var payload map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(asset.PayloadJSON), &payload); err != nil || payload == nil {
@@ -38,7 +45,7 @@ func (s *Service) SaveAssetToLibrary(userID, assetID, resourceID string) (json.R
 				return kernel.NewAppError(http.StatusConflict, "素材元数据格式无效，无法保存")
 			}
 		}
-		if asset.Status != model.AssetVersionStatusArchived && bytes.Equal(bytes.TrimSpace(metadata["librarySaved"]), []byte("true")) {
+		if status == asset.Status && bytes.Equal(bytes.TrimSpace(metadata["librarySaved"]), []byte("true")) {
 			saved = asset
 			return nil
 		}
@@ -50,16 +57,14 @@ func (s *Service) SaveAssetToLibrary(userID, assetID, resourceID string) (json.R
 		if err != nil {
 			return err
 		}
-		status := asset.Status
-		if status == model.AssetVersionStatusArchived {
-			status = model.AssetVersionStatusConfirmed
+		if status != asset.Status {
 			payload["status"] = json.RawMessage(`"confirmed"`)
 		}
 		raw, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}
-		if err := s.host.StructuredQuota(userID, "asset", false, int64(len(raw)-len(asset.PayloadJSON))); err != nil {
+		if err := s.host.StructuredQuota(ownerKey, "asset", false, int64(len(raw)-len(asset.PayloadJSON))); err != nil {
 			return err
 		}
 		saved, err = s.repo.CompareAndSetAssetLibraryState(*asset, string(raw), status)

@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Select } from "antd";
 import { Link } from "react-router";
+import { openTeamCreation } from "@/components/layout/team-creation-dialog";
+import { openTeamInvitations } from "@/components/layout/team-invitation-center";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { teamKeys } from "@/lib/team-query-keys";
 import { listTeams, type TeamAssetPublicationResult } from "@/services/api/teams";
@@ -64,10 +66,28 @@ export function TeamAssetShareModal({ assetIds, onClose }: { assetIds: readonly 
                     />
                 </label>
                 {teams.isError ? <Alert type="error" title={teams.error.message} action={<Button onClick={() => void teams.refetch()}>重试</Button>} /> : null}
-                {teams.data?.length === 0 ? (
-                    <p>
-                        你还没有加入团队。<Link to="/teams">创建或加入团队</Link>后再共享。
-                    </p>
+                {teams.data?.length === 0 && !publish.isPending ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span>你还没有加入团队。</span>
+                        <Button
+                            type="link"
+                            onClick={() => {
+                                onClose();
+                                openTeamCreation();
+                            }}
+                        >
+                            创建团队
+                        </Button>
+                        <Button
+                            type="link"
+                            onClick={() => {
+                                onClose();
+                                openTeamInvitations();
+                            }}
+                        >
+                            查看团队邀请
+                        </Button>
+                    </div>
                 ) : null}
                 {publish.isError ? <Alert type="error" title="发布尚未确认" description={`${publish.error.message}。保留当前目标和请求标识重试，避免重复发布。`} /> : null}
                 {publish.isPending ? (

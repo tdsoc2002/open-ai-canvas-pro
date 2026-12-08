@@ -44,7 +44,7 @@ func TestExportDiagnosticBundleRedactsSensitiveValues(t *testing.T) {
 	}
 
 	svc := &Service{repo: repository.New(db)}
-	bundle, err := svc.ExportDiagnosticBundle("user-1", DiagnosticExportRequest{
+	bundle, err := svc.ExportDiagnosticBundle(&model.User{ID: "user-1", Role: model.UserRoleAdmin}, DiagnosticExportRequest{
 		From: now.Add(-2 * time.Minute).Format(time.RFC3339Nano), To: now.Add(time.Minute).Format(time.RFC3339Nano), TaskID: "task-1",
 		Description: "页面报错", ClientEvents: []DiagnosticClientEvent{{ID: "event-1", Message: "cookie=client-secret", TraceID: "trace-1"}},
 	})
@@ -65,6 +65,26 @@ func TestExportDiagnosticBundleRedactsSensitiveValues(t *testing.T) {
 	if strings.Contains(files["backend/upstream-calls.jsonl"], "requestBody") || strings.Contains(files["backend/upstream-calls.jsonl"], "result?signature") {
 		t.Fatalf("upstream call contains excluded payload or query: %s", files["backend/upstream-calls.jsonl"])
 	}
+	if !strings.Contains(files["backend/task-logs.jsonl"], `"id":"task-log-1"`) || !strings.Contains(files["backend/upstream-calls.jsonl"], `"id":"api-log-1"`) {
+		t.Fatal("administrator bundle is missing task or upstream logs")
+	}
+	user := &model.User{ID: "user-1", Role: model.UserRoleUser}
+	if _, err := svc.PreviewDiagnosticBundle(user, DiagnosticExportRequest{TaskID: "task-1"}); err == nil {
+		t.Fatal("regular user was allowed to preview a task diagnostic bundle")
+	}
+	general, err := svc.ExportDiagnosticBundle(user, DiagnosticExportRequest{
+		From: now.Add(-2 * time.Minute).Format(time.RFC3339Nano), To: now.Add(time.Minute).Format(time.RFC3339Nano),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = readDiagnosticTestZIP(t, general.Data)
+	if files["backend/task-logs.jsonl"] != "" || files["backend/upstream-calls.jsonl"] != "" || strings.Contains(files["backend/tasks.jsonl"], "trace-1") {
+		t.Fatal("regular user bundle contains internal task diagnostics")
+	}
+	if !strings.Contains(files["backend/tasks.jsonl"], `"id":"task-1"`) {
+		t.Fatal("regular user bundle is missing the task summary")
+	}
 }
 
 func TestExportDiagnosticBundleRejectsForeignTask(t *testing.T) {
@@ -78,7 +98,7 @@ func TestExportDiagnosticBundleRejectsForeignTask(t *testing.T) {
 	if err := db.Create(&model.Task{ID: "foreign-task", UserID: "user-2", CreatedAt: time.Now(), UpdatedAt: time.Now()}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, err = (&Service{repo: repository.New(db)}).ExportDiagnosticBundle("user-1", DiagnosticExportRequest{TaskID: "foreign-task"})
+	_, err = (&Service{repo: repository.New(db)}).ExportDiagnosticBundle(&model.User{ID: "user-1", Role: model.UserRoleAdmin}, DiagnosticExportRequest{TaskID: "foreign-task"})
 	if err == nil || !strings.Contains(err.Error(), "任务不存在或无权访问") {
 		t.Fatalf("foreign task error = %v", err)
 	}

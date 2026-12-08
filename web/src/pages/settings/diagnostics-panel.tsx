@@ -8,6 +8,7 @@ import { exportDiagnosticBundle, downloadDiagnosticBundle, previewDiagnosticBund
 import { getClientDiagnosticEvents, getDiagnosticRuntime } from "@/services/diagnostics/client-diagnostics";
 
 type DiagnosticsPanelProps = {
+    isAdmin: boolean;
     taskId?: string;
     projectId?: string;
 };
@@ -16,7 +17,7 @@ type DiagnosticRange = "15m" | "30m" | "1h" | "24h";
 
 const RANGES: DiagnosticRange[] = ["15m", "30m", "1h", "24h"];
 
-export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanelProps) {
+export default function DiagnosticsPanel({ isAdmin, taskId, projectId }: DiagnosticsPanelProps) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const rangeOptions = useMemo(() => RANGES.map((value) => ({ value, label: t(`account.settings.diagnostics.ranges.${value}`) })), [t]);
@@ -107,13 +108,15 @@ export default function DiagnosticsPanel({ taskId, projectId }: DiagnosticsPanel
                                     <Activity className="size-4 text-emerald-500" strokeWidth={1.8} aria-hidden="true" />
                                     <span>{t("account.settings.diagnostics.records")}</span>
                                 </div>
-                                <div className="mt-3 grid grid-cols-3 divide-x divide-border/55">
+                                <div className={`mt-3 grid ${isAdmin ? "grid-cols-3" : "grid-cols-2"} divide-x divide-border/55`}>
                                     <DiagnosticMetric label={t("account.settings.diagnostics.clientEvents")} value={loadingPreview ? t("account.settings.diagnostics.loading") : t("account.settings.diagnostics.max500")} />
                                     <DiagnosticMetric label={t("account.settings.diagnostics.tasks")} value={loadingPreview ? t("account.settings.diagnostics.loading") : preview ? String(preview.taskCount) : t("account.settings.diagnostics.pending")} />
-                                    <DiagnosticMetric
-                                        label={t("account.settings.diagnostics.apiCalls")}
-                                        value={loadingPreview ? t("account.settings.diagnostics.loading") : preview ? String(preview.apiCallCount) : t("account.settings.diagnostics.pending")}
-                                    />
+                                    {isAdmin ? (
+                                        <DiagnosticMetric
+                                            label={t("account.settings.diagnostics.apiCalls")}
+                                            value={loadingPreview ? t("account.settings.diagnostics.loading") : preview ? String(preview.apiCallCount) : t("account.settings.diagnostics.pending")}
+                                        />
+                                    ) : null}
                                 </div>
                             </div>
                         </div>

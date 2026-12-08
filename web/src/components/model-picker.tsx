@@ -42,6 +42,8 @@ type ModelPickerProps = {
     layout?: "agent-compact";
     groupWorkbenchImages?: boolean;
     requirements?: ModelRequirements;
+    /** 该入口允许选中模型后修改创作模式，选项可用性由 modelDisabledReason 提供。 */
+    matchCurrentRequirements?: boolean;
     showConfiguredModelName?: boolean;
     modelFilter?: (model: string) => boolean;
     /** 独立编辑或预览配置不读取当前会话的系统目录状态。 */
@@ -80,6 +82,7 @@ export function ModelPicker({
     layout,
     groupWorkbenchImages = false,
     requirements,
+    matchCurrentRequirements = true,
     showConfiguredModelName = false,
     modelFilter,
     catalogSource = "session",
@@ -126,7 +129,7 @@ export function ModelPicker({
     const menuGroups = useMemo(() => (compact ? groupAgentModelsByBrand(config, optionGroups) : optionGroups), [compact, config, optionGroups]);
     const storedCurrent = value?.trim() || "";
     // 参数档位会在选中模型后由调用方归一到其能力配置，不能因为旧模型留下的参数而禁止切换。
-    const selectionRequirements = requirements ? { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined } : undefined;
+    const selectionRequirements = matchCurrentRequirements && requirements ? { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined } : undefined;
     const resolvedCurrent = isDirectSystemModel(config, storedCurrent) ? storedCurrent : resolveCompatibleModel(config, storedCurrent, selectionRequirements) || storedCurrent;
     // 旧画布可能保存过已下架或前端历史内置模型；它们不能重新进入当前可选目录。
     const current = options.includes(resolvedCurrent) ? resolvedCurrent : "";
@@ -332,7 +335,7 @@ export function ModelPicker({
                 showTags={!compact}
                 showPrice={showOptionPrices && creditsEnabled}
                 priceAt={showCurrentOptionPrices ? optionPriceTime : undefined}
-                quoteUserId={open && !catalogPending && model ? userId : undefined}
+                quoteUserId={open && !catalogPending && model && (matchCurrentRequirements || model === current) ? userId : undefined}
                 requirements={requirements}
                 disabledReason={disabledReason}
                 selected={selected && !selectedVideoDraft}
@@ -358,7 +361,7 @@ export function ModelPicker({
                     label={videoDraftOptionLabel(label)}
                     showTags={!compact}
                     showPrice={showOptionPrices && creditsEnabled}
-                    quoteUserId={open && !catalogPending && model ? userId : undefined}
+                    quoteUserId={open && !catalogPending && model && (matchCurrentRequirements || model === current) ? userId : undefined}
                     requirements={requirements}
                     disabledReason={disabledReason}
                     selected={selected && videoDraftMode}

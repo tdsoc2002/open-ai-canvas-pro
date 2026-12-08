@@ -15,7 +15,9 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         imageMode: "Image to video",
         frameMode: "Start/end frames",
         editMode: "Video edit",
-        extendMode: "Video extend",
+        noVideoEditModel: "No video editing model is available. Ask your administrator to enable one.",
+        editVideoRequired: "Upload or connect a video to edit.",
+        retiredExtendMode: "Video extension (retired)",
         swap: "Swap start and end frames",
         imageCount: "{{count}} images",
         videoCount: "{{count}} videos",
@@ -28,6 +30,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         none: "None",
     },
     videoSettings: {
+        followSource: "Match source",
         label: "Video settings",
         outputCount: "{{count}} video",
     },

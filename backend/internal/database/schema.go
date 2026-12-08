@@ -157,6 +157,7 @@ func Models() []any {
 		&model.UserAnnouncementRead{},
 		&model.BannerAnnouncement{},
 		&model.Task{},
+		&model.TaskResourceReference{},
 		&model.CreationRun{},
 		&model.CreationSubmission{},
 		&model.CreationConversation{},

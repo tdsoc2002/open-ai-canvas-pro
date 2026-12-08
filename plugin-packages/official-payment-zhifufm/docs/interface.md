@@ -1,6 +1,6 @@
 # 支付FM 接口协议说明
 
-遵循 `yingce.payment/v1` 标准，自动转换影策系统订单至支付FM `/startOrder` 接口，并在收到通知时按 MD5 规则完成异步验签。
+遵循 `yingce.payment/v1` 标准，自动转换平台订单至支付FM `/startOrder` 接口，并在收到通知时按 MD5 规则完成异步验签。
 
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
@@ -12,7 +12,7 @@
   "apiVersion": "yingce.plugin/v1",
   "id": "official-payment-zhifufm",
   "name": "支付FM",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "支付FM",
   "description": "支付FM个人免签/签约聚合支付适配器，支持微信/支付宝扫码或收银台跳转。",
   "enabled": true,

@@ -674,32 +674,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const statusColor = status === "failed" ? "var(--status-error)" : status === "waiting_approval" ? "var(--status-warning)" : status === "running" || status === "queued" ? "var(--status-success)" : theme.node.muted;
 
     useEffect(() => {
-        if (!canvasPrefillRequest) lastCanvasPrefillRef.current = "";
-        if (!historyHydrated || !pendingHydrated || cloudOpeningId) return;
-        const fromGlobal = Boolean(globalPrefillRequest && globalPrefillRequest.id !== lastGlobalPrefillIdRef.current);
-        const prefillRequest = fromGlobal ? globalPrefillRequest : canvasPrefillRequest;
-        const canvasPrefillKey = JSON.stringify([canvasId, canvasPrefillRequest?.id]);
-        if (!prefillRequest || (!fromGlobal && canvasPrefillKey === lastCanvasPrefillRef.current)) return;
-        if (fromGlobal) {
-            lastGlobalPrefillIdRef.current = prefillRequest.id;
-            clearGlobalPrefill(prefillRequest.id);
-        } else lastCanvasPrefillRef.current = canvasPrefillKey;
-        if (!prefillRequest.text.trim()) return;
-        setView("chat");
-        const prepared = { ...prefillRequest, target: prefillRequest.target || currentAgentTarget() };
-        // 自动发送的预填直接进入队列：空闲时立即发出，运行中排在队尾，可见、可删，只发一次。
-        if (prefillRequest.autoSubmit) {
-            if (enqueueOutboxItem(outboxItemFromDraft(prepared.text, prepared))) return;
-            void appMessage.warning(`排队消息已满 ${AGENT_OUTBOX_MAX_ITEMS} 条，这条已放进输入框`);
-        }
-        setPrompt((current) => {
-            const shown = appendAgentPromptPrefill(current, prepared.displayText || prepared.text);
-            prefilledSubmissionRef.current = { ...prepared, text: appendAgentPromptPrefill(current, prepared.text), displayText: shown };
-            return shown;
-        });
-    }, [clearGlobalPrefill, globalPrefillRequest, canvasPrefillRequest, canvasId, historyHydrated, pendingHydrated, cloudOpeningId]);
-
-    useEffect(() => {
         if (!open || view !== "chat") setSkillsOpen(false);
     }, [open, view]);
 
@@ -1964,6 +1938,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         const id = nanoid();
         const now = new Date().toISOString();
         const inheritedSkillIds = hasSkillLibraryAccess() ? [...selectedSkillIds] : [];
+        const previousConversationWithOutbox = outbox.items.length ? conversationScope : undefined;
         currentScope.current = id;
         presetApplyingRef.current = null;
         setPresetApplyingId("");
@@ -2007,10 +1982,54 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 createdAt: now,
                 updatedAt: now,
             },
-            ...current.filter((conversation) => conversation.messages.length > 0 || conversation.run || conversation.draft?.trim()),
+            ...current.filter((conversation) => conversation.id === previousConversationWithOutbox || conversation.messages.length > 0 || conversation.run || conversation.draft?.trim()),
         ]);
         setView("chat");
+        return id;
     };
+
+    useEffect(() => {
+        if (!canvasPrefillRequest) lastCanvasPrefillRef.current = "";
+        if (!historyHydrated || !pendingHydrated || cloudOpeningId) return;
+        const fromGlobal = Boolean(
+            globalPrefillRequest && globalPrefillRequest.id !== lastGlobalPrefillIdRef.current && (!globalPrefillRequest.startNewConversation || (canvasId && globalPrefillRequest.target?.canvasId === canvasId)),
+        );
+        const prefillRequest = fromGlobal ? globalPrefillRequest : canvasPrefillRequest;
+        const canvasPrefillKey = JSON.stringify([canvasId, canvasPrefillRequest?.id]);
+        if (!prefillRequest || (!fromGlobal && canvasPrefillKey === lastCanvasPrefillRef.current)) return;
+
+        let newConversationId: string | undefined;
+        if (prefillRequest.startNewConversation) {
+            onOpen();
+            newConversationId = newConversation();
+            if (!newConversationId) {
+                void appMessage.info({ key: `canvas-launch-${prefillRequest.id}`, content: "当前对话还有未完成的请求，处理后将在新画布继续创作" });
+                return;
+            }
+        }
+
+        if (fromGlobal) {
+            lastGlobalPrefillIdRef.current = prefillRequest.id;
+            clearGlobalPrefill(prefillRequest.id);
+        } else lastCanvasPrefillRef.current = canvasPrefillKey;
+        if (!prefillRequest.text.trim()) return;
+        setView("chat");
+        const prepared = { ...prefillRequest, target: prefillRequest.target || currentAgentTarget() };
+        if (prefillRequest.autoSubmit) {
+            const item = outboxItemFromDraft(prepared.text, prepared);
+            if (newConversationId) {
+                updateOutbox(newConversationId, (current) => enqueueAgentOutboxItem(current, item));
+                return;
+            }
+            if (enqueueOutboxItem(item)) return;
+            void appMessage.warning(`排队消息已满 ${AGENT_OUTBOX_MAX_ITEMS} 条，这条已放进输入框`);
+        }
+        setPrompt((current) => {
+            const shown = appendAgentPromptPrefill(current, prepared.displayText || prepared.text);
+            prefilledSubmissionRef.current = { ...prepared, text: appendAgentPromptPrefill(current, prepared.text), displayText: shown };
+            return shown;
+        });
+    }, [clearGlobalPrefill, globalPrefillRequest, canvasPrefillRequest, canvasId, historyHydrated, pendingHydrated, cloudOpeningId, busy, running, onOpen]);
 
     const restoreConversation = (conversation: CloudAgentConversation) => {
         const cursor = conversation.run?.id === replayCursorRef.current.runId ? Math.max(lastSeqRef.current, conversation.lastEventSeq || 0) : conversation.lastEventSeq || 0;
