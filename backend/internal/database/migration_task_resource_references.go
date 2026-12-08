@@ -7,16 +7,21 @@ import (
 )
 
 func migrateTaskResourceReferences(tx *gorm.DB) error {
-	if !tx.Migrator().HasColumn(&model.Task{}, "ResourceReferencesIndexed") {
-		if err := tx.Migrator().AddColumn(&model.Task{}, "ResourceReferencesIndexed"); err != nil {
+	migrator := tx.Migrator()
+	if !migrator.HasColumn(&model.Task{}, "ResourceReferencesIndexed") {
+		if err := migrator.AddColumn(&model.Task{}, "ResourceReferencesIndexed"); err != nil {
 			return err
 		}
 	}
-	if err := tx.AutoMigrate(&model.TaskResourceReference{}); err != nil {
-		return err
+	// AutoMigrate follows the foreign key back to tasks, where team owner keys
+	// can use a wider user_id than the task model declares.
+	if !migrator.HasTable(&model.TaskResourceReference{}) {
+		if err := migrator.CreateTable(&model.TaskResourceReference{}); err != nil {
+			return err
+		}
 	}
-	if !tx.Migrator().HasConstraint(&model.Task{}, "ResourceReferences") {
-		if err := tx.Migrator().CreateConstraint(&model.Task{}, "ResourceReferences"); err != nil {
+	if !migrator.HasConstraint(&model.Task{}, "ResourceReferences") {
+		if err := migrator.CreateConstraint(&model.Task{}, "ResourceReferences"); err != nil {
 			return err
 		}
 	}
