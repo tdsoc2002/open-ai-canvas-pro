@@ -235,13 +235,11 @@
     display: none;
 }
 :root[data-skin="joysee-minimal"] .creation-home-view-switcher {
-    --creation-home-view-selected-bg: radial-gradient(ellipse 68% 95% at 74% 52%, rgba(92, 198, 255, 0.36), transparent 68%),
-        radial-gradient(ellipse 66% 95% at 24% 50%, rgba(255, 168, 118, 0.3), transparent 64%), #ffffff;
+    --creation-home-view-selected-bg: radial-gradient(ellipse 68% 95% at 74% 52%, rgba(92, 198, 255, 0.36), transparent 68%), radial-gradient(ellipse 66% 95% at 24% 50%, rgba(255, 168, 118, 0.3), transparent 64%), #ffffff;
     --creation-home-view-selected-fg: #14161f;
 }
 :root[data-skin="joysee-minimal"].dark .creation-home-view-switcher {
-    --creation-home-view-selected-bg: radial-gradient(ellipse 68% 95% at 74% 52%, rgba(92, 198, 255, 0.44), transparent 70%),
-        radial-gradient(ellipse 66% 95% at 24% 50%, rgba(255, 168, 118, 0.36), transparent 66%), #ffffff;
+    --creation-home-view-selected-bg: radial-gradient(ellipse 68% 95% at 74% 52%, rgba(92, 198, 255, 0.44), transparent 70%), radial-gradient(ellipse 66% 95% at 24% 50%, rgba(255, 168, 118, 0.36), transparent 66%), #ffffff;
     --creation-home-view-selected-fg: #14161f;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .creation-composer-stage.is-home-mode {

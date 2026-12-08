@@ -1805,14 +1805,7 @@ export default function CreatePage() {
         setAgentMode(false);
         selectMode(next);
     };
-    const compactModeControl = compactHome ? (
-        <CreationModeMenu
-            mode={mode}
-            onModeChange={selectHomeMode}
-            disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy}
-            showAll={!userId && !showHomeViewSwitcher}
-        />
-    ) : null;
+    const compactModeControl = compactHome ? <CreationModeMenu mode={mode} onModeChange={selectHomeMode} disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy} showAll={!userId && !showHomeViewSwitcher} /> : null;
 
     return (
         <>

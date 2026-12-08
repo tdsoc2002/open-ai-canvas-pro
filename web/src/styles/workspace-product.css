@@ -742,7 +742,10 @@
         background: var(--user-surface-hover) !important;
     }
     :root:not([data-pointer-focus]) .app-user-workspace .collection-toolbar[data-input-modality="keyboard"] .ant-select:not(.ant-select-disabled, .ant-select-open):focus-within,
-    :root:not([data-pointer-focus]) :is(.app-product-workspace, .app-product-overlays) .workspace-toolbar :is(.ant-select:not(.ant-select-disabled, .ant-select-open), .ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper > *)):focus-within {
+    :root:not([data-pointer-focus])
+        :is(.app-product-workspace, .app-product-overlays)
+        .workspace-toolbar
+        :is(.ant-select:not(.ant-select-disabled, .ant-select-open), .ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper > *)):focus-within {
         outline: var(--stroke-1) solid var(--unified-select-focus, var(--control-focus-ring)) !important;
         outline-offset: 2px;
     }

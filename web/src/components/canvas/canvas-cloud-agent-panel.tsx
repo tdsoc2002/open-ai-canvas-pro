@@ -1991,9 +1991,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     useEffect(() => {
         if (!canvasPrefillRequest) lastCanvasPrefillRef.current = "";
         if (!historyHydrated || !pendingHydrated || cloudOpeningId) return;
-        const fromGlobal = Boolean(
-            globalPrefillRequest && globalPrefillRequest.id !== lastGlobalPrefillIdRef.current && (!globalPrefillRequest.startNewConversation || (canvasId && globalPrefillRequest.target?.canvasId === canvasId)),
-        );
+        const fromGlobal = Boolean(globalPrefillRequest && globalPrefillRequest.id !== lastGlobalPrefillIdRef.current && (!globalPrefillRequest.startNewConversation || (canvasId && globalPrefillRequest.target?.canvasId === canvasId)));
         const prefillRequest = fromGlobal ? globalPrefillRequest : canvasPrefillRequest;
         const canvasPrefillKey = JSON.stringify([canvasId, canvasPrefillRequest?.id]);
         if (!prefillRequest || (!fromGlobal && canvasPrefillKey === lastCanvasPrefillRef.current)) return;

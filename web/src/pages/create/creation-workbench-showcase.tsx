@@ -77,7 +77,7 @@ export function CreationWorkbenchShowcase({ onRequireLogin }: { onRequireLogin: 
     const recentProjects = useMemo<CanvasLibrarySummary[]>(
         () =>
             userId
-                ? remoteProjects ?? []
+                ? (remoteProjects ?? [])
                 : [...localProjects]
                       .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
                       .slice(0, RECENT_CANVAS_COUNT)
@@ -222,11 +222,7 @@ export function CreationWorkbenchShowcase({ onRequireLogin }: { onRequireLogin: 
                         exit={{ opacity: 0 }}
                         transition={reducedMotion ? { duration: 0 } : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
                     >
-                        {slide.preview ? (
-                            <CreationCanvasShowcasePreview kind={slide.preview} />
-                        ) : (
-                            <img src={slide.cover} alt="" decoding="async" className="creation-showcase-hero-media" />
-                        )}
+                        {slide.preview ? <CreationCanvasShowcasePreview kind={slide.preview} /> : <img src={slide.cover} alt="" decoding="async" className="creation-showcase-hero-media" />}
                     </motion.div>
                 </AnimatePresence>
                 {slide.eyebrow ? <span className="creation-showcase-hero-eyebrow">{slide.eyebrow}</span> : null}

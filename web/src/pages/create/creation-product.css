@@ -908,9 +908,7 @@
     position: absolute;
     inset: 0;
     z-index: 1;
-    background:
-        linear-gradient(to top, color-mix(in srgb, var(--color-neutral-950) 88%, transparent), transparent 59%),
-        radial-gradient(ellipse at 12% 100%, color-mix(in srgb, var(--color-neutral-950) 72%, transparent), transparent 68%);
+    background: linear-gradient(to top, color-mix(in srgb, var(--color-neutral-950) 88%, transparent), transparent 59%), radial-gradient(ellipse at 12% 100%, color-mix(in srgb, var(--color-neutral-950) 72%, transparent), transparent 68%);
     pointer-events: none;
 }
 .creation-showcase-hero-content.has-canvas-preview .creation-showcase-hero-scrim {

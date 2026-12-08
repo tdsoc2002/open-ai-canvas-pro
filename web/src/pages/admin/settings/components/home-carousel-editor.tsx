@@ -62,17 +62,7 @@ export function validateHomeCarouselDraft(value: HomeCarousel): string | null {
     return null;
 }
 
-export function HomeCarouselEditor({
-    value,
-    onChange,
-    disabled,
-    onUploading,
-}: {
-    value: HomeCarousel;
-    onChange: (next: HomeCarousel) => void;
-    disabled: boolean;
-    onUploading: (uploading: boolean) => void;
-}) {
+export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: { value: HomeCarousel; onChange: (next: HomeCarousel) => void; disabled: boolean; onUploading: (uploading: boolean) => void }) {
     const { message } = App.useApp();
     const addInputRef = useRef<HTMLInputElement>(null);
     const replaceInputRef = useRef<HTMLInputElement>(null);
@@ -371,12 +361,7 @@ export function HomeCarouselEditor({
                                                             }}
                                                         />
                                                         {isCustomLink ? (
-                                                            <Input
-                                                                value={slide.link}
-                                                                maxLength={500}
-                                                                placeholder="站内路径如 /projects 或外链 https://example.com"
-                                                                onChange={(event) => updateSlide(slide.id, { link: event.target.value })}
-                                                            />
+                                                            <Input value={slide.link} maxLength={500} placeholder="站内路径如 /projects 或外链 https://example.com" onChange={(event) => updateSlide(slide.id, { link: event.target.value })} />
                                                         ) : null}
                                                     </div>
                                                 </Form.Item>

@@ -3,19 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 import { useTranslation } from "react-i18next";
 import otterTexture from "./assets/creation-hero-otter-texture.webp";
 
-export function CreationHeroStage({
-    isTyping,
-    busy,
-    canvasHome,
-    hasViewSwitcher,
-    trailingAction,
-}: {
-    isTyping: boolean;
-    busy: boolean;
-    canvasHome?: boolean;
-    hasViewSwitcher?: boolean;
-    trailingAction?: ReactNode;
-}) {
+export function CreationHeroStage({ isTyping, busy, canvasHome, hasViewSwitcher, trailingAction }: { isTyping: boolean; busy: boolean; canvasHome?: boolean; hasViewSwitcher?: boolean; trailingAction?: ReactNode }) {
     const { t } = useTranslation();
     const uid = useId().replace(/:/g, "");
     const reducedMotion = useReducedMotion();
