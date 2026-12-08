@@ -44,7 +44,7 @@ mock.module("@/services/api/user-data", () => ({
         const start = (options.page - 1) * options.pageSize;
         const pageProjects = projects.slice(start, start + options.pageSize);
         if (overlapping && options.page === 2) pageProjects[0] = projects[4];
-        return { projects: pageProjects, page: options.page, pageSize: options.pageSize, total: projects.length, hasMore: options.page < 3 };
+        return { projects: pageProjects, page: options.page, pageSize: options.pageSize, total: projects.length, hasMore: start + options.pageSize < projects.length };
     },
 }));
 
@@ -140,7 +140,7 @@ test("两组首屏最多五条，创作对话用视频、图片、文本图标�
     await render();
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     expect(rows("对话")).toHaveLength(5);
-    expect(calls.map(({ page, pageSize }) => [page, pageSize])).toEqual([[1, 5]]);
+    expect(calls.map(({ page, pageSize }) => [page, pageSize])).toEqual([[1, 10]]);
     expect(calls[0].signal).toBeInstanceOf(AbortSignal);
     expect([...section("对话").querySelectorAll('[role="img"]')].slice(0, 3).map((node) => node.getAttribute("aria-label"))).toEqual(["视频", "图片", "文本"]);
     await act(async () => section("对话").querySelectorAll<HTMLAnchorElement>("li a")[1].click());
@@ -162,7 +162,7 @@ test("每次追加五条，末页停止，收起后重新展开复用缓存", as
     expect(rows("画布")).toHaveLength(5);
     await click("加载更多", "画布");
     expect(rows("画布")).toHaveLength(10);
-    expect(calls.map((call) => call.page)).toEqual([1, 2, 3]);
+    expect(calls.map((call) => call.page)).toEqual([1, 2]);
 });
 
 test("下一页失败保留已加载记录，重试同一页且不重复条目", async () => {
@@ -170,13 +170,15 @@ test("下一页失败保留已加载记录，重试同一页且不重复条目",
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     failPage = 2;
     await click("加载更多", "画布");
+    expect(rows("画布")).toHaveLength(10);
+    await click("加载更多", "画布");
     await eventually(() => expect(section("画布").querySelector('[role="alert"]')).not.toBeNull());
-    expect(rows("画布")).toHaveLength(5);
+    expect(rows("画布")).toHaveLength(10);
     failPage = 0;
     overlapping = true;
     await click("重试", "画布");
-    await eventually(() => expect(rows("画布")).toHaveLength(9));
-    expect(new Set([...rows("画布")].map((row) => row.textContent)).size).toBe(9);
+    await eventually(() => expect(rows("画布")).toHaveLength(11));
+    expect(new Set([...rows("画布")].map((row) => row.textContent)).size).toBe(11);
     expect(calls.map((call) => call.page)).toEqual([1, 2, 2]);
 });
 
@@ -185,11 +187,13 @@ test("加载中禁止重复点击，完成后只追加一页", async () => {
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     holdPage = 2;
     await click("加载更多", "画布");
+    expect(rows("画布")).toHaveLength(10);
+    await click("加载更多", "画布");
     await eventually(() => expect(button("加载中…", "画布").disabled).toBe(true));
     await click("加载中…", "画布");
     expect(calls.map((call) => call.page)).toEqual([1, 2]);
     await act(async () => releasePage?.());
-    await eventually(() => expect(rows("画布")).toHaveLength(10));
+    await eventually(() => expect(rows("画布")).toHaveLength(12));
 });
 
 test("创作中阻止切换和新建，账号切换将两组重置为五条", async () => {
@@ -208,5 +212,5 @@ test("创作中阻止切换和新建，账号切换将两组重置为五条", as
     await render("user-b");
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     expect(rows("对话")).toHaveLength(5);
-    expect(calls.map((call) => call.page)).toEqual([1, 2, 1]);
+    expect(calls.map((call) => call.page)).toEqual([1, 1]);
 });
