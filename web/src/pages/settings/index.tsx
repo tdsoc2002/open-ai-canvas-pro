@@ -46,6 +46,7 @@ export default function SettingsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const requestedSection = searchParams.get("section");
     const userId = useUserStore((state) => state.user?.id);
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
     const effectiveConfig = useEffectiveConfig();
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const shouldPromptContinue = searchParams.get("continue") === "1";
@@ -119,7 +120,7 @@ export default function SettingsPage() {
         ),
         diagnostics: (
             <SettingsPane>
-                <DiagnosticsPanel taskId={searchParams.get("taskId") || undefined} projectId={searchParams.get("projectId") || undefined} />
+                <DiagnosticsPanel isAdmin={isAdmin} taskId={isAdmin ? searchParams.get("taskId") || undefined : undefined} projectId={searchParams.get("projectId") || undefined} />
             </SettingsPane>
         ),
         "ark-assets": (

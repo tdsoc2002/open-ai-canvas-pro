@@ -571,7 +571,7 @@
 .task-center-grid {
     --task-grid-card-min-width: 160px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--task-grid-card-min-width), calc((100% - 6 * var(--space-3)) / 7))), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--task-grid-card-min-width), calc((100% - 8 * var(--space-3)) / 9))), 1fr));
     gap: var(--space-3);
 }
 
@@ -783,11 +783,24 @@
 /* 桌面左侧预览固定，右侧只有内容区滚动；保留清晰的关闭和排障入口。 */
 .task-detail {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 30%, 440px);
-    height: min(84dvh, 900px);
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 34%, 360px);
+    height: min(82dvh, 720px);
     min-width: 0;
     background: var(--user-surface);
     color: var(--user-ink);
+}
+
+.task-detail.is-without-preview {
+    display: flex;
+    height: auto;
+    max-height: min(82dvh, 720px);
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.task-detail.is-without-preview .task-detail-side {
+    flex: 1 1 auto;
+    border: 0;
 }
 
 .task-detail-main {
@@ -936,11 +949,6 @@
     height: 18px;
     margin-top: 1px;
     color: var(--status-error);
-}
-
-.task-detail-alert strong {
-    font-size: var(--fs-ui);
-    font-weight: 600;
 }
 
 .task-detail-alert p {
@@ -1319,8 +1327,7 @@
     font-size: var(--fs-caption);
 }
 
-.task-detail-generation-parameters dt,
-.task-detail-generation-parameters dd[data-unrecorded] {
+.task-detail-generation-parameters dt {
     color: var(--user-ink-soft);
 }
 
@@ -1353,11 +1360,18 @@
     line-height: 1.6;
 }
 
+.task-detail-admin-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: 0 var(--space-4) var(--space-4);
+}
+
 .task-detail-footer {
     display: flex;
     flex: none;
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--user-border);
@@ -1395,14 +1409,6 @@
     flex: none;
     width: 12px;
     height: 12px;
-}
-
-.task-detail-actions {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
 }
 
 /* ---- 焦点 ---- */

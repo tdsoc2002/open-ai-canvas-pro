@@ -22,7 +22,7 @@ func RegisterDiagnosticsRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		preview, err := svc.PreviewDiagnosticBundle(user.ID, req)
+		preview, err := svc.PreviewDiagnosticBundle(user, req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -42,7 +42,7 @@ func RegisterDiagnosticsRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		bundle, err := svc.ExportDiagnosticBundle(user.ID, req)
+		bundle, err := svc.ExportDiagnosticBundle(user, req)
 		if err != nil {
 			failService(c, err)
 			return

@@ -359,14 +359,62 @@ func publicTaskInputJSON(raw string) string {
 			public[key] = value
 		}
 	}
+	if workbench := publicWorkbenchInput(input); workbench != nil {
+		public["workbench"] = workbench
+	} else if parameters := publicTaskGenerationParameters(input); len(parameters) > 0 {
+		public["generationParameters"] = parameters
+	}
 	if len(public) == 0 {
 		return ""
 	}
-	if workbench := publicWorkbenchInput(input); workbench != nil {
-		public["workbench"] = workbench
-	}
 	data, _ := json.Marshal(public)
 	return string(data)
+}
+
+// The same projection is used when completed tasks discard their provider configuration.
+func publicTaskGenerationParameters(input map[string]any) map[string]any {
+	config, _ := input["config"].(map[string]any)
+	if config == nil {
+		config, _ = input["generationParameters"].(map[string]any)
+	}
+	result := map[string]any{}
+	switch input["mode"] {
+	case "image":
+		for _, key := range []string{"size", "aspect_ratio", "quality", "imageResolution"} {
+			copyWorkbenchTextParameter(result, key, config[key])
+		}
+		imageParameters, _ := config["imageParameters"].(map[string]any)
+		copyWorkbenchTextParameter(result, "outputFormat", firstWorkbenchValue(imageParameters["outputFormat"], imageParameters["output_format"], config["outputFormat"]))
+		if value, ok := workbenchInteger(config["count"], 100); ok {
+			result["count"] = value
+		}
+		if value, ok := workbenchBoolean(config["transparentBackground"]); ok {
+			result["transparentBackground"] = value
+		}
+	case "video":
+		for _, key := range []string{"size", "aspect_ratio", "vquality"} {
+			copyWorkbenchTextParameter(result, key, config[key])
+		}
+		seconds := strings.ToLower(strings.TrimSpace(stringValue(config["videoSeconds"])))
+		if value, err := strconv.ParseFloat(seconds, 64); err == nil && value > 0 && value <= 86400 {
+			result["videoSeconds"] = value
+		} else if seconds == "auto" || seconds == "adaptive" || seconds == "0" || seconds == "-1" {
+			result["videoSeconds"] = "auto"
+		}
+		for _, key := range []string{"videoGenerateAudio", "videoWatermark"} {
+			if value, ok := workbenchBoolean(config[key]); ok {
+				result[key] = value
+			}
+		}
+	case "audio":
+		for _, key := range []string{"audioVoice", "audioFormat", "audioLanguage", "audioDialect"} {
+			copyWorkbenchTextParameter(result, key, config[key])
+		}
+		if value, err := strconv.ParseFloat(strings.TrimSpace(stringValue(config["audioSpeed"])), 64); err == nil && value > 0 && value <= 100 {
+			result["audioSpeed"] = value
+		}
+	}
+	return result
 }
 
 func publicWorkbenchInput(input map[string]any) map[string]any {

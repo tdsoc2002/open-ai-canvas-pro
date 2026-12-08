@@ -97,6 +97,7 @@ export default function TasksPage() {
     const projects = useCanvasStore((state) => state.projects);
     const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
     const [form] = Form.useForm<CreateTaskInput & { operation: string }>();
     const { view: viewPreferenceKey, group: groupPreferenceKey } = preferenceKeys();
     const [domainProjects, setDomainProjects] = useState<ProjectSummary[]>([]);
@@ -313,7 +314,7 @@ export default function TasksPage() {
             setDetailTask(task);
             setTaskLogs([]);
             setDetailLoading(true);
-            setLogsLoading(true);
+            setLogsLoading(isAdmin);
             const showError = (error: unknown) => {
                 if (request === detailRequest.current) message.error(error instanceof Error ? error.message : t("library.tasks.page.detailLoadFailed"));
             };
@@ -326,17 +327,19 @@ export default function TasksPage() {
                     .finally(() => {
                         if (request === detailRequest.current) setDetailLoading(false);
                     }),
-                listTaskLogs(task.id)
-                    .then((logs) => {
-                        if (request === detailRequest.current) setTaskLogs(logs);
-                    })
-                    .catch(showError)
-                    .finally(() => {
-                        if (request === detailRequest.current) setLogsLoading(false);
-                    }),
+                isAdmin
+                    ? listTaskLogs(task.id)
+                          .then((logs) => {
+                              if (request === detailRequest.current) setTaskLogs(logs);
+                          })
+                          .catch(showError)
+                          .finally(() => {
+                              if (request === detailRequest.current) setLogsLoading(false);
+                          })
+                    : undefined,
             ]);
         },
-        [message, t],
+        [isAdmin, message, t],
     );
 
     useEffect(() => {
@@ -676,12 +679,13 @@ export default function TasksPage() {
             </AppModal>
             <TaskDetailModal
                 task={detailViewTask}
+                isAdmin={isAdmin}
                 loading={detailLoading}
                 logs={taskLogs}
                 logsLoading={logsLoading}
                 actingId={actingId}
                 canvasName={detailContext ? (detailContext.projectName ? `${detailContext.canvasName} · ${detailContext.projectName}` : detailContext.canvasName) : ""}
-                modelName={detailTask ? formatModelName(effectiveConfig, detailTask) : ""}
+                modelName={detailTask && (detailTask.model || detailTask.provider === "runninghub") ? formatModelName(effectiveConfig, detailTask) : ""}
                 creditsEnabled={creditsEnabled}
                 onClose={() => {
                     detailRequest.current += 1;

@@ -1,21 +1,21 @@
 import { App, Button } from "antd";
 import { AlertCircle, Bug, Copy, RefreshCw, RotateCcw, X } from "@/components/ui/icons";
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { currentLocale, translate } from "@/i18n";
-import { generationErrorMessage } from "@/lib/generation-error";
-import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
+import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { taskGenerationParameters, type TaskParameterKind } from "./task-generation-parameters";
+import { taskResultMedia, taskResultText } from "./task-result-media";
 import { TaskResultPreview } from "./task-result-preview";
 import { isTaskActive, isTaskFailed, isTaskRetryBlocked, providerCancelStatusLabel, taskAttentionReason, TaskBilling, taskMediaKind, TaskStatusPill, taskTone } from "./task-shared";
 
 type TaskDetailModalProps = {
     task: GenerationTask | null;
+    isAdmin: boolean;
     loading: boolean;
     logs: TaskLog[];
     logsLoading: boolean;
@@ -30,13 +30,11 @@ type TaskDetailModalProps = {
     onPreviewMedia: (media: { url: string; kind: "image" | "video"; title: string }) => void;
 };
 
-/**
- * 左侧预览作品，右侧的创作信息与排障内容独立滚动；原任务动作仍留在底栏。
- * 打开时先用列表里的摘要渲染，详情和日志到达后原位替换。
- */
-export function TaskDetailModal({ task, loading, logs, logsLoading, actingId, canvasName, modelName, creditsEnabled, onClose, onRetry, onQueryProvider, onExportDiagnostics, onPreviewMedia }: TaskDetailModalProps) {
+export function TaskDetailModal({ task, isAdmin, loading, logs, logsLoading, actingId, canvasName, modelName, creditsEnabled, onClose, onRetry, onQueryProvider, onExportDiagnostics, onPreviewMedia }: TaskDetailModalProps) {
     const { t } = useTranslation();
     const { message } = App.useApp();
+    const kind = task ? taskMediaKind(task) : "text";
+    const showPreview = Boolean(task && (!isTaskFailed(task) || task.previewUrl || (kind === "text" ? taskResultText(task.resultJson, task.textDraft) : taskResultMedia(task.resultJson, kind).length)));
     const copyText = async (value: string) => {
         try {
             await navigator.clipboard.writeText(value);
@@ -55,7 +53,7 @@ export function TaskDetailModal({ task, loading, logs, logsLoading, actingId, ca
             styles={{ header: { margin: 0 } }}
             closable={false}
             centered
-            width="min(1440px, calc(100vw - 2 * var(--space-4)))"
+            width={`min(${showPreview ? 1120 : 480}px, calc(100vw - 2 * var(--space-4)))`}
             rootClassName="task-detail-modal-root"
             flush
         >
@@ -63,6 +61,9 @@ export function TaskDetailModal({ task, loading, logs, logsLoading, actingId, ca
                 <TaskDetailContent
                     key={task.id}
                     task={task}
+                    kind={kind}
+                    isAdmin={isAdmin}
+                    showPreview={showPreview}
                     loading={loading}
                     logs={logs}
                     logsLoading={logsLoading}
@@ -84,6 +85,9 @@ export function TaskDetailModal({ task, loading, logs, logsLoading, actingId, ca
 
 function TaskDetailContent({
     task,
+    kind,
+    isAdmin,
+    showPreview,
     loading,
     logs,
     logsLoading,
@@ -99,6 +103,8 @@ function TaskDetailContent({
     onCopy,
 }: Omit<TaskDetailModalProps, "task" | "actingId" | "onRetry" | "onQueryProvider" | "onExportDiagnostics"> & {
     task: GenerationTask;
+    kind: TaskParameterKind;
+    showPreview: boolean;
     acting: boolean;
     onRetry: () => void;
     onQueryProvider: () => void;
@@ -108,29 +114,17 @@ function TaskDetailContent({
     const { t } = useTranslation();
     const active = isTaskActive(task);
     const failed = isTaskFailed(task);
-    const retryBlocked = isTaskRetryBlocked(task);
+    const canRetry = failed && !isTaskRetryBlocked(task);
+    const canQueryProvider = isAdmin && canQueryProviderTask(task);
     const stageLabel = generationTaskStageLabel(task);
     const title = task.prompt || t("library.tasks.row.untitled");
-    const kind = taskMediaKind(task);
     const kindTitle = t(kind === "video" ? "library.tasks.page.kindVideo" : kind === "image" ? "library.tasks.page.kindImage" : kind === "audio" ? "library.tasks.gallery.kindAudio" : "library.tasks.page.kindText");
-    const facts: Array<{ label: string; value: string }> = [
-        { label: t("library.tasks.detail.status"), value: generationTaskStatusLabel(task) },
-        ...(task.mediaStage ? [{ label: t("library.tasks.detail.delivery"), value: mediaDeliverySummary(task.status, task.mediaStage) }] : []),
-        { label: t("library.tasks.detail.canvas"), value: canvasName },
-        { label: t("library.tasks.detail.kind"), value: formatTaskKind(task) },
-        { label: t("library.tasks.detail.model"), value: modelName },
-        { label: t("library.tasks.detail.attempts"), value: t("library.tasks.detail.attemptValue", { count: task.attempts || 1 }) },
-        { label: t("library.tasks.detail.createdAt"), value: formatDate(task.createdAt) },
-        { label: t("library.tasks.detail.startedAt"), value: formatDate(task.startedAt) },
-        { label: t("library.tasks.detail.completedAt"), value: formatDate(task.completedAt) },
-        { label: t("library.tasks.detail.duration"), value: formatTaskDuration(task) },
-        ...(task.providerCancelStatus ? [{ label: t("library.tasks.detail.providerCancel"), value: providerCancelStatusLabel(task) }] : []),
-        ...(task.providerCancelRequestedAt ? [{ label: t("library.tasks.detail.cancelRequestedAt"), value: formatDate(task.providerCancelRequestedAt) }] : []),
-    ];
+    const billing = creditsEnabled ? task.billing : undefined;
+    const failureReason = failed && (task.error || task.mediaStage || task.providerCancelStatus || !canRetry) ? taskAttentionReason(task) : "";
 
     return (
-        <div className="task-detail" data-tone={taskTone(task)}>
-            <TaskResultPreview task={task} kind={kind} title={title} loading={loading} onPreview={onPreviewMedia} />
+        <div className={showPreview ? "task-detail" : "task-detail is-without-preview"} data-tone={taskTone(task)}>
+            {showPreview ? <TaskResultPreview task={task} kind={kind} title={title} loading={loading} onPreview={onPreviewMedia} /> : null}
             <aside className="task-detail-side">
                 <header className="task-detail-header">
                     <div className="task-detail-heading">
@@ -144,14 +138,11 @@ function TaskDetailContent({
                         <X />
                     </button>
                 </header>
-                <div className="task-detail-info-scroll" tabIndex={0} role="region" aria-label={t("library.tasks.detail.info")}>
-                    {failed ? (
+                <div className="task-detail-info-scroll" tabIndex={0} role="region" aria-label={t("library.tasks.detail.info")} aria-busy={loading}>
+                    {failureReason ? (
                         <div className="task-detail-alert" role="alert">
                             <AlertCircle aria-hidden="true" />
-                            <div>
-                                <strong>{t("library.tasks.detail.failedReason")}</strong>
-                                <p>{task.error ? generationErrorMessage(task.error) : taskAttentionReason(task)}</p>
-                            </div>
+                            <p>{failureReason}</p>
                         </div>
                     ) : null}
 
@@ -167,78 +158,31 @@ function TaskDetailContent({
                         </div>
                     ) : null}
 
-                    <section className="task-detail-section">
-                        <div className="task-detail-section-head">
-                            <h3>{t("library.tasks.detail.prompt")}</h3>
-                            {task.prompt ? (
+                    {task.prompt ? (
+                        <section className="task-detail-section">
+                            <div className="task-detail-section-head">
+                                <h3>{t("library.tasks.detail.prompt")}</h3>
                                 <button type="button" className="task-detail-text-action" onClick={() => onCopy(task.prompt)}>
                                     <Copy aria-hidden="true" />
                                     {t("library.tasks.detail.copyPrompt")}
                                 </button>
-                            ) : null}
-                        </div>
-                        <p className="task-detail-prompt">{loading && !task.prompt ? t("library.tasks.detail.loading") : task.prompt || t("library.tasks.detail.none")}</p>
-                    </section>
+                            </div>
+                            <p className="task-detail-prompt">{task.prompt}</p>
+                        </section>
+                    ) : null}
 
-                    <TaskGenerationParameters inputJson={task.inputJson} kind={kind} loading={loading} />
-                    <section className="task-detail-section">
-                        <h3>{t("library.tasks.detail.info")}</h3>
-                        <dl className="task-detail-facts">
-                            {facts.map((fact) => (
-                                <div key={fact.label}>
-                                    <dt>{fact.label}</dt>
-                                    <dd title={fact.value}>{fact.value}</dd>
-                                </div>
-                            ))}
-                            {creditsEnabled && task.billing ? (
-                                <div>
-                                    <dt>{t("library.tasks.detail.billing")}</dt>
-                                    <dd>
-                                        <TaskBilling billing={task.billing} />
-                                    </dd>
-                                </div>
-                            ) : null}
-                        </dl>
-                    </section>
-
-                    <section className="task-detail-section">
-                        <h3>{t("library.tasks.detail.logs")}</h3>
-                        {logsLoading ? (
-                            <div className="task-detail-empty">{t("library.tasks.detail.logsLoading")}</div>
-                        ) : logs.length ? (
-                            <ol className="task-detail-logs">
-                                {logs.map((log, index) => (
-                                    <li key={`${log.createdAt}-${index}`} data-level={log.level}>
-                                        <time dateTime={log.createdAt}>{formatLogTime(log.createdAt)}</time>
-                                        <span className="task-detail-log-level">{log.level.toUpperCase()}</span>
-                                        <span className="task-detail-log-message">{formatTaskLog(log)}</span>
-                                    </li>
-                                ))}
-                            </ol>
-                        ) : (
-                            <div className="task-detail-empty">{t("library.tasks.detail.noLogs")}</div>
-                        )}
-                    </section>
-
-                    <details className="task-detail-raw">
-                        <summary>{t("library.tasks.detail.result")}</summary>
-                        <pre>{loading && !task.resultJson ? t("library.tasks.detail.loading") : formatTaskJson(task.resultJson)}</pre>
-                    </details>
+                    <TaskGenerationParameters inputJson={task.inputJson} kind={kind} modelName={modelName} billing={billing} isAdmin={isAdmin} />
+                    {isAdmin ? <TaskAdminDetails task={task} loading={loading} logs={logs} logsLoading={logsLoading} canvasName={canvasName} onCopy={onCopy} /> : null}
                 </div>
 
-                <footer className="task-detail-footer">
-                    <button type="button" className="task-detail-id" title={t("library.tasks.detail.taskId")} onClick={() => onCopy(task.id)}>
-                        <span>{t("library.tasks.detail.taskId")}</span>
-                        <code>{task.id}</code>
-                        <Copy aria-hidden="true" />
-                    </button>
-                    <div className="task-detail-actions">
-                        {failed ? (
+                {canRetry || task.canRecoverMedia || (isAdmin && failed) ? (
+                    <footer className="task-detail-footer">
+                        {isAdmin && failed ? (
                             <Button icon={<Bug className="size-4" />} onClick={onExportDiagnostics}>
                                 {t("library.tasks.detail.exportDiagnostics")}
                             </Button>
                         ) : null}
-                        {canQueryProviderTask(task) ? (
+                        {canQueryProvider ? (
                             <Button icon={<RefreshCw className="size-4" />} loading={acting} onClick={onQueryProvider}>
                                 {t("library.tasks.detail.queryProvider")}
                             </Button>
@@ -247,16 +191,78 @@ function TaskDetailContent({
                             <Button type="primary" icon={<RefreshCw className="size-4" />} loading={acting} onClick={onRetry}>
                                 {t("library.tasks.row.retrySave")}
                             </Button>
-                        ) : failed && !retryBlocked ? (
+                        ) : canRetry ? (
                             <Button type="primary" icon={<RotateCcw className="size-4" />} loading={acting} onClick={onRetry}>
                                 {t("library.tasks.row.retryTask")}
                             </Button>
                         ) : null}
-                        <Button onClick={onClose}>{t("common.close")}</Button>
-                    </div>
-                </footer>
+                    </footer>
+                ) : null}
             </aside>
         </div>
+    );
+}
+
+function TaskAdminDetails({ task, loading, logs, logsLoading, canvasName, onCopy }: Pick<TaskDetailModalProps, "loading" | "logs" | "logsLoading" | "canvasName"> & { task: GenerationTask; onCopy: (value: string) => void }) {
+    const { t } = useTranslation();
+    const facts = [
+        { label: t("library.tasks.detail.canvas"), value: canvasName },
+        { label: t("library.tasks.detail.kind"), value: formatTaskKind(task) },
+        ...(task.mediaStage ? [{ label: t("library.tasks.detail.delivery"), value: mediaDeliverySummary(task.status, task.mediaStage) }] : []),
+        { label: t("library.tasks.detail.attempts"), value: t("library.tasks.detail.attemptValue", { count: task.attempts }) },
+        { label: t("library.tasks.detail.createdAt"), value: formatDate(task.createdAt) },
+        { label: t("library.tasks.detail.startedAt"), value: formatDate(task.startedAt) },
+        { label: t("library.tasks.detail.completedAt"), value: formatDate(task.completedAt) },
+        { label: t("library.tasks.detail.duration"), value: formatTaskDuration(task) },
+        ...(task.providerCancelStatus ? [{ label: t("library.tasks.detail.providerCancel"), value: providerCancelStatusLabel(task) }] : []),
+        ...(task.providerCancelRequestedAt ? [{ label: t("library.tasks.detail.cancelRequestedAt"), value: formatDate(task.providerCancelRequestedAt) }] : []),
+    ];
+
+    return (
+        <details className="task-detail-raw">
+            <summary>{t("library.tasks.detail.info")}</summary>
+            <div className="task-detail-admin-body">
+                <button type="button" className="task-detail-id" title={t("library.tasks.detail.taskId")} onClick={() => onCopy(task.id)}>
+                    <span>{t("library.tasks.detail.taskId")}</span>
+                    <code>{task.id}</code>
+                    <Copy aria-hidden="true" />
+                </button>
+                <dl className="task-detail-facts">
+                    {facts
+                        .filter(({ value }) => value && value !== "-")
+                        .map(({ label, value }) => (
+                            <div key={label}>
+                                <dt>{label}</dt>
+                                <dd title={value}>{value}</dd>
+                            </div>
+                        ))}
+                </dl>
+                <section className="task-detail-section">
+                    <h3>{t("library.tasks.detail.logs")}</h3>
+                    {logsLoading ? (
+                        <div className="task-detail-empty">{t("library.tasks.detail.logsLoading")}</div>
+                    ) : logs.length ? (
+                        <ol className="task-detail-logs">
+                            {logs.map((log) => (
+                                <li key={log.id} data-level={log.level}>
+                                    <time dateTime={log.createdAt}>{formatLogTime(log.createdAt)}</time>
+                                    <span className="task-detail-log-level">{log.level.toUpperCase()}</span>
+                                    <span className="task-detail-log-message">{formatTaskLog(log)}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <div className="task-detail-empty">{t("library.tasks.detail.noLogs")}</div>
+                    )}
+                </section>
+                {task.resultJson || loading ? (
+                    <details className="task-detail-raw">
+                        <summary>{t("library.tasks.detail.result")}</summary>
+                        <pre>{task.resultJson ? formatTaskJson(task.resultJson) : t("library.tasks.detail.loading")}</pre>
+                    </details>
+                ) : null}
+            </div>
+        </details>
     );
 }
 
@@ -264,12 +270,14 @@ function canQueryProviderTask(task: GenerationTask) {
     return task.status === "failed" && !task.mediaStage && (task.type.startsWith("canvas_video") || task.type.startsWith("video_")) && Boolean(task.providerRequestId);
 }
 
-function TaskGenerationParameters({ inputJson, kind, loading }: { inputJson?: string; kind: TaskParameterKind; loading: boolean }) {
+const userParameterKeys = new Set(["quality", "count", "outputFormat", "transparentBackground", "watermark", "voice", "audioFormat", "audioSpeed", "audioLanguage", "audioDialect"]);
+
+function TaskGenerationParameters({ inputJson, kind, modelName, billing, isAdmin }: { inputJson?: string; kind: TaskParameterKind; modelName: string; billing?: GenerationTask["billing"]; isAdmin: boolean }) {
     const { t } = useTranslation();
-    const headingId = useId();
     const { resolution, ratio, duration, audio, unavailable, extras = [] } = taskGenerationParameters(inputJson, kind);
     const automatic = (value: string | undefined) => (value === "auto" ? t("library.tasks.params.automatic") : value);
     const rows = [
+        { key: "model", label: t("library.tasks.detail.model"), value: modelName },
         ...(kind === "image" || kind === "video"
             ? [
                   { key: "resolution", label: t("library.tasks.params.resolution"), value: automatic(resolution) },
@@ -282,49 +290,51 @@ function TaskGenerationParameters({ inputJson, kind, loading }: { inputJson?: st
                   { key: "audio", label: t("library.tasks.params.audio"), value: audio === undefined ? undefined : t(audio ? "library.tasks.params.enabled" : "library.tasks.params.disabled") },
               ]
             : []),
-        ...extras.map(({ key, value }) => {
-            const formatted =
-                typeof value === "boolean"
-                    ? t(value ? "library.tasks.params.enabled" : "library.tasks.params.disabled")
-                    : key === "count" || key === "referenceImages"
-                      ? t("library.tasks.params.imageCount", { count: value })
-                      : key === "referenceVideos" || key === "referenceAudios"
-                        ? t("library.tasks.params.referenceCount", { count: value })
-                        : key === "audioSpeed"
-                          ? t("library.tasks.params.speedValue", { speed: value })
-                          : key === "thinking" && (value === "off" || value === "none")
-                            ? t("library.tasks.params.disabled")
-                            : key === "thinking" && value === "deep"
-                              ? t("library.tasks.params.thinkingDeep")
-                              : automatic(String(value));
-            return { key, label: t(`library.tasks.params.${key}`), value: formatted };
-        }),
+        ...extras
+            .filter(({ key }) => isAdmin || userParameterKeys.has(key))
+            .map(({ key, value }) => {
+                const formatted =
+                    typeof value === "boolean"
+                        ? t(value ? "library.tasks.params.enabled" : "library.tasks.params.disabled")
+                        : key === "count" || key === "referenceImages"
+                          ? t("library.tasks.params.imageCount", { count: value })
+                          : key === "referenceVideos" || key === "referenceAudios"
+                            ? t("library.tasks.params.referenceCount", { count: value })
+                            : key === "audioSpeed"
+                              ? t("library.tasks.params.speedValue", { speed: value })
+                              : key === "thinking" && (value === "off" || value === "none")
+                                ? t("library.tasks.params.disabled")
+                                : key === "thinking" && value === "deep"
+                                  ? t("library.tasks.params.thinkingDeep")
+                                  : automatic(String(value));
+                return { key, label: t(`library.tasks.params.${key}`), value: formatted };
+            }),
     ];
-    const hasRecorded = rows.some((row) => row.value !== undefined);
+    const recorded = rows.filter(({ value }) => Boolean(value));
+    if (!recorded.length && !billing && !(isAdmin && unavailable)) return null;
+
     return (
-        <section className="task-detail-section" aria-labelledby={headingId}>
-            <h3 id={headingId}>{t("library.tasks.params.generationTitle")}</h3>
-            {loading && !hasRecorded ? (
-                <div className="task-detail-empty" role="status">
-                    {t("library.tasks.detail.loading")}
-                </div>
-            ) : unavailable && !hasRecorded ? (
-                <div className="task-detail-empty" role="status">
-                    {t("library.tasks.params.unavailable")}
-                </div>
-            ) : hasRecorded ? (
+        <section className="task-detail-section">
+            <h3>{t("library.tasks.params.generationTitle")}</h3>
+            {recorded.length || billing ? (
                 <dl className="task-detail-generation-parameters">
-                    {rows.map(({ key, label, value }) => (
+                    {recorded.map(({ key, label, value }) => (
                         <div key={key}>
                             <dt>{label}</dt>
-                            <dd data-unrecorded={value === undefined || undefined}>{value ?? t("library.tasks.params.notRecorded")}</dd>
+                            <dd>{value}</dd>
                         </div>
                     ))}
+                    {billing ? (
+                        <div>
+                            <dt>{t("library.tasks.detail.billing")}</dt>
+                            <dd>
+                                <TaskBilling billing={billing} />
+                            </dd>
+                        </div>
+                    ) : null}
                 </dl>
-            ) : (
-                <div className="task-detail-empty">{t("library.tasks.params.empty")}</div>
-            )}
-            {unavailable && hasRecorded ? (
+            ) : null}
+            {isAdmin && unavailable ? (
                 <div className="task-detail-empty" role="status">
                     {t("library.tasks.params.unavailable")}
                 </div>
@@ -355,8 +365,7 @@ function formatTaskDuration(task: GenerationTask) {
     return minutes ? translate("library.tasks.detail.durationMinutes", { minutes, seconds }) : translate("library.tasks.detail.durationSeconds", { seconds });
 }
 
-function formatTaskJson(value?: string) {
-    if (!value) return translate("library.tasks.detail.none");
+function formatTaskJson(value: string) {
     try {
         return JSON.stringify(JSON.parse(value), null, 2);
     } catch {

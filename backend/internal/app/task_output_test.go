@@ -43,6 +43,20 @@ func TestTaskForOutputRedactsHistoricalFailure(t *testing.T) {
 	}
 }
 
+func TestPublicTaskGenerationParametersSurviveCompaction(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{`{"mode":"image","config":{"size":"16:9","imageResolution":"2k","apiKey":"secret","imageParameters":{"output_format":"webp","internalSetting":"secret"}}}`, `{"generationParameters":{"imageResolution":"2k","outputFormat":"webp","size":"16:9"},"mode":"image"}`},
+		{`{"mode":"video","config":{"size":"9:16","vquality":"1080p","videoSeconds":"-1","videoGenerateAudio":"false","headers":["secret"]}}`, `{"generationParameters":{"size":"9:16","videoGenerateAudio":false,"videoSeconds":"auto","vquality":"1080p"},"mode":"video"}`},
+		{`{"mode":"audio","config":{"audioVoice":"alloy","audioSpeed":"1.35","audioInstructions":"private instructions"}}`, `{"generationParameters":{"audioSpeed":1.35,"audioVoice":"alloy"},"mode":"audio"}`},
+		{`{"mode":"image"}`, `{"mode":"image"}`},
+	} {
+		output := publicTaskInputJSON(tc.input)
+		if output != tc.want || publicTaskInputJSON(output) != tc.want {
+			t.Fatalf("public task input = %s, want %s", output, tc.want)
+		}
+	}
+}
+
 func TestTaskOutputIncludesOnlySafeWorkbenchRestoreData(t *testing.T) {
 	task := model.Task{InputJSON: `{"mode":"video","metadata":{"source":"workbench","workbenchKind":"video","workbenchToolId":"tool-1","workbenchPresetId":"preset-1","workbench":{"kind":"video","parameters":{"seconds":8,"ratio":"16:9","resolution":"1080p","generateAudio":true},"references":[{"resourceId":"resource-1","kind":"image","role":"first_frame","slotKey":"subject"}]}},"config":{"apiKey":"private-key","videoSeconds":"8","size":"16:9","vquality":"1080p"},"referenceImages":[{"resourceId":"resource-1","storageKey":"resource:resource-1","role":"first_frame","slotKey":"subject"}]}`}
 	publicJSON := publicTaskInputJSON(task.InputJSON)

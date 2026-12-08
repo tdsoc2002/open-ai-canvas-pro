@@ -206,8 +206,8 @@ type diagnosticCounts struct {
 	APICalls     int `json:"upstreamCalls"`
 }
 
-func (s *Service) PreviewDiagnosticBundle(userID string, req DiagnosticExportRequest) (*DiagnosticPreview, error) {
-	collection, err := s.collectDiagnosticData(userID, req)
+func (s *Service) PreviewDiagnosticBundle(actor *model.User, req DiagnosticExportRequest) (*DiagnosticPreview, error) {
+	collection, err := s.collectDiagnosticData(actor, req)
 	if err != nil {
 		return nil, err
 	}
@@ -219,8 +219,8 @@ func (s *Service) PreviewDiagnosticBundle(userID string, req DiagnosticExportReq
 	}, nil
 }
 
-func (s *Service) ExportDiagnosticBundle(userID string, req DiagnosticExportRequest) (*DiagnosticBundle, error) {
-	collection, err := s.collectDiagnosticData(userID, req)
+func (s *Service) ExportDiagnosticBundle(actor *model.User, req DiagnosticExportRequest) (*DiagnosticBundle, error) {
+	collection, err := s.collectDiagnosticData(actor, req)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +245,12 @@ func (s *Service) ExportDiagnosticBundle(userID string, req DiagnosticExportRequ
 	return &DiagnosticBundle{BundleID: bundleID, FileName: fileName, Data: data}, nil
 }
 
-func (s *Service) collectDiagnosticData(userID string, req DiagnosticExportRequest) (*diagnosticCollection, error) {
+func (s *Service) collectDiagnosticData(actor *model.User, req DiagnosticExportRequest) (*diagnosticCollection, error) {
+	if actor == nil {
+		return nil, Unauthorized("请先登录")
+	}
+	userID := actor.ID
+	isAdmin := actor.Role == model.UserRoleAdmin
 	window, err := normalizeDiagnosticWindow(req.From, req.To)
 	if err != nil {
 		return nil, err
@@ -256,6 +261,9 @@ func (s *Service) collectDiagnosticData(userID string, req DiagnosticExportReque
 		return nil, BadAuthRequest("诊断上下文无效")
 	}
 	if taskID != "" {
+		if err := s.RequireAdmin(actor); err != nil {
+			return nil, err
+		}
 		task, taskErr := s.repo.TaskForUser(userID, taskID)
 		if errors.Is(taskErr, gorm.ErrRecordNotFound) {
 			return nil, BadAuthRequest("任务不存在或无权访问")
@@ -271,14 +279,6 @@ func (s *Service) collectDiagnosticData(userID string, req DiagnosticExportReque
 		}
 	}
 	tasks, err := s.repo.DiagnosticTasks(userID, window.From, window.To, taskID, projectID)
-	if err != nil {
-		return nil, err
-	}
-	taskLogs, err := s.repo.DiagnosticTaskLogs(userID, window.From, window.To, taskID, projectID)
-	if err != nil {
-		return nil, err
-	}
-	apiCalls, err := s.repo.DiagnosticAPICallLogs(userID, window.From, window.To, taskID, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +299,29 @@ func (s *Service) collectDiagnosticData(userID string, req DiagnosticExportReque
 		collection.ClientEvents = append(collection.ClientEvents, sanitizeDiagnosticClientEvent(event))
 	}
 	for _, task := range tasks {
-		collection.Tasks = append(collection.Tasks, sanitizeDiagnosticTask(task))
+		if isAdmin {
+			collection.Tasks = append(collection.Tasks, sanitizeDiagnosticTask(task))
+		} else {
+			record := diagnosticTaskRecord{
+				ID: task.ID, Type: task.Type, Status: string(task.Status),
+				CreatedAt: task.CreatedAt, UpdatedAt: task.UpdatedAt,
+			}
+			if strings.TrimSpace(task.Error) != "" {
+				record.Error = userFacingTaskError(task.Error)
+			}
+			collection.Tasks = append(collection.Tasks, record)
+		}
+	}
+	if !isAdmin {
+		return collection, nil
+	}
+	taskLogs, err := s.repo.DiagnosticTaskLogs(userID, window.From, window.To, taskID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	apiCalls, err := s.repo.DiagnosticAPICallLogs(userID, window.From, window.To, taskID, projectID)
+	if err != nil {
+		return nil, err
 	}
 	for _, taskLog := range taskLogs {
 		collection.TaskLogs = append(collection.TaskLogs, sanitizeDiagnosticTaskLog(taskLog))

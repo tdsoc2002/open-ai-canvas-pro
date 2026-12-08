@@ -10,6 +10,7 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { VideoPlayer } from "@/components/video-player";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
+import { useUserStore } from "@/stores/use-user-store";
 import { resolveMediaUrl } from "@/services/file-storage";
 
 type CanvasProjectStatusDialogsProps = {
@@ -44,6 +45,7 @@ export function CanvasProjectStatusDialogs({
     onConfirmClear,
 }: CanvasProjectStatusDialogsProps) {
     const config = useEffectiveConfig();
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
     return (
         <>
             <Modal title="任务详情" open={Boolean(task)} footer={null} width="min(920px, calc(100vw - 32px))" onCancel={onCloseTask} centered>
@@ -75,14 +77,16 @@ export function CanvasProjectStatusDialogs({
                                 </Button>
                             </div>
                         ) : null}
-                        <div>
-                            <div className="mb-2 text-xs font-semibold" style={{ color: theme.node.muted }}>
-                                任务日志
+                        {isAdmin ? (
+                            <div>
+                                <div className="mb-2 text-xs font-semibold" style={{ color: theme.node.muted }}>
+                                    任务日志
+                                </div>
+                                <pre className="max-h-64 overflow-auto rounded-lg bg-neutral-950 p-3 text-[var(--fs-label)] leading-5 text-neutral-100">
+                                    {taskLoading ? "加载中..." : taskLogs.length ? taskLogs.map((log) => `[${new Date(log.createdAt).toLocaleString()}] ${log.level.toUpperCase()} ${formatTaskLog(log)}`).join("\n") : "暂无日志"}
+                                </pre>
                             </div>
-                            <pre className="max-h-64 overflow-auto rounded-lg bg-neutral-950 p-3 text-[var(--fs-label)] leading-5 text-neutral-100">
-                                {taskLoading ? "加载中..." : taskLogs.length ? taskLogs.map((log) => `[${new Date(log.createdAt).toLocaleString()}] ${log.level.toUpperCase()} ${formatTaskLog(log)}`).join("\n") : "暂无日志"}
-                            </pre>
-                        </div>
+                        ) : null}
                     </div>
                 ) : null}
             </Modal>
