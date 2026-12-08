@@ -1,7 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { App, Button, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, ArrowUpRight, Boxes, Clapperboard, Coins, CornerDownRight, History, ImageIcon, Languages, MonitorCog, PlugZap, Quote, RefreshCw, ShieldCheck, ShoppingBag, SlidersHorizontal, Video, Wallet } from "@/components/ui/icons";
+import {
+    AlertTriangle,
+    ArrowUpRight,
+    Boxes,
+    Clapperboard,
+    Coins,
+    CornerDownRight,
+    History,
+    ImageIcon,
+    Languages,
+    LibraryBig,
+    Lightbulb,
+    MonitorCog,
+    PlugZap,
+    Quote,
+    RefreshCw,
+    ShieldCheck,
+    ShoppingBag,
+    SlidersHorizontal,
+    Video,
+    Wallet,
+} from "@/components/ui/icons";
 
 import { Link } from "react-router";
 
@@ -18,6 +39,8 @@ type FeatureKey =
     | "taskCenterEnabled"
     | "creditsEnabled"
     | "teamsEnabled"
+    | "inspirationLibraryNavVisible"
+    | "skillLibraryNavVisible"
     | "inspirationSourcesVisible"
     | "frontendModelsEnabled"
     | "pluginCenterEnabled"
@@ -55,6 +78,8 @@ const editableFeatureKeys: FeatureKey[] = [
     "taskCenterEnabled",
     "creditsEnabled",
     "teamsEnabled",
+    "inspirationLibraryNavVisible",
+    "skillLibraryNavVisible",
     "inspirationSourcesVisible",
     "imageWorkbenchEnabled",
     "videoWorkbenchEnabled",
@@ -166,6 +191,20 @@ const featureGroups: FeatureGroup[] = [
                 location: "登录页 · 工作区顶栏 · 偏好设置",
                 description: "关闭后固定显示简体中文并隐藏语言入口；刷新页面后生效。不影响模型生成语言。",
                 icon: <Languages className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "inspirationLibraryNavVisible",
+                title: "灵感库入口",
+                location: "侧栏 · 资源",
+                description: "控制灵感库在侧栏的显示。灵感内容和上新设置继续独立生效。",
+                icon: <Lightbulb className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "skillLibraryNavVisible",
+                title: "技能库入口",
+                location: "侧栏 · 资源",
+                description: "控制技能库在侧栏的显示。页面仍按现有账号权限开放。",
+                icon: <LibraryBig className="size-4" aria-hidden="true" />,
             },
             {
                 key: "inspirationSourcesVisible",
@@ -525,6 +564,8 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         taskCenterEnabled: record.taskCenterEnabled as boolean,
         creditsEnabled: record.creditsEnabled as boolean,
         teamsEnabled: record.teamsEnabled as boolean,
+        inspirationLibraryNavVisible: record.inspirationLibraryNavVisible as boolean,
+        skillLibraryNavVisible: record.skillLibraryNavVisible as boolean,
         inspirationSourcesVisible: record.inspirationSourcesVisible as boolean,
         imageWorkbenchEnabled: record.imageWorkbenchEnabled as boolean,
         videoWorkbenchEnabled: record.videoWorkbenchEnabled as boolean,

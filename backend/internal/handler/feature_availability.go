@@ -37,12 +37,14 @@ func RegisterFeatureAvailabilityRoutes(r *gin.RouterGroup, svc *service.Service)
 			return
 		}
 		ok(c, gin.H{
-			"shortDramaEnabled":     setting.ShortDramaEnabled,
-			"taskCenterEnabled":     setting.TaskCenterEnabled,
-			"teamsEnabled":          setting.TeamsEnabled,
-			"imageWorkbenchEnabled": setting.ImageWorkbenchEnabled,
-			"videoWorkbenchEnabled": setting.VideoWorkbenchEnabled,
-			"ecommerceEnabled":      setting.EcommerceEnabled,
+			"shortDramaEnabled":            setting.ShortDramaEnabled,
+			"taskCenterEnabled":            setting.TaskCenterEnabled,
+			"teamsEnabled":                 setting.TeamsEnabled,
+			"imageWorkbenchEnabled":        setting.ImageWorkbenchEnabled,
+			"videoWorkbenchEnabled":        setting.VideoWorkbenchEnabled,
+			"ecommerceEnabled":             setting.EcommerceEnabled,
+			"inspirationLibraryNavVisible": setting.InspirationLibraryNavVisible,
+			"skillLibraryNavVisible":       setting.SkillLibraryNavVisible,
 		})
 	})
 

@@ -2415,7 +2415,18 @@ paths:
     patch:
       tags: [admin]
       summary: 管理员修改功能开关并记录审计，未提交的字段保持原值
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { teamsEnabled: { type: boolean, default: false }, creditsEnabled: { type: boolean }, welcomeEnabled: { type: boolean } } } } } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                teamsEnabled: { type: boolean, default: false }
+                creditsEnabled: { type: boolean }
+                welcomeEnabled: { type: boolean }
+                inspirationLibraryNavVisible: { type: boolean, default: false, description: 显示灵感库侧栏入口 }
+                skillLibraryNavVisible: { type: boolean, default: false, description: 显示技能库侧栏入口 }
       responses: { '200': { description: data.features 为保存后的完整设置 }, '403': { $ref: '#/components/responses/Error' } }
   /public/welcome:
     get:
@@ -2444,7 +2455,7 @@ paths:
       summary: 读取游客侧栏入口的开放状态
       responses:
         "200":
-          description: 信封 data 仅包含 shortDramaEnabled、taskCenterEnabled、teamsEnabled、imageWorkbenchEnabled、videoWorkbenchEnabled、ecommerceEnabled 布尔值；Cache-Control 为 no-store
+          description: 信封 data 仅包含 shortDramaEnabled、taskCenterEnabled、teamsEnabled、imageWorkbenchEnabled、videoWorkbenchEnabled、ecommerceEnabled、inspirationLibraryNavVisible、skillLibraryNavVisible 布尔值；Cache-Control 为 no-store
         "500":
           description: 配置读取失败
   /public/inspirations/feed:

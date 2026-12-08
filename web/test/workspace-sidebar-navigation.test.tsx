@@ -63,26 +63,22 @@ function renderNavigation(path: string, collapsed: boolean, generationEnabled: b
     }
 }
 
-test("乐见侧栏按约定的三组和入口顺序展示，路由和当前页标记不变", () => {
+test("乐见侧栏按默认分组和入口顺序展示，保留当前页标记", () => {
     const document = renderNavigation("/toolbox/video", false, true, true, true);
     const groups = [...document.querySelectorAll(".app-workspace-nav-group")];
-    expect(groups.map((group) => group.getAttribute("data-nav-group-heading"))).toEqual(["创作", "生成", "资源"]);
+    expect(groups.map((group) => group.getAttribute("data-nav-group-heading"))).toEqual(["创作", "生成"]);
     const links = groups.map((group) => [...group.querySelectorAll("a[data-nav-id]")].map((item) => [item.textContent, item.getAttribute("href")]));
     expect(links).toEqual([
         [
-            ["工作台", "/"],
-            ["画布库", "/canvas"],
-            ["短剧项目", "/projects"],
+            ["创作", "/"],
+            ["画布", "/canvas"],
+            ["短剧", "/projects"],
+            ["资产库", "/assets"],
+            ["生成记录", "/tasks"],
         ],
         [
             ["图片生成", "/toolbox/image"],
             ["视频生成", "/toolbox/video"],
-            ["生成记录", "/tasks"],
-        ],
-        [
-            ["素材库", "/assets"],
-            ["灵感库", "/inspirations"],
-            ["技能库", "/skills"],
         ],
     ]);
     expect(document.querySelector('#workspace-sidebar [aria-current="page"]')?.getAttribute("href")).toBe("/toolbox/video");
@@ -91,18 +87,18 @@ test("乐见侧栏按约定的三组和入口顺序展示，路由和当前页�
 test("展开侧栏时分组标题不是按钮，收起按钮位于全局顶栏", () => {
     const document = renderNavigation("/", false, true);
     const groups = [...document.querySelectorAll(".app-workspace-nav-group")];
-    expect(groups.map((group) => group.querySelector("h2")?.textContent)).toEqual(["创作", "生成", "资源"]);
+    expect(groups.map((group) => group.querySelector("h2")?.textContent)).toEqual(["创作", "生成"]);
     expect(document.querySelector("#workspace-sidebar button[aria-expanded]")).toBeNull();
     expect(document.querySelector('.app-workspace-topbar button[aria-controls="workspace-sidebar"]')?.getAttribute("aria-expanded")).toBe("true");
 });
 
 test("禁用图片与视频生成时仍显示生成记录，客态收起后可展开及访问完整名称", () => {
     const document = renderNavigation("/", true, false);
-    expect(document.querySelectorAll(".app-workspace-nav-group")).toHaveLength(3);
+    expect(document.querySelectorAll(".app-workspace-nav-group")).toHaveLength(1);
     expect(document.querySelector('[data-nav-id="plugins"]')).toBeNull();
     expect(document.querySelector('[data-nav-id="toolbox-image"]')).toBeNull();
-    expect(document.querySelector('[data-nav-group-heading="生成"] [data-nav-id="tasks"]')?.getAttribute("href")).toBe("/tasks");
-    expect(document.querySelector('[data-nav-id="canvas"]')?.getAttribute("aria-label")).toBe("画布库");
+    expect(document.querySelector('[data-nav-group-heading="创作"] [data-nav-id="tasks"]')?.getAttribute("href")).toBe("/tasks");
+    expect(document.querySelector('[data-nav-id="canvas"]')?.getAttribute("aria-label")).toBe("画布");
     expect(document.querySelector(".app-workspace-nav-group h2")).toBeNull();
     expect(document.querySelector('.app-workspace-topbar button[aria-controls="workspace-sidebar"]')?.getAttribute("aria-expanded")).toBe("false");
 });
@@ -111,11 +107,14 @@ test("游客侧栏在展开和收起时都不显示底部账户入口", () => {
     for (const collapsed of [false, true]) {
         const document = renderNavigation("/", collapsed, false);
         expect(document.querySelectorAll(".app-workspace-sidebar-footer")).toHaveLength(0);
-        expect(document.querySelector('[data-nav-id="skills"]')?.getAttribute("href")).toBe("/skills");
+        expect(document.querySelector('[data-nav-id="skills"]')).toBeNull();
     }
 });
 
-test("游客侧栏按站点开关展示入口", () => {
+test.each([
+    [true, false],
+    [false, true],
+])("游客侧栏独立应用灵感库 %s 和技能库 %s 开关", (inspirationLibraryNavVisible, skillLibraryNavVisible) => {
     const document = renderNavigation("/", false, false, true, false, {
         shortDramaEnabled: false,
         taskCenterEnabled: false,
@@ -123,15 +122,20 @@ test("游客侧栏按站点开关展示入口", () => {
         imageWorkbenchEnabled: true,
         videoWorkbenchEnabled: true,
         ecommerceEnabled: true,
+        inspirationLibraryNavVisible,
+        skillLibraryNavVisible,
     });
     for (const [id, href] of [
-        ["teams", "/teams"],
         ["toolbox-image", "/toolbox/image"],
         ["toolbox-video", "/toolbox/video"],
-        ["ecommerce", "/ecommerce"],
     ]) {
         expect(document.querySelector(`[data-nav-id="${id}"]`)?.getAttribute("href")).toBe(href);
     }
     expect(document.querySelector('[data-nav-id="projects"]')).toBeNull();
     expect(document.querySelector('[data-nav-id="tasks"]')).toBeNull();
+    expect(document.querySelector('[data-nav-id="teams"]')).toBeNull();
+    expect(document.querySelector('[data-nav-id="ecommerce"]')).toBeNull();
+    const resources = document.querySelector('[data-nav-group-heading="资源"]');
+    expect(resources?.querySelector('a[data-nav-id="inspirations"]')?.getAttribute("href")).toBe(inspirationLibraryNavVisible ? "/inspirations" : undefined);
+    expect(resources?.querySelector('a[data-nav-id="skills"]')?.getAttribute("href")).toBe(skillLibraryNavVisible ? "/skills" : undefined);
 });

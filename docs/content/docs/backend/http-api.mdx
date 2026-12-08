@@ -874,7 +874,9 @@ operations 的结构化配额在提交事务内实时统计账号的素材/画�
 
 ## 游客工作区入口
 
-`GET /public/workspace-features` 无需登录，信封 `data` 仅返回 `shortDramaEnabled`、`taskCenterEnabled`、`teamsEnabled`、`imageWorkbenchEnabled`、`videoWorkbenchEnabled` 和 `ecommerceEnabled` 六个布尔字段，响应禁用缓存。游客侧栏按这些状态展示入口，受保护页面和业务接口继续校验登录与权限。读取失败按标准错误信封返回。
+`GET /public/workspace-features` 无需登录，信封 `data` 返回 `shortDramaEnabled`、`taskCenterEnabled`、`teamsEnabled`、`imageWorkbenchEnabled`、`videoWorkbenchEnabled`、`ecommerceEnabled`、`inspirationLibraryNavVisible` 和 `skillLibraryNavVisible` 八个布尔字段，响应禁用缓存。游客侧栏按这些状态展示入口，受保护页面和业务接口继续校验登录与权限。读取失败按标准错误信封返回。
+
+管理员通过 `GET/PATCH /admin/settings/features` 读取或更新 `inspirationLibraryNavVisible` 和 `skillLibraryNavVisible`，两项默认关闭，分别控制灵感库和技能库的侧栏入口。直接访问页面及顶栏搜索仍按原有规则处理。
 
 ## 云端 Agent
 

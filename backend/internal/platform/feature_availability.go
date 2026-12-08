@@ -38,6 +38,8 @@ type FeatureAvailability struct {
 	TeamsEnabled                 bool `json:"teamsEnabled"`
 	FrontendModelsEnabled        bool `json:"frontendModelsEnabled"`
 	PluginCenterEnabled          bool `json:"pluginCenterEnabled"`
+	InspirationLibraryNavVisible bool `json:"inspirationLibraryNavVisible"`
+	SkillLibraryNavVisible       bool `json:"skillLibraryNavVisible"`
 	InspirationSourcesVisible    bool `json:"inspirationSourcesVisible"`
 	TimelineTranscriptionEnabled bool `json:"timelineTranscriptionEnabled"`
 	ImageWorkbenchEnabled        bool `json:"imageWorkbenchEnabled"`
@@ -64,6 +66,8 @@ func DefaultFeatureAvailability() FeatureAvailability {
 		TeamsEnabled:                 false,
 		FrontendModelsEnabled:        false,
 		PluginCenterEnabled:          true,
+		InspirationLibraryNavVisible: false,
+		SkillLibraryNavVisible:       false,
 		InspirationSourcesVisible:    true,
 		TimelineTranscriptionEnabled: true,
 		ImageWorkbenchEnabled:        false,
