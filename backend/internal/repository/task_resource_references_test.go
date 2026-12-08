@@ -123,6 +123,17 @@ func testTaskResourceReferenceLifecycle(t *testing.T, db *gorm.DB) {
 	if err := repo.DeleteDetachedResources([]model.Resource{input}, nil); !errors.Is(err, ErrResourceCleanupStillReferenced) {
 		t.Fatalf("cleanup recheck after completion = %v", err)
 	}
+	late := &model.Task{
+		ID: "render", UserID: task.UserID, Type: model.TaskTypeTimelineRender, Status: model.TaskStatusQueued,
+		InputJSON: `{"storageKey":"resource:unavailable-render-input"}`,
+	}
+	if err := repo.CreateTaskWithActiveLimit(late, 5); err != nil {
+		t.Fatalf("render input validation moved ahead of the worker: %v", err)
+	}
+	refs, err := repo.taskResourceReferences(task.UserID, []string{"unavailable-render-input"})
+	if err != nil || len(refs) != 1 || refs[0].ID != late.ID {
+		t.Fatalf("render input reference = %+v, err = %v", refs, err)
+	}
 }
 
 func testConcurrentTaskResourceDeletion(t *testing.T, db *gorm.DB) {

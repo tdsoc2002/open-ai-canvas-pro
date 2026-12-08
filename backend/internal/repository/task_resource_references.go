@@ -35,6 +35,18 @@ func (r *Repository) syncTaskResourceReferences(task *model.Task, protect bool) 
 			references = append(references, model.TaskResourceReference{TaskID: task.ID, ResourceID: id, Role: source.role})
 		}
 	}
+	if protect && task.Type == model.TaskTypeTimelineRender && len(resourceIDs) > 0 {
+		// The render worker validates its input locators. Lock the resources
+		// already present at admission without rejecting unknown inputs here.
+		var visible []string
+		if err := r.db.Model(&model.Resource{}).Where("id IN ?", assets.SortedIDs(resourceIDs)).Pluck("id", &visible).Error; err != nil {
+			return err
+		}
+		clear(resourceIDs)
+		for _, id := range visible {
+			resourceIDs[id] = struct{}{}
+		}
+	}
 	if protect && len(resourceIDs) > 0 {
 		query := r.db.Model(&model.Resource{}).Where("id IN ?", assets.SortedIDs(resourceIDs)).Order("id")
 		if r.Dialect() == "postgres" {

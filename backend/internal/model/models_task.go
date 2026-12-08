@@ -69,7 +69,7 @@ type Task struct {
 	CreatedAtEpoch    int64      `json:"-" gorm:"index:idx_tasks_created_epoch"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
 
-	ResourceReferencesIndexed bool                    `json:"-" gorm:"->;not null;default:false"`
+	ResourceReferencesIndexed bool                    `json:"-" gorm:"<-:create;not null;default:false"`
 	ResourceReferences        []TaskResourceReference `json:"-" gorm:"foreignKey:TaskID;constraint:OnDelete:CASCADE"`
 }
 
