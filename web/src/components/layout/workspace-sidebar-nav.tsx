@@ -12,7 +12,6 @@ import { aceternityMotion } from "@/lib/aceternity-motion";
 import { useThemePack } from "@/themes/use-theme-pack";
 import { WorkspaceAccountCard } from "./workspace-account-card";
 import { UserAvatar } from "./user-avatar";
-import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { Kbd } from "@/components/ui/base/kbd";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-tools";
@@ -21,15 +20,13 @@ import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
-import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { BrandMark, ChevronRight, ChevronsLeft, ChevronsRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, ShoppingBag, Users, Wallet, type IconComponent } from "@/components/ui/icons";
+import { ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, ShoppingBag, Users, Wallet, type IconComponent } from "@/components/ui/icons";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
-import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { teamIdFromPath } from "@/lib/team-query-keys";
 import "./workspace-sidebar-history.css";
 
@@ -136,41 +133,6 @@ function WorkspaceSidebarProfile({ collapsed, user }: { collapsed: boolean; user
                     </button>
                 </Popover>
             </div>
-        </div>
-    );
-}
-
-function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onExpand: () => void; onCollapse: () => void }) {
-    const joysee = useThemePack()?.workspaceStyle === "joysee";
-    const appearance = useAppearanceStore((state) => state.appearance);
-    const { t } = useTranslation();
-    const toggleLabel = t(collapsed ? "shell.expandSidebarMenu" : "shell.collapseSidebar");
-    const ToggleIcon = collapsed ? ChevronsRight : ChevronsLeft;
-    const user = useUserStore((state) => state.user);
-    const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
-    // 未上传自定义 Logo 时使用内置动态图标，放在墨色实底方块里；
-    // 自定义 Logo 的配色不可预知，改用中性浅底方块承托。
-    const mark = <BrandLogoFrame className={cn("app-workspace-brand-mark grid shrink-0 place-items-center", !appearance.logoConfigured && "is-builtin")} logoClassName="size-5 object-contain" alt="" fallback={<BrandMark size={18} />} />;
-    return (
-        <div className={cn("app-workspace-sidebar-brand-row relative shrink-0", collapsed && "is-collapsed")}>
-            {user && teamsEnabled ? (
-                <TeamSpaceSwitcher collapsed={collapsed} onNavigate={onNavigate} />
-            ) : (
-                <Link to="/" onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.brandHome", { brand: appearance.brandName })}>
-                    {mark}
-                    {!collapsed ? <span className="app-workspace-brand-wordmark truncate">{appearance.brandName}</span> : null}
-                </Link>
-            )}
-            <button
-                type="button"
-                className={cn("product-icon-button app-workspace-brand-toggle", joysee && "app-workspace-sidebar-collapse-toggle")}
-                aria-label={toggleLabel}
-                aria-expanded={!collapsed}
-                title={toggleLabel}
-                onClick={collapsed ? onExpand : onCollapse}
-            >
-                <ToggleIcon aria-hidden strokeWidth={1.7} />
-            </button>
         </div>
     );
 }
@@ -326,7 +288,7 @@ export function workspaceNavActiveId(pathname: string, section?: string | null) 
     return slug === "settings" && section ? `settings:${section}` : slug;
 }
 
-export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onOpenSearch: () => void; onExpand: () => void; onCollapse: () => void }) {
+export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch }: { collapsed: boolean; onNavigate: () => void; onOpenSearch: () => void }) {
     const { pathname } = useLocation();
     const [searchParams] = useSearchParams();
     const features = useUserStore((state) => state.features);
@@ -387,8 +349,6 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
 
     return (
         <div className={cn("app-workspace-sidebar-nav flex h-full shrink-0 flex-col", collapsed && "is-collapsed")}>
-            <WorkspaceSwitcher collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} onCollapse={onCollapse} />
-
             <LayoutGroup id="workspace-sidebar-nav">
                 <div
                     ref={scrollRef}

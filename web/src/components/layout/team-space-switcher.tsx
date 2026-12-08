@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronsUpDown, UserRound, UsersRound } from "@/components/ui/icons";
+import { ChevronDown, UserRound, UsersRound } from "@/components/ui/icons";
 import { useLocation } from "react-router";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
 import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
@@ -7,7 +7,7 @@ import { listTeams } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
 import { openSpaceDirectory } from "./team-space-directory";
 
-export function TeamSpaceSwitcher({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: () => void }) {
+export function TeamSpaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
     const userId = useUserStore((state) => state.user?.id || "");
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const { pathname } = useLocation();
@@ -20,7 +20,7 @@ export function TeamSpaceSwitcher({ collapsed, onNavigate }: { collapsed: boolea
     return (
         <button
             type="button"
-            className="app-workspace-sidebar-brand-button min-w-0"
+            className="app-workspace-space-switcher"
             aria-label={`切换空间：${label}`}
             aria-haspopup="dialog"
             title={team && team.parentName ? `${team.parentName} / ${label}` : label}
@@ -29,15 +29,9 @@ export function TeamSpaceSwitcher({ collapsed, onNavigate }: { collapsed: boolea
                 openSpaceDirectory();
             }}
         >
-            <span className="space-directory-icon">
-                <Icon aria-hidden />
-            </span>
-            {!collapsed ? (
-                <>
-                    <span className="truncate font-semibold">{label}</span>
-                    <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                </>
-            ) : null}
+            <Icon aria-hidden />
+            <span className="truncate">{label}</span>
+            <ChevronDown className="text-muted-foreground" aria-hidden />
         </button>
     );
 }

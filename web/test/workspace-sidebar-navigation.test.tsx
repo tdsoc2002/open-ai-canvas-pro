@@ -7,12 +7,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/i18n";
 import "@/themes/joysee-minimal";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
+import { WorkspaceTopBar } from "@/components/layout/workspace-top-bar";
 import type { WorkspaceNavFeatures } from "@/services/api/auth";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { JOYSEE_MINIMAL_SKIN } from "@/themes/joysee-minimal/skin";
 
-function renderSidebar(path: string, collapsed: boolean, generationEnabled: boolean, joysee = true, signedIn = false, publicFeatures?: WorkspaceNavFeatures) {
+function renderNavigation(path: string, collapsed: boolean, generationEnabled: boolean, joysee = true, signedIn = false, publicFeatures?: WorkspaceNavFeatures) {
     const initialState = useUserStore.getInitialState();
     const { features, hydrated, user } = initialState;
     const initialAppearance = useAppearanceStore.getInitialState();
@@ -41,7 +42,10 @@ function renderSidebar(path: string, collapsed: boolean, generationEnabled: bool
         document.body.innerHTML = renderToStaticMarkup(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter initialEntries={[path]}>
-                    <WorkspaceSidebarNav collapsed={collapsed} onNavigate={() => {}} onOpenSearch={() => {}} onExpand={() => {}} onCollapse={() => {}} />
+                    <WorkspaceTopBar sidebarOpen={!collapsed} onNavigate={() => {}} onToggleSidebar={() => {}} />
+                    <aside id="workspace-sidebar">
+                        <WorkspaceSidebarNav collapsed={collapsed} onNavigate={() => {}} onOpenSearch={() => {}} />
+                    </aside>
                 </MemoryRouter>
             </QueryClientProvider>,
         );
@@ -60,7 +64,7 @@ function renderSidebar(path: string, collapsed: boolean, generationEnabled: bool
 }
 
 test("乐见侧栏按约定的三组和入口顺序展示，路由和当前页标记不变", () => {
-    const document = renderSidebar("/toolbox/video", false, true, true, true);
+    const document = renderNavigation("/toolbox/video", false, true, true, true);
     const groups = [...document.querySelectorAll(".app-workspace-nav-group")];
     expect(groups.map((group) => group.getAttribute("data-nav-group-heading"))).toEqual(["创作", "生成", "资源"]);
     const links = groups.map((group) => [...group.querySelectorAll("a[data-nav-id]")].map((item) => [item.textContent, item.getAttribute("href")]));
@@ -81,40 +85,38 @@ test("乐见侧栏按约定的三组和入口顺序展示，路由和当前页�
             ["技能库", "/skills"],
         ],
     ]);
-    expect(document.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/toolbox/video");
+    expect(document.querySelector('#workspace-sidebar [aria-current="page"]')?.getAttribute("href")).toBe("/toolbox/video");
 });
 
-test("展开侧栏时分组标题不是按钮，仅保留整栏收起按钮", () => {
-    const document = renderSidebar("/", false, true);
+test("展开侧栏时分组标题不是按钮，收起按钮位于全局顶栏", () => {
+    const document = renderNavigation("/", false, true);
     const groups = [...document.querySelectorAll(".app-workspace-nav-group")];
     expect(groups.map((group) => group.querySelector("h2")?.textContent)).toEqual(["创作", "生成", "资源"]);
-    const toggles = [...document.querySelectorAll("button[aria-expanded]")];
-    expect(toggles).toHaveLength(1);
-    expect(toggles[0]?.classList.contains("app-workspace-sidebar-collapse-toggle")).toBe(true);
-    expect(toggles[0]?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector("#workspace-sidebar button[aria-expanded]")).toBeNull();
+    expect(document.querySelector('.app-workspace-topbar button[aria-controls="workspace-sidebar"]')?.getAttribute("aria-expanded")).toBe("true");
 });
 
 test("禁用图片与视频生成时仍显示生成记录，客态收起后可展开及访问完整名称", () => {
-    const document = renderSidebar("/", true, false);
+    const document = renderNavigation("/", true, false);
     expect(document.querySelectorAll(".app-workspace-nav-group")).toHaveLength(3);
     expect(document.querySelector('[data-nav-id="plugins"]')).toBeNull();
     expect(document.querySelector('[data-nav-id="toolbox-image"]')).toBeNull();
     expect(document.querySelector('[data-nav-group-heading="生成"] [data-nav-id="tasks"]')?.getAttribute("href")).toBe("/tasks");
     expect(document.querySelector('[data-nav-id="canvas"]')?.getAttribute("aria-label")).toBe("画布库");
     expect(document.querySelector(".app-workspace-nav-group h2")).toBeNull();
-    expect(document.querySelector(".app-workspace-sidebar-brand-row .app-workspace-sidebar-collapse-toggle")?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector('.app-workspace-topbar button[aria-controls="workspace-sidebar"]')?.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("游客侧栏在展开和收起时都不显示底部账户入口", () => {
     for (const collapsed of [false, true]) {
-        const document = renderSidebar("/", collapsed, false);
+        const document = renderNavigation("/", collapsed, false);
         expect(document.querySelectorAll(".app-workspace-sidebar-footer")).toHaveLength(0);
         expect(document.querySelector('[data-nav-id="skills"]')?.getAttribute("href")).toBe("/skills");
     }
 });
 
 test("游客侧栏按站点开关展示入口", () => {
-    const document = renderSidebar("/", false, false, true, false, {
+    const document = renderNavigation("/", false, false, true, false, {
         shortDramaEnabled: false,
         taskCenterEnabled: false,
         teamsEnabled: true,

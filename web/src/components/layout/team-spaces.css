@@ -2,6 +2,34 @@
     display: grid;
     gap: var(--space-3);
 }
+
+.app-workspace-space-switcher {
+    display: inline-flex;
+    min-width: 0;
+    min-height: var(--button-height);
+    align-items: center;
+    gap: var(--space-1);
+    border-radius: var(--r-md);
+    padding-inline: var(--space-2);
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+}
+
+.app-workspace-space-switcher > svg {
+    width: var(--button-icon-size);
+    height: var(--button-icon-size);
+    flex: none;
+}
+
+.app-workspace-space-switcher:hover {
+    background: var(--user-surface-hover);
+}
+
+.app-workspace-space-switcher:focus-visible {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: 2px;
+}
 .space-directory-caption,
 .space-credit-home header p {
     color: var(--workspace-text-muted);

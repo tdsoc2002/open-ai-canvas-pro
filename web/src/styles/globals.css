@@ -23178,43 +23178,73 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     background: #f7f7f8;
 }
 
-/* 品牌行与下方导航同一网格：12px 侧栏内边距 + 8px 行内边距，Logo 方块与导航图标框同为 28px、同一条左边线，
-   字标起点与导航文字对齐。折叠态只留 Logo，居中。 */
-.app-user-workspace .app-workspace-sidebar-brand-row {
-    display: flex;
-    min-height: 56px;
-    align-items: center;
-    padding: 8px 12px 0;
-}
-
-.app-user-workspace .app-workspace-sidebar-brand-button {
+.app-user-workspace :is(.app-workspace-topbar-start, .app-workspace-topbar-identity) {
     display: flex;
     min-width: 0;
-    min-height: var(--workspace-reference-row);
-    flex: 1 1 auto;
     align-items: center;
-    justify-content: flex-start;
-    gap: 8px;
-    border-radius: 12px;
-    padding: 0 8px;
-    transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    gap: var(--space-2);
 }
 
-.app-user-workspace .app-workspace-sidebar-brand-row.is-collapsed .app-workspace-sidebar-brand-button {
-    width: 100%;
-    justify-content: center;
-    padding: 0;
+@media (width >= 1024px) {
+    .app-user-workspace .app-workspace-topbar-identity {
+        flex: 0 0 var(--workspace-reference-sidebar);
+        min-height: var(--button-height);
+        justify-content: space-between;
+        margin-inline-start: calc(-1 * var(--workspace-topbar-inline-padding));
+        padding-inline: var(--space-3);
+        border-inline-end: var(--stroke-1) solid var(--user-border);
+    }
+
+    .app-user-workspace .is-sidebar-collapsed .app-workspace-topbar-identity {
+        flex-basis: var(--workspace-reference-collapsed);
+        justify-content: center;
+        gap: 0;
+        padding-inline: 0;
+    }
+
+    .app-user-workspace .is-sidebar-collapsed .app-workspace-topbar-identity .app-workspace-topbar-icon-button {
+        position: absolute;
+        inset-block-start: calc(100% + var(--space-1));
+        inset-inline-start: calc(var(--workspace-reference-collapsed) / 4);
+        width: calc(var(--workspace-reference-collapsed) / 2);
+    }
+
+    .app-user-workspace .is-sidebar-collapsed .app-workspace-topbar-brand {
+        padding-inline: 0;
+    }
+
+    .app-user-workspace .is-sidebar-collapsed .app-workspace-brand-wordmark {
+        display: none;
+    }
 }
 
-.app-user-workspace .app-workspace-sidebar-brand-row.is-collapsed {
-    flex-direction: column;
+.app-user-workspace .app-workspace-topbar-brand {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 14rem;
+    align-items: center;
     gap: var(--space-1);
-    padding-inline: var(--space-2);
+    border-radius: var(--r-sm);
+    padding-inline-end: var(--space-1);
 }
 
-.app-user-workspace .app-workspace-sidebar-brand-button:hover,
-.app-user-workspace .app-workspace-sidebar-brand-button:focus-visible {
-    background: color-mix(in srgb, var(--user-ink) 5%, transparent);
+.app-user-workspace .app-workspace-topbar-brand:focus-visible {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: 2px;
+}
+
+.app-user-workspace .app-workspace-topbar-space {
+    display: flex;
+    min-width: 0;
+    max-width: min(16rem, 38vw);
+    align-items: center;
+}
+
+@media (width < 1024px) {
+    .app-user-workspace .app-workspace-topbar-space {
+        border-inline-start: var(--stroke-1) solid var(--user-border);
+        padding-inline-start: var(--space-2);
+    }
 }
 
 .app-user-workspace .app-workspace-sidebar-collapse-button {
@@ -23375,19 +23405,16 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
+    white-space: nowrap;
     font-size: var(--fs-caption);
 }
 
-.app-user-workspace .app-workspace-topbar-breadcrumb > svg {
-    width: var(--space-3);
-    height: var(--space-3);
-    flex: none;
-    color: var(--user-ink-soft);
+.app-user-workspace .app-workspace-topbar-space + .app-workspace-topbar-breadcrumb {
+    border-inline-start: var(--stroke-1) solid var(--user-border);
+    padding-inline-start: var(--space-2);
 }
 
 .app-workspace-topbar-breadcrumb [aria-current] {
-    color: var(--user-ink);
     font-weight: 500;
 }
 
@@ -23980,56 +24007,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     height: 16px;
 }
 
-.app-user-workspace .app-workspace-sidebar-collapse-toggle {
-    display: grid;
-    width: 32px;
-    height: 32px;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: 8px;
-    color: var(--user-ink-muted);
-}
-
-.app-user-workspace .app-workspace-sidebar-collapse-toggle:hover,
-.app-user-workspace .app-workspace-sidebar-collapse-toggle:focus-visible {
-    background: var(--user-surface-hover);
-    color: var(--user-ink);
-}
-
-.app-user-workspace .app-workspace-sidebar-collapse-toggle svg {
-    width: 18px;
-    height: 18px;
-    transition: transform var(--user-motion, 0.18s) ease;
-}
-
-.app-user-workspace .app-workspace-sidebar-collapse-toggle:hover svg {
-}
-
-.app-user-workspace .app-workspace-sidebar-brand-row.is-collapsed .app-workspace-sidebar-collapse-toggle {
-    width: 48px;
-}
-
-@media (width < 1024px) {
-    .app-user-workspace .app-workspace-sidebar-brand-row .app-workspace-sidebar-collapse-toggle {
-        width: 44px;
-        height: 44px;
-    }
-}
-
-.dark .app-user-workspace .app-workspace-sidebar-collapse-toggle {
-    color: rgba(255, 255, 255, 0.65) !important;
-}
-
-.dark .app-user-workspace .app-workspace-sidebar-collapse-toggle:hover,
-.dark .app-user-workspace .app-workspace-sidebar-collapse-toggle:focus-visible {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
-}
-
-.dark .app-user-workspace .app-workspace-sidebar-collapse-toggle svg {
-    color: currentColor !important;
-}
-
 .app-user-workspace .app-workspace-sidebar-profile-popover {
     width: 230px;
 }
@@ -24103,10 +24080,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
 .app-user-workspace .app-workspace-sidebar-profile-menu svg {
     width: 15px;
     height: 15px;
-}
-
-.app-user-workspace .app-workspace-mobile-menu {
-    display: none;
 }
 
 /* 首页：把视觉重心从装饰图改到标题、模式切换和真实 Composer。 */
@@ -24328,14 +24301,8 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
         visibility: visible;
         transform: translateX(0);
     }
-    .app-user-workspace .app-workspace-mobile-menu {
-        display: grid;
-    }
     .app-user-workspace .app-workspace-topbar {
         padding: 0 16px;
-    }
-    .app-user-workspace .app-workspace-topbar-breadcrumb {
-        margin-left: 2px;
     }
     .app-user-workspace .creation-empty-workspace {
         width: min(100% - 28px, 820px);
@@ -26129,11 +26096,12 @@ button.workspace-wallet-balance {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.app-user-workspace :is(.app-workspace-nav-link, .app-workspace-sidebar-collapse-toggle):focus-visible {
+.app-user-workspace .app-workspace-nav-link:focus-visible {
     outline: 2px solid var(--control-focus-ring);
     outline-offset: -2px;
 }
 .app-user-workspace .app-workspace-sidebar.is-collapsed .app-workspace-sidebar-scroll-area {
+    padding-block-start: calc(var(--button-height) + var(--space-3)) !important;
     padding-inline: var(--space-2) !important;
     gap: var(--space-2) !important;
 }
@@ -26153,11 +26121,12 @@ button.workspace-wallet-balance {
 }
 
 .app-user-workspace .app-workspace-topbar {
+    --workspace-topbar-inline-padding: var(--space-5);
     min-height: var(--workspace-reference-topbar) !important;
     height: auto !important;
     flex: none;
     overflow: visible;
-    padding-inline: 20px !important;
+    padding-inline: var(--workspace-topbar-inline-padding) !important;
     border-bottom: var(--stroke-1) solid var(--user-border) !important;
     background: var(--user-page-bg) !important;
     color: var(--user-ink) !important;
@@ -26247,13 +26216,20 @@ button.workspace-wallet-balance {
 @media (max-width: 640px) {
     .app-user-workspace .app-workspace-topbar {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr) auto;
         padding-block: var(--space-2);
         row-gap: var(--space-1);
     }
     .app-user-workspace .app-workspace-topbar-actions {
+        grid-column: 2;
         margin-inline-start: auto;
         gap: var(--space-1);
+    }
+    .app-user-workspace .app-workspace-topbar.has-space-switcher .app-workspace-topbar-start {
+        grid-column: 1 / -1;
+    }
+    .app-user-workspace .app-workspace-topbar:not(.has-space-switcher) .app-workspace-brand-wordmark {
+        display: none;
     }
     .app-user-workspace .app-workspace-topbar-extension {
         order: 1;
@@ -26843,14 +26819,6 @@ button.workspace-wallet-balance {
     .app-user-workspace .app-workspace-topbar {
         padding-inline: 12px !important;
         gap: 8px;
-    }
-    .app-user-workspace .app-workspace-topbar-breadcrumb > a,
-    .app-user-workspace .app-workspace-topbar-breadcrumb > svg {
-        display: none;
-    }
-    .app-user-workspace .app-workspace-topbar-breadcrumb {
-        min-width: 0;
-        white-space: nowrap;
     }
     .app-user-workspace .app-workspace-sidebar {
         width: 180px !important;

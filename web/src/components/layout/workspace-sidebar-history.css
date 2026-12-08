@@ -17,16 +17,6 @@
     border-top: 1px solid var(--user-border);
 }
 
-.app-workspace-sidebar-brand-row.is-collapsed {
-    flex-direction: column;
-    gap: var(--space-1);
-}
-
-.app-workspace-brand-toggle {
-    flex: 0 0 auto;
-    color: var(--user-ink-soft);
-}
-
 .workspace-sidebar-history {
     padding-top: var(--space-2);
 }

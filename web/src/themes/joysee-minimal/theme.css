@@ -55,13 +55,6 @@
     background: var(--joysee-navigation);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
-:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-brand-button {
-    font-size: 13.5px;
-    letter-spacing: 0.005em;
-}
-:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-brand-button .font-semibold {
-    font-weight: 500;
-}
 :root[data-skin="joysee-minimal"] .app-workspace-sidebar-nav:not(.is-collapsed) .app-workspace-sidebar-navigation {
     gap: calc(var(--space-3) + var(--space-half));
 }
