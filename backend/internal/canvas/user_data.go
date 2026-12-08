@@ -107,8 +107,8 @@ func (s *Service) UpsertAssetAs(userID string, raw json.RawMessage, actorID stri
 		if existingErr != nil && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
 			return existingErr
 		}
-		if !manageAll && existing != nil && existing.CreatedBy != actorID && (existing.Status == model.AssetVersionStatusArchived) != (asset.Status == model.AssetVersionStatusArchived) {
-			return kernel.Forbidden("仅素材贡献者或空间所有者可以归档和恢复此素材")
+		if err := validateAssetArchiveChange(existing, asset.Status, actorID, manageAll); err != nil {
+			return err
 		}
 		// 方舟认证分类只由服务端写入认证结果时设置；客户端只能保留已在该分类的素材。
 		if asset.Category == model.AssetCategoryArk && (existing == nil || existing.Category != model.AssetCategoryArk) {
@@ -138,6 +138,13 @@ func (s *Service) UpsertAssetAs(userID string, raw json.RawMessage, actorID stri
 		return UserDataSummary{}, err
 	}
 	return UserDataSummary{ID: asset.ID, FolderID: asset.FolderID, Kind: asset.Kind, Category: string(asset.Category), Status: string(asset.Status), Title: asset.Title, CreatedAt: asset.CreatedAt, UpdatedAt: asset.UpdatedAt}, nil
+}
+
+func validateAssetArchiveChange(asset *model.Asset, status model.AssetVersionStatus, actorID string, manageAll bool) error {
+	if !manageAll && asset != nil && asset.CreatedBy != actorID && (asset.Status == model.AssetVersionStatusArchived) != (status == model.AssetVersionStatusArchived) {
+		return kernel.Forbidden("仅素材贡献者或空间所有者可以归档和恢复此素材")
+	}
+	return nil
 }
 
 func (s *Service) DeleteUserAsset(userID string, id string) error {

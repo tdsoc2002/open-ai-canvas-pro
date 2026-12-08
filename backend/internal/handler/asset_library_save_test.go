@@ -21,6 +21,7 @@ func TestSaveAssetToLibraryHTTP(t *testing.T) {
 	const archived = `{"status":"archived","data":{"storageKey":"resource:current-resource","dataUrl":""},"metadata":{"librarySaved":false,"source":"generation-task","prompt":"保留"},"custom":9007199254740993}`
 	const previousRacePayload = `{"data":{"storageKey":"resource:before-race"},"metadata":{"librarySaved":false}}`
 	const winningRacePayload = `{"data":{"storageKey":"resource:after-race"},"metadata":{"librarySaved":false}}`
+	const teamImagePayload = `{"data":{"storageKey":"resource:team-image-resource"},"metadata":{"librarySaved":false,"source":"canvas-generation"}}`
 	const quotaPrefix = `{"data":{"content":"`
 	const quotaSuffix = `"}}`
 	fullPayload := quotaPrefix + strings.Repeat("x", (1<<20)-len(quotaPrefix)-len(quotaSuffix)) + quotaSuffix
@@ -37,23 +38,34 @@ func TestSaveAssetToLibraryHTTP(t *testing.T) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&model.User{}, &model.AuthSession{}, &model.SystemSetting{}, &model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}, &model.ProjectAssetLink{}, &model.CanvasProject{}, &model.Resource{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.AuthSession{}, &model.SystemSetting{}, &model.Team{}, &model.TeamMembership{}, &model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}, &model.ProjectAssetLink{}, &model.CanvasProject{}, &model.Resource{}); err != nil {
 		t.Fatal(err)
 	}
 	fixedAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	teamKey := model.TeamContentKey("team")
 	for _, item := range []any{
 		&model.User{ID: "owner", Username: "owner", Email: "owner@example.invalid", Role: model.UserRoleUser, Status: model.UserStatusActive},
 		&model.User{ID: "other", Username: "other", Email: "other@example.invalid", Role: model.UserRoleUser, Status: model.UserStatusActive},
+		&model.User{ID: "outsider", Username: "outsider", Email: "outsider@example.invalid", Role: model.UserRoleUser, Status: model.UserStatusActive},
 		&model.AuthSession{ID: "owner-session", UserID: "owner", TokenHash: auth.HashToken("test-token"), ExpiresAt: time.Now().Add(time.Hour)},
 		&model.AuthSession{ID: "other-session", UserID: "other", TokenHash: auth.HashToken("test-token"), ExpiresAt: time.Now().Add(time.Hour)},
+		&model.AuthSession{ID: "outsider-session", UserID: "outsider", TokenHash: auth.HashToken("test-token"), ExpiresAt: time.Now().Add(time.Hour)},
 		&model.SystemSetting{Key: "runtime_policy", ValueJSON: `{"resource":{"structuredDataMB":1}}`},
+		&model.SystemSetting{Key: "feature_availability", ValueJSON: `{"teamsEnabled":true}`},
+		&model.Team{ID: "team", Name: "创作团队", OwnerUserID: "owner", Status: model.TeamActive},
+		&model.TeamMembership{ID: "team-owner", TeamID: "team", UserID: "owner", Role: model.TeamOwner, Status: model.TeamActive},
+		&model.TeamMembership{ID: "team-member", TeamID: "team", UserID: "other", Role: model.TeamMember, Status: model.TeamActive},
 		&model.Asset{ID: "archived-asset", UserID: "owner", Kind: "image", Status: model.AssetVersionStatusArchived, Title: "原有标题", FolderID: "original-folder", PrimaryVersionID: "original-version", PayloadJSON: archived, CreatedAt: fixedAt, UpdatedAt: fixedAt},
 		&model.Asset{ID: "quota-asset", UserID: "other", Kind: "text", Status: model.AssetVersionStatusConfirmed, PayloadJSON: fullPayload},
 		&model.Asset{ID: "racing-asset", UserID: "owner", Kind: "image", Status: model.AssetVersionStatusConfirmed, PayloadJSON: previousRacePayload},
+		&model.Asset{ID: "team-image", UserID: teamKey, CreatedBy: "owner", Kind: "image", Status: model.AssetVersionStatusConfirmed, PayloadJSON: teamImagePayload},
+		&model.Asset{ID: "team-archived-by-owner", UserID: teamKey, CreatedBy: "owner", Kind: "image", Status: model.AssetVersionStatusArchived, PayloadJSON: teamImagePayload},
+		&model.Asset{ID: "team-archived-by-member", UserID: teamKey, CreatedBy: "other", Kind: "image", Status: model.AssetVersionStatusArchived, PayloadJSON: teamImagePayload},
 		&model.ProjectAssetLink{ID: "original-link", AssetID: "archived-asset", ProjectID: "original-project", Position: 7},
 		&model.AssetVersion{ID: "original-version", AssetID: "archived-asset", Version: 1},
 		&model.AssetRepresentation{ID: "original-representation", TaskID: "original-task", AssetVersionID: "original-version", ResourceID: "current-resource", Role: "output"},
 		&model.Resource{ID: "current-resource", UserID: "owner", Kind: "image", Status: model.ResourceStatusReady, ObjectKey: "original-object"},
+		&model.Resource{ID: "team-image-resource", UserID: teamKey, Kind: "image", Status: model.ResourceStatusReady, ObjectKey: "team-image-object"},
 	} {
 		if err := db.Create(item).Error; err != nil {
 			t.Fatal(err)
@@ -64,11 +76,13 @@ func TestSaveAssetToLibraryHTTP(t *testing.T) {
 	previous := runtimeService
 	ConfigureRuntime(svc)
 	t.Cleanup(func() { ConfigureRuntime(previous) })
-	RegisterUserDataRoutes(router.Group("/api"), svc)
+	api := router.Group("/api")
+	RegisterUserDataRoutes(api, svc)
+	RegisterTeamWorkspaceRoutes(api, svc)
 
-	patch := func(t *testing.T, id, session, body string, wantStatus int) *httptest.ResponseRecorder {
+	patchAt := func(t *testing.T, path, session, body string, wantStatus int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPatch, "/api/assets/"+id+"/library", strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPatch, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if session != "" {
 			req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: session + ".test-token"})
@@ -76,9 +90,13 @@ func TestSaveAssetToLibraryHTTP(t *testing.T) {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != wantStatus {
-			t.Fatalf("PATCH %s received %d, want %d: %s", id, rec.Code, wantStatus, rec.Body.String())
+			t.Fatalf("PATCH %s received %d, want %d: %s", path, rec.Code, wantStatus, rec.Body.String())
 		}
 		return rec
+	}
+	patch := func(t *testing.T, id, session, body string, wantStatus int) *httptest.ResponseRecorder {
+		t.Helper()
+		return patchAt(t, "/api/assets/"+id+"/library", session, body, wantStatus)
 	}
 
 	t.Run("rejects foreign and malformed input before writing", func(t *testing.T) {
@@ -141,6 +159,33 @@ func TestSaveAssetToLibraryHTTP(t *testing.T) {
 		var stored model.Asset
 		if err := db.First(&stored, "id = ?", "quota-asset").Error; err != nil || !strings.Contains(stored.PayloadJSON, `"librarySaved":true`) || !strings.Contains(stored.PayloadJSON, strings.Repeat("x", 32)) {
 			t.Fatalf("structured payload was not saved (bytes=%d): %v", len(stored.PayloadJSON), err)
+		}
+	})
+
+	t.Run("saves team images in place with workspace and archive permissions", func(t *testing.T) {
+		const teamAssets = "/api/teams/team/workspace/assets/"
+		const teamImage = teamAssets + "team-image/library"
+		patchAt(t, teamImage, "outsider-session", `{}`, http.StatusForbidden)
+		patch(t, "team-image", "owner-session", `{}`, http.StatusNotFound)
+		patchAt(t, teamAssets+"archived-asset/library", "owner-session", `{}`, http.StatusNotFound)
+		patchAt(t, teamImage, "other-session", `{"resourceId":"stale-resource"}`, http.StatusConflict)
+		patchAt(t, teamAssets+"team-archived-by-owner/library", "other-session", `{}`, http.StatusForbidden)
+		var denied model.Asset
+		if err := db.First(&denied, "id = ?", "team-archived-by-owner").Error; err != nil || denied.Status != model.AssetVersionStatusArchived || denied.PayloadJSON != teamImagePayload {
+			t.Fatalf("unauthorized restore changed asset: %+v, %v", denied, err)
+		}
+		for _, tc := range []struct{ id, session string }{
+			{"team-image", "other-session"},
+			{"team-archived-by-member", "owner-session"},
+		} {
+			rec := patchAt(t, teamAssets+tc.id+"/library", tc.session, `{"resourceId":"team-image-resource"}`, http.StatusOK)
+			if !strings.Contains(rec.Body.String(), `"librarySaved":true`) {
+				t.Fatalf("team save response is missing the library marker: %s", rec.Body.String())
+			}
+			var saved model.Asset
+			if err := db.First(&saved, "id = ?", tc.id).Error; err != nil || saved.UserID != teamKey || saved.Status != model.AssetVersionStatusConfirmed || !strings.Contains(saved.PayloadJSON, `"librarySaved":true`) {
+				t.Fatalf("team asset was not saved in place: %+v, %v", saved, err)
+			}
 		}
 	})
 

@@ -4700,10 +4700,11 @@ paths:
         "500":
           $ref: "#/components/responses/Error"
   /assets/{id}/library:
+    servers: *workspaceContentServers
     patch:
       tags: [assets]
       summary: 将已有素材保存到资产库
-      description: 只设置当前用户现有素材的入库标记，已归档素材恢复为已确认。历史结果须提供 resourceId，当前素材文件不匹配或并发变更时返回 409，不覆盖素材内容或引用。
+      description: 设置当前空间已有素材的入库标记。团队空间仅有效成员可操作，归档素材仅贡献者或空间所有者可恢复为已确认。历史结果须提供 resourceId，当前素材文件不匹配或并发变更时返回 409，不覆盖素材内容或引用。
       parameters:
         - in: path
           name: id
