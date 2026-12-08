@@ -15,7 +15,9 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         imageMode: "Image en vidéo",
         frameMode: "Début et fin",
         editMode: "Édition vidéo",
-        extendMode: "Prolonger la vidéo",
+        retiredExtendMode: "Prolonger la vidéo (désactivé)",
+        noVideoEditModel: "Aucun modèle de modification vidéo disponible. Demandez à votre administrateur d’en activer un.",
+        editVideoRequired: "Importez ou connectez une vidéo à modifier.",
         swap: "Inverser les images de début et de fin",
         imageCount: "{{count}} images",
         videoCount: "{{count}} vidéos",
@@ -28,6 +30,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         none: "Aucune",
     },
     videoSettings: {
+        followSource: "Comme la source",
         label: "Paramètres vidéo",
         outputCount: "{{count}} vidéo",
     },

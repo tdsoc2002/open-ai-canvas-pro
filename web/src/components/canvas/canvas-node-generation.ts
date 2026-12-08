@@ -123,11 +123,16 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     // 避免已有图片在没有 @图片N 时被悄悄当作自身参考图。
     const mentionInputs = withArkAssetReferenceInputs(mergeGenerationInputs(buildNodeMentionGenerationInputs(nodeId, nodes, connections), portraitTextureInput, buildAssetGenerationInputs(assets)), nodes, assets);
     const storyboardInputs = getConnectedStoryboardRows(nodeId, nodes, connections);
-    assertResolvableGenerationMentions(prompt, mentionInputs);
-    const hasExplicitResourceMention = hasResolvableGenerationMention(prompt, mentionInputs);
+    const mentionedInputs = resolveGenerationMentions(prompt, mentionInputs);
+    const hasExplicitResourceMention = mentionedInputs.length > 0;
     const isWorkflowSource = sourceNode?.type === CanvasNodeType.Config && isCanvasWorkflowProvider(sourceNode.metadata);
     const hasConnectedMedia = connectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
-    const videoMode = canvasVideoReferenceMode(sourceNode, hasConnectedMedia, connectedInputs.some((input) => input.type === "video"));
+    const hasMentionedMedia = mentionedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
+    const videoMode = canvasVideoReferenceMode(
+        sourceNode,
+        hasConnectedMedia || hasMentionedMedia,
+        connectedInputs.some((input) => input.type === "video"),
+    );
     const useFrameSlots = isVideoFrameReferenceMode(videoMode);
     const frameIds = canvasVideoFrameNodeIds(sourceNode?.metadata, videoMode);
     if (useFrameSlots) {
@@ -349,34 +354,27 @@ export function normalizeGenerationNodeMentionTokens(prompt: string, inputs: Nod
     );
 }
 
-function hasResolvableGenerationMention(prompt: string, inputs: NodeGenerationInput[]) {
-    return inspectGenerationMentions(prompt, inputs).hasResolved;
-}
-
-function assertResolvableGenerationMentions(prompt: string, inputs: NodeGenerationInput[]) {
-    const { unresolved } = inspectGenerationMentions(prompt, inputs);
-    const canvasMentions = unresolved.filter((token) => !token.startsWith("@[asset:"));
-    if (canvasMentions.length) throw new Error(`提示词中的 ${canvasMentions.join("、")} 没有对应的画布资源，请重新选择引用后再生成`);
-    // 素材令牌只含内部 ID，提示里不展示 ID。
-    if (unresolved.length) throw new Error("提示词引用的素材库素材已删除、无权访问或不能用于生成，请删除该引用或重新从素材库选择后再生成");
-}
-
-function inspectGenerationMentions(prompt: string, inputs: NodeGenerationInput[]) {
+function resolveGenerationMentions(prompt: string, inputs: NodeGenerationInput[]) {
     const normalizedPrompt = normalizeGenerationNodeMentionTokens(prompt, inputs);
     const slotInputByToken = new Map(generationSlotEntries(inputs).map(({ token, input }) => [token, input]));
     const nodeInputById = new Map(inputs.filter((input) => !input.nodeId.startsWith("asset:")).map((input) => [input.nodeId, input]));
     const assetInputById = new Map(inputs.filter((input) => input.nodeId.startsWith("asset:")).map((input) => [input.nodeId.slice("asset:".length), input]));
     const unresolved = new Set<string>();
-    let hasResolved = false;
+    const resolved: NodeGenerationInput[] = [];
     for (const match of normalizedPrompt.matchAll(GENERATION_MENTION_PATTERN)) {
         if (match[3]) {
             const end = (match.index || 0) + match[0].length;
             if (!hasMentionBoundary(normalizedPrompt, end)) continue;
         }
-        if (resolveGenerationMention(normalizedPrompt, match, slotInputByToken, nodeInputById, assetInputById)) hasResolved = true;
+        const input = resolveGenerationMention(normalizedPrompt, match, slotInputByToken, nodeInputById, assetInputById);
+        if (input) resolved.push(input);
         else unresolved.add(match[0]);
     }
-    return { hasResolved, unresolved: [...unresolved] };
+    const canvasMentions = [...unresolved].filter((token) => !token.startsWith("@[asset:"));
+    if (canvasMentions.length) throw new Error(`提示词中的 ${canvasMentions.join("、")} 没有对应的画布资源，请重新选择引用后再生成`);
+    // 素材令牌只含内部 ID，提示里不展示 ID。
+    if (unresolved.size) throw new Error("提示词引用的素材库素材已删除、无权访问或不能用于生成，请删除该引用或重新从素材库选择后再生成");
+    return resolved;
 }
 
 function generationSlotEntries(inputs: NodeGenerationInput[]) {

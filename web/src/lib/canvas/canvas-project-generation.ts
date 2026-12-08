@@ -8,7 +8,17 @@ import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { tack2aiAudioNodeParameters } from "@/lib/audio-generation";
-import { modelCapabilityConfigFor, videoDraftCapabilityFor, workflowFieldCurrentValue, workflowFieldHasStoredValue, workflowFieldKey, workflowFieldRandomKey, workflowFieldSubmissionValue, workflowOutputSizeValue, workflowVideoFieldsFromJson } from "@/lib/model-capabilities";
+import {
+    modelCapabilityConfigFor,
+    videoDraftCapabilityFor,
+    workflowFieldCurrentValue,
+    workflowFieldHasStoredValue,
+    workflowFieldKey,
+    workflowFieldRandomKey,
+    workflowFieldSubmissionValue,
+    workflowOutputSizeValue,
+    workflowVideoFieldsFromJson,
+} from "@/lib/model-capabilities";
 import { modelRequestOptions, resolveCompatibleModel, resolveModelGenerationDefaults, resolveVideoOperation, type ModelGenerationDefaults, type ModelRequirements } from "@/lib/model-selection";
 import { currentGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
@@ -17,7 +27,7 @@ import { ensureMediaNodeMinimumSize } from "@/lib/canvas/canvas-node-size";
 import { interruptFileUpload } from "@/lib/canvas/canvas-file-upload";
 import { isCanvasWorkflowProvider, resolveCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
 import { canvasVideoOperation, canvasVideoReferenceMode, isVideoFrameReferenceMode, usesProjectedVideoReferences } from "./canvas-video-reference-mode";
-import { videoRemakeInputIssue } from "./canvas-video-regeneration";
+import { defaultCanvasVideoEditModel, videoRemakeInputIssue } from "./canvas-video-regeneration";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, type CanvasImageGenerationType, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoEditOperation } from "@/types/canvas";
 import type { ReferenceImage } from "@/types/image";
@@ -444,15 +454,18 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
     const generationSpec = node ? readNodeGenerationSpec(node) : undefined;
     const selection = generationSpec?.mode === mode ? generationSpec.modelSelection : undefined;
     const selectedModel = resolveGenerationSelection(config, selection);
-    if (selection && !selectedModel && !displayOnly) throw new Error("节点选择的模型或渠道已不可用，请重新选择模型后生成");
     if (node && generationSpec?.mode === mode) node = { ...node, metadata: { ...node.metadata, ...generationSpecMetadata(generationSpec) } };
     // 只有独立 Config 节点读取工作流元数据；普通图片/视频/音频节点始终按基础模型生成。
     const workflowProvider = mode !== "text" && node?.type === CanvasNodeType.Config && resolveCanvasWorkflowProvider(node.metadata) === "runninghub" ? "runninghub" : "model";
     const defaultModel = mode === "image" ? config.imageModel : mode === "video" ? config.videoModel : mode === "audio" ? config.audioModel : config.textModel;
     const fallbackModel = mode === "image" ? defaultConfig.imageModel : mode === "video" ? defaultConfig.videoModel : mode === "audio" ? defaultConfig.audioModel : defaultConfig.textModel;
     const storedModel = resolveCanvasGenerationModel(config, selectedModel || node?.metadata?.model, mode);
-    if (selection && selectedModel && !storedModel && !displayOnly) throw new Error("节点选择的模型不支持当前生成模式，请重新选择");
-    const preferredModel = storedModel || resolveCanvasGenerationModel(config, defaultModel, mode) || fallbackModel;
+    const editModel = mode === "video" && workflowProvider === "model" ? defaultCanvasVideoEditModel(config, node) : undefined;
+    if (selection && !displayOnly && !editModel) {
+        if (!selectedModel) throw new Error("节点选择的模型或渠道已不可用，请重新选择模型后生成");
+        if (!storedModel) throw new Error("节点选择的模型不支持当前生成模式，请重新选择");
+    }
+    const preferredModel = editModel || storedModel || resolveCanvasGenerationModel(config, defaultModel, mode) || fallbackModel;
     // 图生图未明确选择尺寸时按参考图比例生成；随后的路由与默认值都把它当作节点选择。
     if (mode === "image" && workflowProvider === "model" && node) node = withReferenceImageSize(config, node, preferredModel, referenceImage);
     // 先合并节点上的实时选择，再做兼容性匹配。否则路由只看到全局默认值，节点改过的时长、分辨率或布尔能力无法参与分流。

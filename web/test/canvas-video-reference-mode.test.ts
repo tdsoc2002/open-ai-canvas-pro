@@ -84,8 +84,8 @@ describe("画布视频提示词模式与实际任务", () => {
         expect((await prepare({ videoEndFrameNodeId: "end" }, ["end"])).task).toMatchObject({ operation: "image_to_video", input: { metadata: { videoEndFrameNodeId: "end" } } });
     });
 
-    test("旧文生配置连上图片后用全能参考发送素材，移除图片后恢复文生", async () => {
-        const previous = { videoReferenceMode: "text", videoEditOperation: "text_to_video", videoStartFrameNodeId: "old" } as const;
+    test("未指定模式的文生节点连上图片后默认使用全能参考，移除图片后恢复文生", async () => {
+        const previous = { videoEditOperation: "text_to_video" } as const;
         expect((await prepare(previous, ["forest"])).task).toMatchObject({
             operation: "reference_to_video",
             input: { referenceImages: [{ id: "forest" }], metadata: { videoStartFrameNodeId: undefined } },
@@ -97,7 +97,7 @@ describe("画布视频提示词模式与实际任务", () => {
         expect((await prepare({ videoReferenceMode: "all", videoEndFrameNodeId: "old" }, ["forest"])).task).toMatchObject({ operation: "reference_to_video", input: { metadata: { videoEndFrameNodeId: undefined } } });
     });
 
-    test("旧文生节点只在提示词引用素材库图片也使用全能参考", async () => {
+    test("未指定模式的节点只在提示词引用素材库图片也使用全能参考", async () => {
         const asset: Asset = {
             id: "library-image",
             kind: "image",
@@ -107,7 +107,7 @@ describe("画布视频提示词模式与实际任务", () => {
             updatedAt: "",
             data: { dataUrl: "", storageKey: "resource:library-image", mimeType: "image/png", bytes: 10, width: 640, height: 480 },
         };
-        const { task } = await prepare({ videoReferenceMode: "text" }, [], "参照 @[asset:library-image]", [asset]);
+        const { task } = await prepare({}, [], "参照 @[asset:library-image]", [asset]);
         expect(task).toMatchObject({ operation: "reference_to_video", input: { referenceImages: [{ id: asset.id }] } });
     });
 
@@ -117,9 +117,9 @@ describe("画布视频提示词模式与实际任务", () => {
         await expect(prepare({ videoReferenceMode: "frames", videoStartFrameNodeId: "start" }, ["start", "other"], "参照 @图片2")).rejects.toThrow("首尾帧以外");
     });
 
-    test("工作流字段映射与专用的视频编辑操作不接入三段模式", () => {
+    test("工作流保留独立配置，旧 inpaint 节点进入视频编辑", () => {
         expect(canvasVideoReferenceMode(videoNode({ workflowProvider: "runninghub" }), true)).toBeUndefined();
-        expect(canvasVideoReferenceMode(videoNode({ videoEditOperation: "inpaint" }), true)).toBeUndefined();
+        expect(canvasVideoReferenceMode(videoNode({ videoEditOperation: "inpaint" }), true)).toBe("edit");
     });
 
     test("短剧投送的普通参考与续接帧共存，直到用户显式切换模式", async () => {

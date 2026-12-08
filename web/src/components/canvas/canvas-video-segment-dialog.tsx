@@ -1,46 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Input, InputNumber } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Input, InputNumber } from "antd";
 import { nanoid } from "nanoid";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Select } from "@/components/ui/base/select";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { ModelPicker } from "@/components/model-picker";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
-import { listVideoReferenceModels } from "@/lib/canvas/canvas-video-regeneration";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { modelRequestOptions, resolveCompatibleModel, type ModelRequirements } from "@/lib/model-selection";
+import { listVideoReferenceModels, videoReferenceOperationError, videoReferenceSegmentError } from "@/lib/canvas/canvas-video-regeneration";
+import { modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
 import { resolveVideoMediaUrl } from "@/services/file-storage";
 import type { AiConfig } from "@/stores/use-config-store";
-import type { CanvasNodeData, CanvasVideoEditOperation } from "@/types/canvas";
+import type { CanvasNodeData } from "@/types/canvas";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { CanvasToolComposer } from "./canvas-tool-composer";
 
 export type CanvasVideoSegmentItem = { id: string; startMs: number; endMs: number; sourceNodeId?: string; sourceStorageKey?: string; sourceUrl?: string };
-export type CanvasVideoSegmentParams = {
-    mode: "audio" | "video";
-    startMs: number;
-    endMs: number;
-    prompt?: string;
-    segments?: CanvasVideoSegmentItem[];
-    model?: string;
-    operation?: CanvasVideoEditOperation;
-};
+type VideoSegmentOperation = "reference_to_video" | "inpaint";
+export type CanvasVideoSegmentParams = { startMs: number; endMs: number } & ({ mode: "audio" } | { mode: "video"; prompt: string; segments: CanvasVideoSegmentItem[]; model: string; operation: VideoSegmentOperation });
 
 type Props = { node: CanvasNodeData; open: boolean; mode: "audio" | "video"; config: AiConfig; onClose: () => void; onConfirm: (params: CanvasVideoSegmentParams) => void };
-const operationLabels: Partial<Record<CanvasVideoEditOperation, string>> = {
-    extend: "视频续写",
-    inpaint: "局部修改",
-    replace_element: "元素替换",
-    camera_motion: "运镜调整",
-    style_transfer: "风格迁移",
-    reference_to_video: "参考视频生成",
-    enhance: "画质增强",
-};
+const videoUseOptions: { value: VideoSegmentOperation; label: string }[] = [
+    { value: "reference_to_video", label: "作为参考" },
+    { value: "inpaint", label: "编辑原片" },
+];
 
-/** 只选择一个模型参考或声音样本范围，专业剪辑交给外部工具。 */
 export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, onConfirm }: Props) {
     const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
-    const { message } = App.useApp();
     const player = useRef<HTMLVideoElement>(null);
     const [url, setUrl] = useState("");
     const [error, setError] = useState("");
@@ -48,9 +33,8 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
     const [start, setStart] = useState(0);
     const [end, setEnd] = useState(0);
     const [prompt, setPrompt] = useState("");
-    const models = useMemo(() => listVideoReferenceModels(config), [config]);
     const [model, setModel] = useState("");
-    const [operation, setOperation] = useState<CanvasVideoEditOperation>("reference_to_video");
+    const [operation, setOperation] = useState<VideoSegmentOperation>("reference_to_video");
     const submitted = useRef(false);
     useEffect(() => {
         if (!open) return;
@@ -62,7 +46,8 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
         setEnd(0);
         setDuration(0);
         setPrompt("");
-        setModel(models.includes(config.videoModel || config.model) ? config.videoModel || config.model : models[0] || "");
+        setModel("");
+        setOperation("reference_to_video");
         void resolveVideoMediaUrl(node.metadata?.storageKey, node.metadata?.content || "")
             .then((source) => {
                 if (active) {
@@ -80,33 +65,40 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
     const requirements = useMemo<ModelRequirements>(
         () => ({
             capability: "video",
-            input: { textCount: prompt.trim() ? 1 : 0, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0 },
+            input: { textCount: 1, imageCount: 0, videoCount: 1, audioCount: 0, characterCount: 0 },
             videoOperation: operation,
-            videoSeconds: config.videoSeconds,
-            options: modelRequestOptions(config, "video"),
         }),
-        [config, prompt, operation],
+        [operation],
     );
-    const resolvedModel = resolveCompatibleModel(config, model, requirements) || model;
-    const operations = useMemo(() => (resolvedModel ? modelCapabilityConfigFor(config, resolvedModel).video?.operations || [] : []).filter((value) => value in operationLabels) as CanvasVideoEditOperation[], [config, resolvedModel]);
-    useEffect(() => {
-        if (operations.length && !operations.includes(operation)) setOperation(operations[0]);
-    }, [operations, operation]);
+    const models = useMemo(
+        () => listVideoReferenceModels(config).filter((candidate) => !videoReferenceOperationError({ ...config, model: candidate }, operation) && !modelCompatibilityError(config, candidate, requirements)),
+        [config, operation, requirements],
+    );
+    const modelFilter = useCallback((candidate: string) => models.includes(candidate), [models]);
+    const preferredModel = model || config.videoModel || config.model;
+    const selectedModel = models.includes(preferredModel) ? preferredModel : "";
+    const editing = operation === "inpaint";
+    const usageLabel = editing ? "视频编辑" : "参考视频生成";
+    const submitLabel = editing ? "创建视频编辑节点" : "创建参考生成节点";
+    const range = { startMs: Math.round(start * 1000), endMs: Math.round(end * 1000) };
     const validRange = Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end <= duration && end - start >= 0.1;
-    const confirmDisabled = !validRange || Boolean(error) || (mode === "video" && !models.length);
+    const modelIssue = selectedModel ? "" : models.length ? `请选择支持${usageLabel}的模型` : `暂无支持${usageLabel}的可用模型`;
+    const segmentIssue = selectedModel && validRange ? videoReferenceSegmentError({ ...config, model: selectedModel }, range.endMs - range.startMs, operation) : "";
+    const confirmDisabled = !validRange || Boolean(error) || (mode === "video" && Boolean(modelIssue || segmentIssue));
     const confirm = () => {
-        if (submitted.current || !validRange) return;
-        if (mode === "video" && (!models.includes(resolvedModel) || !operations.includes(operation))) {
-            message.warning("请选择支持参考视频的模型与模式");
-            return;
-        }
-        const range = { startMs: Math.round(start * 1000), endMs: Math.round(end * 1000) };
+        if (submitted.current || confirmDisabled) return;
         submitted.current = true;
-        onConfirm(mode === "audio" ? { mode, ...range } : { mode, ...range, segments: [{ id: nanoid(), ...range, sourceNodeId: node.id }], model: resolvedModel, operation, prompt: prompt.trim() });
+        onConfirm(mode === "audio" ? { mode, ...range } : { mode, ...range, segments: [{ id: nanoid(), ...range, sourceNodeId: node.id }], model: selectedModel, operation, prompt: prompt.trim() });
     };
     return (
-        <AppModal open={open} onCancel={onClose} title={mode === "video" ? "选择参考片段" : "提取声音样本"} footer={null} width={640} centered destroyOnHidden>
+        <AppModal open={open} onCancel={onClose} title={mode === "video" ? "使用视频" : "提取声音样本"} footer={null} width={640} centered destroyOnHidden>
             <div className="space-y-4">
+                {mode === "video" ? (
+                    <div className="space-y-2">
+                        <SegmentedControl ariaLabel="视频用途" value={operation} onChange={setOperation} options={videoUseOptions} block />
+                        <p className="text-[var(--fs-label)] text-muted-foreground">{editing ? "待编辑视频 · 指定要修改的内容，新结果会保存为独立视频。" : "参考视频 · 借用这段视频的动作、运镜或风格生成新视频。"}</p>
+                    </div>
+                ) : null}
                 {url && !error ? (
                     <video
                         ref={player}
@@ -130,11 +122,11 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
                 <div className="flex flex-wrap items-end gap-3">
                     <label>
                         起点（秒）
-                        <InputNumber aria-label="参考片段起点（秒）" min={0} max={duration} step={0.1} value={start} onChange={(value) => setStart(value ?? 0)} />
+                        <InputNumber aria-label="片段起点（秒）" min={0} max={duration} step={0.1} value={start} onChange={(value) => setStart(value ?? 0)} />
                     </label>
                     <label>
                         终点（秒）
-                        <InputNumber aria-label="参考片段终点（秒）" min={0} max={duration} step={0.1} value={end} onChange={(value) => setEnd(value ?? 0)} />
+                        <InputNumber aria-label="片段终点（秒）" min={0} max={duration} step={0.1} value={end} onChange={(value) => setEnd(value ?? 0)} />
                     </label>
                     <Button
                         disabled={!duration}
@@ -161,7 +153,7 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
                     <CanvasToolComposer>
                         <div className="canvas-node-composer-header">
                             <label className="flex-1 text-[var(--fs-ui)] font-medium" htmlFor="canvas-video-segment-prompt">
-                                参考片段生成提示词
+                                {editing ? "编辑提示词" : "参考生成提示词"}
                             </label>
                             <div className="canvas-node-composer-window-tools">
                                 <CanvasPromptFontSizeControl compact />
@@ -176,18 +168,19 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
                                 value={prompt}
                                 onChange={(event) => setPrompt(event.target.value)}
                                 autoSize={{ minRows: 2, maxRows: 4 }}
-                                placeholder="描述希望生成的内容…"
+                                placeholder={editing ? "想改哪里？哪些内容要保留？" : "想参考原片的哪些动作、镜头或风格？"}
                             />
                         </div>
-                        <p className="text-[var(--fs-label)] text-muted-foreground">保存参考片段并连接一个待生成视频节点，确认后仍由你手动提交生成。</p>
+                        <p role="status" className="text-[var(--fs-label)] text-muted-foreground">
+                            {modelIssue || segmentIssue || "创建节点后，由你手动提交生成。"}
+                        </p>
                         <div className="canvas-node-composer-footer">
                             <div className="canvas-node-composer-model">
-                                <ModelPicker className="canvas-node-composer-model-trigger" config={config} value={resolvedModel} onChange={setModel} capability="video" requirements={requirements} fullWidth />
+                                <ModelPicker className="canvas-node-composer-model-trigger" config={config} value={selectedModel} onChange={setModel} capability="video" requirements={requirements} modelFilter={modelFilter} fullWidth />
                             </div>
-                            <Select ariaLabel="参考片段生成方式" size="small" value={operation} options={operations.map((value) => ({ value, label: operationLabels[value]! }))} onChange={(value) => setOperation(value as CanvasVideoEditOperation)} />
                             <div className="canvas-node-composer-send-tools">
-                                <SubmitButton className="canvas-node-generate-button" size="small" label="创建参考与生成节点" disabled={confirmDisabled} onClick={confirm}>
-                                    创建参考与生成节点
+                                <SubmitButton className="canvas-node-generate-button" size="small" label={submitLabel} disabled={confirmDisabled} onClick={confirm}>
+                                    {submitLabel}
                                 </SubmitButton>
                             </div>
                         </div>

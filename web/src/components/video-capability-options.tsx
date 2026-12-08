@@ -35,10 +35,23 @@ const operationLabels = new Map([
     ["depth", "相对深度"],
 ]);
 
-export function VideoOperationOptions({ profile, suggested, disabled, update }: { profile: VideoCapabilityConfig; suggested?: string[]; disabled: boolean; update: (patch: Partial<VideoCapabilityConfig>) => void }) {
+export function VideoOperationOptions({
+    profile,
+    suggested,
+    excludedOperation,
+    disabled,
+    update,
+}: {
+    profile: VideoCapabilityConfig;
+    suggested?: string[];
+    excludedOperation?: string;
+    disabled: boolean;
+    update: (patch: Partial<VideoCapabilityConfig>) => void;
+}) {
     const [expanded, setExpanded] = useState(false);
     const offered = profile.modeLimits ? Object.keys(profile.modeLimits) : suggested && !expanded ? suggested : operationLabels.keys();
     const options = new Set([...offered, ...profile.operations]);
+    if (excludedOperation) options.delete(excludedOperation);
     return (
         <fieldset disabled={disabled} className="min-w-0">
             <legend className="mb-2 text-sm font-semibold">支持模式</legend>

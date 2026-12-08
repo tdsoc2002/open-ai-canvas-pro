@@ -124,6 +124,7 @@ export type ImageCapabilityConfig = {
 
 export type VideoCapabilityConfig = {
     modeLimits?: VideoModelModes[string];
+    tack2ai?: { modes?: string[] };
     draft?: { resolution: string; finalResolutions: string[]; referenceOnly?: boolean };
     references: {
         maxTotalItems?: number;
@@ -556,7 +557,7 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.references.maxVideos = video.references.maxAudios = extended ? 10 : 3;
         video.references.maxTotalVideoDurationSeconds = video.references.maxTotalAudioDurationSeconds = seconds;
         video.duration = { selection: "range", min: 4, max: seconds, step: 1, default: 5 };
-        video.operations.push("reference_to_video", "audio_to_video", ...(extended ? ["inpaint", "extend"] : []));
+        video.operations.push("reference_to_video", "audio_to_video", ...(extended ? ["inpaint"] : []));
         video.ratios.unshift("adaptive");
         video.defaultRatio = "adaptive";
         video.defaultResolution = "720P";

@@ -84,7 +84,7 @@ describe("视频复刻草稿", () => {
 
     test("参考时长按模型检查；未知不猜测，普通全能参考不强制要求图片", () => {
         const metadata = { videoRemake: true, videoReferenceMode: "all" } as const;
-        expect(videoRemakeInputIssue(metadata, 1, [16000], { ...config, model })).toContain("参考片段");
+        expect(videoRemakeInputIssue(metadata, 1, [16000], { ...config, model })).toContain("使用视频");
         expect(videoRemakeInputIssue(metadata, 1, [1000], { ...config, model })).toContain("至少 2 秒");
         expect(videoRemakeInputIssue(metadata, 1, [0], { ...config, model })).toBe("");
         expect(videoRemakeInputIssue({ videoReferenceMode: "all" }, 0, [], config)).toBe("");

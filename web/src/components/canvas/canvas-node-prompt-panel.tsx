@@ -1,16 +1,16 @@
 import { mediaSettingIssues } from "@/lib/media-settings";
-import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoProfileForOperation } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { App, InputNumber } from "antd";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { FileText, Frame, LayoutList, LoaderCircle, Maximize2, PenLine, Plus, Video, X, type IconComponent } from "@/components/ui/icons";
+import { FileText, Frame, LayoutList, LoaderCircle, Maximize2, PenLine, PictureInPicture2, Plus, Video, X, type IconComponent } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
 import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
-import { modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, useEffectiveConfig } from "@/stores/use-config-store";
 import { canonicalGenerationMetadata, nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
 import { PROMPT_EDITOR_VIEWPORT_MARGIN } from "@/lib/canvas/canvas-prompt-editor-size";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
@@ -22,8 +22,13 @@ import { formatCreditQuote } from "@/lib/credit-format";
 import { modelCompatibilityError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import { formatBytes } from "@/lib/image-utils";
 import {
+    VIDEO_FRAME_MEDIA_ISSUE,
     canvasVideoFrameIssue,
     canvasVideoFrameNodeIds,
+    canvasVideoModelEditOperation,
+    canvasVideoModelModeIssue,
+    canvasVideoModeForModelSwitch,
+    canvasVideoModesForModel,
     canvasVideoOperation,
     canvasVideoReferenceMode,
     isIncompatibleVideoFrameMedia,
@@ -31,7 +36,7 @@ import {
     usesProjectedVideoReferences,
     videoReferenceOperation,
 } from "@/lib/canvas/canvas-video-reference-mode";
-import { videoRemakeInputIssue } from "@/lib/canvas/canvas-video-regeneration";
+import { tencentVideoEditDurationError, videoRemakeInputIssue } from "@/lib/canvas/canvas-video-regeneration";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import { getGenerationCount } from "@/lib/canvas/canvas-project-generation";
 import type { ImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
@@ -172,11 +177,16 @@ const VIDEO_MODE_ICONS: Record<CanvasVideoReferenceMode, IconComponent> = {
     ),
 };
 
-function isSingleFrameImageToVideo(videoProfile: ReturnType<typeof modelCapabilityConfigFor>["video"]) {
-    if (!videoProfile) return false;
-    const imageToVideoProfile = videoProfileForOperation(videoProfile, "image_to_video");
-    const roles = videoProfile.modeLimits?.image_to_video?.inputRoles;
-    return imageToVideoProfile.references.maxImages === 1 || Boolean(roles?.length && !roles.includes("last_frame"));
+function summarizeReferences(references: CanvasResourceReference[], hasPrompt: boolean) {
+    const videos = references.filter((item) => item.kind === "video");
+    return {
+        textCount: Number(hasPrompt) + references.filter((item) => item.kind === "text").length,
+        imageCount: references.filter((item) => item.kind === "image").length,
+        videoCount: videos.length,
+        audioCount: references.filter((item) => item.kind === "audio").length,
+        characterCount: references.filter((item) => item.kind === "character").length,
+        videoDurationsMs: videos.map((item) => item.durationMs ?? 0),
+    };
 }
 
 export function CanvasNodePromptPanel({
@@ -267,6 +277,7 @@ export function CanvasNodePromptPanel({
     const mediaMentions = mode === "video" && prompt.includes("@") ? splitMentionText(prompt, [...activeReferences, ...mentionedAssets]).flatMap((part) => (part.type === "mention" && part.reference.kind !== "text" ? [part.reference] : [])) : [];
     const inputReferences = mode === "video" ? [...activeReferences.filter((item) => item.nodeId !== node.id || mediaMentions.includes(item)), ...mentionedAssets] : activeReferences;
     const hasMedia = inputReferences.some((item) => item.kind !== "text");
+    const hasVideoInput = inputReferences.some((item) => item.kind === "video");
     const hasVisualReference = inputReferences.some((item) => item.kind === "image" || item.kind === "video" || item.kind === "character");
     const hasAudioReference = inputReferences.some((item) => item.kind === "audio");
     const hasVideoConnection = activeReferences.some((item) => item.nodeId !== node.id && item.kind === "video");
@@ -277,10 +288,7 @@ export function CanvasNodePromptPanel({
     const frameIds = canvasVideoFrameNodeIds(node.metadata, videoMode);
     const startFrameId = node.metadata?.videoStartFrameNodeId;
     const endFrameId = videoMode === "frames" ? node.metadata?.videoEndFrameNodeId : undefined;
-    const canMentionFrameReference = useCallback(
-        (item: CanvasResourceReference) => item.kind === "text" || item.kind === "skill" || (item.kind === "image" && (item.nodeId === startFrameId || item.nodeId === endFrameId)),
-        [startFrameId, endFrameId],
-    );
+    const canMentionFrameReference = useCallback((item: CanvasResourceReference) => item.kind === "text" || item.kind === "skill" || (item.kind === "image" && (item.nodeId === startFrameId || item.nodeId === endFrameId)), [startFrameId, endFrameId]);
     const shelfReferences =
         videoMode === "text"
             ? resolvedMentionReferences.filter((item) => item.kind === "text" || item.kind === "skill" || item.kind === "tool")
@@ -295,18 +303,12 @@ export function CanvasNodePromptPanel({
             : videoMode === "edit" || videoMode === "extend"
               ? inputReferences.filter((item) => item.kind !== "audio")
               : inputReferences;
-    const inputSummary = {
-        textCount: (prompt.trim() ? 1 : 0) + usedReferences.filter((item) => item.kind === "text").length,
-        imageCount: usedReferences.filter((item) => item.kind === "image").length,
-        videoCount: usedReferences.filter((item) => item.kind === "video").length,
-        audioCount: usedReferences.filter((item) => item.kind === "audio").length,
-        characterCount: usedReferences.filter((item) => item.kind === "character").length,
-        videoDurationsMs: mode === "video" ? usedReferences.filter((item) => item.kind === "video").map((item) => item.durationMs ?? 0) : undefined,
-    };
+    const inputSummary = summarizeReferences(usedReferences, Boolean(prompt.trim()));
+    const videoOperation = mode === "video" ? canvasVideoOperation(node, inputSummary) : undefined;
     const requirements: ModelRequirements = {
         capability: mode,
         input: inputSummary,
-        videoOperation: mode === "video" ? canvasVideoOperation(node, inputSummary) : undefined,
+        videoOperation,
         videoSeconds: mode === "video" ? (node.metadata?.seconds ?? globalConfig.videoSeconds) : undefined,
         options: modelRequestOptions(
             {
@@ -327,21 +329,21 @@ export function CanvasNodePromptPanel({
         ),
     };
     const config = buildNodeConfig(globalConfig, node, mode, requirements, referenceImageSize);
+    const tencentVideoEdit = videoMode === "edit" && resolveModelRequestConfig(config, config.model).interfaceType === "tencent-vod-vs";
+    const editSourceDuration = tencentVideoEdit && inputSummary.videoCount === 1 ? (inputSummary.videoDurationsMs?.[0] ?? 0) : 0;
+    const editSourceIssue = tencentVideoEdit && inputSummary.videoCount > 1 ? "腾讯视频编辑一次只能使用一段原片，请移除多余的视频。" : editSourceDuration > 0 ? tencentVideoEditDurationError(editSourceDuration) : "";
+    const editSourceSeconds = editSourceDuration > 0 && !editSourceIssue ? String(Math.ceil(editSourceDuration / 1000)) : undefined;
+    const resolvedOptions = modelRequestOptions(config, mode);
     const resolvedRequirements: ModelRequirements = {
         ...requirements,
-        options: modelRequestOptions(config, mode),
-        videoSeconds: mode === "video" ? config.videoSeconds : undefined,
+        options: tencentVideoEdit ? { ...resolvedOptions, size: "adaptive", videoSeconds: editSourceSeconds } : resolvedOptions,
+        videoSeconds: tencentVideoEdit ? editSourceSeconds : mode === "video" ? config.videoSeconds : undefined,
     };
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const imageToVideoProfile = videoProfile ? videoProfileForOperation(videoProfile, "image_to_video") : undefined;
     const frameImageMaxBytes = imageToVideoProfile?.references.maxImageBytes ?? 0;
-    const supportsReferenceToVideo =
-        !videoProfile ||
-        (hasMedia ? videoProfile.operations.includes(videoReferenceOperation("all", hasVisualReference, hasAudioReference)) : videoProfile.operations.includes("reference_to_video") || videoProfile.operations.includes("audio_to_video"));
-    const supportsImageToVideo = videoProfile ? videoProfile.operations.includes("image_to_video") && (imageToVideoProfile?.references.maxImages ?? 0) >= 1 : true;
-    const supportsVideoEdit = videoProfile ? videoProfile.operations.includes("inpaint") && videoProfile.references.maxVideos >= 1 : false;
-    const supportsVideoExtend = videoProfile ? videoProfile.operations.includes("extend") && videoProfile.references.maxVideos >= 1 : false;
-    const singleFrame = isSingleFrameImageToVideo(videoProfile);
+    const supportedVideoModes = canvasVideoModesForModel(config.model ? videoProfile : undefined);
+    const needsVideoEditModel = videoMode === "edit" && !canvasVideoModelEditOperation(videoProfile);
     const promptOptimizerProvider = useMemo(() => {
         if (!promptOptimizerEnabled || !promptOptimizerInstallation || !promptOptimizerPlugin.createPromptOptimizer) return null;
         return promptOptimizerPlugin.createPromptOptimizer(createPluginHostContext(promptOptimizerPlugin, promptOptimizerInstallation, globalConfig));
@@ -364,13 +366,13 @@ export function CanvasNodePromptPanel({
     });
     // 服务端按单任务报价，图片/视频按每单 1 个询价，显示时再乘实际单数。
     const quoteRequirements: ModelRequirements = mode === "image" || mode === "video" ? { ...resolvedRequirements, options: { ...resolvedRequirements.options, count: 1 } } : resolvedRequirements;
-    const quoteRequest = modelQuoteRequest(config, config.model, mode, quoteRequirements);
+    const quoteRequest = needsVideoEditModel || (tencentVideoEdit && !editSourceSeconds) ? undefined : modelQuoteRequest(config, config.model, mode, quoteRequirements);
     const quoteRequestKey = JSON.stringify(quoteRequest || null);
     const [quoteResult, setQuoteResult] = useState<{ requestKey: string; quote: LogicalModelQuote | null } | null>(null);
     const currentQuote = quoteResult?.requestKey === quoteRequestKey ? quoteResult : null;
     const routeQuote = creditsEnabled ? currentQuote?.quote : undefined;
     const costPending = creditsEnabled && Boolean(quoteRequest) && !currentQuote;
-    const credits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, batchCount) : configuredCredits;
+    const credits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, batchCount) : needsVideoEditModel || tencentVideoEdit ? undefined : configuredCredits;
     const canPickReferences = Boolean(onAddReference && !node.metadata?.locked);
     const referenceHint = canPickReferences ? "，输入 @ 引用素材" : "";
     const placeholder = selectedPresetPlaceholder || `${promptPlaceholder(mode, hasImageContent, hasTextContent)}${referenceHint}`;
@@ -395,26 +397,37 @@ export function CanvasNodePromptPanel({
         : "";
     const missingVideoInput = (videoMode === "all" && !hasMedia) || ((videoMode === "edit" || videoMode === "extend") && inputSummary.videoCount === 0);
     const hasIncompatibleMention =
-        (videoMode === "text" && mediaMentions.length > 0) ||
-        (showFrameSlots && mediaMentions.some((item) => !frameIds.includes(item.nodeId))) ||
-        ((videoMode === "edit" || videoMode === "extend") && mediaMentions.some((item) => item.kind === "audio"));
+        (videoMode === "text" && mediaMentions.length > 0) || (showFrameSlots && mediaMentions.some((item) => !frameIds.includes(item.nodeId))) || ((videoMode === "edit" || videoMode === "extend") && mediaMentions.some((item) => item.kind === "audio"));
     const remakeIssue = videoRemakeInputIssue(node.metadata, inputSummary.imageCount + inputSummary.characterCount, inputSummary.videoDurationsMs || [], config);
+    const modelSelectionInput = videoMode === "edit" && missingVideoInput ? { ...inputSummary, videoCount: 1 } : inputSummary;
+    const currentVideoChoice = videoMode && videoOperation ? { mode: videoMode, operation: videoOperation, input: modelSelectionInput } : undefined;
     const videoModelDisabledReason = (model: string) => {
-        const profile = modelCapabilityConfigFor(config, model).video;
-        const operation = requirements.videoOperation;
-        if (!profile || !operation) return "";
-        if (!profile.operations.includes(operation)) return "不支持当前生成模式";
-        if (showFrameSlots && videoProfileForOperation(profile, operation).references.maxImages < 1) return "不支持首帧图片";
-        if (videoMode === "frames" && isSingleFrameImageToVideo(profile)) return "不支持首尾帧";
-        if ((videoMode === "edit" || videoMode === "extend") && profile.references.maxVideos < 1) return "不支持参考视频";
-        return "";
+        if (isRunning && model !== config.model) return "生成中无法切换模型";
+        return canvasVideoModesForModel(modelCapabilityConfigFor(config, model).video).length ? "" : "该模型没有可用的视频生成模式";
     };
-    const videoModelSelectionIssue =
-        videoMode && config.model ? videoModelDisabledReason(config.model) || modelCompatibilityError(config, config.model, { capability: "video", input: inputSummary, videoOperation: requirements.videoOperation }) : "";
-    const videoModelIssue = videoModelSelectionIssue || (videoMode && config.model && modelCompatibilityError(config, config.model, resolvedRequirements));
+    const videoModelSelectionIssue = currentVideoChoice && config.model ? canvasVideoModelModeIssue(config, config.model, currentVideoChoice) : "";
+    const videoModelIssue = videoModelSelectionIssue || (videoMode && config.model ? modelCompatibilityError(config, config.model, resolvedRequirements) : "");
+    const videoSettingsUnavailable = !config.model || needsVideoEditModel || Boolean(videoModelSelectionIssue) || videoMode === "extend";
+    const videoModeInputIssue = videoMode === "text" && hasMedia ? "文生视频无法使用当前参考素材，请移除素材或切换模式。" : showFrameSlots && hasIncompatibleFrameMedia ? VIDEO_FRAME_MEDIA_ISSUE : "";
+    const videoEditHint = videoMode === "edit" && !isRunning ? (needsVideoEditModel ? "当前模型不支持视频编辑，请切换模型或生成模式。" : missingVideoInput ? t("canvasC.videoPromptTools.editVideoRequired") : editSourceIssue || videoModelIssue) : "";
+    const videoModeHint = videoEditHint || videoModeInputIssue || videoModelIssue || remakeIssue;
     const hasDraftReferences = config.videoDraftMode && videoDraftCapabilityFor(config, config.model)?.referenceOnly && usedReferences.some((reference) => reference.kind !== "text");
-    const isSubmitDisabled = Boolean(hasSettingsIssue || frameIssue || missingVideoInput || (showFrameSlots && hasIncompatibleFrameMedia) || hasIncompatibleMention || videoModelIssue || remakeIssue || (!prompt.trim() && !hasDraftReferences) || isRunning);
-    const showRemakeUpload = Boolean(remakeIssue && onUploadRemakeImage && !inputSummary.imageCount && !inputSummary.characterCount);
+    const isSubmitDisabled = Boolean(
+        videoMode === "extend" ||
+        needsVideoEditModel ||
+        hasSettingsIssue ||
+        frameIssue ||
+        missingVideoInput ||
+        editSourceIssue ||
+        videoModeInputIssue ||
+        hasIncompatibleMention ||
+        videoModelIssue ||
+        remakeIssue ||
+        (!prompt.trim() && !hasDraftReferences) ||
+        isRunning,
+    );
+    const remakeNeedsImage = Boolean(remakeIssue && inputSummary.videoCount && !inputSummary.imageCount && !inputSummary.characterCount);
+    const showRemakeUpload = remakeNeedsImage && Boolean(onUploadRemakeImage);
     const uploadReference = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Audio || (videoMode && !showRemakeUpload) ? onUploadReference : undefined;
     const referenceUploadDisabled = Boolean(node.metadata?.locked) || isRunning || uploadingReference;
     const canOptimizePrompt = Boolean(promptOptimizerProvider) && (mode === "image" || mode === "video");
@@ -505,37 +518,55 @@ export function CanvasNodePromptPanel({
 
     const removeMotionToolMention = () => updatePromptFromCurrent((currentPrompt) => removeToolMentions(currentPrompt, "motion"));
 
-    const changeModel = (model: string) => {
-        if (model === config.model || (videoMode && videoModelDisabledReason(model))) return;
-        onConfigChange(node.id, {
-            model,
-            ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
-        });
-    };
-
     const chooseReferenceFile = (frame?: CanvasVideoFrameKey) => {
         videoReferenceFrameRef.current = frame;
         referenceInputRef.current?.click();
     };
 
-    const changeVideoMode = (next: CanvasVideoReferenceMode) => {
-        if (isRunning || (isVideoFrameReferenceMode(next) && hasIncompatibleFrameMedia)) return;
-        if (next === videoMode && !usesProjectedVideoReferences(node)) return;
-        const operation = videoReferenceOperation(next, hasVisualReference, hasAudioReference);
-        const nextProfile = videoProfile?.modeLimits?.[operation] && videoProfileForOperation(videoProfile, operation);
+    const changeModel = (model: string) => {
+        if (model === config.model || (videoMode && isRunning)) return;
+        const targetProfile = videoMode ? modelCapabilityConfigFor(config, model).video : undefined;
+        const inputs = usedReferences === inputReferences ? inputSummary : summarizeReferences(inputReferences, Boolean(prompt.trim()));
+        const next = videoMode && targetProfile ? canvasVideoModeForModelSwitch(targetProfile, videoMode, inputs, videoFrameOptions.length) : undefined;
+        if (videoMode && !next) return;
+        const editOperation = next === "edit" ? canvasVideoModelEditOperation(targetProfile, videoOperation) : undefined;
+        const modePatch = next && (next !== videoMode || (editOperation && editOperation !== videoOperation)) ? videoModePatch(next, targetProfile) : {};
+        onConfigChange(node.id, {
+            model,
+            ...modePatch,
+            ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
+        });
+    };
+
+    const videoModePatch = (next: CanvasVideoReferenceMode, profile?: VideoCapabilityConfig): Partial<CanvasNodeMetadata> => {
+        const operation = (next === "edit" ? canvasVideoModelEditOperation(profile, videoOperation) : undefined) ?? videoReferenceOperation(next, hasVisualReference, hasAudioReference);
+        const nextProfile = profile?.modeLimits?.[operation] && videoProfileForOperation(profile, operation);
         const keptStartFrame = node.metadata?.videoStartFrameNodeId && videoFrameOptions.some((item) => item.nodeId === node.metadata?.videoStartFrameNodeId) ? node.metadata.videoStartFrameNodeId : videoFrameOptions[0]?.nodeId;
         const keptEndFrame =
             node.metadata?.videoEndFrameNodeId && node.metadata.videoEndFrameNodeId !== keptStartFrame && videoFrameOptions.some((item) => item.nodeId === node.metadata?.videoEndFrameNodeId)
                 ? node.metadata.videoEndFrameNodeId
                 : videoFrameOptions.find((item) => item.nodeId !== keptStartFrame)?.nodeId;
-        onConfigChange(node.id, {
+        return {
             videoReferenceMode: next,
             ...(node.metadata?.videoRemake ? { videoRemake: undefined } : {}),
             videoEditOperation: operation,
-            ...(nextProfile?.ratios.length && !nextProfile.ratios.includes(config.size) ? { size: nextProfile.defaultRatio } : {}),
+            ...(next !== "edit" && nextProfile?.ratios.length && !nextProfile.ratios.includes(config.size) ? { size: nextProfile.defaultRatio } : {}),
             videoStartFrameNodeId: isVideoFrameReferenceMode(next) ? keptStartFrame : undefined,
-            videoEndFrameNodeId: next === "frames" && !singleFrame ? keptEndFrame : undefined,
-        });
+            videoEndFrameNodeId: next === "frames" ? keptEndFrame : undefined,
+        };
+    };
+
+    const videoModeDisabled = (next: CanvasVideoReferenceMode) => {
+        if (isRunning && next !== videoMode) return true;
+        if (next === "text") return hasMedia;
+        if (next === "all") return Boolean(hasMedia && !videoProfile?.operations.includes(videoReferenceOperation("all", hasVisualReference, hasAudioReference)));
+        if (next === "edit") return !hasVideoInput;
+        return isVideoFrameReferenceMode(next) && hasIncompatibleFrameMedia;
+    };
+
+    const changeVideoMode = (next: CanvasVideoReferenceMode) => {
+        if (isRunning || !supportedVideoModes.includes(next) || videoModeDisabled(next) || (next === videoMode && !usesProjectedVideoReferences(node))) return;
+        onConfigChange(node.id, videoModePatch(next, videoProfile));
     };
 
     const submit = () => {
@@ -556,6 +587,14 @@ export function CanvasNodePromptPanel({
 
     const renderVideoModeControl = (expanded: boolean) => {
         if (!videoMode) return null;
+        const labels = {
+            text: t("canvasC.videoPromptTools.textMode"),
+            all: t("canvasC.videoPromptTools.allMode"),
+            image: t("canvasC.videoPromptTools.imageMode"),
+            frames: t("canvasC.videoPromptTools.frameMode"),
+            edit: t("canvasC.videoPromptTools.editMode"),
+            extend: t("canvasC.videoPromptTools.retiredExtendMode"),
+        };
         return (
             <CanvasComposerSelect<CanvasVideoReferenceMode>
                 className="canvas-video-reference-mode"
@@ -569,24 +608,18 @@ export function CanvasNodePromptPanel({
                 getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                 ariaLabel={t("canvasC.videoPromptTools.mode")}
                 value={videoMode}
-                disabled={Boolean(node.metadata?.locked)}
+                labelRender={({ value, label }) => labels[value as CanvasVideoReferenceMode] ?? label}
+                disabled={Boolean(node.metadata?.locked) || !supportedVideoModes.length}
                 optionRender={(option) => {
                     const OptionIcon = VIDEO_MODE_ICONS[option.data.value as CanvasVideoReferenceMode] ?? Video;
                     return (
                         <span className="canvas-video-reference-mode-option">
                             <OptionIcon className="canvas-video-reference-mode-option-icon" aria-hidden />
-                            <span>{option.data.label}</span>
+                            <span title={option.data.value === "edit" && !hasVideoInput ? t("canvasC.videoPromptTools.editVideoRequired") : undefined}>{option.data.label}</span>
                         </span>
                     );
                 }}
-                options={[
-                    { value: "text", label: t("canvasC.videoPromptTools.textMode"), disabled: isRunning && videoMode !== "text" },
-                    { value: "all", label: t("canvasC.videoPromptTools.allMode"), disabled: isRunning ? videoMode !== "all" : !supportsReferenceToVideo },
-                    { value: "image", label: t("canvasC.videoPromptTools.imageMode"), disabled: hasIncompatibleFrameMedia || (isRunning ? videoMode !== "image" : !supportsImageToVideo) },
-                    { value: "frames", label: t("canvasC.videoPromptTools.frameMode"), disabled: hasIncompatibleFrameMedia || (isRunning ? videoMode !== "frames" : !supportsImageToVideo || singleFrame) },
-                    { value: "edit", label: t("canvasC.videoPromptTools.editMode"), disabled: isRunning ? videoMode !== "edit" : !supportsVideoEdit },
-                    { value: "extend", label: t("canvasC.videoPromptTools.extendMode"), disabled: isRunning ? videoMode !== "extend" : !supportsVideoExtend },
-                ]}
+                options={supportedVideoModes.map((value) => ({ value, label: labels[value], disabled: videoModeDisabled(value) }))}
                 onChange={changeVideoMode}
             />
         );
@@ -608,7 +641,7 @@ export function CanvasNodePromptPanel({
                         {uploadingReference ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden /> : <Plus aria-hidden />}
                         {mode === "audio"
                             ? "上传参考音频"
-                            : mode !== "video" || showRemakeUpload
+                            : mode !== "video" || remakeNeedsImage
                               ? "上传参考图"
                               : videoMode === "edit" && inputSummary.videoCount === 0
                                 ? "上传待编辑视频"
@@ -736,16 +769,22 @@ export function CanvasNodePromptPanel({
 
     const renderComposerControls = (expanded: boolean) => (
         <div className="canvas-node-composer-footer">
+            {videoModeHint ? (
+                <p role="status" className="basis-full text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
+                    {videoModeHint}
+                </p>
+            ) : null}
             <div className="canvas-node-composer-model">
                 <ModelPicker
                     className="canvas-node-composer-model-trigger"
                     fullWidth
                     config={config}
-                    value={videoModelSelectionIssue ? "" : config.model}
+                    value={config.model}
                     onChange={changeModel}
                     capability={mode}
                     placeholder={mode === "text" ? "选择文本模型" : undefined}
-                    requirements={resolvedRequirements}
+                    requirements={modelSelectionInput === inputSummary ? resolvedRequirements : { ...resolvedRequirements, input: modelSelectionInput }}
+                    matchCurrentRequirements={!videoMode}
                     modelDisabledReason={videoMode ? videoModelDisabledReason : undefined}
                     onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                     showSelectedPrice={false}
@@ -816,16 +855,24 @@ export function CanvasNodePromptPanel({
                         onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
                     />
                 ) : mode === "video" ? (
-                    <CanvasVideoSettingsPopover
-                        config={config}
-                        operation={resolvedRequirements.videoOperation}
-                        countLimit={videoBatchMax}
-                        videoCount={videoGenerationCount}
-                        composerTrigger
-                        placement={expanded ? "bottomRight" : "bottomLeft"}
-                        getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
-                        onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
-                    />
+                    videoSettingsUnavailable ? (
+                        <button type="button" disabled className="canvas-node-composer-control disabled:cursor-not-allowed disabled:opacity-50">
+                            <PictureInPicture2 className="canvas-node-composer-control-icon" aria-hidden />
+                            {t("canvasC.videoSettings.label")}
+                        </button>
+                    ) : (
+                        <CanvasVideoSettingsPopover
+                            config={config}
+                            operation={resolvedRequirements.videoOperation}
+                            sourceDurationMs={tencentVideoEdit ? editSourceDuration : undefined}
+                            countLimit={videoBatchMax}
+                            videoCount={videoGenerationCount}
+                            composerTrigger
+                            placement={expanded ? "bottomRight" : "bottomLeft"}
+                            getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
+                            onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
+                        />
+                    )
                 ) : mode === "audio" ? (
                     <CanvasAudioSettingsPopover
                         config={{ ...config, audioVoiceBindings: canvasAudioVoiceBindings(node.metadata) }}
@@ -857,7 +904,7 @@ export function CanvasNodePromptPanel({
                                     thumbnailSlots
                                     metadata={videoMode === "image" ? { ...node.metadata, videoEndFrameNodeId: undefined } : node.metadata}
                                     frameOptions={videoFrameOptions}
-                                    singleFrame={videoMode === "image" || singleFrame}
+                                    singleFrame={videoMode === "image" || !supportedVideoModes.includes("frames")}
                                     disabled={referenceUploadDisabled}
                                     onMetadataChange={(patch) => onConfigChange(node.id, patch)}
                                     onUploadFrame={uploadReference ? chooseReferenceFile : undefined}
@@ -929,7 +976,7 @@ export function CanvasNodePromptPanel({
                     <input
                         ref={referenceInputRef}
                         type="file"
-                        accept={mode === "audio" ? "audio/*,.mp3,.wav" : mode === "video" ? (showFrameSlots ? "image/*" : videoMode === "edit" || videoMode === "extend" ? "video/*,image/*" : "image/*,video/*,audio/*,.mp3,.wav") : "image/*"}
+                        accept={mode === "audio" ? "audio/*,.mp3,.wav" : mode !== "video" || showFrameSlots || remakeNeedsImage ? "image/*" : videoMode === "edit" || videoMode === "extend" ? "video/*,image/*" : "image/*,video/*,audio/*,.mp3,.wav"}
                         hidden
                         onChange={async (event) => {
                             const file = event.currentTarget.files?.[0];

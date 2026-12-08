@@ -15,7 +15,9 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         imageMode: "画像から動画",
         frameMode: "開始・終了フレーム",
         editMode: "動画編集",
-        extendMode: "動画の続き",
+        retiredExtendMode: "動画の続き（無効）",
+        noVideoEditModel: "利用できる動画編集モデルがありません。管理者に有効化を依頼してください。",
+        editVideoRequired: "編集する動画をアップロードするか接続してください。",
         swap: "開始・終了フレームを入れ替える",
         imageCount: "画像 {{count}}",
         videoCount: "動画 {{count}}",
@@ -28,6 +30,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         none: "指定しない",
     },
     videoSettings: {
+        followSource: "元動画に合わせる",
         label: "動画設定",
         outputCount: "{{count}}本",
     },
