@@ -159,18 +159,23 @@ export function VideoNodeContent({ node, theme, mediaPlayback }: CanvasNodeConte
 
     return (
         <div ref={playerBoxRef} className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[var(--node-radius)] bg-black">
-            {preview ? (
-                <CanvasVideoPreviewImage
-                    node={node}
-                    alt={`${node.title || "视频"} 静态预览`}
-                    loading="eager"
-                    decoding="sync"
-                    draggable={false}
-                    className={`absolute inset-0 size-full select-none object-contain transition-opacity duration-150 ${videoReady ? "opacity-0" : "opacity-100"}`}
-                    fallback={<Video className="size-7 text-white/40" />}
-                />
-            ) : !url || loading ? (
-                <InactiveMediaCard icon={<Video className="size-7" />} title={node.title || "视频"} hint={loading ? "正在加载视频" : "视频资源不可用"} theme={theme} />
+            {/* 远程封面的容器保留在 DOM 中，整层退出布局才能避免挤压播放器。 */}
+            {preview || !url || loading ? (
+                <div className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-150 ${videoReady ? "opacity-0" : "opacity-100"}`}>
+                    {preview ? (
+                        <CanvasVideoPreviewImage
+                            node={node}
+                            alt={`${node.title || "视频"} 静态预览`}
+                            loading="eager"
+                            decoding="sync"
+                            draggable={false}
+                            className="absolute inset-0 size-full select-none object-contain"
+                            fallback={<Video className="size-7 text-white/40" />}
+                        />
+                    ) : (
+                        <InactiveMediaCard icon={<Video className="size-7" />} title={node.title || "视频"} hint={loading ? "正在加载视频" : "视频资源不可用"} theme={theme} />
+                    )}
+                </div>
             ) : null}
             {url ? (
                 <div className={`relative z-[1] transition-opacity duration-150 ${videoReady ? "opacity-100" : "opacity-0"}`} style={{ width: fitWidth, height: Math.round(fitHeight) }}>
