@@ -1,13 +1,15 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "@/components/ui/icons";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "@/components/ui/icons";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { cn } from "@/lib/utils";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
 import { listRemoteCanvasProjectsPage, type CanvasLibrarySummary } from "@/services/api/user-data";
+import { trackSiteTrafficAction } from "@/services/site-traffic";
+import { canvasDraftNavigationState, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveBackendApiUrl } from "@/stores/use-config-store";
 import { useCreationSidebarHistory } from "@/hooks/use-creation-sidebar-history";
 import { useUserStore } from "@/stores/use-user-store";
@@ -15,14 +17,23 @@ import { CanvasNodeType } from "@/types/canvas";
 
 const PAGE_SIZE = 5;
 
-function HistorySection({ title, action, children, loading }: { title: string; action?: ReactNode; children: ReactNode; loading?: boolean }) {
+function HistorySection({ title, action, children, loading }: { title: string; action: ReactNode; children: ReactNode; loading: boolean }) {
+    const contentId = useId();
+    const [expanded, setExpanded] = useState(true);
     return (
-        <section className="workspace-history-section" aria-label={title} aria-busy={loading || undefined}>
+        <section className="workspace-history-section" aria-label={title}>
             <header className="workspace-history-heading">
-                <h2>{title}</h2>
+                <h2>
+                    <button type="button" className="workspace-history-toggle" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((value) => !value)}>
+                        <span>{title}</span>
+                        {expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+                    </button>
+                </h2>
                 {action}
             </header>
-            {children}
+            <div id={contentId} className="workspace-history-content" hidden={!expanded} aria-busy={loading || undefined}>
+                {children}
+            </div>
         </section>
     );
 }
@@ -147,7 +158,9 @@ function CanvasThumbnail({ project }: { project: CanvasLibrarySummary }) {
 
 function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const hydrated = useUserStore((state) => state.hydrated);
+    const canvasHydrated = useCanvasStore((state) => state.hydrated);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     const loadingMore = useRef(false);
     const query = useInfiniteQuery({
@@ -180,14 +193,26 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     const preload = () => {
         void loadCanvasProjectPage().catch(() => undefined);
     };
+    const createCanvas = () => {
+        trackSiteTrafficAction("new_canvas");
+        const id = useCanvasStore.getState().createDraftProject(t("create.recent.untitledCanvas"));
+        onNavigate();
+        navigate(`/canvas/${id}`, { state: canvasDraftNavigationState(id) });
+    };
+    const createLabel = t("create.agentEntry.compactNewCanvas");
     return (
         <HistorySection
             title={t("nav.sidebar.canvases")}
             loading={query.isPending || query.isFetchingNextPage}
             action={
-                <Link to="/canvas" className="workspace-history-all" onClick={onNavigate}>
-                    {t("nav.sidebar.viewAll")}
-                </Link>
+                <div className="flex shrink-0">
+                    <button type="button" className="workspace-history-action" aria-label={createLabel} title={createLabel} disabled={!hydrated || !canvasHydrated} onClick={createCanvas} onPointerEnter={preload} onFocus={preload}>
+                        <Plus aria-hidden />
+                    </button>
+                    <Link to="/canvas" className="workspace-history-action workspace-history-view-all" onClick={onNavigate}>
+                        {t("nav.sidebar.viewAll")}
+                    </Link>
+                </div>
             }
         >
             {query.isPending ? (
