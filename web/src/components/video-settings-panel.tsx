@@ -27,6 +27,7 @@ const outputGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,120px),1fr))
 
 type VideoSettingsPanelProps = {
     operation?: string;
+    sourceDurationMs?: number;
     config: AiConfig;
     onConfigChange: (key: "vquality" | "size" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoArkPrivateAssetUpload" | "videoCount", value: string) => void;
     theme: CanvasTheme;
@@ -57,7 +58,7 @@ function VideoSettingsControls({ config, operation, compact = false, showTitle =
     if (protocol === "volcengine-jimeng-video") {
         return <JiMengVideoSettingsPanel {...panelProps} />;
     }
-    if (isSeedanceVideoConfig(config)) {
+    if (protocol === "tencent-vod-vs" || isSeedanceVideoConfig(config)) {
         return <SeedanceVideoSettingsPanel {...panelProps} />;
     }
 
@@ -157,6 +158,7 @@ function SeedanceVideoSettingsPanel({
     config,
     profile,
     priceTiers,
+    sourceDurationMs,
     onConfigChange,
     theme,
     showTitle,
@@ -168,6 +170,8 @@ function SeedanceVideoSettingsPanel({
     const model = modelOptionName(config.model || config.videoModel);
     const { resolution, ratio, seconds } = preserveVideoSettings(profile, { resolution: config.vquality, ratio: config.size, seconds: config.videoSeconds }, resolveModelRequestConfig(config, config.model || config.videoModel).interfaceType);
     const duration = Number(seconds);
+    const followSource = sourceDurationMs !== undefined;
+    const pricingDuration = followSource ? (sourceDurationMs > 0 ? Math.ceil(sourceDurationMs / 1000) : undefined) : duration;
     const useArkPrivateAssets = boolConfig(config.videoArkPrivateAssetUpload, true);
     const isArkSeedance = isVolcengineArkVideoProtocol(resolveModelRequestConfig(config, config.model).interfaceType);
 
@@ -179,7 +183,7 @@ function SeedanceVideoSettingsPanel({
                     <div className={optionGrid}>
                         {profile.resolutions.toSorted(compareVideoResolutions).map((value) => {
                             const item = { value, label: formatVideoResolutionLabel(value) };
-                            const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, duration);
+                            const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, pricingDuration);
                             return (
                                 <OptionPill key={item.value} selected={resolution === item.value} disabled={disabled} theme={theme} onClick={() => onConfigChange("vquality", item.value)}>
                                     {item.label}
@@ -189,10 +193,12 @@ function SeedanceVideoSettingsPanel({
                     </div>
                     {isSeedanceFastModel(model) ? <div className="text-[var(--fs-tiny)] leading-4 opacity-55">fast 模型自动使用 720P</div> : null}
                 </SettingGroup>
-                <VideoRatioOptions ratios={profile.ratios} selected={ratio} theme={theme} onChange={(value) => onConfigChange("size", value)} />
+                {followSource ? null : <VideoRatioOptions ratios={profile.ratios} selected={ratio} theme={theme} onChange={(value) => onConfigChange("size", value)} />}
                 {compact ? null : (
                     <>
-                        <VideoDurationControl profile={profile} value={duration} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
+                        {followSource ? null : (
+                            <VideoDurationControl profile={profile} value={duration} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
+                        )}
                         {!config.videoDraftMode && countLimit && countLimit > 1 ? <VideoCountOptions countLimit={countLimit} selected={videoCount ?? 1} theme={theme} onChange={(value) => onConfigChange("videoCount", String(value))} /> : null}
                         <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
                         {isArkSeedance ? (
@@ -399,14 +405,14 @@ function modelPriceTiers(config: AiConfig) {
     return cost?.logicalPriceTiers || [];
 }
 
-function hasPriceTierForVideoSelection(tiers: ReturnType<typeof modelPriceTiers>, resolution: string, seconds: number) {
+function hasPriceTierForVideoSelection(tiers: ReturnType<typeof modelPriceTiers>, resolution: string, seconds: number | undefined) {
     if (!tiers.length) return true;
     const normalizedResolution = normalizeTierResolution(resolution);
     return tiers.some((tier) => {
         const selector = tier.selector || {};
         const tierResolution = selector.vquality || tier.resolution;
         const tierSeconds = selector.videoSeconds ? Number(selector.videoSeconds) : tier.videoSeconds;
-        return (tierResolution === "*" || !tierResolution || normalizeTierResolution(tierResolution) === normalizedResolution) && (!tierSeconds || tierSeconds === seconds);
+        return (tierResolution === "*" || !tierResolution || normalizeTierResolution(tierResolution) === normalizedResolution) && (seconds === undefined || !tierSeconds || tierSeconds === seconds);
     });
 }
 

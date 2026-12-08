@@ -123,9 +123,24 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	routed, normalizedInput, err := s.resolveTaskModelSelection(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled)
+	contentOwnerID := firstNonEmpty(req.contentOwnerID, userID)
+	routed, normalizedInput, err := s.resolveTaskModelSelection(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled, contentOwnerID)
 	if err != nil {
 		return nil, err
+	}
+	if stringValue(inputConfigValue(normalizedInput, "interfaceType")) == string(model.ChannelInterfaceTencentVODVS) {
+		metadata, _ := normalizedInput["metadata"].(map[string]any)
+		operation := strings.TrimSpace(req.Operation)
+		if operation == "" && isTencentVODEditOperation(firstNonEmpty(metadataString(metadata, "videoEditOperation"), metadataString(metadata, "videoOperation"))) {
+			return nil, InvalidModelSelection("腾讯 VOD VS 视频编辑必须显式指定任务操作")
+		}
+		if operation != "" {
+			if metadata == nil {
+				metadata = map[string]any{}
+				normalizedInput["metadata"] = metadata
+			}
+			metadata["videoEditOperation"] = operation
+		}
 	}
 
 	if strings.HasPrefix(taskType, "video_") && !hasExecutableProviderVideoConfig(normalizedInput) {
@@ -148,7 +163,6 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	contentOwnerID := firstNonEmpty(req.contentOwnerID, userID)
 	activeTasks, err := s.repo.ActiveTaskCountForUser(contentOwnerID)
 	if err != nil {
 		return nil, err
@@ -336,7 +350,7 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 }
 
 // resolveTaskModelSelection 根据请求选择系统渠道模型或逻辑模型。
-func (s *Service) resolveTaskModelSelection(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool) (*RoutedModel, map[string]any, error) {
+func (s *Service) resolveTaskModelSelection(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool, contentOwner ...string) (*RoutedModel, map[string]any, error) {
 	if frontendEnabled && !taskInputUsesSystemChannel(input) {
 		if logicalModelID == "" {
 			return nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
@@ -351,6 +365,18 @@ func (s *Service) resolveTaskModelSelection(userID string, input map[string]any,
 		if err != nil {
 			return nil, input, err
 		}
+		if routed.ChannelModel.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODEditOperation(operation) {
+			options := maps.Clone(intent.Options)
+			if err := s.applyTencentVODEditBillingSettings(options, input, firstNonEmpty(contentOwner...)); err != nil {
+				return nil, input, err
+			}
+			intent.Options = options
+			routed, err = s.resolveLogicalModel(access, logicalModelID, intent, routed.Route.ID)
+			if err != nil {
+				return nil, input, err
+			}
+			input["capabilityOptions"] = maps.Clone(routed.Intent.Options)
+		}
 		if normalizeCapability(routed.Intent.Capability) == "image" && routed.Intent.Options != nil {
 			input["capabilityOptions"] = maps.Clone(routed.Intent.Options)
 		}
@@ -364,7 +390,7 @@ func (s *Service) resolveTaskModelSelection(userID string, input map[string]any,
 	if err != nil {
 		return nil, input, err
 	}
-	resolvedInput, err := s.resolveSystemChannelModelSelection(access, input, taskType, operation)
+	resolvedInput, err := s.resolveSystemChannelModelSelection(access, input, taskType, operation, contentOwner...)
 	return nil, resolvedInput, err
 }
 
@@ -549,7 +575,7 @@ func rejectPersonalTaskProvider(input map[string]any) error {
 // resolveSystemChannelModelSelection 是系统渠道任务的 admission 边界。
 // 客户端只负责表达创作参数；模型协议、能力合同、价格档和上游模型标识必须从服务端记录重建，
 // 避免出现“按一个规格校验/计费，却按另一个规格执行”的跨阶段漂移。
-func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, input map[string]any, taskType string, operation string) (map[string]any, error) {
+func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, input map[string]any, taskType string, operation string, contentOwner ...string) (map[string]any, error) {
 	config, ok := input["config"].(map[string]any)
 	if !ok {
 		return input, InvalidModelSelection("缺少模型配置")
@@ -633,6 +659,11 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 		capabilitySpec = &spec
 	}
 	applyChannelCapabilityDefaults(nextConfig, channelModel.Capability, capabilityConfig)
+	if channelModel.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODEditOperation(operation) {
+		if err := s.applyTencentVODEditBillingSettings(nextConfig, input, firstNonEmpty(contentOwner...)); err != nil {
+			return input, err
+		}
+	}
 	if capabilityConfig != nil && capabilityConfig.Image != nil && capabilityConfig.Image.Parameters != nil {
 		parameters := capabilityConfig.Image.Parameters
 		values := declaredImageParameterValues(nextConfig, parameters)

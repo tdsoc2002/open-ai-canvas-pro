@@ -39,7 +39,8 @@ function mountPromptPanel() {
     const noop = () => {};
     function Panel({ connected, frames, isRunning }: { connected: boolean; frames: boolean; isRunning: boolean }) {
         const [metadata, setMetadata] = useState(target.metadata);
-        const node: CanvasNodeData = { ...target, metadata: { ...metadata, videoReferenceMode: frames ? "frames" : "text" } };
+        const modeMetadata: Partial<CanvasNodeData["metadata"]> = frames ? { videoReferenceMode: "frames" } : { videoReferenceMode: undefined, videoStartFrameNodeId: undefined, videoEndFrameNodeId: undefined };
+        const node: CanvasNodeData = { ...target, metadata: { ...metadata, ...modeMetadata } };
         const references = connected ? buildCanvasNodeMentionReferenceMap([image, node], [{ id: "ref", fromNodeId: image.id, toNodeId: node.id }]).get(node.id) : undefined;
         return (
             <CanvasNodePromptPanel
@@ -160,7 +161,8 @@ test("生成中的文生视频可展开查看模式，其他模式不可选", as
         expect(selected?.textContent?.trim()).toBe(translate("canvasC.videoPromptTools.textMode"));
         expect(selected?.getAttribute("aria-disabled")).toBe("false");
         const alternatives = options.filter((option) => option !== selected);
-        expect(alternatives.map((option) => option.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
+        expect(alternatives.map((option) => option.textContent?.trim())).toEqual([translate("canvasC.videoPromptTools.allMode"), translate("canvasC.videoPromptTools.imageMode"), translate("canvasC.videoPromptTools.frameMode")]);
+        expect(alternatives.every((option) => option.getAttribute("aria-disabled") === "true")).toBe(true);
     } finally {
         await dispose();
     }

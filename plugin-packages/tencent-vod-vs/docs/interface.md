@@ -6,7 +6,9 @@
 
 宿主限制参考素材为可公网访问的受策略约束链接；支持文生视频、首帧、首尾帧和全模态参考。2.0 系列固定时长 4–15 秒；2.5 支持 4–30 秒，首帧模式须选择自适应画幅。2.0 支持 480P/720P/1080P/4K，2.0-fast/mini 支持 480P/720P，2.5 支持 480P/720P/1080P。
 
-当前产品入口只开放固定秒数，自动时长仍待接入报价及结算。2.5 支持视频编辑与续写，以及短剧参考图编号与带人脸参考图静默登记虚拟人像；该直连不包含源点动力的网关计费与跨账号素材池。
+VS 2.5 的视频编辑使用一条 4–30 秒的原片。宿主将操作映射为 `omni_reference_task_type=edit`、`OutputConfig.Duration=-1` 和 `OutputConfig.AspectRatio=adaptive`，平台用原片时长估算生成用量。VS 2.5 的全能参考使用 `omni_reference_task_type=reference`，画幅和时长由调用方设置。
+
+影策支持短剧参考图编号与带人脸参考图静默登记虚拟人像。
 
 官方接口：[创建 AIGC 视频](https://cloud.tencent.com/document/api/266/126239) · [查询任务详情](https://cloud.tencent.com/document/api/266/33431)。
 
@@ -20,7 +22,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-vod-vs",
   "name": "腾讯云 VOD VS 直连",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "乐见画布",
   "description": "管理员配置腾讯云点播，自主直连 VS 视频生成，不经过源点动力。",
   "permissions": [
@@ -157,7 +159,7 @@
             "type": "string",
             "required": false,
             "mapping": "providerOptions.tencent-vod-vs.omni_reference_task_type",
-            "description": "全模态任务类型：auto、reference、edit 或 extend（edit 与 extend 仅限 VS 2.5）。"
+            "description": "全模态任务类型：auto、reference 或 edit（edit 仅限 VS 2.5）。"
           },
           {
             "name": "bitrate_mode",

@@ -215,6 +215,19 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	if capability == "" {
 		return nil, BadAuthRequest("报价请求缺少模型能力类型")
 	}
+	if routed.ChannelModel.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODEditOperation(intent.Operation) {
+		input := quoteInput(intent, routed.ChannelModel.ModelKey)
+		options := input["config"].(map[string]any)
+		if err := s.applyTencentVODEditBillingSettings(options, input, ""); err != nil {
+			return nil, err
+		}
+		intent.Options = mergeIntentDefaults(intent.Options, nil)
+		intent.Options["size"], intent.Options["videoSeconds"] = options["size"], options["videoSeconds"]
+		routed, err = s.resolveLogicalModel(access, logicalModelID, intent, routed.Route.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	resolvedIntent := intent
 	resolvedIntent.Options = mergeIntentDefaults(intent.Options, routed.Defaults)
 	input := quoteInput(resolvedIntent, routed.ChannelModel.ModelKey)

@@ -15,7 +15,9 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         imageMode: "이미지로 생성",
         frameMode: "시작·끝 프레임",
         editMode: "동영상 편집",
-        extendMode: "동영상 이어쓰기",
+        retiredExtendMode: "동영상 이어쓰기(비활성화)",
+        noVideoEditModel: "사용할 수 있는 동영상 편집 모델이 없습니다. 관리자에게 활성화를 요청하세요.",
+        editVideoRequired: "편집할 동영상을 업로드하거나 연결하세요.",
         swap: "시작·끝 프레임 바꾸기",
         imageCount: "이미지 {{count}}개",
         videoCount: "동영상 {{count}}개",
@@ -28,6 +30,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         none: "지정 안 함",
     },
     videoSettings: {
+        followSource: "원본 영상에 맞춤",
         label: "동영상 설정",
         outputCount: "{{count}}개",
     },

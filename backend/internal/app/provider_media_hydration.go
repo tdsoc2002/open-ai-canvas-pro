@@ -18,6 +18,7 @@ import (
 
 func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationInput, policy providerMediaHydrationPolicy) error {
 	groups := [][]providerMedia{input.ReferenceImages, input.ReferenceVideos, input.ReferenceAudios}
+	tencentEdit := isTencentVODVSConfig(input.Config) && isTencentVODEditOperation(input.videoOperation())
 	for groupIndex, group := range groups {
 		mediaPolicy := policy
 		// 识图规划与 Agent 看图都发送归属校验后的实际像素，避免供应商无法读取签名 URL。
@@ -43,8 +44,13 @@ func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationI
 			}
 		}
 		for index := range group {
+			duration := group[index].DurationMs
 			if err := s.hydrateProviderMedia(userID, &group[index], mediaPolicy); err != nil {
 				return err
+			}
+			if groupIndex == 1 && tencentEdit && duration > 0 {
+				// Use the source duration measured at admission.
+				group[index].DurationMs = duration
 			}
 		}
 	}

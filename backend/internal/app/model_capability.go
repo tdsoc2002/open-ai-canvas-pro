@@ -388,6 +388,12 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		}
 	}
 	resolvedVideo := *video
+	if protocol == string(model.ChannelInterfaceTencentVODVS) && slices.Contains(resolvedVideo.Operations, "extend") {
+		resolvedVideo.Operations = slices.DeleteFunc(slices.Clone(resolvedVideo.Operations), func(operation string) bool { return operation == "extend" })
+		if resolvedVideo.DefaultOperation == "extend" && len(resolvedVideo.Operations) > 0 {
+			resolvedVideo.DefaultOperation = resolvedVideo.Operations[0]
+		}
+	}
 	if resolvedVideo.References.MaxTotalVideoDuration == nil || resolvedVideo.References.MaxTotalAudioDuration == nil {
 		defaults := DefaultModelCapabilityConfigForModel(strings.TrimSpace(protocol), modelName).Video.References
 		if resolvedVideo.References.MaxTotalVideoDuration == nil {

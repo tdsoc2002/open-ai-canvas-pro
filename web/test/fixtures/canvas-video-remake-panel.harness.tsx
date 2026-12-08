@@ -102,7 +102,7 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         await act(async () => uploads[0].click());
         expect(genericUploads).toBe(0);
         expect(host.textContent).not.toContain("缺少参考图片");
-        expect(host.textContent).toContain("参考片段");
+        expect(host.textContent).toContain("使用视频");
         expect(submit.disabled).toBe(true);
         await renderPanel(6000);
         expect(submit.disabled).toBe(false);

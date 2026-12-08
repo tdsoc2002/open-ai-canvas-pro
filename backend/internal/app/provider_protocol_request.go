@@ -132,8 +132,7 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			}
 		}
 	}
-	if input.Mode == "video" && (interfaceType == string(model.ChannelInterfaceVolcengineArkSeedance25) ||
-		(interfaceType == string(model.ChannelInterfaceTencentVODVS) && tencentVODVersion == "2.5")) {
+	if input.Mode == "video" && interfaceType == string(model.ChannelInterfaceVolcengineArkSeedance25) {
 		var taskType string
 		switch input.videoOperation() {
 		case "extend":

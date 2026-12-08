@@ -1100,6 +1100,10 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 系统渠道使用固定地址 `https://vod.tencentcloudapi.com`，创建或更新时用整数 `tencentVodAppId` 表示云点播 `SubAppId`；`apiKey` 填 SecretId，`secretKey` 填 SecretKey。点播应用 ID 仅在管理端渠道响应及导出中返回，导出不含密钥。普通用户不能添加此协议或提交自定义点播应用 ID、动作或签名请求头。挂载模型时请选择 `tencent-vod-vs`，由后台配置模型规格、价格和使用权限。
 
+系统渠道已停用此协议的视频续写，提交 `extend` 操作或 `omni_reference_task_type=extend` 会被拒绝。
+
+VS 2.5 的全能参考发送 `omni_reference_task_type=reference` 并使用选定的生成时长和画幅。视频编辑使用 `inpaint` 操作，需提供一条已保存到资源库、实测时长为 4–30 秒的原片，可附带参考图。宿主发送 `omni_reference_task_type=edit`、`OutputConfig.Duration=-1` 和 `OutputConfig.AspectRatio=adaptive`。报价按请求所附原片时长估算，任务提交时按服务端实测时长向上取整计算生成时长的预留用量。
+
 任务后台使用 TC3 固定调用腾讯云，恢复时查询原任务，不重发创建请求；临时视频沿平台对象存储管道持久化，不改变原 COS 配置。
 
 同一腾讯云点播渠道可以挂载图片协议 `tencent-vod-og`。支持上游模型 `gpt-image-2`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`，使用固定的 OG 创建/查询动作。售价档按管理员配置像素预设与画质选取，不使用云端面积折算档覆盖售价；单任务一张，按张报价。

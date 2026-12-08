@@ -4,8 +4,9 @@ import { type CanvasNodeData, CanvasNodeType } from "@/types/canvas";
 import { Video } from "@/components/ui/icons";
 import { type AiConfig, defaultConfig } from "@/stores/use-config-store";
 import { type ModelRequirements, resolveCompatibleModel, resolveModelGenerationDefaults } from "@/lib/model-selection";
-import { canonicalGenerationMetadata } from "@/lib/canvas/generation-contract";
+import { canonicalGenerationMetadata, resolveGenerationSelection } from "@/lib/canvas/generation-contract";
 import { resolveCanvasGenerationModel } from "@/lib/canvas/canvas-project-generation";
+import { defaultCanvasVideoEditModel } from "@/lib/canvas/canvas-video-regeneration";
 import { withReferenceImageSize, type ImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { resolvedMediaConfig } from "@/lib/media-settings";
@@ -29,7 +30,10 @@ export function buildNodeConfig(globalConfig: AiConfig, node: CanvasNodeData, mo
     node = { ...node, metadata: canonicalGenerationMetadata(node, mode) };
     const defaultModel = mode === "image" ? globalConfig.imageModel : mode === "video" ? globalConfig.videoModel : mode === "audio" ? globalConfig.audioModel : globalConfig.textModel;
     const fallbackModel = mode === "image" ? defaultConfig.imageModel : mode === "video" ? defaultConfig.videoModel : mode === "audio" ? defaultConfig.audioModel : defaultConfig.textModel;
-    const preferredModel = resolveCanvasGenerationModel(globalConfig, node.metadata?.model, mode) || resolveCanvasGenerationModel(globalConfig, defaultModel, mode) || fallbackModel;
+    const selection = mode === "video" && node.metadata?.generationSpec?.mode === mode ? node.metadata.generationSpec.modelSelection : undefined;
+    const storedModel = resolveGenerationSelection(globalConfig, selection) || node.metadata?.model;
+    const editModel = mode === "video" ? defaultCanvasVideoEditModel(globalConfig, node) : undefined;
+    const preferredModel = editModel || resolveCanvasGenerationModel(globalConfig, storedModel, mode) || resolveCanvasGenerationModel(globalConfig, defaultModel, mode) || fallbackModel;
     // 与 buildGenerationConfig 使用同一规则，面板显示的尺寸就是提交的尺寸。
     if (mode === "image") node = withReferenceImageSize(globalConfig, node, preferredModel, referenceImage);
     const model = resolveCompatibleModel(globalConfig, preferredModel, mode === "image" ? { ...requirements, imageSize: node.metadata?.size || globalConfig.size || defaultConfig.size } : requirements) || preferredModel;
