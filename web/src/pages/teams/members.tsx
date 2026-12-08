@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Popconfirm, Table } from "antd";
-import { Mail, UserPlus, UserRound, Users } from "@/components/ui/icons";
+import { Mail, Plus, UserPlus, UserRound, Users } from "@/components/ui/icons";
 import { useNavigate, useOutletContext } from "react-router";
 import { PageHeader } from "@/components/layout/workspace-page";
+import { openTeamCreation } from "@/components/layout/team-creation-dialog";
 import { StatusBadge } from "@/components/ui/base/badges";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { teamKeys } from "@/lib/team-query-keys";
@@ -49,7 +50,7 @@ export function TeamMembersPane() {
         onSuccess: async (_, input) => {
             if (input.kind === "leave") {
                 queryClient.removeQueries({ queryKey: prefix });
-                navigate("/teams");
+                navigate("/", { replace: true });
             }
             await queryClient.invalidateQueries({ queryKey: teamKeys.all(userId) });
             message.success(input.kind === "invite" ? "邀请已发送" : "操作成功");
@@ -145,9 +146,16 @@ export function TeamMembersPane() {
                 title="成员与邀请"
                 actions={
                     owner ? (
-                        <Button type="primary" icon={<UserPlus aria-hidden />} onClick={() => setOpen(true)}>
-                            邀请成员
-                        </Button>
+                        <>
+                            {!team.parentId ? (
+                                <Button icon={<Plus aria-hidden />} onClick={() => openTeamCreation(team.id)}>
+                                    创建小组
+                                </Button>
+                            ) : null}
+                            <Button type="primary" icon={<UserPlus aria-hidden />} onClick={() => setOpen(true)}>
+                                邀请成员
+                            </Button>
+                        </>
                     ) : (
                         <Popconfirm title="退出当前空间？" description={team.parentId ? "小组会收回你的可用额度，你仍是公司成员。" : "同时退出该公司下的所有小组，各空间分别收回你的可用额度。"} onConfirm={() => action.mutateAsync({ kind: "leave" })}>
                             <Button danger loading={action.isPending}>

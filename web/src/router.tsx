@@ -83,8 +83,7 @@ const SettingsPage = workspaceRoutePages.settings;
 const ReferralPage = workspaceRoutePages.referral;
 const AdminReferralPage = lazyAdminPage(() => import("@/pages/admin/referral/referral-admin-page"));
 const UserLayout = preloadableLazy(() => import("@/layouts/user-layout"));
-const TeamsPage = preloadableLazy(() => import("@/pages/teams"));
-const TeamWorkspacePage = preloadableLazy<object>(() => import("@/pages/teams").then((module) => ({ default: module.TeamWorkspacePage })));
+const TeamWorkspacePage = preloadableLazy(() => import("@/pages/teams/team-workspace-page"));
 const TeamMembersPage = preloadableLazy<object>(() => import("@/pages/teams/members").then((module) => ({ default: module.TeamMembersPane })));
 const TeamWalletPage = preloadableLazy<object>(() => import("@/pages/teams/wallet").then((module) => ({ default: module.TeamWalletPane })));
 
@@ -183,14 +182,7 @@ const routes: RouteObject[] = [
                 ),
             },
             { path: "/assets", element: <RequireAuth>{deferred(<AssetsPage />)}</RequireAuth> },
-            {
-                path: "/teams",
-                element: (
-                    <RequireAuth>
-                        <RequireFeature feature="teamsEnabled">{deferred(<TeamsPage />)}</RequireFeature>
-                    </RequireAuth>
-                ),
-            },
+            { path: "/teams", element: <Navigate to="/" replace /> },
             {
                 path: "/teams/:teamId",
                 element: (

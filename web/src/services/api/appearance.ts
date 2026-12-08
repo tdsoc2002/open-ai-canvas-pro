@@ -3,7 +3,24 @@ import type { SkinDefinition } from "@/lib/skin-themes";
 import type { AgentAvatarBundleManifest, CanvasAppearance } from "@/lib/canvas/agent-appearance";
 import { apiBaseURL } from "@/services/api/request";
 
+export type HomeCarouselSlide = {
+    id: string;
+    enabled: boolean;
+    resourceId: string;
+    imageUrl?: string;
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    link: string;
+};
+
+export type HomeCarousel = {
+    enabled: boolean;
+    slides: HomeCarouselSlide[];
+};
+
 export type PublicAppearance = {
+    homeCarousel?: HomeCarousel;
     canvas?: CanvasAppearance;
     schemaVersion: number;
     brandName: string;
@@ -35,6 +52,7 @@ export type PublicAppearance = {
 };
 
 export type AdminAppearance = {
+    homeCarousel?: HomeCarousel;
     canvas?: CanvasAppearance;
     schemaVersion: number;
     brandName: string;
@@ -64,7 +82,7 @@ export type AdminAppearance = {
 };
 
 export type AppearanceAssetSlot = "logo" | "logo-dark" | "video" | "poster";
-export type AppearanceAssetUploadSlot = AppearanceAssetSlot;
+export type AppearanceAssetUploadSlot = AppearanceAssetSlot | "carousel-image";
 
 export type AppearanceResource = {
     id: string;
@@ -112,6 +130,7 @@ export async function updateAdminTurnstileSetting(input: { enabled: boolean; sit
 export async function updateAdminAppearance(
     input: Pick<
         AdminAppearance,
+        | "homeCarousel"
         | "brandName"
         | "canvas"
         | "brandSlug"
@@ -153,6 +172,11 @@ export async function uploadAppearanceAsset(slot: AppearanceAssetUploadSlot, fil
 export function appearanceAssetURL(slot: AppearanceAssetUploadSlot, revision = "") {
     const query = revision ? `?v=${encodeURIComponent(revision)}` : "";
     return `${apiBaseURL.replace(/\/$/, "")}/public/appearance/assets/${encodeURIComponent(slot)}${query}`;
+}
+
+export function homeCarouselImageURL(resourceId: string, scope: "public" | "admin" = "public", revision = "") {
+    const query = scope === "public" && revision ? `?v=${encodeURIComponent(revision)}` : "";
+    return `${apiBaseURL.replace(/\/$/, "")}/${scope === "admin" ? "admin/settings" : "public"}/appearance/carousel/${encodeURIComponent(resourceId)}${query}`;
 }
 
 export async function uploadLive2D(file: File, scope: "admin" | "personal" = "admin") {

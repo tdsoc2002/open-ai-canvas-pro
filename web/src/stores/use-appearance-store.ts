@@ -1,14 +1,20 @@
 import { create } from "zustand";
 import { DEFAULT_CANVAS_APPEARANCE } from "@/lib/canvas/agent-appearance";
 
-import type { PublicAppearance } from "@/services/api/appearance";
+import type { HomeCarousel, PublicAppearance } from "@/services/api/appearance";
 import { composeDocumentTitle } from "@/lib/document-title";
 import { applySkinTheme, normalizeSiteSkin } from "@/lib/skin-themes";
 import { JOYSEE_MINIMAL_SKIN, JOYSEE_MINIMAL_SKIN_ID } from "@/themes/joysee-minimal/skin";
 import { applyThemeBrandVariables, applyThemePackCanvas } from "@/themes/apply";
 import { useDocumentTitleStore } from "@/stores/use-document-title-store";
 
+export const DEFAULT_HOME_CAROUSEL: HomeCarousel = {
+    enabled: false,
+    slides: [],
+};
+
 export const DEFAULT_PUBLIC_APPEARANCE: PublicAppearance = {
+    homeCarousel: DEFAULT_HOME_CAROUSEL,
     canvas: DEFAULT_CANVAS_APPEARANCE,
     schemaVersion: 10,
     brandName: "乐见画布",
@@ -84,6 +90,7 @@ export function normalizePublicAppearance(value?: Partial<PublicAppearance> | nu
         ...DEFAULT_PUBLIC_APPEARANCE,
         ...value,
         schemaVersion: 10,
+        homeCarousel: normalizeHomeCarousel(value?.homeCarousel),
         canvas: { ...DEFAULT_CANVAS_APPEARANCE, ...value?.canvas },
         brandName: resolvedBrandName,
         brandSlug,
@@ -110,6 +117,27 @@ export function normalizePublicAppearance(value?: Partial<PublicAppearance> | nu
         authVideoPosterConfigured: Boolean(value?.authVideoPosterConfigured),
         configured: Boolean(value?.configured),
         revision: String(value?.revision || DEFAULT_PUBLIC_APPEARANCE.revision),
+    };
+}
+
+function normalizeHomeCarousel(value?: Partial<HomeCarousel> | null): HomeCarousel {
+    const slides = Array.isArray(value?.slides)
+        ? value.slides
+              .filter((slide) => Boolean(slide && typeof slide.id === "string" && (slide.imageUrl || slide.resourceId)))
+              .map((slide) => ({
+                  id: String(slide.id),
+                  enabled: slide.enabled !== false,
+                  resourceId: String(slide.resourceId || ""),
+                  imageUrl: typeof slide.imageUrl === "string" ? safeAppearanceURL(slide.imageUrl, "") : "",
+                  eyebrow: typeof slide.eyebrow === "string" ? slide.eyebrow.trim() : "",
+                  title: typeof slide.title === "string" ? slide.title.trim() : "",
+                  subtitle: typeof slide.subtitle === "string" ? slide.subtitle.trim() : "",
+                  link: typeof slide.link === "string" ? slide.link.trim() : "",
+              }))
+        : [];
+    return {
+        enabled: Boolean(value?.enabled && slides.length > 0),
+        slides,
     };
 }
 

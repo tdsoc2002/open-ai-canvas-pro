@@ -26932,21 +26932,16 @@ button.workspace-wallet-balance {
     border-color: var(--user-border-strong) !important;
     box-shadow: none !important;
 }
-.app-user-workspace .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
-    outline: 1px solid var(--user-border-strong);
-    outline-offset: 2px;
-}
-
 /* -------------------------------------------------------------------------
    Unified select contract
    所有 Select / TreeSelect / Cascader / AutoComplete 共用同一套触发器和浮层
    语义。尤其禁止鼠标点击后出现高亮白边；键盘焦点仍保留可见 ring。
    ------------------------------------------------------------------------- */
-:where(.app-unified-select, .ant-select, .ant-tree-select, .ant-cascader-picker, .ant-auto-complete) {
+:where(select, .app-unified-select, .ant-select, .ant-tree-select, .ant-cascader-picker, .ant-auto-complete) {
     --unified-select-surface: var(--control-surface, color-mix(in srgb, var(--foreground) 5%, transparent));
     --unified-select-surface-hover: var(--control-surface-hover, color-mix(in srgb, var(--foreground) 9%, transparent));
     --unified-select-border: transparent;
-    --unified-select-focus: var(--control-focus-ring, color-mix(in srgb, var(--foreground) 32%, transparent));
+    --unified-select-focus: var(--brand, var(--control-focus-ring));
 }
 
 :where(.ant-select .ant-select-selector, .ant-tree-select .ant-select-selector, .ant-cascader-picker, .ant-auto-complete .ant-select-selector) {
@@ -26970,8 +26965,13 @@ button.workspace-wallet-balance {
     outline: none !important;
 }
 
-:where(.ant-select:focus-visible, .ant-tree-select:focus-visible, .ant-cascader-picker:focus-visible, .ant-auto-complete:focus-visible) {
-    outline: 2px solid var(--unified-select-focus) !important;
+:root[data-pointer-focus] :where(select, .ant-select, .ant-tree-select, .ant-cascader-picker, .ant-auto-complete):is(:focus-within, .ant-select-focused) {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+:root:not([data-pointer-focus]) :where(select, .ant-select, .ant-tree-select, .ant-cascader-picker, .ant-auto-complete):not(.app-unified-select, .ant-select-open):is(:focus-visible, :has(.ant-select-input:focus-visible)) {
+    outline: var(--stroke-1) solid var(--unified-select-focus) !important;
     outline-offset: 2px;
 }
 
@@ -26997,13 +26997,6 @@ button.workspace-wallet-balance {
 :where(.ant-select-item-option-selected:not(.ant-select-item-option-disabled), .ant-dropdown-menu-item-selected, .ant-tree-select-tree-node-content-wrapper.ant-tree-node-selected) {
     background: color-mix(in srgb, var(--popover-foreground) 12%, var(--popover)) !important;
     color: var(--popover-foreground) !important;
-}
-
-/* 旧的 workspace 局部规则曾用 outline 表达 focus，鼠标点击时会误触发白边；
-   这里只保留键盘 focus-visible 的可见 ring。 */
-.app-user-workspace .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
-    outline: 2px solid var(--unified-select-focus) !important;
-    outline-offset: 2px;
 }
 
 /* 工作台页面已有更具体的控件规则；统一契约必须覆盖它们，确保打开/悬停不再出现白色描边。 */
@@ -27154,9 +27147,9 @@ button.workspace-wallet-balance {
     box-shadow: none !important;
 }
 
-.ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
-    outline: 1px solid color-mix(in srgb, var(--ring) 30%, transparent) !important;
-    outline-offset: 0;
+:root:not([data-pointer-focus]) .ant-select.app-unified-select[data-input-modality="keyboard"]:not(.ant-select-open).ant-select-focused {
+    outline: var(--stroke-1) solid var(--unified-select-focus) !important;
+    outline-offset: 2px;
 }
 
 .ant-select.app-unified-select .ant-select-input:focus {

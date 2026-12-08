@@ -41,6 +41,8 @@ type (
 	APICallLogQuery                        = app.APICallLogQuery
 	AccountFileStorageUsage                = app.AccountFileStorageUsage
 	AdminAppearanceSetting                 = app.AdminAppearanceSetting
+	HomeCarousel                           = app.HomeCarousel
+	HomeCarouselSlide                      = app.HomeCarouselSlide
 	AdminStorageGrantRequest               = app.AdminStorageGrantRequest
 	AdminUserStorage                       = app.AdminUserStorage
 	AdminAuditPage                         = app.AdminAuditPage

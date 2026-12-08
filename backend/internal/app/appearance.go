@@ -31,8 +31,9 @@ const (
 	AppearanceAssetDarkLogo    = "logo-dark"
 	AppearanceAssetVideo       = "video"
 	AppearanceAssetPoster      = "poster"
-	AppearanceAssetUpdateImage = "update-image"
-	AppearanceAssetUpdateVideo = "update-video"
+	AppearanceAssetUpdateImage   = "update-image"
+	AppearanceAssetUpdateVideo   = "update-video"
+	AppearanceAssetCarouselImage = "carousel-image"
 )
 
 const (
@@ -53,6 +54,7 @@ const (
 
 type AppearanceSetting struct {
 	Updates                   UpdateAnnouncement    `json:"updates"`
+	HomeCarousel              HomeCarousel          `json:"homeCarousel"`
 	Canvas                    CanvasAppearance      `json:"canvas"`
 	SchemaVersion             int                   `json:"schemaVersion"`
 	BrandName                 string                `json:"brandName"`
@@ -78,6 +80,7 @@ type AppearanceSetting struct {
 
 type PublicAppearanceSetting struct {
 	Updates                   UpdateAnnouncement  `json:"updates"`
+	HomeCarousel              HomeCarousel        `json:"homeCarousel"`
 	Canvas                    CanvasAppearance    `json:"canvas"`
 	SchemaVersion             int                 `json:"schemaVersion"`
 	BrandName                 string              `json:"brandName"`
@@ -137,7 +140,7 @@ func AppearanceAssetMaxBytes(slot string) (int64, error) {
 	switch strings.TrimSpace(slot) {
 	case AppearanceAssetLogo, AppearanceAssetDarkLogo:
 		return appearanceLogoMaxBytes, nil
-	case AppearanceAssetPoster, AppearanceAssetUpdateImage:
+	case AppearanceAssetPoster, AppearanceAssetUpdateImage, AppearanceAssetCarouselImage:
 		return appearancePosterMaxBytes, nil
 	case AppearanceAssetVideo, AppearanceAssetUpdateVideo:
 		return appearanceVideoMaxBytes, nil
@@ -201,6 +204,11 @@ func (s *Service) UpdateAppearance(actor *model.User, value AppearanceSetting) (
 		return nil, updatesErr
 	}
 	value.Updates = updates
+	homeCarousel, carouselErr := normalizeHomeCarousel(value.HomeCarousel)
+	if carouselErr != nil {
+		return nil, carouselErr
+	}
+	value.HomeCarousel = homeCarousel
 	value.BrandName = strings.TrimSpace(value.BrandName)
 	value.BrandSlug = strings.ToLower(strings.TrimSpace(value.BrandSlug))
 	value.AuthHeroTitle = normalizeAppearanceCopy(value.AuthHeroTitle)
@@ -246,6 +254,9 @@ func (s *Service) UpdateAppearance(actor *model.User, value AppearanceSetting) (
 		}
 	}
 	if err := s.validateUpdateAnnouncementResources(actor, value.Updates, before.Updates); err != nil {
+		return nil, err
+	}
+	if err := s.validateHomeCarouselResources(actor, value.HomeCarousel, before.HomeCarousel); err != nil {
 		return nil, err
 	}
 	for _, candidate := range []struct {
@@ -442,6 +453,15 @@ func appearanceResourceBindings(value AppearanceSetting) []appearanceResourceBin
 			}
 		}
 	}
+	for _, slide := range value.HomeCarousel.Slides {
+		if slide.ResourceID != "" {
+			title := "首页轮播海报"
+			if slide.Title != "" {
+				title = "首页轮播 " + slide.Title
+			}
+			bindings = append(bindings, appearanceResourceBinding{slide.ResourceID, title})
+		}
+	}
 	return bindings
 }
 
@@ -507,6 +527,15 @@ func (s *Service) resolveAvailableAppearanceAssets(value AppearanceSetting) Appe
 	}
 	if value.Canvas.AvatarBundleResourceID != "" && !s.agentAvatarBundleAvailable(value.Canvas.AvatarBundleResourceID) {
 		value.Canvas.AvatarBundleResourceID = ""
+	}
+	if len(value.HomeCarousel.Slides) > 0 {
+		availableSlides := make([]HomeCarouselSlide, 0, len(value.HomeCarousel.Slides))
+		for _, slide := range value.HomeCarousel.Slides {
+			if slide.ResourceID != "" && s.appearanceAssetAvailable(AppearanceAssetCarouselImage, slide.ResourceID) {
+				availableSlides = append(availableSlides, slide)
+			}
+		}
+		value.HomeCarousel.Slides = availableSlides
 	}
 	return value
 }
@@ -707,6 +736,8 @@ func appearanceAssetLabel(slot string) string {
 		return "公告图片"
 	case AppearanceAssetUpdateVideo:
 		return "公告视频"
+	case AppearanceAssetCarouselImage:
+		return "首页轮播海报"
 	default:
 		return "外观资源"
 	}
@@ -734,6 +765,7 @@ func publicAppearanceSetting(setting *model.SystemSetting, value AppearanceSetti
 	}
 	result := &PublicAppearanceSetting{
 		Updates:             publicUpdateAnnouncement(value.Updates, revision),
+		HomeCarousel:        publicHomeCarousel(value.HomeCarousel, revision),
 		Canvas:              value.Canvas,
 		SchemaVersion:       appearanceSchemaVersion,
 		BrandName:           value.BrandName,

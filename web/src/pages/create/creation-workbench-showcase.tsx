@@ -1,239 +1,166 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { App } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
-import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
-import { useAuthEntry } from "@/hooks/use-auth-entry";
-import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
-import { workspacePath } from "@/lib/workspace-routes";
-import { getPublicWorkspaceFeatures } from "@/services/api/auth";
+import { ProjectPreview, projectPreviewMedia } from "@/components/canvas/canvas-project-card";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Film, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus } from "@/components/ui/icons";
+import { RelativeTime } from "@/components/ui/product/relative-time";
+import { useRecentCanvasProjects } from "@/hooks/use-recent-canvas-projects";
+import { getActiveUserScope } from "@/lib/user-scope";
+import { loadCanvasProjectPage, preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
+import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { homeCarouselImageURL } from "@/services/api/appearance";
+import { getRemoteCanvasProject, type CanvasLibrarySummary } from "@/services/api/user-data";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
-import { hasRemoteUserDataSyncSession } from "@/services/user-data-sync";
 import { canvasDraftNavigationState, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { selectAgentName, useAppearanceStore } from "@/stores/use-appearance-store";
+import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useUserStore } from "@/stores/use-user-store";
-import type { CreationMode } from "./creation-assets";
+import { CanvasNodeType } from "@/types/canvas";
+import { CreationCanvasShowcasePreview, type CanvasShowcasePreview } from "./creation-canvas-showcase-preview";
 
-type HeroSlide = {
+type ShowcaseSlide = {
     id: string;
-    cover: string;
     eyebrow: string;
     title: string;
     subtitle: string;
-    to?: string;
-    action?: "agent-canvas" | "video-compose";
-};
-
-type ShowcaseCard = {
-    id: string;
-    cover: string;
-    title: string;
-    description: string;
-    tint: string;
-    badge?: "hot" | "new";
-    to?: string;
-    action?: "agent-canvas";
-};
+} & ({ cover: string; preview?: never } | { cover?: never; preview: CanvasShowcasePreview });
 
 const HERO_AUTOPLAY_MS = 6200;
+const RECENT_CANVAS_COUNT = 10;
+const LOADING_TILE_COUNT = 10;
+const canvasTemplates = [
+    { icon: ImageIcon, title: "create.recent.templateImageTitle", prompt: "create.recent.templateImagePrompt" },
+    { icon: Film, title: "create.recent.templateVideoTitle", prompt: "create.recent.templateVideoPrompt" },
+] as const;
 
-export function CreationWorkbenchShowcase({ onStartMode }: { onStartMode: (mode: CreationMode) => void }) {
+function RecentCanvasPreview({ project, userId }: { project: CanvasLibrarySummary; userId?: string }) {
+    const needsVideoSource = project.previewNodes.some((node) => node.type === CanvasNodeType.Video) && !projectPreviewMedia(project.previewNodes, true);
+    const previewQuery = useQuery({
+        queryKey: ["canvas-library", userId, workspaceTeamId, "recent-preview", project.id, project.revision],
+        queryFn: async ({ signal }) => {
+            const { project: canvas } = await getRemoteCanvasProject(project.id, undefined, signal);
+            const media = projectPreviewMedia(canvas.nodes, true);
+            return media ? [media.node] : null;
+        },
+        enabled: Boolean(userId) && needsVideoSource,
+        staleTime: Infinity,
+    });
+
+    return <ProjectPreview project={{ id: project.id, nodes: needsVideoSource ? (previewQuery.data ?? project.previewNodes) : project.previewNodes }} preferLatestImage />;
+}
+
+export function CreationWorkbenchShowcase({ onRequireLogin }: { onRequireLogin: () => void }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { openAuth } = useAuthEntry();
     const { message } = App.useApp();
     const reducedMotion = useReducedMotion();
+    const appearance = useAppearanceStore((state) => state.appearance);
     const agentName = useAppearanceStore(selectAgentName);
-    const user = useUserStore((state) => state.user);
-    const features = useUserStore((state) => state.features);
+    const userId = useUserStore((state) => state.user?.id);
+    const sessionHydrated = useUserStore((state) => state.hydrated);
     const canvasHydrated = useCanvasStore((state) => state.hydrated);
-    const publicFeatures = useQuery({
-        queryKey: ["public-workspace-features"],
-        queryFn: user ? skipToken : ({ signal }) => getPublicWorkspaceFeatures(signal),
-    });
-    const navFeatures = user ? features : (publicFeatures.data ?? features);
+    const localProjects = useCanvasStore((state) => state.projects);
 
-    const creatingAgentRef = useRef(false);
+    const [creatingCanvas, setCreatingCanvas] = useState(false);
+    const creatingCanvasRef = useRef(false);
     const railRef = useRef<HTMLDivElement>(null);
     const [activeSlideIndex, setActiveSlideIndex] = useState(0);
     const [heroPaused, setHeroPaused] = useState(false);
     const [railScroll, setRailScroll] = useState({ canLeft: false, canRight: false });
 
-    const startAgentCanvas = useCallback(() => {
-        if (creatingAgentRef.current) return;
-        const currentUser = useUserStore.getState().user;
-        if (!currentUser) {
-            openAuth();
+    const recentQuery = useRecentCanvasProjects(userId, sessionHydrated);
+    const remoteProjects = recentQuery.data?.pages[0]?.projects;
+    const recentProjects = useMemo<CanvasLibrarySummary[]>(
+        () =>
+            userId
+                ? remoteProjects ?? []
+                : [...localProjects]
+                      .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+                      .slice(0, RECENT_CANVAS_COUNT)
+                      .map((project) => ({ ...project, nodeCount: project.nodes.length, previewNodes: project.nodes.slice(0, 4) })),
+        [localProjects, remoteProjects, userId],
+    );
+    const canvasesLoading = !sessionHydrated || (userId ? recentQuery.isPending : !canvasHydrated);
+    const recentFailed = Boolean(userId && recentQuery.isLoadingError);
+    const canScrollLeft = !canvasesLoading && railScroll.canLeft;
+    const canScrollRight = !canvasesLoading && railScroll.canRight;
+
+    const preloadCanvasProject = () => {
+        void loadCanvasProjectPage().catch(() => undefined);
+    };
+
+    const createCanvas = (template?: { title: string; prompt: string }) => {
+        if (!userId) {
+            onRequireLogin();
             return;
         }
-        creatingAgentRef.current = true;
+        if (!canvasHydrated || creatingCanvasRef.current) return;
+        trackSiteTrafficAction("new_canvas");
+        const scope = getActiveUserScope();
+        creatingCanvasRef.current = true;
+        setCreatingCanvas(true);
         try {
-            if (!hasRemoteUserDataSyncSession()) throw new Error(t("create.agentEntry.sessionNotReady"));
-            if (!canvasHydrated) throw new Error(t("create.agentEntry.canvasRestoring"));
-            trackSiteTrafficAction("new_canvas");
-            const id = useCanvasStore.getState().createDraftProject(t("create.agentEntry.canvasTitle", { agentName }));
-            if (useUserStore.getState().user?.id !== currentUser.id) return;
-            navigate(workspacePath(`/canvas/${encodeURIComponent(id)}?agent=1`), { state: canvasDraftNavigationState(id) });
-        } catch (cause) {
-            const detail = cause instanceof Error ? cause.message : t("create.agentEntry.startFailed");
-            message.error(detail);
+            const id = useCanvasStore.getState().createDraftProject(template?.title ?? t("create.recent.untitledCanvas"));
+            if (getActiveUserScope() !== scope || useUserStore.getState().user?.id !== userId) return;
+            navigate(workspacePath(`/canvas/${id}`), { state: canvasDraftNavigationState(id) });
+            if (template) useGlobalAgentStore.getState().requestPrefill({ text: template.prompt, target: { canvasId: id }, startNewConversation: true });
+        } catch (error) {
+            if (getActiveUserScope() === scope) message.error(error instanceof Error ? error.message : t("create.recent.createFailed"));
         } finally {
-            creatingAgentRef.current = false;
+            creatingCanvasRef.current = false;
+            setCreatingCanvas(false);
         }
-    }, [agentName, canvasHydrated, message, navigate, openAuth, t]);
+    };
 
-    const slides = useMemo<HeroSlide[]>(() => {
-        const list: HeroSlide[] = [];
-        if (navFeatures.shortDramaEnabled) {
+    const customSlides = useMemo<ShowcaseSlide[]>(() => {
+        const configured = appearance.homeCarousel;
+        if (!configured?.enabled || !configured.slides?.length) return [];
+        return configured.slides
+            .filter((slide) => slide.enabled && Boolean(slide.imageUrl || slide.resourceId))
+            .map((slide) => ({
+                id: slide.id,
+                cover: slide.imageUrl || homeCarouselImageURL(slide.resourceId, "public", appearance.revision),
+                eyebrow: slide.eyebrow.trim(),
+                title: slide.title.trim(),
+                subtitle: slide.subtitle.trim(),
+            }));
+    }, [appearance.homeCarousel, appearance.revision]);
+
+    const builtinSlides = useMemo(() => {
+        const list: ShowcaseSlide[] = [
+            {
+                id: "canvas-workflow",
+                preview: "workflow",
+                eyebrow: t("create.showcase.hero.workflow.label"),
+                title: t("create.showcase.hero.workflow.title"),
+                subtitle: t("create.showcase.hero.workflow.subtitle"),
+            },
+        ];
+        if (!workspaceTeamId) {
             list.push({
-                id: "drama",
-                cover: "/images/skill-covers/yingce-short-drama-workflow.webp",
-                eyebrow: t("create.showcase.hero.dramaEyebrow"),
-                title: t("create.showcase.hero.dramaTitle"),
-                subtitle: t("create.showcase.hero.dramaSubtitle"),
-                to: "/projects",
+                id: "canvas-storyboard",
+                preview: "storyboard",
+                eyebrow: t("create.showcase.hero.storyboard.label", { agentName }),
+                title: t("create.showcase.hero.storyboard.title"),
+                subtitle: t("create.showcase.hero.storyboard.subtitle"),
             });
         }
         list.push({
-            id: "agent-canvas",
-            cover: "/images/auth-stage-canyon.webp",
-            eyebrow: t("create.showcase.hero.agentEyebrow", { agentName }),
-            title: t("create.showcase.hero.agentTitle"),
-            subtitle: t("create.showcase.hero.agentSubtitle"),
-            action: "agent-canvas",
+            id: "canvas-comparison",
+            preview: "comparison",
+            eyebrow: t("create.showcase.hero.comparison.label"),
+            title: t("create.showcase.hero.comparison.title"),
+            subtitle: t("create.showcase.hero.comparison.subtitle"),
         });
-        if (navFeatures.videoWorkbenchEnabled) {
-            list.push({
-                id: "video-workbench",
-                cover: "/images/skill-covers/productvideo.webp",
-                eyebrow: t("create.showcase.hero.videoWorkbenchEyebrow"),
-                title: t("create.showcase.hero.videoWorkbenchTitle"),
-                subtitle: t("create.showcase.hero.videoWorkbenchSubtitle"),
-                to: "/toolbox/video",
-            });
-        } else {
-            list.push({
-                id: "video-create",
-                cover: "/images/skill-covers/productvideo.webp",
-                eyebrow: t("create.showcase.hero.videoCreateEyebrow"),
-                title: t("create.showcase.hero.videoCreateTitle"),
-                subtitle: t("create.showcase.hero.videoCreateSubtitle"),
-                action: "video-compose",
-            });
-        }
-        if (navFeatures.ecommerceEnabled) {
-            list.push({
-                id: "ecommerce",
-                cover: "/images/skill-covers/commerce.png",
-                eyebrow: t("create.showcase.hero.ecommerceEyebrow"),
-                title: t("create.showcase.hero.ecommerceTitle"),
-                subtitle: t("create.showcase.hero.ecommerceSubtitle"),
-                to: "/ecommerce",
-            });
-        }
         return list;
-    }, [agentName, navFeatures.ecommerceEnabled, navFeatures.shortDramaEnabled, navFeatures.videoWorkbenchEnabled, t]);
+    }, [agentName, t]);
 
-    const cards = useMemo<ShowcaseCard[]>(() => {
-        const items: ShowcaseCard[] = [];
-        if (navFeatures.shortDramaEnabled) {
-            items.push(
-                {
-                    id: "drama-studio",
-                    cover: "/images/skill-covers/yingshi-drama-workshop.webp",
-                    title: t("create.showcase.cards.dramaTitle"),
-                    description: t("create.showcase.cards.dramaDesc"),
-                    tint: "#3b6ea8",
-                    badge: "hot",
-                    to: "/projects",
-                },
-                {
-                    id: "drama-storyboard",
-                    cover: "/images/skill-covers/storyboard.webp",
-                    title: t("create.showcase.cards.storyboardTitle"),
-                    description: t("create.showcase.cards.storyboardDesc"),
-                    tint: "#367f8c",
-                    to: "/projects/new",
-                },
-            );
-        }
-        items.push(
-            {
-                id: "infinite-canvas",
-                cover: "/images/skill-covers/workflow.webp",
-                title: t("create.showcase.cards.canvasTitle"),
-                description: t("create.showcase.cards.canvasDesc"),
-                tint: "#2e8b82",
-                to: "/canvas",
-            },
-            {
-                id: "agent-canvas",
-                cover: "/images/skill-covers/yingce-image-annotation.webp",
-                title: t("create.showcase.cards.agentTitle", { agentName }),
-                description: t("create.showcase.cards.agentDesc"),
-                tint: "#5c6bc0",
-                badge: "new",
-                action: "agent-canvas",
-            },
-        );
-        if (navFeatures.imageWorkbenchEnabled) {
-            items.push({
-                id: "image-workbench",
-                cover: "/images/skill-covers/yingce-image-editing.webp",
-                title: t("create.showcase.cards.imageWorkbenchTitle"),
-                description: t("create.showcase.cards.imageWorkbenchDesc"),
-                tint: "#4a7c6f",
-                to: "/toolbox/image",
-            });
-        }
-        if (navFeatures.videoWorkbenchEnabled) {
-            items.push({
-                id: "video-workbench",
-                cover: "/images/skill-covers/productvideo.webp",
-                title: t("create.showcase.cards.videoWorkbenchTitle"),
-                description: t("create.showcase.cards.videoWorkbenchDesc"),
-                tint: "#b86b35",
-                badge: "hot",
-                to: "/toolbox/video",
-            });
-        }
-        if (navFeatures.ecommerceEnabled) {
-            items.push({
-                id: "ecommerce-studio",
-                cover: "/images/skill-covers/commerce.png",
-                title: t("create.showcase.cards.ecommerceTitle"),
-                description: t("create.showcase.cards.ecommerceDesc"),
-                tint: "#b4576d",
-                badge: "new",
-                to: "/ecommerce",
-            });
-        }
-        items.push(
-            {
-                id: "assets-library",
-                cover: "/images/skill-covers/design.webp",
-                title: t("create.showcase.cards.assetsTitle"),
-                description: t("create.showcase.cards.assetsDesc"),
-                tint: "#6d748c",
-                to: "/assets",
-            },
-            {
-                id: "inspirations",
-                cover: "/short-drama-styles/cyberpunk-neon.jpg",
-                title: t("create.showcase.cards.inspirationsTitle"),
-                description: t("create.showcase.cards.inspirationsDesc"),
-                tint: "#7a5ea8",
-                to: "/inspirations",
-            },
-        );
-        return items;
-    }, [agentName, navFeatures.ecommerceEnabled, navFeatures.imageWorkbenchEnabled, navFeatures.shortDramaEnabled, navFeatures.videoWorkbenchEnabled, t]);
-
-    const safeSlideIndex = slides.length ? activeSlideIndex % slides.length : 0;
-    const currentSlide = slides[safeSlideIndex];
+    const slides = customSlides.length > 0 ? customSlides : builtinSlides;
+    const currentSlide = slides[activeSlideIndex % slides.length];
 
     const stepSlide = useCallback(
         (delta: 1 | -1) => {
@@ -266,7 +193,7 @@ export function CreationWorkbenchShowcase({ onStartMode }: { onStartMode: (mode:
         const observer = new ResizeObserver(updateRailScroll);
         observer.observe(node);
         return () => observer.disconnect();
-    }, [cards.length, updateRailScroll]);
+    }, [canvasesLoading, recentProjects.length, recentFailed, updateRailScroll]);
 
     const scrollRailBy = (direction: -1 | 1) => {
         const node = railRef.current;
@@ -277,26 +204,47 @@ export function CreationWorkbenchShowcase({ onStartMode }: { onStartMode: (mode:
         });
     };
 
-    const activateHero = (slide: HeroSlide) => {
-        if (slide.to) {
-            if (slide.to === "/ecommerce") trackSiteTrafficAction("open_ecommerce");
-            navigate(workspacePath(slide.to));
-            return;
-        }
-        if (slide.action === "agent-canvas") {
-            startAgentCanvas();
-            return;
-        }
-        if (slide.action === "video-compose") {
-            onStartMode("video");
-        }
-    };
-
-    const columnCount = Math.ceil(cards.length / 2);
+    const templates = workspaceTeamId ? [] : canvasTemplates;
+    const totalTiles = canvasesLoading ? LOADING_TILE_COUNT : (recentFailed || !recentProjects.length ? 4 : recentProjects.length) + templates.length + 2;
+    const columnCount = Math.max(3, Math.ceil(totalTiles / 2));
     const hasOverflowColumns = columnCount > 3;
 
+    const renderHeroBody = (slide: ShowcaseSlide) => {
+        return (
+            <>
+                <AnimatePresence initial={false}>
+                    <motion.div
+                        key={slide.cover ? `${slide.id}-${slide.cover}` : slide.id}
+                        aria-hidden="true"
+                        className="creation-showcase-hero-backdrop"
+                        initial={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={reducedMotion ? { duration: 0 } : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                        {slide.preview ? (
+                            <CreationCanvasShowcasePreview kind={slide.preview} />
+                        ) : (
+                            <img src={slide.cover} alt="" decoding="async" className="creation-showcase-hero-media" />
+                        )}
+                    </motion.div>
+                </AnimatePresence>
+                {slide.eyebrow ? <span className="creation-showcase-hero-eyebrow">{slide.eyebrow}</span> : null}
+                {slide.title || slide.subtitle ? (
+                    <>
+                        <span className="creation-showcase-hero-scrim" aria-hidden="true" />
+                        <span className="creation-showcase-hero-copy">
+                            {slide.title ? <strong>{slide.title}</strong> : null}
+                            {slide.subtitle ? <small>{slide.subtitle}</small> : null}
+                        </span>
+                    </>
+                ) : null}
+            </>
+        );
+    };
+
     return (
-        <section className="creation-workbench-showcase" aria-label={t("create.showcase.regionLabel")}>
+        <section className="creation-workbench-showcase" aria-label={t("create.recent.title")}>
             {currentSlide ? (
                 <div
                     className="creation-showcase-hero"
@@ -310,110 +258,153 @@ export function CreationWorkbenchShowcase({ onStartMode }: { onStartMode: (mode:
                         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeroPaused(false);
                     }}
                 >
-                    <button
-                        type="button"
-                        className="creation-showcase-hero-trigger"
-                        onClick={() => activateHero(currentSlide)}
-                        onPointerEnter={() => {
-                            if (currentSlide.to) preloadWorkspaceRoute(currentSlide.to);
-                        }}
-                        onFocus={() => {
-                            if (currentSlide.to) preloadWorkspaceRoute(currentSlide.to);
-                        }}
-                    >
-                        <AnimatePresence initial={false}>
-                            <motion.span
-                                key={currentSlide.id}
-                                aria-hidden="true"
-                                className="creation-showcase-hero-backdrop"
-                                initial={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                transition={reducedMotion ? { duration: 0 } : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                            >
-                                <img src={currentSlide.cover} alt="" decoding="async" className="creation-showcase-hero-media" />
-                            </motion.span>
-                        </AnimatePresence>
-                        <span className="creation-showcase-hero-scrim" aria-hidden="true" />
-                        <span className="creation-showcase-hero-copy">
-                            <span className="creation-showcase-hero-eyebrow">{currentSlide.eyebrow}</span>
-                            <strong>{currentSlide.title}</strong>
-                            <small>{currentSlide.subtitle}</small>
-                        </span>
-                    </button>
+                    <div className={`creation-showcase-hero-content${currentSlide.preview ? " has-canvas-preview" : ""}`}>{renderHeroBody(currentSlide)}</div>
 
                     {slides.length > 1 ? (
-                        <div className="creation-showcase-hero-controls">
-                            <div className="creation-showcase-hero-dots" aria-hidden="true">
-                                {slides.map((slide, index) => (
-                                    <span key={slide.id} className={index === safeSlideIndex ? "is-active" : undefined} />
-                                ))}
-                            </div>
-                            <div className="creation-showcase-hero-arrows">
-                                <button type="button" aria-label={t("create.showcase.previousSlide")} onClick={() => stepSlide(-1)}>
-                                    <ChevronLeft aria-hidden="true" />
-                                </button>
-                                <button type="button" aria-label={t("create.showcase.nextSlide")} onClick={() => stepSlide(1)}>
-                                    <ChevronRight aria-hidden="true" />
-                                </button>
-                            </div>
+                        <div className="creation-showcase-hero-arrows">
+                            <button type="button" aria-label={t("create.showcase.previousSlide")} onClick={() => stepSlide(-1)}>
+                                <ChevronLeft aria-hidden="true" />
+                            </button>
+                            <button type="button" aria-label={t("create.showcase.nextSlide")} onClick={() => stepSlide(1)}>
+                                <ChevronRight aria-hidden="true" />
+                            </button>
                         </div>
                     ) : null}
                 </div>
             ) : null}
 
-            <div className={`creation-showcase-rail-shell${railScroll.canLeft ? " has-left-fade" : ""}${railScroll.canRight ? " has-right-fade" : ""}`}>
-                {railScroll.canLeft ? (
+            <div className={`creation-showcase-rail-shell${canScrollLeft ? " has-left-fade" : ""}${canScrollRight ? " has-right-fade" : ""}`}>
+                {canScrollLeft ? (
                     <button type="button" className="creation-showcase-rail-paddle is-prev" aria-label={t("create.showcase.scrollLeft")} onClick={() => scrollRailBy(-1)}>
                         <ChevronLeft aria-hidden="true" />
                     </button>
                 ) : null}
 
-                <div ref={railRef} onScroll={updateRailScroll} className={`creation-showcase-rail${hasOverflowColumns ? " is-scrollable" : ""}`} style={{ "--showcase-cols": Math.max(2, columnCount) } as CSSProperties}>
-                    {cards.map((card) => {
-                        const style = { "--showcase-tint": card.tint } as CSSProperties;
-                        const inner = (
-                            <>
-                                <span className="creation-showcase-card-thumb" aria-hidden="true">
-                                    <img src={card.cover} alt="" loading="lazy" decoding="async" />
+                <div
+                    ref={railRef}
+                    role="list"
+                    aria-label={t("create.recent.listLabel")}
+                    aria-busy={canvasesLoading}
+                    onScroll={updateRailScroll}
+                    className={`creation-showcase-rail${hasOverflowColumns ? " is-scrollable" : ""}`}
+                    style={{ "--showcase-cols": columnCount } as CSSProperties}
+                >
+                    <div role="listitem" className="contents">
+                        <button
+                            type="button"
+                            className="creation-showcase-card is-canvas-action"
+                            disabled={!sessionHydrated || !canvasHydrated || creatingCanvas}
+                            onClick={() => createCanvas()}
+                            onPointerEnter={preloadCanvasProject}
+                            onFocus={preloadCanvasProject}
+                        >
+                            <span className="creation-showcase-canvas-thumb is-action" aria-hidden="true">
+                                {creatingCanvas ? <LoaderCircle className="animate-spin" /> : <Plus />}
+                            </span>
+                            <span className="creation-showcase-card-copy">
+                                <span className="creation-showcase-card-heading">
+                                    <strong>{creatingCanvas ? t("create.recent.creating") : t("create.recent.create")}</strong>
                                 </span>
-                                <span className="creation-showcase-card-copy">
-                                    <span className="creation-showcase-card-heading">
-                                        <strong>{card.title}</strong>
-                                        {card.badge ? <em className={`creation-showcase-badge is-${card.badge}`}>{t(card.badge === "hot" ? "create.showcase.badgeHot" : "create.showcase.badgeNew")}</em> : null}
+                                <small>{t("create.recent.fromBlank")}</small>
+                            </span>
+                        </button>
+                    </div>
+
+                    {canvasesLoading ? (
+                        Array.from({ length: LOADING_TILE_COUNT - 1 }, (_, index) => (
+                            <div key={index} role="listitem" aria-label={t("create.recent.loading")} className="creation-showcase-card is-skeleton">
+                                <span className="creation-showcase-canvas-thumb is-skeleton" />
+                                <span className="creation-showcase-skeleton-lines">
+                                    <span />
+                                    <span />
+                                </span>
+                            </div>
+                        ))
+                    ) : (
+                        <>
+                            {recentFailed ? (
+                                <div role="listitem" className="creation-showcase-empty-span">
+                                    <span role="alert">{t("create.recent.loadFailed")}</span>
+                                    <button type="button" onClick={() => void recentQuery.refetch()} disabled={recentQuery.isFetching}>
+                                        {recentQuery.isFetching ? t("create.recent.retrying") : t("common.retry")}
+                                    </button>
+                                </div>
+                            ) : recentProjects.length ? (
+                                recentProjects.map((project) => (
+                                    <div role="listitem" key={project.id} className="contents">
+                                        <Link
+                                            to={workspacePath(`/canvas/${project.id}`)}
+                                            viewTransition
+                                            className="creation-showcase-card is-canvas-project"
+                                            title={project.title || t("create.recent.untitledCanvas")}
+                                            onPointerEnter={preloadCanvasProject}
+                                            onFocus={preloadCanvasProject}
+                                        >
+                                            <span className="creation-showcase-canvas-thumb" aria-hidden="true">
+                                                <RecentCanvasPreview project={project} userId={userId} />
+                                            </span>
+                                            <span className="creation-showcase-card-copy">
+                                                <span className="creation-showcase-card-heading">
+                                                    <strong>{project.title || t("create.recent.untitledCanvas")}</strong>
+                                                </span>
+                                                <small>
+                                                    {t("create.recent.nodeCount", { count: project.nodeCount })} · <RelativeTime value={project.updatedAt} />
+                                                </small>
+                                            </span>
+                                        </Link>
+                                    </div>
+                                ))
+                            ) : (
+                                <div role="listitem" className="creation-showcase-empty-span">
+                                    <PanelsTopLeft aria-hidden="true" />
+                                    <span>{userId ? t("create.recent.empty") : t("create.recent.loginHint")}</span>
+                                    {!userId ? (
+                                        <button type="button" onClick={onRequireLogin}>
+                                            {t("shell.login")}
+                                        </button>
+                                    ) : null}
+                                </div>
+                            )}
+                            {templates.map(({ icon: Icon, title, prompt }) => (
+                                <div role="listitem" className="contents" key={title}>
+                                    <button
+                                        type="button"
+                                        className="creation-showcase-card is-canvas-action"
+                                        disabled={!sessionHydrated || !canvasHydrated || creatingCanvas}
+                                        onClick={() => createCanvas({ title: t(title), prompt: t(prompt) })}
+                                        onPointerEnter={preloadCanvasProject}
+                                        onFocus={preloadCanvasProject}
+                                    >
+                                        <span className="creation-showcase-canvas-thumb is-action" aria-hidden="true">
+                                            <Icon />
+                                        </span>
+                                        <span className="creation-showcase-card-copy">
+                                            <span className="creation-showcase-card-heading">
+                                                <strong>{t(title)}</strong>
+                                            </span>
+                                            <small>{t("create.recent.templateBadge")}</small>
+                                        </span>
+                                    </button>
+                                </div>
+                            ))}
+                            <div role="listitem" className="contents">
+                                <Link to={workspacePath("/canvas")} viewTransition className="creation-showcase-card is-canvas-action" onPointerEnter={() => preloadWorkspaceRoute("/canvas")} onFocus={() => preloadWorkspaceRoute("/canvas")}>
+                                    <span className="creation-showcase-canvas-thumb is-action" aria-hidden="true">
+                                        <ArrowUpRight />
                                     </span>
-                                    <small>{card.description}</small>
-                                </span>
-                            </>
-                        );
-                        if (card.to) {
-                            const to = card.to;
-                            return (
-                                <Link
-                                    key={card.id}
-                                    to={workspacePath(to)}
-                                    viewTransition
-                                    className="creation-showcase-card"
-                                    style={style}
-                                    onClick={() => {
-                                        if (to === "/ecommerce") trackSiteTrafficAction("open_ecommerce");
-                                    }}
-                                    onPointerEnter={() => preloadWorkspaceRoute(to)}
-                                    onFocus={() => preloadWorkspaceRoute(to)}
-                                >
-                                    {inner}
+                                    <span className="creation-showcase-card-copy">
+                                        <span className="creation-showcase-card-heading">
+                                            <strong>{t("create.recent.viewAll")}</strong>
+                                        </span>
+                                        <small>{t("create.recent.title")}</small>
+                                    </span>
                                 </Link>
-                            );
-                        }
-                        return (
-                            <button key={card.id} type="button" className="creation-showcase-card" style={style} onClick={startAgentCanvas} onPointerEnter={() => preloadWorkspaceRoute("/canvas")} onFocus={() => preloadWorkspaceRoute("/canvas")}>
-                                {inner}
-                            </button>
-                        );
-                    })}
+                            </div>
+                        </>
+                    )}
                 </div>
 
-                {railScroll.canRight ? (
+                {canScrollRight ? (
                     <button type="button" className="creation-showcase-rail-paddle is-next" aria-label={t("create.showcase.scrollRight")} onClick={() => scrollRailBy(1)}>
                         <ChevronRight aria-hidden="true" />
                     </button>

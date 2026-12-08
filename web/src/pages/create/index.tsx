@@ -38,7 +38,6 @@ import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapab
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
-import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useThemePack } from "@/themes/use-theme-pack";
 import { cn } from "@/lib/utils";
 import { useUserStore } from "@/stores/use-user-store";
@@ -89,9 +88,10 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationModeMenu, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationFeaturedWorks, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationModeMenu, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
-import { CreationRecentCanvases } from "./creation-recent-canvases";
+import { CreationCanvasPrompt } from "./creation-canvas-prompt";
+import { CreationHeroStage } from "./creation-hero-stage";
 import { CreationWorkbenchShowcase } from "./creation-workbench-showcase";
 import { CreationAgentEntry } from "./creation-agent-entry";
 import { CreationHistoryConflicts } from "./creation-history-conflicts";
@@ -144,16 +144,17 @@ function writeComposerPref(key: string, value: boolean) {
 export default function CreatePage() {
     const { t } = useTranslation();
     const [classicAgentMode, setAgentMode] = useState(false);
+    const [homeView, setHomeView] = useState<"generate" | "canvas">("generate");
     const { message: toast, modal } = App.useApp();
     const navigate = useNavigate();
     const location = useLocation();
     const appliedInspirationKey = useRef<string | null>(null);
     const [openingCanvas, setOpeningCanvas] = useState(false);
     const openingCanvasRef = useRef(false);
-    const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const themePack = useThemePack();
-    const themeHomeHeading = themePack?.copy?.homeHeading;
     const compactHome = themePack?.creationLayout === "compact";
+    const showHomeViewSwitcher = compactHome && themePack?.workspaceStyle === "joysee" && !workspaceTeamId;
+    const canvasHome = showHomeViewSwitcher && homeView === "canvas";
     const agentMode = !compactHome && classicAgentMode;
     const config = useEffectiveConfig();
     const composerPreferencesHydrated = useCreationPreferencesStore((state) => state.hydrated);
@@ -231,7 +232,35 @@ export default function CreatePage() {
     const composerFocusRef = useRef<HTMLTextAreaElement>(null);
     const threadScrollRef = useRef<HTMLElement>(null);
     const launchpadRef = useRef<HTMLElement>(null);
+    const stageSwitcherRef = useRef<HTMLDivElement>(null);
+    const generateStagePanelRef = useRef<HTMLDivElement>(null);
+    const canvasStagePanelRef = useRef<HTMLDivElement>(null);
+    const prevCanvasHomeStageRef = useRef(canvasHome);
     const reducedMotion = useReducedMotion();
+
+    useLayoutEffect(() => {
+        if (prevCanvasHomeStageRef.current === canvasHome) return;
+        const wasCanvas = prevCanvasHomeStageRef.current;
+        prevCanvasHomeStageRef.current = canvasHome;
+        if (reducedMotion || !showHomeViewSwitcher) return;
+        const wrapper = stageSwitcherRef.current;
+        const fromEl = wasCanvas ? canvasStagePanelRef.current : generateStagePanelRef.current;
+        const toEl = canvasHome ? canvasStagePanelRef.current : generateStagePanelRef.current;
+        if (!wrapper || !fromEl || !toEl) return;
+        const fromHeight = fromEl.offsetHeight;
+        const toHeight = toEl.offsetHeight;
+        if (!fromHeight || !toHeight || fromHeight === toHeight) return;
+        wrapper.style.height = `${fromHeight}px`;
+        void wrapper.offsetHeight;
+        wrapper.style.height = `${toHeight}px`;
+        const timer = window.setTimeout(() => {
+            wrapper.style.height = "";
+        }, 340);
+        return () => {
+            window.clearTimeout(timer);
+            wrapper.style.height = "";
+        };
+    }, [canvasHome, reducedMotion, showHomeViewSwitcher]);
     const [launchpadCondensed, setLaunchpadCondensed] = useState(false);
     const followLatestMessageRef = useRef(true);
     const taskSyncWarningRef = useRef(false);
@@ -1430,6 +1459,7 @@ export default function CreatePage() {
     const startNewConversation = () => {
         if (busy || openingCanvas || !conversationStorageReady) return activeId;
         const next = newConversation();
+        setHomeView("generate");
         setAgentMode(false);
         followLatestMessageRef.current = true;
         setConversations((current) => [next, ...current]);
@@ -1487,6 +1517,7 @@ export default function CreatePage() {
 
     const selectConversation = (conversation: CreationConversation) => {
         if (busy || openingCanvas || !conversationStorageReady) return;
+        setHomeView("generate");
         setAgentMode(false);
         followLatestMessageRef.current = true;
         setActiveId(conversation.id);
@@ -1647,6 +1678,7 @@ export default function CreatePage() {
     };
 
     const startPrompt = (nextMode: CreationMode, nextPrompt: string) => {
+        setHomeView("generate");
         setAgentMode(false);
         selectMode(nextMode);
         setPrompt(nextPrompt);
@@ -1773,7 +1805,14 @@ export default function CreatePage() {
         setAgentMode(false);
         selectMode(next);
     };
-    const compactModeControl = compactHome ? <CreationModeMenu mode={mode} onModeChange={selectHomeMode} disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy} showAll={!userId} /> : null;
+    const compactModeControl = compactHome ? (
+        <CreationModeMenu
+            mode={mode}
+            onModeChange={selectHomeMode}
+            disabled={busy || referenceReplacementBusy || referenceUploadBusy || referenceDropBusy}
+            showAll={!userId && !showHomeViewSwitcher}
+        />
+    ) : null;
 
     return (
         <>
@@ -1812,7 +1851,7 @@ export default function CreatePage() {
                 {isEmpty ? (
                     <>
                         <AnimatePresence>
-                            {launchpadCondensed && !agentMode ? (
+                            {launchpadCondensed && !agentMode && !canvasHome ? (
                                 <motion.div
                                     className="creation-floating-prompt"
                                     key="floating-prompt"
@@ -1845,58 +1884,81 @@ export default function CreatePage() {
                                 </motion.div>
                             ) : null}
                         </AnimatePresence>
-                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-home-scroll creation-scrollbar">
+                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className={cn("creation-home-scroll creation-scrollbar", showHomeViewSwitcher && "has-view-switcher")}>
                             <section ref={launchpadRef} className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
-                                <header className="creation-start-heading">
-                                    <div>
-                                        <h1>{themeHomeHeading || t("create.page.heading", { brand: brandName })}</h1>
-                                        {!compactHome ? <p>{t("create.page.subheading")}</p> : null}
-                                    </div>
-                                    {!compactHome ? (
-                                        <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
-                                            <History aria-hidden="true" />
-                                            <span>{t("create.history.title")}</span>
+                                <CreationHeroStage
+                                    isTyping={hasPrompt}
+                                    busy={busy || generationActive}
+                                    canvasHome={canvasHome}
+                                    hasViewSwitcher={showHomeViewSwitcher}
+                                    trailingAction={
+                                        !compactHome ? (
+                                            <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
+                                                <History aria-hidden="true" />
+                                                <span>{t("create.history.title")}</span>
+                                            </button>
+                                        ) : null
+                                    }
+                                />
+                                {showHomeViewSwitcher ? (
+                                    <div className="creation-home-view-switcher" data-active-view={canvasHome ? "canvas" : "generate"} role="group" aria-label={t("create.page.launchpadLabel")}>
+                                        <button type="button" aria-pressed={!canvasHome} onClick={() => setHomeView("generate")}>
+                                            {t("nav.sidebar.headingGenerate")}
                                         </button>
-                                    ) : null}
-                                </header>
-                                {!userId ? compactModeControl : null}
-                                <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
-                                    {compactHome ? (
-                                        <div className="creation-empty-composer">
-                                            <CreationComposer {...composerProps} variant="empty" compact modeControl={userId ? compactModeControl : null} />
-                                        </div>
-                                    ) : (
-                                        <CreationModeCard mode={mode} agentActive={agentMode} onAgentSelect={() => setAgentMode(true)} onModeChange={selectHomeMode}>
-                                            {agentMode ? (
-                                                <CreationAgentEntry />
-                                            ) : (
-                                                <div className="creation-empty-composer">
-                                                    <CreationComposer {...composerProps} variant="empty" />
-                                                </div>
-                                            )}
-                                        </CreationModeCard>
-                                    )}
-                                </div>
-                                {compactHome ? (
-                                    <div className="creation-launchpad-footer">
-                                        <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
-                                            <History aria-hidden="true" />
-                                            <span>{t("create.history.title")}</span>
+                                        <button type="button" aria-pressed={canvasHome} onClick={() => setHomeView("canvas")}>
+                                            {t("nav.tools.canvas")}
                                         </button>
                                     </div>
                                 ) : null}
+                                <div ref={stageSwitcherRef} className={cn("creation-home-stage-switcher", showHomeViewSwitcher && "is-animated")}>
+                                    <div
+                                        ref={generateStagePanelRef}
+                                        className={cn("creation-home-generation", showHomeViewSwitcher && "creation-home-stage-panel is-generate", showHomeViewSwitcher && (canvasHome ? "is-inactive" : "is-active"))}
+                                        hidden={!showHomeViewSwitcher && canvasHome}
+                                        aria-hidden={showHomeViewSwitcher && canvasHome ? true : undefined}
+                                        inert={showHomeViewSwitcher && canvasHome ? true : undefined}
+                                    >
+                                        {!userId && !showHomeViewSwitcher ? compactModeControl : null}
+                                        <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
+                                            {compactHome ? (
+                                                <div className="creation-empty-composer">
+                                                    <CreationComposer {...composerProps} variant="empty" compact modeControl={userId || showHomeViewSwitcher ? compactModeControl : null} />
+                                                </div>
+                                            ) : (
+                                                <CreationModeCard mode={mode} agentActive={agentMode} onAgentSelect={() => setAgentMode(true)} onModeChange={selectHomeMode}>
+                                                    {agentMode ? (
+                                                        <CreationAgentEntry />
+                                                    ) : (
+                                                        <div className="creation-empty-composer">
+                                                            <CreationComposer {...composerProps} variant="empty" />
+                                                        </div>
+                                                    )}
+                                                </CreationModeCard>
+                                            )}
+                                        </div>
+                                        {compactHome ? (
+                                            <div className="creation-launchpad-footer">
+                                                <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
+                                                    <History aria-hidden="true" />
+                                                    <span>{t("create.history.title")}</span>
+                                                </button>
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                    {showHomeViewSwitcher ? (
+                                        <div
+                                            ref={canvasStagePanelRef}
+                                            className={cn("creation-home-canvas-stage creation-home-stage-panel is-canvas", canvasHome ? "is-active" : "is-inactive")}
+                                            aria-hidden={!canvasHome || undefined}
+                                            inert={!canvasHome || undefined}
+                                        >
+                                            <CreationCanvasPrompt />
+                                        </div>
+                                    ) : null}
+                                </div>
                             </section>
-                            {!workspaceTeamId ? (
-                                <CreationWorkbenchShowcase
-                                    onStartMode={(nextMode) => {
-                                        setAgentMode(false);
-                                        selectMode(nextMode);
-                                        threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-                                        window.requestAnimationFrame(() => composerFocusRef.current?.focus({ preventScroll: true }));
-                                    }}
-                                />
-                            ) : null}
-                            <CreationRecentCanvases onRequireLogin={() => openAuth()} />
+                            <CreationWorkbenchShowcase onRequireLogin={() => openAuth()} />
+                            {showHomeViewSwitcher ? <CreationFeaturedWorks onStartPrompt={startPrompt} /> : null}
                         </main>
                     </>
                 ) : (

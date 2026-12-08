@@ -4,10 +4,12 @@ import { useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowLeftRight, Check, Sparkles } from "@/components/ui/icons";
 import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
-import { TEAMS_PAGE_TITLE } from "@/lib/workspace-page-title";
 import { listTeams } from "@/services/api/teams";
 import type { LocalUser } from "@/stores/use-user-store";
+import { openTeamCreation } from "./team-creation-dialog";
 import "./team-spaces.css";
+
+const TEAM_SPACE_LABEL = "团队空间";
 
 function SpaceInitial({ name }: { name: string }) {
     const [initial] = name;
@@ -26,9 +28,9 @@ export function TeamSpaceSwitcher({ user, collapsed, mobile, onNavigate }: { use
     const { pathname } = useLocation();
     const teamId = teamIdFromPath(pathname);
     const personalName = user.displayName.trim() || user.username;
-    const teams = useQuery({ queryKey: teamKeys.list(user.id), queryFn: ({ signal }) => listTeams(signal), enabled: open || Boolean(teamId), staleTime: 15_000 });
+    const teams = useQuery({ queryKey: teamKeys.list(user.id), queryFn: ({ signal }) => listTeams(signal), staleTime: 15_000 });
     const team = teams.data?.find((space) => space.id === teamId);
-    const label = teamId ? (team?.name ?? TEAMS_PAGE_TITLE) : "个人空间";
+    const label = teamId ? (team?.name ?? TEAM_SPACE_LABEL) : "个人空间";
     const close = () => {
         setOpen(false);
         triggerRef.current?.focus();
@@ -60,6 +62,7 @@ export function TeamSpaceSwitcher({ user, collapsed, mobile, onNavigate }: { use
             }}
             trigger="click"
             placement={mobile ? "bottomLeft" : "rightTop"}
+            align={mobile ? undefined : { offset: [16, 0] }}
             arrow={false}
             destroyOnHidden
             styles={{ root: { zIndex: "var(--z-popover)" }, container: { padding: 0, borderRadius: "var(--r-lg)", background: "var(--user-surface-raised, var(--popover))", boxShadow: "var(--shadow-xl)" } }}
@@ -81,14 +84,7 @@ export function TeamSpaceSwitcher({ user, collapsed, mobile, onNavigate }: { use
                         {spaceLink("/", personalName, "仅自己可见", !teamId)}
                     </div>
                     <div>
-                        <div className="workspace-space-menu-section">
-                            <h2 className="workspace-space-menu-heading">{TEAMS_PAGE_TITLE}</h2>
-                            {teams.data?.length ? (
-                                <Link to="/teams" onClick={select} className="workspace-space-menu-manage" aria-label="管理团队空间">
-                                    管理
-                                </Link>
-                            ) : null}
-                        </div>
+                        <h2 className="workspace-space-menu-heading">{TEAM_SPACE_LABEL}</h2>
                         {teams.isError ? (
                             <p className="workspace-space-menu-status" role="status">
                                 团队列表读取失败
@@ -108,10 +104,17 @@ export function TeamSpaceSwitcher({ user, collapsed, mobile, onNavigate }: { use
                                 })}
                             </ul>
                         ) : null}
-                        <Link to="/teams?create=1" onClick={select} className="workspace-space-menu-create">
+                        <button
+                            type="button"
+                            className="workspace-space-menu-create"
+                            onClick={() => {
+                                select();
+                                openTeamCreation();
+                            }}
+                        >
                             创建团队
                             <Sparkles aria-hidden />
-                        </Link>
+                        </button>
                     </div>
                 </section>
             }

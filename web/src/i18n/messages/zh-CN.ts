@@ -43,7 +43,7 @@ export const zhCN = {
             showLess: "收起",
             loading: "加载中…",
             viewAll: "全部",
-            noConversations: "开始创作后，对话会显示在这里",
+            noConversations: "暂无创作对话",
             noCanvases: "还没有画布",
             historyFailed: "对话暂时无法加载",
             canvasesFailed: "画布暂时无法加载",

@@ -18,7 +18,7 @@ import { useWalletBalance } from "@/hooks/use-wallet-balance";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { cn } from "@/lib/utils";
-import { TEAMS_PAGE_TITLE, workspacePageTitleKey } from "@/lib/workspace-page-title";
+import { workspacePageTitleKey } from "@/lib/workspace-page-title";
 import { workspacePagePath } from "@/lib/workspace-routes";
 import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
 import { openTeamInvitations } from "./team-invitation-center";
@@ -49,7 +49,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
     const spaceLabel = `${spaceTitle} ${spaceBalance}，查看各空间额度`;
     const pagePath = workspacePagePath(pathname);
     const sectionKey = workspacePageTitleKey(pagePath);
-    const pageTitle = sectionKey ? t(sectionKey) : pagePath === "/teams" ? TEAMS_PAGE_TITLE : teamId ? TEAM_PAGE_TITLES[pagePath] : undefined;
+    const pageTitle = sectionKey ? t(sectionKey) : teamId ? TEAM_PAGE_TITLES[pagePath] : undefined;
     const balance = availableMicrocredits === null ? "--" : formatCreditDisplay(availableMicrocredits, currentLocale());
     const toggleLabel = t(sidebarOpen ? "shell.collapseSidebar" : "shell.expandSidebar");
 

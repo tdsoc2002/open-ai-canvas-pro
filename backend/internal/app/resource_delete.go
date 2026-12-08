@@ -155,6 +155,9 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 		sharedAssetResourceIDs := map[string]struct{}{}
 		for _, reference := range snapshot.Direct {
 			if _, exists := ownedIDSet[reference.ResourceID]; exists {
+				if reference.Kind == "任务" && !reference.BlocksAssetDelete() {
+					continue
+				}
 				if reference.Kind == repository.APICallLogResourceReferenceKind && deleteReferencedResources {
 					sharedAssetResourceIDs[reference.ResourceID] = struct{}{}
 					continue
@@ -258,6 +261,9 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 		}
 		if errors.Is(err, repository.ErrCanvasHistoryResourceReferenced) {
 			return BadAuthRequest("素材仍被画布历史版本引用，已保留文件")
+		}
+		if errors.Is(err, repository.ErrResourceCleanupStillReferenced) {
+			return BadAuthRequest("素材仍被任务引用，已保留文件")
 		}
 		return fmt.Errorf("素材记录删除失败，请重试：%w", err)
 	}

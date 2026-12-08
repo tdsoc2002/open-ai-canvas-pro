@@ -34,6 +34,31 @@ func RegisterAppearanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 	}
 	r.GET("/public/appearance/updates/:id", serveUpdateMedia(false))
 	r.GET("/admin/settings/appearance/updates/:id", serveUpdateMedia(true))
+	serveCarouselMedia := func(admin bool) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			var actor *model.User
+			if admin {
+				var err error
+				actor, err = currentUser(c, svc)
+				if err != nil {
+					failService(c, err)
+					return
+				}
+			}
+			delivery, err := svc.PrepareHomeCarouselDelivery(actor, c.Param("id"), resourceAccessOptions(c), c.GetHeader("Range"))
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			cacheControl := "public, no-cache"
+			if admin {
+				cacheControl = "private, no-store"
+			}
+			serveResourceDelivery(c, delivery, cacheControl, "")
+		}
+	}
+	r.GET("/public/appearance/carousel/:id", serveCarouselMedia(false))
+	r.GET("/admin/settings/appearance/carousel/:id", serveCarouselMedia(true))
 	r.GET("/public/appearance", func(c *gin.Context) {
 		setting, err := svc.Appearance()
 		if err != nil {

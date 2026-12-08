@@ -75,7 +75,7 @@ func TestModelChargePrecisionSettlesBalanceAndLedger(t *testing.T) {
 
 func TestModelChargePrecisionAllowsZeroPriceReplacement(t *testing.T) {
 	repo, db := newRefundedBillingRecoveryRepository(t)
-	if err := db.AutoMigrate(&model.Task{}); err != nil {
+	if err := db.AutoMigrate(&model.Task{}, &model.TaskResourceReference{}); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ID: "task", UserID: "user", Status: model.TaskStatusRunning, RouteID: "original", BillingOrderID: "order"}

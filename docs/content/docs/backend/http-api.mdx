@@ -597,6 +597,8 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 外观接口仍支持既有的 `updates: { enabled, currentVersion, releases }`。管理员可通过 `PATCH /admin/settings/appearance` 保存。关闭时保留草稿，`GET /public/appearance` 返回关闭状态和空公告列表。开启时公开版本与内容块，当前版本须对应公告版本。JSON 请求上限为 512KB。媒体接口和限制见 [既有更新公告接口](/docs/backend/update-announcements)。
 
+外观接口同时支持首页左侧轮播配置 `homeCarousel: { enabled, slides }`（每项含 `id`、`enabled`、`resourceId`、可选 `eyebrow`/`title`/`subtitle` 与 `link`，最多 12 项；纯设计海报模式下文字字段留空）。海报通过 `POST /admin/settings/appearance/assets/carousel-image` 上传（PNG/JPG/WebP，单张上限 10MiB），管理员草稿预览走 `GET /admin/settings/appearance/carousel/:id`，公开读取走 `GET /public/appearance/carousel/:id`（仅对启用轮播中已启用的海报开放，未启用时拒绝公开读取）。
+
 `GET /public/appearance` 和管理员 `GET /admin/settings/appearance` 返回 `canvas`；管理员通过 `PATCH /admin/settings/appearance` 随外观配置统一保存。字段为 `agentName`（1–24 字）、`launcherLabel`（0–24 字）、`panelTitle`（1–40 字）、`welcomeTitle`（1–100 字）、`welcomeDescription`（0–200 字）、`inputPlaceholder`（1–160 字）、`avatarType`（`orb|bundle|live2d`）、`avatarHeight`（120–360 整数）、`live2dResourceId`、`live2dEntry`、`avatarBundleResourceId` 和状态到 clip 名的 `avatarClipStates`。状态键为 `idle|queued|running|waiting_approval|completed|failed|cancelled|rejected`；`avatarType` 为 `bundle` 且 `avatarBundleResourceId` 为空时，入口显示内置水獭形象。启用上传包时服务端核验资源归属、ZIP 与每个状态引用的 clip。名称以数据形式投影到每轮 Agent 执行上下文，不提供自由系统提示词配置，也不改变工具权限。
 
 - `POST /admin/settings/appearance/live2d`：管理员 multipart `file` 上传，受上传频率和配额限制。成功信封的 `data.model` 为 `{ resourceId, entry }`，上传不会发布。ZIP 限 128 MiB、256 条目、解压合计 384 MiB、单文件 128 MiB；只接收 model3/MOC3/PNG/JSON，拒绝路径穿越、脚本和外部资源。
