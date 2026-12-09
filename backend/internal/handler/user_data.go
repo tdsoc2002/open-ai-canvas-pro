@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+const statusClientClosedRequest = 499
 
 func RegisterUserDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerWorkspaceAssetBatchRoutes(r, svc)
@@ -188,7 +191,12 @@ func registerAccountResourceExtras(r *gin.RouterGroup, svc *service.Service) {
 		if !available || !enforceRateLimit(c, "resource-video-poster:"+user.ID, policy.Request.ResourceUploadPerMinute, time.Minute) {
 			return
 		}
-		poster, err := svc.EnsureResourceVideoPoster(c.Request.Context(), user.ID, c.Param("id"))
+		ctx := c.Request.Context()
+		poster, err := svc.EnsureResourceVideoPoster(ctx, user.ID, c.Param("id"))
+		if errors.Is(err, context.Canceled) && ctx.Err() == context.Canceled {
+			c.Status(statusClientClosedRequest)
+			return
+		}
 		if err != nil {
 			failService(c, err)
 			return
