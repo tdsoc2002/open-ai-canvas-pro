@@ -16,6 +16,7 @@ export type AgentInsertedNode = { nodeId: string; title: string; kind: "image" |
  */
 export type AgentCanvasContext = {
     canvasId: string;
+    hasCloudRevision: boolean;
     domainProjectId?: string;
     nodeCount: number;
     selectedNodeIds: string[];
