@@ -27152,11 +27152,17 @@ button.workspace-wallet-balance {
     font-weight: 400 !important;
 }
 
+.canvas-video-reference-mode-popup .ant-select-item-option {
+    padding: 0 !important;
+}
+
 .canvas-video-reference-mode-option {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: calc(var(--space-1) + var(--space-half));
     width: 100%;
+    min-height: var(--space-7);
+    padding: var(--space-1);
     line-height: 1.3;
     white-space: nowrap;
 }
@@ -27166,14 +27172,6 @@ button.workspace-wallet-balance {
     height: calc(var(--space-3) + var(--space-half));
     flex-shrink: 0;
     opacity: 0.9;
-}
-
-.canvas-video-reference-mode-option-reason {
-    display: block;
-    max-inline-size: 16rem;
-    color: var(--muted-foreground);
-    font-size: var(--fs-tiny);
-    white-space: normal;
 }
 
 :is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option.ant-select-item-option-disabled {

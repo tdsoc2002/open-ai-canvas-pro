@@ -4,6 +4,7 @@ import { App, InputNumber } from "antd";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { FileText, Frame, LayoutList, LoaderCircle, Maximize2, PenLine, PictureInPicture2, Plus, Video, X, type IconComponent } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
@@ -618,7 +619,7 @@ export function CanvasNodePromptPanel({
         const options = menuModes
             .map((value) => {
                 const disabledReason = videoModeDisabledReason(value);
-                return { value, label: labels[value], disabled: Boolean(disabledReason), disabledReason };
+                return { value, label: labels[value], disabled: Boolean(disabledReason), disabledReason, title: disabledReason ? "" : undefined };
             })
             .sort((left, right) => Number(right.disabled) - Number(left.disabled));
         return (
@@ -638,14 +639,23 @@ export function CanvasNodePromptPanel({
                 disabled={Boolean(node.metadata?.locked) || !supportedVideoModes.length}
                 optionRender={(option) => {
                     const OptionIcon = VIDEO_MODE_ICONS[option.data.value as CanvasVideoReferenceMode] ?? Video;
-                    return (
+                    const content = (
                         <span className="canvas-video-reference-mode-option">
                             <OptionIcon className="canvas-video-reference-mode-option-icon" aria-hidden />
-                            <span>
-                                {option.data.label}
-                                {option.data.disabledReason ? <span className="canvas-video-reference-mode-option-reason">{option.data.disabledReason}</span> : null}
-                            </span>
+                            <span>{option.data.label}</span>
                         </span>
+                    );
+                    return option.data.disabledReason ? (
+                        <AntTooltip
+                            title={option.data.disabledReason}
+                            placement="right"
+                            mouseEnterDelay={0}
+                            styles={{ container: { minHeight: 0, paddingBlock: "var(--space-1)", paddingInlineEnd: "var(--space-1)" } }}
+                        >
+                            {content}
+                        </AntTooltip>
+                    ) : (
+                        content
                     );
                 }}
                 options={options}
