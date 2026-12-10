@@ -5,7 +5,34 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	protocolcontract "yingce/backend/internal/protocol"
 )
+
+func TestVideoReferenceAdmissionUsesSharedRulesAndDeclaredRoles(t *testing.T) {
+	for _, tc := range []struct {
+		name, operation, want string
+		roles, allowed        []string
+	}{
+		{name: "ordinary images sent as frames", operation: "image_to_video", roles: []string{"", ""}, want: "多张普通参考图"},
+		{name: "duplicate first frame", operation: "image_to_video", roles: []string{"first_frame", "first_frame"}, want: "各只能指定一张"},
+		{name: "legacy tail-only model", operation: "image_to_video", roles: []string{"last_frame"}},
+		{name: "keyframe model accepts a middle frame", operation: "image_to_video", roles: []string{"first_frame", "middle_frame"}, allowed: []string{"first_frame", "middle_frame", "last_frame"}},
+		{name: "first-frame-only model rejects a tail frame", operation: "image_to_video", roles: []string{"last_frame"}, allowed: []string{"first_frame"}, want: "不支持所选图片角色"},
+		{name: "omni model accepts a first frame with references", operation: "reference_to_video", roles: []string{"first_frame", "reference_image"}, allowed: []string{"first_frame", "refer_image"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := canvasGenerationInput{Metadata: map[string]any{"videoEditOperation": tc.operation}}
+			for _, role := range tc.roles {
+				input.ReferenceImages = append(input.ReferenceImages, providerMedia{Role: role, StorageKey: "resource:fixture"})
+			}
+			profile := &VideoCapabilityConfig{ModeLimits: map[string]protocolcontract.VideoModeLimit{tc.operation: {InputRoles: tc.allowed}}}
+			if issue := videoReferenceCombinationIssue(profile, input); (tc.want == "" && issue != "") || !strings.Contains(issue, tc.want) {
+				t.Fatalf("issue = %q, expected %q", issue, tc.want)
+			}
+		})
+	}
+}
 
 func TestKlingFlashReleaseRejectsExpandedCapabilityAtSave(t *testing.T) {
 	const provider, modelName = "kling-v4-official", "kling-4.0-flash"

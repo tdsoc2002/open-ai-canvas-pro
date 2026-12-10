@@ -199,4 +199,36 @@ func TestTencentVODAdminSavesModelAndResolvesTrustedScope(t *testing.T) {
 	if paths := contract.DeclaredPostPaths(); len(paths) != 0 {
 		t.Fatalf("browser proxy paths unexpectedly allowed: %v", paths)
 	}
+
+	t.Run("validate frame roles before resources have provider URLs", func(t *testing.T) {
+		images := []map[string]string{
+			{"id": "start", "storageKey": "resource:start"},
+			{"id": "end", "storageKey": "resource:end"},
+		}
+		metadata := map[string]any{"videoEditOperation": "image_to_video"}
+		input := map[string]any{
+			"mode":            "video",
+			"prompt":          "镜头拉远",
+			"config":          map[string]any{"channelId": channel.ID, "model": channelModel.ModelKey, "videoSeconds": "5", "vquality": "720P", "size": "adaptive"},
+			"metadata":        metadata,
+			"referenceImages": images,
+		}
+		if err := svc.ValidateTaskCapability(input); err == nil || !strings.Contains(err.Error(), "需要一张首帧") {
+			t.Fatalf("two unspecified images in image mode: %v", err)
+		}
+		images[1]["role"] = "last_frame"
+		if err := svc.ValidateTaskCapability(input); err == nil || !strings.Contains(err.Error(), "请先添加首帧") {
+			t.Fatalf("last frame without a first frame: %v", err)
+		}
+		metadata["videoStartFrameNodeId"] = "start"
+		if err := svc.ValidateTaskCapability(input); err != nil {
+			t.Fatalf("valid first and last frame: %v", err)
+		}
+		delete(metadata, "videoStartFrameNodeId")
+		delete(images[1], "role")
+		metadata["videoEditOperation"] = "reference_to_video"
+		if err := svc.ValidateTaskCapability(input); err != nil {
+			t.Fatalf("two ordinary images in reference mode: %v", err)
+		}
+	})
 }

@@ -327,11 +327,15 @@ func tencentVODOptions(request *protocol.GenerationRequest, version string) (*in
 }
 
 func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskType string) ([]tencentVODFile, bool, error) {
-	if taskType == "edit" && len(request.Videos) != 1 {
-		return nil, false, InvalidModelSelection("腾讯 VOD VS 视频编辑需要一条待编辑视频")
+	imageRoles := make([]string, len(request.Images))
+	for index, image := range request.Images {
+		imageRoles[index] = image.Role
+	}
+	imageUsages, hasFrame, err := tencentVODImageUsages(request.Operation, imageRoles, len(request.Videos), len(request.Audios), taskType == "edit")
+	if err != nil {
+		return nil, false, err
 	}
 	var files []tencentVODFile
-	var first, last, references int
 	for _, group := range []struct {
 		category string
 		items    []protocol.MediaReference
@@ -340,34 +344,7 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskTy
 		for i, item := range group.items {
 			usage := "Reference"
 			if group.category == "Image" {
-				role := item.Role
-				if role == "" {
-					switch request.Operation {
-					case "image_to_video":
-						if len(request.Images) == 1 {
-							role = "first_frame"
-						}
-					case "":
-						if len(request.Images) == 1 && len(request.Videos) == 0 && len(request.Audios) == 0 {
-							role = "first_frame"
-						}
-					case "first_last_frame":
-						if len(request.Images) == 2 {
-							role = []string{"first_frame", "last_frame"}[i]
-						}
-					}
-				}
-				switch role {
-				case "first_frame":
-					usage = "FirstFrame"
-					first++
-				case "last_frame":
-					usage = "LastFrame"
-					last++
-				case "", "reference_image":
-				default:
-					return nil, false, InvalidModelSelection("不支持的腾讯 VOD 图片参考角色")
-				}
+				usage = imageUsages[i]
 			} else {
 				duration, _ := strconv.ParseInt(fmt.Sprint(item.Metadata["durationMs"]), 10, 64)
 				if group.category == "Video" && taskType == "edit" {
@@ -378,9 +355,6 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskTy
 					return nil, false, InvalidModelSelection("腾讯 VOD 参考视频或音频时长未知或超出范围")
 				}
 				total += duration
-			}
-			if usage == "Reference" {
-				references++
 			}
 			trimmedURL := strings.TrimSpace(item.URL)
 			if (group.category == "Image" || group.category == "Video") && isValidTencentVODAssetURL(trimmedURL) {
@@ -397,29 +371,74 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskTy
 			return nil, false, InvalidModelSelection("腾讯 VOD 同类参考素材的总时长超限")
 		}
 	}
+	return files, hasFrame, nil
+}
+
+// 任务创建时媒体可能只有资源 ID，首尾帧与参考素材的组合无需等到解析出上游 URL 才能校验。
+func tencentVODImageUsages(operation string, roles []string, videoCount, audioCount int, editing bool) ([]string, bool, error) {
+	if editing && videoCount != 1 {
+		return nil, false, InvalidModelSelection("视频编辑需要且只能使用一段待编辑视频")
+	}
+	usages := make([]string, len(roles))
+	otherReferences := videoCount + audioCount
+	first, last, references := 0, 0, otherReferences
+	for index, role := range roles {
+		if role == "" {
+			switch {
+			case len(roles) == 1 && (operation == "image_to_video" || (operation == "" && otherReferences == 0)):
+				role = "first_frame"
+			case len(roles) == 2 && operation == "first_last_frame":
+				role = [2]string{"first_frame", "last_frame"}[index]
+			}
+		}
+		switch role {
+		case "first_frame":
+			usages[index] = "FirstFrame"
+			first++
+		case "last_frame":
+			usages[index] = "LastFrame"
+			last++
+		case "", "reference_image":
+			usages[index] = "Reference"
+			references++
+		default:
+			return nil, false, InvalidModelSelection("不支持的腾讯 VOD 图片参考角色")
+		}
+	}
 	frames := first+last > 0
-	bad := first > 1 || last > first || (frames && references > 0)
-	switch request.Operation {
+	switch {
+	case editing && frames:
+		return nil, false, InvalidModelSelection("视频编辑不能使用首尾帧，请移除首尾帧设置")
+	case first > 1 || last > 1:
+		return nil, false, InvalidModelSelection("首帧和尾帧各只能指定一张图片")
+	case last > first:
+		return nil, false, InvalidModelSelection("已指定尾帧，请先添加首帧图片")
+	case frames && references > 0:
+		return nil, false, InvalidModelSelection("首尾帧不能与普通参考素材混用，请移除多余参考或切换到全能参考")
+	}
+	switch operation {
 	case "", "inpaint", "replace_element", "camera_motion", "style_transfer":
 	case "text_to_video":
-		bad = bad || len(files) != 0
+		if len(roles)+otherReferences > 0 {
+			return nil, false, InvalidModelSelection("文生视频不能使用参考素材，请移除素材或切换生成模式")
+		}
 	case "image_to_video":
 		// 乐见的画布共用图生视频操作；以显式尾帧角色区分首尾帧。
-		bad = bad || first != 1
+		if first != 1 {
+			return nil, false, InvalidModelSelection("图生视频需要一张首帧图片，多张普通参考图请使用全能参考")
+		}
 	case "first_last_frame":
-		bad = bad || first != 1 || last != 1
+		if first != 1 || last != 1 {
+			return nil, false, InvalidModelSelection("首尾帧模式需要分别指定首帧和尾帧图片")
+		}
 	case "reference_to_video", "multi_ref", "audio_to_video":
-		bad = bad || frames || references == 0
+		if frames || references == 0 {
+			return nil, false, InvalidModelSelection("参考生成需要至少一项普通参考素材，请添加素材或取消首尾帧设置")
+		}
 	default:
 		return nil, false, InvalidModelSelection("该视频操作不在腾讯 VOD VS 直连支持范围内")
 	}
-	if taskType == "edit" && frames {
-		return nil, false, InvalidModelSelection("腾讯 VOD VS 视频编辑不能混用首尾帧")
-	}
-	if bad {
-		return nil, false, InvalidModelSelection("腾讯 VOD VS 的首尾帧与混合参考不能混用，尾帧必须有首帧")
-	}
-	return files, frames, nil
+	return usages, frames, nil
 }
 
 func isTencentVODProtocol(id string) bool {

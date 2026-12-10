@@ -49,7 +49,7 @@ import {
 } from "./workbench-batches";
 import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
-import { missingWorkbenchInput, workbenchImageQuoteRequest, workbenchPromptRequired, workbenchVideoOperation } from "./workbench-input";
+import { missingWorkbenchInput, workbenchImageQuoteRequest, workbenchPromptRequired, workbenchVideoInputIssue, workbenchVideoOperation } from "./workbench-input";
 import { isModelIdLike, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
@@ -955,6 +955,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const settingsError = mediaSettingIssues(composerConfig, kind, selectedModel)
         .map((item) => item.message)
         .join("；");
+    const videoInputIssue = kind === "video" && selectedModel ? workbenchVideoInputIssue(composerConfig, selectedModel, references, Boolean(prompt.trim())) : "";
     const disabledReason = settingsError
         ? settingsError
         : !selectedModel
@@ -965,9 +966,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
               ? "素材上传中，请稍候"
               : references.some((reference) => reference.error)
                 ? "请移除上传失败的素材"
-                : promptRequired && !prompt.trim()
-                  ? "请填写画面描述"
-                  : undefined;
+                : videoInputIssue || (promptRequired && !prompt.trim() ? "请填写画面描述" : undefined);
 
     const buildBatchRequest = (): BatchRequest | string => {
         if (settingsError) return settingsError;
@@ -978,6 +977,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         if (!selectedModel || !models.includes(selectedModel)) return `请选择可用的${kindLabel}模型`;
         if (!isAiConfigReady(config, selectedModel)) return "当前模型配置不完整，请先完成模型设置";
         if (references.some((reference) => reference.uploading || reference.error || !reference.resourceId)) return "请等待素材上传完成，或移除上传失败的素材";
+        if (videoInputIssue) return videoInputIssue;
         if (submittedPrompt.length > promptMaxChars) return "描述超过当前模型支持的长度";
         const logicalModelId = logicalModelIDForConfig({ ...composerConfig, model: selectedModel });
         const channel = resolveModelChannel(config, selectedModel);

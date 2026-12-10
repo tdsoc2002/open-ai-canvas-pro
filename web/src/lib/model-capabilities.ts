@@ -127,6 +127,7 @@ export type VideoCapabilityConfig = {
     tack2ai?: { modes?: string[] };
     draft?: { resolution: string; finalResolutions: string[]; referenceOnly?: boolean };
     references: {
+        framePolicy?: { requireFirstFrame?: boolean; exclusiveFrames?: boolean; operations?: string[] };
         maxTotalItems?: number;
         promptMaxChars: number;
         minImages: number;

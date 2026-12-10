@@ -24,6 +24,8 @@ func TestUserFacingTaskErrorMatchesCanvasNodeClassification(t *testing.T) {
 		{"model unavailable hint", `模型服务暂时不可用（HTTP 503）；上游：{"error":{"code":"model_not_found","message":"request id abc"}}`, "模型服务暂时不可用（HTTP 503）；当前模型暂无可用渠道，请更换模型或联系管理员。"},
 		{"large image hint", `模型服务拒绝请求；上游：image file too large: 25MB`, "模型服务拒绝请求；参考图片超过模型支持的大小限制，请压缩图片后重试。"},
 		{"moderation", "sensitive_words_detected", taskErrorModerationMessage},
+		{"copyright on input", "腾讯 VOD 参考素材登记未通过（The request failed because the input image may be related to copyright.）", "版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。"},
+		{"copyright on output", "声明式协议任务失败（任务 task_abc123）：The request failed because the output video may be related to copyright.", "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。"},
 		{"storage", "参考图片上传失败：bucket denied", "参考素材上传到对象存储失败，请检查对象存储配置后重试。"},
 		{"readable chinese", "模型服务拒绝了请求，请检查模型和参数", "模型服务拒绝了请求，请检查模型和参数"},
 		{"empty", "", taskErrorDefaultMessage},

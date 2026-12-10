@@ -184,17 +184,18 @@ type VideoScreenSpecConfig struct {
 }
 
 type VideoReferenceConfig struct {
-	MaxTotalItems         *int  `json:"maxTotalItems,omitempty"`
-	PromptMaxChars        int   `json:"promptMaxChars"`
-	MinImages             int   `json:"minImages"`
-	MaxImages             int   `json:"maxImages"`
-	MaxImageBytes         int64 `json:"maxImageBytes"`
-	MaxVideos             int   `json:"maxVideos"`
-	MaxVideoBytes         int64 `json:"maxVideoBytes"`
-	MaxTotalVideoDuration *int  `json:"maxTotalVideoDurationSeconds,omitempty"`
-	MaxAudios             int   `json:"maxAudios"`
-	MaxAudioBytes         int64 `json:"maxAudioBytes"`
-	MaxTotalAudioDuration *int  `json:"maxTotalAudioDurationSeconds,omitempty"`
+	FramePolicy           *protocolcontract.VideoFramePolicy `json:"framePolicy,omitempty"`
+	MaxTotalItems         *int                               `json:"maxTotalItems,omitempty"`
+	PromptMaxChars        int                                `json:"promptMaxChars"`
+	MinImages             int                                `json:"minImages"`
+	MaxImages             int                                `json:"maxImages"`
+	MaxImageBytes         int64                              `json:"maxImageBytes"`
+	MaxVideos             int                                `json:"maxVideos"`
+	MaxVideoBytes         int64                              `json:"maxVideoBytes"`
+	MaxTotalVideoDuration *int                               `json:"maxTotalVideoDurationSeconds,omitempty"`
+	MaxAudios             int                                `json:"maxAudios"`
+	MaxAudioBytes         int64                              `json:"maxAudioBytes"`
+	MaxTotalAudioDuration *int                               `json:"maxTotalAudioDurationSeconds,omitempty"`
 }
 
 // DefaultVideoPromptMaxChars 是普通视频模型提示词字符数的默认上限。
@@ -410,6 +411,9 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		if adapter, ok := registry.Resolve(protocol); ok {
 			metadata := adapter.Metadata()
 			resolvedVideo.referenceContract = metadata.VideoReferences
+			if metadata.VideoReferences != nil && metadata.VideoReferences.FramePolicy != nil {
+				resolvedVideo.References.FramePolicy = metadata.VideoReferences.FramePolicy
+			}
 			resolvedVideo.ModeLimits = metadata.VideoModes[modelName]
 			if draft, ok := metadata.VideoDrafts[modelName]; ok {
 				draft.Resolution = videoResolutionNameRequest(&resolvedVideo, draft.Resolution)

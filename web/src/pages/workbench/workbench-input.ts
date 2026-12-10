@@ -1,4 +1,5 @@
 import { systemModelQuoteRequest } from "@/lib/model-pricing";
+import { modelCompatibilityError } from "@/lib/model-selection";
 import type { WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
 import type { AiConfig } from "@/stores/use-config-store";
 
@@ -7,6 +8,25 @@ export function workbenchVideoOperation(references: ReadonlyArray<{ kind: string
     if (references.some((reference) => reference.kind === "image")) return "image_to_video";
     if (references.some((reference) => reference.kind === "audio")) return "audio_to_video";
     return "text_to_video";
+}
+
+export function workbenchVideoInputIssue(config: AiConfig, model: string, references: ReadonlyArray<{ kind: string; role?: string }>, hasPrompt: boolean) {
+    const images = references.filter((reference) => reference.kind === "image");
+    const videoImageRoles = images.map(({ role }) => (!role || role === "reference" ? "reference_image" : role));
+    return modelCompatibilityError(config, model, {
+        capability: "video",
+        videoOperation: workbenchVideoOperation(references),
+        videoSeconds: config.videoSeconds,
+        input: {
+            textCount: Number(hasPrompt),
+            imageCount: images.length,
+            referenceImageCount: videoImageRoles.filter((role) => role === "reference_image").length,
+            videoImageRoles,
+            videoCount: references.filter((reference) => reference.kind === "video").length,
+            audioCount: references.filter((reference) => reference.kind === "audio").length,
+            characterCount: 0,
+        },
+    });
 }
 
 export function workbenchPromptRequired(tool: WorkbenchTool | null) {

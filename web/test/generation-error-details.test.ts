@@ -34,4 +34,8 @@ describe("safe upstream error details", () => {
     test("upstream marker does not bypass URL hiding", () => {
         expect(generationErrorMessage("模型服务请求失败；上游：https://private.test")).toBe("模型服务请求失败");
     });
+    test("explains copyright rejection for the input image or output video", () => {
+        expect(generationErrorMessage("腾讯 VOD 参考素材登记未通过（The request failed because the input image may be related to copyright.）")).toBe("版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。");
+        expect(generationErrorMessage("声明式协议任务失败（任务 task_abc123）：The request failed because the output video may be related to copyright.")).toBe("版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。");
+    });
 });

@@ -329,8 +329,14 @@ func (s *Service) ValidateTaskCapability(input map[string]any) error {
 	var profile *ModelCapabilityConfig
 	if channelID == "" {
 		profile, err = customMediaCapability(taskInput.Mode, taskInput.Config, s.protocolRegistry())
-		if err != nil || profile == nil {
+		if err != nil {
 			return err
+		}
+		if profile == nil {
+			if taskInput.Mode == "video" {
+				return validateVideoReferenceCombination(&VideoCapabilityConfig{}, taskInput)
+			}
+			return nil
 		}
 	} else {
 		item, err := s.repo.ChannelModelByKey(channelID, providerChannelModelKey(taskInput.Config))
@@ -360,7 +366,10 @@ func (s *Service) ValidateTaskCapability(input map[string]any) error {
 		config["size"] = taskInput.Config.Size
 		config["vquality"] = taskInput.Config.VQuality
 	}
-	return validateVideoTask(profile.Video, taskInput)
+	if err := validateVideoTask(profile.Video, taskInput); err != nil {
+		return err
+	}
+	return validateVideoReferenceCombination(profile.Video, taskInput)
 }
 
 // validateTextTaskReferences 在预授权扣费前拦下发给不支持看图 / 视频识别的文字模型的参考素材；放行后上游只会返回 400。
@@ -437,6 +446,98 @@ func validateVideoTask(profile *VideoCapabilityConfig, input canvasGenerationInp
 		return validateVideoDraftTask(profile, input, draft)
 	}
 	return validateRegularVideoTask(profile, input)
+}
+
+func validateVideoReferenceCombination(profile *VideoCapabilityConfig, input canvasGenerationInput) error {
+	if issue := videoReferenceCombinationIssue(profile, input); issue != "" {
+		return newModelCapabilityArgumentError("referenceNodeIds", "invalid_combination", BadAuthRequest(issue))
+	}
+	return nil
+}
+
+func videoReferenceCombinationIssue(profile *VideoCapabilityConfig, input canvasGenerationInput) string {
+	operation := input.videoOperation()
+	roles := protocolVideoImageRoles(input)
+	if operation == "first_last_frame" && len(roles) == 2 {
+		roles[0] = firstNonEmpty(roles[0], "first_frame")
+		roles[1] = firstNonEmpty(roles[1], "last_frame")
+	}
+	var first, last, middle, ordinary int
+	for _, role := range roles {
+		switch role {
+		case "first_frame":
+			first++
+		case "last_frame":
+			last++
+		case "middle_frame":
+			middle++
+		case "", "reference_image", "refer_image":
+			ordinary++
+		}
+	}
+	frames := first + last + middle
+	otherMedia := len(input.ReferenceVideos) + len(input.ReferenceAudios)
+	framePolicy := profile.References.FramePolicy
+	if first > 1 || last > 1 {
+		return "首帧和尾帧各只能指定一张图片"
+	}
+	if framePolicy != nil && framePolicy.RequireFirstFrame && operation == "image_to_video" && frames == 0 {
+		return "图生视频需要一张首帧图片，多张普通参考图请使用全能参考"
+	}
+	if framePolicy != nil && frames > 0 {
+		if operation != "" && len(framePolicy.Operations) > 0 && !containsCapabilityString(framePolicy.Operations, operation) {
+			return "当前模式不支持关键帧，请取消关键帧设置或切换模式"
+		}
+		if framePolicy.RequireFirstFrame && first == 0 {
+			return "已指定中间帧或尾帧，请先添加首帧图片"
+		}
+		if framePolicy.ExclusiveFrames && len(roles)-frames+otherMedia > 0 {
+			return "当前模型的首尾帧不能与普通参考素材混用，请调整素材或切换模式"
+		}
+	}
+	allowed := profile.ModeLimits[operation].InputRoles
+	providerOptions, _ := input.Metadata["providerOptions"].(map[string]any)
+	if operation == "text_to_video" && len(roles)+otherMedia > 0 {
+		return "文生视频不能使用参考素材，请移除素材或切换生成模式"
+	}
+	if operation == "image_to_video" {
+		if len(roles) == 0 && len(providerOptions) == 0 {
+			return "图生视频需要添加图片"
+		}
+		if len(roles) > 1 && ordinary == len(roles) && allowed == nil && profile.Tack2AI == nil {
+			return "图生视频需要一张首帧图片，多张普通参考图请使用全能参考"
+		}
+	}
+	if operation == "first_last_frame" && (first != 1 || last != 1) {
+		return "首尾帧模式需要分别指定首帧和尾帧图片"
+	}
+	if (operation == "reference_to_video" || operation == "multi_ref" || operation == "audio_to_video") && len(roles)+otherMedia == 0 && len(providerOptions) == 0 {
+		return "参考生成需要至少添加一项参考素材"
+	}
+	if allowed == nil {
+		return ""
+	}
+	for _, role := range roles {
+		if role == "" || role == "reference_image" || role == "refer_image" {
+			if containsCapabilityString(allowed, "reference_image") || containsCapabilityString(allowed, "refer_image") {
+				continue
+			}
+			return "当前模式不支持普通参考图，请指定关键帧或切换模式"
+		}
+		if !containsCapabilityString(allowed, role) {
+			return "当前模式不支持所选图片角色，请调整首帧、中间帧或尾帧"
+		}
+	}
+	for _, video := range input.ReferenceVideos {
+		role := protocolReferenceRole(video.Role, "video", "reference_video")
+		if !containsCapabilityString(allowed, role) && !(role == "reference_video" && containsCapabilityString(allowed, "feature_video")) {
+			return "当前模式不支持所选参考视频，请移除视频或切换模式"
+		}
+	}
+	if len(input.ReferenceAudios) > 0 && !containsCapabilityString(allowed, "reference_audio") {
+		return "当前模式不支持参考音频，请移除音频或切换模式"
+	}
+	return ""
 }
 
 func validateRegularVideoTask(profile *VideoCapabilityConfig, input canvasGenerationInput) error {

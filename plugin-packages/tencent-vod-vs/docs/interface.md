@@ -22,7 +22,7 @@ VS 2.5 的视频编辑使用一条 4–30 秒的原片。宿主将操作映射�
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-vod-vs",
   "name": "腾讯云 VOD VS 直连",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "author": "乐见画布",
   "description": "管理员配置腾讯云点播，自主直连 VS 视频生成，不经过源点动力。",
   "permissions": [
@@ -55,7 +55,15 @@ VS 2.5 的视频编辑使用一条 4–30 秒的原片。宿主将操作映射�
         "videoReferences": {
           "layout": "tencent-file-infos",
           "token": "参考图{n}",
-          "dramaTailFrame": "reference-image"
+          "dramaTailFrame": "reference-image",
+          "framePolicy": {
+            "requireFirstFrame": true,
+            "exclusiveFrames": true,
+            "operations": [
+              "image_to_video",
+              "first_last_frame"
+            ]
+          }
         },
         "label": "腾讯云 VOD VS 直连",
         "capabilities": [

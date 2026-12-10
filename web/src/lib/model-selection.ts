@@ -1,4 +1,4 @@
-import { defaultImageCapabilityConfig, modelCapabilityConfigFor, STANDARD_IMAGE_SIZE_VALUES, videoDurationAllowed, videoProfileForOperation, type ImageCapabilityConfig } from "@/lib/model-capabilities";
+import { defaultImageCapabilityConfig, modelCapabilityConfigFor, STANDARD_IMAGE_SIZE_VALUES, videoDurationAllowed, videoProfileForOperation, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { preserveImageSettings, preserveVideoSettings, preserveVideoBoolean, resolvedMediaConfig } from "@/lib/media-settings";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imageParameterRequest, imageParameterDefaults, imageParameterAccepts } from "./image-parameters";
@@ -11,6 +11,7 @@ export type ModelInputSummary = {
     textCount: number;
     imageCount: number;
     referenceImageCount?: number;
+    videoImageRoles?: readonly string[];
     videoCount: number;
     audioCount: number;
     characterCount: number;
@@ -125,10 +126,15 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
     const logicalCost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
     if (capability === "video" && requirements.videoOperation) {
         const video = modelCapabilityConfigFor(config, model).video;
-        const limit = video?.modeLimits?.[requirements.videoOperation];
+        const operation = requirements.videoOperation;
+        const limit = video?.modeLimits?.[operation];
+        if (input && video) {
+            const issue = videoReferenceCombinationIssue(video, operation, input);
+            if (issue) return issue;
+        }
         if (video && limit) {
-            const profile = videoProfileForOperation(video, requirements.videoOperation);
-            if (visualInputCount > profile.references.maxImages) return `${videoOperationLabel(requirements.videoOperation)}最多支持 ${profile.references.maxImages} 张图片`;
+            const profile = videoProfileForOperation(video, operation);
+            if (visualInputCount > profile.references.maxImages) return `${videoOperationLabel(operation)}最多支持 ${profile.references.maxImages} 张图片`;
             const ratio = requirements.options?.size;
             if (typeof ratio === "string" && ratio && limit.ratios.length && !profile.ratios.includes(ratio)) return `${videoOperationLabel(requirements.videoOperation)}不支持 ${ratio} 画幅`;
         }
@@ -194,6 +200,30 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
     const maxAudios = audioReferenceCapacity(config, model);
     if (input.audioCount > maxAudios) {
         return maxAudios > 0 ? `当前音频模型最多支持 ${maxAudios} 个参考音频` : "当前音频模型不支持参考音频";
+    }
+    return "";
+}
+
+function videoReferenceCombinationIssue(profile: VideoCapabilityConfig, operation: string, input: ModelInputSummary) {
+    const roles = input.videoImageRoles;
+    if (!roles) return "";
+    const first = roles.filter((role) => role === "first_frame").length;
+    const last = roles.filter((role) => role === "last_frame").length;
+    const frames = first + last + roles.filter((role) => role === "middle_frame").length;
+    const otherMedia = input.videoCount + input.audioCount;
+    if (first > 1 || last > 1) return "首帧和尾帧各只能指定一张图片。";
+    const policy = profile.references.framePolicy;
+    if (policy?.requireFirstFrame && operation === "image_to_video" && !frames) return "图生视频需要一张首帧图片，多张普通参考图请使用全能参考。";
+    if (policy && frames > 0) {
+        if (policy.operations?.length && !policy.operations.includes(operation)) return "当前模式不支持关键帧，请取消关键帧设置或切换模式。";
+        if (policy.requireFirstFrame && !first) return "已指定中间帧或尾帧，请先添加首帧图片。";
+        if (policy.exclusiveFrames && roles.length - frames + otherMedia > 0) return "当前模型的首尾帧不能与普通参考素材混用，请调整素材或切换模式。";
+    }
+    const allowed = profile.modeLimits?.[operation]?.inputRoles;
+    if (allowed) {
+        if (roles.some((role) => (role === "reference_image" ? !allowed.includes(role) && !allowed.includes("refer_image") : !allowed.includes(role)))) return "当前模式不支持所选图片角色，请调整参考素材或切换模式。";
+        if (input.videoCount && !allowed.includes("reference_video") && !allowed.includes("feature_video")) return "当前模式不支持参考视频，请移除视频或切换模式。";
+        if (input.audioCount && !allowed.includes("reference_audio")) return "当前模式不支持参考音频，请移除音频或切换模式。";
     }
     return "";
 }

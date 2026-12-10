@@ -139,6 +139,8 @@ eagle-asset-connector.yingce-plugin
 
 宿主使用渠道所绑定插件版本的 `videoReferences`。当协议声明 `dramaTailFrame` 时，短剧预演与出站请求使用相同的素材角色。
 
+视频任务在建单前按所选型号的 `videoModes.<型号>.<模式>.inputRoles` 校验可用素材角色。插件可通过 `videoReferences.framePolicy` 声明关键帧限制。`requireFirstFrame` 要求图生视频或使用关键帧时提供首帧，`exclusiveFrames` 禁止关键帧与普通参考素材混用，`operations` 列出可使用关键帧的模式。
+
 - `omni-first-frame` 使用全能参考模式发送上一段尾帧和本段参考图，尾帧保留首帧角色。可灵的 `omni-contents` 布局根据 `contents` 中随请求发送的素材 ID 改写提示词。
 - `reference-image` 在同时带其他参考图时，把上一段尾帧放在第一张开场参考图。单尾帧仍按渠道声明的图生模式处理。
 - `parallel-only` 用于短剧并行出片。AutoDL 的专用首尾帧工作流可在画布手动提供两张关键帧。

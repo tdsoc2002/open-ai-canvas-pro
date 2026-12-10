@@ -9,11 +9,18 @@ import (
 )
 
 type VideoReferenceContract struct {
-	Layout               string          `json:"layout"`
-	Token                string          `json:"token,omitempty"`
-	Models               map[string]int  `json:"models,omitempty"`
-	MaxImagesByOperation map[string]*int `json:"maxImagesByOperation,omitempty"`
-	DramaTailFrame       string          `json:"dramaTailFrame,omitempty"`
+	Layout               string            `json:"layout"`
+	Token                string            `json:"token,omitempty"`
+	Models               map[string]int    `json:"models,omitempty"`
+	MaxImagesByOperation map[string]*int   `json:"maxImagesByOperation,omitempty"`
+	DramaTailFrame       string            `json:"dramaTailFrame,omitempty"`
+	FramePolicy          *VideoFramePolicy `json:"framePolicy,omitempty"`
+}
+
+type VideoFramePolicy struct {
+	RequireFirstFrame bool     `json:"requireFirstFrame,omitempty"`
+	ExclusiveFrames   bool     `json:"exclusiveFrames,omitempty"`
+	Operations        []string `json:"operations,omitempty"`
 }
 
 const (

@@ -203,6 +203,7 @@ type ComposerProps = {
     onModeChange: (mode: CreationMode) => void;
     model: string;
     modelRequirements: ModelRequirements;
+    videoReferenceIssue?: string;
     videoProfile: VideoCapabilityConfig;
     imageProfile: ImageCapabilityConfig;
     config: AiConfig;
@@ -327,7 +328,8 @@ export function CreationComposer(props: ComposerProps) {
     const settingsError = mediaSettingIssues(props.config, props.mode, props.model)
         .map((item) => item.message)
         .join("；");
-    const canSubmit = Boolean(props.prompt.trim()) && !interactionBusy && !settingsError;
+    const submitIssue = settingsError || props.videoReferenceIssue;
+    const canSubmit = Boolean(props.prompt.trim()) && !interactionBusy && !submitIssue;
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const userId = useUserStore((state) => state.user?.id);
     const priceChannel = resolveModelChannel(props.config, props.model);
@@ -671,6 +673,11 @@ export function CreationComposer(props: ComposerProps) {
                     ) : null}
                 </div>
             </div>
+            {props.videoReferenceIssue ? (
+                <p role="status" className="px-3 pb-2 text-[var(--fs-label)] text-muted-foreground">
+                    {props.videoReferenceIssue}
+                </p>
+            ) : null}
             <footer className="creation-chat-dock">
                 <div className="creation-chat-controls">
                     {props.compact && referencesSupported ? (
@@ -809,7 +816,7 @@ export function CreationComposer(props: ComposerProps) {
                             onClick={props.onSubmit}
                             aria-busy={showWorkingSpinner || costPending}
                             label={props.compact && !showWorkingSpinner ? compactSubmitLabel : actionLabel}
-                            title={quoteDescription ?? (!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel)}
+                            title={submitIssue || (quoteDescription ?? (!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel))}
                         >
                             {props.compact && props.mode === "text" && cost === undefined && !costPending && !showWorkingSpinner ? compactSubmitText : null}
                         </SubmitButton>

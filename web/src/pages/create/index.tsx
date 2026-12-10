@@ -24,7 +24,7 @@ import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
 import { LEGACY_TEXT_THINKING_CONFIG, isThinkingLevel, resolveThinkingLevel, thinkingLevelsFor, type ThinkingLevel, type ThinkingRequest } from "@/lib/text-thinking";
 import { modelCapabilityConfigFor, videoDurationAllowed, videoDurationOptions } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, mediaSettingIssues } from "@/lib/media-settings";
-import { inferVideoOperation, modelGroupReferenceLimits, resolveCompatibleModel, mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
+import { inferVideoOperation, modelCompatibilityError, modelGroupReferenceLimits, resolveCompatibleModel, mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
 import type { BackendGenerationResult } from "@/services/api/generation-task";
 import type { Skill } from "@/services/api/skills";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -285,17 +285,22 @@ export default function CreatePage() {
     );
     const preferredModel = mode === "text" ? config.textModel : mode === "image" ? config.imageModel : config.videoModel;
     const hasPrompt = Boolean(prompt.trim());
-    const modelRequirements = useMemo<ModelRequirements>(
-        () => ({
+    const modelRequirements = useMemo<ModelRequirements>(() => {
+        const imageCount = attachments.filter(isImageAttachment).length;
+        const input = {
+            textCount: hasPrompt ? 1 : 0,
+            imageCount,
+            referenceImageCount: mode === "video" && imageCount > 1 ? imageCount : 0,
+            videoCount: attachments.filter(isVideoAttachment).length,
+            videoDurationsMs: mode === "video" ? attachments.filter(isVideoAttachment).map((attachment) => ("durationMs" in attachment ? (attachment.durationMs ?? 0) : 0)) : undefined,
+            audioCount: attachments.filter((attachment) => creationAttachmentKind(attachment) === "audio").length,
+            characterCount: 0,
+        };
+        const videoOperation = mode === "video" ? inferVideoOperation(input) : undefined;
+        return {
             capability: mode,
-            input: {
-                textCount: hasPrompt ? 1 : 0,
-                imageCount: attachments.filter(isImageAttachment).length,
-                videoCount: attachments.filter(isVideoAttachment).length,
-                videoDurationsMs: mode === "video" ? attachments.filter(isVideoAttachment).map((attachment) => ("durationMs" in attachment ? (attachment.durationMs ?? 0) : 0)) : undefined,
-                audioCount: attachments.filter((attachment) => creationAttachmentKind(attachment) === "audio").length,
-                characterCount: 0,
-            },
+            input: { ...input, videoImageRoles: videoOperation ? Array<string>(imageCount).fill(videoOperation === "image_to_video" ? "first_frame" : "reference_image") : undefined },
+            videoOperation,
             videoSeconds: mode === "video" ? seconds : undefined,
             imageSize: mode === "image" ? ratio : undefined,
             options:
@@ -310,10 +315,10 @@ export default function CreatePage() {
                     : mode === "video"
                       ? { size: ratio, videoSeconds: Number(seconds), vquality: videoQuality }
                       : {},
-        }),
-        [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, videoQuality],
-    );
+        };
+    }, [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, videoQuality]);
     const selectedModel = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
+    const videoReferenceIssue = mode === "video" && selectedModel ? modelCompatibilityError(config, selectedModel, modelRequirements) : "";
     const generationConfig = useMemo(
         () =>
             mode === "video"
@@ -1163,6 +1168,12 @@ export default function CreatePage() {
             releaseSubmitGate();
             return;
         }
+        if (videoReferenceIssue) {
+            toast.error(videoReferenceIssue);
+            releaseRetryLock();
+            releaseSubmitGate();
+            return;
+        }
         const reconciledAttachments = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(attachments, mentionReferences, videoReferenceLimits) : reconcileCreationAttachmentLimit(attachments, mentionReferences, maxReferences);
         if (reconciledAttachments.attachments !== attachments) {
             toast.warning(t("create.page.referencesAdjusting"));
@@ -1174,13 +1185,7 @@ export default function CreatePage() {
         const references = selectedCreationReferences(text, mentionReferences);
         // 后端对图片和视频使用不同的参考字段；这里先拆分，避免媒体类型在写入任务时被误判。
         const { referenceImages, referenceVideos, referenceAudios } = splitCreationAttachments(attachments);
-        const videoOperation = inferVideoOperation({
-            textCount: text ? 1 : 0,
-            imageCount: referenceImages.length,
-            videoCount: referenceVideos.length,
-            audioCount: referenceAudios.length,
-            characterCount: 0,
-        });
+        const videoOperation = modelRequirements.videoOperation;
         const skillReferences = hasSkillLibraryAccess() ? references.flatMap((reference) => (reference.skill ? [reference.skill] : [])) : [];
         let runtime: CreationRuntime;
         try {
@@ -1764,6 +1769,7 @@ export default function CreatePage() {
         onModeChange: selectMode,
         model: selectedModel,
         modelRequirements,
+        videoReferenceIssue,
         imageProfile,
         videoProfile,
         config: generationConfig,

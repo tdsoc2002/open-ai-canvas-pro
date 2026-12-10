@@ -35,13 +35,18 @@ function mountPromptPanel() {
     useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: false } }));
     const target: CanvasNodeData = { id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { videoReferenceMode: "frames", prompt: "镜头拉远" } };
     const image: CanvasNodeData = { ...target, id: "start", type: CanvasNodeType.Image, title: "山景", metadata: { content: "/start.png" } };
+    const secondImage: CanvasNodeData = { ...image, id: "end", title: "海景", metadata: { content: "/end.png" } };
     const uploadTargets: Array<CanvasVideoFrameKey | undefined> = [];
     const noop = () => {};
-    function Panel({ connected, frames, isRunning }: { connected: boolean; frames: boolean; isRunning: boolean }) {
+    function Panel({ connected, frames, isRunning }: { connected: boolean | 2; frames: boolean; isRunning: boolean }) {
         const [metadata, setMetadata] = useState(target.metadata);
         const modeMetadata: Partial<CanvasNodeData["metadata"]> = frames ? { videoReferenceMode: "frames" } : { videoReferenceMode: undefined, videoStartFrameNodeId: undefined, videoEndFrameNodeId: undefined };
         const node: CanvasNodeData = { ...target, metadata: { ...metadata, ...modeMetadata } };
-        const references = connected ? buildCanvasNodeMentionReferenceMap([image, node], [{ id: "ref", fromNodeId: image.id, toNodeId: node.id }]).get(node.id) : undefined;
+        const images = connected === 2 ? [image, secondImage] : connected ? [image] : [];
+        const references = buildCanvasNodeMentionReferenceMap(
+            [...images, node],
+            images.map((source) => ({ id: `ref-${source.id}`, fromNodeId: source.id, toNodeId: node.id })),
+        ).get(node.id);
         return (
             <CanvasNodePromptPanel
                 projectId="video-frames"
@@ -61,7 +66,7 @@ function mountPromptPanel() {
     document.body.append(container);
     const root = createRoot(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const render = (connected: boolean, frames = true, isRunning = false) =>
+    const render = (connected: boolean | 2, frames = true, isRunning = false) =>
         act(async () =>
             root.render(
                 <QueryClientProvider client={queryClient}>
@@ -95,7 +100,7 @@ test("首尾帧标签位于提示词上方的卡片顶部，可点击卡片选�
         const last = shelf.querySelector<HTMLButtonElement>(`button[title="${lastFrame}"]`)!;
         expect(first.previousElementSibling?.textContent).toBe(firstFrame);
         expect(last.previousElementSibling?.textContent).toBe(lastFrame);
-        expect(composer.textContent).not.toContain("请选择首帧图片");
+        expect(composer.textContent).toContain("请选择首帧图片");
         expect(composer.querySelector<HTMLButtonElement>(".canvas-node-generate-button")?.disabled).toBe(true);
 
         await act(async () => last.click());
@@ -139,10 +144,29 @@ test("连上参考图时默认全能参考并禁用文生，断开后恢复文�
 
         const input = modeControl.querySelector('[role="combobox"]')!;
         await act(async () => input.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true })));
-        const textOption = [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent?.trim() === textMode);
+        const textOption = [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent?.startsWith(textMode));
         expect(textOption?.getAttribute("aria-disabled")).toBe("true");
+        expect(textOption?.textContent).toContain("已连接媒体输入");
         await render(false, false);
         expect(modeControl.textContent).toContain(textMode);
+    } finally {
+        await dispose();
+    }
+});
+
+test("两张参考图时图生视频排在可用模式上方，并说明单首帧限制", async () => {
+    const { container, render, dispose } = mountPromptPanel();
+    try {
+        await render(2, false);
+        const control = container.querySelector(".canvas-video-reference-mode")!;
+        await act(async () => control.dispatchEvent(new dom.MouseEvent("mousedown", { bubbles: true })));
+        const options = [...document.querySelectorAll('[role="option"]')];
+        const image = options.find((option) => option.textContent?.startsWith(translate("canvasC.videoPromptTools.imageMode")));
+        const all = options.find((option) => option.textContent?.startsWith(translate("canvasC.videoPromptTools.allMode")));
+        expect(image?.getAttribute("aria-disabled")).toBe("true");
+        expect(image?.textContent).toContain("只支持一张首帧图片");
+        expect(all?.getAttribute("aria-disabled")).toBe("false");
+        expect(options.indexOf(image!)).toBeLessThan(options.indexOf(all!));
     } finally {
         await dispose();
     }
@@ -161,7 +185,12 @@ test("生成中的文生视频可展开查看模式，其他模式不可选", as
         expect(selected?.textContent?.trim()).toBe(translate("canvasC.videoPromptTools.textMode"));
         expect(selected?.getAttribute("aria-disabled")).toBe("false");
         const alternatives = options.filter((option) => option !== selected);
-        expect(alternatives.map((option) => option.textContent?.trim())).toEqual([translate("canvasC.videoPromptTools.allMode"), translate("canvasC.videoPromptTools.imageMode"), translate("canvasC.videoPromptTools.frameMode")]);
+        expect(alternatives.map((option) => option.textContent?.trim())).toEqual([
+            `${translate("canvasC.videoPromptTools.allMode")}生成中无法切换模式。`,
+            `${translate("canvasC.videoPromptTools.imageMode")}生成中无法切换模式。`,
+            `${translate("canvasC.videoPromptTools.frameMode")}生成中无法切换模式。`,
+            `${translate("canvasC.videoPromptTools.editMode")}当前模型不支持此模式。`,
+        ]);
         expect(alternatives.every((option) => option.getAttribute("aria-disabled") === "true")).toBe(true);
     } finally {
         await dispose();

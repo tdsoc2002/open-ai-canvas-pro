@@ -69,6 +69,8 @@ export function generationFailureMetadata(error: unknown, prompt: string): Gener
 
 export function generationErrorMessage(error: unknown) {
     const original = rawGenerationError(error);
+    if (/input image may be related to copyright/i.test(original)) return "版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。";
+    if (/output video may be related to copyright/i.test(original)) return "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。";
     const upstreamIndex = original.indexOf("；上游：");
     if (upstreamIndex >= 0) {
         const prefix = original.slice(0, upstreamIndex).trim();

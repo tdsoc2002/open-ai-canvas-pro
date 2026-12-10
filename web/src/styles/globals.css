@@ -27236,6 +27236,14 @@ button.workspace-wallet-balance {
     opacity: 0.9;
 }
 
+.canvas-video-reference-mode-option-reason {
+    display: block;
+    max-inline-size: 16rem;
+    color: var(--muted-foreground);
+    font-size: var(--fs-tiny);
+    white-space: normal;
+}
+
 :is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) .ant-select-item-option.ant-select-item-option-disabled {
     color: var(--control-disabled-fg) !important;
     cursor: not-allowed;

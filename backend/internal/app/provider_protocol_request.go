@@ -248,20 +248,29 @@ func protocolImageReferences(input canvasGenerationInput) []protocol.MediaRefere
 
 func protocolVideoImageReferences(input canvasGenerationInput) []protocol.MediaReference {
 	result := make([]protocol.MediaReference, 0, len(input.ReferenceImages))
+	roles := protocolVideoImageRoles(input)
+	for index, value := range input.ReferenceImages {
+		item := protocolMediaReference(value, "image", index)
+		item.Role = roles[index]
+		if item.URL != "" || item.DataURL != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func protocolVideoImageRoles(input canvasGenerationInput) []string {
 	fallbackRole := ""
 	if metadataString(input.Metadata, "videoStartFrameNodeId") != "" || metadataString(input.Metadata, "videoEndFrameNodeId") != "" {
 		fallbackRole = "reference_image"
 	} else if len(input.ReferenceImages) == 1 && input.videoOperation() == "image_to_video" {
 		fallbackRole = "first_frame"
 	}
-	for index, value := range input.ReferenceImages {
-		item := protocolMediaReference(value, "image", index)
-		item.Role = protocolReferenceRole(value.Role, "image", videoImageRoleOrDefault(input, value, fallbackRole))
-		if item.URL != "" || item.DataURL != "" {
-			result = append(result, item)
-		}
+	roles := make([]string, len(input.ReferenceImages))
+	for index, image := range input.ReferenceImages {
+		roles[index] = protocolReferenceRole(image.Role, "image", videoImageRoleOrDefault(input, image, fallbackRole))
 	}
-	return result
+	return roles
 }
 
 func protocolMediaReferences(values []providerMedia, kind string) []protocol.MediaReference {
