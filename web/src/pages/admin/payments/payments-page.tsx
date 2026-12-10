@@ -92,6 +92,8 @@ const paymentOrderStatus: Record<string, { label: string; tone: "neutral" | "suc
 };
 
 const reconciliationResult: Record<string, { label: string; tone: "neutral" | "success" | "warning" | "error" | "info" }> = {
+    unchecked: { label: "待核对", tone: "neutral" },
+    invalid_bill_record: { label: "账单明细异常", tone: "error" },
     matched: { label: "一致", tone: "success" },
     recovered: { label: "已自动补发", tone: "info" },
     local_order_not_found: { label: "本地订单缺失", tone: "error" },
@@ -681,9 +683,13 @@ export default function AdminPaymentsPage() {
         {
             title: "状态",
             dataIndex: "status",
-            width: 110,
+            width: 130,
             align: "center",
-            render: (value) => <AdminStatusBadge label={value === "completed" ? "已完成" : value === "running" ? "执行中" : "失败"} tone={value === "completed" ? "success" : value === "running" ? "info" : "error"} />,
+            render: (_, run) => {
+                if (run.status === "running") return <AdminStatusBadge label="执行中" tone="info" />;
+                if (run.status === "failed") return <AdminStatusBadge label={run.billImportedAt ? "核对未完成" : "账单未导入"} tone="error" />;
+                return <AdminStatusBadge label={run.errorItems ? "核对完成，有差异" : "核对完成，无差异"} tone={run.errorItems ? "warning" : "success"} />;
+            },
         },
         { title: "一致", dataIndex: "matchItems", width: 80, align: "right" },
         { title: "自动补发", dataIndex: "recoveredItems", width: 100, align: "right", render: (value) => <span className={value ? "font-medium text-status-success" : ""}>{value}</span> },
@@ -704,10 +710,10 @@ export default function AdminPaymentsPage() {
 
     const detailColumns: ColumnsType<PaymentReconciliationItem> = [
         { title: "结果", dataIndex: "result", width: 135, render: (value) => <AdminStatusBadge {...(reconciliationResult[value] || { label: value, tone: "neutral" as const })} /> },
-        { title: "商户订单号", dataIndex: "merchantOrderNo", width: 255, render: (value) => <span className="font-mono text-xs">{value}</span> },
-        { title: "渠道交易号", dataIndex: "providerTradeNo", width: 220, render: (value) => (value ? <span className="font-mono text-xs">{value}</span> : "--") },
+        { title: "商户订单号", dataIndex: "merchantOrderNo", width: 255, render: (value) => <span className="break-all font-mono text-xs">{value || "--"}</span> },
+        { title: "渠道交易号", dataIndex: "providerTradeNo", width: 220, render: (value) => (value ? <span className="break-all font-mono text-xs">{value}</span> : "--") },
         { title: "金额", dataIndex: "amountFen", width: 110, align: "right", render: (value, item) => `${item.currency} ${(value / 100).toFixed(2)}` },
-        { title: "说明", dataIndex: "detail", render: (value) => value || "账单与本地订单一致" },
+        { title: "说明", dataIndex: "detail", render: (value, item) => value || (item.result === "matched" ? "账单与本地订单一致" : "--") },
     ];
 
     return (
@@ -863,7 +869,7 @@ export default function AdminPaymentsPage() {
                                     <Button type="primary" loading={runningBill} disabled={!billProviderId} onClick={() => void runReconciliation()}>
                                         执行对账
                                     </Button>
-                                    <span className="text-xs text-foreground/45">每日 10:15 后自动对账昨日账单，补跑日期限过去三个月。</span>
+                                    <span className="text-xs text-foreground/45">每日 10:15 后核对昨日账单，并补跑近三个月内未完成的支付宝账单。</span>
                                 </div>
                                 <AdminDataTable
                                     toolbar={
@@ -1205,7 +1211,7 @@ export default function AdminPaymentsPage() {
                 }}
             >
                 {detailRun?.error ? (
-                    <Callout className="mb-4" tone="error" title="对账执行失败">
+                    <Callout className="mb-4" tone="error" title={detailRun.status === "running" ? "上次执行失败" : "本次对账未完成"}>
                         {detailRun.error}
                     </Callout>
                 ) : null}
