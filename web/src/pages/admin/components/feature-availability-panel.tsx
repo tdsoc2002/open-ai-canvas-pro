@@ -1,28 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { App, Button, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import {
-    AlertTriangle,
-    ArrowUpRight,
-    Boxes,
-    Clapperboard,
-    Coins,
-    CornerDownRight,
-    History,
-    ImageIcon,
-    Languages,
-    LibraryBig,
-    Lightbulb,
-    MonitorCog,
-    PlugZap,
-    Quote,
-    RefreshCw,
-    ShieldCheck,
-    ShoppingBag,
-    SlidersHorizontal,
-    Video,
-    Wallet,
-} from "@/components/ui/icons";
+import { AlertTriangle, ArrowUpRight, Boxes, Clapperboard, Coins, CornerDownRight, History, ImageIcon, Languages, LibraryBig, MonitorCog, PlugZap, RefreshCw, ShieldCheck, ShoppingBag, SlidersHorizontal, Video, Wallet } from "@/components/ui/icons";
 
 import { Link } from "react-router";
 
@@ -30,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { getAdminFeatureAvailability, updateAdminFeatureAvailability } from "@/services/api/auth";
 import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
 import { AdminStatusBadge } from "./admin-ui";
-import { InspirationFeedRow } from "./inspiration-feed-row";
 import "./feature-availability-panel.css";
 
 type FeatureKey =
@@ -39,9 +17,7 @@ type FeatureKey =
     | "taskCenterEnabled"
     | "creditsEnabled"
     | "teamsEnabled"
-    | "inspirationLibraryNavVisible"
     | "skillLibraryNavVisible"
-    | "inspirationSourcesVisible"
     | "frontendModelsEnabled"
     | "pluginCenterEnabled"
     | "imageWorkbenchEnabled"
@@ -78,9 +54,7 @@ const editableFeatureKeys: FeatureKey[] = [
     "taskCenterEnabled",
     "creditsEnabled",
     "teamsEnabled",
-    "inspirationLibraryNavVisible",
     "skillLibraryNavVisible",
-    "inspirationSourcesVisible",
     "imageWorkbenchEnabled",
     "videoWorkbenchEnabled",
     "ecommerceEnabled",
@@ -193,25 +167,11 @@ const featureGroups: FeatureGroup[] = [
                 icon: <Languages className="size-4" aria-hidden="true" />,
             },
             {
-                key: "inspirationLibraryNavVisible",
-                title: "灵感库入口",
-                location: "侧栏 · 资源",
-                description: "控制灵感库在侧栏的显示。灵感内容和上新设置继续独立生效。",
-                icon: <Lightbulb className="size-4" aria-hidden="true" />,
-            },
-            {
                 key: "skillLibraryNavVisible",
                 title: "技能库入口",
                 location: "侧栏 · 资源",
                 description: "控制技能库在侧栏的显示。页面仍按现有账号权限开放。",
                 icon: <LibraryBig className="size-4" aria-hidden="true" />,
-            },
-            {
-                key: "inspirationSourcesVisible",
-                title: "素材来源署名",
-                location: "创作首页 · 灵感",
-                description: "显示灵感素材的来源说明和来源筛选。",
-                icon: <Quote className="size-4" aria-hidden="true" />,
             },
         ],
     },
@@ -436,7 +396,6 @@ export default function FeatureAvailabilityPanel() {
                                     ))}
                                 </div>
                             ))}
-                            {group.id === "assist" ? <InspirationFeedRow /> : null}
                         </div>
                     </section>
                 );
@@ -561,9 +520,7 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         taskCenterEnabled: record.taskCenterEnabled as boolean,
         creditsEnabled: record.creditsEnabled as boolean,
         teamsEnabled: record.teamsEnabled as boolean,
-        inspirationLibraryNavVisible: record.inspirationLibraryNavVisible as boolean,
         skillLibraryNavVisible: record.skillLibraryNavVisible as boolean,
-        inspirationSourcesVisible: record.inspirationSourcesVisible as boolean,
         imageWorkbenchEnabled: record.imageWorkbenchEnabled as boolean,
         videoWorkbenchEnabled: record.videoWorkbenchEnabled as boolean,
         ecommerceEnabled: record.ecommerceEnabled as boolean,

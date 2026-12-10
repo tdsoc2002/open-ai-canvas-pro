@@ -270,7 +270,7 @@
 :root[data-skin="joysee-minimal"] .app-user-workspace .has-view-switcher .creation-launchpad :is(.creation-composer-stage, .creation-launchpad-footer) {
     max-inline-size: var(--joysee-launchpad-width);
 }
-:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll.has-view-switcher > :is(.creation-workbench-showcase, .creation-featured-works, .creation-recent-canvases) {
+:root[data-skin="joysee-minimal"] .app-user-workspace .creation-home-scroll.has-view-switcher > :is(.creation-workbench-showcase, .creation-recent-canvases) {
     max-width: none;
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .has-view-switcher .creation-workbench-showcase {

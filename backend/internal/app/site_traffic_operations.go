@@ -48,19 +48,6 @@ type SiteTrafficPaths struct {
 	Rows            []SiteTrafficPath `json:"rows"`
 }
 
-type SiteTrafficFunnelStep struct {
-	Key             string   `json:"key"`
-	Visits          int64    `json:"visits"`
-	PossibleVisits  int64    `json:"possibleVisits"`
-	UncertainVisits int64    `json:"uncertainVisits"`
-	Rate            *float64 `json:"rate"`
-	PreviousRate    *float64 `json:"previousRate"`
-}
-
-type SiteTrafficFunnel struct {
-	Steps []SiteTrafficFunnelStep `json:"steps"`
-}
-
 type SiteTrafficAnomalyRules struct {
 	MinimumBaseline       int64   `json:"minimumBaseline"`
 	MinimumAbsoluteChange int64   `json:"minimumAbsoluteChange"`
@@ -85,7 +72,6 @@ type SiteTrafficOperations struct {
 	VisitorMix SiteTrafficVisitorMix `json:"visitorMix"`
 	Endpoints  SiteTrafficEndpoints  `json:"endpoints"`
 	Paths      SiteTrafficPaths      `json:"paths"`
-	Funnel     SiteTrafficFunnel     `json:"funnel"`
 	Anomalies  SiteTrafficAnomalies  `json:"anomalies"`
 }
 
@@ -108,10 +94,7 @@ func buildSiteTrafficOperations(aggregates repository.SiteTrafficOperationsAggre
 			First:  SiteTrafficEndpointSide{UndeterminedVisits: aggregates.Endpoints.First.UndeterminedVisits, Pages: make([]SiteTrafficEndpointPage, 0, 13)},
 			Last:   SiteTrafficEndpointSide{UndeterminedVisits: aggregates.Endpoints.Last.UndeterminedVisits, Pages: make([]SiteTrafficEndpointPage, 0, 13)},
 		},
-		Paths: SiteTrafficPaths{Visits: aggregates.Paths.Visits, AmbiguousVisits: aggregates.Paths.AmbiguousVisits, Rows: make([]SiteTrafficPath, 0, 10)},
-		Funnel: SiteTrafficFunnel{Steps: []SiteTrafficFunnelStep{
-			{Key: "inspirations"}, {Key: "open_create"}, {Key: "create"}, {Key: "submit"},
-		}},
+		Paths:     SiteTrafficPaths{Visits: aggregates.Paths.Visits, AmbiguousVisits: aggregates.Paths.AmbiguousVisits, Rows: make([]SiteTrafficPath, 0, 10)},
 		Anomalies: buildSiteTrafficAnomalies(current, comparison),
 	}
 	// 可用历史早于个人首次观察与否无关；只有retentionStart到from的前置窗可用于混合分类。
@@ -136,17 +119,6 @@ func buildSiteTrafficOperations(aggregates repository.SiteTrafficOperationsAggre
 		result.Paths.Rows = append(result.Paths.Rows, SiteTrafficPath{
 			From: row.From, To: row.To, Visits: row.Visits, Rate: siteTrafficOperationRate(row.Visits, result.Paths.Visits),
 		})
-	}
-	for _, counts := range aggregates.Funnel {
-		step := &result.Funnel.Steps[counts.Step-1]
-		step.Visits, step.PossibleVisits, step.UncertainVisits = counts.Visits, counts.PossibleVisits, counts.PossibleVisits-counts.Visits
-	}
-	for index := range result.Funnel.Steps {
-		step := &result.Funnel.Steps[index]
-		step.Rate = siteTrafficOperationRate(step.Visits, result.Funnel.Steps[0].Visits)
-		if index > 0 {
-			step.PreviousRate = siteTrafficOperationRate(step.Visits, result.Funnel.Steps[index-1].Visits)
-		}
 	}
 	return result
 }

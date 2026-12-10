@@ -162,8 +162,7 @@ func TestSiteTrafficCurrentPageScopeExcludesLegacyWithoutChangingStoredRows(t *t
 						First: SiteTrafficEndpointSideCounts{Pages: []SiteTrafficEndpointPageCounts{}},
 						Last:  SiteTrafficEndpointSideCounts{Pages: []SiteTrafficEndpointPageCounts{}},
 					},
-					Paths:  SiteTrafficPathCounts{Rows: []SiteTrafficPathPairCounts{}},
-					Funnel: []SiteTrafficFunnelCounts{{Step: 1}, {Step: 2}, {Step: 3}, {Step: 4}},
+					Paths: SiteTrafficPathCounts{Rows: []SiteTrafficPathPairCounts{}},
 				},
 			}
 			wantPrevious := SiteTrafficCounts{}
@@ -181,8 +180,7 @@ func TestSiteTrafficCurrentPageScopeExcludesLegacyWithoutChangingStoredRows(t *t
 							First: SiteTrafficEndpointSideCounts{Pages: []SiteTrafficEndpointPageCounts{{Page: "tools_image", Visits: 1}, {Page: "tools_video", Visits: 1}}},
 							Last:  SiteTrafficEndpointSideCounts{Pages: []SiteTrafficEndpointPageCounts{{Page: "tools_image", Visits: 1}, {Page: "tools_video", Visits: 1}}},
 						},
-						Paths:  SiteTrafficPathCounts{Visits: 2, Rows: []SiteTrafficPathPairCounts{}},
-						Funnel: []SiteTrafficFunnelCounts{{Step: 1}, {Step: 2}, {Step: 3}, {Step: 4}},
+						Paths: SiteTrafficPathCounts{Visits: 2, Rows: []SiteTrafficPathPairCounts{}},
 					},
 					Trend: []SiteTrafficDailyCounts{{DayNumber: day, SiteTrafficCounts: counts}},
 					Pages: []SiteTrafficPage{
@@ -506,7 +504,7 @@ func TestSiteTrafficDepthCountsOnlyInWindowPVPerSession(t *testing.T) {
 	}
 }
 
-func TestSiteTrafficOverviewUsesThirteenIndependentQueriesForAnyRange(t *testing.T) {
+func TestSiteTrafficOverviewUsesTwelveIndependentQueriesForAnyRange(t *testing.T) {
 	repo, db := siteTrafficRepositoryFixture(t)
 	queries := 0
 	callback := "site-traffic-test-query-count"
@@ -528,7 +526,7 @@ func TestSiteTrafficOverviewUsesThirteenIndependentQueriesForAnyRange(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		if queries != 13 || result.KPI != (SiteTrafficCounts{Visitors: 1, PageViews: 1, Visits: 1, Actions: 1}) ||
+		if queries != 12 || result.KPI != (SiteTrafficCounts{Visitors: 1, PageViews: 1, Visits: 1, Actions: 1}) ||
 			len(result.Heatmap) != 1 || len(result.FeatureTrend) != 1 || len(result.PageEngagement) != 1 ||
 			result.EarliestEpoch == nil || *result.EarliestEpoch != from.Unix() || result.Depth.Visits != 1 {
 			t.Fatalf("independent query state: days=%d queries=%d result=%+v", days, queries, result)
@@ -538,7 +536,7 @@ func TestSiteTrafficOverviewUsesThirteenIndependentQueriesForAnyRange(t *testing
 
 func TestSiteTrafficOverviewPropagatesFailureAtEachAggregate(t *testing.T) {
 	for _, mode := range []string{"canceled", "database-error"} {
-		for failAt := 1; failAt <= 13; failAt++ {
+		for failAt := 1; failAt <= 12; failAt++ {
 			t.Run(fmt.Sprintf("%s/%d", mode, failAt), func(t *testing.T) {
 				repo, db := siteTrafficRepositoryFixture(t)
 				ctx, cancel := context.WithCancel(context.Background())

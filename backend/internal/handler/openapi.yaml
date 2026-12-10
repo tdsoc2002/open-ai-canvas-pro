@@ -42,8 +42,6 @@ tags:
     description: 外部平台事件与消息集成
   - name: referral
     description: 推广中心：推广码、邀请记录与返佣
-  - name: inspirations
-    description: 灵感大厅上新（定时同步的上游中文提示词）
   - name: pose-library
     description: 站点姿势库：浏览、选用，管理员导入与图片同步
 paths:
@@ -2560,7 +2558,6 @@ paths:
                 teamsEnabled: { type: boolean, default: false }
                 creditsEnabled: { type: boolean }
                 welcomeEnabled: { type: boolean }
-                inspirationLibraryNavVisible: { type: boolean, default: false, description: 显示灵感库侧栏入口 }
                 skillLibraryNavVisible: { type: boolean, default: false, description: 显示技能库侧栏入口 }
       responses: { '200': { description: data.features 为保存后的完整设置 }, '403': { $ref: '#/components/responses/Error' } }
   /public/welcome:
@@ -2590,56 +2587,9 @@ paths:
       summary: 读取游客侧栏入口的开放状态
       responses:
         "200":
-          description: 信封 data 仅包含 shortDramaEnabled、taskCenterEnabled、teamsEnabled、imageWorkbenchEnabled、videoWorkbenchEnabled、ecommerceEnabled、inspirationLibraryNavVisible、skillLibraryNavVisible 布尔值；Cache-Control 为 no-store
+          description: 信封 data 仅包含 shortDramaEnabled、taskCenterEnabled、teamsEnabled、imageWorkbenchEnabled、videoWorkbenchEnabled、ecommerceEnabled、skillLibraryNavVisible 布尔值；Cache-Control 为 no-store
         "500":
           description: 配置读取失败
-  /public/inspirations/feed:
-    get:
-      tags: [inspirations]
-      security: []
-      summary: 读取灵感上新条目（匿名可读）
-      description: 后端定时从 YouMind、awesome-seedance 同步的中文条目，按首次收录时间倒序，最多 3000 条；进程内缓存 5 分钟。按 IP 每分钟 120 次。
-      responses:
-        "200": { description: "data={enabled,entries[{id,title,description,image,mode,prompt,category?,tags?,sourceId,credit?,sourceUrl?,addedAt,publishedAt?}],categories{来源:{分类码:名称}},syncedAt?}；enabled=false 时 entries 为空" }
-        "429": { $ref: "#/components/responses/Error" }
-        "500": { $ref: "#/components/responses/Error" }
-  /admin/settings/inspiration-feed:
-    get:
-      tags: [inspirations, admin]
-      summary: 灵感上新状态（管理员）
-      responses:
-        "200": { description: "data.status={enabled,intervalHours,lastAttemptAt?,lastSuccessAt?,nextSyncAt?,lastError?,trigger?,sources[{sourceId,upstream,accepted,created,updated,error?}],total,bySource}" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-    patch:
-      tags: [inspirations, admin]
-      summary: 开启或关闭灵感上新（管理员）
-      description: 关闭后停止同步，公开接口不再返回已收录条目；写入管理员审计。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [enabled]
-              properties:
-                enabled: { type: boolean }
-      responses:
-        "200": { description: data.status 为最新状态 }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-  /admin/settings/inspiration-feed/sync:
-    post:
-      tags: [inspirations, admin]
-      summary: 立即同步灵感上新（管理员）
-      description: 同步与请求解绑，最长约 8 分钟；部分来源失败仍返回 200，失败原因在 status.lastError 与 sources[].error。
-      responses:
-        "200": { description: data.status 为同步后的状态 }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "409": { description: 上新已关闭，或另一实例/请求正在同步 }
-        "502": { description: 全部来源都同步失败 }
   /agent/capabilities:
     get:
       tags: [agent]

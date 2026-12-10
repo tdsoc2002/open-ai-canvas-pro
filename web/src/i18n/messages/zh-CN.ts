@@ -48,8 +48,6 @@ export const zhCN = {
             historyFailed: "对话暂时无法加载",
             canvasesFailed: "画布暂时无法加载",
             switchUnavailable: "创作进行中，稍后可切换对话",
-            inspirations: "灵感大厅",
-            inspirationLibrary: "灵感库",
             home: "首页",
             projects: "短剧",
             ecommerce: "电商 Agent",
@@ -68,7 +66,6 @@ export const zhCN = {
             headingResources: "资源",
         },
         collapsed: {
-            inspirations: "灵感",
             home: "创作",
             projects: "短剧",
             canvas: "画布",

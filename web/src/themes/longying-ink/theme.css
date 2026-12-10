@@ -305,7 +305,7 @@
 }
 
 /* 区块标题前一方小朱印 */
-:root[data-skin="longying-ink"] .app-user-workspace :is(#inspiration-hall-title, .app-page-header-title)::before {
+:root[data-skin="longying-ink"] .app-user-workspace .app-page-header-title::before {
     content: "";
     display: inline-block;
     width: 0.42em;

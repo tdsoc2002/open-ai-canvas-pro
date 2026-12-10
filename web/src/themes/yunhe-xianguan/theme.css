@@ -360,7 +360,7 @@
 }
 
 /* 区块标题前一粒鹤顶红圆点 */
-:root[data-skin="yunhe-xianguan"] .app-user-workspace :is(#inspiration-hall-title, .app-page-header-title)::before {
+:root[data-skin="yunhe-xianguan"] .app-user-workspace .app-page-header-title::before {
     display: inline-block;
     width: 0.36em;
     height: 0.36em;

@@ -787,7 +787,7 @@ func TestSiteTrafficOverviewUsesThirteenOrFourteenQueriesAndPropagatesReadFailur
 				}
 				return
 			}
-			wantQueries := 13
+			wantQueries := 12
 			if mode == "retained-history" {
 				wantQueries++
 			}

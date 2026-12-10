@@ -17,10 +17,10 @@ export function registerTrafficOperationsCases(context: TrafficOperationsCaseCon
     const section = (id: string) => context.host().querySelector(`#${id}`)!.closest("section")!;
     const rows = (id: string) => section(id).querySelectorAll("tbody .ant-table-row");
 
-    test("真实页五项说明默认折叠并保留计算口径", async () => {
+    test("真实页四项说明默认折叠并保留计算口径", async () => {
         await context.render();
         expect(context.requestCount()).toBe(2);
-        for (const id of ["visitor-mix", "anomalies", "endpoints", "paths", "funnel"]) {
+        for (const id of ["visitor-mix", "anomalies", "endpoints", "paths"]) {
             const panel = section(`admin-traffic-${id}-title`);
             expect(panel.querySelector(".admin-traffic-ops-help")).toBeNull();
             const details = panel.querySelector<HTMLDetailsElement>("details")!;
@@ -31,10 +31,8 @@ export function registerTrafficOperationsCases(context: TrafficOperationsCaseCon
             expect(details.querySelectorAll("li").length).toBeGreaterThan(0);
         }
         expect(section("admin-traffic-paths-title").querySelector("details")?.textContent).toContain("占比不能相加");
-        expect(section("admin-traffic-funnel-title").querySelector("details")?.textContent).toContain("不是成功任务或计费结果");
-        expect(section("admin-traffic-funnel-title").querySelector("details")?.textContent).toContain("未确认不等于永久流失");
         expect(section("admin-traffic-anomalies-title").querySelector("details")?.textContent).toContain("不证明采集完整或业务无故障");
-        expect(rows("admin-traffic-funnel-title")).toHaveLength(4);
+        expect(context.host().querySelector("#admin-traffic-funnel-title")).toBeNull();
     });
 
     test("首末切换只改本地展示且来源筛选不改变运营聚合", async () => {
@@ -50,10 +48,10 @@ export function registerTrafficOperationsCases(context: TrafficOperationsCaseCon
         expect(first.getAttribute("aria-pressed")).toBe("false");
         expect(rows("admin-traffic-endpoints-title")[0]!.textContent).toContain("画布");
         expect(panel.textContent).toContain("歧义未分配 0 个会话");
-        const journey = context.host().querySelector('[aria-label="访问路径与创作意图漏斗"]')!.textContent;
+        const journey = context.host().querySelector('[aria-label="访问路径"]')!.textContent;
         await context.selectSource("创作");
         expect(context.requestCount()).toBe(before);
-        expect(context.host().querySelector('[aria-label="访问路径与创作意图漏斗"]')!.textContent).toBe(journey);
+        expect(context.host().querySelector('[aria-label="访问路径"]')!.textContent).toBe(journey);
     });
 
     test("无前置窗不显示虚构新访比例，小样本和零基数不标正常", async () => {
@@ -88,11 +86,11 @@ export function registerTrafficOperationsCases(context: TrafficOperationsCaseCon
         await context.render(
             <>
                 <TrafficOperations loading={false} unavailableValue="不可用" partial={false} />
-                <TrafficJourneys loading={false} unavailableValue="不可用" partial={false} />
+                <TrafficJourneys loading={false} unavailableValue="不可用" />
             </>,
         );
         expect(rows("admin-traffic-endpoints-title")).toHaveLength(0);
-        expect(rows("admin-traffic-funnel-title")).toHaveLength(0);
+        expect(rows("admin-traffic-paths-title")).toHaveLength(0);
         expect(context.host().textContent).toContain("不可用");
         expect(context.host().querySelector(".admin-traffic-ops-mix")).toBeNull();
         expect(context.requestCount()).toBe(0);
@@ -111,23 +109,9 @@ export function registerTrafficOperationsCases(context: TrafficOperationsCaseCon
         expect(section("admin-traffic-anomalies-title").textContent).toContain("上期超出保留窗口，暂不可判断");
     });
 
-    test("无漏斗起点不渲染伪转化率", async () => {
+    test("保留首末观察页分母及路径歧义数量", async () => {
         const data = trafficOperationsFixture();
-        for (const step of data.funnel.steps) Object.assign(step, { visits: 0, possibleVisits: 0, uncertainVisits: 0, rate: null, previousRate: null });
-        await context.render(<TrafficJourneys data={data} loading={false} unavailableValue="不可用" partial={false} />);
-        expect(section("admin-traffic-funnel-title").textContent).toContain("当前范围暂无漏斗起点会话");
-        expect(section("admin-traffic-funnel-title").textContent).toContain("没有独立灵感 PV 起点");
-        expect(rows("admin-traffic-funnel-title")).toHaveLength(0);
-    });
-
-    test("漏斗严格和可能值并列、歧义数量及自有分母保留", async () => {
-        const data = trafficOperationsFixture();
-        await context.render(<TrafficJourneys data={data} loading={false} unavailableValue="不可用" partial />);
-        const funnel = section("admin-traffic-funnel-title");
-        expect(funnel.textContent).toContain("起点到达率");
-        expect(funnel.textContent).toContain("相对上步比例");
-        expect(funnel.textContent).toContain("时段进行中 · 尚非最终结果");
-        expect(rows("admin-traffic-funnel-title")[1]!.textContent).toContain("允许同秒 4");
+        await context.render(<TrafficJourneys data={data} loading={false} unavailableValue="不可用" />);
         expect(section("admin-traffic-endpoints-title").textContent).toContain("PV 会话分母 5");
         expect(section("admin-traffic-paths-title").textContent).toContain("含歧义的会话 1");
         expect(context.requestCount()).toBe(0);

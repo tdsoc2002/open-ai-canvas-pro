@@ -253,7 +253,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 
 ## 灵感上新（Schema 87）
 
-版本 87 `inspiration_feed` 只建一张新表 `inspiration_feed_entries`，不改写既有数据。表中是后端定时从 GitHub 上的 YouMind 提示词库和 awesome-seedance 同步的灵感条目，只收正文已是中文的条目。
+版本 87 `inspiration_feed` 创建 `inspiration_feed_entries`，保存原灵感上新功能从 YouMind 和 awesome-seedance 同步的中文提示词。该功能已下线，迁移保留表结构与历史记录。
 
 | 字段 | 说明 |
 | --- | --- |
@@ -261,9 +261,9 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | `source_id` / `mode` / `title` / `description` / `image` / `prompt` / `category` / `tags` / `credit` / `source_url` | 展示字段；`tags` 为 JSON 文本；`image` 只接受 https，`source_url` 只接受 http/https |
 | `content_hash` | 内容摘要；同步时内容不变就不改写 |
 | `published_at` | 上游发布时间，可为空 |
-| `first_seen_at` | 本站首次收录时间，只在新增时写入；前台据此标记「新」和排序 |
+| `first_seen_at` | 本站首次收录时间 |
 
-开关与同步记录存在 `system_settings`：`inspiration_feed` 为 `{enabled}`（缺省为开启），`inspiration_feed_sync` 为最近一次同步的时间、触发方式、各来源结果和上游分类名。两者分成两个键，后台同步写记录时不会覆盖管理员刚改的开关。上游删掉的条目不删除；关闭上新后公开接口不再返回任何条目。
+历史开关与同步记录分别使用 `system_settings` 的 `inspiration_feed` 和 `inspiration_feed_sync` 键。
 
 ## 方舟素材组（Schema 86）
 

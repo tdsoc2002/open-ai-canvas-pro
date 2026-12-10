@@ -46,7 +46,7 @@ func TestSiteTrafficVisitorMixNoLookbackKeepsTotalAndNullableCategories(t *testi
 	}
 }
 
-func TestSiteTrafficOperationsUseIndependentDenominatorsAndFixedFunnelKeys(t *testing.T) {
+func TestSiteTrafficOperationsUseIndependentDenominators(t *testing.T) {
 	from := time.Date(2026, 11, 10, 0, 0, 0, 0, siteTrafficLocation)
 	counts := repository.SiteTrafficOperationsAggregates{
 		VisitorMix: repository.SiteTrafficVisitorMixCounts{Visitors: 3, FirstObservedVisitors: 1, ReturningVisitors: 2},
@@ -57,10 +57,6 @@ func TestSiteTrafficOperationsUseIndependentDenominatorsAndFixedFunnelKeys(t *te
 		Paths: repository.SiteTrafficPathCounts{Visits: 2, AmbiguousVisits: 1, Rows: []repository.SiteTrafficPathPairCounts{
 			{From: "assets", To: "create", Visits: 2}, {From: "create", To: "assets", Visits: 1},
 		}},
-		Funnel: []repository.SiteTrafficFunnelCounts{
-			{Step: 1, Visits: 4, PossibleVisits: 4}, {Step: 2, Visits: 3, PossibleVisits: 4},
-			{Step: 3, Visits: 2, PossibleVisits: 3}, {Step: 4, Visits: 1, PossibleVisits: 2},
-		},
 	}
 	current := repository.SiteTrafficCounts{Visitors: 1000, PageViews: 2000, Visits: 999, Actions: 150}
 	previous := repository.SiteTrafficCounts{Visitors: 1, PageViews: 1800, Visits: 1000, Actions: 100}
@@ -73,27 +69,6 @@ func TestSiteTrafficOperationsUseIndependentDenominatorsAndFixedFunnelKeys(t *te
 	if result.Paths.Visits != 2 || result.Paths.AmbiguousVisits != 1 || len(result.Paths.Rows) != 2 ||
 		result.Paths.Rows[0].Rate == nil || *result.Paths.Rows[0].Rate != 1 || result.Paths.Rows[1].Rate == nil || *result.Paths.Rows[1].Rate != 0.5 {
 		t.Fatalf("path pairs may overlap; rates must not be normalized to a partition: %+v", result.Paths)
-	}
-	keys := []string{"inspirations", "open_create", "create", "submit"}
-	previousRates := []float64{0, 0.75, 2.0 / 3, 0.5}
-	if len(result.Funnel.Steps) != 4 {
-		t.Fatalf("funnel shape = %+v", result.Funnel)
-	}
-	for index, step := range result.Funnel.Steps {
-		uncertain := int64(1)
-		if index == 0 {
-			uncertain = 0
-		}
-		if step.Key != keys[index] || step.Visits != int64(4-index) || step.PossibleVisits != counts.Funnel[index].PossibleVisits || step.UncertainVisits != uncertain || step.Rate == nil || *step.Rate != float64(4-index)/4 {
-			t.Fatalf("funnel step %d = %+v", index, step)
-		}
-		if index == 0 {
-			if step.PreviousRate != nil {
-				t.Fatalf("first step has no previous denominator: %+v", step)
-			}
-		} else if step.PreviousRate == nil || *step.PreviousRate != previousRates[index] {
-			t.Fatalf("funnel previous rate = %+v", step)
-		}
 	}
 	wantPrevious := []int64{1, 1800, 1000, 100}
 	wantStatus := []string{"insufficient_sample", "stable", "stable", "increase"}
@@ -183,10 +158,10 @@ func TestSiteTrafficOperationsJSONPreservesOldInsightsAndEmptyNullContract(t *te
 			}
 		}
 		var operations map[string]json.RawMessage
-		if err := json.Unmarshal(insights["operations"], &operations); err != nil || len(operations) != 5 {
+		if err := json.Unmarshal(insights["operations"], &operations); err != nil || len(operations) != 4 {
 			t.Fatalf("operations JSON shape = %s, %v", insights["operations"], err)
 		}
-		for _, key := range []string{"visitorMix", "endpoints", "paths", "funnel", "anomalies"} {
+		for _, key := range []string{"visitorMix", "endpoints", "paths", "anomalies"} {
 			if _, ok := operations[key]; !ok {
 				t.Fatalf("missing operations key %s", key)
 			}
@@ -204,11 +179,6 @@ func TestSiteTrafficOperationsJSONPreservesOldInsightsAndEmptyNullContract(t *te
 		}
 		if mix.FirstObservedRate != nil || mix.ReturningRate != nil {
 			t.Fatalf("zero PV visitors must not have mix rates: %+v", mix)
-		}
-		for index, step := range result.Insights.Operations.Funnel.Steps {
-			if step.Key != []string{"inspirations", "open_create", "create", "submit"}[index] || step.Visits != 0 || step.PossibleVisits != 0 || step.UncertainVisits != 0 || step.Rate != nil || step.PreviousRate != nil {
-				t.Fatalf("empty fixed funnel = %+v", step)
-			}
 		}
 	}
 }
@@ -247,9 +217,9 @@ func TestSiteTrafficOperationsAssembleAfterComparisonAndKeepTodayAtTwoQueries(t 
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantStatus, wantQueries := "insufficient_history", 13
+			wantStatus, wantQueries := "insufficient_history", 12
 			if mode == "retained-history" || mode == "ready-zero" {
-				wantStatus, wantQueries = "ready", 14
+				wantStatus, wantQueries = "ready", 13
 			} else if mode == "outside-retention" {
 				wantStatus = "outside_retention"
 			}
@@ -265,7 +235,7 @@ func TestSiteTrafficOperationsAssembleAfterComparisonAndKeepTodayAtTwoQueries(t 
 	}
 }
 
-func TestSiteTrafficOperationsPropagateFourteenthComparisonFailure(t *testing.T) {
+func TestSiteTrafficOperationsPropagateComparisonFailure(t *testing.T) {
 	for _, mode := range []string{"canceled", "database-error"} {
 		t.Run(mode, func(t *testing.T) {
 			svc, db := siteTrafficServiceFixture(t)
@@ -279,7 +249,7 @@ func TestSiteTrafficOperationsPropagateFourteenthComparisonFailure(t *testing.T)
 			callback := "site-traffic-operations-failing-comparison"
 			if err := db.Callback().Row().Before("gorm:row").Register(callback, func(tx *gorm.DB) {
 				queries++
-				if queries == 14 {
+				if queries == 13 {
 					if mode == "canceled" {
 						cancel()
 					} else {
@@ -295,7 +265,7 @@ func TestSiteTrafficOperationsPropagateFourteenthComparisonFailure(t *testing.T)
 			if mode == "canceled" {
 				want = context.Canceled
 			}
-			if result != nil || !errors.Is(err, want) || queries != 14 {
+			if result != nil || !errors.Is(err, want) || queries != 13 {
 				t.Fatalf("comparison failure became partial operations success: result=%+v err=%v queries=%d", result, err, queries)
 			}
 		})

@@ -642,7 +642,7 @@ export default function TrafficPage() {
                     />
                 </details>
 
-                <TrafficJourneys data={data?.insights.operations} loading={loading} unavailableValue={unavailableValue} partial={Boolean(data?.insights.featureTrend.some((point) => point.partial))} />
+                <TrafficJourneys data={data?.insights.operations} loading={loading} unavailableValue={unavailableValue} />
 
                 <div className="admin-traffic-rankings">
                     <section className="admin-traffic-ranking" aria-labelledby="admin-traffic-pages-title">
@@ -731,7 +731,7 @@ export default function TrafficPage() {
                         </li>
                         <li>
                             <strong>页面登记与实际路由</strong>
-                            <span>登记 13 类页面，当前实际路由覆盖 11 类；/ 与 /create 均计创作。灵感嵌于创作，电商流水线暂无独立路由。</span>
+                            <span>当前采集 11 类页面，/ 与 /create 均计创作。历史报表保留原有页面键。</span>
                         </li>
                         <li>
                             <strong>Agent 提交采集边界</strong>

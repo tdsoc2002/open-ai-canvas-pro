@@ -111,10 +111,7 @@ test("游客侧栏在展开和收起时都不显示底部账户入口", () => {
     }
 });
 
-test.each([
-    [true, false],
-    [false, true],
-])("游客侧栏独立应用灵感库 %s 和技能库 %s 开关", (inspirationLibraryNavVisible, skillLibraryNavVisible) => {
+test.each([false, true])("游客侧栏应用技能库 %s 开关", (skillLibraryNavVisible) => {
     const document = renderNavigation("/", false, false, true, false, {
         shortDramaEnabled: false,
         taskCenterEnabled: false,
@@ -122,7 +119,6 @@ test.each([
         imageWorkbenchEnabled: true,
         videoWorkbenchEnabled: true,
         ecommerceEnabled: true,
-        inspirationLibraryNavVisible,
         skillLibraryNavVisible,
     });
     for (const [id, href] of [
@@ -136,6 +132,6 @@ test.each([
     expect(document.querySelector('[data-nav-id="teams"]')).toBeNull();
     expect(document.querySelector('[data-nav-id="ecommerce"]')).toBeNull();
     const resources = document.querySelector('[data-nav-group-heading="资源"]');
-    expect(resources?.querySelector('a[data-nav-id="inspirations"]')?.getAttribute("href")).toBe(inspirationLibraryNavVisible ? "/inspirations" : undefined);
+    expect(document.querySelector('[data-nav-id="inspirations"]')).toBeNull();
     expect(resources?.querySelector('a[data-nav-id="skills"]')?.getAttribute("href")).toBe(skillLibraryNavVisible ? "/skills" : undefined);
 });

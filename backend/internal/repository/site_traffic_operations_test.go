@@ -249,8 +249,7 @@ func TestSiteTrafficOperationsEmptyAndActionOnlyHaveNoPVVisits(t *testing.T) {
 				First: SiteTrafficEndpointSideCounts{Pages: []SiteTrafficEndpointPageCounts{}},
 				Last:  SiteTrafficEndpointSideCounts{Pages: []SiteTrafficEndpointPageCounts{}},
 			},
-			Paths:  SiteTrafficPathCounts{Rows: []SiteTrafficPathPairCounts{}},
-			Funnel: []SiteTrafficFunnelCounts{{Step: 1}, {Step: 2}, {Step: 3}, {Step: 4}},
+			Paths: SiteTrafficPathCounts{Rows: []SiteTrafficPathPairCounts{}},
 		}
 		if !reflect.DeepEqual(result, want) {
 			t.Fatalf("empty/action-only=%t returned visits or nullable arrays: %+v", actionOnly, result)

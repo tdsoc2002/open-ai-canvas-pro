@@ -1,42 +1,31 @@
 import type { ColumnsType } from "antd/es/table";
-import { ArrowRight, ChevronDown, Filter, Flag, Info, LogIn, LogOut, Route } from "@/components/ui/icons";
+import { ArrowRight, ChevronDown, Flag, Info, LogIn, LogOut, Route } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { siteTrafficPageLabels } from "@/lib/site-traffic";
 import type { SiteTrafficOperations, SiteTrafficPage } from "@/services/api/site-traffic";
 import { AdminDataTable, AdminEmpty } from "../components/admin-ui";
-import { Tooltip } from "../ui/controls";
 import "./traffic-operations.css";
 
 export type TrafficJourneysProps = {
     data?: SiteTrafficOperations;
     loading: boolean;
     unavailableValue: string;
-    partial: boolean;
 };
 
 type EndpointPage = SiteTrafficOperations["endpoints"]["first"]["pages"][number];
 type PathRow = SiteTrafficOperations["paths"]["rows"][number] & { key: string; rank: number };
-type FunnelStep = SiteTrafficOperations["funnel"]["steps"][number];
 
 const count = new Intl.NumberFormat("zh-CN");
 const ratio = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const percent = (value: number | null) => (value === null ? "无可用分母" : `${ratio.format(value * 100)}%`);
 const pageLabel = (page: SiteTrafficPage) => (Object.hasOwn(siteTrafficPageLabels, page) ? siteTrafficPageLabels[page] : "未登记页面");
-const funnelKeys = ["inspirations", "open_create", "create", "submit"] as const;
-const funnelLabels: Record<FunnelStep["key"], string> = {
-    inspirations: "浏览灵感",
-    open_create: "灵感点击进入创作",
-    create: "创作 PV",
-    submit: "提交任意模式意图",
-};
 
-export function TrafficJourneys({ data, loading, unavailableValue, partial }: TrafficJourneysProps) {
+export function TrafficJourneys({ data, loading, unavailableValue }: TrafficJourneysProps) {
     const [endpoint, setEndpoint] = useState<"first" | "last">("first");
     const selectedEndpoint = data?.endpoints[endpoint];
     const endpointLabel = endpoint === "first" ? "首个观察页" : "末个观察页";
     const paths: PathRow[] = (data?.paths.rows ?? []).slice(0, 10).map((row, index) => ({ ...row, key: `${row.from}:${row.to}`, rank: index + 1 }));
-    const steps = data ? funnelKeys.flatMap((key) => data.funnel.steps.filter((step) => step.key === key)) : [];
     const endpointColumns: ColumnsType<EndpointPage> = [
         { title: "页面", dataIndex: "page", width: 188, render: (page: SiteTrafficPage) => <span className="admin-traffic-ops-name">{pageLabel(page)}</span> },
         { title: "会话", dataIndex: "visits", align: "center", width: 88, render: (value: number) => count.format(value) },
@@ -62,55 +51,9 @@ export function TrafficJourneys({ data, loading, unavailableValue, partial }: Tr
         { title: "涉及会话", dataIndex: "visits", align: "center", width: 96, render: (value: number) => count.format(value) },
         { title: "占 PV 会话", dataIndex: "rate", align: "center", width: 112, render: percent },
     ];
-    const funnelColumns: ColumnsType<FunnelStep> = [
-        {
-            title: "固定步骤",
-            dataIndex: "key",
-            width: 212,
-            render: (key: FunnelStep["key"]) => (
-                <div className="admin-traffic-ops-path">
-                    <span className="admin-traffic-ops-rank">{funnelKeys.indexOf(key) + 1}</span>
-                    <span className="admin-traffic-ops-name">{funnelLabels[key]}</span>
-                </div>
-            ),
-        },
-        {
-            title: (
-                <Tooltip title="同一会话按固定四步匹配，每一步的服务端接收秒都必须严格递增。">
-                    <span tabIndex={0} className="admin-traffic-ops-definition">
-                        严格确认会话
-                    </span>
-                </Tooltip>
-            ),
-            key: "confirmed",
-            align: "center",
-            width: 136,
-            render: (_, row) => (
-                <span className="admin-traffic-ops-cell-stack">
-                    <strong>{count.format(row.visits)}</strong>
-                    <small>允许同秒 {count.format(row.possibleVisits)}</small>
-                </span>
-            ),
-        },
-        {
-            title: (
-                <Tooltip title="允许同秒的可能到达会话减去严格确认会话；这些会话的步骤顺序仍待确定。">
-                    <span tabIndex={0} className="admin-traffic-ops-definition">
-                        同秒顺序待定
-                    </span>
-                </Tooltip>
-            ),
-            dataIndex: "uncertainVisits",
-            align: "center",
-            width: 128,
-            render: (value: number) => count.format(value),
-        },
-        { title: "起点到达率", dataIndex: "rate", align: "center", width: 120, render: percent },
-        { title: "相对上步比例", key: "previousRate", align: "center", width: 128, render: (_, row) => (row.key === "inspirations" ? "起点" : percent(row.previousRate)) },
-    ];
 
     return (
-        <div className="admin-traffic-ops" aria-label="访问路径与创作意图漏斗" aria-busy={loading}>
+        <div className="admin-traffic-ops" aria-label="访问路径" aria-busy={loading}>
             <div className="admin-traffic-ops-grid">
                 <section className="admin-traffic-ops-panel" aria-labelledby="admin-traffic-endpoints-title">
                     <header className="admin-traffic-ops-heading">
@@ -192,47 +135,6 @@ export function TrafficJourneys({ data, loading, unavailableValue, partial }: Tr
                     </details>
                 </section>
             </div>
-
-            <section className="admin-traffic-ops-panel" aria-labelledby="admin-traffic-funnel-title">
-                <header className="admin-traffic-ops-heading">
-                    <div>
-                        <span className="admin-traffic-ops-icon" data-accent="cyan">
-                            <Filter className="size-4" aria-hidden="true" />
-                        </span>
-                        <h2 id="admin-traffic-funnel-title">创作意图漏斗</h2>
-                    </div>
-                    {data && partial ? (
-                        <span className="admin-traffic-ops-badge" data-tone="warning">
-                            时段进行中 · 尚非最终结果
-                        </span>
-                    ) : null}
-                </header>
-                {data && steps[0]?.visits === 0 ? (
-                    <AdminEmpty title="当前范围暂无漏斗起点会话" />
-                ) : (
-                    <AdminDataTable<FunnelStep>
-                        skeletonColumns={5}
-                        table={{ rowKey: "key", size: "small", loading, columns: funnelColumns, dataSource: steps, pagination: false, tableLayout: "fixed", scroll: { x: 724 } }}
-                        empty={<AdminEmpty title={data ? "当前范围暂无漏斗数据" : unavailableValue} />}
-                    />
-                )}
-                <details className="admin-traffic-ops-details">
-                    <summary>
-                        <span>
-                            <Info className="size-3.5" aria-hidden="true" />
-                            口径与运营建议
-                        </span>
-                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                    </summary>
-                    <ul>
-                        <li>只统计所选范围内、同一会话依次到达“浏览灵感 → 灵感点击进入创作 → 创作 PV → 提交任意模式意图”的链路；直接进入创作但没有前置灵感步骤的会话不计入后续步骤。</li>
-                        <li>当前灵感嵌于创作页，没有独立灵感 PV 起点；使用内嵌灵感仅填入创作内容，不新增页面浏览或导航意图，也不补造完整链路。画布独立 Agent 提交当前无采集。</li>
-                        <li>严格确认要求每一步接收秒严格递增；允许同秒的可能到达会话减去严格确认会话，就是同秒顺序待定。接收顺序不保证等于实际操作顺序，可能到达也不能当作已确认转化。</li>
-                        <li>起点到达率为本步严格确认会话／起点会话；相对上步比例为本步严格确认会话／上步严格确认会话。零分母不计算，起点没有上步比例。</li>
-                        <li>差距较大的步骤适合优先核对入口与内容承接，但未确认不等于永久流失；时段进行中应待相同截止口径再比较。最后一步是任意创作模式的提交意图，不是成功任务或计费结果。</li>
-                    </ul>
-                </details>
-            </section>
         </div>
     );
 }

@@ -192,7 +192,6 @@ test("显式投影拒绝传播任意响应附带私密字段，页面/操作非�
     Object.assign(value.insights.operations.visitorMix, privateFields);
     Object.assign(value.insights.operations.endpoints.first.pages[0]!, privateFields);
     Object.assign(value.insights.operations.paths.rows[0]!, privateFields);
-    Object.assign(value.insights.operations.funnel.steps[0]!, privateFields);
     Object.assign(value.insights.operations.anomalies.metrics[0]!, privateFields);
     for (const kind of ["daily", "pages", "actions"] as const) {
         const csv = createTrafficCsv(value, kind);

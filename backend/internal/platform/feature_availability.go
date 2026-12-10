@@ -21,7 +21,6 @@ const (
 	FeatureTeams                 = "teams"
 	FeatureFrontendModels        = "frontendModels"
 	FeaturePluginCenter          = "pluginCenter"
-	FeatureInspirationSources    = "inspirationSourcesVisible"
 	FeatureTimelineTranscription = "timelineTranscription"
 	FeatureImageWorkbench        = "imageWorkbench"
 	FeatureVideoWorkbench        = "videoWorkbench"
@@ -38,9 +37,7 @@ type FeatureAvailability struct {
 	TeamsEnabled                 bool `json:"teamsEnabled"`
 	FrontendModelsEnabled        bool `json:"frontendModelsEnabled"`
 	PluginCenterEnabled          bool `json:"pluginCenterEnabled"`
-	InspirationLibraryNavVisible bool `json:"inspirationLibraryNavVisible"`
 	SkillLibraryNavVisible       bool `json:"skillLibraryNavVisible"`
-	InspirationSourcesVisible    bool `json:"inspirationSourcesVisible"`
 	TimelineTranscriptionEnabled bool `json:"timelineTranscriptionEnabled"`
 	ImageWorkbenchEnabled        bool `json:"imageWorkbenchEnabled"`
 	VideoWorkbenchEnabled        bool `json:"videoWorkbenchEnabled"`
@@ -66,9 +63,7 @@ func DefaultFeatureAvailability() FeatureAvailability {
 		TeamsEnabled:                 false,
 		FrontendModelsEnabled:        false,
 		PluginCenterEnabled:          true,
-		InspirationLibraryNavVisible: false,
 		SkillLibraryNavVisible:       false,
-		InspirationSourcesVisible:    true,
 		TimelineTranscriptionEnabled: true,
 		ImageWorkbenchEnabled:        false,
 		VideoWorkbenchEnabled:        false,
@@ -135,8 +130,6 @@ func (s *Service) FeatureEnabled(feature string) (bool, error) {
 		return value.FrontendModelsEnabled, nil
 	case FeaturePluginCenter:
 		return value.PluginCenterEnabled, nil
-	case FeatureInspirationSources:
-		return value.InspirationSourcesVisible, nil
 	case FeatureTimelineTranscription:
 		return value.TimelineTranscriptionEnabled, nil
 	case FeatureImageWorkbench:
@@ -175,8 +168,6 @@ func (s *Service) RequireFeature(feature string) error {
 		return kernel.Forbidden("前台模型目录暂未开放")
 	case FeaturePluginCenter:
 		return kernel.Forbidden("插件中心暂未开放")
-	case FeatureInspirationSources:
-		return kernel.Forbidden("素材来源说明暂未开放")
 	case FeatureTimelineTranscription:
 		return kernel.Forbidden("字幕转写暂未开放")
 	case FeatureImageWorkbench:

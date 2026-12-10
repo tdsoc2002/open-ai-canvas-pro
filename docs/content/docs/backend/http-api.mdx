@@ -158,16 +158,15 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 响应沿用统一信封，管理员权限在服务层复核。匿名入口要求通过全局 CORS 的明确 Origin，接受 UTF-8 `application/json`，请求体最多 16 KiB、每批 1–20 条；拒绝未知字段、额外 JSON 和非法类型。事件、访客、会话 ID 均须为规范随机 UUIDv4。全站每分钟 3000 次、固定 IP 散列桶每分钟 120 次限流，桶碰撞共享额度。`page_view` 不携带操作，`action` 必须使用登记操作键。
 
-页面键登记 13 类：`inspirations/create/canvas_list/canvas/assets/history/ecommerce/ecommerce_pipeline/drama/skills/referral/tools_image/tools_video`；上游当前路由覆盖其中 11 类，尚无独立 `inspirations` 与 `ecommerce_pipeline` 路由，`/` 和 `/create` 都计为创作页。登录注册、账号设置、欢迎页和未知路径不采集。七个操作键为 `open_create/new_canvas/open_ecommerce/creation_submit_text/creation_submit_image/creation_submit_video/creation_submit_agent`，`page` 表示操作来源。当前上游只接入前三项和文本、图片、视频提交意图，Agent 动作仅保留登记，零值不能证明没有 Agent 使用。
+页面键登记 13 类：`inspirations/create/canvas_list/canvas/assets/history/ecommerce/ecommerce_pipeline/drama/skills/referral/tools_image/tools_video`。当前采集 11 类页面，历史报表保留 `inspirations` 与 `ecommerce_pipeline` 页面键。`/` 和 `/create` 都计为创作页。登录注册、账号设置、欢迎页和未知路径不采集。七个操作键为 `open_create/new_canvas/open_ecommerce/creation_submit_text/creation_submit_image/creation_submit_video/creation_submit_agent`，`page` 表示操作来源。当前上游只接入前三项和文本、图片、视频提交意图，Agent 动作仅保留登记，零值不能证明没有 Agent 使用。
 
 统计按 `Asia/Shanghai` 自然日及服务端接收时间计算，保留含今日 365 天；有效窗口为半开区间，截止服务端当前整秒，不含当前秒。概览包含 UV、PV、会话、操作、同长度上期对比、日趋势与明细、页面及功能排行、星期×24 小时热力、操作趋势、页面参与度和访问深度。各 SQL 聚合使用同一截止时间，但不是跨查询冻结快照，不强行把不同聚合的分母互相校正。`availableFrom` 只证明保留事件中最早观测，不证明启用时间或此前完整采集；不可计算的比例为 `null`，空列表为 `[]`。
 
-`insights.operations` 提供五项运营分析：
+`insights.operations` 提供四项运营分析：
 
 - `visitorMix`：只按合法 PV 判断首次观测和回访；保留窗内、当期之前的 PV 才是回访证据。没有回看窗口时为 `no_lookback`，分类及比例为 `null`。
 - `endpoints`：每个会话首末接收秒只有一个不同页面才分配，同秒多页计入待定。末观测页不等于退出页，不推断停留或跳出。
 - `paths`：接收秒分桶后取相邻唯一页面，保留歧义桶以阻止跨桶桥接；同会话同页面对去重，返回稳定 Top 10。不同路径可重叠，不证明直接跳转或因果。
-- `funnel`：同会话按“灵感 PV → 灵感页打开创作 → 创作 PV → 创作提交意图”有序匹配；严格链使用后继秒大于前项，可能链允许同秒，差额单独展示。上游灵感嵌在创作页，没有独立起点 PV，完整漏斗保持零起点空态，直接创作不补入完整链。提交意图不等于任务创建、生成或支付成功。
 - `anomalies`：复用上期对比四项 KPI；基数至少 30、绝对变化至少 10 且相对变化至少 30% 才提示增减。零基数、小样本及不可比较分别说明；未触发规则不代表系统无故障。
 
 浏览器使用随机匿名身份，跨标签共享，连续 30 分钟无活动后更换会话；尊重 DNT/GPC，禁用存储时退化为本页内存身份，不尝试指纹识别或关联账号。清缓存、多设备、合批、网络重试及跨标签会影响覆盖和观测顺序，不提供账号、IP、原始事件、哈希或个人轨迹查询。CSV 由前端使用已成功应用的完整聚合快照生成每日、页面、功能三类导出，保留范围和截止元数据，并进行 CSV 转义及公式注入防护；来源筛选仅影响功能排行与功能 CSV。
@@ -196,17 +195,6 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 `pricingEnabled` 对所选模型全部价格档的「可供用户使用」生效，不修改金额、成本或免费状态。整个批次先组合并校验最终配置，检查模型时间戳及能力 / 价格版本，再在一个事务内写入；任一项失效或类型冲突则整批零写入，返回 HTTP 400、`reason=invalid_argument`。接口拒绝未知字段及多余 JSON 对象，批量请求体上限为 2 MiB。客户端收到成功后刷新失败时，应刷新列表而非重发修改。
 
 使用说明见[渠道、模板与批量配置](/docs/backend/channel-configuration)，迁移见[后端数据库](/docs/backend/backend-database)。
-
-## 灵感上新
-
-后端每 6 小时从 GitHub 拉取 YouMind 提示词库（两个 `README_zh.md`）和 awesome-seedance（`data/cases.json`、`data/case-taxonomy.json`），经出站 SSRF 客户端下载，只收正文已是中文的条目。上次有来源失败时 1 小时后重试；多实例部署通过协调器锁只让一个实例同步。服务器访问 GitHub 需要正常 DNS，必要时配置 `HTTPS_PROXY`。数据表见 [后端数据库](/docs/backend/backend-database)。
-
-| 接口 | 入参与结果 |
-| --- | --- |
-| `GET /api/public/inspirations/feed` | 匿名可读，按 IP 每分钟 120 次。返回 `data={enabled,entries,categories,syncedAt?}`；`entries` 按首次收录时间倒序，最多 3000 条，每条带 `addedAt`（首次收录）与可选的 `publishedAt`；`categories` 为来源 → 分类码 → 中文名。关闭时 `enabled=false` 且 `entries` 为空。结果在进程内缓存 5 分钟 |
-| `GET /api/admin/settings/inspiration-feed` | 管理员。返回 `data.status={enabled,intervalHours,lastAttemptAt?,lastSuccessAt?,nextSyncAt?,lastError?,trigger?,sources[],total,bySource}`，`sources[]` 为 `{sourceId,upstream,accepted,created,updated,error?}` |
-| `PATCH /api/admin/settings/inspiration-feed` | 管理员。`{ enabled: boolean }`，缺少 `enabled` 返回 400；写入审计，返回最新 `status` |
-| `POST /api/admin/settings/inspiration-feed/sync` | 管理员。立即同步，与请求解绑，最长约 8 分钟；部分来源失败返回 200 并在 `lastError`、`sources[].error` 说明；全部失败返回 502；已关闭或已有同步在进行返回 409。写入审计 |
 
 ## 姿势库
 
@@ -952,9 +940,9 @@ operations 的结构化配额在提交事务内实时统计账号的素材/画�
 
 ## 游客工作区入口
 
-`GET /public/workspace-features` 无需登录，信封 `data` 返回 `shortDramaEnabled`、`taskCenterEnabled`、`teamsEnabled`、`imageWorkbenchEnabled`、`videoWorkbenchEnabled`、`ecommerceEnabled`、`inspirationLibraryNavVisible` 和 `skillLibraryNavVisible` 八个布尔字段，响应禁用缓存。游客侧栏按这些状态展示入口，受保护页面和业务接口继续校验登录与权限。读取失败按标准错误信封返回。
+`GET /public/workspace-features` 无需登录，信封 `data` 返回 `shortDramaEnabled`、`taskCenterEnabled`、`teamsEnabled`、`imageWorkbenchEnabled`、`videoWorkbenchEnabled`、`ecommerceEnabled` 和 `skillLibraryNavVisible` 七个布尔字段，响应禁用缓存。游客侧栏按这些状态展示入口，受保护页面和业务接口继续校验登录与权限。读取失败按标准错误信封返回。
 
-管理员通过 `GET/PATCH /admin/settings/features` 读取或更新 `inspirationLibraryNavVisible` 和 `skillLibraryNavVisible`，两项默认关闭，分别控制灵感库和技能库的侧栏入口。直接访问页面及顶栏搜索仍按原有规则处理。
+管理员通过 `GET/PATCH /admin/settings/features` 读取或更新 `skillLibraryNavVisible`。该字段默认关闭，控制技能库的侧栏入口。
 
 ## 云端 Agent
 

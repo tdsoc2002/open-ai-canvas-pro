@@ -5,7 +5,7 @@ import { App, Button, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { History, Maximize2, PenLine } from "@/components/ui/icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
@@ -88,7 +88,7 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationFeaturedWorks, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationModeMenu, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationModeMenu, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { CreationCanvasPrompt } from "./creation-canvas-prompt";
 import { CreationHeroStage } from "./creation-hero-stage";
@@ -147,8 +147,6 @@ export default function CreatePage() {
     const [homeView, setHomeView] = useState<"generate" | "canvas">("generate");
     const { message: toast, modal } = App.useApp();
     const navigate = useNavigate();
-    const location = useLocation();
-    const appliedInspirationKey = useRef<string | null>(null);
     const [openingCanvas, setOpeningCanvas] = useState(false);
     const openingCanvasRef = useRef(false);
     const themePack = useThemePack();
@@ -1682,26 +1680,6 @@ export default function CreatePage() {
         restoreMessageDraft(previous);
     };
 
-    const startPrompt = (nextMode: CreationMode, nextPrompt: string) => {
-        setHomeView("generate");
-        setAgentMode(false);
-        selectMode(nextMode);
-        setPrompt(nextPrompt);
-        threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-        window.requestAnimationFrame(() => composerFocusRef.current?.focus({ preventScroll: true }));
-    };
-
-    useEffect(() => {
-        if (!hydrated || (!conversationStorageReady && !conversationStorageError) || !composerPreferencesInitialized || appliedInspirationKey.current === location.key) return;
-        const inspiration = location.state?.inspiration;
-        if (!inspiration || !["text", "image", "video"].includes(inspiration.mode) || typeof inspiration.prompt !== "string") return;
-        appliedInspirationKey.current = location.key;
-        if (!isEmpty) startNewConversation();
-        startPrompt(inspiration.mode, inspiration.prompt);
-        // 消费一次后清除路由草稿，刷新或返回不再覆盖用户正在编辑的内容。
-        navigate(location.pathname, { replace: true, state: null });
-    }, [location, hydrated, conversationStorageReady, conversationStorageError, composerPreferencesInitialized]);
-
     if ((!hydrated || !activeConversation) && conversationStorageError) {
         return (
             <div className="grid h-full place-items-center">
@@ -1957,7 +1935,6 @@ export default function CreatePage() {
                                 </div>
                             </section>
                             <CreationWorkbenchShowcase onRequireLogin={() => openAuth()} />
-                            {showHomeViewSwitcher ? <CreationFeaturedWorks onStartPrompt={startPrompt} /> : null}
                         </main>
                     </>
                 ) : (

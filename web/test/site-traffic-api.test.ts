@@ -552,7 +552,7 @@ describe("site traffic API contract", () => {
         for (const operations of [undefined, null, {}, []]) {
             await expect(withResponse({ ...valid, insights: { ...valid.insights, operations } }, () => getSiteTrafficOverview(query))).rejects.toThrow("访问统计概览响应无效");
         }
-        for (const key of ["visitorMix", "endpoints", "paths", "funnel", "anomalies"] as const) {
+        for (const key of ["visitorMix", "endpoints", "paths", "anomalies"] as const) {
             const operations = trafficOperationsFixture();
             delete (operations as Partial<SiteTrafficOperations>)[key];
             await expect(withResponse({ ...valid, insights: { ...valid.insights, operations } }, () => getSiteTrafficOverview(query))).rejects.toThrow("访问统计概览响应无效");
@@ -637,15 +637,6 @@ describe("site traffic API contract", () => {
                 value.paths.rows[0].visits = bad;
             },
             (value, bad) => {
-                value.funnel.steps[1].visits = bad;
-            },
-            (value, bad) => {
-                value.funnel.steps[1].possibleVisits = bad;
-            },
-            (value, bad) => {
-                value.funnel.steps[1].uncertainVisits = bad;
-            },
-            (value, bad) => {
                 value.anomalies.metrics[0].current = bad;
             },
             (value, bad) => {
@@ -667,12 +658,6 @@ describe("site traffic API contract", () => {
             },
             (value, bad) => {
                 value.paths.rows[0].rate = bad;
-            },
-            (value, bad) => {
-                value.funnel.steps[1].rate = bad;
-            },
-            (value, bad) => {
-                value.funnel.steps[2].previousRate = bad;
             },
         ];
         for (const [setters, badValues] of [
@@ -800,83 +785,12 @@ describe("site traffic API contract", () => {
         }
     });
 
-    test("operations funnel requires four ordered monotonic steps, exact uncertainty and both rate denominators", async () => {
-        const mutations: Array<(value: SiteTrafficOperations["funnel"]) => void> = [
-            (value) => {
-                value.steps = null as never;
-            },
-            (value) => {
-                value.steps[0] = null as never;
-            },
-            (value) => {
-                value.steps.pop();
-            },
-            (value) => {
-                value.steps.push({ ...value.steps[3] });
-            },
-            (value) => {
-                [value.steps[0], value.steps[1]] = [value.steps[1], value.steps[0]];
-            },
-            (value) => {
-                value.steps[1].key = value.steps[0].key;
-            },
-            (value) => {
-                value.steps[2].key = "unknown" as never;
-            },
-            (value) => {
-                value.steps[0].possibleVisits += 1;
-                value.steps[0].uncertainVisits = 1;
-            },
-            (value) => {
-                value.steps[0].previousRate = 1;
-            },
-            (value) => {
-                value.steps[0].rate = null;
-            },
-            (value) => {
-                value.steps[1].possibleVisits = 2;
-            },
-            (value) => {
-                value.steps[1].uncertainVisits = 0;
-            },
-            (value) => {
-                value.steps[2].possibleVisits = 5;
-                value.steps[2].uncertainVisits = 3;
-            },
-            (value) => {
-                Object.assign(value.steps[2], { visits: 4, possibleVisits: 4, uncertainVisits: 0, rate: 0.8, previousRate: 4 / 3 });
-            },
-            (value) => {
-                value.steps[1].rate = 3 / 4;
-            },
-            (value) => {
-                value.steps[2].previousRate = 2 / 4;
-            },
-        ];
-        for (const mutate of mutations) {
-            const snapshot = structuredClone(valid);
-            mutate(snapshot.insights.operations.funnel);
-            await expect(withResponse(snapshot, () => getSiteTrafficOverview(query))).rejects.toThrow("访问统计概览响应无效");
-        }
-        const snapshot = structuredClone(valid);
-        Object.assign(snapshot.insights.operations.funnel.steps[2], { visits: 0, uncertainVisits: 3, rate: 0, previousRate: 0 });
-        Object.assign(snapshot.insights.operations.funnel.steps[3], { visits: 0, uncertainVisits: 2, rate: 0, previousRate: null });
-        await expect(withResponse(snapshot, () => getSiteTrafficOverview(query))).resolves.toEqual(snapshot);
-        snapshot.insights.operations.funnel.steps[3].previousRate = 0;
-        await expect(withResponse(snapshot, () => getSiteTrafficOverview(query))).rejects.toThrow("访问统计概览响应无效");
-    });
-
     test("operations accepts independent denominators and overlapping path shares above one in total", async () => {
         const operations = trafficOperationsFixture();
         operations.paths.visits = 4;
         operations.paths.rows = operations.paths.rows.map((row) => ({ ...row, rate: row.visits / 4 }));
-        Object.assign(operations.funnel.steps[0], { visits: 7, possibleVisits: 7 });
-        for (const [index, step] of operations.funnel.steps.entries()) {
-            step.rate = step.visits / 7;
-            step.previousRate = index === 0 ? null : step.visits / operations.funnel.steps[index - 1].visits;
-        }
         expect(operations.paths.rows.reduce((total, row) => total + row.rate!, 0)).toBeGreaterThan(1);
-        expect([operations.visitorMix.visitors, operations.endpoints.visits, operations.paths.visits, operations.funnel.steps[0].visits]).toEqual([3, 5, 4, 7]);
+        expect([operations.visitorMix.visitors, operations.endpoints.visits, operations.paths.visits]).toEqual([3, 5, 4]);
         const snapshot = { ...valid, insights: { ...insightsFixture(), operations } };
         await expect(withResponse(snapshot, () => getSiteTrafficOverview(query))).resolves.toMatchObject({ kpi: { visitors: 1, visits: 1 }, insights: { operations } });
     });
@@ -886,7 +800,6 @@ describe("site traffic API contract", () => {
         Object.assign(operations.visitorMix, { visitors: 0, firstObservedVisitors: 0, returningVisitors: 0, firstObservedRate: null, returningRate: null });
         operations.endpoints = { visits: 0, first: { undeterminedVisits: 0, pages: [{ page: "canvas", visits: 0, rate: null }] }, last: { undeterminedVisits: 0, pages: [] } };
         operations.paths = { visits: 0, ambiguousVisits: 0, rows: [] };
-        operations.funnel.steps = operations.funnel.steps.map((step) => ({ ...step, visits: 0, possibleVisits: 0, uncertainVisits: 0, rate: null, previousRate: null }));
         const zero = { ...valid, insights: { ...insightsFixture(), operations } };
         await expect(withResponse(zero, () => getSiteTrafficOverview(query))).resolves.toEqual(zero);
         const mutations: Array<(value: SiteTrafficOperations) => void> = [
@@ -898,15 +811,6 @@ describe("site traffic API contract", () => {
             },
             (value) => {
                 value.endpoints.first.pages[0].rate = 0;
-            },
-            (value) => {
-                value.funnel.steps[0].rate = 0;
-            },
-            (value) => {
-                value.funnel.steps[1].rate = 0;
-            },
-            (value) => {
-                value.funnel.steps[1].previousRate = 0;
             },
             (value) => {
                 value.paths.rows = [{ from: "inspirations", to: "create", visits: 0, rate: 0 }];

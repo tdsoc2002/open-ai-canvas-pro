@@ -1,4 +1,4 @@
-/** 创作首页、灵感、图片/视频工作台的界面文案（源语言）。键结构是其他语言文件的约束。 */
+/** 创作首页和图片/视频工作台的界面文案（源语言）。键结构是其他语言文件的约束。 */
 export const zhCN = {
     historySync: {
         manage: "查看历史副本（{{count}}）",
@@ -65,11 +65,6 @@ export const zhCN = {
         imagesPartiallyGenerated: "{{done}} 张图片已生成，{{failed}} 张失败",
         stopped: "已停止",
         failed: "生成失败",
-    },
-    inspiration: {
-        useIdea: "使用这个创意",
-        previous: "上一张灵感",
-        next: "下一张灵感",
     },
     library: {
         unsupportedKind: "此类型素材暂不支持作为创作参考",
@@ -150,15 +145,6 @@ export const zhCN = {
             skillHint: "@技能 调用分镜、配音等专业能力",
         },
         suggestLabel: "快捷创作入口",
-        featuredTitle: "精选灵感",
-        featuredSummary: "点击填入提示词，不会自动生成。",
-        filterLabel: "灵感类型",
-        allInspirations: "全部灵感",
-        searchPlaceholder: "搜索灵感模板",
-        noResults: "没有找到符合条件的灵感",
-        showMore: "展开更多灵感",
-        allShown: "已展示全部 {{count}} 个创意",
-        sourcesSummary: "模板与封面来源",
     },
     heroStage: {
         left: "让灵感，",
@@ -218,8 +204,6 @@ export const zhCN = {
             ecommerceDesc: "商品主图与带货视频",
             assetsTitle: "资产与主体",
             assetsDesc: "角色、场景与素材沉淀",
-            inspirationsTitle: "灵感模板",
-            inspirationsDesc: "挑选创意，一键同款",
         },
     },
     history: {
@@ -304,8 +288,6 @@ export const zhCN = {
         heading: "和{{brand}}聊聊创作想法",
         subheading: "从一个画面、一个角色或一句话开始。",
         viewHistory: "查看历史对话",
-        hallLoading: "正在准备灵感大厅…",
-        sourcesSummary: "素材来源",
         uploadHintText: "支持图片、视频、音频和常用文档；媒体会保存到素材库",
         uploadHintVideo: "支持图片、视频和音频，上传后保存到素材库",
         uploadHintImage: "支持图片，上传后保存到素材库",

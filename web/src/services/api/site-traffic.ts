@@ -60,16 +60,6 @@ export type SiteTrafficOperations = {
         ambiguousVisits: number;
         rows: Array<{ from: SiteTrafficPage; to: SiteTrafficPage; visits: number; rate: number | null }>;
     };
-    funnel: {
-        steps: Array<{
-            key: "inspirations" | "open_create" | "create" | "submit";
-            visits: number;
-            possibleVisits: number;
-            uncertainVisits: number;
-            rate: number | null;
-            previousRate: number | null;
-        }>;
-    };
     anomalies: {
         status: "ready" | "outside_retention" | "insufficient_history";
         rules: { minimumBaseline: 30; minimumAbsoluteChange: 10; relativeThreshold: 0.3 };
@@ -198,7 +188,7 @@ function isEndpoint(value: SiteTrafficEndpoint | null | undefined, visits: numbe
 }
 
 function isOperations(value: SiteTrafficOperations | null | undefined, overview: SiteTrafficOverview) {
-    if (!value || !value.visitorMix || !value.endpoints || !value.paths || !value.funnel || !value.anomalies) return false;
+    if (!value || !value.visitorMix || !value.endpoints || !value.paths || !value.anomalies) return false;
     const mix = value.visitorMix;
     const day = 86_400_000;
     const localDate = new Date(Date.parse(overview.asOf) + 28_800_000).toISOString().slice(0, 10);
@@ -239,20 +229,6 @@ function isOperations(value: SiteTrafficOperations | null | undefined, overview:
             if (pairs.has(key)) return false;
             pairs.add(key);
             return true;
-        })
-    )
-        return false;
-    const stepKeys = ["inspirations", "open_create", "create", "submit"];
-    const steps = value.funnel.steps;
-    if (
-        !Array.isArray(steps) ||
-        steps.length !== stepKeys.length ||
-        !steps.every((step, index) => {
-            if (!step || step.key !== stepKeys[index] || !isCount(step.visits) || !isCount(step.possibleVisits) || !isCount(step.uncertainVisits) || step.visits > step.possibleVisits || step.uncertainVisits !== step.possibleVisits - step.visits)
-                return false;
-            if (index === 0) return step.possibleVisits === step.visits && step.uncertainVisits === 0 && step.previousRate === null && isFraction(step.rate, step.visits, step.visits);
-            const previous = steps[index - 1];
-            return step.visits <= previous.visits && step.possibleVisits <= previous.possibleVisits && isFraction(step.rate, step.visits, steps[0].visits) && isFraction(step.previousRate, step.visits, previous.visits);
         })
     )
         return false;

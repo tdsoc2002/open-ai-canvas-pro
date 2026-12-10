@@ -24,7 +24,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { BarChart3, ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, ReceiptText, Network, Users, Wallet, type IconComponent } from "@/components/ui/icons";
+import { BarChart3, ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, ReceiptText, Network, Users, Wallet, type IconComponent } from "@/components/ui/icons";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
@@ -73,10 +73,7 @@ function buildNav(features: WorkspaceNavFeatures, t: TFunction, historyUnread: b
         },
         {
             heading: t("nav.sidebar.headingResources"),
-            items: [
-                ...(features.inspirationLibraryNavVisible ? [{ id: "inspirations", title: t(joysee ? "nav.sidebar.inspirationLibrary" : "nav.sidebar.inspirations"), icon: Lightbulb, to: "/inspirations" }] : []),
-                ...(showSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
-            ],
+            items: showSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : [],
         },
     ];
 

@@ -1,5 +1,5 @@
 export const siteTrafficPageLabels = {
-    inspirations: "灵感",
+    inspirations: "灵感（历史）",
     create: "创作",
     canvas_list: "画布列表",
     canvas: "画布编辑器",
@@ -32,7 +32,6 @@ export function resolveSiteTrafficPage(pathname: string): SiteTrafficPage | null
     const path = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "").toLowerCase() || "/";
     if (/^\/(admin|dev|__[^/]*)(\/|$)/.test(path) || path === "/test-voice-recording" || path === "/wallet" || path === "/ark-portrait/result") return null;
     if (/^\/projects\/[^/]+\/(?!e\/[^/]+$).+/.test(path)) return null;
-    // 灵感嵌于创作页；保留登记键，但不把上游不存在的独立路由当作页面展示。
     if (path === "/" || path === "/create") return "create";
     if (path === "/canvas") return "canvas_list";
     if (/^\/canvas\/[^/]+$/.test(path)) return "canvas";

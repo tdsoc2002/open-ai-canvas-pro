@@ -46,8 +46,6 @@ export const enUS: Messages = {
             historyFailed: "Could not load conversations",
             canvasesFailed: "Could not load canvases",
             switchUnavailable: "Wait for the current creation to finish",
-            inspirations: "Inspiration hall",
-            inspirationLibrary: "Inspiration hall",
             home: "Create",
             projects: "Short dramas",
             ecommerce: "E-commerce Agent",
@@ -66,7 +64,6 @@ export const enUS: Messages = {
             headingResources: "Resources",
         },
         collapsed: {
-            inspirations: "Ideas",
             home: "Create",
             projects: "Drama",
             canvas: "Canvas",

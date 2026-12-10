@@ -47,8 +47,6 @@ export const frFR: Messages = {
             historyFailed: "Impossible de charger les conversations",
             canvasesFailed: "Impossible de charger les canevas",
             switchUnavailable: "Attendez la fin de la création en cours",
-            inspirations: "Inspirations",
-            inspirationLibrary: "Inspirations",
             home: "Créer",
             projects: "Courts métrages",
             ecommerce: "Agent e-commerce",
@@ -67,7 +65,6 @@ export const frFR: Messages = {
             headingResources: "Ressources",
         },
         collapsed: {
-            inspirations: "Idées",
             home: "Créer",
             projects: "Séries",
             canvas: "Canevas",

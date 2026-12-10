@@ -2,8 +2,7 @@ package model
 
 import "time"
 
-// InspirationFeedEntry 是从上游提示词库定时同步的灵感条目，即灵感大厅的「上新」。
-// ID 与前端静态目录同形（"<来源>:<上游标识>"）：前端按 ID 去重，静态目录已有的条目以静态目录为准。
+// InspirationFeedEntry 保留 Schema 87 的历史表结构，用于数据库升级和 SQLite 到 PostgreSQL 的迁移。
 type InspirationFeedEntry struct {
 	ID          string     `json:"id" gorm:"primaryKey;size:200"`
 	SourceID    string     `json:"sourceId" gorm:"size:32;not null;index"`

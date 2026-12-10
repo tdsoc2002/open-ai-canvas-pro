@@ -619,7 +619,6 @@ describe("site traffic explicit production wiring", () => {
         expect(canvas.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
         expect(await source("pages/canvas/use-canvas-project-lifecycle.ts")).toMatch(/const createAndOpenProject = useCallback\(\(\) => \{\s*trackSiteTrafficAction\("new_canvas"\);/);
         expect(await source("pages/create/creation-recent-canvases.tsx")).toContain('trackSiteTrafficAction("new_canvas")');
-        expect(await source("pages/inspirations/index.tsx")).not.toContain("trackSiteTrafficAction");
         expect(await source("pages/create/creation-agent-entry.tsx")).not.toContain("trackSiteTrafficAction");
         const sidebar = await source("components/layout/workspace-sidebar-nav.tsx");
         expect(sidebar).toContain('if (item.to === "/" || item.to === "/create") trackSiteTrafficAction("open_create")');

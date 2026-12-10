@@ -32,7 +32,7 @@ export function createTrafficCsv(snapshot: SiteTrafficOverview, kind: TrafficCsv
         snapshot.retentionDays,
         kind === "actions" ? "应用日期与当前来源筛选" : "仅应用日期范围",
         kind === "actions" ? source! : "不适用",
-        "登记13类页面，当前实际路由覆盖11类；灵感嵌于创作，无独立灵感PV起点；电商流水线暂无独立路由；/与/create均计创作；登记7项操作，画布独立Agent提交当前无采集，入口与自动跳转不计该提交；直接创作不补完整漏斗链；停采页面及旧工具箱汇总不参与统计，历史记录保留且不拆分；retained不保证完整采集；unknown/partial不代表零；availableFrom不是启用时间",
+        "当前采集 11 类页面，历史报表保留原有页面键。/ 与 /create 均计创作。登记 7 项操作，画布独立 Agent 提交目前无采集，入口与自动跳转不计该提交。旧工具箱汇总不参与统计，历史记录保留原分类。retained 不保证完整采集，unknown 和 partial 不代表零，availableFrom 仅表示最早观测时间。",
     ];
     let rows: CsvValue[][];
     if (kind === "daily") {

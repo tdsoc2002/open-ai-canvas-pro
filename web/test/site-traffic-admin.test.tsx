@@ -112,7 +112,7 @@ test("五项扩展局限本页，热力图键盘/范围边界、七功能断点�
     expect(css).toContain("admin-traffic-heatmap-cell, .admin-traffic-heatmap-scroll):focus-visible");
 });
 
-test("运营分析只展示原概览数据，五项帮助/原生折叠/局部样式及无新副作用保持", async () => {
+test("运营分析只展示原概览数据，四项帮助/原生折叠/局部样式及无新副作用保持", async () => {
     const page = await Bun.file(new URL("../src/pages/admin/traffic/traffic-page.tsx", import.meta.url)).text();
     const operations = await Bun.file(new URL("../src/pages/admin/traffic/traffic-operations.tsx", import.meta.url)).text();
     const journeys = await Bun.file(new URL("../src/pages/admin/traffic/traffic-journeys.tsx", import.meta.url)).text();

@@ -47,8 +47,6 @@ export const jaJP: Messages = {
             historyFailed: "会話を読み込めませんでした",
             canvasesFailed: "キャンバスを読み込めませんでした",
             switchUnavailable: "作成が完了してから会話を切り替えてください",
-            inspirations: "アイデアホール",
-            inspirationLibrary: "アイデアホール",
             home: "作成",
             projects: "ショートドラマ制作",
             ecommerce: "EC エージェント",
@@ -67,7 +65,6 @@ export const jaJP: Messages = {
             headingResources: "リソース",
         },
         collapsed: {
-            inspirations: "アイデア",
             home: "作成",
             projects: "ドラマ",
             canvas: "キャンバス",

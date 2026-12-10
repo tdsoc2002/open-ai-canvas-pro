@@ -47,8 +47,6 @@ export const deDE: Messages = {
             historyFailed: "Unterhaltungen konnten nicht geladen werden",
             canvasesFailed: "Canvases konnten nicht geladen werden",
             switchUnavailable: "Warte, bis die aktuelle Erstellung abgeschlossen ist",
-            inspirations: "Inspirationen",
-            inspirationLibrary: "Inspirationen",
             home: "Erstellen",
             projects: "Kurzserien",
             ecommerce: "E-Commerce-Agent",
@@ -67,7 +65,6 @@ export const deDE: Messages = {
             headingResources: "Ressourcen",
         },
         collapsed: {
-            inspirations: "Ideen",
             home: "Start",
             projects: "Serien",
             canvas: "Canvas",

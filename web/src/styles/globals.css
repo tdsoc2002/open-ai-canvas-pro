@@ -24327,198 +24327,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     margin-top: 16px;
 }
 
-.creation-featured-works {
-    width: 100%;
-    margin-top: clamp(40px, 6vh, 72px);
-    text-align: left;
-}
-
-.creation-featured-heading {
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    gap: 24px;
-    margin-bottom: 16px;
-    padding: 0 2px;
-}
-
-.creation-featured-heading > div {
-    min-width: 0;
-}
-
-.creation-featured-heading span {
-    display: block;
-    margin-bottom: 4px;
-    color: color-mix(in srgb, var(--foreground) 42%, transparent);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-}
-
-.creation-featured-heading h2 {
-    margin: 0;
-    color: var(--foreground);
-    font-size: clamp(22px, 2vw, 22px);
-    font-weight: 600;
-    letter-spacing: -0.035em;
-}
-
-.creation-featured-heading p {
-    max-width: 430px;
-    margin: 0 0 2px;
-    color: color-mix(in srgb, var(--foreground) 43%, transparent);
-    font-size: 12px;
-    line-height: 1.6;
-    text-align: right;
-}
-
-.creation-featured-layout {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 16px;
-}
-
-.creation-featured-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-}
-
-.creation-featured-card {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    overflow: hidden;
-    border: 1px solid rgba(28, 28, 32, 0.075);
-    border-radius: 16px;
-    background: #fff;
-    padding: 0;
-    color: #18181b;
-    text-align: left;
-    box-shadow: 0 1px 1px rgba(24, 24, 28, 0.02);
-    transition:
-        transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.creation-featured-card:hover,
-.creation-featured-card:focus-visible {
-    border-color: rgba(28, 28, 32, 0.14);
-    box-shadow: 0 16px 36px -22px rgba(20, 20, 28, 0.35);
-}
-
-.creation-featured-card:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--workspace-accent) 58%, transparent);
-    outline-offset: 3px;
-}
-
-.creation-featured-media {
-    position: relative;
-    display: block;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    background: #ececef;
-}
-
-.creation-featured-card.is-hero .creation-featured-media {
-    flex: 1 1 auto;
-    min-height: 322px;
-}
-
-.creation-featured-media::after {
-    position: absolute;
-    inset: auto 0 0;
-    height: 34%;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.18));
-    content: "";
-    opacity: 0.6;
-    pointer-events: none;
-}
-
-.creation-featured-media img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition:
-        transform 250ms cubic-bezier(0.16, 1, 0.3, 1),
-        filter 220ms ease;
-}
-
-.creation-featured-card:hover .creation-featured-media img,
-.creation-featured-card:focus-visible .creation-featured-media img {
-    filter: saturate(1.04) contrast(1.02);
-}
-
-.creation-featured-badge {
-    position: absolute;
-    top: 14px;
-    left: 14px;
-    z-index: 1;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    border-radius: 999px;
-    background: rgba(25, 25, 28, 0.58);
-    padding: 4px 8px;
-    color: #fff;
-    font-size: 11px;
-    font-weight: 600;
-    backdrop-filter: blur(12px);
-}
-
-.creation-featured-copy {
-    display: grid;
-    min-width: 0;
-    gap: 4px;
-    padding: 12px 16px 16px;
-}
-
-.creation-featured-card.is-hero .creation-featured-copy {
-    gap: 8px;
-    padding: 16px 16px 16px;
-}
-
-.creation-featured-copy strong {
-    overflow: hidden;
-    color: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.creation-featured-card.is-hero .creation-featured-copy strong {
-    font-size: 16px;
-}
-
-.creation-featured-copy > span {
-    overflow: hidden;
-    color: rgba(24, 24, 27, 0.48);
-    font-size: 11px;
-    line-height: 1.5;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.creation-featured-copy em {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 4px;
-    color: #6b5ee7;
-    font-size: 11px;
-    font-style: normal;
-    font-weight: 600;
-}
-
-.creation-featured-copy em svg {
-    width: 12px;
-    height: 12px;
-}
-
 /* 顶栏积分中心：真实余额、充值、兑换与流水集中在一个消费型弹窗中。 */
 .workspace-wallet-modal .ant-modal-container {
     display: flex;
@@ -25106,27 +24914,9 @@ button.workspace-wallet-balance {
     .app-user-workspace .creation-empty-workspace {
         width: min(100% - 28px, 860px);
     }
-    .creation-featured-layout {
-        grid-template-columns: 1fr;
-    }
-    .creation-featured-card.is-hero .creation-featured-media {
-        min-height: 0;
-        aspect-ratio: 16 / 8;
-    }
 }
 
 @media (max-width: 700px) {
-    .creation-featured-heading {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 8px;
-    }
-    .creation-featured-heading p {
-        text-align: left;
-    }
-    .creation-featured-grid {
-        grid-template-columns: 1fr;
-    }
     .workspace-wallet-title {
         padding-inline-start: var(--space-4);
     }
@@ -25210,13 +25000,9 @@ button.workspace-wallet-balance {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .creation-featured-card,
-    .creation-featured-media img,
     .workspace-wallet-product {
         transition: none !important;
     }
-    .creation-featured-card:hover,
-    .creation-featured-card:focus-visible,
     .workspace-wallet-product:hover,
     .workspace-wallet-product:focus-visible {
         transform: none;
@@ -26503,99 +26289,6 @@ button.workspace-wallet-balance {
 }
 
 /* Featured works are part of the home page rhythm, not an afterthought. */
-.app-user-workspace .creation-featured-works {
-    margin-top: 40px !important;
-}
-.app-user-workspace .creation-featured-heading {
-    margin-bottom: 24px !important;
-}
-.app-user-workspace .creation-featured-heading span {
-    color: var(--user-ink-soft) !important;
-    font-size: 13px !important;
-}
-.app-user-workspace .creation-featured-heading h2 {
-    color: var(--user-ink) !important;
-    font-size: 22px !important;
-    letter-spacing: -0.025em !important;
-}
-.app-user-workspace .creation-featured-heading p {
-    color: var(--user-ink-muted) !important;
-}
-.app-user-workspace .creation-featured-layout {
-    gap: 16px !important;
-}
-.app-user-workspace .creation-featured-card {
-    border: 0 !important;
-    border-radius: var(--user-radius-card) !important;
-    background: var(--user-surface) !important;
-    box-shadow: var(--user-shadow-card) !important;
-}
-.app-user-workspace .creation-featured-card:hover,
-.app-user-workspace .creation-featured-card:focus-visible {
-    border-color: var(--user-border-strong) !important;
-    box-shadow: var(--user-shadow-hover) !important;
-}
-.app-user-workspace .creation-featured-copy strong {
-    color: var(--user-ink) !important;
-}
-.app-user-workspace .creation-featured-copy > span {
-    color: var(--user-ink-muted) !important;
-}
-.app-user-workspace .creation-featured-copy em {
-    color: var(--user-accent) !important;
-}
-
-/* 首页精选灵感：一张主推荐带动右侧节奏，避免机械等宽网格。 */
-.app-user-workspace .creation-featured-layout {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    grid-auto-rows: auto;
-    align-items: stretch;
-}
-.app-user-workspace .creation-featured-card.is-featured-hero {
-    grid-column: span 2;
-    grid-row: span 2;
-}
-.app-user-workspace .creation-featured-card.is-featured-hero .creation-featured-media {
-    flex: 1 1 auto;
-    min-height: 0;
-    aspect-ratio: auto;
-}
-.app-user-workspace .creation-featured-card.is-featured-hero .creation-featured-media img {
-    position: absolute;
-    inset: 0;
-}
-.app-user-workspace .creation-featured-card:not(.is-featured-hero) .creation-featured-media {
-    aspect-ratio: 1.55 / 1;
-}
-.app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) {
-    grid-column: span 2;
-    min-height: clamp(160px, 14vw, 210px);
-    flex-direction: row;
-}
-.app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) .creation-featured-media {
-    width: 48%;
-    height: 100%;
-    flex: 0 0 48%;
-    aspect-ratio: auto;
-}
-.app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) .creation-featured-media img {
-    position: absolute;
-    inset: 0;
-}
-.app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) .creation-featured-copy {
-    align-content: center;
-    flex: 1;
-    padding: 16px 24px;
-}
-.app-user-workspace .creation-featured-card:not(.is-featured-hero) .creation-featured-copy {
-    padding: 12px 16px 16px;
-}
-.app-user-workspace .creation-featured-card:not(.is-featured-hero) .creation-featured-copy > span {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
 
 /* 对话记录统一成窄而有层次的工作区，不让输入区吞掉首屏。 */
 .app-user-workspace .creation-thread-toolbar,
@@ -26664,35 +26357,6 @@ button.workspace-wallet-balance {
 }
 
 @media (max-width: 720px) {
-    .app-user-workspace .creation-featured-layout {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        grid-auto-rows: auto;
-    }
-    .app-user-workspace .creation-featured-card.is-featured-hero {
-        grid-column: 1 / -1;
-        grid-row: auto;
-    }
-    .app-user-workspace .creation-featured-card.is-featured-hero .creation-featured-media {
-        flex: none;
-        aspect-ratio: 1.7 / 1;
-    }
-    .app-user-workspace .creation-featured-card.is-featured-hero .creation-featured-media img {
-        position: static;
-    }
-    .app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) {
-        grid-column: auto;
-        min-height: 0;
-        flex-direction: column;
-    }
-    .app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) .creation-featured-media {
-        width: 100%;
-        height: auto;
-        flex: none;
-        aspect-ratio: 1.55 / 1;
-    }
-    .app-user-workspace .creation-featured-layout > .creation-featured-card:nth-child(4) .creation-featured-media img {
-        position: static;
-    }
     .app-user-workspace .creation-thread-toolbar,
     .app-user-workspace .creation-thread-stage,
     .app-user-workspace .creation-thread-composer {
@@ -26768,20 +26432,15 @@ button.workspace-wallet-balance {
     .app-user-workspace .creation-empty-suggest .suggest-card {
         min-height: 64px !important;
     }
-    .app-user-workspace .creation-featured-works {
-        margin-top: 48px !important;
-    }
 }
 @media (prefers-reduced-motion: reduce) {
     .app-user-workspace .app-workspace-sidebar,
     .app-user-workspace .creation-empty-suggest .creation-hero-prompt,
-    .app-user-workspace .creation-empty-suggest .suggest-card,
-    .app-user-workspace .creation-featured-card {
+    .app-user-workspace .creation-empty-suggest .suggest-card {
         transition: none !important;
     }
     .app-user-workspace .creation-empty-suggest .creation-hero-prompt:hover,
-    .app-user-workspace .creation-empty-suggest .suggest-card:hover,
-    .app-user-workspace .creation-featured-card:hover {
+    .app-user-workspace .creation-empty-suggest .suggest-card:hover {
         transform: none !important;
     }
 }

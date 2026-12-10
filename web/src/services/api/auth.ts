@@ -542,7 +542,7 @@ export function getFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/features");
 }
 
-export type WorkspaceNavFeatures = Pick<FeatureAvailability, "shortDramaEnabled" | "taskCenterEnabled" | "teamsEnabled" | "imageWorkbenchEnabled" | "videoWorkbenchEnabled" | "ecommerceEnabled" | "inspirationLibraryNavVisible" | "skillLibraryNavVisible">;
+export type WorkspaceNavFeatures = Pick<FeatureAvailability, "shortDramaEnabled" | "taskCenterEnabled" | "teamsEnabled" | "imageWorkbenchEnabled" | "videoWorkbenchEnabled" | "ecommerceEnabled" | "skillLibraryNavVisible">;
 
 export function getPublicWorkspaceFeatures(signal?: AbortSignal) {
     return http.get<WorkspaceNavFeatures>("/public/workspace-features", { signal });
@@ -564,9 +564,7 @@ export function updateAdminFeatureAvailability(
             | "teamsEnabled"
             | "frontendModelsEnabled"
             | "pluginCenterEnabled"
-            | "inspirationLibraryNavVisible"
             | "skillLibraryNavVisible"
-            | "inspirationSourcesVisible"
             | "imageWorkbenchEnabled"
             | "videoWorkbenchEnabled"
             | "ecommerceEnabled"
