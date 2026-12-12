@@ -145,7 +145,8 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 	var data []byte
 	var mimeType string
 	if input.Mode == "video" {
-		data, mimeType, err = runVideoDownload(ctx, taskID, pollPolicy, download)
+		downloadCtx := context.WithValue(ctx, providerVideoResultDownloadKey{}, true)
+		data, mimeType, err = runVideoDownload(downloadCtx, taskID, pollPolicy, download)
 	} else {
 		data, mimeType, err = download(ctx)
 	}

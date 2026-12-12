@@ -624,6 +624,8 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 源点动力 TD v1.1.5 支持图片目录中的像素尺寸、通过 `size` 发送比例、仅发送 `aspect_ratio`，以及分辨率档位配合独立比例；图片附加参数按目录和插件共同声明的字段开放。`td.image.v1` 开启分离式异步回查（`detachedPolling`）：提交后通过 `GET /v1/tasks/{{taskId}}` 轮询进度（上游状态为 `succeeded`/`completed` 但 `delivery_status` 非空且未就绪为 `ready` 时保持处理中），并通过 `GET /v1/tasks/{{taskId}}/artifacts` 读取 `artifacts[].content_url`（或 `url`）持久化结果，同时兼容同步 `data` 返回与 `fail_reason` 失败原因。视频 `td.video.v1` 在未传入目录输出参数覆盖时，内置 `parameters.generate_audio` 型号列表包含 `MAGI-2` 及 Seedance 2.0/2.5 系列；Seedance 2.5 官方标准版、Flash 和 MiniMax H3 的首帧或首尾帧请求使用 `adaptive`，官方 Seedance 2.5 标准版的样片固定提交 480p，生成成片时提交原上游样片任务 ID 和 1080p。
 
+声明式视频协议通过独立结果端点下载成片时，上游响应上限为 300 MiB。例如，源点动力视频通过 `GET /v1/videos/{taskId}/content` 交付成片。创建和轮询请求使用通用的 64 MiB 上游响应上限。
+
 ## 模型规格报价
 
 ### 管理员批量调价

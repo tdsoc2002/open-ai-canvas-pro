@@ -236,6 +236,9 @@ func doJSON(req *http.Request, target interface{}) error {
 }
 
 type providerProxyURLKey struct{}
+type providerVideoResultDownloadKey struct{}
+
+const maxProviderVideoResultResponseBytes int64 = 300 << 20
 
 func doBinary(req *http.Request) ([]byte, string, error) {
 	return doBinaryWithConsumer(req, nil)
@@ -258,6 +261,9 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 	requestKind := providerRequestKindFromContext(req.Context())
 	cacheManagementRequest := requestKind == "cache-create" || requestKind == "cache-delete"
 	responseLimit := maxProviderResponseBytes
+	if req.Context().Value(providerVideoResultDownloadKey{}) == true {
+		responseLimit = maxProviderVideoResultResponseBytes
+	}
 	channelID := ""
 	channelProxyURL, _ := req.Context().Value(providerProxyURLKey{}).(string)
 	if metadata, ok := req.Context().Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok && metadata.Service != nil {
