@@ -77,14 +77,14 @@ func (n Node) width() float64 {
 	if n.Width > 0 {
 		return n.Width
 	}
-	return 340
+	return 380
 }
 
 func (n Node) height() float64 {
 	if n.Height > 0 {
 		return n.Height
 	}
-	return 240
+	return 280
 }
 
 func minX(nodes []Node) float64 {
@@ -554,10 +554,10 @@ func Overlaps(nodes []Node, gap float64) [][2]string {
 // occupied 是画布现有节点（含本批已落位的新节点）；preferred 非空时优先尝试该坐标（依赖落位）。
 func FreeSlot(width, height float64, lane string, occupied []Node, preferred *Position, gap float64) Position {
 	if width <= 0 {
-		width = 340
+		width = 380
 	}
 	if height <= 0 {
-		height = 240
+		height = 280
 	}
 	if gap <= 0 {
 		gap = PlacementGap

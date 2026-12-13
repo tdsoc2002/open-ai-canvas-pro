@@ -82,6 +82,10 @@ export function getNodeMinSize(type: CanvasNodeTypeId) {
 
 /** Image previews can be narrower than media composer panels; keep a usable long edge. */
 export function getNodeResizeMinSize(node: CanvasNodeData) {
+    if (node.type === "video" && node.height > node.width) {
+        const min = getNodeMinSize(node.type);
+        return { width: Math.min(min.width, min.height), height: Math.max(min.width, min.height) };
+    }
     if (node.type !== "image") return getNodeMinSize(node.type);
     if (node.metadata?.freeResize) return { width: 80, height: 80 };
     const factor = 160 / Math.max(1, node.width, node.height);

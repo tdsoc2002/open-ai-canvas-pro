@@ -626,5 +626,5 @@ func cloudAgentAddedNodeSize(nodeType string) (float64, float64) {
 	if capability, ok := cloudAgentNodeCapabilityForType(nodeType); ok {
 		return capability.DefaultWidth, capability.DefaultHeight
 	}
-	return 340, 240
+	return 380, 280
 }

@@ -12,7 +12,7 @@ const (
 func BuiltinRegistry() *Registry {
 	registry, err := NewRegistry([]Descriptor{
 		{
-			Type: "text", Version: "1", Label: "文本", DefaultWidth: 340, DefaultHeight: 240,
+			Type: "text", Version: "1", Label: "文本", DefaultWidth: 380, DefaultHeight: 280,
 			Purpose:     "承载普通说明、创意草稿、Markdown 文档和单段提示词。",
 			GoodFor:     []string{"单个创意", "一次性提示词", "临时备注", "快速试验"},
 			NotIdealFor: []string{"多镜头脚本", "需要逐镜修改的内容", "需要镜头级资产关系的内容"},
@@ -33,13 +33,13 @@ func BuiltinRegistry() *Registry {
 			InputKind:   "text", Connection: ConnectionPolicy{CanSource: true},
 			SummaryFields: []string{"mimeType"}, DetailFields: []string{"mimeType"},
 		},
-		generatedMediaDescriptor("image", "2", "图片", 720, 405, "image", ConnectionPolicy{
+		generatedMediaDescriptor("image", "2", "图片", 560, 315, "image", ConnectionPolicy{
 			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "character"},
 		}),
-		generatedMediaDescriptor("video", "2", "视频", 720, 405, "video", ConnectionPolicy{
+		generatedMediaDescriptor("video", "2", "视频", 560, 315, "video", ConnectionPolicy{
 			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "video", "audio", "character"},
 		}),
-		generatedMediaDescriptor("audio", "2", "音频", 340, 120, "audio", ConnectionPolicy{
+		generatedMediaDescriptor("audio", "2", "音频", 380, 160, "audio", ConnectionPolicy{
 			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "character", "image", "audio"},
 		}),
 		characterDescriptor(),

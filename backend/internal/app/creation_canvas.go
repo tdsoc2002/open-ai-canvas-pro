@@ -427,7 +427,7 @@ func validateCreationCanvasDiff(repo *repository.Repository, userID string, run 
 }
 func creationAddedNode(op CreationCanvasOp) map[string]any {
 	capability, known := cloudAgentNodeCapabilityForType(op.NodeType)
-	width, height, title := 340.0, 240.0, "Note"
+	width, height, title := 380.0, 280.0, "Note"
 	if known {
 		width, height, title = capability.DefaultWidth, capability.DefaultHeight, capability.Label
 	}

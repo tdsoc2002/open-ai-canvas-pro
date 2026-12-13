@@ -666,7 +666,7 @@ export function useCanvasMediaTools({
     const addPanoramaCaptureNode = useCallback(
         async (node: CanvasNodeData, dataUrl: string, title: string) => {
             const image = await uploadImage(dataUrl);
-            const size = fitImageNodeSize(image.width || 720, image.height || 405);
+            const size = fitImageNodeSize(image.width || NODE_DEFAULT_SIZE[CanvasNodeType.Image].width, image.height || NODE_DEFAULT_SIZE[CanvasNodeType.Image].height);
             // 已有导出时按列错开，避免多张截图叠在同一位置。
             const outputCount = connectionsRef.current.filter((connection) => connection.fromNodeId === node.id).length;
             const childNode: CanvasNodeData = {

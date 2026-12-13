@@ -6,7 +6,7 @@ import { bindingForConnectedNode, storyboardComposerContent, storyboardRowRefere
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
 import type { NodeGenerationInput } from "@/components/canvas/canvas-node-generation";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
-import { imageNodeSizeFromRatio, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
+import { VIDEO_NODE_MAX_SIZE, imageNodeSizeFromRatio, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { batchCellAnchor, type BatchScroll } from "@/lib/canvas/canvas-batch-references";
 import { canvasNodeMentionToken, canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { getNodeDefinition } from "@/lib/canvas/node-registry";
@@ -308,9 +308,8 @@ export function applyNodeConfigPatch(node: CanvasNodeData, patch: Partial<Canvas
     const nextPatch = resetGenerationParamsOnModelSwitch(node, safePatch);
     let next = synchronizeGenerationSpec(node, nextPatch);
     if (config && typeof safePatch.model === "string" && safePatch.model) next = adaptNodeModelSettings(next, config, safePatch.model);
-    const spec = node.type === CanvasNodeType.Video ? NODE_DEFAULT_SIZE[CanvasNodeType.Video] : NODE_DEFAULT_SIZE[CanvasNodeType.Image];
     const requestedSize = typeof safePatch.model === "string" && config && !followsReferenceImageSize(next) ? next.metadata?.size : safePatch.size;
-    const size = typeof requestedSize === "string" && !node.metadata?.content && !node.metadata?.manualSize ? (node.type === CanvasNodeType.Image ? imageNodeSizeFromRatio(requestedSize) : nodeSizeFromRatio(requestedSize, spec.width, spec.height)) : null;
+    const size = typeof requestedSize === "string" && !node.metadata?.content && !node.metadata?.manualSize ? (node.type === CanvasNodeType.Image ? imageNodeSizeFromRatio(requestedSize) : nodeSizeFromRatio(requestedSize, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height)) : null;
     return size && (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) ? { ...next, ...size, position: { x: node.position.x + node.width / 2 - size.width / 2, y: node.position.y + node.height / 2 - size.height / 2 } } : next;
 }
 

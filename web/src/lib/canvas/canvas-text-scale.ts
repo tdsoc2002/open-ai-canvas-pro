@@ -1,5 +1,8 @@
-const DEFAULT_TEXT_NODE_WIDTH = 340;
-const DEFAULT_TEXT_NODE_HEIGHT = 240;
+import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { CanvasNodeType } from "@/types/canvas";
+
+const DEFAULT_TEXT_NODE_WIDTH = NODE_DEFAULT_SIZE[CanvasNodeType.Text].width;
+const DEFAULT_TEXT_NODE_HEIGHT = NODE_DEFAULT_SIZE[CanvasNodeType.Text].height;
 const DEFAULT_TEXT_FONT_SIZE = 14;
 const MIN_TEXT_FONT_SIZE = 8;
 const MAX_TEXT_FONT_SIZE = 72;

@@ -174,7 +174,7 @@ func prepareCloudAgentBuildBoard(repo *repository.Repository, userID, canvasID s
 	for _, node := range cloudAgentLayoutNodes(doc) {
 		width := node.Width
 		if width <= 0 {
-			width = 340
+			width = 380
 		}
 		originX = math.Max(originX, node.X+width+200)
 	}
