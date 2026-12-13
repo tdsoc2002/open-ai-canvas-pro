@@ -78,7 +78,8 @@ export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remo
         const oldTask = old?.metadata?.taskId;
         const remoteTask = incoming.metadata?.taskId;
         const remoteTime = Date.parse(incoming.metadata?.taskUpdatedAt || "");
-        const localTime = Date.parse(node.metadata?.taskUpdatedAt || "");
+        // 落盘会剔除轮询时间。同一任务的保存回执若只带回提交时的时间，不能覆盖随后已回填的成片。
+        const localTime = Date.parse(node.metadata?.taskUpdatedAt || old?.metadata?.taskUpdatedAt || "");
         if (remoteTask === oldTask && !(remoteTask && remoteTask === node.metadata?.taskId && Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime))) return node;
         // Task bindings/results follow the server; authored title, prompt and
         // geometry still survive a task replacement or newer terminal result.
