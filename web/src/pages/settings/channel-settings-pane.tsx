@@ -201,7 +201,6 @@ export function ChannelSettingsPane({ onOpenModels, onOpenRunningHub }: ChannelS
                             <WorkflowChannelEntry
                                 icon={<Workflow className="size-4" />}
                                 title="RunningHub"
-                                description={t("account.settings.channels.runningHubDescription")}
                                 status={
                                     runningHubReady
                                         ? t("account.settings.channels.workflowsConfigured", { count: config.runningHub.workflows.length })
@@ -387,7 +386,6 @@ export function ChannelSettingsPane({ onOpenModels, onOpenRunningHub }: ChannelS
                     icon="settings"
                     compact
                     title={t("account.settings.channels.emptyTitle")}
-                    description={t("account.settings.channels.emptyDescription")}
                     action={
                         <Button icon={<Plus className="size-4" />} onClick={addChannel}>
                             {t("account.settings.channels.addPersonal")}
@@ -399,7 +397,7 @@ export function ChannelSettingsPane({ onOpenModels, onOpenRunningHub }: ChannelS
     );
 }
 
-function WorkflowChannelEntry({ icon, title, description, status, ready, onOpen }: { icon: ReactNode; title: string; description: string; status: string; ready: boolean; onOpen?: () => void }) {
+function WorkflowChannelEntry({ icon, title, status, ready, onOpen }: { icon: ReactNode; title: string; status: string; ready: boolean; onOpen?: () => void }) {
     const { t } = useTranslation();
     return (
         <div className="settings-channel flex min-w-0 items-center justify-between gap-3 p-3">
@@ -409,8 +407,7 @@ function WorkflowChannelEntry({ icon, title, description, status, ready, onOpen 
                 </span>
                 <div className="min-w-0">
                     <h4 className="text-sm font-semibold">{title}</h4>
-                    <p className="mt-0.5 truncate text-xs text-foreground/55">{description}</p>
-                    <span className={`settings-channel-status mt-2 ${ready ? "is-ready" : "is-warning"}`}>
+                    <span className={`settings-channel-status mt-1.5 ${ready ? "is-ready" : "is-warning"}`}>
                         <i aria-hidden="true" />
                         {status}
                     </span>

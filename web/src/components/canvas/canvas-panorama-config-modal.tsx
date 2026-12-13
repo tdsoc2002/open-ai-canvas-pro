@@ -388,10 +388,7 @@ const PanoramaSetupForm = memo(
                                 <div className="mb-2 text-[var(--fs-label)] font-semibold text-foreground">高级选项</div>
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between gap-3 rounded-[var(--r-md)] bg-foreground/5 px-2 py-2">
-                                        <div className="min-w-0">
-                                            <div className="text-[var(--fs-label)] font-semibold text-foreground">智能比例</div>
-                                            <div className="text-[var(--fs-label)] leading-tight text-foreground/50">模型不支持时自动裁切</div>
-                                        </div>
+                                        <div className="min-w-0 text-[var(--fs-label)] font-semibold text-foreground">智能比例</div>
                                         <Switch size="small" checked={smartBase} onChange={setSmartBase} />
                                     </div>
                                     {sourceMode === "ai" && (
@@ -421,10 +418,10 @@ const PanoramaSetupForm = memo(
                 {isAssetPickerOpen && (
                     <div className="absolute inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
                         <div className="flex max-h-full w-[500px] max-w-full flex-col overflow-hidden rounded-[var(--r-lg)] border border-border bg-background shadow-2xl">
-                            <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-3">
+                            <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
                                 <div className="min-w-0">
                                     <div className="text-sm font-semibold text-foreground">{sourceMode === "image" ? "选择源图" : "选择参考图"}</div>
-                                    <div className="mt-0.5 text-[var(--fs-label)] text-foreground/45">{sourceMode === "image" ? "只选一张作为全景源" : `已选 ${draftSelectedIds.length} 张`}</div>
+                                    {sourceMode === "image" ? null : <div className="mt-0.5 text-[var(--fs-label)] text-foreground/45">已选 {draftSelectedIds.length} 张</div>}
                                 </div>
                                 <button
                                     type="button"

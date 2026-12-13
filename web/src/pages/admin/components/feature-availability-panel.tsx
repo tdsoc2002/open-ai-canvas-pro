@@ -397,7 +397,7 @@ export default function FeatureAvailabilityPanel() {
         <div className="admin-settings-stack admin-feature-availability afp">
             <div className="admin-feature-command-bar">
                 <div className="afp-command-copy" aria-live="polite">
-                    <strong>{saving ? "正在保存…" : "切换即保存，生效方式见各项说明"}</strong>
+                    <strong>{saving ? "正在保存…" : "切换即保存"}</strong>
                     <AdminStatusBadge label={`${openCount} / ${allFeatureRows.length} 已开放`} tone="neutral" />
                     {partialCount ? <AdminStatusBadge label={`${partialCount} 项缺少依赖`} tone="warning" /> : null}
                     {!savedFeatures.configured ? <AdminStatusBadge label="系统默认" tone="neutral" /> : null}
@@ -470,16 +470,13 @@ function FeatureRowView({ row, draft, savingKey, onChange, nested = false }: { r
                     <div className="afp-row-title">
                         <strong>{row.title}</strong>
                         <span className="afp-location">{row.location}</span>
-                    </div>
-                    <p>
-                        {row.description}
                         {row.link ? (
                             <Link to={row.link.to} className="afp-link">
                                 {row.link.label}
                                 <ArrowUpRight className="size-3" aria-hidden="true" />
                             </Link>
                         ) : null}
-                    </p>
+                    </div>
                     {missing.map((requirement) => (
                         <p key={requirement.key} className="afp-row-warning">
                             <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />

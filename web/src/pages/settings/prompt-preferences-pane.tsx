@@ -186,15 +186,12 @@ export function PromptPreferencesPane() {
                     </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-semibold">{selected.definition.label}</h2>
-                            <StatusBadge variant="filled" tone="neutral" label={t("account.settings.prompts.platformVersion", { version: selected.template?.version || "--" })} />
-                            <StatusBadge variant="filled" tone="neutral" label={outputLabel} />
-                            {dirty ? <StatusBadge variant="filled" tone="warning" label={t("account.settings.prompts.unsaved")} /> : null}
-                        </div>
-                        <p className="mt-1 text-xs leading-5 text-foreground/55">{selected.definition.description}</p>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <h2 className="text-base font-semibold">{selected.definition.label}</h2>
+                        <StatusBadge variant="filled" tone="neutral" label={t("account.settings.prompts.platformVersion", { version: selected.template?.version || "--" })} />
+                        <StatusBadge variant="filled" tone="neutral" label={outputLabel} />
+                        {dirty ? <StatusBadge variant="filled" tone="warning" label={t("account.settings.prompts.unsaved")} /> : null}
                     </div>
                     <SegmentedControl value={mode} options={modeOptions} onChange={(value) => setMode(value as CustomizationMode)} />
                 </div>

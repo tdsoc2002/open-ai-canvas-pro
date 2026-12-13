@@ -41,9 +41,6 @@ export function CanvasFileDropOverlay({ active, theme }: { active: boolean; them
                             </motion.div>
                         </div>
                         <h2 className="text-2xl font-semibold tracking-normal">{t("canvasA.fileDrop.title")}</h2>
-                        <p className="mt-2 text-sm leading-6" style={{ color: theme.node.muted }}>
-                            {t("canvasA.fileDrop.description")}
-                        </p>
                         <div className="mt-6 flex items-center gap-2 text-xs font-medium" style={{ color: theme.node.muted }}>
                             <span className="inline-flex items-center gap-2 rounded-full border px-3 py-2" style={{ borderColor: theme.toolbar.border, background: theme.spatial.surface }}>
                                 <FileImage className="size-3.5" />

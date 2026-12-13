@@ -416,10 +416,6 @@ export default function DramaCreatePage() {
                                     <BookOpenText className="size-7" />
                                 </span>
                                 <h2>拖入{SOURCE_FORMAT_LABEL[sourceFormat].title}文件，剩下的交给流水线</h2>
-                                <p>
-                                    TXT 或 Markdown，自动识别 GBK / UTF-8 编码与“第 N 章 / 第 N 集”标题。可以只放第 1 集，做完再在制作台追加下一集；
-                                    {sourceFormat === "novel" ? "引号里的对白会逐字保留为台词。" : "台词逐字保留，不会被改写。"}
-                                </p>
                                 <Button type="primary" size="large" icon={<FileUp className="size-4" />} onClick={() => fileInputRef.current?.click()}>
                                     选择{SOURCE_FORMAT_LABEL[sourceFormat].title}文件
                                 </Button>
@@ -506,7 +502,6 @@ export default function DramaCreatePage() {
                     <section>
                         <div className="drama-section-title">
                             <h2>素材与分集</h2>
-                            <span>{sourceFormat === "novel" ? "引号里的对白逐字保留为台词，不会被改写" : "剧本与分镜每个标题就是一集，台词逐字保留"}</span>
                         </div>
                         <div className="grid gap-3">
                             <SourceFormatPicker value={sourceFormat} onChange={setSourceFormat} row />
@@ -540,7 +535,6 @@ export default function DramaCreatePage() {
                     <section>
                         <div className="drama-section-title">
                             <h2>文字步骤</h2>
-                            <span>每一步可以单独设置思考意图、文本模型和写作技能；思考档位按实际使用模型归一</span>
                         </div>
                         <DramaTextSteps
                             models={resolvedModels}
@@ -554,7 +548,6 @@ export default function DramaCreatePage() {
                     <section>
                         <div className="drama-section-title">
                             <h2>参考图</h2>
-                            <span>参考图是每个镜头保持人物一致的锚点；角色、道具、场景可以用不同的图片模型与分辨率，开工后也能在设置里改</span>
                         </div>
                         <div className="grid gap-3">
                             <DramaAssetImageModels models={resolvedModels} onModelsChange={(patch) => setModels((current) => ({ ...current, ...patch }))} assets={assets} onAssetsChange={setAssetDraft} />
@@ -564,14 +557,12 @@ export default function DramaCreatePage() {
                     <section>
                         <div className="drama-section-title">
                             <h2>分镜规则</h2>
-                            <span>决定剧情段多长、段内镜头节奏、台词密度、表演与运镜</span>
                         </div>
                         <StoryboardRules value={storyboard} onChange={setStoryboard} episodeSeconds={episodeSeconds} maxVideoSeconds={videoOption?.maxVideoSeconds} videoModelLabel={resolvedModels?.video?.label} />
                     </section>
                     <section>
                         <div className="drama-section-title">
                             <h2>审阅方式</h2>
-                            <span>只在关键点打断你</span>
                         </div>
                         <div className="drama-review-modes" role="radiogroup" aria-label="审阅方式">
                             {REVIEW_MODES.map((mode) => (
@@ -667,7 +658,7 @@ export default function DramaCreatePage() {
                             <div className="drama-compose-models-head">
                                 <Cpu className="size-4 text-[var(--workspace-accent)]" />
                                 <strong>制作模型</strong>
-                                <span>{catalogQuery.isLoading ? "正在读取可用模型…" : "已自动选好，可按需更换"}</span>
+                                {catalogQuery.isLoading ? <span>正在读取可用模型…</span> : null}
                             </div>
                             {(Object.keys(CAPABILITY_LABEL) as DramaCapability[]).map((capability) => (
                                 <div key={capability} className="drama-compose-model-row">

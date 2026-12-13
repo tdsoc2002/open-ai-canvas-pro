@@ -99,13 +99,12 @@
     display: flex;
     min-width: 0;
     flex: 1;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-3);
 }
 
 [data-admin-root] .afp-row-branch {
     flex: 0 0 auto;
-    margin-top: 6px;
     color: var(--admin-text-muted);
 }
 

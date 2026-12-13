@@ -281,7 +281,7 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
                               </div>
                           );
                       })}
-                {(source === "official" ? officialQuery.isSuccess && !officialAssets.length : query.isSuccess && !assets.length) ? <WorkspaceState icon="canvas" compact title="没有匹配的资产" description="换个分类或搜索条件试试。" /> : null}
+                {(source === "official" ? officialQuery.isSuccess && !officialAssets.length : query.isSuccess && !assets.length) ? <WorkspaceState icon="canvas" compact title="没有匹配的资产" /> : null}
                 {(source === "official" ? officialQuery.hasNextPage : query.hasNextPage) ? (
                     <Button block loading={source === "official" ? officialQuery.isFetchingNextPage : query.isFetchingNextPage} onClick={() => void (source === "official" ? officialQuery.fetchNextPage() : query.fetchNextPage())}>
                         加载更多

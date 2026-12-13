@@ -356,8 +356,7 @@ export default function StorageSettingsPage() {
                         className="admin-storage-section admin-storage-mode-section"
                         icon={<HardDrive className="size-4" aria-hidden="true" />}
                         title="1. 选择新资源存储位置"
-                        description="仅影响新增资源，已有文件仍从原位置读取。"
-                        status={<AdminStatusBadge label={dirty ? "待保存" : "当前设置"} tone={dirty ? "warning" : "info"} />}
+                        status={<AdminStatusBadge label={dirty ? "待保存" : "当前设置"} tone={dirty ? "warning" : "info"} title="仅影响新增资源，已有文件仍从原位置读取。" />}
                     >
                         <div className="admin-storage-mode-content">
                             <div className="admin-storage-mode-grid" role="radiogroup" aria-label="新增资源存储位置">
@@ -434,7 +433,7 @@ export default function StorageSettingsPage() {
 
                             {draftMode === "local" ? (
                                 <div className="admin-storage-form-section">
-                                    <FormSectionTitle icon={<Globe2 className="size-4" />} title="公开访问根地址" description="用于生成本地资源的短时签名链接；填写站点根地址，不要附带 /api、查询参数或片段。" />
+                                    <FormSectionTitle icon={<Globe2 className="size-4" />} title="公开访问根地址" />
                                     <div className="admin-storage-local-field">
                                         <Form.Item label="服务器访问地址" extra="支持本机、局域网或公网地址，例如 http://192.168.1.10:8080。">
                                             <div className="admin-storage-address-control">
@@ -528,7 +527,7 @@ export default function StorageSettingsPage() {
                                     </div>
 
                                     <div className="admin-storage-form-section">
-                                        <FormSectionTitle icon={<Globe2 className="size-4" />} title="连接与读取出口" description="Endpoint 用于服务端写入；CDN 或绑定域名只决定浏览器读取出口。" />
+                                        <FormSectionTitle icon={<Globe2 className="size-4" />} title="连接与读取出口" />
                                         <div className="admin-storage-form-grid">
                                             <Form.Item
                                                 name="endpoint"
@@ -590,7 +589,7 @@ export default function StorageSettingsPage() {
                                     </div>
 
                                     <div className="admin-storage-form-section">
-                                        <FormSectionTitle icon={<KeyRound className="size-4" />} title="服务端访问凭据" description="密钥仅用于当前后端读写对象；切换厂商时不能复用另一厂商的 Secret。" />
+                                        <FormSectionTitle icon={<KeyRound className="size-4" />} title="服务端访问凭据" />
                                         <div className="admin-storage-form-grid">
                                             <Form.Item name="accessKeyId" label={accessKeyIdLabel(draftMode)}>
                                                 <Input autoComplete="off" placeholder={accessKeyIdLabel(draftMode)} />

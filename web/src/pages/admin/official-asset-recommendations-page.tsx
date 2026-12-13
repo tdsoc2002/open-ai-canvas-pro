@@ -181,8 +181,7 @@ export default function OfficialAssetRecommendationsPage() {
     };
     return (
         <AdminPageFrame title="素材推荐审核">
-            <div className="mb-4 flex items-center justify-between gap-3">
-                <Typography.Text type="secondary">待审核推荐会保留原素材，审核结果可追溯。</Typography.Text>
+            <div className="mb-4 flex items-center justify-end gap-3">
                 <Select
                     value={status}
                     onChange={setStatus}
@@ -327,7 +326,6 @@ export default function OfficialAssetRecommendationsPage() {
                         <Typography.Paragraph type="warning">尚未确认授权，请退回并让推荐人重新提交。</Typography.Paragraph>
                     )
                 ) : null}
-                <Typography.Paragraph type="secondary">确认发布后复用原素材资源，不为用户复制文件；以下信息将写入官方素材库。</Typography.Paragraph>
                 <Form form={publishForm} layout="vertical" onFinish={(values) => void submitPublish(values)}>
                     <Form.Item name="title" label="名称" rules={[{ required: true, message: "请输入素材名称" }]}>
                         <Input maxLength={240} />

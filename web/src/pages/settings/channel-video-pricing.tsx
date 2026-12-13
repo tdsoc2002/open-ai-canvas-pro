@@ -80,10 +80,7 @@ export function ChannelModelSettings({ channel, onChange }: { channel: ModelChan
     return (
         <div className="mt-4">
             <div className="mb-2 flex items-center justify-between gap-3">
-                <div>
-                    <div className="text-xs font-medium">{t("account.settings.modelConfig.title")}</div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/42">{t("account.settings.modelConfig.description")}</div>
-                </div>
+                <div className="text-xs font-medium">{t("account.settings.modelConfig.title")}</div>
                 <span className="text-[var(--fs-tiny)] text-foreground/35">{t("account.settings.modelConfig.modelCount", { count: channel.models.length })}</span>
             </div>
             <div className="space-y-2">

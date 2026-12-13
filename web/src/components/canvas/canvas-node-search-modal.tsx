@@ -87,7 +87,7 @@ export function CanvasNodeSearchModal({ open, nodes, onClose, onFocus }: { open:
                 {results.length ? (
                     results.map((node, index) => <CanvasNodeSearchResult key={node.id} node={node} config={config} active={index === activeIndex} onActivate={() => setActiveIndex(index)} onSelect={() => focusNode(node)} />)
                 ) : (
-                    <WorkspaceState icon="canvas" compact title="没有匹配节点" description="换一个节点、章节、镜头、模型或标签继续搜索。" />
+                    <WorkspaceState icon="canvas" compact title="没有匹配节点" />
                 )}
             </div>
         </Modal>

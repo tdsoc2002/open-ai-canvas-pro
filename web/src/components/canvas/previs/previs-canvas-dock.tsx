@@ -108,7 +108,6 @@ export function PrevisCanvasDock(props: PrevisCanvasDockProps) {
                     >
                         <div className="pv-dock__menu-title">
                             <span>画幅比例</span>
-                            <small>决定机位取景与输出尺寸</small>
                         </div>
                         <div className="pv-dock__aspect-grid" role="radiogroup" aria-label="画幅比例">
                             {PREVIS_ASPECT_RATIOS.map((item) => {
@@ -148,7 +147,6 @@ export function PrevisCanvasDock(props: PrevisCanvasDockProps) {
                     >
                         <div className="pv-dock__menu-title">
                             <span>取景</span>
-                            <small>只改变观察方式，不写入场景</small>
                         </div>
                         <div className="pv-dock__view-grid" role="radiogroup" aria-label="取景模式">
                             {PREVIS_VIEW_MODES.map((item) => {

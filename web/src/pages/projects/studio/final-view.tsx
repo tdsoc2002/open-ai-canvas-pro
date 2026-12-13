@@ -87,7 +87,7 @@ export function FinalView({
                     第 {episode.number} 集 · {episode.title}
                 </h2>
                 <p>
-                    {formatDuration(episode.durationMs)} · {segments.length} 个剧情段 · 对白与音效来自视频模型
+                    {formatDuration(episode.durationMs)} · {segments.length} 个剧情段
                 </p>
                 {episode.finalResourceId && episode.finalStale ? (
                     <p className="drama-finalv-stale" role="status">

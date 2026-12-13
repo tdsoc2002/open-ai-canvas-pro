@@ -65,10 +65,7 @@ export function BatchGenerationSettingsDialog({ open, config, rowCount, concurre
                 </div>
 
                 <div className="flex items-center justify-between border-t pt-3" style={{ borderColor: theme.node.stroke }}>
-                    <div>
-                        <div className="text-sm font-medium">{t("canvasA.camera.label")}</div>
-                        <div className="mt-1 text-xs opacity-60">{t("canvasA.batchSettings.cameraHint")}</div>
-                    </div>
+                    <div className="text-sm font-medium">{t("canvasA.camera.label")}</div>
                     <CanvasCameraControlPopover cameraControl={cameraControl} onCameraControlChange={setCameraControl} theme={theme} compact />
                 </div>
 

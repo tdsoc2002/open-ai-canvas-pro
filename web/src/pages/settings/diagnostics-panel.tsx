@@ -68,13 +68,12 @@ export default function DiagnosticsPanel({ isAdmin, taskId, projectId }: Diagnos
                         <div className="min-w-0">
                             <h2 className="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">{t("settings.sections.diagnostics.label")}</h2>
                         </div>
-                        <div className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[.06] px-4 py-3">
+                        <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[.06] px-4 py-3">
                             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/[.12] text-emerald-600 dark:text-emerald-400">
                                 <ShieldCheck className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
                             </span>
                             <div className="min-w-0">
                                 <div className="text-sm font-semibold text-foreground/85">{t("account.settings.diagnostics.redactedTitle")}</div>
-                                <p className="mt-1 text-xs leading-5 text-foreground/55">{t("account.settings.diagnostics.redactedDescription")}</p>
                             </div>
                         </div>
                     </div>
@@ -137,8 +136,7 @@ export default function DiagnosticsPanel({ isAdmin, taskId, projectId }: Diagnos
                     </section>
                 </div>
 
-                <footer className="mt-5 flex flex-col-reverse gap-4 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between sm:pr-16">
-                    <p className="max-w-md text-xs leading-5 text-foreground/48">{t("account.settings.diagnostics.footer")}</p>
+                <footer className="mt-5 flex flex-col-reverse gap-4 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-end sm:pr-16">
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                         {bundleId ? (
                             <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[.06] px-2 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300" role="status">

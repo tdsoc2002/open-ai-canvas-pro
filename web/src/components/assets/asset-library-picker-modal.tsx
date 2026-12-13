@@ -205,7 +205,7 @@ export function AssetLibraryPickerModal({
     confirmLabel = (count) => (count ? translate("library.picker.confirmWithCount", { count }) : translate("library.picker.confirm")),
     confirmAsSubmit,
     emptyTitle = translate("library.picker.emptyTitle"),
-    emptyDescription = translate("library.picker.emptyDescription"),
+    emptyDescription: _emptyDescription,
     footerNote,
     loading = false,
     pagination,
@@ -759,7 +759,6 @@ export function AssetLibraryPickerModal({
                                 <div className="asset-picker-empty">
                                     <LoaderCircle className="animate-spin" />
                                     <strong>正在读取官方素材</strong>
-                                    <span>官方图片和视频会按页加载。</span>
                                 </div>
                             ) : source === "official" && officialQuery.data?.items?.length ? (
                                 <div className="asset-picker-grid">
@@ -797,7 +796,6 @@ export function AssetLibraryPickerModal({
                                 <div className="asset-picker-empty">
                                     <FolderOpen />
                                     <strong>{isRecycleBin ? t("library.picker.recycleBinEmpty") : emptyTitle}</strong>
-                                    <span>{isRecycleBin ? t("library.picker.recycleBinDescription") : activeUpload ? t("library.picker.emptyUploadDescription") : emptyDescription}</span>
                                 </div>
                             )}
                         </div>

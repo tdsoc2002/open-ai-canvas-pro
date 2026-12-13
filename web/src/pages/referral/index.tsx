@@ -81,7 +81,7 @@ export default function ReferralPage() {
                                 <Button type="link" size="small" onClick={() => void copy(data.code, "推广码")}>
                                     复制
                                 </Button>
-                                · 当前返佣比例 {formatReferralRate(data.commissionRateBasisPoints)}，按被邀请用户每笔积分充值到账数量计算，返佣以积分发放到你的账户。
+                                · 当前返佣比例 {formatReferralRate(data.commissionRateBasisPoints)}
                             </p>
                         </section>
                         <section className="referral-page-stats" aria-label="推广收益">

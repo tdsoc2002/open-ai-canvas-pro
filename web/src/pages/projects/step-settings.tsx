@@ -83,7 +83,6 @@ export function DramaTextSteps({
             <div className="drama-step-row" role="listitem">
                 <div className="drama-step-label">
                     <strong>分集规划</strong>
-                    <small>小说自动分集时把章节组织为连续剧集</small>
                 </div>
                 <div className="drama-step-field">
                     <span className="drama-step-caption">文本模型</span>
@@ -104,7 +103,6 @@ export function DramaTextSteps({
                 <div key={item.step} className="drama-step-row" role="listitem">
                     <div className="drama-step-label">
                         <strong>{item.label}</strong>
-                        <small>{item.hint}</small>
                     </div>
                     <div className="drama-step-field">
                         <span className="drama-step-caption">文本模型</span>

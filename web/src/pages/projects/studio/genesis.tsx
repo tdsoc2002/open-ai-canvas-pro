@@ -20,7 +20,7 @@ export function StudioGenesis({ summary }: { summary: DramaSummary }) {
             <div className="drama-genesis-card">
                 {paused ? <PauseCircle className="mx-auto mb-5 size-16 text-[var(--status-warning)]" /> : <div className="drama-genesis-orb" aria-hidden />}
                 <h2>{paused ? (production.status === "draft" ? "准备好就可以开始" : "制作已暂停") : "正在把小说改编成短剧"}</h2>
-                <p>{paused ? `${production.pauseReason || "系统会自动完成改编、建档、分镜与成片。"}点击右上角“${production.status === "draft" ? "开始制作" : "继续制作"}”。` : "这一步通常需要一两分钟。你可以离开页面，进度会在服务端继续。"}</p>
+                {paused && production.pauseReason ? <p>{production.pauseReason}</p> : null}
                 <div className="drama-genesis-steps">
                     {steps.map((step) => (
                         <div key={step.label} className={`drama-genesis-step ${step.done ? "is-done" : step.active && !paused ? "is-active" : ""}`}>

@@ -105,7 +105,7 @@ export function ArkAssetsPane() {
         return (
             <div className="ark-pane">
                 <PaneHeader />
-                <WorkspaceState compact icon="assets" title={t("library.ark.disabledTitle")} description={t("library.ark.disabledDescription")} />
+                <WorkspaceState compact icon="assets" title={t("library.ark.disabledTitle")} />
             </div>
         );
     }
@@ -151,7 +151,6 @@ export function ArkAssetsPane() {
                             <span className="ark-pane-kind-icon">{KIND_ICONS[item]}</span>
                             <span className="ark-pane-kind-copy">
                                 <strong>{t(`library.ark.kinds.${item}`)}</strong>
-                                <span>{t(`library.ark.kindHints.${item}`)}</span>
                             </span>
                             <span className="ark-pane-kind-count">{count}</span>
                         </button>

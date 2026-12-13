@@ -71,7 +71,7 @@ function SourceComposer({
 }: {
     open: boolean;
     title: string;
-    subtitle: string;
+    subtitle?: string;
     format: DramaSourceFormat;
     onFormat: (format: DramaSourceFormat) => void;
     side?: ReactNode;
@@ -96,7 +96,7 @@ function SourceComposer({
                 <header className="drama-composer-head">
                     <div className="min-w-0">
                         <strong>{title}</strong>
-                        <span>{subtitle}</span>
+                        {subtitle ? <span>{subtitle}</span> : null}
                     </div>
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" onClick={onClose} />
                 </header>
@@ -192,7 +192,6 @@ export function AddEpisodeModal({
         <SourceComposer
             open={open}
             title={placement ? `在第 ${placement.anchorNumber} 集${placement.position === "before" ? "前" : "后"}插入一集` : `添加第 ${nextNumber} 集`}
-            subtitle={placement ? `新的一集成为第 ${nextNumber} 集，后面各集集号顺延；已做好的集内容不受影响` : "一次只放这一集的内容，前面已做好的集不会受影响"}
             format={format}
             onFormat={setFormat}
             text={text}
@@ -279,7 +278,6 @@ export function SourceEditModal({
         <SourceComposer
             open={open}
             title={chapter ? `编辑原文 · ${chapter.title}` : "编辑原文"}
-            subtitle="改的是这一章的原文；已写好的剧本保持不变，重新改编后才按新原文重写"
             format={format}
             onFormat={setFormat}
             text={text}

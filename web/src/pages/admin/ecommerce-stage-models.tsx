@@ -122,10 +122,7 @@ export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?:
     return (
         <section className={`ecommerce-stage-models${embedded ? " is-embedded" : ""}`} aria-label="电商 Agent 阶段模型">
             <header>
-                <div>
-                    {embedded ? null : <Typography.Text strong>电商 Agent 阶段模型</Typography.Text>}
-                    <Typography.Paragraph type="secondary">请选择支持识图的文本模型。主模型不可用时使用备用模型，思考等级按实际模型能力调整。</Typography.Paragraph>
-                </div>
+                {embedded ? <div /> : <Typography.Text strong>电商 Agent 阶段模型</Typography.Text>}
                 <Button icon={<RefreshCw size={14} />} loading={loading} onClick={() => void load()}>
                     刷新模型
                 </Button>
@@ -191,7 +188,6 @@ export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?:
                         <span className="ecommerce-stage-models-index">{stages.length + 1}</span>
                         <div className="ecommerce-stage-models-label">
                             <strong>生成图片</strong>
-                            <small>由用户在电商页选择生图模型</small>
                         </div>
                     </li>
                 </ol>

@@ -349,7 +349,6 @@ export function EcommerceProjectHistory({
                         <div className="ecommerce-history-message">
                             <FolderOpen size={32} strokeWidth={1.3} />
                             <strong>还没有历史项目</strong>
-                            <span>保存商品资料或开始策划后，项目会显示在这里。</span>
                         </div>
                     )}
                 </div>

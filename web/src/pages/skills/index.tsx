@@ -4,7 +4,7 @@ import { App, Button, Dropdown, Input } from "antd";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { Tooltip } from "@/components/ui/base/tooltip";
 
-import { Check, ChevronDown, FolderInput, FolderPlus, Globe2, Heart, Info, Library, LoaderCircle, Lock, MoreHorizontal, Pencil, Plus, Sparkles, Store, Trash2, UserRound } from "@/components/ui/icons";
+import { Check, ChevronDown, FolderInput, FolderPlus, Globe2, Heart, Library, LoaderCircle, Lock, MoreHorizontal, Pencil, Plus, Sparkles, Store, Trash2, UserRound } from "@/components/ui/icons";
 import { useInView } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -617,10 +617,7 @@ export default function SkillsPage() {
                         <span className="skills-library-category-title-icon">
                             <FolderPlus className="size-4" aria-hidden="true" />
                         </span>
-                        <span>
-                            <small>技能库整理</small>
-                            <strong>新建分类</strong>
-                        </span>
+                        <strong>新建分类</strong>
                     </div>
                 }
                 className="library-modal skills-library-category-modal"
@@ -676,14 +673,6 @@ export default function SkillsPage() {
                             </div>
                         </div>
                     ) : null}
-                    <div className={`skills-library-category-note${categoryScope === "platform" && isAdmin ? " is-platform" : ""}`}>
-                        <Info className="size-4" aria-hidden="true" />
-                        <p>
-                            {categoryScope === "platform" && isAdmin
-                                ? "平台分类对所有用户可见、可分配，并可用于各自的技能库和画布 Agent；不会替换技能广场分类。"
-                                : "个人分类只影响你的技能库和画布 Agent。短剧影视、电商营销是技能广场的共享分类，可在顶部工具栏筛选。"}
-                        </p>
-                    </div>
                 </div>
             </AppModal>
             <SkillDetailModal

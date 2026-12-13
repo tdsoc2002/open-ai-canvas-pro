@@ -855,7 +855,6 @@ export function CanvasNodeInfoModal({
                                         );
                                     })}
                                 </div>
-                                <p className="canvas-node-inspector-help">生成后会按此分类进入项目资产；角色、场景和画风工作流会自动预填。</p>
                             </section>
                         ) : null}
 
@@ -899,10 +898,7 @@ export function CanvasNodeInfoModal({
                         {node.type === CanvasNodeType.Image ? (
                             <section className="canvas-node-inspector-section">
                                 <div className="canvas-node-inspector-section-heading">
-                                    <div>
-                                        <span>资产标签</span>
-                                        <p>一条标签描述一个角色、环境、道具或镜头用途。</p>
-                                    </div>
+                                    <span>资产标签</span>
                                     <em>{assetTags.length} 条</em>
                                 </div>
                                 {readOnly ? (

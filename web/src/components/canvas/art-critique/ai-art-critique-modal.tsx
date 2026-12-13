@@ -432,16 +432,11 @@ export function AiArtCritiqueModal({ node, upstreamNodes, open, onClose, onUpdat
 
                                     {visibleState.report && !visibleState.report.issues.length ? (
                                         <div
-                                            className="flex items-start gap-3 rounded-[var(--r-lg)] border px-3 py-3 text-sm"
+                                            className="flex items-center gap-3 rounded-[var(--r-lg)] border px-3 py-3 text-sm"
                                             style={{ borderColor: "color-mix(in oklch, var(--status-success) 35%, transparent)", background: "color-mix(in oklch, var(--status-success) 8%, transparent)" }}
                                         >
-                                            <CheckCircle2 className="mt-0.5 size-4 shrink-0" style={{ color: "var(--status-success)" }} aria-hidden="true" />
-                                            <div>
-                                                <div className="font-semibold">{t("canvasA.artCritique.noPriorityIssues")}</div>
-                                                <div className="mt-1 text-xs leading-5" style={{ color: theme.node.muted }}>
-                                                    {reportOptions.length ? t("canvasA.artCritique.optionsNotErrors", { count: reportOptions.length }) : t("canvasA.artCritique.noIssuesExplain")}
-                                                </div>
-                                            </div>
+                                            <CheckCircle2 className="size-4 shrink-0" style={{ color: "var(--status-success)" }} aria-hidden="true" />
+                                            <div className="font-semibold">{t("canvasA.artCritique.noPriorityIssues")}</div>
                                         </div>
                                     ) : null}
 
@@ -449,9 +444,6 @@ export function AiArtCritiqueModal({ node, upstreamNodes, open, onClose, onUpdat
                                         <section className="flex flex-col gap-2">
                                             <div className="flex items-center justify-between gap-3">
                                                 <h3 className="m-0 text-sm font-semibold">{t("canvasA.artCritique.options")}</h3>
-                                                <span className="text-xs" style={{ color: theme.node.muted }}>
-                                                    {t("canvasA.artCritique.optionsNote")}
-                                                </span>
                                             </div>
                                             <div className="flex flex-col gap-2">
                                                 {reportOptions.map((option) => (

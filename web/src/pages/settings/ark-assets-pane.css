@@ -21,7 +21,7 @@
 .ark-pane-kind {
     display: flex;
     min-width: 0;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--user-border);

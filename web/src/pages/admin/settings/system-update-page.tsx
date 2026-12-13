@@ -259,7 +259,6 @@ export default function SystemUpdatePage() {
                     layout="stacked"
                     icon={<Archive className="size-4" />}
                     title="备份与回退"
-                    description="只使用最近一次通过 ZIP 结构与 SHA-256 校验的备份。"
                     status={{ label: status?.lastBackup ? "备份已校验" : "暂无备份", color: status?.lastBackup ? "success" : "warning" }}
                     footer={
                         <>

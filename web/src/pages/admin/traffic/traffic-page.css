@@ -469,7 +469,7 @@
 .admin-traffic-page .admin-traffic-heading-main {
     display: flex;
     min-width: 0;
-    align-items: flex-start;
+    align-items: center;
     gap: calc(var(--admin-space) * 1.25);
 }
 

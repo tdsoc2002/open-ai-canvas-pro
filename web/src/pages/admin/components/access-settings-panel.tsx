@@ -359,7 +359,7 @@ export default function AccessSettingsPanel() {
                     </span>
                     <div>
                         <strong>{dirty || wechatDirty ? "登录方式有未保存的调整" : "登录与注册设置"}</strong>
-                        <p>{dirty || wechatDirty ? "完成接入信息后保存生效。" : `新用户注册${registration.enabled ? "已开放" : "已关闭"} · Linux.do ${linuxdo.enabled ? "已启用" : "未启用"} · 微信 ${wechat.enabled ? "已启用" : "未启用"}`}</p>
+                        {dirty || wechatDirty ? null : <p>{`新用户注册${registration.enabled ? "已开放" : "已关闭"} · Linux.do ${linuxdo.enabled ? "已启用" : "未启用"} · 微信 ${wechat.enabled ? "已启用" : "未启用"}`}</p>}
                     </div>
                 </div>
                 <div className="admin-access-command-actions">
@@ -386,7 +386,6 @@ export default function AccessSettingsPanel() {
                     className="admin-access-section admin-access-registration-section"
                     icon={<UserPlus className="size-4" aria-hidden="true" />}
                     title="1. 是否允许创建新账号"
-                    description="开关调整后立即保存。"
                     status={<AdminStatusBadge label={registration.enabled ? "已开放" : "已关闭"} tone={registration.enabled ? "success" : "neutral"} />}
                 >
                     <div className="admin-access-registration-policy">
@@ -395,7 +394,6 @@ export default function AccessSettingsPanel() {
                         </span>
                         <div className="admin-access-policy-copy">
                             <strong>允许创建新账号</strong>
-                            <p>关闭后，本地注册和未绑定账号的第三方首次登录都会被拒绝；已有账号及已绑定身份仍可继续登录。</p>
                             <span>{formatSettingTime(registration.updatedAt, "当前来自部署环境默认值")}</span>
                         </div>
                         <Switch checked={registration.enabled} loading={savingRegistration} disabled={loading || refreshing || savingLinuxDO} onChange={requestRegistrationChange} aria-label="允许创建新账号，切换后立即生效" />
@@ -406,7 +404,6 @@ export default function AccessSettingsPanel() {
                         </span>
                         <div className="admin-access-policy-copy">
                             <strong>注册必须填写邮箱</strong>
-                            <p>关闭时邮箱选填，用户可只用用户名注册，之后在账号设置中绑定邮箱。用邮箱作账号登录时始终会保存邮箱。</p>
                         </div>
                         <Switch
                             checked={Boolean(registration.emailRequired)}
@@ -422,7 +419,6 @@ export default function AccessSettingsPanel() {
                         </span>
                         <div className="admin-access-policy-copy">
                             <strong>注册必须通过验证码</strong>
-                            <p>开启后，新账号须按下方方式验证。关闭时可使用用户名注册，填写的邮箱会按未验证保存，用户可在账号设置中验证。</p>
                         </div>
                         <Switch
                             checked={registration.emailVerificationRequired !== false}
@@ -438,7 +434,6 @@ export default function AccessSettingsPanel() {
                         </span>
                         <div className="admin-access-policy-copy">
                             <strong>注册验证方式</strong>
-                            <p>邮箱验证需要启用邮件服务，手机号验证需要启用注册场景的短信渠道。</p>
                         </div>
                         <Select<(typeof REGISTRATION_METHODS)[number]["value"]>
                             aria-label="注册验证方式"
@@ -499,7 +494,6 @@ export default function AccessSettingsPanel() {
                                 <div className="flex flex-wrap items-center gap-2">
                                     <strong>在登录与注册页显示 Linux.do</strong>
                                 </div>
-                                <p>开启后显示第三方登录入口；首次登录是否能创建账号仍受上方注册开关控制。</p>
                             </div>
                             <Form.Item noStyle name="enabled" valuePropName="checked">
                                 <Switch aria-label="在登录与注册页显示 Linux.do" onChange={toggleLinuxDO} />
@@ -529,7 +523,7 @@ export default function AccessSettingsPanel() {
                                 </div>
 
                                 <div className="admin-access-form-section">
-                                    <FormSectionTitle icon={<Globe2 className="size-4" />} title="OAuth 连接地址" description="授权、Token 和用户资料端点必须使用 HTTPS；本地回环回调可使用 HTTP。" />
+                                    <FormSectionTitle icon={<Globe2 className="size-4" />} title="OAuth 连接地址" />
                                     <div className="admin-access-form-grid">
                                         <Form.Item name="authorizationUrl" label="授权地址">
                                             <Input inputMode="url" placeholder="https://connect.linux.do/oauth2/authorize" />

@@ -55,7 +55,6 @@ export function EcommerceModelPicker({ enabled, references, primaryId, uploading
             </div>
             {enabled ? (
                 <>
-                    <p className="ecommerce-model-hint">可上传真人或假人，也可从案例库选择。未选择时 Agent 会在需要人物的图片提示词中设计合适模特；白底、规格、材质等图片不强制出现人物。</p>
                     <div className="ecommerce-model-refs">
                         {references.map((ref) => (
                             <div className="ecommerce-model-ref" key={ref.resourceId}>
@@ -102,11 +101,8 @@ export function EcommerceModelPicker({ enabled, references, primaryId, uploading
                         />
                     </label>
                 </>
-            ) : (
-                <p className="ecommerce-model-hint">关闭时，策划与生成均不使用模特参考图。</p>
-            )}
+            ) : null}
             <Modal title="模特案例库 · 三视图与细节" open={open} onCancel={() => setOpen(false)} footer={<Button onClick={() => setOpen(false)}>完成</Button>} width={1000} destroyOnHidden centered>
-                <p className="ecommerce-model-hint">首批覆盖中国、美国、印度、日本和欧洲市场。每张 16:9 角色卡包含正面、侧面、斜侧或背面与细节，可多选。</p>
                 <div className="ecommerce-model-filters">
                     <Select
                         aria-label="角色类型"

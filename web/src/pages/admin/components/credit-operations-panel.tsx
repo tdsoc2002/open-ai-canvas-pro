@@ -459,24 +459,17 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
     return (
         <div className="admin-credit-operations flex min-h-0 flex-1 flex-col">
             <section className="mb-3 border border-amber-500/30 bg-amber-500/5 p-3" aria-labelledby="credit-gift-policy-heading">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                         <h2 id="credit-gift-policy-heading" className="text-sm font-semibold">
                             注册与签到赠送
                         </h2>
                         {policyLoaded && policy ? (
-                            <>
-                                <p className="mt-1 text-sm text-foreground/75">
-                                    注册赠送 <strong className="tabular-nums">{formatCredits(policy.signupBonusMicrocredits)} 积分 / 新用户</strong>
-                                    <span className="mx-2 text-foreground/35">·</span>
-                                    每日签到 <strong className="tabular-nums">{formatCredits(policy.checkinBonusMicrocredits)} 积分 / 用户每日</strong>
-                                </p>
-                                <p className="mt-1 text-xs leading-5 text-foreground/60">
-                                    {policy.signupBonusMicrocredits > 0 || policy.checkinBonusMicrocredits > 0
-                                        ? "当前赠送会随新注册人数与签到天数持续累积；设为 0 可关闭对应赠送，只影响后续发放，不会收回历史积分。"
-                                        : "当前注册与签到赠送均已关闭；设为 0 关闭对应赠送，只影响后续发放，不会收回历史积分。"}
-                                </p>
-                            </>
+                            <p className="mt-1 text-sm text-foreground/75">
+                                注册赠送 <strong className="tabular-nums">{formatCredits(policy.signupBonusMicrocredits)} 积分 / 新用户</strong>
+                                <span className="mx-2 text-foreground/35">·</span>
+                                每日签到 <strong className="tabular-nums">{formatCredits(policy.checkinBonusMicrocredits)} 积分 / 用户每日</strong>
+                            </p>
                         ) : policyLoadError ? (
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-foreground/65">
                                 <span>当前积分策略读取失败，写入操作已禁用。</span>
@@ -651,10 +644,6 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                     </div>
                 }
             >
-                <div className="admin-credit-drawer-intro">
-                    <strong>注册与签到赠送、积分计费倍率</strong>
-                    <p>赠送值只影响后续注册与签到发放，倍率只影响后续计费；不会调整或收回任何历史积分或订单。</p>
-                </div>
                 {loadingPolicy ? (
                     <div className="admin-credit-drawer-loading" role="status">
                         正在读取积分策略…
@@ -770,7 +759,6 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             >
                 <div className="admin-credit-drawer-intro is-warning">
                     <strong>账务写入操作</strong>
-                    <p>提交后会立即写入积分流水和管理员审计记录，请填写可追溯的处理依据。</p>
                 </div>
                 <Form form={adjustmentForm} layout="vertical" requiredMark={false} onFinish={previewAdjustment}>
                     <section className="admin-credit-drawer-section">

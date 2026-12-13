@@ -55,9 +55,6 @@ export function StoryboardShotProduction({ script, row, nodes, connections, batc
     const openPreview = (nodeId: string) => setPreview({ scriptId: script.id, rowId: row.id, nodeId });
     return (
         <section className="storyboard-shot-production" aria-label={`镜头 ${row.shotNumber} 的画面与资产`} data-slot="storyboard-shot-production">
-            {imageNode?.metadata?.content || imageNode?.metadata?.storageKey || videoNode?.metadata?.content || videoNode?.metadata?.storageKey ? (
-                <p className="canvas-script-editor-detail-note">表格修改将在后续生成时使用；进入画布后显示已有作品和配置，可继续调整。</p>
-            ) : null}
             <ShotOutput
                 label="镜头视频"
                 kind="video"
@@ -97,32 +94,29 @@ export function StoryboardShotProduction({ script, row, nodes, connections, batc
                     </Button>
                 </div>
                 {references.length ? (
-                    <>
-                        <p className="storyboard-shot-production-hint">当前配置；用途和来源显示在资产下方。</p>
-                        <ul className="storyboard-shot-production-references">
-                            {references.map((reference) => (
-                                <li key={reference.id} className="storyboard-shot-production-reference" data-missing={!reference.node || undefined}>
-                                    {reference.node && isStoryboardPreviewAsset(reference.node) ? (
-                                        <button type="button" className="storyboard-shot-production-thumbnail" onClick={() => openPreview(reference.id)} aria-label={`预览资产 ${reference.node.title || "未命名资产"}`}>
-                                            <AssetThumbnail node={reference.node} />
-                                        </button>
-                                    ) : (
-                                        <span className="storyboard-shot-production-thumbnail" aria-hidden="true">
-                                            <Link2 />
-                                        </span>
-                                    )}
-                                    <div className="storyboard-shot-production-reference-copy">
-                                        <strong>{reference.node?.title || (reference.node ? "未命名资产" : "资产已失效")}</strong>
-                                        <span>
-                                            {reference.role}
-                                            {reference.targets.length ? ` · 用于${reference.targets.join("、")}` : " · 未参与当前生成"}
-                                        </span>
-                                        <span className="storyboard-shot-production-reference-source">{reference.sources.join(" · ")}</span>
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    </>
+                    <ul className="storyboard-shot-production-references">
+                        {references.map((reference) => (
+                            <li key={reference.id} className="storyboard-shot-production-reference" data-missing={!reference.node || undefined}>
+                                {reference.node && isStoryboardPreviewAsset(reference.node) ? (
+                                    <button type="button" className="storyboard-shot-production-thumbnail" onClick={() => openPreview(reference.id)} aria-label={`预览资产 ${reference.node.title || "未命名资产"}`}>
+                                        <AssetThumbnail node={reference.node} />
+                                    </button>
+                                ) : (
+                                    <span className="storyboard-shot-production-thumbnail" aria-hidden="true">
+                                        <Link2 />
+                                    </span>
+                                )}
+                                <div className="storyboard-shot-production-reference-copy">
+                                    <strong>{reference.node?.title || (reference.node ? "未命名资产" : "资产已失效")}</strong>
+                                    <span>
+                                        {reference.role}
+                                        {reference.targets.length ? ` · 用于${reference.targets.join("、")}` : " · 未参与当前生成"}
+                                    </span>
+                                    <span className="storyboard-shot-production-reference-source">{reference.sources.join(" · ")}</span>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
                 ) : (
                     <p className="storyboard-shot-production-hint">尚未关联参考资产，可配置人物、场景或道具。</p>
                 )}

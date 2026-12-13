@@ -43,7 +43,6 @@ export default function EcommerceCategoriesPage() {
     const lineage = (data?.lineage ?? []).slice().reverse();
     return (
         <EcommerceLibraryPanel
-            description="按完整中英文分类路径定位商品，再选择最近的适用方法与行业 Skills。"
             actions={
                 <Button icon={<RefreshCw size={14} />} loading={loading} onClick={() => setRefresh((value) => value + 1)}>
                     刷新

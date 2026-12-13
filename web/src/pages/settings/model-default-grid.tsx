@@ -34,16 +34,13 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
                 const title = t(`account.settings.models.${group.capability}.title`);
                 return (
                     <section key={group.capability} className="py-5 first:pt-0 last:pb-0" aria-labelledby={`default-${group.capability}-title`}>
-                        <div className="mb-3 flex items-start gap-3">
+                        <div className="mb-3 flex items-center gap-3">
                             <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-active text-foreground/65">
                                 <Icon className="size-4" />
                             </span>
-                            <div className="min-w-0">
-                                <h3 id={`default-${group.capability}-title`} className="text-sm font-semibold">
-                                    {title}
-                                </h3>
-                                <p className="mt-0.5 text-xs text-foreground/48">{t(`account.settings.models.${group.capability}.description`)}</p>
-                            </div>
+                            <h3 id={`default-${group.capability}-title`} className="min-w-0 text-sm font-semibold">
+                                {title}
+                            </h3>
                             <span className="ml-auto shrink-0 text-xs tabular-nums text-foreground/38">{t("account.settings.models.available", { count: models.length })}</span>
                         </div>
                         {models.length ? (

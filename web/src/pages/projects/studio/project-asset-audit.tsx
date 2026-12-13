@@ -147,7 +147,7 @@ export function ProjectAssetAudit({ projectId, episodes, cast, activeEpisodeId, 
                 ))}
             </nav>
             {!episodes.length ? (
-                <WorkspaceState compact title="还没有可核查的分集" description="完成分集与分镜后，可在这里核对每一段的资产配置。" />
+                <WorkspaceState compact title="还没有可核查的分集" />
             ) : query.isError && !detail ? (
                 <WorkspaceErrorState compact title="本集资产配置读取失败" description={query.error instanceof Error ? query.error.message : "请重试，当前无法判断本集使用了哪些资产。"} onRetry={() => void query.refetch()} />
             ) : !usage || !detail ? (
@@ -188,7 +188,6 @@ export function ProjectAssetAudit({ projectId, episodes, cast, activeEpisodeId, 
                                 </div>
                             </div>
                         ) : null}
-                        <p className="drama-audit-note">以下展示当前配置；历史视频可能使用了不同版本的参考图。未附图的原因请进入对应剧情段查看。</p>
                         {filteredSegments?.map(({ segment, shots, visibleAssets, issueCount }) => (
                             <section className="drama-audit-segment" key={segment.id} aria-label={`第 ${segment.index + 1} 段资产配置`}>
                                 <header className="drama-audit-segment-head">
@@ -231,7 +230,6 @@ export function ProjectAssetAudit({ projectId, episodes, cast, activeEpisodeId, 
                                     <AlertCircle className="size-4" />
                                     <div className="drama-audit-segment-heading">
                                         <h3>{usage.unassignedShots.length} 个镜头尚未关联剧情段</h3>
-                                        <span>保留镜头资产供核查，尚无可对照的段参考请求。</span>
                                     </div>
                                 </header>
                                 <AuditShots shots={usage.unassignedShots} onOpenCast={onOpenCast} />

@@ -119,7 +119,6 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
         >
             <div className="space-directory">
                 <Input ref={searchRef} allowClear prefix={<Search className="size-4 text-muted-foreground" aria-hidden />} aria-label="搜索空间" placeholder="搜索个人空间、公司或小组" value={search} onChange={(event) => setSearch(event.target.value)} />
-                {creditsEnabled ? <p className="space-directory-caption">右侧为你在该空间的可用额度。公共积分须先分配给成员。</p> : null}
                 <div className="space-directory-scroll">
                     {query.isError ? (
                         <Alert type="error" title="空间列表读取失败" description={query.error.message} action={<Button onClick={() => void query.refetch()}>重试</Button>} />
@@ -179,7 +178,6 @@ export function PersonalSpaceCreditOverview() {
                     <Layers2 className="size-4" aria-hidden />
                     我的空间积分
                 </h2>
-                <p>每个空间单独扣费，公共待分配积分由所有者划拨。</p>
             </header>
             {overview.isError ? (
                 <Alert type="error" title="积分读取失败" description={overview.error.message} action={<Button onClick={() => void overview.refetch()}>重试</Button>} />

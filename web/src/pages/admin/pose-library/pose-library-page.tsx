@@ -271,10 +271,7 @@ export default function PoseLibraryAdminPage() {
 
             <section className="rounded-[var(--card-radius)] bg-[var(--library-surface)] p-4">
                 <div className="flex flex-wrap items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium">图片同步</div>
-                        <p className="mt-1 text-xs text-[var(--text-secondary)]">服务器按导入时填写的来源地址下载缩略图和原图，保存到数据目录 pose-library/。每批 {SYNC_BATCH} 条，可随时停止，下次继续。</p>
-                    </div>
+                    <div className="min-w-0 flex-1 text-sm font-medium">图片同步</div>
                     {sync?.running ? (
                         <Button icon={<Square className="size-3.5" />} onClick={() => syncAbortRef.current?.abort()}>
                             停止
@@ -369,7 +366,7 @@ export default function PoseLibraryAdminPage() {
                     setStatus("");
                     setPage(1);
                 }}
-                empty={<AdminTableEmpty filtered={filtered} title={filtered ? "没有匹配的姿势" : "还没有导入姿势"} description={filtered ? undefined : "导入 ai-pose-gallery-zh 的 data/pose-zh.json。"} />}
+                empty={<AdminTableEmpty filtered={filtered} title={filtered ? "没有匹配的姿势" : "还没有导入姿势"} />}
                 footer={
                     <PaginationBar
                         alwaysShow

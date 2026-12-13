@@ -190,10 +190,8 @@ function AuthorizedEcommerceSkillPicker({ selected, onChange, disabled }: Props)
                     <Button block icon={<Upload size={15} />} disabled={disabled || selected.length >= 8} loading={uploading} onClick={() => fileInput.current?.click()}>
                         上传 Skills
                     </Button>
-                    <small className="ecommerce-model-note">支持 Markdown / ZIP，保存到个人技能库。Agent 读取所选技能后策划，生成前可逐张修改文案与提示词。</small>
                 </>
             ) : null}
-            {selected.length ? <small className="ecommerce-model-note">策划将按所选技能编写图片方案与提示词；修改后需重新策划。</small> : null}
             <Modal title="选择策划 Skills" open={open} onCancel={() => setOpen(false)} footer={<Button onClick={() => setOpen(false)}>完成</Button>} width={780} destroyOnHidden centered>
                 <div className="ecommerce-skill-controls">
                     <Segmented

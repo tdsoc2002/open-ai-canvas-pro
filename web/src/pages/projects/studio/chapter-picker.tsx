@@ -100,7 +100,6 @@ export function ChapterPickerModal({
                 <header className="drama-composer-head">
                     <div className="min-w-0">
                         <strong>原著章节</strong>
-                        <span>勾选导入时未加入制作的章节，按章节顺序建成新的集追加在末尾；已做好的集不受影响</span>
                     </div>
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" onClick={onClose} />
                 </header>

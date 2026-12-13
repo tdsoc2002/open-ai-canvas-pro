@@ -179,7 +179,6 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
                         >
                             <UploadCloud className="mx-auto mb-3 size-8 text-foreground/38" />
                             <div className="text-sm font-medium">拖入或选择 {mode === "zip" ? "ZIP 技能包" : "Markdown 文件"}</div>
-                            <div className="mt-1 text-xs text-foreground/45">{mode === "zip" ? "根目录或唯一子目录中必须包含 SKILL.md" : "普通 .md 会作为技能入口 SKILL.md 安装"}</div>
                         </Upload.Dragger>
                         <div className="mt-4 grid gap-x-3 sm:grid-cols-2">
                             <Form.Item name="name" label="覆盖名称" extra="可选，留空时自动读取">

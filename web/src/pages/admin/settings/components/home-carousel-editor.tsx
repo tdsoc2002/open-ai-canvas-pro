@@ -183,7 +183,6 @@ export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: {
             className="admin-appearance-section"
             icon={<ImageIcon className="size-4" aria-hidden="true" />}
             title="创作首页左侧轮播海报"
-            description="支持直接上传美工设计好的 16:9 宣传海报（纯海报无遮罩），也可按需叠加角标、标题文案并配置点击跳转；关闭或无启用项时自动回退系统默认轮播。"
             status={<AdminStatusBadge label={value.enabled && enabledSlides.length > 0 ? `已启用 ${enabledSlides.length} 张` : "使用默认轮播"} tone={value.enabled && enabledSlides.length > 0 ? "success" : "neutral"} />}
         >
             <input ref={addInputRef} type="file" accept={CAROUSEL_ACCEPT} multiple hidden onChange={(event) => void handleAddFiles(event.target.files)} />
@@ -194,7 +193,6 @@ export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: {
                     <div className="admin-appearance-logo-frame-option">
                         <div className="admin-appearance-logo-frame-copy">
                             <strong>启用自定义首页轮播</strong>
-                            <p id="appearance-home-carousel-help">建议尺寸 16:9（如 1344×752 或 1920×1080），PNG / JPG / WebP 不超过 10MB，最多 {CAROUSEL_MAX_SLIDES} 张。</p>
                         </div>
                         <div className="admin-appearance-logo-frame-control">
                             <span>{value.enabled ? "已开启" : "已关闭"}</span>
@@ -202,7 +200,6 @@ export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: {
                                 checked={value.enabled}
                                 disabled={controlsDisabled}
                                 aria-label="启用自定义首页轮播"
-                                aria-describedby="appearance-home-carousel-help"
                                 onChange={(checked) => {
                                     if (checked && slides.length === 0) {
                                         message.info("请先上传至少 1 张轮播海报");
@@ -244,7 +241,6 @@ export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: {
                         >
                             <ImageIcon className="size-6" style={{ color: "var(--muted-foreground)" }} aria-hidden="true" />
                             <strong style={{ fontSize: "var(--fs-body)" }}>暂未上传自定义轮播海报</strong>
-                            <span style={{ fontSize: "var(--fs-caption)", color: "var(--muted-foreground)" }}>上传设计好的 16:9 横版海报后，可自由排序、配置纯海报展示或跳转动作。</span>
                             <Button icon={<Upload className="size-3.5" />} loading={uploading} disabled={controlsDisabled} onClick={() => addInputRef.current?.click()} style={{ marginTop: "var(--space-2)" }}>
                                 选择海报图片
                             </Button>
@@ -503,7 +499,6 @@ export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: {
                             </div>
                         )}
                     </div>
-                    <p>纯设计海报模式下不会叠加黑底渐变遮罩，完整保留海报原始设计画面；多张海报时右上角与右下角保留轻量切换控件。</p>
                 </div>
             </div>
         </SettingsSectionCard>

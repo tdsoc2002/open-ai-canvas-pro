@@ -19,10 +19,7 @@ export function WelcomeContributorsCard() {
                         <UsersRound size={15} />
                         Contributors
                     </span>
-                    <div>
-                        <h3 id="welcome-contributors-title">{t("account.welcome.contributors.title")}</h3>
-                        <p>{t("account.welcome.contributors.description", { count: welcomeContributors.length })}</p>
-                    </div>
+                    <h3 id="welcome-contributors-title">{t("account.welcome.contributors.title")}</h3>
                     <a href={githubContributors} target="_blank" rel="noreferrer" aria-label={t("account.welcome.contributors.viewLabel")}>
                         {t("account.welcome.contributors.view")}
                         <ArrowUpRight size={14} />

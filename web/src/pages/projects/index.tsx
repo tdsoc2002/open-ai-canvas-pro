@@ -180,7 +180,6 @@ export default function DramaListPage() {
                         <div>
                             <FileUp className="size-8" />
                             <strong>松开即可开始新短剧</strong>
-                            <span>TXT / Markdown，自动识别编码与章节</span>
                         </div>
                     </div>
                 ) : null}

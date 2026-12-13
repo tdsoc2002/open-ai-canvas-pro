@@ -50,7 +50,7 @@ import {
 import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, workbenchImageQuoteRequest, workbenchPromptRequired, workbenchVideoInputIssue, workbenchVideoOperation } from "./workbench-input";
-import { isModelIdLike, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
+import { isModelIdLike, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
 import "./workbench.css";
@@ -1617,12 +1617,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             )}
         </>
     );
-    const specContent = selectedModel ? (
-        <>
-            {specControls}
-            <p className="wb-muted-note">{WORKBENCH_SPEC_TIPS[kind]}</p>
-        </>
-    ) : null;
+    const specContent = selectedModel ? specControls : null;
     const countContent = <CountStepper kind={kind} value={requestedCount} max={batchLimit} hint={limitHint ? `${countHint} · ${limitHint}` : countHint} showAll={studioLayout} onChange={changeCount} />;
     const partialBatch = showGallery ? undefined : localBatches.find((batch) => batch.error && batch.states.includes("created"));
     const submitContent = (

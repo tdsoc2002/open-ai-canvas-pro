@@ -333,7 +333,6 @@ export default function ResponseInterceptionSettingsPage() {
                                 className="admin-intercept-section admin-intercept-rules-section"
                                 icon={<ListOrdered className="size-4" aria-hidden="true" />}
                                 title="2. 配置替换规则与优先级"
-                                description="忽略英文大小写，首条包含匹配的规则会整条替换用户可见文案。"
                                 status={<AdminStatusBadge label={`${draft.rules.length}/${MAX_RULES} 条`} tone={duplicateRuleIndexes.size ? "warning" : draft.rules.length ? "info" : "neutral"} />}
                                 footer={
                                     <>
@@ -425,10 +424,7 @@ export default function ResponseInterceptionSettingsPage() {
                                         <span>
                                             <Search className="size-5" aria-hidden="true" />
                                         </span>
-                                        <div>
-                                            <strong>还没有拦截规则</strong>
-                                            <p>用户可见的错误文案保持原样。</p>
-                                        </div>
+                                        <strong>还没有拦截规则</strong>
                                         <Button icon={<Plus className="size-4" />} disabled={loading || refreshing || saving} onClick={addRule}>
                                             添加第一条规则
                                         </Button>
@@ -438,7 +434,7 @@ export default function ResponseInterceptionSettingsPage() {
                         </div>
 
                         <div id="admin-intercept-preview" className="admin-settings-anchor">
-                            <SettingsSectionCard className="admin-intercept-section admin-intercept-preview-section" icon={<Eye className="size-4" aria-hidden="true" />} title="3. 本地预览" description="输入仅用于本地预览，不发送或保存。">
+                            <SettingsSectionCard className="admin-intercept-section admin-intercept-preview-section" icon={<Eye className="size-4" aria-hidden="true" />} title="3. 本地预览">
                                 <div className="admin-intercept-preview-grid">
                                     <div className="admin-intercept-preview-input">
                                         <label htmlFor="admin-intercept-preview-input">模拟上游错误文案</label>

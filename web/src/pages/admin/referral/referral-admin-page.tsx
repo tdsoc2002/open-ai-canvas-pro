@@ -54,7 +54,6 @@ export default function AdminReferralPage() {
                 <SettingsSectionCard
                     icon={<Gift className="size-4" />}
                     title="推广设置"
-                    description="指定推广人模式下，在「用户管理」编辑用户并打开「推广人」开关。"
                     status={setting.data ? { label: setting.data.enabled ? "已开启" : "已关闭", color: setting.data.enabled ? "success" : undefined } : undefined}
                     footer={
                         <>
@@ -77,17 +76,11 @@ export default function AdminReferralPage() {
                     ) : (
                         <div className="grid gap-4 px-3 py-3">
                             <label className="flex items-center justify-between gap-3">
-                                <span>
-                                    <strong className="block text-sm">开启推广中心</strong>
-                                    <span className="text-xs text-foreground/55">关闭后所有人都看不到入口，新注册不再绑定、新充值不再返佣，已发放返佣保留。</span>
-                                </span>
+                                <strong className="block text-sm">开启推广中心</strong>
                                 <Switch aria-label="开启推广中心" checked={draft.enabled} onChange={(enabled) => setDraft({ ...draft, enabled })} />
                             </label>
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                <span>
-                                    <strong className="block text-sm">开放方式</strong>
-                                    <span className="text-xs text-foreground/55">{draft.mode === "all" ? "所有正常账号都能看到推广中心、推广链接和推广收益。" : "只有被设为推广人的账号能看到推广中心入口并获得返佣。"}</span>
-                                </span>
+                                <strong className="block text-sm">开放方式</strong>
                                 <SegmentedControl<ReferralMode>
                                     ariaLabel="推广开放方式"
                                     size="sm"
@@ -100,10 +93,7 @@ export default function AdminReferralPage() {
                                 />
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                <span>
-                                    <strong className="block text-sm">返佣比例</strong>
-                                    <span className="text-xs text-foreground/55">0%-50%，修改只影响之后入账的订单。</span>
-                                </span>
+                                <strong className="block text-sm">返佣比例</strong>
                                 <InputNumber
                                     aria-label="返佣比例"
                                     min={0}

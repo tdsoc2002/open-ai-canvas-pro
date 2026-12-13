@@ -17,7 +17,6 @@ type PolicySectionDefinition = {
     icon: ReactNode;
     title: string;
     shortTitle: string;
-    description: string;
     fields: PolicyField[];
     status?: ReactNode;
 };
@@ -131,13 +130,12 @@ const relayFields: PolicyField[] = [
 ];
 
 const policySections: PolicySectionDefinition[] = [
-    { id: "policy-resource", icon: <Database className="size-4" aria-hidden="true" />, title: "资源与账号配额", shortTitle: "资源配额", description: "上传、文件容量、结构化数据和历史记录上限。", fields: resourceFields },
+    { id: "policy-resource", icon: <Database className="size-4" aria-hidden="true" />, title: "资源与账号配额", shortTitle: "资源配额", fields: resourceFields },
     {
         id: "policy-storage",
         icon: <Database className="size-4" aria-hidden="true" />,
         title: "对象存储运行时",
         shortTitle: "对象存储",
-        description: "对象存储传输、签名地址和上传缓冲策略。",
         fields: storageFields,
         status: <AdminStatusBadge label="保存后热更新" tone="info" />,
     },
@@ -146,22 +144,20 @@ const policySections: PolicySectionDefinition[] = [
         icon: <Gauge className="size-4" aria-hidden="true" />,
         title: "任务与并发",
         shortTitle: "任务并发",
-        description: "已排队的视频归档单独分配名额。降低并发后，正在保存的作品会继续处理。",
         fields: concurrencyFields,
         status: <AdminStatusBadge label="保存后热更新" tone="info" />,
     },
-    { id: "policy-timeout", icon: <TimerReset className="size-4" aria-hidden="true" />, title: "任务超时", shortTitle: "任务超时", description: "不同生成类型的最长执行时间。", fields: timeoutFields },
+    { id: "policy-timeout", icon: <TimerReset className="size-4" aria-hidden="true" />, title: "任务超时", shortTitle: "任务超时", fields: timeoutFields },
     {
         id: "policy-agent",
         icon: <Orbit className="size-4" aria-hidden="true" />,
         title: "画布 Agent",
         shortTitle: "Agent",
-        description: "每账号历史容量、进行中的对话数量，以及单步模型调用的输出上限和时限。",
         fields: agentFields,
         status: <AdminStatusBadge label="保存后热更新" tone="info" />,
     },
-    { id: "policy-rate", icon: <ShieldCheck className="size-4" aria-hidden="true" />, title: "业务频控", shortTitle: "业务频控", description: "账号与 IP 维度的固定窗口请求限制。", fields: rateFields },
-    { id: "policy-relay", icon: <Network className="size-4" aria-hidden="true" />, title: "渠道中转与熔断", shortTitle: "中转与熔断", description: "请求体、响应体、并发、超时和上游故障保护。", fields: relayFields },
+    { id: "policy-rate", icon: <ShieldCheck className="size-4" aria-hidden="true" />, title: "业务频控", shortTitle: "业务频控", fields: rateFields },
+    { id: "policy-relay", icon: <Network className="size-4" aria-hidden="true" />, title: "渠道中转与熔断", shortTitle: "中转与熔断", fields: relayFields },
 ];
 const allPolicyFields = policySections.flatMap((section) => section.fields);
 
@@ -528,9 +524,9 @@ export default function RuntimePolicySettingsPage() {
     );
 }
 
-function PolicySection({ icon, title, description, fields, status }: PolicySectionDefinition) {
+function PolicySection({ icon, title, fields, status }: PolicySectionDefinition) {
     return (
-        <SettingsSectionCard icon={icon} title={title} description={description} status={status}>
+        <SettingsSectionCard icon={icon} title={title} status={status}>
             <div className="admin-runtime-policy-field-grid">
                 {fields.map((field) => {
                     const inputId = `admin-runtime-policy-${field.group}-${field.name}`;

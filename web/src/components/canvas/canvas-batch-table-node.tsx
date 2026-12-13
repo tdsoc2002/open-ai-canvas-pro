@@ -464,9 +464,6 @@ export function CanvasBatchTableNodeContent({
                                     <Rows3 className="size-5" />
                                 </div>
                                 <div className="font-medium">还没有批量任务</div>
-                                <p className="m-0 leading-5" style={{ color: theme.node.muted }}>
-                                    左侧 1、2 端口直接给对应列配图；也可以添加任务，点击格子选图或直接连到某一格。
-                                </p>
                                 {!readOnly ? (
                                     <Button icon={<Plus className="size-3.5" />} onClick={() => addRow()}>
                                         添加第一条任务

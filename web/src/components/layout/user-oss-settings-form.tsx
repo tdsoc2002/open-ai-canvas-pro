@@ -116,13 +116,12 @@ export function UserOSSSettingsForm({ initialSetting, onSaved }: { initialSettin
 
     return (
         <Form form={form} layout="vertical" requiredMark={false} initialValues={toFormValues(initialSetting)} onValuesChange={(changed) => changesRequireOSSRetest(changed) && setTestStale(true)}>
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2 text-sm font-semibold">
                         <Cloud className="size-4" />
                         {t("account.layout.oss.title")}
                     </div>
-                    <p className="mt-1 max-w-3xl text-xs leading-5 text-foreground/55">{t("account.layout.oss.description")}</p>
                 </div>
                 <div className="flex shrink-0 gap-2">
                     <StatusBadge tone={setting?.enabled ? "success" : "neutral"} label={setting?.enabled ? t("account.layout.oss.enabled") : t("account.layout.oss.notEnabled")} />

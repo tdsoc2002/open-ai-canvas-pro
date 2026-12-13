@@ -398,7 +398,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                                 <BarChart3 className="size-5" />
                             </span>
                             <div className="font-medium">{!data ? (loading ? "正在读取趋势…" : "趋势数据不可用") : `当前范围暂无${trendMetric === "quality" ? "质量" : trendMetric === "activity" ? "活跃" : "使用"}数据`}</div>
-                            <p>{loadError ? "请重试，无法依据缺失数据判断运行状态。" : "按自然日统计，可调整时间范围或筛选条件。"}</p>
+                            {loadError ? <p>请重试，无法依据缺失数据判断运行状态。</p> : null}
                         </div>
                     )}
                 </section>

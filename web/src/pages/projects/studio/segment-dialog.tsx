@@ -200,7 +200,6 @@ export function SegmentDialog({
                             <section className="drama-sdx-section" aria-label="本段镜头">
                                 <div className="drama-sdx-section-head">
                                     <strong>本段镜头</strong>
-                                    <small>对白小改自动同步；有冲突时保留提示词并提示核对</small>
                                 </div>
                                 <ol className="drama-sdx-shots">
                                     {shots.map((item, index) => (
@@ -672,7 +671,6 @@ function SegmentPrompt({
             <div className="drama-sdx-section-head">
                 <strong>完整视频提示词</strong>
                 {segment.custom ? <span className="drama-sdx-chip is-accent">已手动改写</span> : null}
-                <small>输入 @ 按名称引用资产，双击引用查看原图；资产名称对应当前参考图编号</small>
                 {segment.custom ? (
                     <Button size="small" type="text" icon={<RotateCcw className="size-3.5" />} disabled={editingDisabled} onClick={() => void saveOverride("").catch(reportSaveError)}>
                         {segment.promptStatus === "review" ? "采用 AI 版本" : "恢复模型版本"}
@@ -685,7 +683,6 @@ function SegmentPrompt({
                         {label}
                     </span>
                 ))}
-                <small>正文可直接修改</small>
             </div>
             {promptModel ? <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} /> : null}
             {notice && segment.videoPrompt ? <PromptNotice segment={segment} text={notice} /> : null}

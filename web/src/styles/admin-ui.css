@@ -2850,7 +2850,6 @@
 }
 
 .admin-access-registration-policy {
-    min-height: 112px;
     gap: 16px;
     padding: 16px 20px;
 }
@@ -4000,7 +3999,6 @@
 }
 
 .admin-ark-policy-control {
-    min-height: 112px;
     gap: 16px;
     padding: 16px 20px;
 }

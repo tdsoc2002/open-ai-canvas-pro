@@ -644,7 +644,7 @@ export default function DramaStudioPage() {
                                     <div className="drama-banner">
                                         <div className="drama-banner-text">
                                             <strong>制作已暂停</strong>
-                                            <span title={production.pauseReason || undefined}>{production.pauseReason || "不会再派发新的生成任务；重新改编、生成视频或重试会自动继续制作。"}</span>
+                                            {production.pauseReason ? <span title={production.pauseReason}>{production.pauseReason}</span> : null}
                                         </div>
                                         <Button size="small" type="primary" icon={<Play className="size-3.5" />} loading={toggleRun.isPending} onClick={() => toggleRun.mutate()}>
                                             继续制作
@@ -654,9 +654,8 @@ export default function DramaStudioPage() {
                                 {episodeRow?.awaitingMedia ? (
                                     <div className="drama-banner is-ready">
                                         <Clapperboard className="size-5 shrink-0 text-[var(--workspace-accent)]" />
-                                        <div className="drama-banner-text" title={`${AWAITING_MEDIA_BANNER.title}\n${AWAITING_MEDIA_BANNER.text}`}>
+                                        <div className="drama-banner-text">
                                             <strong>{AWAITING_MEDIA_BANNER.title}</strong>
-                                            <span>{AWAITING_MEDIA_BANNER.text}</span>
                                         </div>
                                         <div className="flex shrink-0 gap-2">
                                             {tab !== "script" ? <Button onClick={() => setParams({ tab: "script" })}>看剧本与原文</Button> : null}
@@ -674,9 +673,8 @@ export default function DramaStudioPage() {
                                 {reviewing ? (
                                     <div className="drama-banner is-info">
                                         <CheckCheck className="size-5 shrink-0 text-[var(--workspace-accent)]" />
-                                        <div className="drama-banner-text" title={`${reviewBanner.title}\n${reviewBanner.text}`}>
+                                        <div className="drama-banner-text">
                                             <strong>{reviewBanner.title}</strong>
-                                            <span>{reviewBanner.text}</span>
                                         </div>
                                         <Button type="primary" loading={approve.isPending} onClick={() => approve.mutate()}>
                                             {sampleReview ? "确认样片，继续全剧" : "确认，生成视频"}
@@ -687,7 +685,6 @@ export default function DramaStudioPage() {
                                     <div className="drama-banner is-info">
                                         <div className="drama-banner-text">
                                             <strong>剧本已就绪，等待样片确认</strong>
-                                            <span>第 1 集样片确认后，本集会按剧情段顺序生成视频。</span>
                                         </div>
                                         <Button size="small" onClick={() => selectEpisode(episodes[0].id)}>
                                             去看样片

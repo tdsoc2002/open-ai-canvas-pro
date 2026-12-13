@@ -323,10 +323,7 @@ function SkillPromptImportModal({ open, subject, onClose, onImport }: { open: bo
         <AppModal open={open} onCancel={onClose} footer={null} width={1080} flush title={null} centered>
             <div className="drama-skill-import">
                 <header className="drama-skill-import-head">
-                    <div>
-                        <strong>从技能导入参考图约束</strong>
-                        <span>选择技能里的规范文档，选中资产卡相关段落导入；导入后仍可编辑。</span>
-                    </div>
+                    <strong>从技能导入参考图约束</strong>
                 </header>
                 <div className="drama-skill-import-body">
                     <aside>

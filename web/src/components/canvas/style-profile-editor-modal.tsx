@@ -85,8 +85,8 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                         </main>
                     </div>
 
-                    <footer className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                        <p className={`text-[var(--fs-tiny)] ${validationMessage ? "text-red-500" : "text-foreground/45"}`}>{validationMessage || "保存后进入“我的风格”；应用时会把当前版本复制为项目快照"}</p>
+                    <footer className={`flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:px-5 ${validationMessage ? "sm:justify-between" : "sm:justify-end"}`}>
+                        {validationMessage ? <p className="text-[var(--fs-tiny)] text-red-500">{validationMessage}</p> : null}
                         <div className="flex shrink-0 flex-wrap justify-end gap-2">
                             <Button onClick={requestClose}>取消</Button>
                             <Button icon={<Save className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(false)}>

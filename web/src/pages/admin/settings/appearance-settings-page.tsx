@@ -117,12 +117,9 @@ function TurnstileProtectionPanel() {
         <div className="admin-settings-stack admin-appearance-settings admin-turnstile-settings">
             <div className={cn("admin-appearance-command-bar", dirty && "is-dirty")}>
                 <div className="admin-appearance-command-copy" aria-live="polite">
-                    <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <strong>{dirty ? "机器人保护有调整待保存" : "机器人保护已与服务端同步"}</strong>
-                            <AdminStatusBadge label={enabled ? "已开启" : "未开启"} tone={enabled ? "success" : "neutral"} />
-                        </div>
-                        <p>使用 Cloudflare Turnstile 保护登录和注册；密钥只在服务端保存，浏览器不会读取密钥原文。</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <strong>{dirty ? "机器人保护有调整待保存" : "机器人保护已与服务端同步"}</strong>
+                        <AdminStatusBadge label={enabled ? "已开启" : "未开启"} tone={enabled ? "success" : "neutral"} />
                     </div>
                 </div>
                 <div className="admin-appearance-command-actions">
@@ -131,16 +128,15 @@ function TurnstileProtectionPanel() {
                     </Button>
                 </div>
             </div>
-            <SettingsSectionCard className="admin-appearance-section" icon={<ShieldCheck className="size-4" aria-hidden="true" />} title="机器人保护" description="配置后，登录、注册和微信注册补充信息会要求完成 Cloudflare Turnstile 验证。">
+            <SettingsSectionCard className="admin-appearance-section" icon={<ShieldCheck className="size-4" aria-hidden="true" />} title="机器人保护">
                 <div className="admin-appearance-section-form">
                     <div className="admin-appearance-logo-frame-option">
                         <div className="admin-appearance-logo-frame-copy">
                             <strong>启用 Turnstile</strong>
-                            <p id="appearance-turnstile-help">使用 Cloudflare Turnstile 保护登录和注册</p>
                         </div>
                         <div className="admin-appearance-logo-frame-control">
                             <span>{enabled ? "已开启" : "已关闭"}</span>
-                            <Switch checked={enabled} disabled={saving} aria-label="启用 Turnstile" aria-describedby="appearance-turnstile-help" onChange={setEnabled} />
+                            <Switch checked={enabled} disabled={saving} aria-label="启用 Turnstile" onChange={setEnabled} />
                         </div>
                     </div>
                     <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving}>
@@ -599,13 +595,7 @@ export default function AppearanceSettingsPage() {
                                 key: "brand",
                                 label: "品牌识别",
                                 children: (
-                                    <SettingsSectionCard
-                                        className="admin-appearance-section admin-appearance-brand-section"
-                                        icon={<Palette className="size-4" aria-hidden="true" />}
-                                        title="品牌识别"
-                                        description="中文品牌名用于主要界面，英文品牌标识用于英文角标和可安全品牌化的路径建议；不会改动代码包、数据库或部署标识。"
-                                        status={status}
-                                    >
+                                    <SettingsSectionCard className="admin-appearance-section admin-appearance-brand-section" icon={<Palette className="size-4" aria-hidden="true" />} title="品牌识别" status={status}>
                                         <div className="admin-appearance-brand-layout">
                                             <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
                                                 <Form.Item label="品牌名称" extra="1–40 个字符。保存后同步到登录弹窗、工作台、管理后台与浏览器标题。">
@@ -631,7 +621,6 @@ export default function AppearanceSettingsPage() {
                                                 <AssetPicker
                                                     slot="logo"
                                                     title="浅色模式 Logo"
-                                                    description="建议使用透明背景的 PNG 或 WebP。"
                                                     configured={Boolean(setting.logoResourceId) && !resets.logo}
                                                     file={files.logo}
                                                     inputRef={inputRefs.logo}
@@ -643,7 +632,6 @@ export default function AppearanceSettingsPage() {
                                                 <AssetPicker
                                                     slot="logo-dark"
                                                     title="深色模式 Logo（可选）"
-                                                    description="未上传时使用浅色模式 Logo。"
                                                     configured={Boolean(setting.darkLogoResourceId) && !resets["logo-dark"]}
                                                     file={files["logo-dark"]}
                                                     inputRef={inputRefs["logo-dark"]}
@@ -655,17 +643,10 @@ export default function AppearanceSettingsPage() {
                                                 <div className="admin-appearance-logo-frame-option">
                                                     <div className="admin-appearance-logo-frame-copy">
                                                         <strong>禁用 Logo 后面的圆角矩形外框</strong>
-                                                        <p id="appearance-logo-frame-help">开启后，工作台和管理后台导航只显示 Logo 本身；Logo 会等比放大到原外框的可用区域，导航占位保持不变。</p>
                                                     </div>
                                                     <div className="admin-appearance-logo-frame-control">
                                                         <span>{logoFrameEnabled ? "保留外框" : "已禁用外框"}</span>
-                                                        <Switch
-                                                            checked={!logoFrameEnabled}
-                                                            disabled={saving || refreshing || restoring}
-                                                            aria-label="禁用 Logo 后面的圆角矩形外框"
-                                                            aria-describedby="appearance-logo-frame-help"
-                                                            onChange={(checked) => setLogoFrameEnabled(!checked)}
-                                                        />
+                                                        <Switch checked={!logoFrameEnabled} disabled={saving || refreshing || restoring} aria-label="禁用 Logo 后面的圆角矩形外框" onChange={(checked) => setLogoFrameEnabled(!checked)} />
                                                     </div>
                                                 </div>
                                                 <div className="admin-appearance-logo-preview-grid" aria-label="深浅模式 Logo 预览">
@@ -686,7 +667,6 @@ export default function AppearanceSettingsPage() {
                                         className="admin-appearance-section admin-appearance-auth-section"
                                         icon={<MonitorPlay className="size-4" aria-hidden="true" />}
                                         title="登录弹窗内容与媒体"
-                                        description="登录、注册与找回密码共享左侧品牌文案和影片；更换视频会同时取消旧封面，避免品牌串帧。"
                                         status={
                                             <AdminStatusBadge
                                                 label={copyCustomized || setting.authVideoResourceId || setting.authVideoPosterResourceId ? "已配置" : "使用原始内容"}
@@ -715,7 +695,6 @@ export default function AppearanceSettingsPage() {
                                                     <div className="admin-appearance-video-autoplay-option">
                                                         <span className="admin-appearance-video-autoplay-copy">
                                                             <strong>登录弹窗视频自动播放</strong>
-                                                            <small>默认开启并静音循环播放；访客启用“减少动态效果”时仍尊重其系统偏好。</small>
                                                         </span>
                                                         <span className="admin-appearance-video-autoplay-control">
                                                             <span>{authVideoAutoplay ? "已开启" : "已关闭"}</span>
@@ -725,7 +704,6 @@ export default function AppearanceSettingsPage() {
                                                     <AssetPicker
                                                         slot="video"
                                                         title="品牌视频"
-                                                        description="支持 MP4 或 WebM，最多 256MB；服务器运行时上传配额仍会同时生效。"
                                                         configured={Boolean(setting.authVideoResourceId) && !resets.video}
                                                         file={files.video}
                                                         inputRef={inputRefs.video}
@@ -736,7 +714,6 @@ export default function AppearanceSettingsPage() {
                                                     <AssetPicker
                                                         slot="poster"
                                                         title="视频封面（可选）"
-                                                        description="自定义视频未设置封面时保持中性背景，不显示原品牌封面。"
                                                         configured={Boolean(setting.authVideoPosterResourceId) && !resets.poster}
                                                         file={files.poster}
                                                         inputRef={inputRefs.poster}
@@ -767,7 +744,6 @@ export default function AppearanceSettingsPage() {
                                                         {normalizeDraftCopy(authHeroDescription) ? <span>{normalizeDraftCopy(authHeroDescription)}</span> : null}
                                                     </span>
                                                 </div>
-                                                <p>预览与登录弹窗使用同一文案和媒体。</p>
                                             </div>
                                         </div>
                                     </SettingsSectionCard>
@@ -856,11 +832,10 @@ export default function AppearanceSettingsPage() {
                                             <div className="admin-appearance-logo-frame-option">
                                                 <div className="admin-appearance-logo-frame-copy">
                                                     <strong>在首页底部显示备案号</strong>
-                                                    <p id="appearance-icp-help">启用后，备案号会显示在登录、注册和找回密码页底部，并链接至 https://beian.miit.gov.cn/ 供公众查询。</p>
                                                 </div>
                                                 <div className="admin-appearance-logo-frame-control">
                                                     <span>{icpFilingEnabled ? "已显示" : "未显示"}</span>
-                                                    <Switch checked={icpFilingEnabled} disabled={saving || refreshing || restoring} aria-label="在首页底部显示备案号" aria-describedby="appearance-icp-help" onChange={setIcpFilingEnabled} />
+                                                    <Switch checked={icpFilingEnabled} disabled={saving || refreshing || restoring} aria-label="在首页底部显示备案号" onChange={setIcpFilingEnabled} />
                                                 </div>
                                             </div>
                                         </div>

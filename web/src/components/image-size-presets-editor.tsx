@@ -109,7 +109,6 @@ export function ImageSizePresetsEditor({
             <summary>
                 配置画幅与精确像素 <span>{presets.length} 项映射</span>
             </summary>
-            <p className="image-size-editor-intro">点选支持的比例，再次点击可移除。已有精确尺寸保持不变，有换算规则时自动填入。</p>
             {IMAGE_RESOLUTIONS.map((tier) => {
                 const items = presets.filter((preset) => preset.tier === tier);
                 const ratios = [...new Set([...(allowedRatios ?? IMAGE_RATIOS), ...items.map((item) => item.ratio)])];
@@ -239,7 +238,6 @@ export function ImageSizePresetsEditor({
             <div className="image-size-defaults">
                 <div className="image-size-defaults-heading">
                     <strong>默认输出</strong>
-                    <span>{tierPresets.length ? `${defaultTier?.toUpperCase()} 档位的初始画幅` : "用户选择模型时的初始尺寸"}</span>
                 </div>
                 <div className="image-size-default-options" role="group" aria-label="默认输出">
                     {onClearDefault && (

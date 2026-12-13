@@ -656,13 +656,12 @@ export default function TrafficPage() {
                                         <h2 id="admin-traffic-pages-title">热门页面</h2>
                                         {data ? <span className="admin-traffic-section-pill">共 {pageRows.length} 项</span> : null}
                                     </div>
-                                    <p>PV / 参与度排序 · 参与度按同会话、同页面的 PV 与操作交集；N/A 是未支持采集，缺少聚合为待同步。</p>
                                 </div>
                             </div>
                             <Select
                                 aria-label="页面排行排序"
                                 size="small"
-                                className="w-32 max-w-full shrink-0 self-start"
+                                className="w-32 max-w-full shrink-0 self-center"
                                 value={pageSort}
                                 disabled={!data}
                                 onChange={setPageSort}
@@ -688,7 +687,6 @@ export default function TrafficPage() {
                                         <h2 id="admin-traffic-actions-title">功能排行</h2>
                                         {data ? <span className="admin-traffic-section-pill">共 {filteredActions.length} 项</span> : null}
                                     </div>
-                                    <p>来源筛选仅作用于下表，不影响上方指标或趋势。</p>
                                 </div>
                             </div>
                             <ListToolbar className="admin-traffic-source-toolbar">

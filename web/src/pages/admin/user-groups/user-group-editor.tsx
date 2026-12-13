@@ -160,7 +160,6 @@ export function UserGroupEditor({ open, group, onClose, onSaved }: { open: boole
                 ) : null}
 
                 <div className="mb-2 mt-2 text-sm font-medium">模型单独倍率</div>
-                <p className="mb-3 text-xs text-foreground/55">按渠道模型标识（前台统一价模型按模型编码）匹配；留空表示沿用分组默认值。</p>
                 <Form.List name="modelOverrides">
                     {(fields, { add, remove }) => (
                         <div className="grid gap-2">

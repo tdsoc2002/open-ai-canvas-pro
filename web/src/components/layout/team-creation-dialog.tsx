@@ -90,7 +90,6 @@ export function TeamCreationDialog({ userId }: { userId: string }) {
             cancelButtonProps={{ disabled: create.isPending, size: "large" }}
         >
             <div className="grid gap-4">
-                <p className="text-sm text-muted-foreground">{parentId ? "可邀请公司成员，额度和素材库独立。" : "创建后可邀请成员并添加小组。"}</p>
                 <div className="grid gap-2">
                     <label htmlFor={`${fieldId}-parent`} className="text-sm font-medium">
                         创建位置

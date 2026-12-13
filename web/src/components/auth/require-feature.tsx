@@ -66,7 +66,6 @@ export function RequireFeature({ feature, children }: { feature: FeatureKey; chi
                     kind="forbidden"
                     icon="settings"
                     title={`${featureNames[feature]}暂未开放`}
-                    description="当前功能已由平台管理员关闭。"
                     action={
                         <Button type="primary" onClick={() => navigate(backPath, { replace: true })}>
                             {backLabel}

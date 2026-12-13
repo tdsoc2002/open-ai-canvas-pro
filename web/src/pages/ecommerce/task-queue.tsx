@@ -66,10 +66,7 @@ export function EcommerceTaskQueue({ onView, activeCount = 0 }: { onView: (proje
             content={
                 <div className="commerce-queue-panel">
                     <header>
-                        <div>
-                            <strong>队列任务</strong>
-                            <span>最近 50 个项目的图片进度</span>
-                        </div>
+                        <strong>队列任务</strong>
                         <Button size="small" onClick={() => void refresh()} loading={loading}>
                             刷新
                         </Button>

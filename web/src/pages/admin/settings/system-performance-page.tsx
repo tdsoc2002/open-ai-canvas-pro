@@ -319,7 +319,6 @@ export default function SystemPerformancePage() {
                             layout="stacked"
                             icon={<Orbit className="size-4" />}
                             title="画布 Agent 服务"
-                            description="同时进行中的对话占用一个名额。审批等待不占用。降低上限不会中断已经开始的对话，也不会在这台机器上再启动容器。"
                             status={{ label: agent.healthy ? "服务可连接" : "服务不可达", color: agent.healthy ? "success" : "error" }}
                             footer={
                                 <>
@@ -370,7 +369,6 @@ export default function SystemPerformancePage() {
                     layout="stacked"
                     icon={<ShieldCheck className="size-4" />}
                     title="缓存维护"
-                    description="只清理可安全重建的运行时状态，保留业务数据与活动并发租约。"
                     status={<AdminStatusBadge label="白名单清理" tone="success" />}
                     footer={
                         <>

@@ -209,13 +209,6 @@ export function TrafficTrendChart({
                             ) : null}
                         </div>
                         <p>
-                            {features
-                                ? "所选范围的七项关键操作日趋势，不随来源筛选；点击图例显隐，未知日保留断点，历史不足不冒充完整采集。没有小时功能趋势。"
-                                : hourly
-                                  ? `服务器今日${today ? ` ${today.date}` : ""} · 当前小时进行中，未来小时不补零；不随日期或来源筛选。`
-                                  : "上海自然日 · 每日 UV 独立去重，不能相加作为区间 UV；会话也不能逐日累加。点击图例可单独显隐曲线。"}
-                        </p>
-                        <p>
                             {hourly ? "今日" : "范围"}服务器更新时间：{(hourly ? today : overview) ? trafficEventTime((hourly ? today : overview)!.asOf) : "不可用"}
                         </p>
                     </div>

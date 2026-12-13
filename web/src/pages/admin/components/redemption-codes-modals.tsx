@@ -81,7 +81,6 @@ export function CreateRedeemBatchDrawer({
                     </span>
                     <div>
                         <strong>批量生成敏感凭证</strong>
-                        <p>确认后会一次性写入完整批次。接口没有自动重试，遇到网络异常时请先回到列表核对。</p>
                     </div>
                 </div>
                 <Form form={form} layout="vertical" requiredMark={false} initialValues={DEFAULT_CREATE_VALUES} onFinish={onPreview}>
@@ -146,10 +145,7 @@ export function CreateRedeemBatchDrawer({
                             />
                         </Form.Item>
                         <div className="mb-5 flex items-center justify-between gap-4 rounded-lg border border-[var(--admin-card-border)] px-3.5 py-2.5">
-                            <div className="min-w-0">
-                                <div className="text-[13px] font-medium text-[var(--admin-text-primary)]">限制单账号兑换次数</div>
-                                <div className="mt-0.5 text-xs text-[var(--admin-text-muted)]">{watchedOnePerUser ? "已开启：同一账号在本批次内最多兑换 1 次" : "未限制：同一账号可兑换本批次多个兑换码"}</div>
-                            </div>
+                            <div className="min-w-0 text-[13px] font-medium text-[var(--admin-text-primary)]">限制单账号兑换次数</div>
                             <Form.Item name="onePerUser" valuePropName="checked" noStyle>
                                 <Switch aria-label="限制单账号兑换次数" />
                             </Form.Item>

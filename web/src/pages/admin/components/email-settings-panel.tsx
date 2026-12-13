@@ -344,7 +344,7 @@ export default function EmailSettingsPanel() {
                             }
                         >
                             <div className="admin-email-form-section">
-                                <FormSectionTitle icon={<Server className="size-4" />} title="服务器连接" description="填写 SMTP 主机、端口和传输加密；STARTTLS 通常使用 587，直接 TLS 通常使用 465。" />
+                                <FormSectionTitle icon={<Server className="size-4" />} title="服务器连接" />
                                 <div className="admin-email-form-grid is-connection">
                                     <Form.Item name="host" label="SMTP 主机" extra="仅填写主机名或 IP，不包含协议和端口。">
                                         <Input autoComplete="off" placeholder="smtp.example.com" />

@@ -100,7 +100,6 @@ export function SingleImageEditor({
                 </div>
                 <Button type="text" aria-label="关闭图片编辑" icon={<X size={17} />} onClick={onClose} disabled={busy} />
             </header>
-            <p>写下想调整的画面、文字或布局，让这张作品更贴近你的想法。</p>
             <label className="ecommerce-field">
                 <span>修改要求</span>
                 <Input.TextArea aria-label="图片修改要求" placeholder="例如：标题分成两行，留白再多一些，保留商品原有颜色" autoSize={{ minRows: 4, maxRows: 8 }} value={request} onChange={(event) => setRequest(event.target.value)} />

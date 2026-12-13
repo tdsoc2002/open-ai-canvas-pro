@@ -613,7 +613,6 @@ export default function WorkbenchToolsPage() {
                         <header>
                             <div>
                                 <strong>预设提示词</strong>
-                                <small>与工具一起保存；已保存的预设可停用，历史记录保留。</small>
                             </div>
                             <Button
                                 size="small"

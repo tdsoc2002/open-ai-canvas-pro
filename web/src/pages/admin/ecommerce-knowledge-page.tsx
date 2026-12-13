@@ -74,7 +74,6 @@ export default function EcommerceKnowledgePage() {
     };
     return (
         <EcommerceLibraryPanel
-            description="电商 Agent 策划时检索的视觉规则。来源按固定版本导入，社区文档默认待审核；商品分类来自 Shopify 官方 Release。"
             actions={
                 <Space>
                     <Button icon={<RefreshCw size={14} />} onClick={() => void refresh()} loading={loading}>
@@ -100,13 +99,11 @@ export default function EcommerceKnowledgePage() {
                         {Object.entries(stats.categoryCoverage || {})
                             .map(([category, count]) => `${category} ${count}`)
                             .join(" · ") || "暂无"}
-                        。分类数量是知识记录数，不能代表各类目视觉规则已完整覆盖。
                     </Typography.Paragraph>
                     <section aria-label="知识域覆盖">
                         <Typography.Title level={5} style={{ marginTop: 0 }}>
                             知识域
                         </Typography.Title>
-                        <Typography.Paragraph type="secondary">下方数量只统计已审核且未过期的知识条目；数量不代表该知识域已完整覆盖。</Typography.Paragraph>
                         <Space wrap size={[8, 8]}>
                             {commerceKnowledgeDomainRows(stats.domainCoverage).map(({ id, label, count }) => (
                                 <Tag key={id} color={count > 0 ? "blue" : "default"}>

@@ -578,7 +578,6 @@ export function ProfilePane() {
                                 )}
                                 <div className="profile-avatar-upload-controls">
                                     <p className="profile-avatar-upload-title">{draftAvatar ? t("account.settings.profile.croppedAvatar") : t("account.settings.profile.currentAvatar")}</p>
-                                    <p className="profile-hint">{t("account.settings.profile.uploadHint")}</p>
                                     <input ref={fileInput} type="file" accept="image/png,image/jpeg" hidden aria-label={t("account.settings.profile.selectAvatarImage")} onChange={selectAvatar} disabled={!!pending} />
                                     <div className="profile-actions">
                                         <Button icon={<ImagePlus className="size-4" />} disabled={!!pending} onClick={() => fileInput.current?.click()}>
@@ -593,17 +592,14 @@ export function ProfilePane() {
                                 </div>
                             </div>
                         ) : (
-                            <>
-                                <p className="profile-hint">{t("account.settings.profile.presetHint")}</p>
-                                <div className="profile-default-avatar-grid" role="group" aria-label={t("account.settings.profile.preset")}>
-                                    {DEFAULT_USER_AVATARS.map((preset) => (
-                                        <button key={preset.id} type="button" className="profile-default-avatar-choice" aria-pressed={defaultAvatarDraft === preset.id} disabled={!!pending} onClick={() => setDefaultAvatarDraft(preset.id)}>
-                                            <Avatar size={56} className="profile-default-avatar-icon" icon={<UserAvatar user={{ ...profile.user, avatarUrl: undefined, avatarMode: "default", avatarPreset: preset.id }} className="size-8" />} />
-                                            <span>{preset.label}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </>
+                            <div className="profile-default-avatar-grid" role="group" aria-label={t("account.settings.profile.preset")}>
+                                {DEFAULT_USER_AVATARS.map((preset) => (
+                                    <button key={preset.id} type="button" className="profile-default-avatar-choice" aria-pressed={defaultAvatarDraft === preset.id} disabled={!!pending} onClick={() => setDefaultAvatarDraft(preset.id)}>
+                                        <Avatar size={56} className="profile-default-avatar-icon" icon={<UserAvatar user={{ ...profile.user, avatarUrl: undefined, avatarMode: "default", avatarPreset: preset.id }} className="size-8" />} />
+                                        <span>{preset.label}</span>
+                                    </button>
+                                ))}
+                            </div>
                         )}
                         {errors.avatar ? (
                             <Callout tone="error" role="alert" className="profile-feedback">

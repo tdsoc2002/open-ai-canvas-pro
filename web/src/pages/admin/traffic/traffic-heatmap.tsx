@@ -33,7 +33,6 @@ export function TrafficHeatmap({ cells, emptyTitle, updating }: { cells?: SiteTr
                                 </span>
                             ) : null}
                         </div>
-                        <p>所选范围 · 上海时间 · 周一至周日 × 24 小时的累计 PV，非小时平均值；未知和无窗口不补零。</p>
                     </div>
                 </div>
                 <div className="admin-traffic-heatmap-legend" aria-label="热力图图例">

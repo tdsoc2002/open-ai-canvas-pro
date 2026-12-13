@@ -392,7 +392,6 @@ export function CanvasScriptEditor({
                                     emptyText: (
                                         <div className="canvas-script-editor-empty">
                                             <strong>{rows.length ? "没有符合条件的镜头" : "从第一个镜头开始"}</strong>
-                                            <span>{rows.length ? "清除筛选，继续查看完整分镜。" : "添加画面和台词，再为镜头配置资产。"}</span>
                                             <Button onClick={() => (rows.length ? (setQuery(""), setOnlySelected(false)) : insertRow())} disabled={!rows.length && writeDisabled}>
                                                 {rows.length ? "清除筛选" : "新增镜头"}
                                             </Button>
@@ -598,8 +597,7 @@ export function CanvasScriptEditor({
                                         </>
                                     ) : detailTab === "prompts" ? (
                                         <CanvasToolComposer>
-                                            <div className="canvas-node-composer-header">
-                                                <p className="canvas-script-editor-detail-note flex-1">已有画面可在“画面与资产”中打开，进入画布微调。</p>
+                                            <div className="canvas-node-composer-header justify-end">
                                                 <div className="canvas-node-composer-window-tools">
                                                     <CanvasPromptFontSizeControl compact />
                                                 </div>

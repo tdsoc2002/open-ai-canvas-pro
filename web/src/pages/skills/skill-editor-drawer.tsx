@@ -233,12 +233,9 @@ export function SkillEditorDrawer({
                     {(fields, { add, remove }) => (
                         <section aria-labelledby="skill-media-title">
                             <div className="mb-3 flex items-center justify-between">
-                                <div>
-                                    <h3 id="skill-media-title" className="text-sm font-medium">
-                                        展示媒体
-                                    </h3>
-                                    <p className="mt-1 text-xs text-foreground/50">可选，最多 8 个公开图片或视频链接。</p>
-                                </div>
+                                <h3 id="skill-media-title" className="text-sm font-medium">
+                                    展示媒体
+                                </h3>
                                 <Button disabled={fields.length >= 8} icon={<Plus className="size-4" />} onClick={() => add(emptyMedia())}>
                                     添加媒体
                                 </Button>

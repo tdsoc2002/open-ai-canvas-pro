@@ -61,7 +61,6 @@ export default function SkillCurationPage() {
                 : target?.kind === "category"
                   ? `编辑子分类 · ${category.name || "未命名"}`
                   : "选择一个分类";
-    const editorDescription = editorIsRoot ? "一级分类用于组织技能库的主导航和图示。" : editorIsCategory ? "子分类必须归属于一个启用中的一级分类。" : undefined;
 
     const reload = async () => {
         try {
@@ -221,7 +220,6 @@ export default function SkillCurationPage() {
                     </div>
                     <div className="admin-skill-curation-policy-copy">
                         <div className="admin-skill-curation-policy-title">平台策展模式</div>
-                        <p>开启后，技能库会优先使用这里维护的分类和归属；关闭时不影响现有技能展示。</p>
                     </div>
                     <div className="admin-skill-curation-policy-control">
                         <AdminStatusBadge label={data?.enabled ? "已开启" : "未开启"} tone={data?.enabled ? "success" : "neutral"} />
@@ -356,7 +354,6 @@ export default function SkillCurationPage() {
                             className="admin-skill-curation-editor-panel"
                             icon={<Shapes className="size-4" aria-hidden="true" />}
                             title={editorTitle}
-                            description={editorDescription}
                             status={
                                 editorIsRoot || editorIsCategory ? (
                                     <AdminStatusBadge label={target?.kind?.startsWith("new-") ? "新建中" : "已选中"} tone={target?.kind?.startsWith("new-") ? "warning" : "info"} />
@@ -374,7 +371,6 @@ export default function SkillCurationPage() {
                                     <div className="admin-skill-curation-editor-context">
                                         <span className="admin-skill-curation-editor-kicker">一级分类</span>
                                         <strong>{root.id ? `正在编辑「${root.name || "未命名"}」` : "准备创建一个新的一级分类"}</strong>
-                                        <span>一级分类会显示在技能库主导航中，并决定子分类的归属。</span>
                                     </div>
                                     <div className="admin-skill-curation-fields admin-skill-curation-fields-root">
                                         <label className="admin-skill-curation-field">
@@ -432,7 +428,6 @@ export default function SkillCurationPage() {
                                     <div className="admin-skill-curation-editor-context">
                                         <span className="admin-skill-curation-editor-kicker">子分类</span>
                                         <strong>{category.id ? `正在编辑「${category.name || "未命名"}」` : "准备创建一个新的子分类"}</strong>
-                                        <span>子分类只能在创建后归属于当前一级分类，已保存的子分类不能移动到其他一级分类。</span>
                                     </div>
                                     <div className="admin-skill-curation-fields admin-skill-curation-fields-category">
                                         <div className="admin-skill-curation-field admin-skill-curation-parent-field">

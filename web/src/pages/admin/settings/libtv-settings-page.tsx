@@ -397,7 +397,6 @@ export default function LibTVSettingsPage() {
                         className="admin-third-party-section admin-third-party-credential-section"
                         icon={<Link2 className="size-4" aria-hidden="true" />}
                         title="1. 连接 LibTV 账号"
-                        description="用微信扫码授权站点只读访问可复制的 LibTV 画布。令牌仅保存在服务端。"
                         status={<AdminStatusBadge label={connectionLabel} tone={connected ? "success" : "neutral"} />}
                     >
                         <div className="admin-third-party-credential-panel">
@@ -452,7 +451,6 @@ export default function LibTVSettingsPage() {
                             <div className="admin-third-party-policy-control">
                                 <div>
                                     <strong>允许用户导入 LibTV 画布</strong>
-                                    {enabled ? null : <p>关闭后保留已导入的节点与连线。</p>}
                                 </div>
                                 <div className="admin-third-party-policy-switch">
                                     <Switch aria-label="允许用户导入 LibTV 画布" checked={enabled} disabled={saving || refreshing} onChange={changeEnabled} />

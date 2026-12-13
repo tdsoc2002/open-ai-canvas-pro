@@ -164,7 +164,6 @@ export default function RequestProtocolsPage() {
                         <strong>{customItems.reduce((total, item) => total + item.releases.length, 0)}</strong>
                         <span>归档发行版</span>
                     </div>
-                    <p>先离线校验，再发布标准 .yingce-plugin 发行版，最后按插件版本摘要绑定模型；历史版本保留，在途任务沿用原摘要。</p>
                 </div>
                 {error && <Alert type="error" showIcon title={error} />}
                 <Tabs
@@ -185,7 +184,7 @@ export default function RequestProtocolsPage() {
                         pagination: { defaultPageSize: 15, showSizeChanger: true },
                         scroll: { x: 1080 },
                     }}
-                    empty={<AdminEmpty title={search ? "没有匹配的请求协议" : "从第一个请求协议开始"} description={search ? "尝试其他名称或路径。" : "新建声明式协议，或从内置模板复制后修改。"} />}
+                    empty={<AdminEmpty title={search ? "没有匹配的请求协议" : "从第一个请求协议开始"} />}
                 />
             </div>
             {editor && (

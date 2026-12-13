@@ -315,7 +315,7 @@ export function ReferenceSection({
         if (unslottedLimit <= 0) {
             return (
                 <ComposerSection title={kind === "image" ? "商品素材" : "参考素材"} hint="当前模型不接受参考素材">
-                    <p className="wb-muted-note">换一个支持参考图的模型后，可以上传商品原图保持外观一致。</p>
+                    {null}
                 </ComposerSection>
             );
         }

@@ -278,13 +278,12 @@ export default function EagleLibraryPage() {
                                 ))}
                             </nav>
 
-                            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                                 <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h2 className="text-base font-semibold">{currentFolder?.name || "全部素材"}</h2>
                                         <span className="app-projects-header-meta">{items.length} 个素材</span>
                                     </div>
-                                    <p className="mt-1 text-xs text-foreground/48">{currentFolder ? `当前文件夹由 Eagle 管理，${brandName}只负责展示和调用。` : "当前展示 Eagle 素材库中的全部文件。"}</p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Button icon={<FolderPlus className="size-3.5" />} onClick={() => setFolderName((value) => (value ? "" : "新文件夹"))}>

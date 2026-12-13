@@ -10,7 +10,7 @@
 [data-admin-root] .ecommerce-stage-models > header,
 [data-admin-root] .ecommerce-stage-models > footer {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 16px;
 }
 [data-admin-root] .ecommerce-stage-models > header {

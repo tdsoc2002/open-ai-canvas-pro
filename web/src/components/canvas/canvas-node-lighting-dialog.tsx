@@ -338,7 +338,6 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
             <PromptTemplateDialog
                 isOpen={isTemplateDialogOpen}
                 title="设置打光默认提示词"
-                description="这里修改的是系统自动附加的默认打光描述骨架，不包含你当前选择的亮度、方向、颜色等参数值。面板参数会自动替换进去；智能模式里输入的文字会单独叠加。"
                 value={promptTemplate}
                 defaultValue={DEFAULT_LIGHTING_PROMPT_TEMPLATE}
                 placeholders={LIGHTING_PROMPT_PLACEHOLDERS}

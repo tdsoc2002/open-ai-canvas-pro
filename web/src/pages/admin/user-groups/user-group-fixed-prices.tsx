@@ -107,7 +107,6 @@ export function UserGroupFixedPrices({ open, form }: { open: boolean; form: Form
     return (
         <div className="mt-4">
             <div className="mb-2 text-sm font-medium">模型专属单价</div>
-            <p className="mb-3 text-xs text-foreground/55">按模型或规格填写积分单价，优先于基础价、倍率与货币兑换。订单总额按原计费规则舍入。</p>
             {hasRows && (channelQuery.isError || logicalQuery.isError) ? (
                 <div role="alert" className="mb-2 text-sm">
                     部分模型价格档加载失败

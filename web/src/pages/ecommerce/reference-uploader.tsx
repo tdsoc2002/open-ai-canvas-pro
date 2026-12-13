@@ -184,12 +184,7 @@ export function ReferenceUploader({
             }}
         >
             {/* 紧凑模式由外层区块提供标题与说明，这里不再重复。 */}
-            {compact ? null : (
-                <>
-                    <strong>自己的商品图</strong>
-                    <p className="commerce-reference-help">上传你的商品主图、细节、包装或 Logo，可一次添加多张。需要借鉴的风格与排版图片请放在下方。</p>
-                </>
-            )}
+            {compact ? null : <strong>自己的商品图</strong>}
             <div className="commerce-reference-list" aria-label="商品参考图片">
                 {compact ? addTile : null}
                 {tiles}

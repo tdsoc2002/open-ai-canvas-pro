@@ -279,7 +279,6 @@ export default function DrawingEngineSettingsPage() {
                         <SettingsSectionCard
                             icon={<Brush className="size-4" aria-hidden="true" />}
                             title="1. 选择新建绘图默认编辑器"
-                            description="仅影响之后新建的绘图，不转换已有节点。"
                             status={<AdminStatusBadge label={drawingEngineLabel(draft.defaultEngine)} tone={selectedEngineAvailable ? "info" : "warning"} />}
                         >
                             <div className="admin-drawing-engine-grid" role="group" aria-label="选择新建绘图默认编辑器">
@@ -312,12 +311,7 @@ export default function DrawingEngineSettingsPage() {
                     </div>
 
                     <div id="admin-drawing-tldraw-license" className="admin-settings-anchor">
-                        <SettingsSectionCard
-                            icon={<KeyRound className="size-4" aria-hidden="true" />}
-                            title="2. 配置 tldraw 授权（按需）"
-                            description="选择 tldraw 或需要打开已有 tldraw 绘图时配置。"
-                            status={<AdminStatusBadge label={licenseStatus} tone={tldrawAvailable ? "success" : "warning"} />}
-                        >
+                        <SettingsSectionCard icon={<KeyRound className="size-4" aria-hidden="true" />} title="2. 配置 tldraw 授权（按需）" status={<AdminStatusBadge label={licenseStatus} tone={tldrawAvailable ? "success" : "warning"} />}>
                             <div className="admin-drawing-license-layout">
                                 <div className="admin-drawing-license-field">
                                     <label htmlFor="admin-tldraw-license-key">tldraw License Key</label>
@@ -332,9 +326,7 @@ export default function DrawingEngineSettingsPage() {
                                         placeholder="输入用于浏览器端的 tldraw License Key"
                                         disabled={saving}
                                         autoComplete="new-password"
-                                        aria-describedby="admin-tldraw-license-help"
                                     />
-                                    <p id="admin-tldraw-license-help">留空时使用部署环境授权；两处都未配置时 tldraw 不可用。</p>
                                 </div>
                             </div>
                         </SettingsSectionCard>

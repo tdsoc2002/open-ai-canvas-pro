@@ -33,7 +33,7 @@ export function AssetPicker({
 }: {
     slot: AppearanceAssetSlot;
     title: string;
-    description: string;
+    description?: string;
     configured: boolean;
     file: File | null;
     inputRef: RefObject<HTMLInputElement | null>;
@@ -48,7 +48,7 @@ export function AssetPicker({
             <span className="admin-appearance-asset-icon">{slot === "video" ? <MonitorPlay /> : <ImageIcon />}</span>
             <span className="admin-appearance-asset-copy">
                 <strong>{title}</strong>
-                <small>{description}</small>
+                {description ? <small>{description}</small> : null}
                 <em>{file ? `${file.name} · ${formatBytes(file.size)}` : configured ? "已配置自定义文件" : emptyLabel || "使用项目原始文件"}</em>
             </span>
             <span className="admin-appearance-asset-actions">

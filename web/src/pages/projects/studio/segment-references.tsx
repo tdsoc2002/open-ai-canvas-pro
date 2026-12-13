@@ -409,7 +409,6 @@ export function ReferenceBoard({
                     <section className="drama-sdx-asset-group" aria-label="附加图片参考">
                         <div className="drama-sdx-group-head">
                             <strong>附加图片</strong>
-                            <small>排在设定参考之后</small>
                         </div>
                         <div className="drama-sdx-assets">{request.references.filter((ref) => !ref.castId).map(renderImage)}</div>
                     </section>

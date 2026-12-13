@@ -57,7 +57,7 @@ export function CharacterStudioOutfitManager({
                         <Shirt className="size-3.5 text-foreground/55" />
                         <span>人物造型库（{outfits.length}）</span>
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-foreground/45">{addingNew ? "请从下方点选或上传一张图片，绑定为新造型" : "同一角色可绑定多套服装造型，引用时仅传当前选中造型的唯一图片"}</p>
+                    {addingNew ? <p className="mt-0.5 truncate text-[11px] text-foreground/45">请从下方点选或上传一张图片，绑定为新造型</p> : null}
                 </div>
                 <Button size="small" type={addingNew ? "default" : "primary"} disabled={busy} icon={addingNew ? <X className="size-3.5" /> : <Plus className="size-3.5" />} onClick={addingNew ? onCancelAddNew : onStartAddNew} className="shrink-0">
                     {addingNew ? "取消新增" : "新增造型"}

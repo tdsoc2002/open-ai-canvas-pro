@@ -38,7 +38,6 @@ export function AssetPackageModal({ open, projectId, episodes, onClose }: { open
                 <header className="drama-composer-head">
                     <div className="min-w-0">
                         <strong>一键打包全部资产</strong>
-                        <span>全剧角色、场景、道具设定总会打包；剧集仅已拆解分镜的可选。导出不消耗积分。</span>
                     </div>
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" onClick={onClose} />
                 </header>
@@ -182,7 +181,6 @@ export function AssetImportModal({ open, projectId, onClose }: { open: boolean; 
                 <header className="drama-composer-head">
                     <div className="min-w-0">
                         <strong>导入资产包</strong>
-                        <span>把乐见画布导出的资产包套用到当前作品：按类型与名称匹配设定，按集号与段号匹配提示词。</span>
                     </div>
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" disabled={importing} onClick={close} />
                 </header>
@@ -209,10 +207,7 @@ export function AssetImportModal({ open, projectId, onClose }: { open: boolean; 
                                     </span>
                                 </>
                             ) : (
-                                <>
-                                    <strong>选择资产包（.zip）</strong>
-                                    <span>只读取资产清单和需要的图片，大文件也不会整包载入。</span>
-                                </>
+                                <strong>选择资产包（.zip）</strong>
                             )}
                         </div>
                         <Button loading={opening} disabled={importing} onClick={() => inputRef.current?.click()}>
@@ -386,7 +381,6 @@ export function JianyingDraftModal({ open, projectId, episodeId, episodeLabel, o
                 <header className="drama-composer-head">
                     <div className="min-w-0">
                         <strong>导出剪映草稿 · {episodeLabel}</strong>
-                        <span>先检查可用视频、缺段和旧版本，再按剧情段顺序交给剪映继续剪辑。</span>
                     </div>
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" onClick={onClose} />
                 </header>

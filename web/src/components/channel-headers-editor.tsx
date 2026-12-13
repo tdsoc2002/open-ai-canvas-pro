@@ -45,11 +45,8 @@ export function ChannelHeadersEditor({ value = [], onChange, disabled }: Props) 
 
     return (
         <div className="space-y-2 rounded-md border border-border/70 bg-muted/[.1] p-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <div className="text-sm font-medium text-foreground">自定义请求头</div>
-                    <div className="mt-0.5 break-all text-xs leading-5 text-foreground/50">默认发送 {DEFAULT_USER_AGENT}；添加 User-Agent 后会覆盖默认值。</div>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 text-sm font-medium text-foreground">自定义请求头</div>
                 {!hasUserAgent ? (
                     <Button size="small" disabled={disabled || headers.length >= MAX_HEADER_COUNT} onClick={() => onChange?.([...headers, { name: "User-Agent", value: DEFAULT_USER_AGENT }])}>
                         添加 User-Agent

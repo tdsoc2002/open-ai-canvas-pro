@@ -231,7 +231,6 @@ export function CastPanel({
                             <Clapperboard className="size-5 shrink-0 text-[var(--workspace-accent)]" />
                             <div className="drama-banner-text">
                                 <strong>参考图还没有生成</strong>
-                                <span>先核对角色、道具、场景与造型的名称和外观描述，满意后再生成参考图；也可以在右侧单独点「生成造型图」。参考图会随剧情段视频请求一起发送，保持人物和道具一致。</span>
                             </div>
                             <Button type="primary" icon={<Play className="size-4" />} loading={releasing} onClick={onReleaseAssets}>
                                 生成全部参考图
@@ -716,13 +715,7 @@ export function InboxPanel({
                                             <span className={`drama-inbox-icon is-${group.severity}`}>{GROUP_ICON[group.kind]}</span>
                                             <div className="min-w-0 flex-1">
                                                 <h3>{group.title}</h3>
-                                                {group.kind === "review" ? (
-                                                    <p>核对各段视频提示词与参考图后继续生成视频</p>
-                                                ) : group.kind === "cast_failed" ? (
-                                                    <p>可修改外观描述后重新生成，或直接重试</p>
-                                                ) : group.kind === "media_ready" ? (
-                                                    <p>{group.items[0].detail}</p>
-                                                ) : null}
+                                                {group.kind === "media_ready" ? <p>{group.items[0].detail}</p> : null}
                                             </div>
                                             <div className="drama-inbox-card-actions">
                                                 {group.kind === "paused" ? (
@@ -906,7 +899,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                         <div className="drama-cfg-main">
                             <EpisodeModeCard summary={summary} settings={settings} onChange={(patch) => setSettings({ ...settings, ...patch })} />
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="分镜规则" detail="对之后改编的集生效；已改编的集可在剧本页“重新改编”" icon={<Clapperboard className="size-4" />} />
+                                <SettingsTitle title="分镜规则" icon={<Clapperboard className="size-4" />} />
                                 <StoryboardRules
                                     value={settings.storyboard}
                                     onChange={(storyboard) => setSettings({ ...settings, storyboard })}
@@ -918,7 +911,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 />
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="文字步骤" detail="每一步可以单独设置思考意图、文本模型和写作技能；思考等级按实际使用模型的能力归一化，对之后执行的步骤生效" icon={<ScrollText className="size-4" />} />
+                                <SettingsTitle title="文字步骤" icon={<ScrollText className="size-4" />} />
                                 <DramaTextSteps
                                     models={settings.models}
                                     onModelsChange={setModels}
@@ -929,7 +922,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 />
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="参考图" detail="参考图随剧情段视频请求一起发送，是人物与道具保持一致的锚点；角色、道具、场景可以用不同的图片模型与分辨率，修改只影响之后生成的参考图" icon={<UsersRound className="size-4" />} />
+                                <SettingsTitle title="参考图" icon={<UsersRound className="size-4" />} />
                                 <DramaAssetImageModels models={settings.models} onModelsChange={setModels} assets={settings.assets} onAssetsChange={(assets) => setSettings({ ...settings, assets })} />
                                 <AssetSchemePicker
                                     value={settings.assets}
@@ -977,13 +970,12 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 </div>
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="制作模型" detail="只列出平台可无人值守执行的模型" icon={<Cpu className="size-4" />} />
+                                <SettingsTitle title="制作模型" icon={<Cpu className="size-4" />} />
                                 <div className="drama-cfg-models">
                                     {(Object.keys(CAPABILITY_META) as DramaCapability[]).map((capability) => (
                                         <div key={capability} className="drama-cfg-model">
                                             <div className="drama-cfg-model-label">
                                                 <strong>{CAPABILITY_META[capability].label}</strong>
-                                                <small>{CAPABILITY_META[capability].hint}</small>
                                             </div>
                                             <DramaModelPicker
                                                 capability={capability}
@@ -997,7 +989,6 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                     <div className="drama-cfg-model">
                                         <div className="drama-cfg-model-label">
                                             <strong>视频分辨率</strong>
-                                            <small>对之后提交的剧情段视频生效</small>
                                         </div>
                                         <VideoResolutionField option={videoOption} value={settings.videoResolution} onChange={(videoResolution) => setSettings({ ...settings, videoResolution })} />
                                     </div>
@@ -1013,7 +1004,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                         </div>
                         <aside className="drama-cfg-side">
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="作品" detail="开工时确定" />
+                                <SettingsTitle title="作品" />
                                 <dl className="drama-cfg-kv">
                                     <div>
                                         <dt>画幅</dt>
@@ -1030,7 +1021,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 </dl>
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="审阅方式" detail="只在关键点打断你" />
+                                <SettingsTitle title="审阅方式" />
                                 <CompactRadios
                                     label="审阅方式"
                                     value={settings.reviewMode}
@@ -1049,7 +1040,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 {settings.mediaMode !== current.mediaMode && settings.mediaMode === "manual" ? <p className="drama-cfg-note">改为手动后，未放行的集停在当前阶段，已提交的任务会做完。</p> : null}
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="段落衔接" detail="决定同一集的剧情段能否同时生成" />
+                                <SettingsTitle title="段落衔接" />
                                 <CompactRadios
                                     label="段落衔接"
                                     value={continuity}
@@ -1060,7 +1051,7 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 {continuity !== (current.videoContinuity || "tail_frame") ? <p className="drama-cfg-note">已写好的段视频提示词按原方式撰写，切换后可在剧情段里重新撰写；已提交的视频会做完。</p> : null}
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="同时生成数" detail="文字、参考图、段视频分别计算，受账号并发上限约束" />
+                                <SettingsTitle title="同时生成数" />
                                 <div className="drama-tabs drama-cfg-seg" role="radiogroup" aria-label="同时生成数">
                                     {CONCURRENCY.map((value) => (
                                         <button key={value} type="button" role="radio" className="drama-tab" aria-checked={settings.concurrency === value} onClick={() => setSettings({ ...settings, concurrency: value })}>
@@ -1070,12 +1061,12 @@ export function SettingsPanel({ projectId, summary, cast, onChanged }: { project
                                 </div>
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="每段最多参考图" detail="自动取参考图时的上限，人物优先；0 为按视频模型上限" />
+                                <SettingsTitle title="每段最多参考图" />
                                 <InputNumber className="!w-full" min={0} max={20} precision={0} value={settings.referenceLimit || 0} onChange={(value) => setSettings({ ...settings, referenceLimit: value || 0 })} suffix="张" aria-label="每段最多参考图" />
                                 <p className="drama-cfg-note">超出的设定按文字描述生成，不附图。个别段需要更多参考图时，在剧情段弹窗里手动指定，只受模型上限约束。</p>
                             </section>
                             <section className="drama-cfg-card">
-                                <SettingsTitle title="预算上限" detail="0 表示不限，含精修画布花费；达到后暂停，画布上也不能再生成" />
+                                <SettingsTitle title="预算上限" />
                                 <InputNumber className="!w-full" min={0} precision={0} value={budget} onChange={(value) => setBudget(value || 0)} suffix="积分" aria-label="预算上限" />
                                 <div className="drama-budget-meter">
                                     <div className="drama-budget-track">
@@ -1119,7 +1110,7 @@ function EpisodeModeCard({ summary, settings, onChange }: { summary: DramaSummar
     const current = !novel ? "每章一集（剧本与分镜按标题分集）" : settings.episodeMode === "chapter" ? (perEpisode > 1 ? `按章分集 · 每 ${perEpisode} 章一集` : "按章分集 · 每章一集") : settings.episodeMode === "auto" ? "模型自动分集" : "已分集";
     return (
         <section className="drama-cfg-card">
-            <SettingsTitle title="分集方式" detail={editable ? "只影响还没分集的章节，保存后下一轮调度生效" : "分集已完成，不能再调整；之后可在制作台逐集追加新的一集"} icon={<Film className="size-4" />} />
+            <SettingsTitle title="分集方式" icon={<Film className="size-4" />} />
             {editable ? (
                 <div className="grid gap-3">
                     <CompactRadios label="分集方式" value={mode || "auto"} options={EPISODE_MODE_OPTIONS} onChange={(value) => onChange({ episodeMode: value, chaptersPerEpisode: value === "chapter" ? perEpisode : undefined })} />

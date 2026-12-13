@@ -97,7 +97,6 @@ export default function EcommerceSkillsPage() {
     };
     return (
         <EcommerceLibraryPanel
-            description="按商品、参考方式、提示词与已选风格调用适用的技能方法，并交给已配置的图片模型执行。"
             actions={
                 <Space wrap>
                     <Button
@@ -254,7 +253,6 @@ export default function EcommerceSkillsPage() {
                     <Input id="ecommerce-skill-url" value={url} onChange={(event) => setUrl(event.target.value)} disabled={installing} placeholder="https://github.com/owner/repo" />
                     <label htmlFor="ecommerce-skill-subdir">技能子目录（合集仓库必填）</label>
                     <Input id="ecommerce-skill-subdir" value={subdir} onChange={(event) => setSubdir(event.target.value)} disabled={installing} placeholder="skills/product-photography" />
-                    <Typography.Text type="secondary">GitHub 来源每 6 小时检查更新，跟随安装地址的分支。请使用分支地址，固定提交或标签不会持续产生新版本。更新保留自定义名称和启用状态。</Typography.Text>
                     <Button type="primary" loading={installing} disabled={!url.trim()} onClick={() => void install()}>
                         从 GitHub 安装并自动更新
                     </Button>

@@ -119,10 +119,7 @@ function PromptSkillModal({ open, step, initial, onClose, onPick }: { open: bool
         <AppModal open={open} onCancel={onClose} footer={null} width={1080} flush title={null} centered>
             <div className="drama-skill-import">
                 <header className="drama-skill-import-head">
-                    <div>
-                        <strong>{copy.title}</strong>
-                        <span>{copy.detail}</span>
-                    </div>
+                    <strong>{copy.title}</strong>
                 </header>
                 <div className="drama-skill-import-body">
                     <aside>

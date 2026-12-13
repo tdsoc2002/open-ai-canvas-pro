@@ -42,10 +42,6 @@ import { ModelCapabilityPreview } from "./model-capability-preview";
 import { ImageProfileControls } from "./image-settings-panel";
 import { Select } from "@/components/ui/base/select";
 
-function ImageSizeHelp() {
-    return <p className="text-[var(--fs-label)] leading-relaxed text-foreground/60">按分辨率配置支持的比例，尺寸自动换算。size 发送像素，aspect_ratio 发送比例；独立分辨率由模型协议适配。实际输出尺寸以上游为准。</p>;
-}
-
 type Props = {
     value?: ModelCapabilityConfig;
     onChange?: (value: ModelCapabilityConfig) => void;
@@ -173,7 +169,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
                             </>
                         ) : null}
                     </ReferenceCard>
-                    <ReferenceCard title="视频引用" description="视频数量、大小与时长限制">
+                    <ReferenceCard title="视频引用">
                         <NumberField label="参考视频最多段数" value={profile.references.maxVideos} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxVideos: value || 0 })} />
                         <NumberField label="单个视频上限 MB" value={bytesToMB(profile.references.maxVideoBytes)} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxVideoBytes: mbToBytes(value) })} />
                         <NumberField
@@ -261,15 +257,12 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
 
     return (
         <div className="admin-capability-editor space-y-3 rounded-md bg-muted/10 p-3">
-            <div className="admin-capability-editor-heading flex flex-wrap items-start justify-between gap-2">
-                <div>
-                    <div className="text-sm font-medium">视频能力参数</div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/48">这些参数会同步到创造页、画布和生成校验</div>
-                </div>
+            <div className="admin-capability-editor-heading flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-medium">视频能力参数</div>
                 {applyPreset}
             </div>
 
-            <CapabilityGroup title="视频" description="生成方式、输出规格与视频引用约束">
+            <CapabilityGroup title="视频">
                 <CapabilityBlock title="生成方式">{operationFields}</CapabilityBlock>
                 <CapabilityBlock title="输出时长">
                     <SegmentedControl
@@ -323,7 +316,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
 
             {section === "all" ? (
                 <>
-                    <CapabilityGroup title="图片" description="首帧、参考图与多图输入约束">
+                    <CapabilityGroup title="图片">
                         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             <NumberField label="最少图片引用" value={profile.references.minImages} min={0} max={profile.references.maxImages} disabled={disabled} onChange={(value) => updateReferences({ minImages: value || 0 })} />
                             <NumberField
@@ -340,7 +333,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
                         </div>
                     </CapabilityGroup>
 
-                    <CapabilityGroup title="音频" description="输入音频的数量、大小与时长限制">
+                    <CapabilityGroup title="音频">
                         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             <NumberField label="参考音频最多段数" value={profile.references.maxAudios} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxAudios: value || 0 })} />
                             <NumberField label="单个音频上限 MB" value={bytesToMB(profile.references.maxAudioBytes)} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxAudioBytes: mbToBytes(value) })} />
@@ -354,7 +347,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
                         </div>
                     </CapabilityGroup>
 
-                    <CapabilityGroup title="通用限制" description="不属于单一媒体类型的请求与输出约束">
+                    <CapabilityGroup title="通用限制">
                         <div className="grid gap-3 sm:grid-cols-2">
                             <NumberField label="提示词最大字符数" value={profile.references.promptMaxChars} min={1} disabled={disabled} onChange={(value) => updateReferences({ promptMaxChars: value || 1 })} />
                         </div>
@@ -383,10 +376,7 @@ function TextCapabilityEditor({ value, onChange, protocol, disabled, section }: 
                 disabled={Boolean(disabled)}
                 onChange={(event) => updateReferences({ maxVideos: event.target.checked ? Math.max(1, profile.references.maxVideos) : 0 })}
             >
-                <span className="grid gap-0.5">
-                    <span className="text-xs font-medium">支持视频识别</span>
-                    {section === "all" ? <span className="text-[var(--fs-tiny)] leading-5 text-foreground/45">勾选后该模型可接收参考视频（例如 Qwen3.8-Max-0902）；不勾选时不会把视频发给该模型。</span> : null}
-                </span>
+                <span className="text-xs font-medium">支持视频识别</span>
             </Checkbox>
             {videoUnderstanding ? (
                 <>
@@ -436,26 +426,23 @@ function TextCapabilityEditor({ value, onChange, protocol, disabled, section }: 
 
     return (
         <div className="admin-capability-editor space-y-3 rounded-md bg-muted/20 p-3">
-            <div>
-                <div className="text-sm font-medium">文本理解能力</div>
-                <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/48">默认不假设支持图片或视频，只有明确配置后相关请求才会进入该模型。</div>
-            </div>
-            <CapabilityGroup title="上下文能力" description="这是上游文本模型的能力合同，决定 Agent 本轮可保留的输入预算；不会改变运行时 checkpoint 的持久化上限。">
+            <div className="text-sm font-medium">文本理解能力</div>
+            <CapabilityGroup title="上下文能力">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <NumberField label="上下文窗口 Token" value={profile.contextWindowTokens} min={4_096} max={10_000_000} disabled={Boolean(disabled)} onChange={(next) => update({ contextWindowTokens: next || 4_096 })} />
                     <NumberField label="最大输出 Token" value={profile.maxOutputTokens} min={256} max={1_000_000} disabled={Boolean(disabled)} onChange={(next) => update({ maxOutputTokens: next || 256 })} />
                 </div>
             </CapabilityGroup>
-            <CapabilityGroup title="图片识别" description="0 表示不支持识图；大于 0 时模型列表显示「图×N」">
+            <CapabilityGroup title="图片识别">
                 <div className="grid gap-3 sm:grid-cols-2">
-                    <NumberField label="最多识别图片数" value={profile.references.maxImages} min={0} max={100} disabled={Boolean(disabled)} onChange={(next) => updateReferences({ maxImages: next || 0 })} />
+                    <NumberField label="最多识别图片数（0 为关闭）" value={profile.references.maxImages} min={0} max={100} disabled={Boolean(disabled)} onChange={(next) => updateReferences({ maxImages: next || 0 })} />
                     <NumberField label="单张图片上限 MB" value={bytesToMB(profile.references.maxImageBytes)} min={0} disabled={Boolean(disabled)} onChange={(next) => updateReferences({ maxImageBytes: mbToBytes(next) })} />
                 </div>
             </CapabilityGroup>
-            <CapabilityGroup title="视频识别" description="默认关闭；开启后模型列表显示「视×N」">
+            <CapabilityGroup title="视频识别">
                 <div className="grid gap-3 sm:grid-cols-2">{videoFields}</div>
             </CapabilityGroup>
-            <CapabilityGroup title="通用限制" description="所有文本请求共用的基础约束">
+            <CapabilityGroup title="通用限制">
                 <NumberField label="提示词最大字符数" value={profile.references.promptMaxChars} min={1} max={1_000_000} disabled={Boolean(disabled)} onChange={(next) => updateReferences({ promptMaxChars: next || 1 })} />
             </CapabilityGroup>
         </div>
@@ -517,7 +504,6 @@ function ImageCapabilityEditor({
                 {(specs.length > 0 || size) && (
                     <section aria-label="画面规格" className="min-w-0 space-y-3">
                         <h3 className="text-sm font-semibold">画面规格</h3>
-                        {section === "all" ? <p className="text-xs text-muted-foreground">点选支持值，星标设为默认。</p> : null}
                         <ImageParameterSchemaEditor definitions={definitions} parameters={specs} disabled={disabled} onChange={changeParameters} />
                         {size && <ImageParameterSizeEditor profile={profile} protocol={protocol} definition={definitions.find((field) => field.name === "size") || size} disabled={disabled} onChange={(image) => onChange?.({ version: 1, image })} />}
                     </section>
@@ -599,28 +585,24 @@ function ImageCapabilityEditor({
 
     return (
         <div className="admin-capability-editor space-y-3 rounded-md bg-muted/10 p-3">
-            <div className="admin-capability-editor-heading flex flex-wrap items-start justify-between gap-2">
-                <div>
-                    <div className="text-sm font-medium">图片能力参数</div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/48">生成界面和后端请求都会按此处裁剪参数</div>
-                </div>
+            <div className="admin-capability-editor-heading flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-medium">图片能力参数</div>
                 <span className="text-[var(--fs-tiny)] text-foreground/40">当前模型独立生效</span>
             </div>
 
-            <CapabilityGroup title="图片" description="参考图、蒙版与图片输入约束">
+            <CapabilityGroup title="图片">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <NumberField label="最大参考图" value={profile.references.maxImages} min={0} disabled={disabled} onChange={(maxImages) => updateReferences({ maxImages: maxImages || 0 })} />
                     <NumberField label="单图上限 MB" value={bytesToMB(profile.references.maxImageBytes)} min={0} disabled={disabled} onChange={(maxImageBytes) => updateReferences({ maxImageBytes: mbToBytes(maxImageBytes) })} />
                 </div>
-                <ParameterField label="蒙版编辑" description="允许调用图片编辑接口并提交 mask" supported={profile.references.maskSupported} disabled={disabled} onChange={(maskSupported) => updateReferences({ maskSupported })} />
+                <ParameterField label="蒙版编辑" supported={profile.references.maskSupported} disabled={disabled} onChange={(maskSupported) => updateReferences({ maskSupported })} />
             </CapabilityGroup>
 
-            <CapabilityGroup title="输出规格" description="单次生成数量、尺寸参数与默认值">
+            <CapabilityGroup title="输出规格">
                 <CapabilityBlock title="生成数量">
                     <NumberField label="单次生成张数" value={profile.maxOutputs} min={1} disabled={disabled} onChange={(maxOutputs) => update({ maxOutputs: maxOutputs || 1 })} />
                 </CapabilityBlock>
                 <CapabilityBlock title="尺寸参数">
-                    <ImageSizeHelp />
                     <SegmentedControl
                         block
                         disabled={disabled}
@@ -640,23 +622,23 @@ function ImageCapabilityEditor({
                     {profile.size.parameter !== "none" ? (
                         <>
                             <ImageSizePresetsEditor profile={profile} disabled={disabled} onChange={updateSize} />
-                            <ParameterField label="允许自定义" description="允许用户输入支持值之外的尺寸" supported={profile.size.allowCustom} disabled={disabled} onChange={(allowCustom) => updateSize({ allowCustom })} />
+                            <ParameterField label="允许自定义尺寸" supported={profile.size.allowCustom} disabled={disabled} onChange={(allowCustom) => updateSize({ allowCustom })} />
                         </>
                     ) : null}
                 </CapabilityBlock>
             </CapabilityGroup>
 
-            <CapabilityGroup title="可选参数" description="质量、背景与响应格式等非必填能力">
-                <ParameterField label="图片质量" description="发送 quality 参数" supported={profile.quality.supported} disabled={disabled} onChange={(supported) => updateQuality({ supported })} />
+            <CapabilityGroup title="可选参数">
+                <ParameterField label="图片质量" supported={profile.quality.supported} disabled={disabled} onChange={(supported) => updateQuality({ supported })} />
                 {qualityChoices}
                 <BooleanField label="透明背景" value={profile.transparentBackground} disabled={disabled} onChange={(transparentBackground) => update({ transparentBackground })} />
                 <div className="grid gap-3 sm:grid-cols-2">
                     <ImageResponseFormatEditor value={profile.responseFormat} disabled={disabled} onChange={(responseFormat) => update({ responseFormat })} />
-                    <ParameterField label="output_format" description="发送 PNG 输出格式" supported={profile.outputFormat.supported} disabled={disabled} onChange={(supported) => update({ outputFormat: { supported } })} />
+                    <ParameterField label="PNG 输出（output_format）" supported={profile.outputFormat.supported} disabled={disabled} onChange={(supported) => update({ outputFormat: { supported } })} />
                 </div>
             </CapabilityGroup>
 
-            <CapabilityGroup title="通用限制" description="所有图片请求共用的基础约束">
+            <CapabilityGroup title="通用限制">
                 <NumberField label="提示词最大字符数" value={profile.references.promptMaxChars} min={1} disabled={disabled} onChange={(promptMaxChars) => updateReferences({ promptMaxChars: promptMaxChars || 1 })} />
             </CapabilityGroup>
         </div>
@@ -754,7 +736,6 @@ function TextThinkingEditor({ value, disabled, onChange }: { value?: TextThinkin
                             </Field>
                             <details className="space-y-3">
                                 <summary className="cursor-pointer text-xs text-foreground/60">高级协议映射</summary>
-                                <p className="text-[var(--fs-tiny)] leading-5 text-foreground/45">按上游实际能力配置，保存时校验协议字段。仅配置该型号支持的档位；第三方渠道不保证支持整个系列的参数。</p>
                                 <Field label="开关写法">
                                     <Select className="w-full" disabled={disabled} value={value.switch.kind} options={thinkingSwitchOptions} onChange={(kind: ThinkingSwitchKind) => onChange({ ...value, switch: { kind } })} />
                                 </Field>
@@ -934,10 +915,7 @@ function NumberField({ label, value, min, max, disabled, onChange }: { label: st
 function BooleanField({ label, value, disabled, onChange }: { label: string; value: { supported: boolean; default: boolean }; disabled: boolean; onChange: (value: { supported: boolean; default: boolean }) => void }) {
     return (
         <div className="admin-capability-boolean-field flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2">
-            <div className="min-w-0">
-                <div className="text-xs font-medium">{label}</div>
-                <div className="text-[var(--fs-tiny)] text-foreground/45">可发送参数与默认值</div>
-            </div>
+            <div className="min-w-0 text-xs font-medium">{label}</div>
             <div className="flex shrink-0 items-center gap-3">
                 <label className="grid justify-items-center gap-1 text-[var(--fs-tiny)] text-foreground/45">
                     <span>支持</span>
@@ -971,7 +949,7 @@ function ImageResponseFormatEditor({ value, disabled, onChange }: { value: Image
     const defaultValue: ImageResponseFormat = value.default || "auto";
     return (
         <div className="admin-image-response-format-editor space-y-2">
-            <ParameterField label="response_format" description="是否向上游发送响应格式；关闭后由上游自动决定" supported={value.supported} disabled={disabled} onChange={(supported) => onChange({ supported, default: supported ? defaultValue : "auto" })} />
+            <ParameterField label="response_format" supported={value.supported} disabled={disabled} onChange={(supported) => onChange({ supported, default: supported ? defaultValue : "auto" })} />
             {value.supported ? (
                 <Field label="默认响应格式">
                     <SegmentedControl

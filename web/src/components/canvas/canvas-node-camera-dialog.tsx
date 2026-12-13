@@ -345,12 +345,7 @@ export function CanvasNodeCameraPanel({ cameraControl, onClose, onConfirm }: { c
             onPointerDown={(event) => event.stopPropagation()}
         >
             <div className="flex items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: theme.toolbar.border }}>
-                <div className="min-w-0">
-                    <div className="text-sm font-semibold tracking-tight">摄像机控制</div>
-                    <div className="mt-0.5 truncate text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
-                        为当前图片生成设置镜头、焦距与光圈
-                    </div>
-                </div>
+                <div className="min-w-0 text-sm font-semibold tracking-tight">摄像机控制</div>
                 <button type="button" className="grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-white/10" style={{ color: theme.node.muted }} onClick={onClose} aria-label="关闭摄像机控制" title="关闭">
                     <X className="size-4" />
                 </button>

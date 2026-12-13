@@ -365,7 +365,6 @@ function ArkPrivateAssetsSettingsForm() {
                         className="admin-ark-section admin-ark-configuration-section"
                         icon={<KeyRound className="size-4" aria-hidden="true" />}
                         title="1. 配置方舟项目与 IAM 凭据"
-                        description="凭据仅保存在服务端，用于创建素材组、上传图片和查询审核状态。所有素材组都建在这个方舟账号下。"
                         status={<AdminStatusBadge label={prerequisitesReady ? "已配置" : "待配置"} tone={prerequisitesReady ? "success" : "neutral"} />}
                     >
                         <div className="admin-ark-form-grid">
@@ -398,13 +397,11 @@ function ArkPrivateAssetsSettingsForm() {
                             className="admin-ark-section admin-ark-policy-section"
                             icon={<CloudUpload className="size-4" aria-hidden="true" />}
                             title="2. 是否启用可信素材同步"
-                            description="启用后，符合条件的 Seedance 参考图会在生成前导入方舟素材库。"
                             status={<AdminStatusBadge label={draftEnabled ? "已启用" : "已停用"} tone={draftEnabled ? "success" : "neutral"} />}
                         >
                             <div className="admin-ark-policy-control">
                                 <div className="admin-ark-policy-copy">
                                     <strong>自动导入可信参考素材</strong>
-                                    <p>关闭只停止新素材同步，不删除已有素材和绑定。</p>
                                 </div>
                                 <div className="admin-ark-policy-switch">
                                     <span>{draftEnabled ? "启用" : "停用"}</span>
@@ -424,13 +421,11 @@ function ArkPrivateAssetsSettingsForm() {
                                 className="admin-ark-section admin-ark-policy-section"
                                 icon={<UsersRound className="size-4" aria-hidden="true" />}
                                 title="3. 开放用户素材组"
-                                description="用户在「设置 → 方舟素材库」自助建组：真人素材组需本人完成 H5 活体认证，虚拟素材组直接创建。版权 IP 素材组只能由管理员创建并授权。"
                                 status={<AdminStatusBadge label={userGroupsOpen ? "已开放" : "未开放"} tone={userGroupsOpen ? "success" : "neutral"} />}
                             >
                                 <div className="admin-ark-policy-control">
                                     <div className="admin-ark-policy-copy">
                                         <strong>真人素材组</strong>
-                                        <p>认证结果回调到「回调地址」/api/ark-portraits/callback/…，认证成功后建立只属于本人的真人素材组。</p>
                                     </div>
                                     <div className="admin-ark-policy-switch">
                                         <span>{draftRealEnabled ? "开放" : "关闭"}</span>
@@ -442,7 +437,6 @@ function ArkPrivateAssetsSettingsForm() {
                                 <div className="admin-ark-policy-control">
                                     <div className="admin-ark-policy-copy">
                                         <strong>虚拟素材组</strong>
-                                        <p>用于 AI 生成或绘制的虚拟形象，组内图片不能含真人肖像。</p>
                                     </div>
                                     <div className="admin-ark-policy-switch">
                                         <span>{draftVirtualEnabled ? "开放" : "关闭"}</span>
@@ -468,7 +462,6 @@ function ArkPrivateAssetsSettingsForm() {
                                 <div className="admin-ark-policy-control">
                                     <div className="admin-ark-policy-copy">
                                         <strong>上传审核</strong>
-                                        <p>开启后，用户向自建素材组上传的图片先进入「上传审核」，管理员通过后才提交方舟。管理员向平台素材组上传不需要审核。</p>
                                     </div>
                                     <div className="admin-ark-policy-switch">
                                         <span>真人</span>
@@ -488,13 +481,11 @@ function ArkPrivateAssetsSettingsForm() {
                                 className="admin-ark-section admin-ark-policy-section"
                                 icon={<Coins className="size-4" aria-hidden="true" />}
                                 title="4. 素材组收费"
-                                description="按组一次性扣除平台积分：真人在发起认证时冻结、认证成功后扣除，失败、过期或取消自动退回；虚拟在创建成功后扣除。平台积分功能关闭时不收费，删除素材组不退款。"
                                 status={<AdminStatusBadge label={draftBillingEnabled ? "收费" : "免费"} tone={draftBillingEnabled ? "info" : "neutral"} />}
                             >
                                 <div className="admin-ark-policy-control">
                                     <div className="admin-ark-policy-copy">
                                         <strong>建组收费</strong>
-                                        <p>只对用户自建素材组生效；管理员创建的平台素材组不收费。</p>
                                     </div>
                                     <div className="admin-ark-policy-switch">
                                         <span>{draftBillingEnabled ? "收费" : "免费"}</span>
