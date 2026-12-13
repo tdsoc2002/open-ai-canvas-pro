@@ -685,19 +685,19 @@ export type AdminChannelAigcQuota = {
     channelId: string;
     channelName: string;
     appId: number;
-    status: "ok" | "not_configured" | "error";
+    status: "ok" | "not_configured" | "error" | "stale";
     quotas: AdminAigcQuota[];
     updatedAt?: string;
     errorCode?: string;
     errorMessage?: string;
 };
 
-export function getAdminAigcQuotas() {
-    return http.get<{ items: AdminChannelAigcQuota[] }>("/admin/aigc-quotas");
+export function getAdminAigcQuotas(signal?: AbortSignal) {
+    return http.get<{ items: AdminChannelAigcQuota[] }>("/admin/aigc-quotas", { signal });
 }
 
-export function refreshAdminAigcQuotas() {
-    return http.post<{ items: AdminChannelAigcQuota[] }>("/admin/aigc-quotas/refresh", undefined, { timeout: 60_000 });
+export function refreshAdminAigcQuotas(signal?: AbortSignal) {
+    return http.post<{ items: AdminChannelAigcQuota[] }>("/admin/aigc-quotas/refresh", undefined, { timeout: 60_000, signal });
 }
 
 export function createAdminChannel(input: Partial<ModelChannel> & { useGlobalConcurrency?: boolean }) {

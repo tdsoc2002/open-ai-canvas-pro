@@ -660,6 +660,13 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 `GET /public/appearance` 返回当前 `activeSkin`；管理员通过 `GET/PUT /admin/settings/appearance` 读取、保存完整主题库。外观合同版本 8 新增 `tokens.buttons.light/dark`，字段为 `mode`（`solid|gradient`）、整数 `angle`（0–360）、HEX 色值 `start/end`、`hoverStart/hoverEnd`、`activeStart/activeEnd`、`foreground`。纯色模式使用既有主操作颜色，渐变仅用于主按钮。非法模式、角度、色值或修改锁定经典主题均拒绝保存；整块缺失的旧配置按主题身份补齐。此变更不增加数据表迁移。
 
+## 腾讯云 VOD 渠道额度
+
+管理员在「运行总览 → VOD 渠道额度」查看已配置腾讯云点播官方地址和有效点播应用 ID 的系统渠道。后台任务启动时立即同步一次，之后每 5 分钟自动同步，无需打开页面。打开总览或切回标签页时立即查询腾讯云，有符合条件的渠道时每 30 秒更新一次。标签页隐藏时暂停页面轮询，服务端仍按定时计划运行。也可以点击「立即刷新」。数据以腾讯云接口返回的用量为准。
+
+- `GET /admin/aigc-quotas` 读取已保存的 `items`。渠道状态为 `not_configured`（尚未同步）、`ok`（已同步）、`stale`（超过 24 小时未更新）或 `error`（最近一次同步失败）。`updatedAt` 表示上次成功时间。首次同步失败时没有该时间，`quotas` 为空。
+- `POST /admin/aigc-quotas/refresh` 立即刷新全部符合条件的渠道。全部成功时返回更新后的列表。任一渠道失败时返回错误，已成功的渠道独立生效。再次读取列表可查看失败渠道的 `errorMessage` 和上次成功保存的额度。
+
 ## 源点动力系统渠道模型导入
 
 `POST /admin/channels/:id/models/fetch` 只预览、不写入。OpenAI 类型且使用源点动力官方 HTTPS 地址的渠道，从同源 `/v1/catalog/models` 拉取当前 Key 可见模型；密钥不返回浏览器。除 `data.models` 外，此分支还返回 `data.catalog`：每项有 `id`，识别成功时附 `capability`、`protocol` 和 `fingerprint`，不支持时返回 `unavailableReason`。其他渠道沿用原目录发现方式。

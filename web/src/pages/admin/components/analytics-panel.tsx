@@ -241,6 +241,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                                 }}
                             />
                         </div>
+                        <Button href="#admin-aigc-quota">VOD 额度</Button>
                         <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void reload()}>
                             刷新
                         </Button>

@@ -8360,6 +8360,7 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-status-error) 12%, transparent);
 }
 
+.admin-aigc-quota-card-footer[data-status="stale"] .admin-aigc-quota-live-dot,
 .admin-aigc-quota-card-footer[data-status="not_configured"] .admin-aigc-quota-live-dot {
     background: var(--admin-status-warning);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-status-warning) 12%, transparent);
