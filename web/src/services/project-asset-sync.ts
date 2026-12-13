@@ -11,7 +11,7 @@ import { createGenerationTaskMaterializer, createIdempotentMaterializeOutput, ma
 import { withGenerationArtifactCommitLock } from "@/services/generation-asset-repository";
 import { uploadGeneratedAssetToConfiguredSources } from "@/services/external-asset-sources";
 import { getImageBlob, resolveImageUrl, setImageBlob } from "@/services/image-storage";
-import { generationArtifactStorageKey, loadOrStoreGenerationArtifact } from "@/services/generation-artifact-sink";
+import { generationArtifactStorageKey, isUsableGenerationMedia, loadOrStoreGenerationArtifact } from "@/services/generation-artifact-sink";
 import { createProviderNeutralGenerationTaskEffectStore } from "@/services/provider-neutral-generation-effects";
 import { getCachedResourceBlob } from "@/services/resource-blob-cache";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
@@ -439,8 +439,17 @@ async function storedGenerationMedia(dataUrl: string, effectKey: string, mediaTy
     const storageKey = generationArtifactStorageKey(effectKey, mediaType, scope);
     const blob = await loadOrStoreGenerationArtifact({
         effectKey: storageKey,
-        read: (key) => getMediaBlob(key),
-        materialize: async () => (await fetch(dataUrl, { signal })).blob(),
+        read: async (key) => {
+            const cached = await getMediaBlob(key);
+            return isUsableGenerationMedia(cached) ? cached : null;
+        },
+        materialize: async () => {
+            const response = await fetch(dataUrl, { credentials: "same-origin", signal });
+            if (!response.ok) throw new Error(`生成媒体下载失败（HTTP ${response.status}）`);
+            const blob = await response.blob();
+            if (!isUsableGenerationMedia(blob)) throw new Error("生成媒体返回的内容无效");
+            return blob;
+        },
         write: async (key, artifact) => {
             await setMediaBlob(key, artifact);
         },

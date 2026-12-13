@@ -11,6 +11,9 @@
 .canvas-sync-status-trigger--pending {
     color: var(--status-warning);
 }
+.canvas-sync-status-trigger--warning {
+    color: var(--status-error);
+}
 
 .canvas-sync-status-spinner {
     border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
