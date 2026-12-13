@@ -52,7 +52,7 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
                 apiKey: "",
                 apiFormat: defaultConfig.apiFormat,
                 scope: "system" as const,
-                models: ["gpt-image-2"],
+                models: ["gpt-image-2", "gpt-image-2.5-flare"],
                 modelCosts: [
                     {
                         model: "gpt-image-2",
@@ -77,6 +77,7 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
                         ],
                         availability: { dataState: "ready" as const, recentResults: [true], sampleCount24h: 1, trend7d: [], rate24h: 1, computedAt: "" },
                     },
+                    { model: "gpt-image-2.5-flare", displayName: "GPT Image 2.5 Flare", capability: "image" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 50_000 },
                 ],
             },
         ],
@@ -100,6 +101,7 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
             ),
         );
         await act(() => host.querySelector("button")!.click());
+        if (mode === "agent") await act(() => dom.document.querySelector<HTMLButtonElement>('.canvas-model-picker-brand[aria-current="true"]')!.click());
     };
     const assertSharedMenu = () => {
         const menu = dom.document.querySelector(".canvas-model-picker-menu")!;
@@ -131,12 +133,12 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
         expect(dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]')).not.toBeNull();
         expect(changes).toEqual([]);
         await render("workbench");
-        expect(host.querySelector("button")?.textContent).toBe("渠道 A");
-        expect(host.querySelector("button")?.getAttribute("title")).toBe("渠道 A");
+        expect(host.querySelector("button")?.textContent).toBe("GPT Image 2");
+        expect(host.querySelector("button")?.getAttribute("title")).toBe("GPT Image 2");
         expect(dom.document.querySelector(".canvas-model-picker-brand-rail .canvas-model-picker-brand strong")?.textContent).toBe("GPT Image 2");
         const { option, help } = assertSharedMenu();
-        expect(option.textContent).toContain("渠道 A");
-        expect(help.getAttribute("aria-label")).toBe("查看渠道 A的积分价目");
+        expect(option.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("GPT Image 2");
+        expect(help.getAttribute("aria-label")).toBe("查看GPT Image 2的积分价目");
         await act(() => help.click());
         const matrix = dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]');
         expect([...(matrix?.querySelectorAll("thead th") ?? [])].map((cell) => cell.textContent)).toEqual(["画质", "1K", "2K", "4K"]);
@@ -152,10 +154,20 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
         await act(() => details.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         expect(help.getAttribute("aria-expanded")).toBe("false");
         expect(dom.document.activeElement === help).toBe(true);
-        await act(() => option.click());
-        expect(changes).toEqual([value]);
         await act(() => useUserStore.setState({ features: { ...initialFeatures, creditsEnabled: false } }));
         expect(dom.document.querySelectorAll(".model-picker-tariff-help, .model-picker-tariff")).toHaveLength(0);
+        const nextGroup = dom.document.querySelector<HTMLButtonElement>('.canvas-model-picker-brand-rail .canvas-model-picker-brand[aria-pressed="false"]')!;
+        await act(() => {
+            nextGroup.dispatchEvent(new dom.PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+        });
+        expect(nextGroup.getAttribute("aria-pressed")).toBe("false");
+        await act(() => nextGroup.click());
+        const nextOption = dom.document.querySelector<HTMLButtonElement>(".canvas-model-picker-model-pane .canvas-model-picker-option")!;
+        expect(nextOption.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("GPT Image 2.5 Flare");
+        expect(changes).toEqual([]);
+        await act(() => nextOption.click());
+        expect(changes).toEqual([encodeChannelModel("image-test", "gpt-image-2.5-flare")]);
+        expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
     } finally {
         await act(() => root.unmount());
         useUserStore.setState({ features: initialFeatures });

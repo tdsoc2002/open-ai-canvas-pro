@@ -139,9 +139,9 @@ export function ModelPicker({
     const creationVariant = variant === "creation";
     const compactGroup = compact ? menuGroups.find((group) => group.key === activeGroupKey) : undefined;
     const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.key === current)) : undefined;
-    const selectedChannelLabel = selectedProduct?.models.find((item) => item.key === current)?.label;
+    const selectedProductLabel = workbenchImage ? selectedProduct?.label : selectedProduct?.models.find((item) => item.key === current)?.label;
     const selectedVideoDraft = videoDraftMode && current && videoDraftCapabilityFor(config, current);
-    const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedChannelLabel ?? pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedChannelLabel;
+    const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedProductLabel ?? pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedProductLabel;
     const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
     const triggerLabel = selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel);
 
@@ -259,8 +259,8 @@ export function ModelPicker({
         if (nextOpen) window.dispatchEvent(new CustomEvent("model-picker-open", { detail: pickerId }));
         if (nextOpen) {
             updateAvailableSpace();
-            const selectedGroup = compact ? undefined : optionGroups.find((group) => group.models.some((item) => item.models.includes(current)));
-            setActiveGroupKey(selectedGroup?.key ?? null);
+            const initialGroup = compact ? undefined : (optionGroups.find((group) => group.models.some((item) => item.models.includes(current))) ?? optionGroups[0]);
+            setActiveGroupKey(initialGroup?.key ?? null);
         }
         setOpen(nextOpen);
     };
@@ -345,7 +345,7 @@ export function ModelPicker({
                     if (!model) return;
                     onChange(model);
                     onVideoDraftModeChange?.(false);
-                    if (compact) closePickerAndRestoreFocus();
+                    closePickerAndRestoreFocus();
                 }}
             />
         );
@@ -371,7 +371,7 @@ export function ModelPicker({
                         if (!model) return;
                         onChange(model);
                         onVideoDraftModeChange(true);
-                        if (compact) closePickerAndRestoreFocus();
+                        closePickerAndRestoreFocus();
                     }}
                 />
             </Fragment>
