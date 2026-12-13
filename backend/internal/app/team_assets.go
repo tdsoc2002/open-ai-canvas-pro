@@ -45,7 +45,7 @@ type PublishTeamAssetsResult struct {
 }
 
 func (s *Service) PublishTeamAssets(ctx context.Context, userID, teamID string, req PublishTeamAssetsRequest) (*PublishTeamAssetsResult, error) {
-	if _, err := s.requireTeamMember(userID, teamID, false); err != nil {
+	if _, err := s.requireTeamMember(userID, teamID, teamContent); err != nil {
 		return nil, err
 	}
 	req.IdempotencyKey = strings.TrimSpace(req.IdempotencyKey)
@@ -100,7 +100,7 @@ func (s *Service) publishTeamAsset(ctx context.Context, actorID, teamID, sourceI
 			StorageKey string
 		}
 	}
-	err := s.withTeamWrite(actorID, teamID, false, func(tx *repository.Repository, _ *model.TeamMembership) error {
+	err := s.withTeamWrite(actorID, teamID, teamContent, func(tx *repository.Repository, _ *model.TeamMembership) error {
 		batch, err := tx.TeamAssetPublicationBatch(teamID, batchKey)
 		if err == nil && batch.RequestHash != requestHash {
 			return teamError(409, "team_publication_conflict", "发布标识已用于其他请求")
@@ -174,7 +174,7 @@ func (s *Service) publishTeamAsset(ctx context.Context, actorID, teamID, sourceI
 	var assetID string
 	versionID := newID()
 	if err == nil {
-		err = s.withTeamWrite(actorID, teamID, false, func(tx *repository.Repository, _ *model.TeamMembership) error {
+		err = s.withTeamWrite(actorID, teamID, teamContent, func(tx *repository.Repository, _ *model.TeamMembership) error {
 			asset, err := tx.PublishedAssetForSource(teamID, actorID, sourceID)
 			creating := errors.Is(err, gorm.ErrRecordNotFound)
 			if err != nil && !creating {
@@ -250,7 +250,7 @@ func (reader *publicationReader) Read(buffer []byte) (int, error) {
 }
 
 func (s *Service) GetTeamAssetPublication(userID, teamID, id string) (*model.TeamAssetPublication, error) {
-	if _, err := s.requireTeamMember(userID, teamID, false); err != nil {
+	if _, err := s.requireTeamMember(userID, teamID, teamContent); err != nil {
 		return nil, err
 	}
 	row, err := s.repo.TeamAssetPublication(teamID, id)
@@ -261,18 +261,18 @@ func (s *Service) UpsertWorkspaceAsset(actorID, teamID string, raw json.RawMessa
 	if teamID == "" {
 		return s.UpsertUserAsset(actorID, raw)
 	}
-	member, err := s.requireTeamMember(actorID, teamID, false)
+	member, err := s.requireTeamMember(actorID, teamID, teamContent)
 	if err != nil {
 		return UserDataSummary{}, err
 	}
-	return s.canvasDomain().UpsertAssetAs(model.TeamContentKey(teamID), raw, actorID, member.Role == model.TeamOwner)
+	return s.canvasDomain().UpsertAssetAs(model.TeamContentKey(teamID), raw, actorID, member.ManagesAssets())
 }
 
 func (s *Service) DeleteWorkspaceAssets(actorID, teamID string, ids []string) error {
 	if teamID == "" {
 		return s.PurgeUserAssets(actorID, ids)
 	}
-	if _, err := s.requireTeamMember(actorID, teamID, true); err != nil {
+	if _, err := s.requireTeamMember(actorID, teamID, teamAssets); err != nil {
 		return err
 	}
 	return s.PurgeUserAssets(model.TeamContentKey(teamID), ids)

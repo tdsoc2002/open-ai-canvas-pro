@@ -11,6 +11,7 @@ import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { useThemePack } from "@/themes/use-theme-pack";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { TeamJoinDialog } from "@/components/layout/team-code-dialog";
 import { TeamCreationDialog } from "@/components/layout/team-creation-dialog";
 import { TeamSpaceDirectoryHost } from "@/components/layout/team-space-directory";
 import { getFeatureAvailability } from "@/services/api/auth";
@@ -109,6 +110,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                 <AppWorkspaceShell>{children}</AppWorkspaceShell>
             </div>
             {globalAgent}
+            <TeamJoinDialog />
             {userId && teamsEnabled ? (
                 <>
                     <TeamCreationDialog key={`creation:${userId}`} userId={userId} />

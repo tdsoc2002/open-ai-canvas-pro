@@ -198,6 +198,9 @@ func (r *Repository) RetryTaskWithBilling(userID string, prepared *model.Task, o
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&previous, "id = ? AND user_id = ? AND task_id = ?", task.BillingOrderID, userID, task.ID).Error; err != nil {
 				return err
 			}
+			if order != nil && previous.CanvasCreationID != "" && previous.TeamCanvasID == task.ProjectID {
+				order.TeamCostAttribution = previous.TeamCostAttribution
+			}
 			switch previous.Status {
 			case model.BillingStatusSettled, model.BillingStatusRefunded:
 			case model.BillingStatusReserved, model.BillingStatusRunning:

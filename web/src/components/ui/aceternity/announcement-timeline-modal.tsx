@@ -175,12 +175,12 @@ function InvitationItem({ invitation, invitationFeed, onClose }: { invitation: T
     const { onRespond, responding } = invitationFeed;
     const teamName = invitation.parentName ? `${invitation.parentName} / ${invitation.teamName}` : invitation.teamName;
     return (
-        <NotificationRow icon={UserPlus} label="团队邀请" title={`${invitation.inviterName} 邀请你加入 ${teamName}`} date={invitation.createdAt}>
+        <NotificationRow icon={UserPlus} label={invitation.parentName ? "小组邀请" : "公司邀请"} title={`${invitation.inviterName} 邀请你加入 ${teamName}`} date={invitation.createdAt}>
             {invitation.status === "accepted" ? (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-muted-foreground">已接受</span>
                     <Link className="inline-flex items-center gap-1 font-medium text-[color:var(--brand,var(--primary))]" to={`/teams/${encodeURIComponent(invitation.teamId)}`} onClick={onClose}>
-                        进入团队
+                        进入{invitation.parentName ? "小组" : "公司"}
                         <ArrowRight aria-hidden size={14} />
                     </Link>
                 </div>

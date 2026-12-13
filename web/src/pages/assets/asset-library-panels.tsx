@@ -76,7 +76,7 @@ export function AssetsBatchBar({
                     <>
                         {onShareTeam ? (
                             <Button size="small" disabled={!count || busy} onClick={onShareTeam}>
-                                共享到团队
+                                共享到公司或小组
                             </Button>
                         ) : null}
                         <Button size="small" disabled={!count || busy} icon={<Download className="size-3.5" />} onClick={onExport}>

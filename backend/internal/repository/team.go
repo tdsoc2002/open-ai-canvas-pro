@@ -10,6 +10,7 @@ import (
 )
 
 type TeamSummary struct {
+	CanCreateTeam bool `json:"canCreateTeam"`
 	model.Team
 	ParentName   string `json:"parentName,omitempty"`
 	MembershipID string `json:"membershipId"`
@@ -17,6 +18,8 @@ type TeamSummary struct {
 }
 
 type TeamMemberView struct {
+	Groups   []string `json:"groups,omitempty" gorm:"-"`
+	GroupIDs []string `json:"groupIds,omitempty" gorm:"-"`
 	model.TeamMembership
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
@@ -66,7 +69,6 @@ func (r *Repository) activeTeamMemberships(userID string) *gorm.DB {
 		Joins("JOIN teams ON teams.id = team_memberships.team_id AND teams.status = ?", model.TeamActive).
 		Joins("LEFT JOIN teams AS company ON company.id = teams.parent_id").
 		Where("teams.parent_id = '' OR (company.status = ? AND EXISTS (SELECT 1 FROM team_memberships pm WHERE pm.team_id = company.id AND pm.user_id = team_memberships.user_id AND pm.status = ?))", model.TeamActive, model.TeamActive).
-		Joins("JOIN users AS owner_account ON owner_account.id = teams.owner_user_id AND owner_account.status = ?", model.UserStatusActive).
 		Joins("JOIN users AS actor ON actor.id = team_memberships.user_id AND actor.status = ?", model.UserStatusActive).
 		Where("team_memberships.user_id = ? AND team_memberships.status = ?", userID, model.TeamActive)
 }
@@ -79,13 +81,13 @@ func (r *Repository) TeamMembershipForUser(teamID, userID string) (*model.TeamMe
 
 func (r *Repository) TeamsForUser(userID string) ([]TeamSummary, error) {
 	rows := []TeamSummary{}
-	err := r.activeTeamMemberships(userID).Select("teams.*, company.name AS parent_name, team_memberships.id AS membership_id, team_memberships.role").Order("teams.created_at, teams.id").Scan(&rows).Error
+	err := r.activeTeamMemberships(userID).Select("teams.*, team_memberships.can_create_team, company.name AS parent_name, team_memberships.id AS membership_id, team_memberships.role").Order("teams.created_at, teams.id").Scan(&rows).Error
 	return rows, err
 }
 
 func (r *Repository) TeamForUser(teamID, userID string) (*TeamSummary, error) {
 	var summary TeamSummary
-	err := r.activeTeamMemberships(userID).Select("teams.*, company.name AS parent_name, team_memberships.id AS membership_id, team_memberships.role").Where("teams.id = ?", teamID).Take(&summary).Error
+	err := r.activeTeamMemberships(userID).Select("teams.*, team_memberships.can_create_team, company.name AS parent_name, team_memberships.id AS membership_id, team_memberships.role").Where("teams.id = ?", teamID).Take(&summary).Error
 	return &summary, err
 }
 
@@ -102,7 +104,7 @@ func (r *Repository) RevokeGroupInvitations(parentID, userID string, now time.Ti
 	return r.db.Model(&model.TeamInvitation{}).Where("team_id IN (?) AND invitee_user_id = ? AND status = ?", groups, userID, model.InvitationPending).Updates(map[string]any{"status": model.InvitationRevoked, "responded_at": now}).Error
 }
 
-const teamInviteEligibility = `EXISTS (SELECT 1 FROM teams dest WHERE dest.id = ? AND (dest.parent_id = '' OR EXISTS (SELECT 1 FROM team_memberships pm WHERE pm.team_id = dest.parent_id AND pm.user_id = u.id AND pm.status = 'active')))`
+const teamInviteEligibility = `EXISTS (SELECT 1 FROM teams dest WHERE dest.id = ? AND (dest.parent_id = '' OR EXISTS (SELECT 1 FROM team_memberships pm JOIN teams p ON p.id = pm.team_id AND p.status = 'active' WHERE pm.team_id = dest.parent_id AND pm.user_id = u.id AND pm.status = 'active')))`
 
 func (r *Repository) TeamInviteeEligible(teamID, userID string) (bool, error) {
 	var count int64
@@ -120,7 +122,7 @@ func (r *Repository) ActiveTeamMemberByID(teamID, id string) (*model.TeamMembers
 }
 
 func (r *Repository) EndTeamMembership(teamID, id string, now time.Time) error {
-	updated := r.db.Model(&model.TeamMembership{}).Where("id = ? AND team_id = ? AND role = ? AND status = ?", id, teamID, model.TeamMember, model.TeamActive).Updates(map[string]any{"status": model.TeamLeft, "ended_at": now})
+	updated := r.db.Model(&model.TeamMembership{}).Where("id = ? AND team_id = ? AND role IN ? AND status = ?", id, teamID, []string{model.TeamMember, model.TeamAdmin}, model.TeamActive).Updates(map[string]any{"status": model.TeamLeft, "ended_at": now})
 	if updated.Error != nil {
 		return updated.Error
 	}
@@ -169,7 +171,7 @@ func (r *Repository) InvitationsForTeam(teamID string) ([]TeamInvitationView, er
 
 func (r *Repository) InvitationsForRecipient(userID string, now time.Time) ([]TeamInvitationView, error) {
 	rows := []TeamInvitationView{}
-	err := r.invitationViews().Joins("JOIN users AS own ON own.id = t.owner_user_id AND own.status = ?", model.UserStatusActive).Where("recipient.id = ? AND recipient.status = ? AND t.status = ? AND team_invitations.status = ? AND team_invitations.expires_at > ?", userID, model.UserStatusActive, model.TeamActive, model.InvitationPending, now).Order("team_invitations.created_at DESC, team_invitations.id").Scan(&rows).Error
+	err := r.invitationViews().Where("recipient.id = ? AND recipient.status = ? AND t.status = ? AND team_invitations.status = ? AND team_invitations.expires_at > ?", userID, model.UserStatusActive, model.TeamActive, model.InvitationPending, now).Order("team_invitations.created_at DESC, team_invitations.id").Scan(&rows).Error
 	return rows, err
 }
 

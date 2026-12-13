@@ -36,6 +36,7 @@ const { apiClient } = await import("@/services/api/request");
 const { AssetsBatchBar } = await import("@/pages/assets/asset-library-panels");
 const { TeamMembersPane } = await import("@/pages/teams/members");
 const { TeamWalletPane } = await import("@/pages/teams/wallet");
+const { default: TeamConsumptionPage } = await import("@/pages/teams/consumption");
 const { teamKeys } = await import("@/lib/team-query-keys");
 const { PersonalSpaceCreditOverview, TeamSpaceDirectoryHost, openSpaceDirectory } = await import("@/components/layout/team-space-directory");
 const { useUserStore, defaultFeatureAvailability } = await import("@/stores/use-user-store");
@@ -102,7 +103,7 @@ test("personal overview distinguishes assigned and pooled funds, filters same-na
         const rows = host.querySelectorAll("li button");
         expect(rows).toHaveLength(5);
         expect(rows[0]?.textContent).toContain("0.00 积分");
-        expect(rows[2]?.textContent).toContain("星河 · 小组300.00 积分公共待分配 70.00");
+        expect(rows[2]?.textContent).toContain("星河 · 小组 · 成员300.00 积分公共待分配 70.00");
         await act(async () => {
             openSpaceDirectory();
         });
@@ -151,12 +152,12 @@ test("the actual personal asset batch toolbar exposes sharing for all selected i
     try {
         await act(async () => root.render(render(false)));
         expect(host.textContent).toContain("43");
-        let button = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === "共享到团队");
+        let button = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === "共享到公司或小组");
         expect(button).toBeDefined();
         await act(async () => button!.click());
         expect(clicked).toBe(1);
         await act(async () => root.render(render(true)));
-        button = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === "共享到团队");
+        button = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === "共享到公司或小组");
         expect(button?.disabled).toBe(true);
     } finally {
         await act(async () => root.unmount());
@@ -166,16 +167,18 @@ test("the actual personal asset batch toolbar exposes sharing for all selected i
 
 test("team owners can switch lists without sharing or resetting the current page", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    const team: TeamSummary = { id: "team-a", name: "星河", role: "owner", ownerUserId: "owner", membershipId: "member-1" };
+    const team: TeamSummary = { createdBy: "owner", canCreateTeam: false, id: "team-a", name: "星河", role: "owner", ownerUserId: "owner", membershipId: "member-1" };
     const prefix = teamKeys.space(useUserStore.getState().user?.id || "", team.id);
+    client.setQueryData([...prefix, "groups"], []);
     client.setQueryData<TeamMember[]>(
-        [...prefix, "members"],
+        [...prefix, "members", team.role],
         Array.from({ length: 11 }, (_, index) => ({
             id: `member-${index + 1}`,
             userId: `user-${index + 1}`,
             teamId: team.id,
             username: `user-${index + 1}`,
             displayName: `成员 ${index + 1}`,
+            canCreateTeam: false,
             role: index === 0 ? "owner" : "member",
         })),
     );
@@ -234,17 +237,110 @@ test("team owners can switch lists without sharing or resetting the current page
     }
 });
 
+test("team costs keep the same month, person, canvas and shot when drilling and exporting", async () => {
+    const team: TeamSummary = { createdBy: "owner", canCreateTeam: false, id: "team-a", name: "星河", role: "owner", ownerUserId: "owner", membershipId: "membership" };
+    const original = useUserStore.getState();
+    useUserStore.setState({ user: { id: "owner", username: "owner", displayName: "团队负责人", role: "user", status: "active" } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/", element: <Outlet context={team} />, children: [{ index: true, element: <TeamConsumptionPage /> }] }], { initialEntries: ["/?from=2026-12-01&to=2026-12-31&timeBasis=created&view=members"] });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const settle = () =>
+        act(async () => {
+            await Bun.sleep(40);
+        });
+    const click = async (label: string) => {
+        const button = [...host.querySelectorAll("button")].find((b) => b.textContent?.replace(/\s/g, "") === label);
+        expect(button?.disabled).toBe(false);
+        await act(async () => button!.click());
+        await settle();
+    };
+    let download = "";
+    const originalClick = dom.HTMLAnchorElement.prototype.click;
+    dom.HTMLAnchorElement.prototype.click = function () {
+        download = this.download;
+    };
+    let query = new URLSearchParams();
+    let path = "";
+    apiClient.defaults.adapter = async (config) => {
+        path = config.url!;
+        query = new URLSearchParams(config.params);
+        if (config.responseType === "blob") return { config, headers: {}, status: 200, statusText: "OK", data: new Blob(["test"], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) };
+        const summary = { orders: 1, charged: 640001, released: 359999, reserved: 1000000, held: 0, draws: 1, imageDraws: 1, videoDraws: 0, settledDraws: 1, images: 640001, videos: 0, texts: 0, refunds: 0, pending: 0 };
+        if (query.get("canvasId") === "new-project") {
+            const zero = Object.fromEntries(Object.keys(summary).map((key) => [key, 0]));
+            return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { summary: zero, groups: [], orders: [] } } };
+        }
+        const person = { userId: "member-a", member: "林一" };
+        const canvas = { canvas: "预告片", canvasId: "project-a", teamId: team.id, teamName: team.name };
+        const shot = { shotId: "code:S01", shot: "S01" };
+        const view = query.get("view");
+        const groups = view === "orders" ? [] : [{ ...summary, ...(view === "members" ? person : canvas), ...(view === "shots" ? shot : {}) }];
+        const orders =
+            view !== "orders"
+                ? []
+                : [{ ...summary, ...person, ...canvas, ...shot, canvasAvailable: true, id: "order-a", nodeId: "output-a", createdAt: "2026-12-31T15:59:00Z", settledAt: "2026-12-31T16:00:00Z", status: "settled", capability: "image", model: "测试模型" }];
+        return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { summary, groups, orders } } };
+    };
+    try {
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={client}>
+                    <App>
+                        <RouterProvider router={router} />
+                    </App>
+                </QueryClientProvider>,
+            ),
+        );
+        await settle();
+        expect(host.textContent).toContain("林一");
+        await click("画布");
+        expect(query.get("userId")).toBe("member-a");
+        expect(host.textContent).toContain("预告片");
+        await click("镜头");
+        expect(query.get("canvasId")).toBe("project-a");
+        expect(host.textContent).toContain("0.640001");
+        await click("订单");
+        expect(query.get("shotId")).toBe("code:S01");
+        expect(host.querySelector('a[href*="costNode"]')?.getAttribute("href")).toBe("/teams/team-a/canvas/project-a?costNode=output-a");
+        await click("导出Excel账单");
+        expect(path).toBe("/teams/team-a/consumption/export.xlsx");
+        expect(Object.fromEntries(query)).toEqual({ from: "2026-12-01", to: "2026-12-31", timeBasis: "created", userId: "member-a", canvasId: "project-a", shotId: "code:S01" });
+        expect(download).toContain("预告片-S01-林一-项目账单-下单日-2026-12-01至2026-12-31.xlsx");
+        await click("清除分组筛选");
+        expect(query.has("shotId")).toBe(false);
+        expect(query.get("timeBasis")).toBe("created");
+        await act(async () => {
+            await router.navigate("/?period=all&canvasId=new-project");
+        });
+        await settle();
+        expect(host.textContent).toContain("当前范围内没有生成订单");
+        await click("下载镜头预算模板");
+        expect(Object.fromEntries(query)).toEqual({ canvasId: "new-project" });
+        expect(download).toContain("镜头预算模板");
+    } finally {
+        dom.HTMLAnchorElement.prototype.click = originalClick;
+        await act(async () => root.unmount());
+        router.dispose();
+        client.clear();
+        host.remove();
+        useUserStore.setState(original, true);
+        apiClient.defaults.adapter = originalAdapter;
+    }
+});
+
 test("team wallet keeps member pagination independent from the server ledger page", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    const team: TeamSummary = { id: "team-a", name: "星河", role: "owner", ownerUserId: "owner", membershipId: "owner-membership" };
+    const team: TeamSummary = { createdBy: "owner", canCreateTeam: false, id: "team-a", name: "星河", role: "owner", ownerUserId: "owner", membershipId: "owner-membership" };
     const prefix = teamKeys.space(useUserStore.getState().user?.id || "", team.id);
     const account = { id: "owner-account", kind: "member", availableMicrocredits: 0, reservedMicrocredits: 0, version: 1 };
-    client.setQueryData<TeamWallet>([...prefix, "wallet"], {
+    client.setQueryData<TeamWallet>([...prefix, "wallet", team.role], {
         myAccount: account,
         poolAvailableMicrocredits: 0,
         members: Array.from({ length: 11 }, (_, index) => ({ membershipId: `membership-${index + 1}`, userId: `user-${index + 1}`, account })),
     });
-    client.setQueryData<TeamMember[]>([...prefix, "members"], []);
+    client.setQueryData<TeamMember[]>([...prefix, "members", team.role], []);
     const ledgerEntry: TeamLedgerEntry = {
         id: "ledger-first",
         type: "reserve",
@@ -257,8 +353,8 @@ test("team wallet keeps member pagination independent from the server ledger pag
         reservedAfterMicrocredits: 0,
         createdAt: "2026-11-24T00:00:00Z",
     };
-    client.setQueryData([...prefix, "ledger", 1], { entries: Array.from({ length: 20 }, (_, index) => ({ ...ledgerEntry, id: `ledger-${index + 1}` })), total: 21, page: 1, limit: 20 });
-    client.setQueryData([...prefix, "ledger", 2], { entries: [{ ...ledgerEntry, id: "ledger-21", type: "refund" }], total: 21, page: 2, limit: 20 });
+    client.setQueryData([...prefix, "ledger", team.role, 1], { entries: Array.from({ length: 20 }, (_, index) => ({ ...ledgerEntry, id: `ledger-${index + 1}` })), total: 21, page: 1, limit: 20 });
+    client.setQueryData([...prefix, "ledger", team.role, 2], { entries: [{ ...ledgerEntry, id: "ledger-21", type: "refund" }], total: 21, page: 2, limit: 20 });
     const router = createMemoryRouter([{ path: "/", element: <Outlet context={team} />, children: [{ index: true, element: <TeamWalletPane /> }] }]);
     const host = document.createElement("div");
     document.body.append(host);

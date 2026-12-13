@@ -34,28 +34,55 @@ func teamWalletError(err error) error {
 	case errors.Is(err, repository.ErrTeamWalletAmount):
 		return BadAuthRequest(err.Error())
 	case errors.Is(err, repository.ErrActiveTaskLimit):
-		return teamError(http.StatusConflict, "team_generation_limit", "当前团队正在生成的任务已达上限，请等待完成后再试")
+		return teamError(http.StatusConflict, "team_generation_limit", "当前空间正在生成的任务已达上限，请等待完成后再试")
 	default:
 		return teamNotFound(err)
 	}
 }
 
-func (s *Service) GetTeamWallet(userID, teamID string) (*repository.TeamWalletView, error) {
-	member, err := s.requireTeamMember(userID, teamID, false)
+type OrganizationTeamBudget struct {
+	Pool    *model.CreditAccount                 `json:"pool"`
+	Members []repository.TeamMemberCreditAccount `json:"members"`
+}
+
+func (s *Service) OrganizationTeamBudget(actor, id string) (*OrganizationTeamBudget, error) {
+	team, err := s.repo.ActiveTeam(id)
+	if err != nil {
+		return nil, teamNotFound(err)
+	}
+	if team.ParentID == "" {
+		return nil, BadAuthRequest("请选择公司下的小组")
+	}
+	if _, err = s.requireTeamMember(actor, team.ParentID, teamOwnership); err != nil {
+		return nil, err
+	}
+	pool, err := s.repo.CreditAccountByID(model.TeamPoolCreditAccountID(id))
+	if err != nil {
+		return nil, teamNotFound(err)
+	}
+	members, err := s.repo.TeamMemberAccounts(id)
 	if err != nil {
 		return nil, err
 	}
-	return s.repo.TeamWallet(member, member.Role == model.TeamOwner)
+	return &OrganizationTeamBudget{Pool: pool, Members: members}, nil
+}
+
+func (s *Service) GetTeamWallet(userID, teamID string) (*repository.TeamWalletView, error) {
+	member, err := s.requireTeamMember(userID, teamID, teamContent)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.TeamWallet(member, member.ManagesBudget())
 }
 
 func (s *Service) GetTeamWalletLedger(userID, teamID string, page, limit int) (*TeamWalletLedgerPage, error) {
-	member, err := s.requireTeamMember(userID, teamID, false)
+	member, err := s.requireTeamMember(userID, teamID, teamContent)
 	if err != nil {
 		return nil, err
 	}
 	page, limit = normalizeAdminPage(page, limit)
 	membershipID := member.ID
-	if member.Role == model.TeamOwner {
+	if member.ManagesBudget() {
 		membershipID = ""
 	}
 	entries, total, err := s.repo.TeamCreditLedger(teamID, membershipID, limit, (page-1)*limit)

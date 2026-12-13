@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import { apiClient, ApiError } from "../src/services/api/request";
 import { createPersonalAssetPublication } from "../src/services/team-asset-publication";
-import { transferTeamCredits } from "../src/services/api/teams";
+import { canCreateIn, canManageGroups, createTeam, createTeamGroup, transferTeamCredits, type TeamSummary } from "../src/services/api/teams";
 import { workspacePath, workspaceApiPath } from "../src/lib/workspace-routes";
 import { parseTeamCreditAmount, teamKeys } from "../src/lib/team-query-keys";
 import { setActiveUserScope } from "../src/lib/user-scope";
@@ -15,6 +15,33 @@ afterEach(() => {
 });
 
 describe("team publication and identity boundaries", () => {
+    test("only authorized top-level teams can be selected as parents", () => {
+        const team: TeamSummary = { id: "a", name: "制作", createdBy: "user", ownerUserId: "user", membershipId: "m", role: "owner", canCreateTeam: false };
+        expect(canManageGroups(team)).toBe(true);
+        expect(canManageGroups({ ...team, role: "admin" })).toBe(true);
+        expect(canManageGroups({ ...team, role: "member", canCreateTeam: true })).toBe(false);
+        expect(canManageGroups({ ...team, role: "leader", parentId: "b" })).toBe(false);
+        expect(canCreateIn(team)).toBe(true);
+        expect(canCreateIn({ ...team, role: "admin" })).toBe(true);
+        expect(canCreateIn({ ...team, role: "member" })).toBe(false);
+        expect(canCreateIn({ ...team, role: "member", canCreateTeam: true })).toBe(true);
+        expect(canCreateIn({ ...team, role: "leader", parentId: "b", canCreateTeam: true })).toBe(false);
+    });
+
+    test("team creation uses the selected parent without a type or upgrade request", async () => {
+        const requests: unknown[] = [];
+        apiClient.defaults.adapter = async (config) => {
+            requests.push([config.method, config.url, JSON.parse(config.data)]);
+            return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data: { id: "created" } } };
+        };
+        await createTeam("制作");
+        await createTeamGroup("a", "剪辑", "leader");
+        expect(requests).toEqual([
+            ["post", "/teams", { name: "制作" }],
+            ["post", "/teams/a/groups", { name: "剪辑", leaderUserId: "leader" }],
+        ]);
+    });
+
     test.each(["", "space-a", "space-b"])("shared task transport and persistent keys in workspace '%s'", (space) => {
         const run = Bun.spawnSync([process.execPath, "test", "./test/fixtures/workspace-session.harness.ts"], { cwd: resolve(import.meta.dir, ".."), env: { ...process.env, TEST_WORKSPACE: space }, timeout: 20_000 });
         if (run.exitCode !== 0) throw new Error(run.stderr.toString() || run.stdout.toString());
@@ -88,6 +115,7 @@ describe("team publication and identity boundaries", () => {
         };
         expect(workspacePath("/canvas/project", "team/a")).toBe("/teams/team%2Fa/canvas/project");
         expect(workspaceApiPath("/canvas-projects/project/operations", "team/a")).toBe("/teams/team%2Fa/workspace/canvas-projects/project/operations");
+        for (const path of ["/team-codes/preview", "/team-codes/join"]) expect(workspaceApiPath(path, "team/a", "post")).toBe(path);
         await expect(transferTeamCredits("team/a", { action: "allocate", membershipId: "membership/c", amountMicrocredits: 1200000, idempotencyKey: "transfer" })).rejects.toBeInstanceOf(ApiError);
         expect(requests[0]).toEqual({ path: "/teams/team%2Fa/members/membership%2Fc/allocate", body: { amountMicrocredits: 1200000, idempotencyKey: "transfer" } });
     });

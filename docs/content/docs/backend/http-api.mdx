@@ -5,6 +5,18 @@ description: 信封、错误码与 OpenAPI
 
 # HTTP API 合同
 
+## 团队消费分析
+
+`GET /api/teams/:teamId/consumption` 需要开启团队和积分功能。所有者和负责人可查询本空间全员消费。上级团队所有者传 `includeGroups=true` 时包含全部直属团队，无需加入下属团队。团队管理员和普通成员只可查自己，导出使用相同授权。响应包含 `summary`、`groups`、`orders`，金额单位均为微积分。
+
+- `view` 支持 `canvases`、`shots`、`members`、`matrix`（成员与画布配对）、`folders`（当前文件夹）、`models`、`days`、`orders`（按 page、pageSize 分页，默认每页 20 条）。画布卡片用 `view=cards` 和重复的 `canvasIds` 参数批量查询，最多 200 个，只返回分组数据。
+- 起止日期 `from` 和 `to` 同时传入，格式 YYYY-MM-DD，含东八区首尾两天，省略时查全部。`timeBasis=booked` 为默认口径，已结算按结算时间计实扣，全退按退回时间记零，在途按下单时间记冻结。预扣差额已在实际金额中扣除，不能再减。`timeBasis=created` 按下单时间选单，金额按查询时的状态展示，包括跨期结算。
+- 可用 `spaceId`（仅限授权范围）、`folderId`、`userId`、`canvasId`、`shotId`（需带画布）、`model`、`capability`、`status`、`source` 筛选。`noShot=true`、`noFolder=true` 分别查未关联镜头和无当前文件夹的记录，不与对应 ID 同传。
+- `GET /api/teams/:teamId/consumption/export.csv` 使用相同维度和筛选，按全部匹配行导出 UTF-8 BOM CSV，数值为积分，保留六位小数。订单明细含原始订单、任务、成员、画布、归集和输出节点 ID。画布卡片查询不支持导出。
+- `GET /api/teams/:teamId/consumption/export.xlsx` 沿用相同筛选，按同一数据库快照导出记账说明、画布汇总、镜头成本、抽卡试算、成员汇总、成员分摊、模型消费及订单明细。工作簿中的采购单价、预算与预计新增花费仅供试算，不写回服务器。
+- `charged` 为实扣，`reserved` 为下单预冻结，`held` 为仍冻结，`released` 为已退回（含退差）。`imageDraws`、`videoDraws` 统计各自订单数，`settledImages`、`settledVideos` 只统计已结算订单，用于试算单价。
+- 每笔图片或视频生成订单算一次抽卡，包括全退与在途。相同订单重放不重复统计。分镜和批量表按表节点与行 ID 归集，普通节点默认按发起节点归集。自由画布可在生成前用相同的 `[S01]` 前缀归并多节点成本。镜号支持 1–48 位英文字母、数字、短横线和下划线，区分大小写。同画布重试优先保留原单镜头。
+
 ## 团队空间
 
 以下接口均在 `/api` 下，使用登录 Cookie。`teamId`、`membershipId`、素材 ID 只用于定位；操作权限由服务端根据当前账号及其有效成员关系决定。成员不能访问其他团队或冒用所有者，待处理邀请不授予读取权限。
@@ -13,13 +25,17 @@ description: 信封、错误码与 OpenAPI
 
 | 操作 | 路径与结果 |
 | --- | --- |
-| 进入团队 | `GET/POST /teams` 列出已加入的空间或创建根空间。公司所有者以 `POST /teams/:teamId/groups` 提交 `name` 创建直属小组。`GET /teams/:teamId` 返回本人 `role`、`membershipId`，小组另有 `parentId`、`parentName`。 |
-| 空间积分总览 | `GET /teams/credit-overview` 在一次读取中返回 `personal`（个人可用与冻结）和 `spaces` 数组。每行包含 `teamId`、名称、所属公司、本人角色、`availableMicrocredits`、`reservedMicrocredits` 和公共池的 `poolAvailableMicrocredits`。无团队时数组为空。汇总只加本人的可用额度，成员无法读取他人账户。 |
-| 邀请、接受和拒绝 | 所有者用 `GET /teams/:teamId/invite-candidates?q=...` 按完整账号或显示名片段搜索，`POST /teams/:teamId/invitations` 传 `inviteeUserId`。本人用 `GET /team-invitations`、`POST /team-invitations/:id/accept` 或 `reject`；所有者可 `POST /teams/:teamId/invitations/:id/revoke`。有效期 7 天。重复同一决定不新增成员；相反决定、撤回后接受或过期返回 409。 |
-| 成员 | `GET /teams/:teamId/members`。所有者可 `DELETE /teams/:teamId/members/:membershipId`，普通成员可 `POST /teams/:teamId/leave`。离队释放编辑权并回收可用余额，不删除已共享素材。 |
-| 额度 | 在 `/teams/:teamId` 下，`GET /wallet`、`GET /wallet/ledger` 查询本人团队账；所有者另见资金池和成员账。`POST /wallet/fund`、`/wallet/withdraw`、`/members/:membershipId/allocate`、`/members/:membershipId/reclaim` 均为所有者操作，传正整数 `amountMicrocredits` 和 `idempotencyKey`。相同请求可安全重放；相同键改变参数或余额不足返回 409，冻结额度不能转出。 |
+| 创建和查询 | `GET /teams` 返回本人加入的团队。向 `POST /teams` 提交 `name` 创建顶层团队，创建者为所有者。`GET /teams/:teamId` 返回创建者、所属团队、本人角色和建队授权。管理人员通过 `PATCH /teams/:teamId` 提交 `name` 更新名称。 |
+| 小组管理 | 公司所有者和管理员通过 `GET /teams/:teamId/groups` 查看全部有效小组，每项含 `leaderName`、`memberCount`。仅开启积分功能时向公司所有者返回 `poolAvailableMicrocredits`（可分配余额，单位为微积分）。向同一路径 POST 提交 `name` 创建小组，管理人员可指定公司成员的 `leaderUserId`，默认由本人担任组长。获授权的普通成员只能为自己建组。代建者不会自动加入。小组不能继续建组。 |
+| 授权与交接 | `POST /teams/:teamId/members/:membershipId/permissions` 的 `action` 取 `owner`（所有者转让）、`promote`、`demote`（所有者任免管理员）、`grant`、`revoke`（上级团队管理人员授权或撤销建队）、`leader`（上级团队管理人员在下属团队内交接负责人）。目标 ID 为对应空间的有效成员关系 ID。转让、交接或撤销管理员身份时，同步撤销原管理者在该空间签发的待处理邀请和邀请码。上级团队收回权限时同时覆盖下属团队，保留本人仍任负责人的团队邀请和其他签发人的邀请。 |
+| 邀请链接管理 | 管理人员调用 `GET /teams/:teamId/invite-code` 分页获取邀请。`page` 从 1 开始，`pageSize` 默认 3，可选 1–100。返回 `links`、`total`、`page`、`pageSize`。有效邀请在前，已过期和已停用邀请在后，各组按创建时间倒序排列。每项包含 `id`、`teamId`、`expiresAt`、`expired` 和 `code`，迁移前的邀请省略 `code`。服务端按到期时间判定 `expired`。手动停用的邀请额外返回 `revokedAt`，优先显示为已停用。向同一路径 POST `days`（1–30）新增一条独立邀请并返回该项。两个响应均设置 `Cache-Control: no-store`。`DELETE /teams/:teamId/invite-code/:linkId` 按邀请记录 ID 停用指定链接。 |
+| 使用邀请码 | 链接和二维码通过 URL 片段传递邀请码。向 `POST /team-codes/preview` 和 `POST /team-codes/join` 提交 `code`，分别预览和确认加入。到期或停用的邀请返回 404 `team_code_invalid`。 |
+| 空间积分总览 | `GET /teams/credit-overview` 在一次读取中返回 `personal`（个人可用与冻结）和 `spaces` 数组。每行包含 `teamId`、名称、所属团队、本人角色、`availableMicrocredits`、`reservedMicrocredits` 和公共池的 `poolAvailableMicrocredits`。无团队时数组为空。汇总只加本人的可用额度，成员无法读取他人账户。 |
+| 邀请、接受和拒绝 | 空间管理人员用 `GET /teams/:teamId/invite-candidates?q=...` 按完整账号或显示名片段搜索，`POST /teams/:teamId/invitations` 传 `inviteeUserId`。本人用 `GET /team-invitations`、`POST /team-invitations/:id/accept` 或 `reject`；管理人员可 `POST /teams/:teamId/invitations/:id/revoke`。有效期 7 天。重复同一决定不新增成员；相反决定、撤回后接受或过期返回 409。 |
+| 成员 | `GET /teams/:teamId/members` 查询名册，公司所有者和管理员查看公司名册时还可见成员所属小组的名称 `groups` 和对应的 ID `groupIds`，未分组时省略。管理人员可 `DELETE /teams/:teamId/members/:membershipId`，本人可 `POST /teams/:teamId/leave`。公司管理员不能移除其他管理员。所有者和组长必须先完成交接。 |
+| 额度 | 在 `/teams/:teamId` 下，`GET /wallet`、`GET /wallet/ledger` 查询本人团队账；所有者和负责人另见资金池和成员账。`POST /wallet/fund`、`/wallet/withdraw`、`/members/:membershipId/allocate`、`/members/:membershipId/reclaim` 按下方资金权限执行，传正整数 `amountMicrocredits` 和 `idempotencyKey`。相同请求可安全重放；相同键改变参数或余额不足返回 409，冻结额度不能转出。 |
 | 跨空间发布 | `POST /teams/:teamId/asset-publications` 接受 `assetIds`（每批最多 20 项）和 `idempotencyKey`。逐项读取 `data.results`，整批 HTTP 200 不代表全部发布成功。 |
-| 素材和媒体 | 在 `/teams/:teamId/workspace` 下使用现有 `/assets`、`/asset-folders`、`/resources` 和分片上传接口。`GET/HEAD /resources/:id/file` 逐请求鉴权，支持 `Range`。贡献者和所有者可归档；只有所有者能清理已归档且未被使用的素材。 |
+| 素材和媒体 | 在 `/teams/:teamId/workspace` 下使用现有 `/assets`、`/asset-folders`、`/resources` 和分片上传接口。`GET/HEAD /resources/:id/file` 逐请求鉴权，支持 `Range`。贡献者、所有者和负责人可归档，所有者和负责人能清理已归档且未被使用的素材。 |
 | 自由画布 | 在同一前缀下使用 `/canvas-projects`、`/:id/operations`、`/:id/sync-status`、`/:id/edit-lease` 和 `/:id/realtime`。创建和更新均使用自由画布的 operations 合同，不另设整张画布锁。 |
 | 创作和任务 | 在同一前缀下使用 `/creation-conversations`、`/tasks` 和 `GET /tasks/:id/text-events`，支持系统文本、图片和视频模型。先 `POST /tasks/quote` 计算 `maxChargeMicrocredits`，再 `POST /tasks` 提交原参数、确认上限和 `idempotencyKey`。多图拆单时确认合计，每项使用独立幂等键和单项上限。超过限额返回 409。产物属于当前团队，订单使用发起成员的团队额度。 |
 
@@ -27,7 +43,9 @@ description: 信封、错误码与 OpenAPI
 
 权限、资金及引用冲突应读信封 `reason`，例如 `team_owner_required`、`team_invitation_expired`、`team_credits_insufficient` 和 `team_asset_referenced`。请求规范见 `GET /api/openapi.yaml`。
 
-小组的邀请候选限所属公司成员，小组邀请另带 `parentName`。离开公司会撤销其直属小组未处理的邀请并退出已加入的小组，各空间分别回收可用额度。所有成员可以查看当前公共池余额，只有所有者可见完整池账户和全员额度。根空间的 `fund` 和 `withdraw` 在所有者个人钱包与公司池之间划转，小组的同名操作只在公司池与本组池之间划转。公司与小组分别记录自己的划转流水，所有者个人账只记真实进出其个人钱包的部分。
+上级团队所有者与管理员可管理下属团队名册和邀请，负责人管理本团队。下属团队仅接受上级团队的有效成员。管理权不自动授予团队画布访问权。退出上级团队会撤销该用户收到的下属团队待处理邀请，并逐空间回收其未使用的额度。仍负责团队时返回 409 `team_handover_required`。
+
+顶层团队所有者可在自己的个人钱包与该团队公共池之间划转。上级团队所有者通过 `GET /teams/:teamId/budget` 查看下属团队公共池与成员额度，通过下属团队的 `fund`、`withdraw` 调拨团队预算。上级团队所有者和团队负责人均可在下属团队内 `allocate`、`reclaim`。团队管理员无额外财务权限。
 
 ## 镜头对白与完整提示词同步
 

@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,45 +19,90 @@ func teamError(status int, reason ErrorReason, message string) *AppError {
 
 func teamNotFound(err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return NotFound("团队内容不存在或不可访问")
+		return NotFound("空间内容不存在或不可访问")
 	}
 	return err
 }
 
-func teamMemberAccess(repo *repository.Repository, userID, teamID string, ownerOnly bool) (*model.TeamMembership, error) {
+type teamPermission int
+
+const (
+	teamContent teamPermission = iota
+	teamRoster
+	teamPeople
+	teamAssets
+	teamOwnership
+)
+
+func teamMemberAccess(repo *repository.Repository, userID, teamID string, permission teamPermission) (*model.TeamMembership, error) {
 	member, err := repo.TeamMembershipForUser(teamID, userID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, teamError(http.StatusForbidden, "team_access_denied", "你没有访问该团队的权限")
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	if ownerOnly && member.Role != model.TeamOwner {
-		return nil, teamError(http.StatusForbidden, "team_owner_required", "仅团队所有者可以执行此操作")
+	if err == nil {
+		switch permission {
+		case teamContent, teamRoster:
+			return member, nil
+		case teamPeople:
+			if member.ManagesSubteams() || member.Role == model.TeamLeader {
+				return member, nil
+			}
+		case teamAssets:
+			if member.ManagesAssets() {
+				return member, nil
+			}
+		case teamOwnership:
+			if member.Role == model.TeamOwner {
+				return member, nil
+			}
+		}
 	}
-	return member, nil
+	// 公司管理人员可以维护小组名册，但不因此取得该小组的创作身份。
+	if permission == teamPeople || permission == teamRoster {
+		team, e := repo.ActiveTeam(teamID)
+		if e != nil {
+			return nil, teamNotFound(e)
+		}
+		if team.ParentID != "" {
+			parent, e := repo.TeamMembershipForUser(team.ParentID, userID)
+			if e == nil && parent.ManagesSubteams() {
+				return parent, nil
+			}
+			if e != nil && !errors.Is(e, gorm.ErrRecordNotFound) {
+				return nil, e
+			}
+		}
+	}
+	if err == nil {
+		return nil, teamError(403, "team_owner_required", "当前角色没有此操作权限")
+	}
+	return nil, teamError(403, "team_access_denied", "你没有访问该空间的权限")
 }
 
-func (s *Service) requireTeamMember(userID, teamID string, ownerOnly bool) (*model.TeamMembership, error) {
-	return teamMemberAccess(s.repo, userID, teamID, ownerOnly)
+func (s *Service) requireTeamMember(userID, teamID string, permission teamPermission) (*model.TeamMembership, error) {
+	return teamMemberAccess(s.repo, userID, teamID, permission)
 }
 
 func (s *Service) WorkspaceContentKey(actorID, teamID string) (string, error) {
 	if teamID == "" {
 		return actorID, nil
 	}
-	if _, err := s.requireTeamMember(actorID, teamID, false); err != nil {
+	if _, err := s.requireTeamMember(actorID, teamID, teamContent); err != nil {
 		return "", err
 	}
 	return model.TeamContentKey(teamID), nil
 }
 
-func (s *Service) withTeamWrite(userID, teamID string, ownerOnly bool, write func(*repository.Repository, *model.TeamMembership) error) error {
+func (s *Service) withTeamWrite(userID, teamID string, permission teamPermission, write func(*repository.Repository, *model.TeamMembership) error) error {
 	return s.repo.Transaction(func(tx *repository.Repository) error {
-		if _, err := tx.LockTeam(teamID); err != nil {
+		team, err := tx.LockTeam(teamID)
+		if err != nil {
 			return teamNotFound(err)
 		}
-		member, err := teamMemberAccess(tx, userID, teamID, ownerOnly)
+		if team.Status != model.TeamActive {
+			return Forbidden("空间已停用")
+		}
+		member, err := teamMemberAccess(tx, userID, teamID, permission)
 		if err != nil {
 			return err
 		}
@@ -76,36 +120,68 @@ func (s *Service) GetTeam(userID, teamID string) (*repository.TeamSummary, error
 }
 
 func (s *Service) CreateTeam(userID, name string) (*repository.TeamSummary, error) {
-	return s.createTeamSpace(userID, "", name)
+	return s.createTeamSpace(userID, name, "", userID)
 }
 
-func (s *Service) CreateTeamGroup(userID, companyID, name string) (*repository.TeamSummary, error) {
-	if companyID == "" {
+func (s *Service) CreateTeamGroup(userID, parentID, name, leaderID string) (*repository.TeamSummary, error) {
+	if parentID == "" {
 		return nil, BadAuthRequest("请选择所属公司")
 	}
-	return s.createTeamSpace(userID, companyID, name)
+	if leaderID == "" {
+		leaderID = userID
+	}
+	return s.createTeamSpace(userID, name, parentID, leaderID)
 }
 
-func (s *Service) createTeamSpace(userID, companyID, name string) (*repository.TeamSummary, error) {
+func parseTeamName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 80 {
-		return nil, BadAuthRequest("团队名称须为 1–80 个字符")
+		return "", BadAuthRequest("名称须为 1–80 个字符")
 	}
-	team := model.Team{ID: newID(), Name: name, OwnerUserID: userID, ParentID: companyID, Status: model.TeamActive}
+	return name, nil
+}
+
+func (s *Service) RenameTeam(actor, id, name string) error {
+	name, err := parseTeamName(name)
+	if err != nil {
+		return err
+	}
+	return s.withTeamWrite(actor, id, teamPeople, func(tx *repository.Repository, _ *model.TeamMembership) error {
+		return tx.RenameTeam(id, name)
+	})
+}
+
+func (s *Service) createTeamSpace(userID, name, parentID, leaderID string) (*repository.TeamSummary, error) {
+	name, err := parseTeamName(name)
+	if err != nil {
+		return nil, err
+	}
+	team := model.Team{ID: newID(), Name: name, Type: model.SpaceTeam, CreatedBy: userID, OwnerUserID: userID, ParentID: parentID, Status: model.TeamActive}
 	member := model.TeamMembership{ID: newID(), TeamID: team.ID, UserID: userID, Role: model.TeamOwner, Status: model.TeamActive}
 	var parentName string
-	err := s.repo.Transaction(func(tx *repository.Repository) error {
-		if companyID != "" {
-			parent, err := tx.LockTeam(companyID)
+	err = s.repo.Transaction(func(tx *repository.Repository) error {
+		if parentID != "" {
+			parent, err := tx.LockTeam(parentID)
 			if err != nil {
 				return teamNotFound(err)
 			}
-			if _, err = teamMemberAccess(tx, userID, companyID, true); err != nil {
+			if parent.ParentID != "" {
+				return BadAuthRequest("只能在公司下创建小组")
+			}
+			creator, err := teamMemberAccess(tx, userID, parentID, teamContent)
+			if err != nil {
 				return err
 			}
-			if parent.ParentID != "" {
-				return BadAuthRequest("请在公司空间下创建小组")
+			if !creator.ManagesSubteams() && (!creator.CanCreateTeam || leaderID != userID) {
+				return Forbidden("没有创建小组或指定其他组长的权限")
 			}
+			if leaderID != userID {
+				if _, err = teamMemberAccess(tx, leaderID, parentID, teamContent); err != nil {
+					return err
+				}
+			}
+			team.OwnerUserID = ""
+			member.UserID, member.Role = leaderID, model.TeamLeader
 			parentName = parent.Name
 		}
 		user, err := tx.User(userID)
@@ -113,7 +189,7 @@ func (s *Service) createTeamSpace(userID, companyID, name string) (*repository.T
 			return teamNotFound(err)
 		}
 		if user.Status != model.UserStatusActive {
-			return Forbidden("账号状态不允许创建团队")
+			return Forbidden("账号状态不允许创建公司或小组")
 		}
 		if err = tx.AddTeam(&team); err != nil {
 			return err
@@ -126,18 +202,27 @@ func (s *Service) createTeamSpace(userID, companyID, name string) (*repository.T
 	if err != nil {
 		return nil, err
 	}
-	return &repository.TeamSummary{Team: team, ParentName: parentName, MembershipID: member.ID, Role: member.Role}, nil
+	summary := &repository.TeamSummary{Team: team, ParentName: parentName}
+	if userID == member.UserID {
+		summary.MembershipID, summary.Role = member.ID, member.Role
+	}
+	return summary, nil
 }
 
 func (s *Service) TeamMembers(userID, teamID string) ([]repository.TeamMemberView, error) {
-	if _, err := s.requireTeamMember(userID, teamID, false); err != nil {
+	actor, err := s.requireTeamMember(userID, teamID, teamRoster)
+	if err != nil {
 		return nil, err
 	}
-	return s.repo.ListTeamMembers(teamID)
+	rows, err := s.repo.ListTeamMembers(teamID)
+	if err == nil && actor.TeamID == teamID && actor.ManagesSubteams() {
+		err = s.repo.MemberSubteams(teamID, rows)
+	}
+	return rows, err
 }
 
 func (s *Service) SearchTeamCandidates(userID, teamID, query string) ([]repository.TeamInviteCandidate, error) {
-	if _, err := s.requireTeamMember(userID, teamID, true); err != nil {
+	if _, err := s.requireTeamMember(userID, teamID, teamPeople); err != nil {
 		return nil, err
 	}
 	query = strings.TrimSpace(query)
@@ -153,16 +238,16 @@ func (s *Service) InviteTeamUser(userID, teamID, inviteeID string) (*repository.
 		return nil, BadAuthRequest("请选择其他平台账号")
 	}
 	var result *repository.TeamInvitationView
-	err := s.withTeamWrite(userID, teamID, true, func(tx *repository.Repository, _ *model.TeamMembership) error {
+	err := s.withTeamWrite(userID, teamID, teamPeople, func(tx *repository.Repository, _ *model.TeamMembership) error {
 		eligible, err := tx.TeamInviteeEligible(teamID, inviteeID)
 		if err != nil {
 			return err
 		}
 		if !eligible {
-			return teamError(409, "team_invitee_ineligible", "请选择可用账号。邀请加入小组前，对方需先加入所属公司。")
+			return teamError(409, "team_invitee_ineligible", "请选择有效账号。加入小组前，对方需先加入所属公司。")
 		}
 		if _, err = tx.TeamMembershipForUser(teamID, inviteeID); err == nil {
-			return teamError(409, "team_already_member", "该用户已是团队成员")
+			return teamError(409, "team_already_member", "该用户已是当前空间的成员")
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
@@ -188,7 +273,7 @@ func (s *Service) InviteTeamUser(userID, teamID, inviteeID string) (*repository.
 }
 
 func (s *Service) TeamInvitations(userID, teamID string) ([]repository.TeamInvitationView, error) {
-	if _, err := s.requireTeamMember(userID, teamID, true); err != nil {
+	if _, err := s.requireTeamMember(userID, teamID, teamPeople); err != nil {
 		return nil, err
 	}
 	rows, err := s.repo.InvitationsForTeam(teamID)
@@ -224,7 +309,7 @@ func (s *Service) ResolveTeamInvitation(userID, teamID, invitationID, decision s
 			return teamNotFound(err)
 		}
 		if decision == model.InvitationRevoked {
-			if _, err = teamMemberAccess(tx, userID, teamID, true); err != nil {
+			if _, err = teamMemberAccess(tx, userID, teamID, teamPeople); err != nil {
 				return err
 			}
 		}
@@ -246,24 +331,13 @@ func (s *Service) ResolveTeamInvitation(userID, teamID, invitationID, decision s
 			return teamError(409, "team_invitation_resolved", "邀请已处理或已撤回")
 		}
 		if decision == model.InvitationAccepted {
-			if team.Status != model.TeamActive {
-				return Forbidden("该团队已停止接收成员")
-			}
-			if _, err = teamMemberAccess(tx, team.OwnerUserID, teamID, true); err != nil {
+			if _, err = teamMemberAccess(tx, result.InviterUserID, teamID, teamPeople); err != nil {
 				return err
 			}
-			eligible, err := tx.TeamInviteeEligible(teamID, userID)
-			if err != nil {
+			if err = checkTeamJoin(tx, team, userID); err != nil {
 				return err
 			}
-			if !eligible {
-				return Forbidden("账号或所属公司成员资格已失效")
-			}
-			member := model.TeamMembership{ID: newID(), TeamID: teamID, UserID: userID, Role: model.TeamMember, Status: model.TeamActive}
-			if err = tx.AddTeamMembership(&member); err != nil {
-				return err
-			}
-			if err = tx.OpenTeamWallets(teamID, member.ID, false); err != nil {
+			if err = joinTeam(tx, teamID, userID); err != nil {
 				return err
 			}
 		}
@@ -278,7 +352,11 @@ func (s *Service) ResolveTeamInvitation(userID, teamID, invitationID, decision s
 }
 
 func (s *Service) EndTeamMembership(userID, teamID, targetID string, self bool) error {
-	return s.withTeamWrite(userID, teamID, !self, func(tx *repository.Repository, actor *model.TeamMembership) error {
+	permission := teamPeople
+	if self {
+		permission = teamContent
+	}
+	return s.withTeamWrite(userID, teamID, permission, func(tx *repository.Repository, actor *model.TeamMembership) error {
 		target := actor
 		if !self {
 			var err error
@@ -288,13 +366,29 @@ func (s *Service) EndTeamMembership(userID, teamID, targetID string, self bool) 
 			}
 		}
 		if target.Role == model.TeamOwner {
-			return teamError(409, "team_owner_cannot_leave", "团队所有者不能退出或被移除")
+			return teamError(409, "team_owner_cannot_leave", "公司所有者不能退出或被移除")
+		}
+		if target.Role == model.TeamLeader {
+			return teamError(409, "team_handover_required", "请先交接组长职务")
+		}
+		if !self && target.Role == model.TeamAdmin && actor.Role != model.TeamOwner {
+			return Forbidden("仅所有者可移除管理员")
 		}
 		groups, err := tx.GroupsForDepartingMember(teamID, target.UserID)
 		if err != nil {
 			return err
 		}
 		now := time.Now()
+		for _, group := range groups {
+			if group.Role == model.TeamLeader {
+				return teamError(409, "team_handover_required", "请先交接所负责的小组，再退出公司")
+			}
+		}
+		if target.Role == model.TeamAdmin {
+			if err := tx.RevokeIssuedTeamInvites(teamID, target.UserID, true); err != nil {
+				return err
+			}
+		}
 		if err := tx.RevokeGroupInvitations(teamID, target.UserID, now); err != nil {
 			return err
 		}

@@ -20,7 +20,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return nil, err
 	}
-	member, err := s.requireTeamMember(actorID, teamID, false)
+	member, err := s.requireTeamMember(actorID, teamID, teamContent)
 	if err != nil {
 		return nil, err
 	}
@@ -30,10 +30,18 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	}
 	storageKey := model.TeamContentKey(teamID)
 	canvasID := req.ProjectID
+	var canvasTitle string
 	if canvasID != "" {
-		if _, err := s.repo.CanvasProjectMetadataForUser(storageKey, canvasID); err != nil {
+		canvas, err := s.repo.CanvasProjectMetadataForUser(storageKey, canvasID)
+		if err != nil {
 			return nil, teamNotFound(err)
 		}
+		canvasTitle = canvas.Title
+	}
+	metadata, _ := req.Input["metadata"].(map[string]any)
+	attribution := model.TeamOrderAttribution(canvasID, canvasTitle, metadata)
+	if len(attribution.TeamShotID) > 512 || len(attribution.TeamNodeID) > 256 || len([]rune(attribution.TeamShotTitle)) > 240 {
+		return nil, BadAuthRequest("镜头编号、节点编号或镜头名称过长")
 	}
 	var id, digest string
 	if !quoteOnly {
@@ -104,6 +112,23 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	task.ID, task.SubmissionHash, task.ProjectID, task.BillingOrderID = id, digest, canvasID, order.ID
 	task.AuthorizedChargeMicrocredits = order.AmountMicrocredits
 	order.TaskID, order.IdempotencyKey, order.TeamID, order.MembershipID = id, "task:"+id, teamID, member.ID
+	if retryOf, ok := metadata["retryOf"].(string); ok && retryOf != "" && canvasID != "" {
+		original, err := s.repo.TeamRetryShot(teamID, canvasID, retryOf, mode)
+		if err != nil {
+			return nil, err
+		}
+		attribution.CanvasCreationID = original.CanvasCreationID
+		if original.TeamShotID != "" {
+			attribution.TeamShotID, attribution.TeamShotTitle = original.TeamShotID, original.TeamShotTitle
+		}
+	}
+	if canvasID != "" {
+		attribution.CanvasTarget, err = canvasTarget(metadata, mode)
+		if err != nil {
+			return nil, err
+		}
+	}
+	order.TeamCostAttribution = attribution
 	order.Scene, order.BillingAccountID, order.ChargeLimitSet, order.ChargeLimitMicrocredits = "team_"+mode, model.TeamMemberCreditAccountID(member.ID), true, order.AmountMicrocredits
 	policy, err := s.RuntimePolicy()
 	if err != nil {
@@ -308,7 +333,7 @@ func (s *Service) authorizeQueuedTeamTask(task *model.Task, teamID string) error
 	if err != nil {
 		return err
 	}
-	member, err := s.requireTeamMember(order.UserID, teamID, false)
+	member, err := s.requireTeamMember(order.UserID, teamID, teamContent)
 	if err != nil {
 		return err
 	}

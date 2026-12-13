@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Input, type InputRef } from "antd";
-import { Building2, Check, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "@/components/ui/icons";
+import { Building2, Check, Coins, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "@/components/ui/icons";
 import { useLocation, useNavigate } from "react-router";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
 import { teamCredits, teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { listTeams, type SpaceCreditOverview, type TeamSpaceCredit } from "@/services/api/teams";
+import { teamRoleLabels, listTeams, type SpaceCreditOverview, type TeamSpaceCredit } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
 import { openTeamCreation } from "./team-creation-dialog";
 import "./team-spaces.css";
@@ -52,8 +52,8 @@ function SpaceRows({ spaces, personalBalance, filter = "", activeId, onChoose }:
                             <span className="space-directory-name">
                                 <strong>{space.name}</strong>
                                 <small>
-                                    {space.parentId ? `${space.parentName} · 小组` : space.id ? "公司 / 独立团队" : "个人钱包"}
-                                    {space.role === "owner" ? " · 所有者" : ""}
+                                    {space.parentName ? `${space.parentName} · 小组` : space.id ? "公司" : "个人钱包"}
+                                    {space.role ? ` · ${teamRoleLabels[space.role]}` : ""}
                                 </small>
                             </span>
                             {current ? <Check className="size-4 shrink-0" aria-label="当前空间" /> : null}
@@ -105,10 +105,21 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
     };
     const query = creditsEnabled ? overview : list;
     const spaces = creditsEnabled ? overview.data && creditRows(overview.data) : list.data;
+    const totalAvailable = creditsEnabled && overview.data ? overview.data.personal.availableMicrocredits + overview.data.spaces.reduce((sum, space) => sum + space.availableMicrocredits, 0) : undefined;
+
     return (
         <AppModal
             centered
-            title="切换空间"
+            title={
+                <span className="team-modal-heading">
+                    <span className="team-modal-heading-icon">
+                        <Layers2 aria-hidden className="size-5" />
+                    </span>
+                    <span className="team-modal-heading-text">
+                        <strong>切换空间</strong>
+                    </span>
+                </span>
+            }
             open={open}
             onCancel={() => setOpen(false)}
             width={560}
@@ -118,6 +129,15 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
             footer={null}
         >
             <div className="space-directory">
+                {creditsEnabled && totalAvailable !== undefined ? (
+                    <div className="space-directory-summary">
+                        <span className="inline-flex items-center gap-1.5">
+                            <Coins className="size-4 text-foreground" aria-hidden />
+                            我的跨空间可用总额（共 {(spaces?.length ?? 0) + 1} 个空间）
+                        </span>
+                        <strong>{teamCredits(totalAvailable)} 积分</strong>
+                    </div>
+                ) : null}
                 <Input ref={searchRef} allowClear prefix={<Search className="size-4 text-muted-foreground" aria-hidden />} aria-label="搜索空间" placeholder="搜索个人空间、公司或小组" value={search} onChange={(event) => setSearch(event.target.value)} />
                 <div className="space-directory-scroll">
                     {query.isError ? (
@@ -138,14 +158,13 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
                 </div>
                 <footer className="space-directory-footer">
                     <Button
-                        type="text"
                         icon={<Plus className="size-4" />}
                         onClick={() => {
                             setOpen(false);
                             openTeamCreation();
                         }}
                     >
-                        创建团队
+                        创建公司
                     </Button>
                     {creditsEnabled ? (
                         <Button
@@ -156,7 +175,7 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
                                 openWorkspaceWallet();
                             }}
                         >
-                            个人钱包
+                            打开个人钱包
                         </Button>
                     ) : null}
                 </footer>
@@ -171,6 +190,7 @@ export function PersonalSpaceCreditOverview() {
     const navigate = useNavigate();
     if (!visible) return null;
     const data = overview.isError ? undefined : overview.data;
+    const totalAvailable = data ? data.personal.availableMicrocredits + data.spaces.reduce((sum, space) => sum + space.availableMicrocredits, 0) : undefined;
     return (
         <section className="space-credit-home" aria-label="我的空间积分">
             <header>
@@ -178,15 +198,20 @@ export function PersonalSpaceCreditOverview() {
                     <Layers2 className="size-4" aria-hidden />
                     我的空间积分
                 </h2>
+                {totalAvailable !== undefined ? (
+                    <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium tabular-nums">
+                        可用合计 <strong>{teamCredits(totalAvailable)}</strong> 积分
+                    </span>
+                ) : null}
             </header>
             {overview.isError ? (
-                <Alert type="error" title="积分读取失败" description={overview.error.message} action={<Button onClick={() => void overview.refetch()}>重试</Button>} />
+                <Alert className="mt-3" type="error" title="积分读取失败" description={overview.error.message} action={<Button onClick={() => void overview.refetch()}>重试</Button>} />
             ) : data ? (
                 <div className="space-credit-home-list">
                     <SpaceRows spaces={creditRows(data)} personalBalance={data.personal.availableMicrocredits} onChoose={(id) => (id ? navigate(`/teams/${encodeURIComponent(id)}/wallet`) : openWorkspaceWallet())} />
                 </div>
             ) : (
-                <p className="space-directory-empty" role="status">
+                <p className="space-directory-empty mt-3" role="status">
                     正在读取积分…
                 </p>
             )}

@@ -51,42 +51,98 @@ paths:
     get:
       tags: [teams]
       summary: 当前账号已加入的团队及本人角色、成员关系 ID
-      responses: { '200': { description: data 为本人有效成员关系的空间数组，小组另有 parentId 和 parentName } }
+      responses: { '200': { description: data 为本人有效成员关系的空间数组，返回 createdBy、role、canCreateTeam，小组另有 parentId 和 parentName } }
     post:
       tags: [teams]
-      summary: 创建团队、所有者成员关系和零余额账户
+      summary: 创建顶层团队及零余额账户
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } } }
       responses: { '200': { description: data 为团队与当前成员关系 } }
   /teams/credit-overview:
     get:
       tags: [teams]
-      summary: 一次读取个人钱包及已加入的所有公司、小组的积分（需开启积分）
+      summary: 一次读取个人钱包及已加入的所有团队的积分（需开启积分）
       responses:
         '200': { description: 'data.personal 为个人可用和冻结，data.spaces[] 含 teamId、name、parentId、parentName、role、availableMicrocredits、reservedMicrocredits 和 poolAvailableMicrocredits。公共池与冻结均不计入成员可用额度。' }
         '403': { $ref: '#/components/responses/Error' }
   /teams/{teamId}/groups:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    get: { tags: [teams], summary: 公司所有者和管理员查看小组, responses: { '200': { description: 小组列表含 leaderName 和 memberCount。仅开启积分时向公司所有者返回 poolAvailableMicrocredits } } }
     post:
       tags: [teams]
-      summary: 公司所有者创建直属小组及零余额账户
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } } }
-      responses: { '200': { description: 含所属公司和所有者成员关系的小组摘要 }, '403': { $ref: '#/components/responses/Error' } }
+      summary: 在有建队权限的顶层团队下创建下属团队，管理人员可指定负责人
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { leaderUserId: {type: string}, name: { type: string, minLength: 1, maxLength: 80 } } } } } }
+      responses: { '200': { description: 下属团队摘要，仅本人担任负责人时返回成员关系 }, '403': { $ref: '#/components/responses/Error' } }
+  /teams/{teamId}/members/{membershipId}/permissions:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamMembershipID' }]
+    post:
+      tags: [teams]
+      summary: 任免管理员、授权建队、交接所有权或负责人
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [promote, demote, grant, revoke, owner, leader] } } } } } }
+      responses: { '200': { description: 角色或权限已更新 } }
+  /teams/{teamId}/budget:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    get: { tags: [teams], summary: 上级团队所有者查看下属团队预算, responses: { '200': { description: pool 和 members } } }
+  /teams/{teamId}/invite-code:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    get:
+      tags: [teams]
+      summary: 管理人员分页查看空间的有效、已过期和已停用邀请链接
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100, default: 3 } }
+      responses:
+        '200': { description: data 含 links、total、page 和 pageSize，有效邀请在前。每项含 id、teamId、expiresAt、expired 和 code，旧版邀请无 code。手动停用后返回 revokedAt。存在 revokedAt 或 expired 为 true 时不可用于预览或加入。 }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [teams]
+      summary: 新增独立邀请链接
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [days], properties: { days: { type: integer, minimum: 1, maximum: 30 } } } } } }
+      responses: { '200': { description: id、teamId、code、expiresAt 和 expired } }
+  /teams/{teamId}/invite-code/{linkId}:
+    parameters:
+      - { $ref: '#/components/parameters/TeamID' }
+      - { name: linkId, in: path, required: true, schema: { type: string }, description: 邀请记录 ID }
+    delete:
+      tags: [teams]
+      summary: 停用空间内指定的一条邀请链接
+      responses:
+        '200': { description: 已停用 }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /team-codes/preview:
+    post:
+      tags: [teams]
+      summary: 预览邀请码对应空间
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, minLength: 16, maxLength: 16 } } } } } }
+      responses: { '200': { description: 目标空间信息 } }
+  /team-codes/join:
+    post:
+      tags: [teams]
+      summary: 确认使用邀请码加入
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, minLength: 16, maxLength: 16 } } } } } }
+      responses: { '200': { description: 目标空间信息 } }
   /teams/{teamId}:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    patch:
+      tags: [teams]
+      summary: 管理人员修改团队名称
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } } }
+      responses: { '200': { description: 名称已更新 } }
     get: { tags: [teams], summary: 获取自己有权访问的团队, responses: { '200': { description: 团队摘要 } } }
   /teams/{teamId}/members:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
-    get: { tags: [teams], summary: 读取团队成员的公开标识与角色, responses: { '200': { description: 活跃成员清单 } } }
+    get: { tags: [teams], summary: 读取成员的公开标识与角色, responses: { '200': { description: 活跃成员清单。公司管理人员查看公司名册时还可见所属小组名称 groups 和标识 groupIds } } }
   /teams/{teamId}/invite-candidates:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     get:
       tags: [teams]
-      summary: 所有者按账号精确匹配或显示名称查找可邀请用户
+      summary: 空间管理人员按账号精确匹配或显示名称查找可邀请用户
       parameters: [{ in: query, name: q, required: true, schema: { type: string, minLength: 1, maxLength: 80 } }]
       responses: { '200': { description: 最多 20 个公开候选，含 id、username、displayName 和邀请状态 } }
   /teams/{teamId}/invitations:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
-    get: { tags: [teams], summary: 所有者查看本团队最近的邀请, responses: { '200': { description: 邀请数组 } } }
+    get: { tags: [teams], summary: 空间管理人员查看邀请, responses: { '200': { description: 邀请数组 } } }
     post:
       tags: [teams]
       summary: 向选定的已有账号发送七天有效的邀请
@@ -94,7 +150,7 @@ paths:
       responses: { '200': { description: 新建或已存在的同一条待处理邀请 } }
   /teams/{teamId}/invitations/{id}/revoke:
     parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamRecordID' }]
-    post: { tags: [teams], summary: 所有者撤回待处理邀请, responses: { '200': { description: 撤回后的邀请 }, '409': { $ref: '#/components/responses/Error' } } }
+    post: { tags: [teams], summary: 管理人员撤回待处理邀请, responses: { '200': { description: 撤回后的邀请 }, '409': { $ref: '#/components/responses/Error' } } }
   /team-invitations:
     get: { tags: [teams], summary: 当前账号的待处理邀请, responses: { '200': { description: 只含发给本人且未过期的邀请 } } }
   /team-invitations/{id}/accept:
@@ -105,13 +161,59 @@ paths:
     post: { tags: [teams], summary: 本人拒绝邀请, responses: { '200': { description: 已拒绝的邀请 }, '409': { $ref: '#/components/responses/Error' } } }
   /teams/{teamId}/members/{membershipId}:
     parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamMembershipID' }]
-    delete: { tags: [teams], summary: 所有者移除成员并回收其可用额度, responses: { '200': { description: 已移除 } } }
+    delete: { tags: [teams], summary: 管理人员移除成员并回收其可用额度, responses: { '200': { description: 已移除 } } }
   /teams/{teamId}/leave:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     post: { tags: [teams], summary: 普通成员退出团队，保留团队内容, responses: { '200': { description: 已退出 }, '409': { $ref: '#/components/responses/Error' } } }
+  /teams/{teamId}/consumption:
+    parameters: &teamCostFilters
+      - { $ref: '#/components/parameters/TeamID' }
+      - { in: query, name: from, schema: { type: string, format: date }, description: 与 to 同传，含东八区首日 }
+      - { in: query, name: to, schema: { type: string, format: date }, description: 含东八区末日 }
+      - { in: query, name: timeBasis, schema: { type: string, enum: [booked, created], default: booked } }
+      - { in: query, name: includeGroups, schema: { type: boolean } }
+      - { in: query, name: spaceId, schema: { type: string } }
+      - { in: query, name: userId, schema: { type: string } }
+      - { in: query, name: canvasId, schema: { type: string } }
+      - { in: query, name: folderId, schema: { type: string } }
+      - { in: query, name: noFolder, schema: { type: boolean } }
+      - { in: query, name: shotId, schema: { type: string }, description: 需同时指定 canvasId }
+      - { in: query, name: noShot, schema: { type: boolean } }
+      - { in: query, name: model, schema: { type: string } }
+      - { in: query, name: capability, schema: { type: string, enum: [image, video, text] } }
+      - { in: query, name: status, schema: { type: string, enum: [settled, refunded, reserved, running, uncertain] } }
+      - { in: query, name: source, schema: { type: string, enum: [canvas, create, unknown] } }
+    get:
+      tags: [teams]
+      summary: 按项目、成员和镜头分析团队生成消费
+      description: 团队管理员与普通成员仅可查本人。负责人可查本团队，上级团队所有者可汇总全部下属团队。金额单位为微积分。
+      parameters:
+        - { in: query, name: view, required: true, schema: { type: string, enum: [canvases, shots, members, matrix, models, folders, days, orders, cards] } }
+        - { in: query, name: canvasIds, description: cards 视图限定当前空间，重复参数传多个画布, schema: { type: array, maxItems: 200, items: { type: string } } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, default: 20 } }
+      responses: { '200': { description: data 包含 summary、groups、orders，订单按页返回，cards 只查询分组 }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /teams/{teamId}/consumption/export.csv:
+    parameters: *teamCostFilters
+    get:
+      tags: [teams]
+      summary: 导出筛选范围内的全量订单或分组统计
+      parameters:
+        - { in: query, name: view, required: true, schema: { type: string, enum: [canvases, shots, members, matrix, models, folders, days, orders] } }
+      responses:
+        '200': { description: UTF-8 BOM CSV，金额为积分, content: { text/csv: { schema: { type: string, format: binary } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  /teams/{teamId}/consumption/export.xlsx:
+    parameters: *teamCostFilters
+    get:
+      tags: [teams]
+      summary: 导出同一数据快照下的项目账单与抽卡试算
+      responses:
+        '200': { description: Excel 工作簿，金额为积分，采购成本选填, content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } } }
+        '403': { $ref: '#/components/responses/Error' }
   /teams/{teamId}/wallet:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
-    get: { tags: [teams], summary: 查看本人空间额度和公共待分配积分, responses: { '200': { description: myAccount、poolAvailableMicrocredits 及所有者专属的 pool、members } } }
+    get: { tags: [teams], summary: 查看本人空间额度和公共待分配积分, responses: { '200': { description: myAccount、poolAvailableMicrocredits 及所有者和负责人可见的 pool、members } } }
   /teams/{teamId}/workspace/tasks/quote:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     post:
@@ -130,16 +232,16 @@ paths:
     get: { tags: [teams], summary: 分页查询团队明细，普通成员仅见本人团队账, responses: { '200': { description: entries、total、page、limit } } }
   /teams/{teamId}/wallet/fund:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
-    post: { tags: [teams], summary: 公司从所有者个人钱包转入，小组从所属公司公共池转入, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
+    post: { tags: [teams], summary: 所有者向根空间转入个人额度或向下属团队拨入上级团队预算, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
   /teams/{teamId}/wallet/withdraw:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
-    post: { tags: [teams], summary: 公司转回所有者个人钱包，小组转回所属公司公共池, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
+    post: { tags: [teams], summary: 所有者将根空间额度转回个人或将下属团队预算退回上级团队, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
   /teams/{teamId}/members/{membershipId}/allocate:
     parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamMembershipID' }]
-    post: { tags: [teams], summary: 所有者划拨团队可用余额给指定成员, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
+    post: { tags: [teams], summary: 所有者或负责人划拨团队可用余额给指定成员, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
   /teams/{teamId}/members/{membershipId}/reclaim:
     parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamMembershipID' }]
-    post: { tags: [teams], summary: 所有者将成员未冻结余额回收到团队资金池, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
+    post: { tags: [teams], summary: 所有者或负责人将成员未冻结余额回收到团队资金池, requestBody: { $ref: '#/components/requestBodies/TeamTransfer' }, responses: { '200': { description: 转账及出入账户 } } }
   /teams/{teamId}/asset-publications:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     post:

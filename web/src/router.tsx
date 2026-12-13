@@ -85,7 +85,10 @@ const AdminReferralPage = lazyAdminPage(() => import("@/pages/admin/referral/ref
 const UserLayout = preloadableLazy(() => import("@/layouts/user-layout"));
 const TeamWorkspacePage = preloadableLazy(() => import("@/pages/teams/team-workspace-page"));
 const TeamMembersPage = preloadableLazy<object>(() => import("@/pages/teams/members").then((module) => ({ default: module.TeamMembersPane })));
+const CompanyGroupsPage = preloadableLazy(() => import("@/pages/teams/groups"));
 const TeamWalletPage = preloadableLazy<object>(() => import("@/pages/teams/wallet").then((module) => ({ default: module.TeamWalletPane })));
+const TeamConsumptionPage = preloadableLazy<{ mode: "overview" }>(() => import("@/pages/teams/consumption"));
+const TeamBillingPage = preloadableLazy<object>(() => import("@/pages/teams/consumption").then((module) => ({ default: module.TeamBillingPage })));
 
 function deferred(element: ReactNode, fallback: ReactNode = <WorkspaceRouteLoader />) {
     return <Suspense fallback={fallback}>{element}</Suspense>;
@@ -197,7 +200,10 @@ const routes: RouteObject[] = [
                     { path: "assets", element: deferred(<AssetsPage />) },
                     { path: "create", element: <RequireFeature feature="creditsEnabled">{deferred(<CreatePage />)}</RequireFeature> },
                     { path: "members", element: deferred(<TeamMembersPage />) },
+                    { path: "groups/:groupId?", element: deferred(<CompanyGroupsPage />) },
                     { path: "wallet", element: <RequireFeature feature="creditsEnabled">{deferred(<TeamWalletPage />)}</RequireFeature> },
+                    { path: "consumption", element: <RequireFeature feature="creditsEnabled">{deferred(<TeamConsumptionPage mode="overview" />)}</RequireFeature> },
+                    { path: "billing", element: <RequireFeature feature="creditsEnabled">{deferred(<TeamBillingPage />)}</RequireFeature> },
                     { path: "*", element: deferred(<NotFound />) },
                 ],
             },

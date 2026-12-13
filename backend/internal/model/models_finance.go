@@ -55,7 +55,8 @@ type BillingOrder struct {
 	ID                            string `json:"id" gorm:"primaryKey;size:36"`
 	UserID                        string `json:"userId" gorm:"size:36;index;uniqueIndex:idx_billing_user_idempotency,priority:1"`
 	BillingAccountID              string `json:"billingAccountId" gorm:"size:80;index"`
-	TeamID                        string `json:"teamId,omitempty" gorm:"size:36;index"`
+	TeamID                        string `json:"teamId,omitempty" gorm:"size:36;index;index:idx_team_cost_canvas,priority:1;index:idx_team_cost_settled,priority:1"`
+	TeamCostAttribution           `json:"-" gorm:"embedded"`
 	MembershipID                  string `json:"membershipId,omitempty" gorm:"size:36;index"`
 	// 仅管理端列表填充，不入库。
 	UserDisplayName string `json:"userDisplayName,omitempty" gorm:"-"`
@@ -124,7 +125,7 @@ type BillingOrder struct {
 	ResolvedBy           string        `json:"resolvedBy,omitempty" gorm:"index;size:36"`
 	ResolutionNote       string        `json:"resolutionNote,omitempty" gorm:"size:500"`
 	StartedAt            *time.Time    `json:"startedAt"`
-	SettledAt            *time.Time    `json:"settledAt"`
+	SettledAt            *time.Time    `json:"settledAt" gorm:"index:idx_team_cost_settled,priority:2"`
 	RefundedAt           *time.Time    `json:"refundedAt"`
 	CreatedAt            time.Time     `json:"createdAt" gorm:"index"`
 	UpdatedAt            time.Time     `json:"updatedAt"`

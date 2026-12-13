@@ -24,7 +24,7 @@ import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
 import { openSpaceDirectory } from "./team-space-directory";
 import { BrandMark, Coins, PanelLeftClose, PanelLeftOpen } from "@/components/ui/icons";
 
-const TEAM_PAGE_TITLES: Record<string, string> = { "/members": "成员与邀请", "/wallet": "团队积分" };
+const TEAM_PAGE_TITLES: Record<string, string> = { "/groups": "小组管理", "/members": "成员与邀请", "/wallet": "空间积分", "/consumption": "消费分析", "/billing": "账单明细" };
 
 export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { sidebarOpen: boolean; onToggleSidebar: () => void; onNavigate: () => void }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
@@ -48,7 +48,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
     const spaceLabel = `${spaceTitle} ${spaceBalance}，查看各空间额度`;
     const pagePath = workspacePagePath(pathname);
     const sectionKey = workspacePageTitleKey(pagePath);
-    const pageTitle = sectionKey ? t(sectionKey) : teamId ? TEAM_PAGE_TITLES[pagePath] : undefined;
+    const pageTitle = sectionKey ? t(sectionKey) : teamId ? TEAM_PAGE_TITLES[pagePath.startsWith("/groups/") ? "/groups" : pagePath] : undefined;
     const balance = availableMicrocredits === null ? "--" : formatCreditDisplay(availableMicrocredits, currentLocale());
     const toggleLabel = t(sidebarOpen ? "shell.collapseSidebar" : "shell.expandSidebar");
 

@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 120
+const CurrentSchemaVersion int64 = 122
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -418,6 +418,9 @@ var schemaMigrations = []migration{
 	}},
 	{version: 115, name: "task_resource_references", checksum: "sha256:task-resource-references-v115", apply: migrateTaskResourceReferences},
 	{version: 116, name: "payment_reconciliation_bill_import", checksum: "sha256:payment-reconciliation-bill-import-v116", apply: migratePaymentReconciliationBillImport},
+	{version: 117, name: "team_cost_attribution", checksum: "sha256:team-cost-attribution-v117", apply: migrateTeamCostAttribution},
+	{version: 118, name: "team_organizations", checksum: "sha256:team-organizations-v118", apply: migrateTeamOrganizations},
+	{version: 119, name: "canvas_shots", checksum: "sha256:canvas-shots-v119", apply: migrateCanvasShots},
 	{version: 120, name: "feedback_task_id", checksum: "sha256:feedback-task-id-v120", apply: func(tx *gorm.DB) error {
 		if !tx.Migrator().HasTable(&model.UserFeedback{}) {
 			return tx.AutoMigrate(&model.UserFeedback{})
@@ -426,6 +429,13 @@ var schemaMigrations = []migration{
 			return nil
 		}
 		return tx.Migrator().AddColumn(&model.UserFeedback{}, "TaskID")
+	}},
+	{version: 121, name: "team_invite_links", checksum: "sha256:team-invite-links-v121", apply: migrateTeamInviteLinks},
+	{version: 122, name: "team_invite_revoked_at", checksum: "sha256:team-invite-revoked-at-v122", apply: func(tx *gorm.DB) error {
+		if tx.Migrator().HasColumn(&model.TeamInviteCode{}, "RevokedAt") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.TeamInviteCode{}, "RevokedAt")
 	}},
 }
 

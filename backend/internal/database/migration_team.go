@@ -8,7 +8,7 @@ import (
 )
 
 func teamModels() []any {
-	return []any{&model.Team{}, &model.TeamMembership{}, &model.TeamInvitation{}, &model.CreditTransfer{}, &model.TeamAssetPublication{}}
+	return []any{&model.Team{}, &model.TeamMembership{}, &model.TeamInvitation{}, &model.TeamInviteCode{}, &model.CreditTransfer{}, &model.TeamAssetPublication{}}
 }
 
 func migrateTeamWorkspaces(tx *gorm.DB) error {

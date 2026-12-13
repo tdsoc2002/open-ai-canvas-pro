@@ -107,7 +107,7 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
                 className={className}
                 style={style}
                 onClick={() => void openNotifications()}
-                aria-label={pendingInvitationCount ? `${label}，${pendingInvitationCount} 个待处理团队邀请` : label}
+                aria-label={pendingInvitationCount ? `${label}，${pendingInvitationCount} 个待处理的邀请` : label}
                 aria-haspopup="dialog"
                 title={title}
                 data-icon-only={showLabel ? undefined : true}

@@ -140,6 +140,8 @@ func Models() []any {
 		&model.WorkflowStepTask{},
 		&model.ProductionTaskLink{},
 		&model.CanvasProject{},
+		&model.CanvasShot{},
+		&model.CanvasCreation{},
 		&model.CanvasFolder{},
 		&model.CanvasSnapshot{},
 		&model.CanvasSnapshotResource{},

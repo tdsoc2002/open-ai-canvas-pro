@@ -205,11 +205,11 @@ func (s *Service) SaveWorkspaceAssetToLibrary(actorID, teamID, assetID, resource
 	if teamID == "" {
 		return s.canvasDomain().SaveAssetToLibrary(actorID, assetID, resourceID, actorID, true)
 	}
-	member, err := s.requireTeamMember(actorID, teamID, false)
+	member, err := s.requireTeamMember(actorID, teamID, teamContent)
 	if err != nil {
 		return nil, err
 	}
-	return s.canvasDomain().SaveAssetToLibrary(model.TeamContentKey(teamID), assetID, resourceID, actorID, member.Role == model.TeamOwner)
+	return s.canvasDomain().SaveAssetToLibrary(model.TeamContentKey(teamID), assetID, resourceID, actorID, member.ManagesAssets())
 }
 
 func (s *Service) DeleteUserAsset(userID string, id string) error {

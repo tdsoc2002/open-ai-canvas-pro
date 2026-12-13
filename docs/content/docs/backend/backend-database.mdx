@@ -5,6 +5,18 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 镜头和创作目标（Schema 119）
+
+`canvas_shots` 存储永久镜头 ID、所属空间、作品或独立画布范围、创建画布、集数、主号、补镜序号、展示镜号、名称及分镜行键。空间、范围、集数、主号和补镜序号组成唯一索引。创建时锁定画布，关联作品时同时锁定作品，服务端串行分号。
+
+`canvas_creations` 按空间、画布、创作根节点和媒体类型唯一登记创作 ID，记录当前镜头、独立素材序号和分镜行来源。订单增加带索引的 `billing_orders.canvas_creation_id`。新目标与计费预扣同事务入库。创作报表通过目标关联当前镜头，团队消费仍使用订单里的下单时镜头快照。升级不猜测旧订单对应的创作 ID，不改动积分。
+
+## 团队画布成本归属（Schema 117）
+
+版本 117 `team_cost_attribution` 在 `billing_orders` 新增 `team_source`、`team_canvas_id`、`team_canvas_title`、`team_node_id`、`team_shot_id` 和 `team_shot_title`，并建立团队与画布、团队与结算时间的组合索引。归属随订单写入，画布改名、删除及成员离队不改写已入账记录。团队和扣费人仍由订单的团队、成员关系和用户 ID 决定。镜号与节点仅用于统计。
+
+升级按订单的任务 ID 和团队内容归属分批回填。可关联的历史画布使用迁移时的名称，旧镜头优先取发起节点，再取结果节点。有明确创作页来源的无画布任务归入未关联画布，其余失去关联的旧订单保留为空来源，报表单列历史归属未知。迁移不重算价格、不更改余额或结算状态。
+
 ## 可续跑的支付对账（Schema 116）
 
 版本 116 `payment_reconciliation_bill_import` 将 `payment_reconciliation_items` 的商户订单号、渠道交易号和币种改为文本，保留渠道原值，并移除没有查询使用的两个订单号索引。新增的 `provider_paid_at`、`checked_at` 用于从已导入明细继续核对。
@@ -46,9 +58,17 @@ Redis 逻辑库不是防御恶意客户端的权限边界，只适合同一信�
 
 ## 团队空间与积分账户
 
+版本 118 `team_organizations` 新增 `teams.type`、`teams.created_by`、`team_memberships.can_create_team` 和 `team_invite_codes`。原所有者回填为创建者，有下属空间的根团队转为组织（`organization`），其他根空间转为独立团队（`independent`）。下属空间（`team`）沿用 `parent_id`，清空个人 `owner_user_id`，仅将有效成员关系中的原所有者角色改为 `leader`，保留已退出成员的历史角色。原空间、成员关系和账户 ID 不变。升级前备份全库，先迁移再同步发布前后端。旧程序不认识新角色，回退需恢复匹配版本的备份。
+
+当前团队层级只由 `teams.parent_id` 决定。空值（空字符串）代表顶层团队，其余指向所属顶层团队。新建团队的 `type` 统一写入 `team`，保留历史值，不再用它判断权限或要求升级。顶层团队的所有者由 `owner_user_id` 与有效的 `owner` 成员关系共同标识，可任命多个 `admin`，普通成员可单独获准创建下属团队。交接时事务锁定上级团队并更新角色，不修改创建者或钱包。
+
+版本 121 `team_invite_links` 将 `team_invite_codes` 的主键改为邀请记录 `id`，按 `(team_id, expires_at)` 查询空间内的有效邀请。新邀请记录签发时间 `created_at`，用站点 `.settings-key` 加密邀请码并存入 `code_cipher`，使用唯一的 SHA-256 摘要 `digest` 校验加入请求。迁移前的记录沿用原空间 ID 作为邀请 ID，保留摘要、签发人和到期时间，密文为空，仍可加入或停用。迁移站点时需一并保留原加密密钥。
+
+版本 122 `team_invite_revoked_at` 为 `team_invite_codes` 增加可空的 `revoked_at`。手动停用时按空间和邀请 ID 写入停用时间，保留记录。预览和加入只接受 `revoked_at` 为空且未到期的邀请。已删除的旧记录无法恢复。
+
 版本 106 `team_workspaces` 在 SQLite 和 PostgreSQL 使用同一组业务表。个人项目、画布、素材和历史任务不搬入团队，各团队从空库和零余额开始。
 
-版本 107 `company_workgroups` 为 `teams` 增加带索引的 `parent_id`。空串表示公司或独立团队，已有团队自动保留为独立空间，已有资金和作品继续属于原空间。小组指向一个根空间，成员须同时拥有有效的公司成员关系。公司与小组之间的划转在同一事务内更新双方公共账户，每侧流水记录各自的 `team_id`。`system_settings.feature_availability` 中的 `teamsEnabled` 缺失时按关闭处理。产生小组数据后，回退旧程序会失去父级权限与划转语义，回滚应恢复匹配版本的备份。
+版本 107 `company_workgroups` 为 `teams` 增加带索引的 `parent_id`。空串表示顶层团队，已有团队自动保留为独立空间，已有资金和作品继续属于原空间。下属团队指向一个顶层团队，成员须同时拥有有效的上级团队成员关系。上下级团队之间的划转在同一事务内更新双方公共账户，每侧流水记录各自的 `team_id`。`system_settings.feature_availability` 中的 `teamsEnabled` 缺失时按关闭处理。产生下属团队数据后，回退旧程序会失去父级权限与划转语义，回滚应恢复匹配版本的备份。
 
 | 表 | 归属与约束 |
 | --- | --- |

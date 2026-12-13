@@ -13,6 +13,11 @@ import (
 )
 
 func TestTeamMigrationPreservesPersonalPayerAndHolds(t *testing.T) {
+	withTeamMigrationDB(t, verifyTeamMigration)
+}
+
+func withTeamMigrationDB(t *testing.T, verify func(*testing.T, *gorm.DB)) {
+	t.Helper()
 	t.Run("SQLite", func(t *testing.T) {
 		db, err := Open(Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "v105.db")})
 		if err != nil {
@@ -23,7 +28,7 @@ func TestTeamMigrationPreservesPersonalPayerAndHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer conn.Close()
-		verifyTeamMigration(t, db)
+		verify(t, db)
 	})
 	t.Run("PostgreSQL", func(t *testing.T) {
 		dsn := strings.TrimSpace(os.Getenv("CANVAS_TEST_POSTGRES_DSN"))
@@ -61,7 +66,7 @@ func TestTeamMigrationPreservesPersonalPayerAndHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer isolated.Close()
-		verifyTeamMigration(t, db)
+		verify(t, db)
 	})
 }
 
@@ -91,6 +96,105 @@ func TestTeamMigrationKeepsExistingSpaceAsRoot(t *testing.T) {
 	var roots int64
 	if err := db.Model(&model.Team{}).Where("id = ? AND owner_user_id = ? AND name = ? AND parent_id = ''", "existing", "owner", "原工作室").Count(&roots).Error; err != nil || roots != 1 {
 		t.Fatalf("original space not preserved as root: count=%d err=%v", roots, err)
+	}
+}
+
+func TestTeamOrganizationMigration(t *testing.T) {
+	withTeamMigrationDB(t, verifyOrganizationMigration)
+}
+
+func TestTeamInviteLinksKeepOldDigest(t *testing.T) {
+	withTeamMigrationDB(t, func(t *testing.T, db *gorm.DB) {
+		if err := db.Exec(`CREATE TABLE team_invite_codes (
+			team_id varchar(36) PRIMARY KEY, digest varchar(64) NOT NULL,
+			issuer_id varchar(36) NOT NULL, expires_at timestamp NOT NULL)`).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("CREATE UNIQUE INDEX idx_team_invite_codes_digest ON team_invite_codes (digest)").Error; err != nil {
+			t.Fatal(err)
+		}
+		expiry := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+		if err := db.Exec("INSERT INTO team_invite_codes VALUES ('team', 'old', 'owner', ?)", expiry).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Transaction(migrateTeamInviteLinks); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.TeamInviteCode{ID: "second", TeamID: "team", Digest: "new", IssuerID: "owner", ExpiresAt: expiry}).Error; err != nil {
+			t.Fatal(err)
+		}
+		var old model.TeamInviteCode
+		if err := db.Where("digest = ?", "old").Take(&old).Error; err != nil || old.ID == "" || old.TeamID != "team" || old.IssuerID != "owner" || !old.ExpiresAt.Equal(expiry) || old.CodeCipher != "" {
+			t.Fatal("迁移后旧邀请丢失或内容变化", err)
+		}
+	})
+}
+
+func verifyOrganizationMigration(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := MigrateSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	// 在隔离库还原 117 版团队表，从 118 开始重新执行迁移。
+	for _, stmt := range []string{
+		"DELETE FROM schema_migrations WHERE version >= 118",
+		"DROP TABLE team_invite_codes",
+		"ALTER TABLE teams DROP COLUMN created_by",
+		"ALTER TABLE teams DROP COLUMN type",
+		"ALTER TABLE team_memberships DROP COLUMN can_create_team",
+		"INSERT INTO teams (id,name,owner_user_id,parent_id,status) VALUES ('o','组织','u','','active'),('g','团队','u','o','active'),('s','工作室','u','','active')",
+		"INSERT INTO team_memberships (id,team_id,user_id,role,status) VALUES ('root','o','u','owner','active'),('m','g','u','owner','active'),('former','g','u','owner','left'),('solo','s','u','owner','active'),('mo','o','v','member','active'),('mg','g','v','member','active')",
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []any{
+		&model.CreditAccount{Kind: model.CreditAccountTeamPool, TeamID: "g", AvailableMicrocredits: 700},
+		&model.CreditAccount{Kind: model.CreditAccountTeamMember, TeamID: "g", MembershipID: "m", AvailableMicrocredits: 250, ReservedMicrocredits: 50, Version: 6},
+		&model.CanvasProject{ID: "board", Title: "旧画布", UserID: model.TeamContentKey("g")},
+		&model.Asset{ID: "asset", UserID: model.TeamContentKey("g"), Title: "旧素材", Kind: "text", PayloadJSON: "{}"},
+		&model.TeamInvitation{ID: "inv", TeamID: "g", InviterUserID: "u", InviteeUserID: "x", Status: model.InvitationPending, ExpiresAt: time.Now().Add(time.Hour)},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := MigrateSchema(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RequireSchemaVersion(db); err != nil {
+		t.Fatal(err)
+	}
+	if !db.Migrator().HasIndex(&model.TeamMembership{}, "idx_team_active_member") || !db.Migrator().HasTable(&model.TeamInviteCode{}) {
+		t.Fatal("成员唯一索引或邀请码表缺失")
+	}
+	var err error
+	for id, kind := range map[string]string{"o": model.SpaceOrganization, "g": model.SpaceTeam, "s": model.SpaceIndependent} {
+		var team model.Team
+		if err = db.Where("id = ?", id).Take(&team).Error; err != nil || team.Type != kind || team.CreatedBy != "u" || (team.OwnerUserID == "") != (id == "g") {
+			t.Fatal(team, err)
+		}
+	}
+	for _, q := range []string{
+		"SELECT COUNT(*) FROM team_memberships WHERE id='former' AND role='owner' AND status='left'",
+		"SELECT COUNT(*) FROM team_memberships WHERE id='mg' AND role='member' AND status='active' AND NOT can_create_team",
+		"SELECT COUNT(*) FROM credit_accounts WHERE id='team_pool:g' AND available_microcredits=700",
+		"SELECT COUNT(*) FROM credit_accounts WHERE id='team_member:m' AND available_microcredits=250 AND reserved_microcredits=50 AND version=6",
+		"SELECT COUNT(*) FROM canvas_projects WHERE id='board' AND user_id='t:g'",
+		"SELECT COUNT(*) FROM assets WHERE id='asset' AND user_id='t:g'",
+		"SELECT COUNT(*) FROM team_invitations WHERE id='inv' AND team_id='g' AND status='pending'",
+	} {
+		var count int64
+		if e := db.Raw(q).Scan(&count).Error; e != nil || count != 1 {
+			t.Errorf("迁移后数据不符 %s count=%d err=%v", q, count, e)
+		}
+	}
+	var m model.TeamMembership
+	if err = db.Where("id = ?", "m").Take(&m).Error; err != nil || m.Role != model.TeamLeader || m.CanCreateTeam {
+		t.Fatal(m, err)
 	}
 }
 

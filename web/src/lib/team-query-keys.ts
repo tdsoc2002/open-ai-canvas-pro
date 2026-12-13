@@ -5,6 +5,7 @@ export const teamKeys = {
     list: (userId: string) => ["teams", userId, "list"] as const,
     credits: (userId: string) => ["teams", userId, "credits"] as const,
     invitations: (userId: string) => ["teams", userId, "invitations"] as const,
+    groups: (userId: string, companyId: string, role: string, credits: boolean) => ["teams", userId, "space", companyId, "groups", role, credits] as const,
     space: (userId: string, teamId: string) => ["teams", userId, "space", teamId] as const,
 };
 

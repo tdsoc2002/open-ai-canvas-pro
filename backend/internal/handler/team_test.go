@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -188,6 +189,15 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	allocatePath := base + "/members/" + spaces[0].MembershipID + "/allocate"
 	call(member, "POST", allocatePath, allocate, 403, nil)
 	call(owner, "POST", allocatePath, allocate, 200, nil)
+	call(owner, "GET", base+"/consumption?view=members", nil, 200, nil)
+	call(member, "GET", base+"/consumption?view=cards&canvasIds=a&canvasIds=b", nil, 200, nil)
+	call(member, "GET", base+"/consumption/export.csv?view=orders&userId="+owner, nil, 403, nil)
+	call(other, "GET", base+"/consumption?view=orders", nil, 403, nil)
+	call(owner, "GET", base+"/consumption?view=orders&from=2026-02-30&to=2026-03-10", nil, 400, nil)
+	export := profileRequest(router, http.MethodGet, "/api"+base+"/consumption/export.csv?view=orders", "", cookies[owner])
+	if export.Code != 200 || !strings.HasPrefix(export.Header().Get("Content-Type"), "text/csv") || !strings.Contains(export.Body.String(), "实扣积分") {
+		t.Fatal(export.Code, export.Body.String())
+	}
 	var memberWallet repository.TeamWalletView
 	call(member, "GET", base+"/wallet", nil, 200, &memberWallet)
 	if memberWallet.Pool != nil || len(memberWallet.Members) != 0 || memberWallet.MyAccount.AvailableMicrocredits != 3_000_000 {
@@ -227,6 +237,7 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	if len(folderPage.Projects) != 1 || folderPage.Projects[0].ID != "shared-story" {
 		t.Fatalf("unexpected shared folder page: %+v", folderPage)
 	}
+	verifyTeamCostRoutes(t, db, router, call, team.ID, owner, member, spaces[0].MembershipID, folderResult.Folder.ID, cookies[owner])
 	verifyWorkspaceAssetLifecycle(t, db, call, team.ID, owner, member, source.ID)
 	call(other, "GET", workspace+"/tasks", nil, 403, nil)
 	call(owner, "POST", base+"/leave", nil, 409, nil)
@@ -235,6 +246,12 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	call(member, "GET", canvasPath, nil, 403, nil)
 	call(member, "GET", workspace+"/assets/"+shared.ID, nil, 403, nil)
 	call(member, "GET", workspace+"/tasks/foreign/text-events", nil, 403, nil)
+	call(member, "GET", base+"/consumption/export.xlsx", nil, 403, nil)
+	var history struct{ Groups []repository.TeamCostGroup }
+	call(owner, "GET", base+"/consumption?view=members", nil, 200, &history)
+	if len(history.Groups) != 1 || !strings.Contains(history.Groups[0].Member, "已离队") || history.Groups[0].Charged != 640001 {
+		t.Fatalf("离队后账单丢失: %+v", history)
+	}
 	var ownerWallet repository.TeamWalletView
 	call(owner, "GET", base+"/wallet", nil, 200, &ownerWallet)
 	if ownerWallet.Pool == nil || ownerWallet.Pool.AvailableMicrocredits != 8_000_000 {
@@ -281,7 +298,51 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	if !((a == 200 && b == 409) || (b == 200 && a == 409)) {
 		t.Fatalf("accept/revoke outcomes = %d,%d", a, b)
 	}
-	verifyCompanyCreditScopes(t, call, owner, other, member)
+	verifyCompanyCreditScopes(t, call, db, owner, other, member)
+	if _, err := repository.New(db).AdjustCredits(owner, owner, 1000, "组织权限测试"); err != nil {
+		t.Fatal(err)
+	}
+	verifyOrganizationManagement(t, call, db, owner, member, other)
+}
+
+func verifyTeamCostRoutes(t *testing.T, db *gorm.DB, router *gin.Engine, call func(string, string, string, any, int, any), teamID, owner, member, membershipID, folderID, cookie string) {
+	t.Helper()
+	created := time.Date(2026, 11, 30, 15, 59, 59, 0, time.UTC)
+	settled := created.Add(time.Second)
+	o := model.BillingOrder{ID: "dec-order", IdempotencyKey: "dec-key", TeamID: teamID, UserID: member, MembershipID: membershipID,
+		TaskID: "test-shot-task", Model: "图像模型", Capability: "image", AmountMicrocredits: 1000000, ActualAmountMicrocredits: 640001,
+		RefundedAmountMicrocredits: 359999, Status: model.BillingStatusSettled, CreatedAt: created, SettledAt: &settled,
+		TeamCostAttribution: model.TeamCostAttribution{TeamSource: "canvas", TeamCanvasID: "shared-story", TeamCanvasTitle: "第一稿", TeamShotID: "code:S01", TeamShotTitle: "S01", TeamNodeID: "note"}}
+	if err := db.Create(&o).Error; err != nil {
+		t.Fatal(err)
+	}
+	base := "/teams/" + teamID + "/consumption"
+	filter := "&from=2026-12-01&to=2026-12-31&folderId=" + folderID
+	for _, view := range []string{"members", "matrix", "folders", "days", "models", "canvases", "shots", "orders", "cards&canvasIds=shared-story"} {
+		var report struct {
+			Groups []repository.TeamCostGroup
+			Orders []repository.TeamCostOrder
+		}
+		call(owner, "GET", base+"?view="+view+filter, nil, 200, &report)
+		if view == "orders" {
+			if len(report.Orders) != 1 || report.Orders[0].Charged != 640001 || !report.Orders[0].CanvasAvailable {
+				t.Fatal(report.Orders)
+			}
+		} else if len(report.Groups) != 1 || report.Groups[0].Charged != 640001 || (view == "days" && report.Groups[0].Day != "2026-12-01") {
+			t.Fatalf("%s 查询错误: %+v", view, report)
+		}
+	}
+	var november struct{ Groups []repository.TeamCostGroup }
+	call(member, "GET", base+"?view=days&timeBasis=created&from=2026-11-30&to=2026-11-30", nil, 200, &november)
+	if len(november.Groups) != 1 || november.Groups[0].Day != "2026-11-30" {
+		t.Fatal(november)
+	}
+	call(member, "GET", base+"/export.xlsx?userId="+owner, nil, 403, nil)
+	call(owner, "GET", base+"?view=orders&spaceId=unrelated&includeGroups=true", nil, 403, nil)
+	file := profileRequest(router, http.MethodGet, "/api"+base+"/export.xlsx?canvasId=shared-story"+filter, "", cookie)
+	if file.Code != 200 || file.Header().Get("Content-Type") != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" || !strings.HasPrefix(file.Body.String(), "PK") {
+		t.Fatalf("Excel 导出失败: %d", file.Code)
+	}
 }
 
 func verifyWorkspaceAssetLifecycle(t *testing.T, db *gorm.DB, call func(string, string, string, any, int, any), teamID, owner, member, personalID string) {
@@ -330,7 +391,270 @@ func verifyWorkspaceAssetLifecycle(t *testing.T, db *gorm.DB, call func(string, 
 	call(owner, "DELETE", base+"/assets/"+id, nil, 200, nil)
 }
 
-func verifyCompanyCreditScopes(t *testing.T, call func(string, string, string, any, int, any), owner, member, outsider string) {
+func verifyOrganizationManagement(t *testing.T, call func(string, string, string, any, int, any), db *gorm.DB, owner, creator, other string) {
+	t.Helper()
+	var org, group, employee, successor repository.TeamSummary
+	call(owner, "POST", "/teams", gin.H{"name": "影视公司"}, 200, &org)
+	// 旧独立团队无需升级即可授权建队、管理预算和交接负责人。
+	if err := db.Model(&model.Team{}).Where("id = ?", org.ID).Update("type", model.SpaceIndependent).Error; err != nil {
+		t.Fatal(err)
+	}
+	base := "/teams/" + org.ID
+	type inviteLink struct {
+		ID, Code, TeamID string
+		ExpiresAt        time.Time
+		Expired          bool
+		RevokedAt        time.Time
+	}
+	type invitePage struct {
+		Links                 []inviteLink
+		Total, Page, PageSize int
+	}
+	var issued inviteLink
+	checkInvites := func(want ...inviteLink) {
+		t.Helper()
+		var result invitePage
+		call(owner, "GET", base+"/invite-code", nil, 200, &result)
+		links := result.Links
+		if result.Page != 1 || result.PageSize != 3 || result.Total != len(want) || links == nil || len(links) != len(want) {
+			t.Fatalf("邀请分页异常：第 %d 页，每页 %d 条，共 %d 条，返回 %d 条，预期 %d 条", result.Page, result.PageSize, result.Total, len(links), len(want))
+		}
+		seenInactive := false
+		for _, link := range links {
+			if link.Expired || !link.RevokedAt.IsZero() {
+				seenInactive = true
+			} else if seenInactive {
+				t.Fatal("有效邀请应排在已过期和已停用邀请之前")
+			}
+		}
+		for _, expected := range want {
+			found := false
+			for _, link := range links {
+				if link.ID == expected.ID && link.TeamID == org.ID && link.Code == expected.Code && link.Expired == expected.Expired &&
+					link.RevokedAt.IsZero() == expected.RevokedAt.IsZero() && !link.ExpiresAt.IsZero() {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("重开邀请列表后无法找回原邀请")
+			}
+		}
+	}
+	checkInvites()
+	call(owner, "GET", base+"/invite-code?page=0", nil, 400, nil)
+	call(owner, "GET", base+"/invite-code?pageSize=101", nil, 400, nil)
+	call(owner, "POST", base+"/invite-code", gin.H{"days": 0}, 400, nil)
+	call(owner, "POST", base+"/invite-code", gin.H{"days": 1}, 200, &issued)
+	checkInvites(issued)
+	if err := db.Model(&model.TeamInviteCode{}).Where("team_id = ?", org.ID).Update("expires_at", time.Now().Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	expired := issued
+	expired.Expired = true
+	call(creator, "POST", "/team-codes/preview", gin.H{"code": expired.Code}, 404, nil)
+	call(creator, "POST", "/team-codes/join", gin.H{"code": expired.Code}, 404, nil)
+	checkInvites(expired)
+	call(owner, "POST", base+"/invite-code", gin.H{"days": 1}, 200, &issued)
+	previous := issued
+	call(owner, "POST", base+"/invite-code", gin.H{"days": 7}, 200, &issued)
+	if issued.ID == "" || issued.ID == previous.ID || len(issued.Code) != 16 || issued.Code == previous.Code {
+		t.Fatal("新增邀请应生成独立的 ID 和邀请码")
+	}
+	var stored model.TeamInviteCode
+	if err := db.Where("id = ?", issued.ID).Take(&stored).Error; err != nil || stored.CodeCipher == "" || stored.CodeCipher == issued.Code {
+		t.Fatal("未加密保存邀请码", err)
+	}
+	checkInvites(previous, issued, expired)
+	var secondPage invitePage
+	call(owner, "GET", base+"/invite-code?page=2&pageSize=2", nil, 200, &secondPage)
+	if secondPage.Total != 3 || secondPage.Page != 2 || secondPage.PageSize != 2 || len(secondPage.Links) != 1 || secondPage.Links[0].ID != expired.ID {
+		t.Fatal("邀请第二页应只包含已过期的记录")
+	}
+	call(creator, "POST", "/team-codes/preview", gin.H{"code": previous.Code}, 200, nil)
+	call(owner, "DELETE", base+"/invite-code/"+previous.ID, nil, 200, nil)
+	previous.RevokedAt = time.Now()
+	call(owner, "DELETE", base+"/invite-code/"+previous.ID, nil, 404, nil)
+	call(creator, "POST", "/team-codes/preview", gin.H{"code": previous.Code}, 404, nil)
+	call(creator, "POST", "/team-codes/join", gin.H{"code": previous.Code}, 404, nil)
+	checkInvites(issued, expired, previous)
+	orgLink := issued
+	code := gin.H{"code": issued.Code}
+	call(creator, "POST", "/team-codes/preview", code, 200, nil)
+	call(creator, "GET", base+"/workspace/assets", nil, 403, nil)
+	call(creator, "POST", "/team-codes/join", code, 200, nil)
+	call(creator, "POST", "/team-codes/join", code, 409, nil)
+	call(creator, "GET", base+"/invite-code", nil, 403, nil)
+	call(creator, "DELETE", base+"/invite-code/"+orgLink.ID, nil, 403, nil)
+	call(creator, "GET", base, nil, 200, &employee)
+	permissions := base + "/members/" + employee.MembershipID + "/permissions"
+	call(creator, "POST", base+"/groups", gin.H{"name": "未授权"}, 403, nil)
+	call(owner, "POST", permissions, gin.H{"action": "grant"}, 200, nil)
+	call(creator, "POST", base+"/groups", gin.H{"name": "跨账号指派", "leaderUserId": other}, 403, nil)
+	call(creator, "POST", base+"/groups", gin.H{"name": "剪辑组"}, 200, &group)
+	if group.CreatedBy != creator || group.OwnerUserID != "" || group.Role != model.TeamLeader || group.ParentID != org.ID {
+		t.Fatalf("unexpected child: %+v", group)
+	}
+	child := "/teams/" + group.ID
+	call(owner, "GET", child+"/workspace/assets", nil, 403, nil)
+	call(owner, "GET", child+"/members", nil, 200, nil)
+	call(owner, "GET", child+"/budget", nil, 200, nil)
+	call(creator, "POST", child+"/wallet/fund", gin.H{"idempotencyKey": "forbidden", "amountMicrocredits": 1}, 403, nil)
+	call(creator, "POST", base+"/leave", nil, 409, nil)
+	call(creator, "POST", child+"/invite-code", gin.H{"days": 1}, 200, &issued)
+	childCode := gin.H{"code": issued.Code}
+	call(other, "POST", "/team-codes/join", childCode, 403, nil)
+	call(other, "POST", "/team-codes/join", code, 200, nil)
+	call(other, "POST", "/team-codes/join", childCode, 200, nil)
+	call(other, "GET", child, nil, 200, &successor)
+	move := func(actor, path, key string, amount int64, status int) {
+		t.Helper()
+		call(actor, "POST", path, gin.H{"idempotencyKey": key, "amountMicrocredits": amount}, status, nil)
+	}
+	var foreign, managed repository.TeamSummary
+	call(other, "POST", "/teams", gin.H{"name": "外部组织"}, 200, &foreign)
+	call(owner, "POST", base+"/groups", gin.H{"name": "代建", "leaderUserId": creator}, 200, &managed)
+	if managed.MembershipID != "" || managed.Role != "" || managed.CreatedBy != owner {
+		t.Fatal("代建者获得了团队身份", managed)
+	}
+	call(owner, "GET", "/teams/"+managed.ID+"/workspace/assets", nil, 403, nil)
+	call(other, "GET", child+"/budget", nil, 403, nil)
+	call(other, "GET", base+"/groups", nil, 403, nil)
+	call(other, "GET", child+"/consumption?view=orders&userId="+creator, nil, 403, nil)
+	call(owner, "GET", base+"/consumption?view=orders&includeGroups=true&spaceId="+foreign.ID, nil, 403, nil)
+	move(owner, base+"/wallet/fund", "seed", 1000, 200)
+	move(owner, child+"/wallet/fund", "budget", 800, 200)
+	move(owner, child+"/wallet/fund", "budget", 800, 200)
+	move(owner, child+"/wallet/fund", "budget", 600, 409)
+	var companyGroups []repository.CompanyGroup
+	call(owner, "GET", base+"/groups", nil, 200, &companyGroups)
+	if len(companyGroups) != 2 {
+		t.Fatalf("unexpected company groups: %+v", companyGroups)
+	}
+	for _, g := range companyGroups {
+		if g.ParentID != org.ID || g.LeaderName == "" || g.PoolAvailableMicrocredits == nil {
+			t.Fatalf("missing group details: %+v", g)
+		}
+		switch g.ID {
+		case group.ID:
+			if g.MemberCount != 2 || *g.PoolAvailableMicrocredits != 800 {
+				t.Fatalf("invalid group totals: %+v", g)
+			}
+		case managed.ID:
+			if g.MemberCount != 1 || *g.PoolAvailableMicrocredits != 0 {
+				t.Fatalf("invalid delegated group totals: %+v", g)
+			}
+		default:
+			t.Fatalf("unexpected group: %s", g.ID)
+		}
+	}
+	move(creator, child+"/members/"+foreign.MembershipID+"/allocate", "cross", 1, 403)
+	move(other, child+"/wallet/withdraw", "foreign", 10, 403)
+	allocate := child + "/members/" + successor.MembershipID + "/allocate"
+	move(creator, allocate, "grant", 400, 200)
+	move(creator, allocate, "overspend", 401, 409)
+	move(creator, child+"/members/"+group.MembershipID+"/allocate", "self", 100, 200)
+	call(owner, "POST", child+"/members/"+foreign.MembershipID+"/permissions", gin.H{"action": "leader"}, 404, nil)
+	call(creator, "POST", child+"/invitations", gin.H{"inviteeUserId": owner}, 200, nil)
+	handover := child + "/members/" + successor.MembershipID + "/permissions"
+	call(creator, "POST", handover, gin.H{"action": "leader"}, 403, nil)
+	call(owner, "POST", handover, gin.H{"action": "leader"}, 200, nil)
+	move(creator, allocate, "grant", 400, 403)
+	move(creator, allocate, "old", 5, 403)
+	move(other, allocate, "new", 50, 200)
+	move(owner, child+"/wallet/withdraw", "return", 50, 200)
+	call(creator, "GET", child+"/invitations", nil, 403, nil)
+	call(creator, "GET", child+"/consumption?view=members&userId="+other, nil, 403, nil)
+	var old, newWallet repository.TeamWalletView
+	call(creator, "GET", child+"/wallet", nil, 200, &old)
+	call(other, "GET", child+"/wallet", nil, 200, &newWallet)
+	if old.Pool != nil || len(old.Members) != 0 || old.MyAccount.AvailableMicrocredits != 100 || newWallet.MyAccount.AvailableMicrocredits != 450 || len(newWallet.Members) != 2 || newWallet.PoolAvailableMicrocredits != 200 {
+		t.Fatalf("交接后账户或可见性异常: %+v %+v", old, newWallet)
+	}
+	var replacement repository.TeamInvitationView
+	call(other, "POST", child+"/invitations", gin.H{"inviteeUserId": owner}, 200, &replacement)
+	if replacement.InviterUserID != other {
+		t.Fatal("交接后新负责人发出的邀请仍指向旧负责人")
+	}
+	call(owner, "POST", "/team-invitations/"+replacement.ID+"/accept", nil, 200, nil)
+	var delegated repository.TeamSummary
+	call(owner, "POST", "/team-codes/preview", childCode, 404, nil)
+	call(creator, "POST", base+"/leave", nil, 409, nil)
+	call(creator, "GET", child+"/wallet", nil, 200, nil)
+	call(owner, "POST", "/teams/"+managed.ID+"/invitations", gin.H{"inviteeUserId": other}, 200, &replacement)
+	call(other, "POST", "/team-invitations/"+replacement.ID+"/accept", nil, 200, nil)
+	call(other, "GET", "/teams/"+managed.ID, nil, 200, &delegated)
+	call(creator, "POST", "/teams/"+managed.ID+"/invite-code", gin.H{"days": 1}, 200, &issued)
+	leaderCode := gin.H{"code": issued.Code}
+	call(owner, "DELETE", base+"/invite-code/"+issued.ID, nil, 404, nil)
+	call(owner, "DELETE", base+"/invite-code/"+orgLink.ID, nil, 200, nil)
+	orgLink.RevokedAt = time.Now()
+	checkInvites(expired, previous, orgLink)
+	call(owner, "POST", permissions, gin.H{"action": "promote"}, 200, nil)
+	call(creator, "GET", child+"/budget", nil, 403, nil)
+	move(creator, child+"/wallet/fund", "admin", 1, 403)
+	move(creator, allocate, "admin-allocate", 1, 403)
+	call(creator, "GET", base+"/consumption?includeGroups=true&view=orders", nil, 403, nil)
+	var adminGroups []repository.CompanyGroup
+	call(creator, "GET", base+"/groups", nil, 200, &adminGroups)
+	for _, g := range adminGroups {
+		if g.PoolAvailableMicrocredits != nil {
+			t.Fatal("company admin received group budget")
+		}
+	}
+	call(creator, "POST", base+"/invite-code", gin.H{"days": 1}, 200, &issued)
+	adminCode := gin.H{"code": issued.Code}
+	call(owner, "POST", permissions, gin.H{"action": "demote"}, 200, nil)
+	call(owner, "POST", "/team-codes/preview", leaderCode, 200, nil)
+	call(owner, "POST", "/teams/"+managed.ID+"/members/"+delegated.MembershipID+"/permissions", gin.H{"action": "leader"}, 200, nil)
+	call(owner, "POST", "/team-codes/preview", leaderCode, 404, nil)
+	call(creator, "POST", base+"/leave", nil, 200, nil)
+	call(creator, "POST", "/team-codes/join", adminCode, 404, nil)
+	call(creator, "POST", "/team-codes/join", code, 404, nil)
+	call(other, "GET", child+"/wallet", nil, 200, &newWallet)
+	if newWallet.PoolAvailableMicrocredits != 300 || newWallet.MyAccount.AvailableMicrocredits != 450 {
+		t.Fatal("离职后回收错误", newWallet)
+	}
+	call(other, "GET", child, nil, 200, &successor)
+	if successor.Role != model.TeamLeader || successor.CreatedBy != creator {
+		t.Fatal("handover changed creator or lost leader")
+	}
+	call(other, "GET", base, nil, 200, &employee)
+	call(owner, "POST", base+"/members/"+employee.MembershipID+"/permissions", gin.H{"action": "owner"}, 200, nil)
+	call(owner, "GET", base+"/groups", nil, 403, nil)
+	call(other, "GET", base+"/groups", nil, 200, nil)
+	move(owner, child+"/wallet/fund", "budget", 800, 403)
+	verifyConcurrentTeamBudgets(t, repository.New(db), other, org.ID, group.ID, managed.ID)
+}
+
+func verifyConcurrentTeamBudgets(t *testing.T, repo *repository.Repository, owner, orgID, first, second string) {
+	t.Helper()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, id := range []string{first, second} {
+		go func() {
+			<-start
+			_, err := repo.TransferTeamCredits(owner, id, "", "fund", 200, "competing-budgets")
+			results <- err
+		}()
+	}
+	close(start)
+	a, b := <-results, <-results
+	if !((a == nil && errors.Is(b, repository.ErrInsufficientCredits)) || (b == nil && errors.Is(a, repository.ErrInsufficientCredits))) {
+		t.Fatalf("两个下属团队竞争同一笔组织预算，应仅一笔成功: %v, %v", a, b)
+	}
+	pool := func(id string) int64 {
+		account, err := repo.CreditAccountByID(model.TeamPoolCreditAccountID(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return account.AvailableMicrocredits
+	}
+	if pool(orgID) != 50 || pool(first)+pool(second) != 500 {
+		t.Fatal("并发划拨后公共池总额不守恒")
+	}
+}
+
+func verifyCompanyCreditScopes(t *testing.T, call func(string, string, string, any, int, any), db *gorm.DB, owner, member, outsider string) {
 	t.Helper()
 	overview := func(user string) repository.SpaceCreditOverview {
 		t.Helper()
@@ -349,6 +673,9 @@ func verifyCompanyCreditScopes(t *testing.T, call func(string, string, string, a
 	}
 	company := create("/teams", "北岸公司")
 	second := create("/teams", "南岸公司")
+	if err := db.Model(&model.Team{}).Where("id = ?", company.ID).Update("type", model.SpaceOrganization).Error; err != nil {
+		t.Fatal(err)
+	}
 	base := "/teams/" + company.ID
 	group := create(base+"/groups", "剪辑组")
 	groupBase := "/teams/" + group.ID
@@ -441,6 +768,13 @@ func verifyCompanyCreditScopes(t *testing.T, call func(string, string, string, a
 	}
 	call(owner, "PATCH", "/admin/settings/features", gin.H{"creditsEnabled": false}, 200, nil)
 	call(member, "GET", groupBase+"/workspace/canvas-projects", nil, 200, nil)
+	var noCredits []repository.CompanyGroup
+	call(owner, "GET", base+"/groups", nil, 200, &noCredits)
+	for _, g := range noCredits {
+		if g.PoolAvailableMicrocredits != nil {
+			t.Fatal("group budget returned with credits disabled")
+		}
+	}
 	call(member, "GET", "/teams/credit-overview", nil, 403, nil)
 	call(member, "GET", groupBase+"/wallet", nil, 403, nil)
 	call(owner, "PATCH", "/admin/settings/features", gin.H{"creditsEnabled": true, "teamsEnabled": false}, 200, nil)

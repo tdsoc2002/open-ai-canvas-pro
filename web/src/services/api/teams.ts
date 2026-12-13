@@ -1,11 +1,23 @@
-import { http } from "@/services/api/request";
+import { http, serializeApiParams } from "@/services/api/request";
 import type { CreditLedgerEntry } from "@/services/api/wallet";
 
-export type TeamSummary = { id: string; name: string; parentId?: string; parentName?: string; ownerUserId: string; role: "owner" | "member"; membershipId: string };
+export type TeamRole = "owner" | "admin" | "leader" | "member";
+export type TeamSpace = { id: string; name: string; createdBy: string; parentId?: string; ownerUserId: string };
+export type CompanyGroup = TeamSpace & { leaderName: string; memberCount: number; poolAvailableMicrocredits?: number };
+export type TeamSummary = TeamSpace & { parentName?: string; role: TeamRole; membershipId: string; canCreateTeam: boolean };
+export type MemberAction = "owner" | "leader" | "promote" | "demote" | "grant" | "revoke";
+export type InvitePreview = { teamId: string; name: string; parentName?: string; expiresAt: string };
+export const teamRoleLabels: Record<TeamRole, string> = { owner: "所有者", admin: "管理员", leader: "组长", member: "成员" };
+export function canManageGroups(space: TeamSummary) {
+    return !space.parentId && (space.role === "owner" || space.role === "admin");
+}
+export function canCreateIn(space: TeamSummary) {
+    return canManageGroups(space) || (!space.parentId && space.canCreateTeam);
+}
 export type SpaceCredits = { availableMicrocredits: number; reservedMicrocredits: number };
 export type TeamSpaceCredit = Pick<TeamSummary, "name" | "role" | "parentId" | "parentName"> & SpaceCredits & { teamId: string; poolAvailableMicrocredits: number };
 export type SpaceCreditOverview = { personal: SpaceCredits; spaces: TeamSpaceCredit[] };
-export type TeamMember = { id: string; userId: string; teamId: string; role: "owner" | "member"; username: string; displayName: string };
+export type TeamMember = { groups?: string[]; groupIds?: string[]; id: string; userId: string; teamId: string; role: TeamRole; canCreateTeam: boolean; username: string; displayName: string };
 export type TeamInvitation = {
     id: string;
     teamId: string;
@@ -32,11 +44,36 @@ export function listTeams(signal?: AbortSignal) {
 export function getSpaceCreditOverview(signal?: AbortSignal) {
     return http.get<SpaceCreditOverview>("/teams/credit-overview", { signal });
 }
-export function createTeamGroup(parentId: string, name: string) {
-    return http.post<TeamSummary>(`${teamPath(parentId)}/groups`, { name });
+export function createTeamGroup(parentId: string, name: string, leaderUserId?: string) {
+    return http.post<TeamSpace>(`${teamPath(parentId)}/groups`, { name, leaderUserId });
 }
 export function createTeam(name: string) {
     return http.post<TeamSummary>("/teams", { name });
+}
+export function listSubteams(id: string, signal?: AbortSignal) {
+    return http.get<CompanyGroup[]>(`${teamPath(id)}/groups`, { signal });
+}
+export function changeMember(id: string, memberId: string, action: MemberAction) {
+    return http.post(`${teamPath(id)}/members/${encodeURIComponent(memberId)}/permissions`, { action });
+}
+export function renameTeam(id: string, name: string) {
+    return http.patch(teamPath(id), { name });
+}
+export function getTeamBudget(id: string, signal?: AbortSignal) {
+    return http.get<Required<Pick<TeamWallet, "pool" | "members">>>(`${teamPath(id)}/budget`, { signal });
+}
+export type TeamInviteLink = { id: string; teamId: string; code?: string; expiresAt: string; expired: boolean; revokedAt?: string };
+export function listTeamCodes(id: string, page: number, signal?: AbortSignal) {
+    return http.get<{ links: TeamInviteLink[]; total: number; page: number; pageSize: number }>(`${teamPath(id)}/invite-code`, { params: serializeApiParams({ page, pageSize: 3 }), signal });
+}
+export function issueTeamCode(id: string, days: number) {
+    return http.post<TeamInviteLink>(`${teamPath(id)}/invite-code`, { days });
+}
+export function revokeTeamCode(id: string, linkId: string) {
+    return http.delete(`${teamPath(id)}/invite-code/${encodeURIComponent(linkId)}`);
+}
+export function submitTeamCode(code: string, action: "preview" | "join") {
+    return http.post<InvitePreview>(`/team-codes/${action}`, { code });
 }
 export function getTeam(teamId: string, signal?: AbortSignal) {
     return http.get<TeamSummary>(teamPath(teamId), { signal });

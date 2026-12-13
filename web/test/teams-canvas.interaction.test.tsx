@@ -5,5 +5,5 @@ test("team space search, navigation, asset sharing and member management work in
     const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/teams-canvas-interaction.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
     const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
     expect(result.exitCode, output).toBe(0);
-    expect(output).toContain("4 pass");
+    expect(output).toContain("5 pass");
 }, 35000);

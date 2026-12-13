@@ -35,7 +35,7 @@ export function useTeamInvitations(userId: string, enabled: boolean) {
             if (invitation.status === "accepted") setAcceptedInvitation(invitation);
             queryClient.setQueryData<TeamInvitation[]>(teamKeys.invitations(userId), (current) => current?.filter((pending) => pending.id !== invitation.id));
             await queryClient.invalidateQueries({ queryKey: teamKeys.all(userId) });
-            message.success(invitation.status === "accepted" ? "已加入团队" : "邀请已处理");
+            message.success(invitation.status === "accepted" ? "已加入「" + invitation.teamName + "」" : "邀请已处理");
         },
         onError: (error) => message.error(error.message),
     });

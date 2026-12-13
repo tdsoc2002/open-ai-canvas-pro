@@ -74,14 +74,71 @@ func registerTeamRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return nil, nil
 		}
 		var req struct {
+			LeaderUserID string `json:"leaderUserId"`
+			Name         string `json:"name"`
+		}
+		if err := teamBody(c, &req, 4<<10); err != nil {
+			return nil, err
+		}
+		return svc.CreateTeamGroup(userID, c.Param("teamId"), req.Name, req.LeaderUserID)
+	}))
+	t.PATCH("", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		var req struct {
 			Name string `json:"name"`
 		}
 		if err := teamBody(c, &req, 4<<10); err != nil {
 			return nil, err
 		}
-		return svc.CreateTeamGroup(userID, c.Param("teamId"), req.Name)
+		return gin.H{"updated": true}, svc.RenameTeam(userID, c.Param("teamId"), req.Name)
 	}))
 	t.GET("", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) { return svc.GetTeam(userID, c.Param("teamId")) }))
+	t.GET("/invite-code", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		c.Header("Cache-Control", "no-store")
+		page, pageSize, err := parsePaginationQuery(c, 3)
+		if err != nil || pageSize > 100 {
+			return nil, service.BadAuthRequest("页码须为正整数，每页数量须为 1 至 100")
+		}
+		return svc.ListTeamCodes(userID, c.Param("teamId"), page, pageSize)
+	}))
+	t.POST("/invite-code", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		var req struct {
+			Days int `json:"days"`
+		}
+		if err := teamBody(c, &req, 1024); err != nil {
+			return nil, err
+		}
+		c.Header("Cache-Control", "no-store")
+		return svc.IssueTeamCode(userID, c.Param("teamId"), req.Days)
+	}))
+	t.DELETE("/invite-code/:linkId", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		return gin.H{"revoked": true}, svc.RevokeTeamCode(userID, c.Param("teamId"), c.Param("linkId"))
+	}))
+	for path, join := range map[string]bool{"/team-codes/preview": false, "/team-codes/join": true} {
+		r.POST(path, teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+			if !enforceRateLimit(c, "team-code:"+userID, 30, time.Minute) {
+				return nil, nil
+			}
+			var req struct {
+				Code string `json:"code"`
+			}
+			if err := teamBody(c, &req, 1024); err != nil {
+				return nil, err
+			}
+			return svc.UseTeamCode(userID, req.Code, join)
+		}))
+	}
+	t.GET("/groups", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		return svc.ListSubteams(userID, c.Param("teamId"))
+	}))
+	t.POST("/members/:membershipId/permissions", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		var req struct {
+			Action string `json:"action"`
+		}
+		if err := teamBody(c, &req, 1024); err != nil {
+			return nil, err
+		}
+		return gin.H{"updated": true}, svc.ChangeTeamMember(userID, c.Param("teamId"), c.Param("membershipId"), req.Action)
+	}))
 	t.GET("/members", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) { return svc.TeamMembers(userID, c.Param("teamId")) }))
 	t.GET("/invite-candidates", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
 		if !enforceRateLimit(c, "team-search:"+userID, 60, time.Minute) {

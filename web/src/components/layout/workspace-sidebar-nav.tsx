@@ -24,11 +24,12 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, Users, Wallet, type IconComponent } from "@/components/ui/icons";
+import { BarChart3, ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, Lightbulb, ReceiptText, Network, Users, Wallet, type IconComponent } from "@/components/ui/icons";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
-import { teamIdFromPath } from "@/lib/team-query-keys";
+import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
+import { canManageGroups, listTeams } from "@/services/api/teams";
 import "./workspace-sidebar-history.css";
 
 export type WorkspaceNavItem = {
@@ -302,24 +303,36 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
     const showSkills = navFeatures.skillLibraryNavVisible && (!user || canUseSkills);
     const personalNav = useMemo(() => buildNav(navFeatures, t, historyUnread, joysee, showSkills), [navFeatures, t, i18n.language, historyUnread, joysee, showSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
+    const teams = useQuery({ queryKey: teamKeys.list(user?.id ?? ""), queryFn: user && features.teamsEnabled ? ({ signal }) => listTeams(signal) : skipToken, staleTime: 15_000 });
+    const activeSpace = teams.data?.find((space) => space.id === teamId);
+    const managesCompany = activeSpace && canManageGroups(activeSpace);
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
     const groups: WorkspaceNavGroup[] = teamId
         ? [
               {
-                  heading: "团队空间",
+                  heading: "创作",
+                  items: personalNav
+                      .flatMap((group) => group.items)
+                      .filter((item) => item.id === "canvas" || item.id === "assets" || (features.creditsEnabled && item.id === "home"))
+                      .map((item) => ({ ...item, to: `${base}${item.id === "home" ? "/create" : item.to}` })),
+              },
+              {
+                  heading: managesCompany ? "公司管理" : "空间管理",
                   items: [
-                      ...personalNav
-                          .flatMap((group) => group.items)
-                          .filter((item) => item.id === "canvas" || item.id === "assets" || (features.creditsEnabled && item.id === "home"))
-                          .map((item) => ({ ...item, to: `${base}${item.id === "home" ? "/create" : item.to}` })),
+                      ...(managesCompany ? [{ id: "team-groups", title: "小组管理", icon: Network, to: `${base}/groups` }] : []),
                       { id: "team-members", title: "成员与邀请", icon: Users, to: `${base}/members` },
-                      ...(features.creditsEnabled ? [{ id: "team-wallet", title: "团队积分", icon: Wallet, to: `${base}/wallet` }] : []),
+                      ...(features.creditsEnabled ? [{ id: "team-consumption", title: "消费分析", icon: BarChart3, to: `${base}/consumption` }] : []),
+                      ...(features.creditsEnabled ? [{ id: "team-billing", title: "账单明细", icon: ReceiptText, to: `${base}/billing` }] : []),
+                      ...(features.creditsEnabled ? [{ id: "team-wallet", title: "空间积分", icon: Wallet, to: `${base}/wallet` }] : []),
                   ],
               },
           ]
         : personalNav;
     const section = pathname.slice(base.length).split("/")[1];
-    const activeId = teamId && (section === "members" || section === "wallet") ? `team-${section}` : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
+    const activeId =
+        teamId && (section === "groups" || section === "members" || section === "wallet" || section === "consumption" || section === "billing")
+            ? `team-${section}`
+            : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const sectionsRef = useRef<HTMLDivElement>(null);
@@ -347,7 +360,7 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
         <div className={cn("app-workspace-sidebar-nav flex h-full shrink-0 flex-col", collapsed && "is-collapsed")}>
             {user && features.teamsEnabled ? (
                 <div className="app-workspace-sidebar-space">
-                    <TeamSpaceSwitcher key={user.id} user={user} collapsed={collapsed} mobile={mobile} onNavigate={onNavigate} />
+                    <TeamSpaceSwitcher key={user.id} user={user} teams={teams} collapsed={collapsed} mobile={mobile} onNavigate={onNavigate} />
                 </div>
             ) : null}
             <LayoutGroup id="workspace-sidebar-nav">

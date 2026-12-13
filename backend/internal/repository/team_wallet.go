@@ -71,12 +71,18 @@ func (r *Repository) TeamWallet(member *model.TeamMembership, owner bool) (*Team
 		return result, nil
 	}
 	result.Pool = pool
+	result.Members, err = r.TeamMemberAccounts(member.TeamID)
+	return result, err
+}
+
+func (r *Repository) TeamMemberAccounts(teamID string) ([]TeamMemberCreditAccount, error) {
+	result := []TeamMemberCreditAccount{}
 	var members []model.TeamMembership
-	if err := r.db.Where("team_id = ? AND status = ?", member.TeamID, "active").Order("created_at,id").Find(&members).Error; err != nil {
+	if err := r.db.Where("team_id = ? AND status = ?", teamID, "active").Order("created_at,id").Find(&members).Error; err != nil {
 		return nil, err
 	}
 	var accounts []model.CreditAccount
-	if err := r.db.Where("team_id = ? AND kind = ?", member.TeamID, model.CreditAccountTeamMember).Find(&accounts).Error; err != nil {
+	if err := r.db.Where("team_id = ? AND kind = ?", teamID, model.CreditAccountTeamMember).Find(&accounts).Error; err != nil {
 		return nil, err
 	}
 	byMember := make(map[string]model.CreditAccount, len(accounts))
@@ -88,7 +94,7 @@ func (r *Repository) TeamWallet(member *model.TeamMembership, owner bool) (*Team
 		if !ok {
 			return nil, errors.New("团队成员积分账户缺失")
 		}
-		result.Members = append(result.Members, TeamMemberCreditAccount{MembershipID: item.ID, UserID: item.UserID, Account: account})
+		result = append(result, TeamMemberCreditAccount{MembershipID: item.ID, UserID: item.UserID, Account: account})
 	}
 	return result, nil
 }
@@ -119,19 +125,39 @@ func (r *Repository) TransferTeamCredits(actorID, teamID, membershipID, operatio
 		if err != nil {
 			return err
 		}
-		if team.Status != "active" || team.OwnerUserID != actorID {
+		if team.Status != model.TeamActive {
 			return ErrTeamWalletForbidden
 		}
-		member, err := tx.TeamMembershipForUser(teamID, actorID)
+		// 组织所有者无需加入下属创作空间即可划拨预算。组内负责人只能分配本组已有额度。
+		scope := teamID
+		if team.ParentID != "" {
+			scope = team.ParentID
+		}
+		actor, err := tx.TeamMembershipForUser(scope, actorID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrTeamWalletForbidden
+		}
 		if err != nil {
 			return err
 		}
-		if member.Status != "active" || member.Role != "owner" {
-			return ErrTeamWalletForbidden
-		}
-		var actor model.User
-		if err := tx.db.First(&actor, "id = ? AND status = ?", actorID, model.UserStatusActive).Error; err != nil {
-			return ErrTeamWalletForbidden
+		if team.ParentID == "" {
+			if actor.Role != model.TeamOwner || team.OwnerUserID != actorID {
+				return ErrTeamWalletForbidden
+			}
+		} else if actor.Role != model.TeamOwner {
+			if operation != "allocate" && operation != "reclaim" {
+				return ErrTeamWalletForbidden
+			}
+			leader, err := tx.TeamMembershipForUser(teamID, actorID)
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeamWalletForbidden
+			}
+			if err != nil {
+				return err
+			}
+			if leader.Role != model.TeamLeader {
+				return ErrTeamWalletForbidden
+			}
 		}
 		var existing model.CreditTransfer
 		err = tx.db.Where("team_id = ? AND actor_user_id = ? AND idempotency_key = ?", teamID, actorID, key).First(&existing).Error
@@ -150,13 +176,6 @@ func (r *Repository) TransferTeamCredits(actorID, teamID, membershipID, operatio
 		switch operation {
 		case "fund", "withdraw":
 			if team.ParentID != "" {
-				parentMember, err := tx.TeamMembershipForUser(team.ParentID, actorID)
-				if err != nil {
-					return err
-				}
-				if parentMember.Role != model.TeamOwner {
-					return ErrTeamWalletForbidden
-				}
 				sourceID = model.TeamPoolCreditAccountID(team.ParentID)
 			} else {
 				if _, err := tx.CreditAccount(actorID); err != nil {
