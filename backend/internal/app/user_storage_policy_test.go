@@ -110,7 +110,7 @@ func TestPersonalStoragePolicyBlocksBoundRetriesAfterRevocation(t *testing.T) {
 		}
 		_, err := svc.retryStoredResource(actor.ID, resource, "image", resource.MimeType, resource.Size, bytes.NewReader(picture))
 		assertForbidden(err)
-		_, _, err = svc.storeTaskMediaFile(task, 0, staged, resource.MimeType, "image", resource)
+		_, _, err = svc.storeTaskMediaFile(task, 0, staged, resource.MimeType, "image", resource, true)
 		assertForbidden(err)
 	}
 	foreign := &model.Resource{Provider: aliyunOSSProvider, StorageSettingID: location.ID}
@@ -145,7 +145,7 @@ func TestPlatformOnlyStorageUsesPlatformCredentialsForNewObjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := seedMediaTask(t, db, providerConfig{})
-	resource, fallback, err := svc.storeTaskMediaFile(task, 0, staged, "image/png", "image", nil)
+	resource, fallback, err := svc.storeTaskMediaFile(task, 0, staged, "image/png", "image", nil, true)
 	if err != nil || fallback != nil || resource.Provider != aliyunOSSProvider {
 		t.Fatalf("新生成作品应写入平台桶：%v / %v", err, fallback)
 	}

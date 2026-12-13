@@ -22,9 +22,8 @@ type localRateEntry struct {
 }
 
 const (
-	MinChannelConcurrencyLimit     = 1
-	MaxChannelConcurrencyLimit     = maxRuntimeConcurrency
-	defaultChannelConcurrencyValue = 8
+	MinChannelConcurrencyLimit = 1
+	MaxChannelConcurrencyLimit = maxRuntimeConcurrency
 )
 
 type channelSlotError struct {
@@ -395,7 +394,7 @@ func defaultWorkerConcurrencyLimit() int {
 }
 
 func defaultChannelConcurrencyLimit() int {
-	return envInt("CANVAS_CHANNEL_CONCURRENCY", defaultChannelConcurrencyValue)
+	return envInt("CANVAS_CHANNEL_CONCURRENCY", defaultChannelConcurrency)
 }
 
 func effectiveChannelConcurrencyLimit(configured int) int {

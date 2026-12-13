@@ -499,13 +499,29 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 复核 JSON 报告后，只有 `repairable` 项可由明确授权的操作员再次运行 `repair-canvas-resources --apply`。命令要求显式配置 `CANVAS_BACKEND_DATA_DIR` 或 `DATABASE_URL`，逐画布按当前 revision CAS 保存并保留维护审计记录；有未解决主媒体/素材绑定问题时以非零退出，不会自动重传或重建节点。发生并发编辑时停止并重新扫描，不能用整批快照替换或绕过 operations 校验。
 
+## 生成任务并发
+
+管理员通过 `GET /admin/settings/runtime-policy` 读取策略，使用 `PUT /admin/settings/runtime-policy` 提交完整策略。以下字段位于 `task`，视频归档两项允许 1–128 的整数，其他并发项允许 1–999 的整数。
+
+| 字段 | 默认值 | 范围 |
+| --- | ---: | --- |
+| `workerConcurrency` | 32 | 集群同时执行的普通任务，文字、图片、视频、音频生成共用。已排队的视频归档单独调度 |
+| `channelConcurrency` | 64 | 每个跟随系统的渠道同时发出的上游请求，含视频分段 |
+| `activeTaskLimit` | 16 | 单账号或团队跨项目排队和运行的任务总数 |
+| `imageSaveConcurrency` | 8 | 每个后端实例同时保存的图片任务 |
+| `videoSaveConcurrency` | 48 | 每个后端实例同时归档的视频总数 |
+| `videoSaveChannelConcurrency` | 32 | 每个实例中同一渠道同时归档的视频数，实际不超过归档总并发 |
+| `audioSaveConcurrency` | 8 | 每个后端实例同时保存的音频任务 |
+
+未保存策略时，`CANVAS_WORKER_CONCURRENCY` 和 `CANVAS_CHANNEL_CONCURRENCY` 可覆盖 Worker 和渠道请求并发默认值。`VIDEO_ARCHIVE_CONCURRENCY`、`VIDEO_ARCHIVE_CHANNEL_CONCURRENCY` 分别设置视频归档总并发和单渠道归档并发。已有策略保留已保存的数值，新增字段按默认值读取。渠道单独指定的请求并发优先于全局渠道请求并发。后台入口为「资源与策略 → 任务与并发」。
+
 ## 生成成功后的重试保存
 
 `POST /tasks/:id/recover-media` 无需请求体。当前用户只能恢复自己有保存恢复记录的失败任务；重入队仍返回原任务 ID，不请求重新生成、不新建计费订单。已排队、运行或完成时幂等返回当前任务。取消任务、已退款订单、任务/账单归属不一致、项目已删除或归档时拒绝恢复。
 
 管理员接口 `POST /admin/api-logs/:id/recover-media` 按请求日志关联的任务重新排队保存作品（图片、视频、音频），不重新生成、不新建订单，不受用户手动次数限制，并重新给满 20 分钟自动重试窗口；写管理员审计 `api_log.recover_task_media`。请求体可选 `{"refundedBilling": "charge" | "waive"}`：原订单已退款时必须提供，`charge` 在作品保存成功后从可用余额补扣（余额不足会变为负数），`waive` 保持已退款；订单未退款时忽略该字段，成功后按原订单结算。响应 `data.task` 为任务摘要。
 
-生成作品直传平台对象存储失败或该存储处于熔断时，作品先保存到服务器并继续登记、结算，任务状态为成功；请求日志依次出现失败的 `upload`（错误文案附存储错误码，如“上传 OSS 失败（存储返回 SlowDownWrite/503）”）和成功的 `local_fallback`，后台补传写 `offload` 阶段日志。`GET /admin/storage/stats` 的 `data.stats.offload` 返回待补传数量、字节数、最早时间、最近错误码和本地文件丢失数。
+启用本地兜底的生成作品在直传平台对象存储失败或该存储处于熔断时，先保存到服务器并继续登记、结算，任务状态为成功；请求日志依次出现失败的 `upload`（错误文案附存储错误码，如“上传 OSS 失败（存储返回 SlowDownWrite/503）”）和成功的 `local_fallback`，后台补传写 `offload` 阶段日志。`GET /admin/storage/stats` 的 `data.stats.offload` 返回待补传数量、字节数、最早时间、最近错误码和本地文件丢失数。
 
 冻结积分自动退回不处理“上游已确认生成作品”的订单：任务带作品恢复记录，或诊断为结果保存失败时跳过，等待作品交付后结算或由管理员处理。
 
@@ -627,6 +643,10 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 启用支持目录输出参数的源点动力 TD 插件后，新导入的视频模型按当前 Key 可见目录预填「生成声音」和「水印」的支持状态及默认值。声音映射到视频请求 `parameters.generate_audio` 或 `parameters.audio`，水印映射到 `parameters.watermark` 或 `parameters.aigc_watermark`，具体字段由型号声明决定。关闭某项的「支持」时省略该字段，保留支持但关掉生成选项时传 `false`。
 
 源点动力 TD v1.1.5 支持图片目录中的像素尺寸、通过 `size` 发送比例、仅发送 `aspect_ratio`，以及分辨率档位配合独立比例；图片附加参数按目录和插件共同声明的字段开放。`td.image.v1` 开启分离式异步回查（`detachedPolling`）：提交后通过 `GET /v1/tasks/{{taskId}}` 轮询进度（上游状态为 `succeeded`/`completed` 但 `delivery_status` 非空且未就绪为 `ready` 时保持处理中），并通过 `GET /v1/tasks/{{taskId}}/artifacts` 读取 `artifacts[].content_url`（或 `url`）持久化结果，同时兼容同步 `data` 返回与 `fail_reason` 失败原因。视频 `td.video.v1` 在未传入目录输出参数覆盖时，内置 `parameters.generate_audio` 型号列表包含 `MAGI-2` 及 Seedance 2.0/2.5 系列；Seedance 2.5 官方标准版、Flash 和 MiniMax H3 的首帧或首尾帧请求使用 `adaptive`，官方 Seedance 2.5 标准版的样片固定提交 480p，生成成片时提交原上游样片任务 ID 和 1080p。
+
+声明式视频任务通过独立结果端点（如源点动力 `GET /v1/videos/{taskId}/content`）取得二进制成片时，平台流式写入暂存文件，再按账号文件容量校验归档。创建、轮询和 JSON 结果清单仍适用通用的 64 MiB 上游响应上限。
+
+源点动力视频在下载前登记原任务和待归档状态，后台接手同一任务。单个成片最多 512 MiB，同时受账号剩余文件容量和暂存空间约束。上游支持 Range 并返回强 ETag 和完整长度时，按 4 MiB 分段并行下载，每个成片最多并发 10 段。分段不可用时走串行下载，已有部分文件时通过 `Range` 和 `If-Range` 续传。完整成片经视频容器与数据包校验后写入配置的正式存储，核验正式副本后才清理暂存。正式存储写入失败时，任务保持待归档或归档失败状态，并保留暂存用于重试。管理员回查会优先复用同一任务已下载的文件。
 
 ## 模型规格报价
 

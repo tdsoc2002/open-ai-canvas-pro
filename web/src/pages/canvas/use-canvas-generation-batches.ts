@@ -95,7 +95,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                 mode,
                 status: "queued",
                 items,
-                concurrency: options?.concurrency ? Math.max(1, Math.min(10, Math.floor(options.concurrency))) : undefined,
+                concurrency: options?.concurrency ? Math.max(1, Math.min(activeTaskLimit, Math.floor(options.concurrency))) : undefined,
                 createdAt: now,
                 updatedAt: now,
             };
@@ -114,7 +114,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
             );
             return batch.id;
         },
-        [assets, connectionsRef, message, nodesRef, projectId, setNodes],
+        [activeTaskLimit, assets, connectionsRef, message, nodesRef, projectId, setNodes],
     );
 
     const reconcileBatches = useCallback(() => {

@@ -10,6 +10,45 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestVideoArchiveClaimsOnlyVideoCheckpoints(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	tasks := []model.Task{
+		{ID: "archive", Type: "canvas_video", Status: model.TaskStatusRunning, MediaRecoveryJSON: "saved", CreatedAt: now.Add(-time.Minute)},
+		{ID: "generate", Type: "canvas_video", Status: model.TaskStatusQueued, CreatedAt: now},
+		{ID: "image", Type: "canvas_image", Status: model.TaskStatusRunning, MediaRecoveryJSON: "saved", CreatedAt: now.Add(time.Second)},
+		{ID: "retry", Type: "video_generation", Status: model.TaskStatusQueued, MediaRecoveryJSON: "saved", CreatedAt: now.Add(2 * time.Second)},
+	}
+	if err := db.Create(&tasks).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	for _, id := range []string{"generate", "image"} {
+		task, err := repo.ClaimNextTask("worker-"+id, time.Minute)
+		if err != nil || task == nil || task.ID != id {
+			t.Fatalf("worker expected %s, got %+v, %v", id, task, err)
+		}
+	}
+	if task, err := repo.ClaimNextTask("other-worker", time.Minute); err != nil || task != nil {
+		t.Fatalf("worker claimed video recovery: %+v, %v", task, err)
+	}
+	for _, id := range []string{"archive", "retry"} {
+		task, err := repo.ClaimNextVideoArchive("archive-"+id, time.Minute)
+		if err != nil || task == nil || task.ID != id {
+			t.Fatalf("archive expected %s, got %+v, %v", id, task, err)
+		}
+	}
+	if task, err := repo.ClaimNextVideoArchive("other-archive", time.Minute); err != nil || task != nil {
+		t.Fatalf("archive reclaimed active lease: %+v, %v", task, err)
+	}
+}
+
 func TestDeferredProviderPollKeepsOriginalTaskIdentityWithoutImmediateReclaim(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:provider-poll-defer?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {

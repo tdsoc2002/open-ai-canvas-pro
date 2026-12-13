@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
 )
 
@@ -317,8 +318,16 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 	if task.Status != model.TaskStatusFailed {
 		return nil, BadAuthRequest("只能人工查询状态为失败的任务")
 	}
+	var checkpoint *mediaCheckpoint
 	if task.MediaRecoveryJSON != "" {
-		return nil, BadAuthRequest("该任务已生成作品，请在任务中心重试保存，无需重新查询生成")
+		var err error
+		checkpoint, err = s.decodeMediaCheckpoint(task)
+		if err != nil {
+			return nil, err
+		}
+		if checkpoint.VideoResultTaskID == "" {
+			return nil, BadAuthRequest("该任务已生成作品，请在任务中心重试保存，无需重新查询生成")
+		}
 	}
 	if !strings.HasPrefix(task.Type, "canvas_video") && !strings.HasPrefix(task.Type, "video_") {
 		return nil, BadAuthRequest("该任务不是视频生成任务")
@@ -326,6 +335,9 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 
 	s.hydrateTaskProviderRequestID(task)
 	providerRequestID := strings.TrimSpace(task.ProviderRequestID)
+	if checkpoint != nil {
+		providerRequestID = checkpoint.VideoResultTaskID
+	}
 	if providerRequestID == "" {
 		return nil, BadAuthRequest("该任务没有可恢复的上游任务 ID")
 	}
@@ -347,16 +359,20 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 	if err := json.Unmarshal([]byte(decryptedInput), &input); err != nil {
 		return nil, fmt.Errorf("任务输入解析失败：%w", err)
 	}
-	config, err := s.resolveProviderConfig(input.Config, task)
-	if err != nil {
-		return nil, err
+	var adapter protocol.Adapter
+	if checkpoint == nil {
+		config, err := s.resolveProviderConfig(input.Config, task)
+		if err != nil {
+			return nil, err
+		}
+		ctx = withProtocolRegistry(ctx, config.registry)
+		var declarative bool
+		adapter, declarative = declarativeProtocolAdapterForContext(ctx, config.InterfaceType)
+		if !declarative {
+			return nil, BadAuthRequest("该任务的请求协议不支持安全查询上游状态")
+		}
+		input.Config = config
 	}
-	ctx = withProtocolRegistry(ctx, config.registry)
-	adapter, declarative := declarativeProtocolAdapterForContext(ctx, config.InterfaceType)
-	if !declarative {
-		return nil, BadAuthRequest("该任务的请求协议不支持安全查询上游状态")
-	}
-	input.Config = config
 	task.InputJSON = decryptedInput
 	task.ProviderRequestID = providerRequestID
 
@@ -380,9 +396,15 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 	recoveryCtx, cancelRecovery := providerTaskRecoveryContext(ctx)
 	defer cancelRecovery()
 	queryCtx := withProviderAnalytics(recoveryCtx, s, *task)
+	queryCtx = context.WithValue(queryCtx, mediaExecutionTaskKey{}, *task)
 	var result map[string]interface{}
 	var providerStatus string
-	result, providerStatus, err = queryProtocolAdapterVideoTask(queryCtx, input, adapter, providerRequestID)
+	if checkpoint != nil {
+		result, err = s.materializeTaskMedia(queryCtx, task, input.Config, checkpoint)
+		providerStatus = string(protocol.StatusSucceeded)
+	} else {
+		result, providerStatus, err = queryProtocolAdapterVideoTask(queryCtx, input, adapter, providerRequestID)
+	}
 	if err != nil {
 		_ = s.log(task.UserID, task.ID, "error", "人工查询上游视频任务失败", err.Error())
 		return nil, err

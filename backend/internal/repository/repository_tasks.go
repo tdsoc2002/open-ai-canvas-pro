@@ -56,14 +56,27 @@ func (r *Repository) ActiveTaskCountForProjectIDs(userID string, projectIDs []st
 	return count, err
 }
 
-// 任务领取以数据库租约为真相；PostgreSQL 锁行跳过竞争任务，SQLite 继续依赖条件更新保证单实例原子性。
+// 匹配 isVideoTaskType 的两个前缀。仅有保存检查点的视频可占用独立归档名额。
+const videoArchiveCondition = "COALESCE(media_recovery_json, '') <> '' AND (substr(COALESCE(type, ''), 1, 12) = 'canvas_video' OR substr(COALESCE(type, ''), 1, 6) = 'video_')"
+
 func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration) (*model.Task, error) {
+	return r.claimNextTask(owner, leaseDuration, "NOT ("+videoArchiveCondition+")")
+}
+
+func (r *Repository) ClaimNextVideoArchive(owner string, leaseDuration time.Duration) (*model.Task, error) {
+	return r.claimNextTask(owner, leaseDuration, videoArchiveCondition)
+}
+
+// 任务领取以数据库租约为真相；PostgreSQL 锁行跳过竞争任务，SQLite 继续依赖条件更新保证单实例原子性。
+func (r *Repository) claimNextTask(owner string, leaseDuration time.Duration, poolCondition string) (*model.Task, error) {
 	var task model.Task
 	now := time.Now()
 	leaseExpiresAt := now.Add(leaseDuration)
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		query := tx.Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now).
-			Order("created_at asc").Limit(1)
+		eligible := func(db *gorm.DB) *gorm.DB {
+			return db.Where(poolCondition).Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
+		}
+		query := eligible(tx).Order("created_at asc").Limit(1)
 		if r.Dialect() == "postgres" {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"})
 		}
@@ -77,7 +90,7 @@ func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration) (*
 		}
 		claim := tx.Model(&model.Task{}).Where("id = ?", task.ID)
 		if r.Dialect() != "postgres" {
-			claim = claim.Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
+			claim = eligible(claim)
 		}
 		updated := claim.
 			Updates(map[string]any{

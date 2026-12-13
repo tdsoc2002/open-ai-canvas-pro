@@ -40,7 +40,7 @@ func TestDownloadTaskMediaFinishesSlowButSteadyUpstream(t *testing.T) {
 	defer server.Close()
 
 	started := time.Now()
-	name, mimeType, err := s.downloadTaskMedia(context.Background(), providerConfig{}, server.URL+"/result.png", "image")
+	name, mimeType, err := s.downloadTaskMedia(context.Background(), providerConfig{}, server.URL+"/result.png", "image", 0)
 	if err != nil {
 		t.Fatalf("slow but steady download failed: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestDownloadTaskMediaStopsStalledUpstreamAsRetryable(t *testing.T) {
 	defer close(release)
 
 	started := time.Now()
-	_, _, err := s.downloadTaskMedia(context.Background(), providerConfig{}, server.URL+"/result.png", "image")
+	_, _, err := s.downloadTaskMedia(context.Background(), providerConfig{}, server.URL+"/result.png", "image", 0)
 	if !errors.Is(err, errMediaDownloadStalled) {
 		t.Fatalf("err=%v, want stalled", err)
 	}
@@ -109,7 +109,7 @@ func TestDownloadTaskMediaKeepsExternalCancellation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel)
-	_, _, err := s.downloadTaskMedia(ctx, providerConfig{}, server.URL+"/result.png", "image")
+	_, _, err := s.downloadTaskMedia(ctx, providerConfig{}, server.URL+"/result.png", "image", 0)
 	if err == nil || errors.Is(err, errMediaDownloadStalled) {
 		t.Fatalf("err=%v, want the caller's cancellation", err)
 	}

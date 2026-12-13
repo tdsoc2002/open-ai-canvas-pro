@@ -23,6 +23,7 @@ import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-refer
 import { canvasComposerStyle, type CanvasTheme } from "@/lib/canvas-theme";
 import type { CanvasBatchOperation, CanvasBatchRow, CanvasBatchTableData, CanvasConnection, CanvasGenerationBatch, CanvasGenerationBatchItem, CanvasNodeData } from "@/types/canvas";
 import { generationErrorMessage } from "@/lib/generation-error";
+import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { BATCH_COLUMN_HEADER_HEIGHT, BATCH_ROW_HEIGHT, batchOutputResultPending, batchRowInputChanged, type BatchScroll } from "@/lib/canvas/canvas-batch-references";
 import { batchRenderedRowIndices, batchVisibleRowRange, BATCH_VIRTUAL_ROW_THRESHOLD } from "@/lib/canvas/canvas-batch-window";
 import { sameBatchReferenceNode } from "@/lib/canvas/canvas-batch-row-equality";
@@ -64,8 +65,6 @@ const OPERATION_OPTIONS = [
     { value: "creative", label: "创意生图" },
 ] satisfies Array<{ value: CanvasBatchOperation; label: string }>;
 
-const CONCURRENCY_OPTIONS = [1, 5, 10] as const;
-
 function stopScrollbarMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
     const scroll = event.currentTarget;
     if (event.target !== scroll) return;
@@ -104,6 +103,9 @@ export function CanvasBatchTableNodeContent({
     readOnly = false,
 }: Props) {
     const table = node.metadata?.batchTable || { operation: "try_on" as const, concurrency: 10, rows: [] };
+    const accountLimit = useGenerationBatchLimit();
+    const concurrency = Math.min(table.concurrency, accountLimit);
+    const concurrencyOptions = [...new Set([1, 5, 10, concurrency, accountLimit])].filter((value) => value <= accountLimit).sort((a, b) => a - b);
     const referenceColumns = useMemo(() => batchReferenceColumns(table), [table.referenceColumns]);
     const textColumns = useMemo(() => batchTextColumns(table), [table.textColumns]);
     const globalPrompt = table.globalPrompt || "";
@@ -294,8 +296,8 @@ export function CanvasBatchTableNodeContent({
                                 theme={theme}
                                 disabled={readOnly}
                                 compact
-                                options={CONCURRENCY_OPTIONS.map((value) => ({ value, label: String(value) }))}
-                                value={table.concurrency}
+                                options={concurrencyOptions.map((value) => ({ value, label: String(value) }))}
+                                value={concurrency}
                                 onChange={(concurrency) => onPatchTable({ concurrency: Number(concurrency) })}
                             />
                         </div>

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/platform"
 	"yingce/backend/internal/repository"
 )
 
@@ -85,7 +86,7 @@ func batchTableNodeFromDocument(doc map[string]any, nodeID string) (map[string]a
 			return nil, nil, nil, nil, BadAuthRequest("批量创作表包含无效的任务类型")
 		}
 		concurrency, ok := cloudAgentInteger(table["concurrency"])
-		if !ok || !cloudAgentBatchConcurrencyAllowed(concurrency) {
+		if !ok || !validBatchTableConcurrency(concurrency) {
 			return nil, nil, nil, nil, BadAuthRequest("批量创作表包含无效的并发数")
 		}
 		if rawPrompt, exists := table["globalPrompt"]; exists {
@@ -289,7 +290,7 @@ func prepareCloudAgentBatchTableEdit(repo *repository.Repository, userID, canvas
 		table["operation"] = args.Operation
 		fields = []string{"任务类型"}
 	case "set_concurrency":
-		if !cloudAgentBatchConcurrencyAllowed(args.Concurrency) {
+		if args.Concurrency != 1 && args.Concurrency != 5 && args.Concurrency != 10 {
 			return nil, BadAuthRequest("并发数必须是 1、5 或 10")
 		}
 		if args.RowID != "" || len(args.Patch) != 0 || args.Operation != "" {
@@ -388,8 +389,9 @@ func validateCloudAgentBatchRowPatch(doc map[string]any, input map[string]any, m
 	return patch, labels, nil
 }
 
-func cloudAgentBatchConcurrencyAllowed(value int) bool {
-	return value == 1 || value == 5 || value == 10
+// 画布可保存账号并发上限，读取已有表格时不受 Agent 设置工具的预设选项限制。
+func validBatchTableConcurrency(value int) bool {
+	return value >= 1 && value <= platform.MaxActiveTaskLimit
 }
 
 func applyCloudAgentBatchTableMutation(repo *repository.Repository, userID, canvasID string, call cloudAgentCall, policy RuntimePolicySetting, recorder ...cloudAgentMutationRecorder) (any, error) {

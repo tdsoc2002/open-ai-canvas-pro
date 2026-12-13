@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,67 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestMediaSaveSlotsSeparateModesAndRespectLiveLimits(t *testing.T) {
+	var slots mediaSaveSlots
+	policy := defaultRuntimePolicy().Task
+	policy.VideoSaveConcurrency = 1
+	acquire := func(mode string) func() {
+		t.Helper()
+		release, err := slots.tryAcquire(mode, "channel-1", policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return release
+	}
+	first := acquire("video")
+	if _, err := slots.tryAcquire("video", "channel-1", policy); !errors.Is(err, errMediaRecoveryBusy) {
+		t.Fatalf("video limit not enforced: %v", err)
+	}
+	for _, mode := range []string{"image", "audio"} {
+		for range 3 {
+			t.Cleanup(acquire(mode))
+		}
+	}
+	policy.VideoSaveConcurrency = 2
+	second := acquire("video")
+	policy.VideoSaveConcurrency = 1
+	first()
+	if _, err := slots.tryAcquire("video", "channel-1", policy); !errors.Is(err, errMediaRecoveryBusy) {
+		t.Fatalf("in-flight video lost after lowering limit: %v", err)
+	}
+	second()
+	t.Cleanup(acquire("video"))
+}
+
+func TestVideoArchiveChannelCapAndReserve(t *testing.T) {
+	var slots mediaSaveSlots
+	policy := RuntimeTaskPolicy{VideoSaveConcurrency: 48, VideoSaveChannelConcurrency: 32}
+	acquire := func(channel string, count int) {
+		t.Helper()
+		for range count {
+			release, err := slots.tryAcquire("video", channel, policy)
+			if err != nil {
+				t.Fatalf("channel %s rejected at %d: %v", channel, slots.video, err)
+			}
+			t.Cleanup(release)
+		}
+	}
+	expectBusy := func(channel string) {
+		t.Helper()
+		if _, err := slots.tryAcquire("video", channel, policy); !errors.Is(err, errMediaRecoveryBusy) {
+			t.Fatalf("channel %s admitted at %d: %v", channel, slots.video, err)
+		}
+	}
+	acquire("a", 32)
+	expectBusy("a")
+	acquire("b", 10)
+	expectBusy("b")
+	acquire("c", 4)
+	expectBusy("c")
+	acquire("d", 2)
+	expectBusy("e")
+}
 
 func TestRuntimeConcurrencySettingPersistsAndChannelOverrideWins(t *testing.T) {
 	t.Setenv("REDIS_URL", "")

@@ -55,6 +55,7 @@ func (w *taskWorkerCoordinator) start(ctx context.Context) {
 	s.startBillingReviewAudit(ctx)
 	s.runWorkerLoop(func(ctx context.Context) {
 		slots := make(chan struct{}, maxChannelConcurrencyLimit)
+		archiveSlots := make(chan struct{}, platform.MaxVideoArchiveConcurrency)
 		dispatch := func() {
 			if ctx.Err() != nil || s.IsDraining() {
 				return
@@ -64,45 +65,8 @@ func (w *taskWorkerCoordinator) start(ctx context.Context) {
 				log.Printf("task dispatch paused: stage=runtime_policy worker_id=%s error=%v", s.workerID, err)
 				return
 			}
-			workerConcurrency := setting.WorkerConcurrency
-			for len(slots) < workerConcurrency {
-				globalSlot, acquired, err := s.coordinator.AcquireLease(ctx, "workers", workerConcurrency, workerSlotLeaseDuration)
-				if err != nil || !acquired {
-					if err != nil {
-						log.Printf("task dispatch paused: stage=global_slot worker_id=%s error=%v", s.workerID, err)
-					}
-					return
-				}
-				claimCtx, cancelClaim := context.WithTimeout(ctx, 5*time.Second)
-				// 每次领取使用独立 owner，防止同一进程内旧执行者恢复后覆盖新执行者。
-				task, err := s.repo.WithContext(claimCtx).ClaimNextTask(globalSlot.Token(), 45*time.Second)
-				cancelClaim()
-				if err != nil || task == nil {
-					globalSlot.Release()
-					if err != nil {
-						log.Printf("task dispatch paused: stage=claim worker_id=%s error=%v", s.workerID, err)
-					}
-					return
-				}
-				slots <- struct{}{}
-				started := s.runWorkerTask(func() {
-					defer func() {
-						<-slots
-						globalSlot.Release()
-						s.wakeTaskDispatcher()
-					}()
-					if err := w.processClaimedTask(task, globalSlot); err != nil {
-						_ = s.log(task.UserID, task.ID, "error", "后台任务处理失败", err.Error())
-					}
-					s.wakeDramaAfterTask(task.ID, task.InputJSON)
-				})
-				if !started {
-					<-slots
-					globalSlot.Release()
-					_ = s.repo.ReleaseTaskLease(task.ID, task.LeaseOwner)
-					return
-				}
-			}
+			w.dispatchPool(ctx, slots, setting.WorkerConcurrency, false)
+			w.dispatchPool(ctx, archiveSlots, setting.VideoSaveConcurrency, true)
 		}
 
 		dispatch()
@@ -121,9 +85,75 @@ func (w *taskWorkerCoordinator) start(ctx context.Context) {
 	})
 }
 
+// 归档由每个实例单独限流。两类任务都由同一数据库租约保护，只有普通任务占用集群 Worker 名额。
+func (w *taskWorkerCoordinator) dispatchPool(ctx context.Context, slots chan struct{}, limit int, videoArchive bool) {
+	s := w.service
+	for range limit - len(slots) {
+		if ctx.Err() != nil || s.IsDraining() {
+			return
+		}
+		var globalSlot *platform.SlotLease
+		var owner string
+		if videoArchive {
+			owner = s.workerID + ":" + newID()
+		} else {
+			slot, acquired, err := s.coordinator.AcquireLease(ctx, "workers", limit, workerSlotLeaseDuration)
+			if err != nil || !acquired {
+				if err != nil {
+					log.Printf("task dispatch paused: stage=global_slot worker_id=%s error=%v", s.workerID, err)
+				}
+				return
+			}
+			globalSlot, owner = slot, slot.Token()
+		}
+
+		claimCtx, cancelClaim := context.WithTimeout(ctx, 5*time.Second)
+		repo := s.repo.WithContext(claimCtx)
+		claim := repo.ClaimNextTask
+		if videoArchive {
+			claim = repo.ClaimNextVideoArchive
+		}
+		task, err := claim(owner, 45*time.Second)
+		cancelClaim()
+		if err != nil || task == nil {
+			if globalSlot != nil {
+				globalSlot.Release()
+			}
+			if err != nil {
+				log.Printf("task dispatch paused: stage=claim worker_id=%s error=%v", s.workerID, err)
+			}
+			return
+		}
+		slots <- struct{}{}
+		release := func() {
+			<-slots
+			if globalSlot != nil {
+				globalSlot.Release()
+			}
+		}
+		started := s.runWorkerTask(func() {
+			defer s.wakeTaskDispatcher()
+			defer release()
+			if err := w.processClaimedTask(task, globalSlot); err != nil {
+				_ = s.log(task.UserID, task.ID, "error", "后台任务处理失败", err.Error())
+			}
+			s.wakeDramaAfterTask(task.ID, task.InputJSON)
+		})
+		if !started {
+			release()
+			_ = s.repo.ReleaseTaskLease(task.ID, task.LeaseOwner)
+			return
+		}
+	}
+}
+
 func (w *taskWorkerCoordinator) processNextTask() error {
 	s := w.service
-	task, err := s.repo.ClaimNextTask(s.workerID+":"+newID(), 45*time.Second)
+	owner := s.workerID + ":" + newID()
+	task, err := s.repo.ClaimNextTask(owner, 45*time.Second)
+	if err == nil && task == nil {
+		task, err = s.repo.ClaimNextVideoArchive(owner, 45*time.Second)
+	}
 	if err != nil || task == nil {
 		return err
 	}

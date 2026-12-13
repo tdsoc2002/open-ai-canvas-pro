@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
 )
 
@@ -139,7 +141,17 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 	if err != nil {
 		return nil, err
 	}
+	metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext)
+	task, hasTask := ctx.Value(mediaExecutionTaskKey{}).(model.Task)
+	streamVideo := input.Mode == "video" && hasTask && metadata.Service != nil
+	if streamVideo && (adapter.Metadata().ID == "tack2ai-video" || isTack2AIConnection("", input.Config.BaseURL, "")) {
+		return metadata.Service.queueProtocolVideoArchive(ctx, &task, input.Config, taskID, spec, result)
+	}
+	var staged mediaCheckpointItem
 	download := func(ctx context.Context) ([]byte, string, error) {
+		if streamVideo {
+			return metadata.Service.downloadProtocolVideoResult(ctx, task.UserID, input.Config, spec, &staged)
+		}
 		return executeProtocolBinaryRequest(withProviderRequestKind(ctx, "download"), input.Config, spec)
 	}
 	var data []byte
@@ -152,45 +164,22 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 	if err != nil {
 		return nil, fmt.Errorf("声明式协议结果下载失败：%w", err)
 	}
+	if staged.TempName != "" {
+		return metadata.Service.saveProtocolVideoResult(ctx, &task, input.Config, staged, spec, result)
+	}
 	if len(data) == 0 {
 		return nil, errors.New("声明式协议结果下载返回空内容")
 	}
 	mimeType = strings.TrimSpace(strings.Split(mimeType, ";")[0])
-	if mimeType == "application/json" || strings.HasSuffix(mimeType, "+json") {
-		state, parseErr := adapter.ParsePoll(ctx, protocol.PollContext{BaseURL: input.Config.BaseURL, Model: request.Model, Request: request, TaskID: taskID}, data)
-		if parseErr != nil {
-			return nil, fmt.Errorf("解析声明式协议结果清单失败：%w", parseErr)
-		}
-		if state.Status == protocol.StatusFailed || state.Status == protocol.StatusCancelled {
-			return nil, protocolTaskFailure(ctx, state.Status, state.Message, taskID)
-		}
-		if !protocolResultHasOutput(input.Mode, state.Result) {
-			return nil, errProtocolResultNotReady
-		}
-		manifestURL, parseErr := protocolRequestURL(input.Config.BaseURL, spec)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		base, parseErr := url.Parse(manifestURL)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		for _, media := range [][]protocol.MediaReference{state.Result.Images, state.Result.Videos, state.Result.Audios} {
-			for index := range media {
-				if media[index].URL == "" {
-					continue
-				}
-				reference, err := url.Parse(media[index].URL)
-				if err != nil {
-					return nil, err
-				}
-				media[index].URL = base.ResolveReference(reference).String()
-			}
-		}
-		if err := recordProtocolImageUsage(ctx, input, request, state.Result); err != nil {
+	if protocolResultIsJSON(mimeType) {
+		manifest, err := parseProtocolResultManifest(ctx, input.Config, adapter, request, taskID, input.Mode, spec, data)
+		if err != nil {
 			return nil, err
 		}
-		return finishProtocolResult(ctx, input.Config, input.Mode, taskID, state.Result, pollPolicy)
+		if err := recordProtocolImageUsage(ctx, input, request, manifest); err != nil {
+			return nil, err
+		}
+		return finishProtocolResult(ctx, input.Config, input.Mode, taskID, manifest, pollPolicy)
 	}
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
@@ -214,6 +203,66 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 		return nil, err
 	}
 	return finishProtocolResult(ctx, input.Config, input.Mode, taskID, downloaded, pollPolicy)
+}
+
+func parseProtocolResultManifest(ctx context.Context, config providerConfig, adapter protocol.Adapter, request protocol.GenerationRequest, taskID, mode string, spec protocol.RequestSpec, data []byte) (*protocol.Result, error) {
+	state, err := adapter.ParsePoll(ctx, protocol.PollContext{BaseURL: config.BaseURL, Model: request.Model, Request: request, TaskID: taskID}, data)
+	if err != nil {
+		return nil, fmt.Errorf("解析声明式协议结果清单失败：%w", err)
+	}
+	if state.Status == protocol.StatusFailed || state.Status == protocol.StatusCancelled {
+		return nil, protocolTaskFailure(ctx, state.Status, state.Message, taskID)
+	}
+	if !protocolResultHasOutput(mode, state.Result) {
+		return nil, errProtocolResultNotReady
+	}
+	manifestURL, err := protocolRequestURL(config.BaseURL, spec)
+	if err != nil {
+		return nil, err
+	}
+	base, err := url.Parse(manifestURL)
+	if err != nil {
+		return nil, err
+	}
+	for _, media := range [][]protocol.MediaReference{state.Result.Images, state.Result.Videos, state.Result.Audios} {
+		for index := range media {
+			if media[index].URL == "" {
+				continue
+			}
+			reference, err := url.Parse(media[index].URL)
+			if err != nil {
+				return nil, err
+			}
+			media[index].URL = base.ResolveReference(reference).String()
+		}
+	}
+	return state.Result, nil
+}
+
+func protocolResultIsJSON(contentType string) bool {
+	mimeType := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	return mimeType == "application/json" || strings.HasSuffix(mimeType, "+json")
+}
+
+func (s *Service) downloadProtocolVideoResult(ctx context.Context, userID string, config providerConfig, spec protocol.RequestSpec, staged *mediaCheckpointItem) ([]byte, string, error) {
+	downloadCtx, stall, stop := taskMediaDownloadContext(ctx)
+	defer stop()
+	req, err := newProtocolHTTPRequest(downloadCtx, config, spec)
+	if err != nil {
+		return nil, "", err
+	}
+	return doProviderResponse(req, nil, func(response *http.Response) (bool, error) {
+		if protocolResultIsJSON(response.Header.Get("Content-Type")) {
+			stall.Stop()
+			return false, nil
+		}
+		maxBytes, err := s.protocolVideoStagingCapacity(userID)
+		if err != nil {
+			return true, err
+		}
+		staged.TempName, staged.MIMEType, err = s.stageTaskMedia(response, "video", stall, maxBytes, StorageCapacityExceeded("视频结果超过账号剩余文件容量"))
+		return true, mediaDownloadError(downloadCtx, err)
+	})
 }
 
 // errProtocolResultNotReady 表示上游已报告完成，但独立结果接口返回的清单里还没有媒体。

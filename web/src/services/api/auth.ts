@@ -425,6 +425,10 @@ export type RuntimeTaskPolicy = {
     workerConcurrency: number;
     channelConcurrency: number;
     activeTaskLimit: number;
+    imageSaveConcurrency: number;
+    videoSaveConcurrency: number;
+    videoSaveChannelConcurrency: number;
+    audioSaveConcurrency: number;
     /** 单账号进行中的 Agent 轮次上限，包含排队与等待确认。 */
     agentMaxRunsPerUser: number;
     imageTimeoutMinutes: number;

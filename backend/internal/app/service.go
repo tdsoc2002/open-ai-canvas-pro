@@ -78,6 +78,7 @@ type Service struct {
 	updateManager            UpdateManager
 	readCachesOnce           sync.Once
 	concurrencyReadCache     *platform.BoundedReadCache[string, platform.RuntimeTaskPolicy]
+	mediaSaves               mediaSaveSlots
 	textReplayReadCache      *platform.BoundedReadCache[textReplayCacheKey, *TextReplayResult]
 	routeVersionReadCache    *platform.BoundedReadCache[string, int64]
 	geminiCacheLocks         map[string]*geminiCacheKeyLock
@@ -129,7 +130,6 @@ type Service struct {
 	dramaBackgroundRunner func(fn func()) bool
 }
 
-const taskWorkerConcurrency = 3
 const taskLogPayloadLimit = 4000
 
 type CreateTaskRequest struct {

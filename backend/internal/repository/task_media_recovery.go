@@ -1,16 +1,27 @@
 package repository
 
 import (
+	"strings"
 	"time"
+
+	"gorm.io/gorm"
 
 	"yingce/backend/internal/model"
 )
 
 // The existing task lease fences every checkpoint write, including after cancellation.
-func (r *Repository) SaveTaskMediaCheckpoint(task *model.Task, encrypted, stage string) error {
+func (r *Repository) SaveTaskMediaCheckpoint(task *model.Task, encrypted, stage, providerRequestID string) error {
+	status := model.TaskStatusRunning
+	if task.Status == model.TaskStatusFailed && strings.HasPrefix(task.LeaseOwner, "manual-recovery:") {
+		status = model.TaskStatusFailed
+	}
+	values := map[string]any{"media_recovery_json": encrypted, "media_stage": stage, "stage": "作品已生成，正在保存", "updated_at": time.Now()}
+	if providerRequestID != "" {
+		values["provider_request_id"] = gorm.Expr("COALESCE(NULLIF(provider_request_id, ''), ?)", providerRequestID)
+	}
 	result := taskLeaseWriter(r.db.Model(&model.Task{}), task.LeaseOwner).
-		Where("id = ? AND user_id = ? AND status = ? AND route_run = ?", task.ID, task.UserID, model.TaskStatusRunning, task.RouteRun).
-		Updates(map[string]any{"media_recovery_json": encrypted, "media_stage": stage, "stage": "作品已生成，正在保存", "updated_at": time.Now()})
+		Where("id = ? AND user_id = ? AND status = ? AND route_run = ?", task.ID, task.UserID, status, task.RouteRun).
+		Updates(values)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -18,6 +29,9 @@ func (r *Repository) SaveTaskMediaCheckpoint(task *model.Task, encrypted, stage 
 		return ErrTaskStateConflict
 	}
 	task.MediaRecoveryJSON, task.MediaStage = encrypted, stage
+	if task.ProviderRequestID == "" {
+		task.ProviderRequestID = providerRequestID
+	}
 	return nil
 }
 

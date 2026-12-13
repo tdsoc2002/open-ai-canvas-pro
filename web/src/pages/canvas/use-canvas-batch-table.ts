@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { MAX_BATCH_REFERENCE_COLUMNS, batchGenerationRows, batchInputColumns, batchReferenceColumns, batchReferenceHandleId, batchTextInputColumns, insertBatchRow, createBatchRowsFromColumns, moveBatchReferenceCell, removeLastBatchReferenceColumn, reorderBatchReferenceColumns } from "@/lib/canvas/canvas-batch-table";
 import { reconcileBatchCellConnections } from "@/lib/canvas/canvas-batch-references";
 import { patchCanvasBatchTableData, prepareCanvasBatchTableGeneration, type CanvasBatchGenerationTarget } from "@/lib/canvas/canvas-batch-table-state";
+import { currentGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasBatchRow, type CanvasBatchTableData, type CanvasConnection, type CanvasGenerationBatchMode, type CanvasNodeData } from "@/types/canvas";
@@ -201,7 +202,8 @@ export function useCanvasBatchTable({ nodesRef, connectionsRef, assets, setNodes
         const rows = batchGenerationRows(sourceNode, nodesRef.current, requestedRowIds);
         if (!rows.length) return message.info(translate("canvasPage.batchTable.nothingToSubmit"));
 
-        setBatchGenDialog({ open: true, pending: { nodeId, rows, concurrency: table.concurrency, tableSnapshot: JSON.stringify(table), requestedRowIds } });
+        const concurrency = Math.min(table.concurrency, currentGenerationBatchLimit());
+        setBatchGenDialog({ open: true, pending: { nodeId, rows, concurrency, tableSnapshot: JSON.stringify(table), requestedRowIds } });
     }, [effectiveConfig, isAiConfigReady, message, nodesRef]);
 
     const closeBatchGenDialog = useCallback(() => {

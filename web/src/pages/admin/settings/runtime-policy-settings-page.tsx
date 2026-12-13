@@ -52,9 +52,13 @@ const storageFields: PolicyField[] = [
     { group: "storage", name: "errorBodyKB", label: "错误响应保留", extra: "对象存储错误响应中最多保留的诊断内容。", unit: "KB", max: 1_024 },
 ];
 const concurrencyFields: PolicyField[] = [
-    { group: "task", name: "workerConcurrency", label: "Worker 并发", extra: "集群同时执行的后台任务数。", unit: "个", max: 999 },
-    { group: "task", name: "channelConcurrency", label: "全局渠道并发", extra: "渠道选择跟随系统时采用的并发上限。", unit: "个", max: 999 },
+    { group: "task", name: "workerConcurrency", label: "Worker 并发", extra: "集群同时执行的普通任务数，文字、图片、视频和音频生成共用。已排队的视频归档独立调度。", unit: "个", max: 999 },
+    { group: "task", name: "channelConcurrency", label: "全局渠道并发", extra: "每个跟随系统的渠道可同时处理的请求数，含视频分段请求。单独配置的渠道沿用自身上限。", unit: "个", max: 999 },
     { group: "task", name: "activeTaskLimit", label: "账号活动任务", extra: "单账号跨项目同时排队或运行的任务总数。", unit: "个", max: 999 },
+    { group: "task", name: "imageSaveConcurrency", label: "图片保存并发", extra: "每个后端实例同时保存的图片任务数。单个任务返回多张图片也只占一个名额。", unit: "个", max: 999 },
+    { group: "task", name: "videoSaveConcurrency", label: "视频归档总并发", extra: "每个后端实例同时归档的视频数，默认 48。总并发达到 12 时，为占用较少的渠道预留最多 6 个名额。", unit: "个", max: 128 },
+    { group: "task", name: "videoSaveChannelConcurrency", label: "单渠道视频归档并发", extra: "每个实例中同一渠道可同时归档的视频数，默认 32。实际不超过归档总并发。每个视频最多并发下载 10 段。", unit: "个", max: 128 },
+    { group: "task", name: "audioSaveConcurrency", label: "音频保存并发", extra: "每个后端实例同时保存的音频任务数。与图片、视频分开计数。", unit: "个", max: 999 },
 ];
 
 const timeoutFields: PolicyField[] = [
@@ -142,7 +146,7 @@ const policySections: PolicySectionDefinition[] = [
         icon: <Gauge className="size-4" aria-hidden="true" />,
         title: "任务与并发",
         shortTitle: "任务并发",
-        description: "后台任务消费、渠道调度和单账号活动任务上限。",
+        description: "已排队的视频归档单独分配名额。降低并发后，正在保存的作品会继续处理。",
         fields: concurrencyFields,
         status: <AdminStatusBadge label="保存后热更新" tone="info" />,
     },
@@ -299,7 +303,7 @@ export default function RuntimePolicySettingsPage() {
             title: "填入自用模式上限？",
             content: (
                 <div className="admin-runtime-policy-confirm-copy">
-                    <p>这会把全部 42 项配额、并发、频控和超时填到允许范围的高值，并把熔断等待缩短到 1 秒。</p>
+                    <p>这会把全部 {allPolicyFields.length} 项配额、并发、频控和超时填到允许范围的高值，并把熔断等待缩短到 1 秒。</p>
                     <p>{dirty ? `当前 ${dirtyFields.length} 项暂存调整会被覆盖。` : "只会改动本页草稿，点击保存修改后生效。"}</p>
                 </div>
             ),
@@ -335,7 +339,7 @@ export default function RuntimePolicySettingsPage() {
             title: "恢复全部系统默认策略？",
             content: (
                 <div className="admin-runtime-policy-confirm-copy">
-                    <p>确认后会删除管理员保存的自定义策略，全部 42 项立即恢复系统默认值。</p>
+                    <p>确认后会删除管理员保存的自定义策略，全部 {allPolicyFields.length} 项立即恢复系统默认值。</p>
                     {dirty ? <p>当前 {dirtyFields.length} 项未保存调整也会一并丢弃。</p> : null}
                 </div>
             ),

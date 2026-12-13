@@ -184,6 +184,15 @@ func TestResumableVideoDeadlineUsesResolvedSystemChannelProtocol(t *testing.T) {
 }
 
 func TestRuntimePolicyDefaultsAndSelfUseModeValidate(t *testing.T) {
+	t.Setenv("CANVAS_WORKER_CONCURRENCY", "")
+	t.Setenv("CANVAS_CHANNEL_CONCURRENCY", "")
+	t.Setenv("VIDEO_ARCHIVE_CONCURRENCY", "")
+	t.Setenv("VIDEO_ARCHIVE_CHANNEL_CONCURRENCY", "")
+	task := defaultRuntimePolicy().Task
+	if task.WorkerConcurrency != 32 || task.ChannelConcurrency != 64 || task.ActiveTaskLimit != 16 ||
+		task.ImageSaveConcurrency != 8 || task.VideoSaveConcurrency != 48 || task.VideoSaveChannelConcurrency != 32 || task.AudioSaveConcurrency != 8 {
+		t.Fatalf("unexpected concurrency defaults: %+v", task)
+	}
 	if err := validateRuntimePolicy(defaultRuntimePolicy()); err != nil {
 		t.Fatalf("default runtime policy error = %v", err)
 	}
@@ -193,6 +202,24 @@ func TestRuntimePolicyDefaultsAndSelfUseModeValidate(t *testing.T) {
 	}
 	if selfUse.Task.WorkerConcurrency != 999 || selfUse.Resource.ResourceUploadMB != 0 {
 		t.Fatalf("self-use maxima = worker %d, upload %d", selfUse.Task.WorkerConcurrency, selfUse.Resource.ResourceUploadMB)
+	}
+}
+
+func TestVideoArchivePolicyLimits(t *testing.T) {
+	t.Setenv("VIDEO_ARCHIVE_CONCURRENCY", "200")
+	t.Setenv("VIDEO_ARCHIVE_CHANNEL_CONCURRENCY", "18")
+	policy := defaultRuntimePolicy()
+	if policy.Task.VideoSaveConcurrency != 128 || policy.Task.VideoSaveChannelConcurrency != 18 {
+		t.Fatalf("archive environment overrides: %+v", policy.Task)
+	}
+	policy.Task.VideoSaveConcurrency = 129
+	if err := validateRuntimePolicy(policy); err == nil {
+		t.Fatal("accepted more than 128 video archives")
+	}
+	policy.Task.VideoSaveConcurrency = 48
+	policy.Task.VideoSaveChannelConcurrency = 0
+	if err := validateRuntimePolicy(policy); err == nil {
+		t.Fatal("accepted zero channel archive limit")
 	}
 }
 
@@ -241,7 +268,7 @@ func TestRuntimePolicySaveAndResetTakeEffectImmediately(t *testing.T) {
 		t.Fatal(err)
 	}
 	effective, err = svc.RuntimePolicy()
-	if err != nil || effective.Task.ActiveTaskLimit != 5 {
+	if err != nil || effective.Task.ActiveTaskLimit != 16 {
 		t.Fatalf("reset active task limit = %d, error = %v", effective.Task.ActiveTaskLimit, err)
 	}
 }

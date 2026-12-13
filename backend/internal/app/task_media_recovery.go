@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -19,12 +20,16 @@ import (
 
 // Recovery is keyed by the task, not a second generation or billing order.
 type mediaCheckpoint struct {
-	Mode           string                `json:"mode"`
-	Items          []mediaCheckpointItem `json:"items"`
-	StartedAt      time.Time             `json:"startedAt"`
-	Attempts       int                   `json:"attempts"`
-	ManualAttempts int                   `json:"manualAttempts"`
-	LastManualAt   time.Time             `json:"lastManualAt"`
+	Mode               string                `json:"mode"`
+	Items              []mediaCheckpointItem `json:"items"`
+	StartedAt          time.Time             `json:"startedAt"`
+	WaitingSince       time.Time             `json:"waitingSince,omitzero"`
+	Attempts           int                   `json:"attempts"`
+	ManualAttempts     int                   `json:"manualAttempts"`
+	LastManualAt       time.Time             `json:"lastManualAt"`
+	VideoResultRequest *protocol.RequestSpec `json:"videoResultRequest,omitempty"`
+	VideoResultTaskID  string                `json:"videoResultTaskId,omitempty"`
+	VideoUsage         map[string]any        `json:"videoUsage,omitempty"`
 	// RefundedBilling 是管理员恢复已退款订单时的计费决定：charge 补扣，waive 免除。
 	// 为空时，已退款订单交付成功后也不会自动补扣。
 	RefundedBilling string `json:"refundedBilling,omitempty"`
@@ -50,12 +55,67 @@ type mediaRecoveryError struct {
 type mediaExecutionTaskKey struct{}
 
 func (e *mediaRecoveryError) Error() string {
+	if errors.Is(e.cause, errProtocolVideoArchiveSize) {
+		return "作品已生成，但保存未完成：" + errProtocolVideoArchiveSize.Error()
+	}
 	return "作品已生成，但保存未完成：" + mediaStageLabel(e.stage)
 }
 func (e *mediaRecoveryError) Unwrap() error { return e.cause }
 
-var mediaRecoverySlots = make(chan struct{}, 2)
 var mediaRecoveryDelays = []time.Duration{15 * time.Second, time.Minute, 3 * time.Minute, 10 * time.Minute}
+
+// 分类型记录在途数量，热调低上限时让已开始的保存自然结束。
+type mediaSaveSlots struct {
+	mu                  sync.Mutex
+	image, video, audio int
+	videoByChannel      map[string]int
+}
+
+func (slots *mediaSaveSlots) tryAcquire(mode, channelID string, policy RuntimeTaskPolicy) (func(), error) {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	var active *int
+	var limit int
+	switch mode {
+	case "image":
+		active, limit = &slots.image, policy.ImageSaveConcurrency
+	case "video":
+		active, limit = &slots.video, policy.VideoSaveConcurrency
+		channelActive := slots.videoByChannel[channelID]
+		if channelActive >= min(limit, policy.VideoSaveChannelConcurrency) {
+			return nil, errMediaRecoveryBusy
+		}
+		// 与源点动力一致，低占用渠道可以使用预留名额。
+		if limit >= 12 && channelActive >= 4 {
+			limit -= min(6, limit/6)
+		}
+	case "audio":
+		active, limit = &slots.audio, policy.AudioSaveConcurrency
+	default:
+		return nil, errors.New("不支持的作品保存类型")
+	}
+	if *active >= limit {
+		return nil, errMediaRecoveryBusy
+	}
+	*active++
+	if mode == "video" {
+		if slots.videoByChannel == nil {
+			slots.videoByChannel = make(map[string]int)
+		}
+		slots.videoByChannel[channelID]++
+	}
+	return sync.OnceFunc(func() {
+		slots.mu.Lock()
+		defer slots.mu.Unlock()
+		*active--
+		if mode == "video" {
+			slots.videoByChannel[channelID]--
+			if slots.videoByChannel[channelID] == 0 {
+				delete(slots.videoByChannel, channelID)
+			}
+		}
+	}), nil
+}
 
 func mediaCheckpointItemLimit(mode string) int {
 	if mode == "image" {
@@ -107,7 +167,7 @@ func (s *Service) saveMediaCheckpoint(task *model.Task, checkpoint *mediaCheckpo
 	if err != nil {
 		return err
 	}
-	return s.repo.SaveTaskMediaCheckpoint(task, encoded, stage)
+	return s.repo.SaveTaskMediaCheckpoint(task, encoded, stage, checkpoint.VideoResultTaskID)
 }
 
 func recoverProtocolMedia(ctx context.Context, config providerConfig, mode string, references []protocol.MediaReference) (map[string]interface{}, bool, error) {
@@ -121,47 +181,93 @@ func recoverProtocolMedia(ctx context.Context, config providerConfig, mode strin
 		return nil, false, nil
 	}
 	task := &executing
-	var err error
 	// Manual video queries retain their existing recovery lease and completion path.
 	if task.Status != model.TaskStatusRunning {
 		return nil, false, nil
-	}
-	if len(references) == 0 || len(references) > mediaCheckpointItemLimit(mode) {
-		return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("生成结果数量超过恢复限制")}
 	}
 	if task.MediaRecoveryJSON != "" {
 		result, err := s.resumeTaskMedia(ctx, task)
 		return result, true, err
 	}
-	checkpoint := &mediaCheckpoint{Mode: mode, StartedAt: time.Now()}
+	items, err := s.stageProtocolMediaReferences(mode, references)
+	if err != nil {
+		return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: err}
+	}
+	checkpoint := &mediaCheckpoint{Mode: mode, StartedAt: time.Now(), Items: items}
+	if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
+		return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: err}
+	}
+	result, err := s.materializeTaskMedia(ctx, task, config, checkpoint)
+	return result, true, err
+}
+
+func (s *Service) stageProtocolMediaReferences(mode string, references []protocol.MediaReference) ([]mediaCheckpointItem, error) {
+	if len(references) == 0 || len(references) > mediaCheckpointItemLimit(mode) {
+		return nil, errors.New("生成结果数量超过恢复限制")
+	}
+	items := make([]mediaCheckpointItem, 0, len(references))
 	for _, reference := range references {
 		if len(reference.URL) > 16_384 {
-			return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("上游媒体地址过长")}
+			return nil, errors.New("上游媒体地址过长")
 		}
 		item := mediaCheckpointItem{Reference: protocol.MediaReference{URL: reference.URL, MIMEType: reference.MIMEType, Name: reference.Name, Order: reference.Order, Metadata: reference.Metadata}}
 		// Inline bytes are staged, never stored as a large base64 DB checkpoint.
 		if reference.DataURL != "" {
 			mimeType, data, decodeErr := decodeProviderDataURL(reference.DataURL)
 			if decodeErr != nil {
-				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: decodeErr}
+				return nil, decodeErr
 			}
 			if !strings.HasPrefix(mimeType, mode+"/") {
-				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("生成文件类型不符合限制")}
+				return nil, errors.New("生成文件类型不符合限制")
 			}
-			item.TempName, err = s.stageInlineMedia(data)
+			name, err := s.stageInlineMedia(data)
 			if err != nil {
-				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: err}
+				return nil, err
 			}
+			item.TempName = name
 			item.MIMEType = mimeType
 			item.Reference.DataURL = ""
 		}
-		checkpoint.Items = append(checkpoint.Items, item)
+		items = append(items, item)
 	}
-	if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
-		return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: err}
+	return items, nil
+}
+
+func (s *Service) saveProtocolVideoResult(ctx context.Context, task *model.Task, config providerConfig, staged mediaCheckpointItem, spec protocol.RequestSpec, result *protocol.Result) (map[string]interface{}, error) {
+	path := s.mediaTempPath(staged.TempName)
+	retained := false
+	defer func() {
+		if !retained {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				_ = s.log(task.UserID, task.ID, "warn", "清理作品暂存文件失败", "")
+			}
+		}
+	}()
+	if task.Status == model.TaskStatusRunning {
+		checkpoint := &mediaCheckpoint{Mode: "video", Items: []mediaCheckpointItem{staged}, StartedAt: time.Now(), VideoResultRequest: &spec}
+		if result != nil {
+			checkpoint.VideoUsage = result.Usage
+		}
+		if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
+			return nil, &mediaRecoveryError{stage: "checkpoint", cause: err}
+		}
+		retained = true
+		return s.materializeTaskMedia(ctx, task, config, checkpoint)
 	}
-	result, err := s.materializeTaskMedia(ctx, task, config, checkpoint)
-	return result, true, err
+	// 人工回查持有失败任务的恢复租约，完成状态仍由原入口提交。
+	resource, err := s.resourceForUploadKey(task.UserID, mediaUploadKey(task.ID, 0))
+	if err != nil {
+		return nil, err
+	}
+	if resource == nil || resource.Status != model.ResourceStatusReady {
+		resource, _, err = s.storeTaskMediaFile(task, 0, path, staged.MIMEType, "video", resource, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	output := map[string]interface{}{"mode": "video", "video": taskMediaResourceOutput(task.UserID, resource, staged.Reference)}
+	attachProtocolUsage(output, "video", result)
+	return output, nil
 }
 
 func (s *Service) resumeTaskMedia(ctx context.Context, task *model.Task) (map[string]interface{}, error) {
@@ -177,7 +283,9 @@ func (s *Service) resumeTaskMedia(ctx context.Context, task *model.Task) (map[st
 	if err := json.Unmarshal([]byte(raw), &input); err != nil {
 		return nil, &mediaRecoveryError{stage: "checkpoint", cause: err}
 	}
-	return s.materializeTaskMedia(withProviderAnalytics(ctx, s, *task), task, input.Config, checkpoint)
+	requestTask := *task
+	requestTask.InputJSON = raw
+	return s.materializeTaskMedia(withProviderAnalytics(ctx, s, requestTask), task, input.Config, checkpoint)
 }
 
 func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, config providerConfig, checkpoint *mediaCheckpoint) (result map[string]interface{}, err error) {
@@ -187,15 +295,31 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 			err = &mediaRecoveryError{stage: task.MediaStage, cause: err}
 		}
 	}()
-	// Do not occupy a worker waiting for a download slot.
-	select {
-	case mediaRecoverySlots <- struct{}{}:
-		defer func() { <-mediaRecoverySlots }()
-	default:
-		return nil, &mediaRecoveryError{stage: task.MediaStage, retryable: true, cause: errMediaRecoveryBusy}
+	policy, err := s.runtimeConcurrencySetting()
+	if err != nil {
+		return nil, &mediaRecoveryError{stage: "checkpoint", retryable: true, cause: err}
+	}
+	channelID := firstNonEmpty(config.ChannelID, systemChannelIDFromBaseURL(config.BaseURL))
+	release, err := s.mediaSaves.tryAcquire(checkpoint.Mode, channelID, policy)
+	if err != nil {
+		return nil, &mediaRecoveryError{stage: task.MediaStage, cause: err}
+	}
+	defer release()
+	if !checkpoint.WaitingSince.IsZero() {
+		// 仅扣除等待保存名额的时间，实际下载、上传和退避仍计入恢复窗口。
+		checkpoint.StartedAt = checkpoint.StartedAt.Add(time.Since(checkpoint.WaitingSince))
+		checkpoint.WaitingSince = time.Time{}
+		if err := s.saveMediaCheckpoint(task, checkpoint, task.MediaStage); err != nil {
+			return nil, &mediaRecoveryError{stage: "checkpoint", retryable: true, cause: err}
+		}
 	}
 	if _, err := s.mediaTaskProject(task); err != nil {
 		return nil, &mediaRecoveryError{stage: "register", cause: err}
+	}
+	if checkpoint.VideoResultTaskID != "" && checkpoint.VideoResultRequest != nil {
+		if err := s.prepareProtocolVideoArchive(ctx, task, config, checkpoint); err != nil {
+			return nil, &mediaRecoveryError{stage: "download", retryable: errors.Is(err, errProtocolResultNotReady) || retryableMediaRecovery(err), cause: err}
+		}
 	}
 	items := make([]interface{}, 0, len(checkpoint.Items))
 	for index := range checkpoint.Items {
@@ -211,7 +335,10 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 			path := s.mediaTempPath(item.TempName)
 			info, statErr := os.Lstat(path)
 			if path == "" || statErr != nil || !info.Mode().IsRegular() {
-				if item.Reference.URL == "" {
+				if checkpoint.VideoResultTaskID != "" && checkpoint.VideoResultRequest != nil {
+					return nil, &mediaRecoveryError{stage: "download", retryable: true, cause: errors.New("视频归档暂存文件不可读")}
+				}
+				if item.Reference.URL == "" && checkpoint.VideoResultRequest == nil {
 					return nil, &mediaRecoveryError{stage: "download", cause: errors.New("暂存结果已过期且上游没有可重新下载的地址")}
 				}
 				if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
@@ -221,13 +348,37 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 				if err != nil {
 					return nil, &mediaRecoveryError{stage: "download", cause: err}
 				}
-				item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, checkpoint.Mode)
+				if checkpoint.VideoResultRequest != nil {
+					item.TempName = ""
+					_, _, err = s.downloadProtocolVideoResult(ctx, task.UserID, config, *checkpoint.VideoResultRequest, item)
+					if err == nil && item.TempName == "" {
+						err = errors.New("上游结果端点未返回视频文件")
+					}
+				} else {
+					maxBytes := int64(0)
+					if checkpoint.VideoResultTaskID != "" {
+						maxBytes = maxProtocolVideoArchiveBytes
+					}
+					item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, checkpoint.Mode, maxBytes)
+				}
 				if err != nil {
 					return nil, &mediaRecoveryError{stage: "download", retryable: retryableMediaRecovery(err), cause: err}
 				}
 				path = s.mediaTempPath(item.TempName)
 				if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
 					return nil, err
+				}
+			}
+			if checkpoint.VideoResultTaskID != "" {
+				item.MIMEType, err = inspectProtocolVideoArchive(ctx, path)
+				if err != nil {
+					if errors.Is(err, errInvalidArchivedVideo) && (checkpoint.VideoResultRequest != nil || item.Reference.URL != "") {
+						if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+							return nil, &mediaRecoveryError{stage: "download", cause: errors.Join(err, removeErr)}
+						}
+						return nil, &mediaRecoveryError{stage: "download", retryable: true, cause: err}
+					}
+					return nil, &mediaRecoveryError{stage: "download", retryable: retryableMediaRecovery(err), cause: err}
 				}
 			}
 			stage := "local_save"
@@ -243,7 +394,8 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 			}
 			started := time.Now()
 			var fallbackCause error
-			resource, fallbackCause, err = s.storeTaskMediaFile(task, index, path, item.MIMEType, checkpoint.Mode, resource)
+			allowLocalFallback := checkpoint.VideoResultTaskID == ""
+			resource, fallbackCause, err = s.storeTaskMediaFile(task, index, path, item.MIMEType, checkpoint.Mode, resource, allowLocalFallback)
 			if fallbackCause != nil {
 				// 直传失败已由本地兜底接住：分别记录失败的上传和成功的兜底保存。
 				s.logMediaStage(*task, stage, started, fallbackCause)
@@ -253,6 +405,11 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 			}
 			if err != nil {
 				return nil, &mediaRecoveryError{stage: stage, retryable: retryableMediaRecovery(err), cause: err}
+			}
+		}
+		if checkpoint.VideoResultTaskID != "" {
+			if err := s.verifyProtocolVideoResource(task.UserID, resource); err != nil {
+				return nil, &mediaRecoveryError{stage: "register", retryable: true, cause: err}
 			}
 		}
 		item.ResourceID = resource.ID
@@ -268,15 +425,7 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 				_ = s.log(task.UserID, task.ID, "warn", "清理作品暂存文件失败", "")
 			}
 		}
-		url := workspaceResourceFileURL(task.UserID, resource.ID)
-		output := map[string]interface{}{"dataUrl": url, "url": url, "resourceId": resource.ID, "storageKey": "resource:" + resource.ID, "mimeType": resource.MimeType, "bytes": resource.Size, "width": resource.Width, "height": resource.Height, "durationMs": resource.DurationMs}
-		if len(item.Reference.Metadata) > 0 {
-			output["metadata"] = item.Reference.Metadata
-		}
-		if item.Reference.Name != "" {
-			output["name"] = item.Reference.Name
-		}
-		items = append(items, output)
+		items = append(items, taskMediaResourceOutput(task.UserID, resource, item.Reference))
 	}
 	result = map[string]interface{}{"mode": checkpoint.Mode}
 	if checkpoint.Mode == "image" {
@@ -288,7 +437,22 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 	} else {
 		result[checkpoint.Mode] = items[0]
 	}
+	if len(checkpoint.VideoUsage) > 0 {
+		result["usage"] = checkpoint.VideoUsage
+	}
 	return result, nil
+}
+
+func taskMediaResourceOutput(userID string, resource *model.Resource, reference protocol.MediaReference) map[string]interface{} {
+	url := workspaceResourceFileURL(userID, resource.ID)
+	output := map[string]interface{}{"dataUrl": url, "url": url, "resourceId": resource.ID, "storageKey": "resource:" + resource.ID, "mimeType": resource.MimeType, "bytes": resource.Size, "width": resource.Width, "height": resource.Height, "durationMs": resource.DurationMs}
+	if len(reference.Metadata) > 0 {
+		output["metadata"] = reference.Metadata
+	}
+	if reference.Name != "" {
+		output["name"] = reference.Name
+	}
+	return output
 }
 
 var errMediaRecoveryBusy = errors.New("作品保存并发已满")
@@ -327,8 +491,18 @@ func (s *Service) handleMediaRecoveryFailure(task *model.Task, cause error) erro
 		if decodeErr != nil {
 			return decodeErr
 		}
-		if errors.Is(cause, errMediaRecoveryBusy) && time.Since(checkpoint.StartedAt) < 20*time.Minute {
-			return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "作品已生成，等待保存", 5*time.Second)
+		if errors.Is(cause, errMediaRecoveryBusy) {
+			if checkpoint.WaitingSince.IsZero() {
+				checkpoint.WaitingSince = time.Now()
+				if err := s.saveMediaCheckpoint(task, checkpoint, task.MediaStage); err != nil {
+					return err
+				}
+			}
+			delay := 5 * time.Second
+			if checkpoint.Mode == "video" {
+				delay = 2 * time.Second
+			}
+			return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "作品已生成，等待保存", delay)
 		}
 		if failure.retryable && checkpoint.Attempts < len(mediaRecoveryDelays) && time.Since(checkpoint.StartedAt) < 20*time.Minute {
 			delay := mediaRecoveryDelays[checkpoint.Attempts] + time.Duration(rand.IntN(5_000))*time.Millisecond
@@ -502,7 +676,8 @@ func (s *Service) AdminRecoverTaskMedia(actor *model.User, logID string, refunde
 	if err != nil {
 		return nil, err
 	}
-	// 管理员恢复给一次完整的自动重试窗口；存储仍不可用时由本地兜底接住。
+	// 管理员恢复给一次完整的自动重试窗口。
+	checkpoint.WaitingSince = time.Time{}
 	checkpoint.Attempts, checkpoint.StartedAt, checkpoint.RefundedBilling = 0, time.Now(), refundedBilling
 	data, err := json.Marshal(checkpoint)
 	if err != nil {
@@ -557,6 +732,9 @@ func (c *taskTerminalCoordinator) handleResultPersistenceFailureError(task *mode
 }
 
 func (s *Service) finishTaskMediaRecovery(task *model.Task, result map[string]interface{}, err error) error {
+	if errors.Is(err, errProtocolVideoArchiveQueued) {
+		return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "作品已生成，等待归档", 0)
+	}
 	if err != nil {
 		return s.handleMediaRecoveryFailure(task, err)
 	}

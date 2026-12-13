@@ -89,16 +89,18 @@ type UserStore = {
     clearSession: () => void;
 };
 
+const defaultRuntimeLimits: RuntimeLimits = { activeTaskLimit: 16, resourceUploadMB: 50, recycleBinRetentionDays: 30 };
+
 export const useUserStore = create<UserStore>()((set) => ({
     hydrated: false,
     user: null,
-    runtimeLimits: { activeTaskLimit: 5, resourceUploadMB: 50, recycleBinRetentionDays: 30 },
+    runtimeLimits: defaultRuntimeLimits,
     drawingEngine: { defaultEngine: DEFAULT_DRAWING_ENGINE },
     features: defaultFeatureAvailability,
     referralAvailable: false,
     userGroup: null,
     setUser: (user) => set({ user }),
-    setRuntimeLimits: (runtimeLimits) => set({ runtimeLimits: runtimeLimits || { activeTaskLimit: 5, resourceUploadMB: 50, recycleBinRetentionDays: 30 } }),
+    setRuntimeLimits: (runtimeLimits) => set({ runtimeLimits: runtimeLimits || defaultRuntimeLimits }),
     setDrawingEngine: (drawingEngine) => set({ drawingEngine: drawingEngine || { defaultEngine: DEFAULT_DRAWING_ENGINE } }),
     setFeatures: (features) => set({ features: features ? { ...defaultFeatureAvailability, ...features } : defaultFeatureAvailability }),
     setReferralAvailable: (available) => set({ referralAvailable: Boolean(available) }),
@@ -107,7 +109,7 @@ export const useUserStore = create<UserStore>()((set) => ({
     clearSession: () =>
         set({
             user: null,
-            runtimeLimits: { activeTaskLimit: 5, resourceUploadMB: 50, recycleBinRetentionDays: 30 },
+            runtimeLimits: defaultRuntimeLimits,
             drawingEngine: { defaultEngine: DEFAULT_DRAWING_ENGINE },
             features: defaultFeatureAvailability,
             referralAvailable: false,

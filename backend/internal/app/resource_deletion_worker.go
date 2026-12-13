@@ -22,9 +22,7 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 		s.backfillTaskResourceReferences(ctx)
 		s.drainResourceDeletionJobs(32)
 		s.cleanupExpiredTeamAssetPublications()
-		s.cleanupStaleAnnouncementImageDrafts()
-		s.cleanupExpiredArchivedAssets()
-		s.cleanupDetachedResources()
+		s.runPeriodicResourceCleanup()
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		lastPeriodicCleanup := time.Now()
@@ -37,14 +35,21 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 				s.drainResourceDeletionJobs(32)
 				s.cleanupExpiredTeamAssetPublications()
 				if time.Since(lastPeriodicCleanup) >= time.Hour {
-					s.cleanupStaleAnnouncementImageDrafts()
-					s.cleanupExpiredArchivedAssets()
-					s.cleanupDetachedResources()
+					s.runPeriodicResourceCleanup()
 					lastPeriodicCleanup = time.Now()
 				}
 			}
 		}
 	})
+}
+
+func (s *Service) runPeriodicResourceCleanup() {
+	s.cleanupStaleAnnouncementImageDrafts()
+	s.cleanupExpiredArchivedAssets()
+	s.cleanupDetachedResources()
+	if err := s.cleanupMediaStaging(); err != nil {
+		slog.Warn("media staging cleanup failed", "error", err)
+	}
 }
 
 func (s *Service) backfillTaskResourceReferences(ctx context.Context) {

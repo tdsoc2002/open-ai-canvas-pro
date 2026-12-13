@@ -313,21 +313,33 @@ func executeProtocolBinaryRequest(ctx context.Context, config providerConfig, sp
 }
 
 func executeProtocolBinaryRequestWithConsumer(ctx context.Context, config providerConfig, spec protocol.RequestSpec, consume func(string, []byte)) ([]byte, string, error) {
-	if err := spec.Validate(); err != nil {
+	req, err := newProtocolHTTPRequest(ctx, config, spec)
+	if err != nil {
 		return nil, "", err
+	}
+	if consume != nil {
+		req.Header.Set("Accept", "text/event-stream")
+		return doBinaryWithConsumer(req, consume)
+	}
+	return doBinary(req)
+}
+
+func newProtocolHTTPRequest(ctx context.Context, config providerConfig, spec protocol.RequestSpec) (*http.Request, error) {
+	if err := spec.Validate(); err != nil {
+		return nil, err
 	}
 	method := strings.ToUpper(strings.TrimSpace(spec.Method))
 	body, contentType, err := protocolRequestBody(ctx, config, spec)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	requestURL, err := protocolRequestURL(config.BaseURL, spec)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, requestURL, body)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -337,13 +349,9 @@ func executeProtocolBinaryRequestWithConsumer(ctx context.Context, config provid
 	}
 	ApplyOutboundHeaders(req, config.Headers)
 	if err := applyProtocolAuth(req, config, spec.Auth); err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	if consume != nil {
-		req.Header.Set("Accept", "text/event-stream")
-		return doBinaryWithConsumer(req, consume)
-	}
-	return doBinary(req)
+	return req, nil
 }
 
 func protocolRequestBody(ctx context.Context, config providerConfig, spec protocol.RequestSpec) (io.Reader, string, error) {
