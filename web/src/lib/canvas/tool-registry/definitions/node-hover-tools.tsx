@@ -1,5 +1,6 @@
 import {
     AudioLines,
+    Brush,
     Captions,
     CircleCheckBig,
     Clapperboard,
@@ -52,6 +53,9 @@ function isAudio(ctx: ToolContext) {
 }
 function isText(ctx: ToolContext) {
     return ctx.node?.type === CanvasNodeType.Text;
+}
+function isDrawing(ctx: ToolContext) {
+    return ctx.node?.type === CanvasNodeType.Drawing;
 }
 function isConfig(ctx: ToolContext) {
     return ctx.node?.type === CanvasNodeType.Config;
@@ -127,6 +131,19 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
     })),
     // 基础工具组
     {
+        id: "openDrawing",
+        toolbar: "node-hover",
+        category: "node-state",
+        label: "打开绘图",
+        displayLabel: "打开绘图",
+        icon: <Brush className="size-3.5" />,
+        defaultVisible: true,
+        defaultOrder: 9,
+        nodeToolbar: { group: "primary", order: 10 },
+        applicable: (ctx) => isDrawing(ctx) && Boolean(ctx.handlers.onNodeOpenDrawing),
+        run: (ctx) => ctx.handlers.onNodeOpenDrawing?.(ctx.node!),
+    },
+    {
         id: "info",
         toolbar: "node-hover",
         category: "node-state",
@@ -136,7 +153,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         defaultVisible: true,
         defaultOrder: 10,
         nodeToolbar: {
-            group: (ctx) => (isCharacterReference(ctx) || (!isImage(ctx) && !isVideo(ctx) && !isAudio(ctx) && !isEditableText(ctx) && !isConfig(ctx)) ? "primary" : "more"),
+            group: (ctx) => (isCharacterReference(ctx) || (!isImage(ctx) && !isVideo(ctx) && !isAudio(ctx) && !isEditableText(ctx) && !isConfig(ctx) && !(isDrawing(ctx) && Boolean(ctx.handlers.onNodeOpenDrawing))) ? "primary" : "more"),
             order: 10,
             section: "节点管理",
             description: "查看节点尺寸、位置与生成记录",

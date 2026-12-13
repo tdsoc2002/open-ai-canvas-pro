@@ -175,7 +175,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const isBatchChild = data.type === CanvasNodeType.Image && Boolean(data.metadata?.batchRootId);
     const showVersionBadge = !readOnly && Boolean(openMediaVersions) && hasMediaVersionHistory(data);
     const dramaStale = !readOnly && Boolean(dramaStaleNodeIds?.has(data.id));
-    const visibleResourceLabel = isVideoNode || data.type === CanvasNodeType.Image || data.type === CanvasNodeType.Text ? undefined : resourceLabel;
+    const visibleResourceLabel = isVideoNode || data.type === CanvasNodeType.Image || data.type === CanvasNodeType.Text || data.type === CanvasNodeType.Drawing ? undefined : resourceLabel;
     const hasArkBadge = data.type === CanvasNodeType.Image && hasImageContent && Boolean(data.metadata?.assetId);
     const storageLocation = resourceStorageLocation(data.metadata?.storageKey);
     const showStorageBadge = !readOnly && (hasImageContent || hasAudioContent) && data.metadata?.status !== "loading" && !data.metadata?.fileUpload && !data.metadata?.importSource && storageLocation !== "oss";
@@ -263,7 +263,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             data-popover-anchor-container
             data-node-lod={effectiveRenderLOD}
             data-agent-enter={entranceDelay === null ? undefined : "true"}
-            className={`node-element absolute flex select-none flex-col ${dragOffset ? "cursor-grabbing" : data.type === CanvasNodeType.Drawing ? "cursor-pointer" : "cursor-default"} ${isSelected && data.type === CanvasNodeType.Video ? "z-[var(--z-node-toolbar)]" : isSelected || isFocusRelated || isConnectionTarget ? "z-[var(--z-node-active)]" : "z-[var(--z-node)]"}`}
+            className={`node-element absolute flex select-none flex-col ${dragOffset ? "cursor-grabbing" : "cursor-default"} ${isSelected && data.type === CanvasNodeType.Video ? "z-[var(--z-node-toolbar)]" : isSelected || isFocusRelated || isConnectionTarget ? "z-[var(--z-node-active)]" : "z-[var(--z-node)]"}`}
             style={
                 {
                     transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`,
@@ -423,6 +423,9 @@ export const CanvasNode = React.memo(function CanvasNode({
                         batchRecovering={batchRecovering}
                         renderNodeContent={renderNodeContent}
                         drawingProjectId={drawingProjectId}
+                        isSelected={isSelected}
+                        isHovered={hovered}
+                        onOpenDrawing={readOnly ? undefined : onOpenDrawing}
                         mentionReferences={mentionReferences}
                         onContentChange={onContentChange}
                         onStopEditing={() => setIsEditingContent(false)}

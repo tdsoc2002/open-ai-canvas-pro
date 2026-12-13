@@ -66,6 +66,7 @@ export type ToolbarHandlers = {
     onNodeDelete: (node: CanvasNodeData) => void;
     onNodeRetry: (node: CanvasNodeData) => void;
     onNodeEditText: (node: CanvasNodeData) => void;
+    onNodeOpenDrawing?: (node: CanvasNodeData) => void;
     onNodeDecreaseFont: (node: CanvasNodeData) => void;
     onNodeIncreaseFont: (node: CanvasNodeData) => void;
     onNodeToggleDialog: (node: CanvasNodeData) => void;

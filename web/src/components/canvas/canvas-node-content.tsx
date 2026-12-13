@@ -45,6 +45,9 @@ export type CanvasNodeContentProps = {
     batchRecovering: boolean;
     renderNodeContent?: (node: CanvasNodeData) => ReactNode;
     drawingProjectId?: string;
+    isSelected?: boolean;
+    isHovered?: boolean;
+    onOpenDrawing?: (node: CanvasNodeData) => void;
     onContentChange: (nodeId: string, content: string) => void;
     onStopEditing: () => void;
     mentionReferences: CanvasResourceReference[];
@@ -122,7 +125,7 @@ function CanvasNodeShellContent({ node, theme }: { node: CanvasNodeData; theme: 
             return <EmptyMediaIcon icon="text" label="空文本节点" theme={theme} iconWidth={40} />;
         }
     }
-    const Icon = node.type === CanvasNodeType.Video ? Video : node.type === CanvasNodeType.Audio ? Music2 : node.type === CanvasNodeType.Image ? ImageIcon : FileText;
+    const Icon = node.type === CanvasNodeType.Video ? Video : node.type === CanvasNodeType.Audio ? Music2 : node.type === CanvasNodeType.Image ? ImageIcon : node.type === CanvasNodeType.Drawing ? Brush : FileText;
     return (
         <div className="flex size-full flex-col items-center justify-center gap-2 rounded-[var(--node-radius)] px-3 text-center" style={{ background: theme.node.fill, color: theme.node.muted }}>
             <Icon className="size-6 opacity-40" />
@@ -198,7 +201,7 @@ const nodeContentRenderers: Partial<Record<string, (props: CanvasNodeContentProp
     [CanvasNodeType.ColorGrade]: ColorGradeNodeContent,
 };
 
-function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProps) {
+function DrawingContent({ node, theme, drawingProjectId, isSelected = false, isHovered = false, onOpenDrawing }: CanvasNodeContentProps) {
     const shapeCount = node.metadata?.drawingShapeCount || 0;
     const pageCount = node.metadata?.drawingPageCount || 1;
     const [previewUrl, setPreviewUrl] = useState(node.metadata?.drawingPreviewUrl || "");
@@ -227,31 +230,83 @@ function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProp
         };
     }, [drawingProjectId, node.metadata?.drawingId, node.metadata?.drawingPreviewUrl, node.metadata?.drawingRevision]);
 
-    return (
-        <div className="relative h-full w-full overflow-hidden" style={{ background: theme.node.panel, color: theme.node.text }}>
-            {previewUrl ? (
-                <img src={previewUrl} alt="绘图预览" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
-            ) : (
-                <div className="absolute inset-0 grid place-items-center" style={{ background: theme.node.panel, backgroundImage: `radial-gradient(circle, ${theme.node.stroke} 1px, transparent 1px)`, backgroundSize: "18px 18px" }}>
-                    <div className="flex flex-col items-center gap-2 rounded-[var(--r-lg)] px-4 py-3" style={{ border: `1px solid ${theme.node.edge}`, background: theme.node.fill, color: theme.node.muted }}>
-                        <span className="grid size-10 place-items-center rounded-[var(--r-md)]" style={{ background: theme.toolbar.panel, border: `1px solid ${theme.node.edge}`, color: theme.node.text }}>
-                            <Brush className="size-5" />
-                        </span>
-                        <span className="text-[var(--fs-tiny)] font-medium">打开绘图</span>
-                    </div>
-                </div>
-            )}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-4 pb-3 pt-12" style={{ background: `linear-gradient(to top, ${theme.node.fill}, ${theme.node.fill}e6 55%, transparent)` }}>
-                <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold" title={node.title || "绘图"}>
-                        {node.title || "绘图"}
-                    </div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                        {shapeCount} 个图形 · {pageCount} 个页面
-                    </div>
-                </div>
-                <Brush className="size-3.5 shrink-0" style={{ color: theme.accent.primary }} />
+    const statsLabel = shapeCount > 0 ? (pageCount > 1 ? `${shapeCount} 个图形 · ${pageCount} 页` : `${shapeCount} 个图形`) : "";
+    const buttonStyle = {
+        "--drawing-btn-bg": `color-mix(in srgb, ${theme.node.text} 7%, ${theme.node.fill})`,
+        "--drawing-btn-hover": `color-mix(in srgb, ${theme.node.text} 13%, ${theme.node.fill})`,
+        "--drawing-btn-border": `color-mix(in srgb, ${theme.node.text} 14%, transparent)`,
+        "--drawing-btn-border-hover": `color-mix(in srgb, ${theme.node.text} 24%, transparent)`,
+        color: theme.node.text,
+        outlineColor: theme.accent.primary,
+    } as CSSProperties;
+
+    if (!previewUrl) {
+        return (
+            <div className="flex size-full flex-col items-center justify-center gap-3.5 overflow-hidden px-4" style={{ background: theme.node.fill, color: theme.node.text }}>
+                <Brush className="pointer-events-none size-10 shrink-0" strokeWidth={1.5} style={{ color: `color-mix(in srgb, ${theme.node.muted} 72%, ${theme.node.fill})` }} aria-hidden="true" />
+                {statsLabel ? (
+                    <span className="pointer-events-none text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>
+                        {statsLabel}
+                    </span>
+                ) : null}
+                {onOpenDrawing ? (
+                    <button
+                        type="button"
+                        data-canvas-no-zoom
+                        className="canvas-node-tool-button inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--drawing-btn-border)] bg-[var(--drawing-btn-bg)] px-3.5 text-xs font-medium hover:border-[var(--drawing-btn-border-hover)] hover:bg-[var(--drawing-btn-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                        style={buttonStyle}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onDoubleClick={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onOpenDrawing(node);
+                        }}
+                    >
+                        打开绘图
+                    </button>
+                ) : null}
             </div>
+        );
+    }
+
+    return (
+        <div className="relative size-full overflow-hidden bg-white" style={{ color: theme.node.text }}>
+            <img src={previewUrl} alt="绘图预览" className="pointer-events-none absolute inset-0 size-full select-none object-contain p-2" draggable={false} />
+            {statsLabel ? (
+                <span
+                    className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md border px-2 py-1 text-[var(--fs-tiny)] font-medium leading-none tabular-nums backdrop-blur-md"
+                    style={{
+                        background: theme.toolbar.panel,
+                        borderColor: theme.toolbar.border,
+                        color: theme.node.muted,
+                    }}
+                >
+                    {statsLabel}
+                </span>
+            ) : null}
+            {onOpenDrawing ? (
+                <div
+                    className={`absolute bottom-3 left-1/2 z-[var(--node-z-overlay)] -translate-x-1/2 motion-safe:transition motion-safe:duration-200 ${isSelected || isHovered ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"}`}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onDoubleClick={(event) => event.stopPropagation()}
+                >
+                    <button
+                        type="button"
+                        data-canvas-no-zoom
+                        className="canvas-node-tool-button inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--drawing-btn-border)] bg-[var(--drawing-btn-bg)] px-3.5 text-xs font-medium shadow-[var(--elevation-card)] hover:border-[var(--drawing-btn-border-hover)] hover:bg-[var(--drawing-btn-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                        style={buttonStyle}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onOpenDrawing(node);
+                        }}
+                    >
+                        <Brush className="size-3.5 shrink-0" />
+                        打开绘图
+                    </button>
+                </div>
+            ) : null}
         </div>
     );
 }

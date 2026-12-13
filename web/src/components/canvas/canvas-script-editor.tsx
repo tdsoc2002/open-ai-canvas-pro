@@ -306,15 +306,15 @@ export function CanvasScriptEditor({
     return (
         <AppModal
             flush
+            fullscreen={fullscreen}
             aria-labelledby="canvas-script-editor-heading"
             open={open}
             onCancel={onClose}
             footer={null}
             closable={false}
             keyboard={!fullscreen}
-            width={fullscreen ? "100vw" : "min(1480px, calc(100vw - 32px))"}
-            centered={!fullscreen}
-            className={`canvas-script-editor-modal ${fullscreen ? "is-fullscreen" : ""}`}
+            width="min(1480px, calc(100vw - 32px))"
+            className="canvas-script-editor-modal"
             rootClassName="canvas-script-editor-root"
             styles={{ wrapper: { overflow: "hidden" } }}
         >

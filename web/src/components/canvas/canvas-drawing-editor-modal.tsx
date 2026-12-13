@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { App } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Check, Maximize2, X } from "@/components/ui/icons";
+import { Brush, Check, X } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import type { CanvasDrawingEditorHandle } from "@/components/canvas/canvas-drawing-editor-types";
@@ -91,11 +91,11 @@ export function CanvasDrawingEditorModal({ open, projectId, node, onClose, onSav
     // Excalidraw 挂载时用屏幕上的绘图区尺寸定位笔迹，需要等弹窗缩放结束。
     const canMountEditor = loaded && (engine !== "excalidraw" || entered);
     return (
-        <AppModal flush open={open} afterOpenChange={setEntered} onCancel={() => void handleClose()} footer={null} closable={false} destroyOnHidden width="100vw" centered className="canvas-drawing-editor-modal">
-            <div className="flex h-[min(92dvh,980px)] flex-col">
-                <div className="flex h-12 shrink-0 items-center justify-between border-b px-4" style={{ background: "var(--background)", borderColor: "var(--border)" }}>
+        <AppModal fullscreen open={open} afterOpenChange={setEntered} onCancel={() => void handleClose()} footer={null} closable={false} destroyOnHidden className="canvas-drawing-editor-modal">
+            <div className="flex h-full flex-col" style={{ background: "var(--workspace-page, var(--background))", color: "var(--foreground)" }}>
+                <div className="flex h-12 shrink-0 items-center justify-between border-b px-4" style={{ background: "var(--workspace-page, var(--background))", borderColor: "var(--workspace-border, var(--border))" }}>
                     <div className="flex min-w-0 items-center gap-2">
-                        <Maximize2 className="size-4 opacity-55" />
+                        <Brush className="size-4 shrink-0 opacity-60" />
                         <span className="truncate text-sm font-semibold">{node?.title || t("canvasA.drawingModal.defaultTitle")}</span>
                         <span className="text-[var(--fs-label)] opacity-45">
                             {drawingEngineLabel(engine)} · {ready ? t("canvasA.drawingModal.loaded") : t("canvasA.drawingModal.loading")}

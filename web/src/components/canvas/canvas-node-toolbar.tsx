@@ -35,6 +35,7 @@ type CanvasNodeToolbarProps = {
     onLeave: () => void;
     onInfo: (node: CanvasNodeData) => void;
     onEditText: (node: CanvasNodeData) => void;
+    onOpenDrawing?: (node: CanvasNodeData) => void;
     onDecreaseFont: (node: CanvasNodeData) => void;
     onIncreaseFont: (node: CanvasNodeData) => void;
     onToggleDialog: (node: CanvasNodeData) => void;
@@ -112,6 +113,7 @@ export function CanvasNodeToolbar({
     onLeave,
     onInfo,
     onEditText,
+    onOpenDrawing,
     onDecreaseFont,
     onIncreaseFont,
     onToggleDialog,
@@ -322,6 +324,7 @@ export function CanvasNodeToolbar({
         onNodeDelete: onDelete,
         onNodeRetry: onRetry,
         onNodeEditText: onEditText,
+        onNodeOpenDrawing: onOpenDrawing,
         onNodeDecreaseFont: onDecreaseFont,
         onNodeIncreaseFont: onIncreaseFont,
         onNodeToggleDialog: onToggleDialog,
