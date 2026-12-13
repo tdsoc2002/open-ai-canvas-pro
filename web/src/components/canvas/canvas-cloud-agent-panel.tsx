@@ -1,7 +1,8 @@
-import { hasSkillLibraryAccess, useSkillLibraryAccess } from "@/lib/skill-access";
+import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessCurrent, useSkillLibraryAccess } from "@/lib/skill-access";
 import { createClientUUID } from "@/lib/client-id";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent as ReactDragEvent } from "react";
 import { App, Button } from "antd";
+import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import { appQueryClient } from "@/lib/query-client";
 import { sameAgentRequestTarget, type AgentRequestTarget } from "@/lib/agent-page-context";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -61,7 +62,7 @@ import { agentApprovalMatchesSettings, agentApprovalTargetGenerating } from "@/l
 import { appendAgentPromptPrefill, resolveAgentPromptPrefill } from "@/lib/canvas/agent-prompt-prefill";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { AgentMediaSettings } from "@/services/api/agent";
-import { addSkill, listAddedSkills, listSkillLibraryCategories, listSkills, listSkillPresets, setSkillAgentMode, type Skill, type SkillAgentMode, type SkillCategory, type SkillLibraryCategory, type SkillPreset } from "@/services/api/skills";
+import { addSkill, listAddedSkills, listSkillLibraryCategories, listSkills, listSkillPresets, setSkillAgentMode, type ListSkillsInput, type Skill, type SkillAgentMode, type SkillLibraryCategory, type SkillPreset } from "@/services/api/skills";
 import { SkillRecommendationsModal } from "@/components/skills/skill-recommendations-modal";
 import { reconcileSkillSelection } from "@/services/skill-runtime";
 import {
@@ -182,6 +183,18 @@ const CONVERSATION_AUTOSAVE_MAX_WAIT_MS = 3000;
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 const agentSkillLookupPattern = /@(?!\[)|@\[skill:|\/|(?:^|\s)、/u;
 
+function agentSkillMarketOptions(scope: readonly unknown[], access: ReturnType<typeof captureSkillLibraryAccess>, filters: ListSkillsInput, curationRevision?: number) {
+    return infiniteQueryOptions({
+        queryKey: [...scope, filters, curationRevision],
+        queryFn: ({ pageParam, signal }) => {
+            if (!isSkillLibraryAccessCurrent(access)) throw new DOMException("技能访问权限已变更", "AbortError");
+            return listSkills({ ...filters, scope: "public", page: pageParam, pageSize: 20, sort: "popular" }, { signal });
+        },
+        initialPageParam: 1,
+        getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    });
+}
+
 /**
  * 平台唯一的 Agent 面板，挂在用户布局上，所有页面共用同一份对话。
  * 页面通过 useGlobalAgentStore 发布画布或短剧上下文，发送时冻结当前目标。
@@ -256,22 +269,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     // 读到技能库后才允许剔除失效技能；读失败保留已选。
     const [skillCatalogReady, setSkillCatalogReady] = useState(false);
     const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
-    const [marketSkills, setMarketSkills] = useState<Skill[]>([]);
     const [skillSearch, setSkillSearch] = useState("");
     const [debouncedSkillSearch, setDebouncedSkillSearch] = useState("");
-    const [skillsLoading, setSkillsLoading] = useState(false);
-    const [skillHasMore, setSkillHasMore] = useState(false);
-    const [skillPage, setSkillPage] = useState(1);
-    const [skillCategories, setSkillCategories] = useState<SkillCategory[]>([]);
     const [libraryCategories, setLibraryCategories] = useState<SkillLibraryCategory[]>([]);
     const [skillTag, setSkillTag] = useState("all");
     const [skillsOpen, setSkillsOpen] = useState(false);
     const [skillRecommendationsOpen, setSkillRecommendationsOpen] = useState(false);
     const curationState = useSkillCuration(skillsOpen);
     const [platformCategory, setPlatformCategory] = useState("");
-    const skillBrowseKey = JSON.stringify([userId, skillTag, debouncedSkillSearch, platformCategory, curationState.curation?.revision, curationState.curation?.enabled]);
-    const skillBrowseKeyRef = useRef(skillBrowseKey);
-    skillBrowseKeyRef.current = skillBrowseKey;
     useEffect(() => {
         if (curationState.curation?.enabled) setSkillTag("all");
     }, [curationState.curation?.enabled]);
@@ -444,7 +449,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             if (canvasSyncRef.current === sync) canvasSyncRef.current = null;
         };
     }, [runCanvasId]);
-    const skillPageRequestRef = useRef(false);
     const approvalRequestRef = useRef<string | null>(null);
     const pendingSubmission = useRef<CloudAgentPendingSubmission | null>(null);
     const submissionRequestRef = useRef(false);
@@ -486,6 +490,44 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const [reasoningMode, setReasoningMode] = useAgentReasoningPreference(userId, selectedModel, thinking);
     const browsingSkills = canUseSkills && open && (skillsOpen || view === "settings");
     const choosingSceneSkill = canUseSkills && open && skillsOpen;
+    const skillAccess = captureSkillLibraryAccess();
+    const skillAccessRevision = skillAccess?.revision;
+    const skillMarketScope = useMemo(() => ["canvas-agent-skill-market", accountScope, userId, skillAccessRevision] as const, [accountScope, userId, skillAccessRevision]);
+    const skillMarketFilters = { ...curationQuery(curationState.curation, platformCategory), search: debouncedSkillSearch || undefined };
+    const skillCurationRevision = platformCategory && curationState.curation?.enabled ? curationState.curation.revision : undefined;
+    const skillMarketOptions = agentSkillMarketOptions(skillMarketScope, skillAccess, { ...skillMarketFilters, tag: skillsOpen && skillTag !== "all" ? skillTag : undefined }, skillCurationRevision);
+    const skillMarket = useInfiniteQuery({ ...skillMarketOptions, enabled: browsingSkills }, appQueryClient);
+    const marketSkills = useMemo(() => {
+        const byId = new Map<string, Skill>();
+        for (const page of skillMarket.data?.pages ?? []) {
+            for (const skill of page.skills) byId.set(skill.skillId, skill);
+        }
+        return [...byId.values()];
+    }, [skillMarket.data]);
+    const cachedSkillMarket = appQueryClient.getQueryData(agentSkillMarketOptions(skillMarketScope, skillAccess, {}).queryKey);
+    const skillCategories = skillMarket.data?.pages[0]?.categories ?? cachedSkillMarket?.pages[0]?.categories ?? [];
+    const skillSearchPending = skillSearch.trim() !== debouncedSkillSearch;
+    const skillsLoading = skillMarket.isLoading || skillMarket.isFetchingNextPage || skillSearchPending;
+    const skillHasMore = skillMarket.hasNextPage;
+
+    const prefetchSkillMarket = () => {
+        if (!canUseSkills || skillsOpen || skillSearchPending) return;
+        const options = agentSkillMarketOptions(skillMarketScope, skillAccess, skillMarketFilters, skillCurationRevision);
+        if (!appQueryClient.getQueryData(options.queryKey)) void appQueryClient.prefetchInfiniteQuery(options);
+    };
+
+    const openSkillLibrary = (next: boolean) => {
+        if (next && !skillsOpen) setSkillTag("all");
+        setSkillsOpen(next);
+    };
+
+    useEffect(() => {
+        if (!canUseSkills) return;
+        const refresh = () => void appQueryClient.invalidateQueries({ queryKey: skillMarketScope });
+        window.addEventListener("canvas-skills-changed", refresh);
+        return () => window.removeEventListener("canvas-skills-changed", refresh);
+    }, [canUseSkills, skillMarketScope]);
+
     const needsInstalledSkills = browsingSkills || (canUseSkills && open && (selectedSkillIds.length > 0 || agentSkillLookupPattern.test(prompt)));
     const installedSkills = useMemo(() => (canUseSkills ? skills.filter((skill) => skill.isAdded) : []), [skills, canUseSkills]);
     // 消息和输入框共用的引用表：每次渲染都新建会让全部消息重新解析 Markdown。
@@ -503,10 +545,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const [createdSkills, setCreatedSkills] = useState<Skill[]>([]);
     useEffect(() => {
         setSkills([]);
-        setMarketSkills([]);
         setCreatedSkills([]);
         setScenePresets([]);
-        setSkillCategories([]);
         setLibraryCategories([]);
         setSelectedSkillIds([]);
         setSkillsOpen(false);
@@ -764,37 +804,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     useEffect(() => {
         if (!browsingSkills) return;
         let active = true;
-        setSkillsLoading(true);
-        void listSkills({
-            scope: "public",
-            ...curationQuery(curationState.curation, platformCategory),
-            search: debouncedSkillSearch || undefined,
-            tag: skillsOpen && skillTag !== "all" ? skillTag : undefined,
-            pageSize: 20,
-            sort: "popular",
-        })
-            .then((result) => {
-                if (active) {
-                    setMarketSkills(result.skills);
-                    setSkillHasMore(result.hasMore);
-                    setSkillPage(result.page);
-                    setSkillCategories(result.categories);
-                }
-            })
-            .catch(() => {
-                if (active) setMarketSkills([]);
-            })
-            .finally(() => {
-                if (active) setSkillsLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [browsingSkills, skillsOpen, debouncedSkillSearch, skillTag, curationState.curation, platformCategory, userId]);
-
-    useEffect(() => {
-        if (!browsingSkills) return;
-        let active = true;
         void listSkillLibraryCategories("mine")
             .then((result) => {
                 if (active) setLibraryCategories(result.categories);
@@ -807,32 +816,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         };
     }, [browsingSkills, userId]);
 
-    const loadMoreSkills = async () => {
-        if (!hasSkillLibraryAccess()) return;
-        const requestKey = skillBrowseKeyRef.current;
-        if (skillsLoading || skillPageRequestRef.current || !skillHasMore || skillSearch.trim() !== debouncedSkillSearch) return;
-        skillPageRequestRef.current = true;
-        setSkillsLoading(true);
-        try {
-            const result = await listSkills({
-                scope: "public",
-                ...curationQuery(curationState.curation, platformCategory),
-                search: debouncedSkillSearch || undefined,
-                tag: skillsOpen && skillTag !== "all" ? skillTag : undefined,
-                page: skillPage + 1,
-                pageSize: 20,
-                sort: "popular",
-            });
-            if (requestKey !== skillBrowseKeyRef.current) return;
-            setMarketSkills((current) => [...current, ...result.skills.filter((skill) => !current.some((item) => item.skillId === skill.skillId))]);
-            setSkillCategories(result.categories);
-            setSkillPage(result.page);
-            setSkillHasMore(result.hasMore);
-        } finally {
-            skillPageRequestRef.current = false;
-            if (requestKey === skillBrowseKeyRef.current) setSkillsLoading(false);
-        }
-    };
+    const { fetchNextPage: fetchNextSkillPage, isFetching: skillMarketFetching } = skillMarket;
+    const loadMoreSkills = useCallback(async () => {
+        if (!skillHasMore || skillMarketFetching || skillSearchPending) return;
+        await fetchNextSkillPage({ cancelRefetch: false });
+    }, [fetchNextSkillPage, skillHasMore, skillMarketFetching, skillSearchPending]);
 
     useEffect(() => {
         let active = true;
@@ -1905,7 +1893,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         try {
             const result = await addSkill(skill.skillId);
             setSkills((current) => [...current.filter((item) => item.skillId !== skill.skillId), result.skill]);
-            setMarketSkills((current) => current.map((item) => (item.skillId === skill.skillId ? result.skill : item)));
+            appQueryClient.setQueryData(skillMarketOptions.queryKey, (list) => {
+                if (!list) return;
+                return { ...list, pages: list.pages.map((page) => ({ ...page, skills: page.skills.map((item) => (item.skillId === skill.skillId ? result.skill : item)) })) };
+            });
         } catch (cause) {
             setMessages((current) => appendAgentError(current, `skill-error-${Date.now()}`, cause, "添加 Skill 失败"));
         }
@@ -2806,7 +2797,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         compact={joysee}
                                         messages={messages}
                                         nodeCount={canvasId ? nodeCount : null}
-                                        onChooseSkill={canUseSkills ? () => setSkillsOpen(true) : undefined}
+                                        onChooseSkill={canUseSkills ? () => openSkillLibrary(true) : undefined}
+                                        onSkillIntent={prefetchSkillMarket}
                                         onDraftPrompt={historyHydrated && pendingHydrated && !cloudOpeningId && (!canvasId || cloudHistoryReady) ? (draft) => setPrompt((current) => (current.trim() ? `${current}\n\n${draft}` : draft)) : undefined}
                                         onFocusNode={onFocusNode}
                                         onUndo={busy || running || otherAgentRunning ? undefined : (target) => void undoCanvasStep(target)}
@@ -2910,7 +2902,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         topActions={
                                             <ComposerTopSkillActions
                                                 skillsOpen={skillsOpen}
-                                                onSkillsOpenChange={setSkillsOpen}
+                                                onSkillsOpenChange={openSkillLibrary}
+                                                onSkillIntent={prefetchSkillMarket}
                                                 selectedSkills={selectedSkills}
                                                 onRemoveSkill={(skillId) => setSelectedSkillIds((current) => current.filter((item) => item !== skillId))}
                                             />
@@ -2976,6 +2969,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                     search={skillSearch}
                     loading={skillsLoading}
                     hasMore={skillHasMore}
+                    onRetryMarket={skillMarket.isError && !skillMarketFetching ? () => void (skillMarket.isFetchNextPageError ? loadMoreSkills() : skillMarket.refetch()) : undefined}
                     onClose={() => setSkillsOpen(false)}
                     onCategoryChange={setSkillTag}
                     onSearch={setSkillSearch}

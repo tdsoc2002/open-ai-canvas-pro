@@ -633,6 +633,7 @@ export function AgentConversation({
     compact = false,
     nodeCount = null,
     onChooseSkill,
+    onSkillIntent,
     onDraftPrompt,
     approval,
     approvalTargetGenerating,
@@ -663,6 +664,7 @@ export function AgentConversation({
     compact?: boolean;
     nodeCount?: number | null;
     onChooseSkill?: () => void;
+    onSkillIntent?: () => void;
     /** 欢迎页的创作入口只填草稿；历史恢复完成前不提供。 */
     onDraftPrompt?: (prompt: string) => void;
     approval: ApprovalState | null;
@@ -768,7 +770,7 @@ export function AgentConversation({
     return (
         <div className="agent-conversation-frame">
             <div ref={scrollRef} data-agent-conversation className="agent-conversation thin-scrollbar min-h-0 flex-1 overflow-y-auto" onScroll={(event) => syncScrollPosition(event.currentTarget)}>
-                {showWelcome && onDraftPrompt ? <AgentWelcome appearance={appearance} nodeCount={nodeCount} compact={compact} onChooseSkill={onChooseSkill} onDraftPrompt={onDraftPrompt} /> : null}
+                {showWelcome && onDraftPrompt ? <AgentWelcome appearance={appearance} nodeCount={nodeCount} compact={compact} onChooseSkill={onChooseSkill} onSkillIntent={onSkillIntent} onDraftPrompt={onDraftPrompt} /> : null}
                 <div ref={contentRef} className="agent-conversation-messages">
                     {startIndex > 0 ? (
                         <button type="button" className="agent-load-earlier" onClick={() => setVisibleCount((count) => count + 80)}>
@@ -993,11 +995,13 @@ export function ComposerModelPicker({
 export function ComposerTopSkillActions({
     skillsOpen,
     onSkillsOpenChange,
+    onSkillIntent,
     selectedSkills,
     onRemoveSkill,
 }: {
     skillsOpen: boolean;
     onSkillsOpenChange: (open: boolean) => void;
+    onSkillIntent?: () => void;
     selectedSkills: Array<{ skillId: string; skillName: string }>;
     onRemoveSkill?: (skillId: string) => void;
 }) {
@@ -1013,6 +1017,8 @@ export function ComposerTopSkillActions({
                 aria-expanded={skillsOpen}
                 aria-haspopup="dialog"
                 title={selectedSkills.length ? `打开技能库 · 本对话已固定 ${selectedSkills.length} 个；${agentName}会按需使用其他已安装技能` : `打开技能库 · ${agentName}会按需使用已安装的技能`}
+                onPointerEnter={onSkillIntent}
+                onFocus={onSkillIntent}
                 onClick={() => onSkillsOpenChange(true)}
             >
                 <Blocks className="size-3.5 shrink-0" aria-hidden="true" />

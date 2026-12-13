@@ -99,12 +99,12 @@ export function AgentSceneCapsules({
     const active = activeKey ? visible.find((bucket) => bucket.key === activeKey) || null : null;
     if (!visible.length) return null;
     return (
-        <div className="agent-scene-capsules mx-3 mb-2 min-w-0" style={{ color: theme.node.text }}>
+        <div className="agent-scene-capsules" style={{ color: theme.node.text }}>
             <div className="agent-scene-capsules-heading">
                 <Blocks aria-hidden="true" />
                 <span>{active ? active.label : "技能组合推荐"}</span>
             </div>
-            <div className="agent-scene-capsules-scroll thin-scrollbar flex gap-2 overflow-x-auto px-1 py-2">
+            <div className="agent-scene-capsules-scroll thin-scrollbar flex gap-2 overflow-x-auto px-1 py-1.5">
                 {active ? (
                     <>
                         <button

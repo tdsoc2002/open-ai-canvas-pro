@@ -11,10 +11,11 @@ type AgentWelcomeProps = {
     nodeCount: number | null;
     compact?: boolean;
     onChooseSkill?: () => void;
+    onSkillIntent?: () => void;
     onDraftPrompt: (prompt: string) => void;
 };
 
-export function AgentWelcome({ appearance, nodeCount, compact = false, onChooseSkill, onDraftPrompt }: AgentWelcomeProps) {
+export function AgentWelcome({ appearance, nodeCount, compact = false, onChooseSkill, onSkillIntent, onDraftPrompt }: AgentWelcomeProps) {
     const { t } = useTranslation();
     const canUseSkills = useSkillLibraryAccess();
     if (compact) {
@@ -48,7 +49,7 @@ export function AgentWelcome({ appearance, nodeCount, compact = false, onChooseS
             </div>
             <div className="agent-welcome-actions">
                 {canUseSkills && onChooseSkill ? (
-                    <button type="button" onClick={onChooseSkill}>
+                    <button type="button" onPointerEnter={onSkillIntent} onFocus={onSkillIntent} onClick={onChooseSkill}>
                         <Orbit aria-hidden="true" />
                         <span>
                             <strong>{t("canvasA.welcome.chooseSkillTitle")}</strong>

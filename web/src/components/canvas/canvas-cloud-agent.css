@@ -1625,8 +1625,15 @@
 
 .agent-skill-presets {
     min-width: 0;
-    flex-shrink: 0;
-    padding-block: var(--space-2);
+}
+
+.agent-scene-capsules {
+    min-width: 0;
+    margin-block-end: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface-card);
+    padding: var(--space-2) var(--space-3);
 }
 
 /* 技能库中的组合入口：由用户打开技能库后主动选用。 */
@@ -1649,23 +1656,22 @@
 .agent-scene-capsule {
     --scene-color: var(--palette-node-config);
     display: inline-flex;
-    min-height: 36px;
+    min-height: var(--space-7);
     max-width: 100%;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid color-mix(in srgb, var(--scene-color) 58%, var(--agent-ink));
-    border-radius: var(--r-full);
-    background: transparent;
-    color: color-mix(in srgb, var(--scene-color) 45%, var(--agent-ink));
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid color-mix(in srgb, var(--scene-color) 24%, transparent);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--scene-color) 9%, transparent);
+    color: var(--agent-ink);
     font-size: var(--fs-caption);
     line-height: 1.2;
     white-space: nowrap;
     cursor: pointer;
     transition:
-        border-color 160ms ease,
-        color 160ms ease,
-        opacity 160ms ease;
+        background-color var(--motion-dur-fast) ease,
+        opacity var(--motion-dur-fast) ease;
 }
 
 .agent-scene-capsule[data-scene="frequent"] {
@@ -1711,8 +1717,7 @@
 }
 
 .agent-scene-capsule:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--scene-color) 82%, var(--agent-ink));
-    color: color-mix(in srgb, var(--scene-color) 70%, var(--agent-ink));
+    background: color-mix(in srgb, var(--scene-color) 17%, transparent);
 }
 
 .agent-scene-capsule:focus-visible {
@@ -3814,593 +3819,612 @@ summary.agent-tool-step:hover {
 
 .canvas-agent-skill-library-modal .ant-modal {
     padding-bottom: 0;
-    margin-top: var(--space-10);
 }
 
 .canvas-agent-skill-library-modal .ant-modal-container {
-    border: 0;
-    border-radius: var(--r-5xl);
-    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: var(--r-2xl);
     box-shadow: var(--elevation-overlay);
 }
 
-.canvas-agent-skill-library-frame {
-    position: relative;
-}
-
-.canvas-agent-skill-library-close {
-    position: absolute;
-    top: calc(-1 * var(--space-10));
-    inset-inline-start: var(--space-2);
-    inset-inline-end: auto;
-    width: auto;
-    height: var(--space-8);
-    border-radius: var(--r-md);
-    padding: 0 var(--space-2);
-    color: var(--foreground);
-    background: transparent;
-    overflow: visible;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--fs-body);
-}
-
-.canvas-agent-skill-library-close kbd {
-    border-radius: var(--r-xs);
-    background: var(--primary);
-    padding: var(--space-half) var(--space-2);
-    color: var(--primary-foreground);
-    font-size: var(--fs-caption);
-}
-
 .canvas-agent-skill-library-shell {
+    --skill-library-gutter: var(--space-4);
     display: grid;
-    height: min(700px, 66dvh);
-    max-height: calc(100dvh - 88px);
-    grid-template-columns: 176px minmax(0, 1fr);
+    height: min(720px, calc(100dvh - 48px));
+    grid-template-columns: clamp(148px, 16vw, 168px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
-    border-radius: inherit;
 }
 
-.canvas-agent-skill-library-sidebar {
-    display: flex;
-    min-height: 0;
+.canvas-agent-skill-library-shell [data-tone="drama"] {
+    --skill-tone: var(--palette-node-script);
+}
+.canvas-agent-skill-library-shell [data-tone="ecommerce"] {
+    --skill-tone: var(--palette-node-image);
+}
+.canvas-agent-skill-library-shell [data-tone="creative"] {
+    --skill-tone: var(--palette-node-frame);
+}
+.canvas-agent-skill-library-shell [data-tone="social"] {
+    --skill-tone: var(--palette-node-audio);
+}
+.canvas-agent-skill-library-shell [data-tone="default"] {
+    --skill-tone: var(--palette-node-skill);
+}
+
+.canvas-agent-skill-tone-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: var(--r-full);
+    background: var(--skill-tone, var(--palette-node-skill));
+}
+
+.canvas-agent-skill-library-header {
+    display: grid;
     min-width: 0;
-    flex-direction: column;
-    gap: var(--space-5);
-    margin: var(--space-6) 0;
-    border-right: 1px solid var(--border);
-    padding: 0 var(--space-3);
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 248px) auto auto;
+    align-items: center;
+    gap: var(--space-3);
+    border-bottom: 1px solid var(--border);
+    padding: var(--space-3) var(--space-5);
+}
+
+.canvas-agent-skill-library-header h2 {
+    margin: 0;
+    font-size: var(--fs-title);
+    font-weight: 650;
+    line-height: 1.25;
 }
 
 .canvas-agent-skill-library-search.ant-input-affix-wrapper {
-    flex: 0 0 auto;
-    height: var(--space-12);
-    border: 0;
-    border-radius: var(--r-full);
-    background: var(--library-surface);
-    padding-inline: var(--space-4);
-    font-size: var(--fs-body);
+    min-width: 0;
+    min-height: var(--space-8);
+    border-radius: var(--r-md);
+    background: var(--surface-card);
+    padding-inline: var(--space-3);
+    font-size: var(--fs-ui);
 }
 
 .canvas-agent-skill-library-search .ant-input-prefix {
     margin-inline-end: var(--space-2);
 }
 
-.canvas-agent-skill-library-categories {
-    display: flex;
-    min-height: 0;
-    min-width: 0;
-    flex-direction: column;
+.canvas-agent-skill-library-close,
+.canvas-agent-skill-library-count {
+    display: inline-flex;
+    min-height: var(--space-8);
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    color: var(--muted-foreground);
+}
+
+.canvas-agent-skill-library-close {
+    width: var(--space-8);
+    padding: 0;
+}
+
+.canvas-agent-skill-library-count {
     gap: var(--space-1);
+    border-color: var(--border);
+    padding-inline: var(--space-2);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.canvas-agent-skill-library-count strong {
+    color: var(--foreground);
+    font-weight: 650;
+}
+
+.canvas-agent-skill-library-close:hover,
+.canvas-agent-skill-library-count:hover,
+.canvas-agent-skill-library-tab:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.canvas-agent-skill-library-count[aria-pressed="true"],
+.canvas-agent-skill-library-tab.is-active {
+    background: var(--control-selected-bg);
+    color: var(--control-selected-fg);
+}
+
+.canvas-agent-skill-library-sidebar {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--space-3);
     overflow-y: auto;
-    padding: var(--space-1);
+    border-inline-end: 1px solid var(--border);
+    background: var(--surface-card);
+    padding: var(--space-3);
     overscroll-behavior: contain;
 }
 
-.canvas-agent-skill-library-categories > .skill-curation-browser {
+.canvas-agent-skill-library-category-group,
+.canvas-agent-skill-library-platform-branch {
     display: grid;
     min-width: 0;
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
-    border-bottom: 1px solid var(--border);
-    padding: 0 var(--space-3) var(--space-4);
-}
-
-.canvas-agent-skill-library-categories .skill-curation-browser-label {
-    color: var(--muted-foreground);
-    font-size: var(--fs-caption);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-}
-
-.canvas-agent-skill-library-categories .skill-curation-browser-select {
-    width: 100%;
-    min-width: 0;
-}
-
-.canvas-agent-skill-library-category-group {
-    display: grid;
-    gap: var(--space-1);
+    gap: var(--space-half);
 }
 
 .canvas-agent-skill-library-category-group + .canvas-agent-skill-library-category-group {
-    margin-top: var(--space-4);
     border-top: 1px solid var(--border);
-    padding-top: var(--space-4);
+    padding-top: var(--space-3);
 }
 
 .canvas-agent-skill-library-category-heading {
-    padding: 0 var(--space-3) var(--space-1);
+    padding: var(--space-half) var(--space-2) var(--space-1);
     color: var(--muted-foreground);
     font-size: var(--fs-caption);
     font-weight: 600;
-    letter-spacing: 0.04em;
 }
 
 .canvas-agent-skill-library-tab {
     display: flex;
-    min-height: var(--space-12);
-    flex: 0 0 auto;
+    min-width: 0;
+    min-height: var(--space-8);
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
     border: 0;
-    border-radius: var(--r-lg);
-    padding: var(--space-3);
+    border-radius: var(--r-md);
+    padding: var(--space-1) var(--space-2);
     color: var(--muted-foreground);
-    font-size: var(--fs-body-lg);
-    text-align: left;
-    overflow-wrap: anywhere;
-    transition:
-        background-color var(--motion-dur-fast) ease,
-        color var(--motion-dur-fast) ease;
-}
-
-.canvas-agent-skill-library-tab::before {
-    width: var(--space-1);
-    height: var(--space-1);
-    flex: 0 0 auto;
-    border-radius: var(--r-full);
-    background: currentColor;
-    content: "";
-    opacity: 0.4;
-}
-
-.canvas-agent-skill-library-tab span {
-    margin-left: auto;
-    color: var(--muted-foreground);
-    font-size: var(--fs-caption);
-    font-variant-numeric: tabular-nums;
-}
-
-.canvas-agent-skill-library-tab:hover {
-    background: var(--library-surface-hover);
-    color: var(--foreground);
+    font-size: var(--fs-ui);
+    text-align: start;
 }
 
 .canvas-agent-skill-library-tab.is-active {
-    color: var(--foreground);
-}
-
-.canvas-agent-skill-library-tab.is-active::before {
-    opacity: 1;
-}
-
-.canvas-agent-skill-library-tab.has-icon::before {
-    display: none;
-}
-
-.canvas-agent-skill-library-platform-branch {
-    display: grid;
-    min-width: 0;
-    gap: var(--space-1);
-    border: 0;
-}
-
-.canvas-agent-skill-library-content {
-    container: agent-skill-content / inline-size;
-    display: flex;
-    min-width: 0;
-    min-height: 0;
-    flex-direction: column;
-}
-
-.canvas-agent-skill-library-header {
-    display: flex;
-    min-width: 0;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-6);
-}
-
-.canvas-agent-skill-library-header h2 {
-    margin: 0;
-    font-size: var(--fs-title);
     font-weight: 600;
 }
 
-.canvas-agent-skill-library-count {
+.canvas-agent-skill-library-tab svg,
+.canvas-agent-skill-library-tab-count {
     flex: 0 0 auto;
-    border: 0;
-    border-radius: var(--r-full);
-    background: var(--library-surface);
-    padding: var(--space-2) var(--space-4);
-    color: var(--foreground);
-    font-size: var(--fs-caption);
+}
+
+.canvas-agent-skill-library-tab-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.canvas-agent-skill-library-tab-count {
+    margin-inline-start: auto;
+    font-size: var(--fs-label);
     font-variant-numeric: tabular-nums;
+    opacity: 0.72;
 }
 
-.canvas-agent-skill-library-count:hover {
-    background: var(--library-surface-hover);
+.canvas-agent-skill-library-workspace {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
-.canvas-agent-skill-library-count span {
-    color: var(--muted-foreground);
+.canvas-agent-skill-library-content {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 0;
+    grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .canvas-agent-skill-library-list {
-    display: grid;
     min-height: 0;
-    flex: 1;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: max-content;
-    align-content: start;
-    gap: var(--space-6) var(--space-4);
     overflow-y: auto;
-    padding: var(--space-1) var(--space-6) var(--space-6);
+    padding: var(--space-3) var(--skill-library-gutter);
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
 }
 
+.canvas-agent-skill-library-list .agent-scene-capsules {
+    margin-block-end: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    background: color-mix(in srgb, var(--surface-card) 72%, transparent);
+}
+
+.canvas-agent-skill-library-groups {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.canvas-agent-skill-group {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.canvas-agent-skill-group-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    color: var(--muted-foreground);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+}
+
+.canvas-agent-skill-library-rows {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.canvas-agent-skill-row-item {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-3);
+    border-radius: var(--r-lg);
+    padding: var(--space-2) var(--space-3);
+    cursor: pointer;
+    transition: background-color var(--motion-dur-fast) ease;
+}
+
+.canvas-agent-skill-row-item:hover {
+    background: var(--surface-hover);
+}
+
+.canvas-agent-skill-row-item.is-active {
+    background: var(--control-selected-bg);
+}
+
+.canvas-agent-skill-icon {
+    display: grid;
+    width: var(--space-8);
+    height: var(--space-8);
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: var(--r-md);
+    background: var(--surface-hover);
+    color: var(--muted-foreground);
+}
+
+.canvas-agent-skill-icon > svg {
+    width: var(--space-4);
+    height: var(--space-4);
+}
+
+.canvas-agent-skill-row-main {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: baseline;
+    gap: var(--space-3);
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.canvas-agent-skill-row-title {
+    flex: 0 1 auto;
+    max-width: 55%;
+    overflow: hidden;
+    color: var(--foreground);
+    font-size: var(--fs-body);
+    font-weight: 550;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-agent-skill-row-item.is-active .canvas-agent-skill-row-title {
+    font-weight: 600;
+}
+
+.canvas-agent-skill-row-tagline {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--fs-caption);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.78;
+}
+
+.canvas-agent-skill-row-action {
+    flex: 0 0 auto;
+}
+
+.canvas-agent-skill-pin-btn.ant-btn.is-selected {
+    border-color: color-mix(in srgb, var(--palette-node-skill) 42%, transparent);
+    background: color-mix(in srgb, var(--palette-node-skill) 15%, transparent);
+    color: color-mix(in srgb, var(--palette-node-skill) 84%, var(--foreground));
+    font-weight: 600;
+}
+
 .canvas-agent-skill-library-state {
     display: grid;
-    min-height: 260px;
-    grid-column: 1 / -1;
+    min-height: 200px;
     place-items: center;
     align-content: center;
     gap: var(--space-3);
-    padding: var(--space-6);
+    padding: var(--space-4);
     font-size: var(--fs-body);
     text-align: center;
 }
 
-.canvas-agent-skill-card {
-    min-width: 0;
-    border: 0;
-    border-radius: var(--r-2xl);
-    transition:
-        transform var(--motion-state) var(--motion-ease-out),
-        background-color var(--motion-state) ease;
+.canvas-agent-skill-preview-backdrop {
+    display: none;
 }
 
-.canvas-agent-skill-card:hover,
-.canvas-agent-skill-card:focus-within {
-    background: var(--library-surface-hover);
-}
-
-.canvas-agent-skill-card:hover .canvas-agent-skill-card-cover img,
-.canvas-agent-skill-card:focus-within .canvas-agent-skill-card-cover img {
-}
-
-.canvas-agent-skill-card-cover {
-    position: relative;
-    min-width: 0;
-    overflow: hidden;
-    border-radius: var(--r-2xl);
-    aspect-ratio: 16 / 9;
-    background: var(--library-cover-surface);
-    transition: outline-color var(--motion-dur-fast) ease;
-}
-
-.canvas-agent-skill-card.is-selected .canvas-agent-skill-card-cover {
-    outline: 1px solid var(--library-selected-stroke);
-    outline-offset: 2px;
-}
-
-.canvas-agent-skill-card-cover img,
-.canvas-agent-skill-card-cover video {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform var(--motion-state) var(--motion-ease-out);
-}
-
-.canvas-agent-skill-card-placeholder {
-    display: grid;
-    width: 100%;
-    height: 100%;
-    place-items: center;
-    color: var(--muted-foreground);
-    background: var(--library-cover-surface);
-}
-
-.canvas-agent-skill-card-category {
-    position: absolute;
-    bottom: var(--space-3);
-    left: var(--space-3);
-    max-width: calc(100% - var(--space-6));
-    overflow: hidden;
-    border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--color-neutral-950) 75%, transparent);
-    padding: var(--space-1) var(--space-2);
-    color: var(--color-neutral-0);
-    font-size: var(--fs-tiny);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    backdrop-filter: blur(8px);
-}
-
-.canvas-agent-skill-card-selected {
-    position: absolute;
-    top: var(--space-3);
-    right: var(--space-3);
-    display: grid;
-    width: var(--space-8);
-    height: var(--space-8);
-    place-items: center;
-    border-radius: var(--r-full);
-    color: var(--control-selected-fg);
-    background: var(--control-selected-bg);
-}
-
-.canvas-agent-skill-card-body {
+.canvas-agent-skill-library-preview {
     display: flex;
+    width: clamp(268px, 28vw, 308px);
     min-width: 0;
+    min-height: 0;
+    flex: 0 0 auto;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-2) var(--space-2);
+    border-inline-start: 1px solid var(--border);
+    background: var(--surface-card);
 }
 
-.canvas-agent-skill-card-body.is-text-only {
-    min-height: 204px;
-    border-radius: var(--r-2xl);
-    background: var(--library-surface);
-    padding: var(--space-5);
+.canvas-agent-skill-preview-scroll {
+    min-height: 0;
+    flex: 1 1 0;
+    overflow-y: auto;
+    padding: var(--space-4);
+    overscroll-behavior: contain;
 }
 
-.canvas-agent-skill-card-category.is-inline {
-    position: static;
-    display: inline-flex;
-    width: fit-content;
-    max-width: 100%;
-    align-self: flex-start;
-    background: var(--library-surface-hover);
-    color: var(--muted-foreground);
-    backdrop-filter: none;
-}
-
-.canvas-agent-skill-card-title-row {
+.canvas-agent-skill-preview-heading {
     display: flex;
-    min-width: 0;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
+    margin-block-end: var(--space-2);
 }
 
-.canvas-agent-skill-card-title-row h3 {
-    display: -webkit-box;
-    min-width: 0;
-    overflow: hidden;
-    margin: 0;
-    color: inherit;
-    font-size: var(--fs-heading);
-    font-weight: 600;
-    line-height: 1.5;
-    text-overflow: ellipsis;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow-wrap: anywhere;
+.canvas-agent-skill-preview-heading .canvas-agent-skill-icon {
+    width: var(--space-10);
+    height: var(--space-10);
 }
 
-.canvas-agent-skill-card-body > p {
-    display: -webkit-box;
-    min-width: 0;
-    overflow: hidden;
-    margin: 0;
+.canvas-agent-skill-preview-heading .canvas-agent-skill-icon > svg {
+    width: var(--space-5);
+    height: var(--space-5);
+}
+
+.canvas-agent-skill-preview-close {
+    display: none;
+    width: var(--space-7);
+    height: var(--space-7);
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    padding: 0;
     color: var(--muted-foreground);
-    font-size: var(--fs-body);
-    line-height: 1.65;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+}
+
+.canvas-agent-skill-preview-close:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.canvas-agent-skill-preview-title {
+    min-width: 0;
+    flex: 1 1 auto;
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 650;
+    line-height: 1.35;
     overflow-wrap: anywhere;
 }
 
-.canvas-agent-skill-card-body.is-text-only > p {
-    -webkit-line-clamp: 5;
-}
-
-.canvas-agent-skill-card-meta {
+.canvas-agent-skill-preview-meta {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+    margin-block-end: var(--space-3);
+    color: var(--muted-foreground);
     font-size: var(--fs-caption);
 }
 
-.canvas-agent-skill-card-version {
-    flex: 0 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.canvas-agent-skill-card-action {
+.canvas-agent-skill-preview-category {
     flex: 0 0 auto;
+    color: color-mix(in srgb, var(--skill-tone, var(--palette-node-skill)) 84%, var(--foreground));
+    font-weight: 600;
 }
 
-/* 卡片上的“使用 / 加入”是统一的紧凑次要按钮（与技能库卡片一致）；已启用由 aria-pressed 的软选中态表达，
-   不再把每张卡片的操作都画成墨色胶囊。 */
-.canvas-agent-skill-card-action .ant-btn {
-    min-width: var(--space-16);
-}
-
-.canvas-agent-skill-card-action .ant-btn:disabled {
-    background: var(--library-surface);
+.canvas-agent-skill-preview-desc {
+    margin: 0;
     color: var(--muted-foreground);
-    opacity: 0.6;
+    font-size: var(--fs-ui);
+    line-height: 1.65;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.canvas-agent-skill-preview-footer {
+    display: flex;
+    min-height: var(--space-10);
+    align-items: center;
+    justify-content: flex-end;
+    border-top: 1px solid var(--border);
+    padding: var(--space-2) var(--space-4);
+}
+
+.canvas-agent-skill-preview-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.canvas-agent-skill-icon.is-skeleton,
+.canvas-agent-skill-skeleton-line {
+    background: var(--surface-hover);
+    animation: canvas-agent-skill-pulse 1.4s ease-in-out infinite;
+}
+
+.canvas-agent-skill-skeleton-line {
+    display: block;
+    height: 12px;
+    border-radius: var(--r-xs);
+}
+
+.canvas-agent-skill-skeleton-line.is-title {
+    width: 62%;
+    height: 18px;
+}
+
+.canvas-agent-skill-skeleton-line.is-meta {
+    width: 48%;
+    margin-block-end: var(--space-1);
+}
+
+.canvas-agent-skill-skeleton-line.is-short {
+    width: 72%;
+}
+
+@keyframes canvas-agent-skill-pulse {
+    0%,
+    100% {
+        opacity: 0.9;
+    }
+    50% {
+        opacity: 0.42;
+    }
 }
 
 .canvas-agent-skill-library-footer {
     display: flex;
-    min-height: var(--space-12);
-    flex: 0 0 auto;
+    min-height: var(--space-10);
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-2) var(--space-6);
+    gap: var(--space-3);
+    border-top: 1px solid var(--border);
+    padding: var(--space-2) var(--skill-library-gutter);
     font-size: var(--fs-caption);
 }
 
 .canvas-agent-skill-library-tab:focus-visible,
 .canvas-agent-skill-library-close:focus-visible,
-.canvas-agent-skill-library-count:focus-visible {
+.canvas-agent-skill-library-count:focus-visible,
+.canvas-agent-skill-row-main:focus-visible,
+.canvas-agent-skill-preview-close:focus-visible {
     outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
-
-@container agent-skill-content (max-width: 660px) {
-    .canvas-agent-skill-library-list {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 900px) {
-    .canvas-agent-skill-library-modal .ant-modal {
-        width: calc(100vw - 32px) !important;
-    }
-
-    .canvas-agent-skill-library-shell {
-        height: min(700px, calc(100dvh - 88px));
-    }
-
-    .canvas-agent-skill-library-header,
-    .canvas-agent-skill-library-list,
-    .canvas-agent-skill-library-footer {
-        padding-inline: var(--space-5);
-    }
-
-    .canvas-agent-skill-library-sidebar {
-        padding-inline: var(--space-3);
-    }
-}
-
-@media (max-width: 639px) {
-    .canvas-agent-skill-library-modal .ant-modal-container {
-        border-radius: var(--r-4xl);
-    }
-
-    .canvas-agent-skill-library-shell {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr);
-    }
-
-    .canvas-agent-skill-library-sidebar {
-        gap: var(--space-2);
-        margin: 0;
-        border-right: 0;
-        padding: var(--space-4) var(--space-4) 0;
-    }
-
-    .canvas-agent-skill-library-search.ant-input-affix-wrapper {
-        height: var(--space-10);
-    }
-
-    .canvas-agent-skill-library-categories {
-        flex-direction: row;
-        gap: var(--space-3);
-        overflow-x: auto;
-        overscroll-behavior-x: contain;
-    }
-
-    .canvas-agent-skill-library-categories > .skill-curation-browser {
-        display: flex;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: var(--space-2);
-        margin-bottom: 0;
-        border-right: 1px solid var(--border);
-        border-bottom: 0;
-        padding: 0 var(--space-3) 0 var(--space-2);
-    }
-
-    .canvas-agent-skill-library-categories .skill-curation-browser-label {
-        flex: 0 0 auto;
-        white-space: nowrap;
-    }
-
-    .canvas-agent-skill-library-categories .skill-curation-browser-select {
-        width: 156px;
-        flex: 0 0 156px;
-    }
-
-    .canvas-agent-skill-library-category-group {
-        display: flex;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: var(--space-1);
-    }
-
-    .canvas-agent-skill-library-category-group + .canvas-agent-skill-library-category-group {
-        margin-top: 0;
-        border-top: 0;
-        border-left: 1px solid var(--border);
-        padding-top: 0;
-        padding-left: var(--space-3);
-    }
-
-    .canvas-agent-skill-library-category-heading {
-        flex: 0 0 auto;
-        padding: 0 var(--space-2);
-        font-size: var(--fs-caption);
-    }
-
-    .canvas-agent-skill-library-tab {
-        min-height: var(--space-10);
-        gap: var(--space-2);
-        padding: var(--space-2);
-        font-size: var(--fs-body);
-        white-space: nowrap;
-    }
-
-    .canvas-agent-skill-library-header {
-        padding: var(--space-4);
-    }
-
-    .canvas-agent-skill-library-header h2 {
-        font-size: var(--fs-heading-lg);
-    }
-
-    .canvas-agent-skill-library-list {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-6);
-        padding-inline: var(--space-4);
-    }
-
-    .canvas-agent-skill-library-footer {
-        gap: var(--space-2);
-        padding-inline: var(--space-4);
-        font-size: var(--fs-label);
-    }
+    outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .canvas-agent-skill-card,
-    .canvas-agent-skill-card-cover,
-    .canvas-agent-skill-card-cover img,
-    .canvas-agent-skill-card-cover video,
-    .canvas-agent-skill-library-tab {
+    .canvas-agent-skill-row-item {
         transition: none;
     }
 
-    .canvas-agent-skill-card:hover,
-    .canvas-agent-skill-card:focus-within,
-    .canvas-agent-skill-card:hover .canvas-agent-skill-card-cover img,
-    .canvas-agent-skill-card:focus-within .canvas-agent-skill-card-cover img {
-        transform: none;
+    .canvas-agent-skill-icon.is-skeleton,
+    .canvas-agent-skill-skeleton-line {
+        animation: none;
+    }
+}
+
+@media (max-width: 860px) {
+    .canvas-agent-skill-row-main {
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .canvas-agent-skill-row-title,
+    .canvas-agent-skill-row-tagline {
+        max-width: 100%;
+    }
+
+    .canvas-agent-skill-library-preview {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        z-index: 3;
+        display: none;
+        width: min(320px, 88%);
+        box-shadow: var(--elevation-overlay);
+    }
+
+    .canvas-agent-skill-library-preview.is-mobile-open {
+        display: flex;
+    }
+
+    .canvas-agent-skill-preview-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: block;
+        background: color-mix(in srgb, var(--color-neutral-950) 42%, transparent);
+    }
+
+    .canvas-agent-skill-preview-close {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 720px) {
+    .canvas-agent-skill-library-shell {
+        --skill-library-gutter: var(--space-3);
+        height: min(720px, calc(100dvh - 24px));
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
+    }
+
+    .canvas-agent-skill-library-header {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: var(--space-2);
+        padding-inline: var(--space-3);
+    }
+
+    .canvas-agent-skill-library-header h2 {
+        font-size: var(--fs-heading);
+    }
+
+    .canvas-agent-skill-library-search.ant-input-affix-wrapper {
+        grid-row: 2;
+        grid-column: 1 / -1;
+    }
+
+    .canvas-agent-skill-library-sidebar {
+        flex-direction: row;
+        gap: var(--space-2);
+        overflow-x: auto;
+        overflow-y: hidden;
+        border-inline-end: 0;
+        border-bottom: 1px solid var(--border);
+        padding: var(--space-1) var(--skill-library-gutter);
+    }
+
+    .canvas-agent-skill-library-category-group,
+    .canvas-agent-skill-library-platform-branch {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+    }
+
+    .canvas-agent-skill-library-category-group + .canvas-agent-skill-library-category-group {
+        border-top: 0;
+        border-inline-start: 1px solid var(--border);
+        padding-top: 0;
+        padding-inline-start: var(--space-2);
+    }
+
+    .canvas-agent-skill-library-category-heading,
+    .canvas-agent-skill-library-tab {
+        white-space: nowrap;
     }
 }
 

@@ -209,16 +209,25 @@ func (s *Service) AddedSkills(userID string) ([]AddedSkillReference, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.skillItems(userID, rows, false)
+	ids := make([]string, 0, len(rows))
+	for _, skill := range rows {
+		ids = append(ids, skill.ID)
+	}
+	states, err := s.repo.UserSkillStatesBySkillIDs(userID, ids)
 	if err != nil {
 		return nil, err
 	}
-	references := make([]AddedSkillReference, 0, len(items))
-	for _, item := range items {
+	stateBySkillID := make(map[string]model.UserSkillState, len(states))
+	for _, state := range states {
+		stateBySkillID[state.SkillID] = state
+	}
+	references := make([]AddedSkillReference, 0, len(rows))
+	for _, skill := range rows {
+		state := stateBySkillID[skill.ID]
 		references = append(references, AddedSkillReference{
-			SkillID: item.SkillID, SkillName: item.SkillName, Description: item.Description,
-			VersionID: item.VersionID, Version: item.Version, Tag: item.Tag,
-			IsLike: item.IsLike, IsAdded: item.IsAdded, IsOwner: item.IsOwner, AgentMode: item.AgentMode,
+			SkillID: skill.ID, SkillName: skill.Name, Description: skill.Description,
+			VersionID: skill.CurrentVersionID, Version: skill.VersionLabel, Tag: skill.Tag,
+			IsLike: state.Liked, IsAdded: true, IsOwner: skill.OwnerID == userID, AgentMode: NormalizeSkillAgentMode(state.AgentMode),
 		})
 	}
 	return references, nil
