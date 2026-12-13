@@ -617,7 +617,6 @@ export type CanvasNodeMetadata = {
     storyboardShotDuration?: StoryboardShotDuration;
     storyboardShotCount?: StoryboardShotCount;
     storyboardVideoInputMode?: StoryboardVideoInputMode;
-    storyboardComposerHeight?: number;
     generationBatches?: CanvasGenerationBatch[];
     batchTable?: CanvasBatchTableData;
     listGeneration?: { imageIds: string[]; videoIds: string[]; isVideoAnalysis: boolean; targetRowCount?: number };

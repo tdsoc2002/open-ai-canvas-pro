@@ -70,7 +70,6 @@ type CanvasNodeContextMenuProps = {
     onUpload: () => void;
     onOpenAssets: () => void;
     onOpenProjectCharacters: () => void;
-    onOpenPoseLibrary?: () => void;
     onUndo: () => void;
     onRedo: () => void;
     onPaste: () => void;
@@ -120,7 +119,6 @@ export function CanvasNodeContextMenu({
     onUpload,
     onOpenAssets,
     onOpenProjectCharacters,
-    onOpenPoseLibrary,
     onUndo,
     onRedo,
     onPaste,
@@ -392,10 +390,7 @@ export function CanvasNodeContextMenu({
                         onAddFolder={() => runAction(onAddFolder)}
                         onChooseStyle={() => runAction(onChooseStyle)}
                         onOpenPrevis={() => runAction(() => onOpenPrevis(menu.position))}
-                        onUpload={() => runAction(onUpload)}
-                        onOpenAssets={() => runAction(onOpenAssets)}
                         onOpenProjectCharacters={() => runAction(onOpenProjectCharacters)}
-                        onOpenPoseLibrary={onOpenPoseLibrary ? () => runAction(onOpenPoseLibrary) : undefined}
                     />
                 ) : null}
             </AnimatePresence>
@@ -411,10 +406,7 @@ function AddNodeContextMenu({
     onAddFolder,
     onChooseStyle,
     onOpenPrevis,
-    onUpload,
-    onOpenAssets,
     onOpenProjectCharacters,
-    onOpenPoseLibrary,
 }: {
     position: CSSProperties;
     workspaceMode: CanvasWorkspaceMode;
@@ -423,10 +415,7 @@ function AddNodeContextMenu({
     onAddFolder: () => void;
     onChooseStyle: () => void;
     onOpenPrevis: () => void;
-    onUpload: () => void;
-    onOpenAssets: () => void;
     onOpenProjectCharacters: () => void;
-    onOpenPoseLibrary?: () => void;
 }) {
     const theme = canvasThemes[useActiveTheme()];
     const installations = usePluginStore((state) => state.installations);
@@ -445,13 +434,9 @@ function AddNodeContextMenu({
             onAddFolder,
             onAddDrawing: () => onAddNode(CanvasNodeType.Drawing),
             onAddExtensionNode: onAddNode,
-            onAddWorkflow: () => onAddNode(CanvasNodeType.Config),
             onChooseStyle,
             onOpenPrevis,
-            onUpload,
-            onOpenMyAssets: onOpenAssets,
             onOpenProjectCharacters,
-            onOpenPoseLibrary,
         },
     };
     const commands: CanvasCreateCommand[] = resolveAddNodeMenuCommands(createContext).map((command) => ({

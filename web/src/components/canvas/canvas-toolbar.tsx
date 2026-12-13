@@ -42,11 +42,9 @@ export function CanvasToolbar({
     onAddFolder,
     onAddDrawing,
     onAddExtensionNode,
-    onAddWorkflow,
     onOpenPrevis,
     onUndo,
     onRedo,
-    onUpload,
     onClear,
     onDeselect,
     onAppearanceChange,
@@ -85,11 +83,9 @@ export function CanvasToolbar({
     onAddFolder: () => void;
     onAddDrawing: () => void;
     onAddExtensionNode: (type: CanvasNodeTypeId) => void;
-    onAddWorkflow: () => void;
     onOpenPrevis: () => void;
     onUndo: () => void;
     onRedo: () => void;
-    onUpload: () => void;
     onClear: () => void;
     onDeselect: () => void;
     onAppearanceChange: (appearance: CanvasAppearance) => void;
@@ -198,10 +194,8 @@ export function CanvasToolbar({
         onAddFolder,
         onAddDrawing,
         onAddExtensionNode,
-        onAddWorkflow,
         onChooseStyle,
         onOpenPrevis,
-        onUpload,
         onOpenWorkspace,
         onOpenMyAssets,
         onOpenProjectCharacters,

@@ -6,6 +6,7 @@ import { resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { resolveMediaUrl, resolveVideoMediaUrl } from "@/services/file-storage";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { STORYBOARD_MIN_NODE_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { tack2aiAudioNodeParameters } from "@/lib/audio-generation";
 import {
@@ -633,8 +634,8 @@ export function resetInterruptedGeneration(nodes: CanvasNodeData[]) {
         const resizedNode =
             mediaNode.type === CanvasNodeType.Config && (mediaNode.width < configWidth || mediaNode.height < configHeight)
                 ? { ...mediaNode, width: Math.max(mediaNode.width, configWidth), height: Math.max(mediaNode.height, configHeight) }
-                : mediaNode.type === CanvasNodeType.Script && mediaNode.height < NODE_DEFAULT_SIZE[CanvasNodeType.Script].height
-                  ? { ...mediaNode, height: NODE_DEFAULT_SIZE[CanvasNodeType.Script].height }
+                : mediaNode.type === CanvasNodeType.Script && mediaNode.height < STORYBOARD_MIN_NODE_HEIGHT
+                  ? { ...mediaNode, height: STORYBOARD_MIN_NODE_HEIGHT }
                   : mediaNode;
         const restoredNode = resizedNode.metadata?.status === "loading" ? { ...resizedNode, metadata: { ...resizedNode.metadata, errorDetails: "正在从任务中心恢复生成状态..." } } : resizedNode;
         if (restoredNode !== node) changed = true;

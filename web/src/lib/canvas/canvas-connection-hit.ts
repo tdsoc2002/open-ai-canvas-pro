@@ -1,7 +1,8 @@
 import { CanvasNodeType, type CanvasNodeData, type ConnectionHandle, type Position } from "@/types/canvas";
 import { batchReferenceHandleAtY } from "./canvas-batch-table";
 import type { BatchScroll } from "./canvas-batch-references";
-import { getConnectionTargetAnchor, isHiddenBatchChild, storyboardHandleAtY } from "./canvas-project-domain";
+import { getConnectionTargetAnchor, isHiddenBatchChild } from "./canvas-project-domain";
+import { storyboardHandleAtY } from "./canvas-storyboard-layout";
 import { isFrameNode, isNodeHiddenByCollapsedFrame } from "./canvas-frame";
 
 export type CanvasConnectionDropTarget = {

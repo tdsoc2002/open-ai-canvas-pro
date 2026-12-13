@@ -10,7 +10,7 @@ export type CanvasCreateCommand = {
     label: string;
     icon: ReactNode;
     badge?: string;
-    section: "node" | "workflow" | "project" | "resource";
+    section: "node" | "project";
     onClick: () => void;
 };
 
@@ -20,7 +20,6 @@ export function CanvasCreateMenu({ commands }: { commands: CanvasCreateCommand[]
     const theme = canvasThemes[useActiveTheme()];
     const projectCommands = commands.filter((command) => command.section === "project");
     const nodeCommands = commands.filter((command) => command.section === "node");
-    const footerCommands = [...commands.filter((command) => command.section === "workflow"), ...commands.filter((command) => command.section === "resource")];
     const vars = {
         "--create-line": theme.toolbar.border,
         "--create-hover": theme.toolbar.itemHover,
@@ -79,29 +78,6 @@ export function CanvasCreateMenu({ commands }: { commands: CanvasCreateCommand[]
                     </button>
                 ))}
             </div>
-
-            {footerCommands.length ? (
-                <div role="group" aria-label={t("canvasA.createMenu.footerGroup")} className="rounded-[var(--r-md)] bg-[var(--create-hover)] p-1">
-                    <div aria-hidden="true" className="px-2 pt-1 text-[length:var(--fs-label)] leading-4 font-medium text-[var(--create-muted)]">
-                        {t("canvasA.createMenu.footerGroup")}
-                    </div>
-                    <div className="grid grid-cols-2 gap-x-1.5">
-                        {footerCommands.map((command) => (
-                            <button
-                                key={command.id}
-                                type="button"
-                                className="flex min-h-[var(--canvas-create-resource-height)] min-w-0 items-center gap-2 rounded-[var(--r-xs)] px-2 text-left text-[length:var(--fs-caption)] font-medium hover:bg-[var(--create-hover-strong)] motion-safe:transition-colors [&_svg]:size-3.5"
-                                title={command.label}
-                                onMouseDown={(event) => event.stopPropagation()}
-                                onClick={command.onClick}
-                            >
-                                <span className="shrink-0 text-[var(--create-muted)]">{command.icon}</span>
-                                <span className="min-w-0 flex-1 truncate">{command.label}</span>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            ) : null}
         </div>
     );
 }

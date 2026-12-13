@@ -18,12 +18,12 @@ test("connection menu omits the header and provides descriptions for every optio
     expect(component).toContain("onCreate(option.type)");
 });
 
-test("add-node submenu separates two-column node rows from resource commands", () => {
+test("add-node submenu displays two-column node rows without a resource group", () => {
     const menu = readFileSync(new URL("../src/components/canvas/canvas-create-menu.tsx", import.meta.url), "utf8");
     const context = readFileSync(new URL("../src/components/canvas/canvas-context-menu.tsx", import.meta.url), "utf8");
     expect(menu).toContain('aria-label={t("canvasA.createMenu.nodesGroup")} className="grid grid-cols-2');
     expect(canvasAZh.createMenu.nodesGroup).toBe("创作节点");
-    expect(menu).toContain('aria-label={t("canvasA.createMenu.footerGroup")}');
+    expect(menu).not.toContain("canvasA.createMenu.footerGroup");
     expect(menu).toContain("[&_button:focus-visible]:outline-solid!");
     expect(context).toContain("aria-expanded={expanded}");
     expect(context).toContain("data-canvas-wheel-scroll");

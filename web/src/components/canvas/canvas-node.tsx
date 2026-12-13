@@ -40,7 +40,7 @@ import { isCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
-import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
+import { STORYBOARD_MIN_NODE_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
 import { currentMediaVersion, hasMediaVersionHistory } from "@/lib/canvas/canvas-media-versions";
 import { resourceStorageLabel, resourceStorageLocation, resourceStorageTitle } from "@/lib/canvas/resource-storage-status";
 import { useActiveTheme } from "@/stores/use-theme-store";
@@ -191,7 +191,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
     const showOutputConnection = getNodeDefinition(data.type)?.showOutputConnection !== false;
     const assetTags = data.metadata?.assetTags?.filter((tag) => tag.trim()) || [];
-    const scriptMinHeight = data.type === CanvasNodeType.Script ? storyboardMinNodeHeight(data.metadata?.storyboardComposerHeight) : null;
+    const scriptMinHeight = data.type === CanvasNodeType.Script ? STORYBOARD_MIN_NODE_HEIGHT : null;
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const nodeRef = useRef<HTMLDivElement>(null);
     const shellRef = useRef<HTMLDivElement>(null);

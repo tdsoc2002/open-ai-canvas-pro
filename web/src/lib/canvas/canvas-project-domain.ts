@@ -1,6 +1,6 @@
 import { NODE_DEFAULT_SIZE, getNodeSpec } from "@/constant/canvas";
 import { PromptTemplateOperation } from "@/lib/prompts";
-import { STORYBOARD_HEADER_HEIGHT, STORYBOARD_ROW_HEIGHT, storyboardTableHeight } from "@/lib/canvas/canvas-storyboard-layout";
+import { storyboardHandleY } from "@/lib/canvas/canvas-storyboard-layout";
 import { normalizeStoryboardAssetBindings } from "@/lib/canvas/canvas-storyboard-assets";
 import { bindingForConnectedNode, storyboardComposerContent, storyboardRowReferenceNodeIds } from "@/lib/canvas/canvas-storyboard-materializer";
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
@@ -372,30 +372,6 @@ export function getConnectionTargetAnchor(node: CanvasNodeData, current: Connect
     };
 }
 
-export function storyboardHandleAtY(node: CanvasNodeData, worldY: number, scrollTop = 0) {
-    const rows = node.metadata?.storyboard?.rows || [];
-    const localY = worldY - node.position.y - STORYBOARD_HEADER_HEIGHT;
-    const tableHeight = storyboardTableHeight(node.height, node.metadata?.storyboardComposerHeight);
-    if (rows.length && localY >= 0 && localY <= tableHeight) {
-        const index = Math.max(0, Math.min(rows.length - 1, Math.floor((localY + scrollTop) / STORYBOARD_ROW_HEIGHT)));
-        return `row:${rows[index].id}`;
-    }
-    const composerTop = node.height - (node.metadata?.storyboardComposerHeight || 104);
-    if (worldY >= node.position.y + composerTop && worldY <= node.position.y + node.height) return "storyboard:context";
-    return undefined;
-}
-
-function storyboardHandleY(node: CanvasNodeData, handleId?: string, scrollTop = 0) {
-    if (node.type !== CanvasNodeType.Script) return undefined;
-    if (handleId === "storyboard:context") return node.position.y + node.height - (node.metadata?.storyboardComposerHeight || 104) / 2;
-    if (!handleId?.startsWith("row:")) return undefined;
-    const rowId = handleId.slice(4);
-    const index = (node.metadata?.storyboard?.rows || []).findIndex((row) => row.id === rowId);
-    if (index < 0) return undefined;
-    const tableHeight = storyboardTableHeight(node.height, node.metadata?.storyboardComposerHeight);
-    return node.position.y + STORYBOARD_HEADER_HEIGHT + clamp(index * STORYBOARD_ROW_HEIGHT + STORYBOARD_ROW_HEIGHT / 2 - scrollTop, 4, tableHeight - 4);
-}
-
 export function normalizeConnection(firstNodeId: string, secondNodeId: string, nodes: CanvasNodeData[], firstHandleType: "source" | "target") {
     const first = nodes.find((node) => node.id === firstNodeId);
     const second = nodes.find((node) => node.id === secondNodeId);
@@ -491,10 +467,6 @@ export function getInputSummary(inputs: NodeGenerationInput[]) {
         audioCount: inputs.filter((input) => input.type === "audio").length,
         characterCount: inputs.filter((input) => input.type === "character").length,
     };
-}
-
-function clamp(value: number, min: number, max: number) {
-    return Math.min(Math.max(value, min), max);
 }
 
 export type NodeAlignmentContext = {

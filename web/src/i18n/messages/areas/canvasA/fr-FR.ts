@@ -41,7 +41,6 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         title: "Ajouter un nœud",
         nodesGroup: "Nœuds de création",
         commandWithBadge: "{{label}} ({{badge}})",
-        footerGroup: "Workflows et importations",
     },
     audioPlayer: {
         defaultTitle: "Audio",

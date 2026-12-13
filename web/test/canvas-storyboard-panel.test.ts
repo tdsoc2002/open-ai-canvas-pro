@@ -21,12 +21,13 @@ describe("storyboard prompt panel boundaries", () => {
         expect(source("use-canvas-viewport-controller.ts")).toContain("node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Script || isBatchChildImage ? null : node.id");
     });
 
-    test("click and overlay guards remain while the storyboard editor stays available", () => {
+    test("clicking a storyboard opens its prompt in the shared overlay", () => {
         const project = source("project.tsx");
-        expect(project).toMatch(/else if \(node.type === CanvasNodeType.Script\) \{\s*setDialogNodeId\(null\)/);
-        expect(project).toContain("dialogNode.type !== CanvasNodeType.Script");
+        expect(project).toMatch(/else if \(node.type === CanvasNodeType.Text \|\| node.type === CanvasNodeType.Script\) \{\s*setDialogNodeId\(node.id\)/);
+        expect(project).not.toContain("dialogNode.type !== CanvasNodeType.Script");
+        expect(project).toContain("<CanvasStoryboardPromptPanel");
         expect(project).toContain("onOpen={() => setScriptEditorNodeId(contentNode.id)}");
-        expect(project).toContain("onGenerateScript={(prompt) => void generateScriptRows(contentNode.id, prompt)}");
+        expect(project).toContain("onGenerateScript={(prompt) => void generateScriptRows(panelNode.id, prompt)}");
     });
 
     test("storyboard generation strips legacy style instructions without sending project style", () => {

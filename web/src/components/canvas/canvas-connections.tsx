@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { CANVAS_CONNECTION_STROKE_WIDTH, canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/use-theme-store";
-import { STORYBOARD_HEADER_HEIGHT, STORYBOARD_ROW_HEIGHT, storyboardTableHeight } from "@/lib/canvas/canvas-storyboard-layout";
+import { storyboardHandleY } from "@/lib/canvas/canvas-storyboard-layout";
 import { batchReferenceHandleY } from "@/lib/canvas/canvas-batch-table";
 import { batchCellAnchor, parseBatchCellHandle, type BatchScroll } from "@/lib/canvas/canvas-batch-references";
 import type { CanvasConnection, CanvasNodeData, ConnectionHandle, Position } from "@/types/canvas";
@@ -162,14 +162,5 @@ export function activeConnectionPath(node: CanvasNodeData | undefined, handle: C
  * 垂直中心，避免同一个节点因鼠标落点产生漂移的“伪端口”。
  */
 export function connectionHandleY(node: CanvasNodeData, handleId?: string, scrollTop = 0) {
-    const batchY = batchReferenceHandleY(node, handleId);
-    if (batchY !== undefined) return batchY;
-    if (handleId === "storyboard:context") return node.position.y + node.height - (node.metadata?.storyboardComposerHeight || 104) / 2;
-    if (!handleId?.startsWith("row:")) return node.position.y + node.height / 2;
-    const rowId = handleId.slice(4);
-    const index = (node.metadata?.storyboard?.rows || []).findIndex((row) => row.id === rowId);
-    if (index < 0) return node.position.y + node.height / 2;
-    const tableHeight = storyboardTableHeight(node.height, node.metadata?.storyboardComposerHeight);
-    const localY = Math.min(Math.max(index * STORYBOARD_ROW_HEIGHT + STORYBOARD_ROW_HEIGHT / 2 - scrollTop, 4), tableHeight - 4);
-    return node.position.y + STORYBOARD_HEADER_HEIGHT + localY;
+    return batchReferenceHandleY(node, handleId) ?? storyboardHandleY(node, handleId, scrollTop) ?? node.position.y + node.height / 2;
 }

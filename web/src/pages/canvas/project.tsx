@@ -82,7 +82,7 @@ import { getProject, listCharacters, type ProjectAsset } from "@/services/api/pr
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { persistCanvasAgentCameraFollow, readCanvasAgentCameraFollow } from "@/lib/canvas/canvas-agent-camera-follow";
 import { CanvasShareModal } from "@/components/canvas/canvas-share-modal";
-import { CanvasScriptEditor, CanvasScriptNodeContent } from "@/components/canvas/canvas-script-node";
+import { CanvasScriptEditor, CanvasScriptNodeContent, CanvasStoryboardPromptPanel } from "@/components/canvas/canvas-script-node";
 import { StoryboardAssetPickerModal } from "@/components/canvas/storyboard-asset-picker-modal";
 import { bindingForConnectedNode, replaceStoryboardRowAssets, storyboardRowReferenceNodeIds } from "@/lib/canvas/canvas-storyboard-materializer";
 import { normalizeStoryboardAssetBindings } from "@/lib/canvas/canvas-storyboard-assets";
@@ -93,7 +93,6 @@ import { promoteLegacyBatchTableSize } from "@/lib/canvas/canvas-batch-table";
 import { filterBatchCellConnections, reconcileBatchCellConnections, syncBatchColumnReferences, type BatchScroll } from "@/lib/canvas/canvas-batch-references";
 import { useCanvasBatchReferences } from "./use-canvas-batch-references";
 import { useCanvasImageRotation } from "./use-canvas-image-rotation";
-import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { CanvasPrevisNodePanel } from "@/components/canvas/previs/canvas-previs-node-panel";
 import { useFocusMode } from "@/hooks/use-focus-mode";
 import { connectCanvasTextMention } from "@/lib/canvas/canvas-text-mention";
@@ -197,8 +196,6 @@ import {
     type CanvasNodeMetadata,
     type CanvasVideoFrameKey,
     type StoryboardColumn,
-    type StoryboardShotCount,
-    type StoryboardShotDuration,
     type CanvasWorkspaceMode,
     type CanvasToolMode,
     type ContextMenuState,
@@ -1247,12 +1244,10 @@ function CanvasViewportPage() {
             if (node.type === CanvasNodeType.Drawing) {
                 setDialogNodeId(null);
                 setDrawingNodeId(node.id);
-            } else if (node.type === CanvasNodeType.Script) {
-                setDialogNodeId(null);
             } else if (node.type === CanvasNodeType.Text && node.metadata?.workflowKind === "character" && (node.metadata.characterAssetId || node.metadata.officialAssetId)) {
                 setDialogNodeId(null);
                 setCharacterReferenceNodeId(node.id);
-            } else if (node.type === CanvasNodeType.Text) {
+            } else if (node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Script) {
                 setDialogNodeId(node.id);
             } else if (node.type === CanvasNodeType.Frame) {
                 setDialogNodeId((current) => (current === node.id ? current : null));
@@ -2400,7 +2395,23 @@ function CanvasViewportPage() {
 
     const renderCanvasNodePanel = useCallback(
         (panelNode: CanvasNodeData) => {
-            if (panelNode.type === CanvasNodeType.Script || panelNode.type === CanvasNodeType.Drawing) return null;
+            if (panelNode.type === CanvasNodeType.Drawing) return null;
+            if (panelNode.type === CanvasNodeType.Script) {
+                return (
+                    <CanvasStoryboardPromptPanel
+                        key={panelNode.id}
+                        node={panelNode}
+                        mentionReferences={mentionReferencesByNodeId.get(panelNode.id) || EMPTY_RESOURCE_REFERENCES}
+                        onPromptChange={(composerContent) => handleConfigNodeChange(panelNode.id, { composerContent })}
+                        onGenerateScript={(prompt) => void generateScriptRows(panelNode.id, prompt)}
+                        onModelChange={(model) => handleConfigNodeChange(panelNode.id, { model })}
+                        onShotDurationChange={(storyboardShotDuration) => handleConfigNodeChange(panelNode.id, { storyboardShotDuration })}
+                        onShotCountChange={(storyboardShotCount) => handleConfigNodeChange(panelNode.id, { storyboardShotCount })}
+                        onClose={() => setDialogNodeId(null)}
+                        workspaceMode={workspaceMode}
+                    />
+                );
+            }
             const emptyRemakeImage = panelNode.metadata?.videoRemake
                 ? connectionsRef.current
                       .filter((edge) => edge.toNodeId === panelNode.id)
@@ -2485,6 +2496,7 @@ function CanvasViewportPage() {
         [
             configInputsById,
             effectiveConfig,
+            generateScriptRows,
             handleConfigNodeChange,
             handleGenerateNode,
             handleNodePromptChange,
@@ -2561,7 +2573,6 @@ function CanvasViewportPage() {
                         batch={visibleGenerationBatch(contentNode)}
                         pipeline={pipeline}
                         scale={viewport.k}
-                        mentionReferences={mentionReferencesByNodeId.get(contentNode.id) || EMPTY_RESOURCE_REFERENCES}
                         onOpen={() => setScriptEditorNodeId(contentNode.id)}
                         onCreateImageNodes={() => createScriptImageNodes(contentNode.id)}
                         onCreateVideoNodes={() => createScriptVideoNodes(contentNode.id)}
@@ -2576,18 +2587,7 @@ function CanvasViewportPage() {
                         onRemoveRow={(rowId) => removeScriptRow(contentNode.id, rowId)}
                         onUpdateRow={(rowId, patch) => updateScriptRow(contentNode.id, rowId, patch)}
                         onEditAssets={(rowId) => setStoryboardAssetTarget({ nodeId: contentNode.id, rowId })}
-                        onPromptChange={(composerContent) => handleConfigNodeChange(contentNode.id, { composerContent })}
-                        onGenerateScript={(prompt) => void generateScriptRows(contentNode.id, prompt)}
-                        onModelChange={(model) => handleConfigNodeChange(contentNode.id, { model })}
-                        onShotDurationChange={(duration: StoryboardShotDuration) => handleConfigNodeChange(contentNode.id, { storyboardShotDuration: duration })}
-                        onShotCountChange={(count: StoryboardShotCount) => handleConfigNodeChange(contentNode.id, { storyboardShotCount: count })}
                         workspaceMode={workspaceMode}
-                        onComposerHeightChange={(height) => {
-                            if (contentNode.metadata?.storyboardComposerHeight === height) return;
-                            handleConfigNodeChange(contentNode.id, { storyboardComposerHeight: height });
-                            const minHeight = storyboardMinNodeHeight(height);
-                            if (contentNode.height < minHeight) handleNodeResize(contentNode.id, contentNode.width, minHeight);
-                        }}
                         onConnectStart={(event, rowId, handleType) => handleConnectStart(event, contentNode.id, handleType, rowId === "context" ? "storyboard:context" : `row:${rowId}`)}
                         onScrollTopChange={(scrollTop) => setScriptScrollTopById((current) => (current[contentNode.id] === scrollTop ? current : { ...current, [contentNode.id]: scrollTop }))}
                     />
@@ -2638,14 +2638,11 @@ function CanvasViewportPage() {
             focusCanvasImageNode,
             generateBatchRows,
             generateScriptImages,
-            generateScriptRows,
             generateScriptVideos,
             handleConfigNodeChange,
             handleConnectDrop,
             handleConnectStart,
             handleGenerateNode,
-            handleNodeResize,
-            mentionReferencesByNodeId,
             openPrevisWorkbench,
             openStoryInput,
             patchBatchTable,
@@ -3381,11 +3378,9 @@ function CanvasViewportPage() {
                                             onAddFolder={createFolder}
                                             onAddDrawing={() => createNode(CanvasNodeType.Drawing)}
                                             onAddExtensionNode={(type) => createNode(type)}
-                                            onAddWorkflow={() => createNode(CanvasNodeType.Config)}
                                             onOpenPrevis={() => createPrevisShot("empty")}
                                             onUndo={undoCanvas}
                                             onRedo={redoCanvas}
-                                            onUpload={() => handleUploadRequest()}
                                             onClear={openClearCanvasConfirm}
                                             onDeselect={deselectCanvas}
                                             onAppearanceChange={applyCanvasAppearance}
@@ -3461,7 +3456,6 @@ function CanvasViewportPage() {
                             dialogNode &&
                             !isCanvasImageSourceNode(dialogNode) &&
                             !dialogNode.metadata?.fileUpload &&
-                            dialogNode.type !== CanvasNodeType.Script &&
                             dialogNode.type !== CanvasNodeType.BatchTable &&
                             dialogNode.type !== CanvasNodeType.Drawing &&
                             dialogNode.type !== CanvasNodeType.Panorama &&
@@ -3659,7 +3653,6 @@ function CanvasViewportPage() {
                                 onUpload={(nodeId, position) => handleUploadRequest(nodeId, position)}
                                 onOpenAssets={openAssetsAtPosition}
                                 onOpenProjectCharacters={(position) => openCharacterLibrary(position)}
-                                onOpenPoseLibrary={(position) => openPoseLibrary(position)}
                                 onUndo={undoCanvas}
                                 onRedo={redoCanvas}
                                 onPaste={pasteAtPosition}

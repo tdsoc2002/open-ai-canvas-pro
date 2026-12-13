@@ -1194,7 +1194,6 @@
     --canvas-topbar-surface: var(--workspace-glass-surface);
     /* Canvas 创建菜单：固定行高保证图标、徽标和单行标签互不挤占 */
     --canvas-create-node-height: calc(var(--space-16) + var(--space-3));
-    --canvas-create-resource-height: var(--space-8);
 
     /* Node 组件：节点首先是内容容器，常态不使用卡片投影或发光。 */
     --node-radius: var(--r-lg); /* 12px */
