@@ -545,7 +545,7 @@ export function AgentContextRing({ view, theme }: { view: AgentContextUsageView;
                 className={`agent-context-ring is-${view.phase}`}
                 aria-label={`${usageHeading}，${phaseLabel}。点击查看明细`}
                 aria-expanded={open}
-                title={`查看上下文用量 · ${phaseLabel}`}
+                title={`${usageHeading} · ${phaseLabel}`}
                 onPointerDown={(event) => event.stopPropagation()}
             >
                 {view.compactionError ? (
@@ -964,6 +964,11 @@ export function ComposerModelPicker({
     reasoningMode?: AgentReasoningMode;
     onReasoningModeChange?: (value: AgentReasoningMode) => void;
 }) {
+    const [thinkingOpen, setThinkingOpen] = useState(false);
+    const thinkingAnchor = usePopoverAnchorAlign(thinkingOpen);
+    const thinkingLevels = thinkingLevelsFor(thinking);
+    const resolvedThinkingLevel = resolveThinkingLevel(thinking, reasoningMode);
+    const thinkingLabel = !reasoningMode || reasoningMode === "auto" ? "默认" : reasoningMode === "deep" ? "深入" : THINKING_LEVEL_LABELS[reasoningMode];
     return (
         <>
             <div className="agent-composer-model-slot">
@@ -984,9 +989,40 @@ export function ComposerModelPicker({
                 />
             </div>
             {hasAdjustableThinkingStrength(thinking) && reasoningMode && onReasoningModeChange ? (
-                <div className="agent-model-thinking-inline">
-                    <ThinkingLevelSlider levels={thinkingLevelsFor(thinking)} value={reasoningMode} resolvedLevel={resolveThinkingLevel(thinking, reasoningMode)} onChange={onReasoningModeChange} />
-                </div>
+                <>
+                    <div className="agent-model-thinking-inline">
+                        <ThinkingLevelSlider levels={thinkingLevels} value={reasoningMode} resolvedLevel={resolvedThinkingLevel} onChange={onReasoningModeChange} />
+                    </div>
+                    <Popover
+                        ref={thinkingAnchor}
+                        open={thinkingOpen}
+                        onOpenChange={setThinkingOpen}
+                        trigger="click"
+                        placement="topLeft"
+                        autoAdjustOverflow
+                        arrow={false}
+                        classNames={{ root: "agent-model-picker-popover" }}
+                        getPopupContainer={() => document.body}
+                        content={
+                            <div className="agent-thinking-popover">
+                                <ThinkingLevelSlider levels={thinkingLevels} value={reasoningMode} resolvedLevel={resolvedThinkingLevel} onChange={onReasoningModeChange} />
+                            </div>
+                        }
+                    >
+                        <button
+                            type="button"
+                            className="agent-thinking-trigger agent-model-thinking-compact"
+                            aria-label={`选择推理强度：${thinkingLabel}`}
+                            title={`推理强度：${thinkingLabel}`}
+                            aria-expanded={thinkingOpen}
+                            onPointerDown={(event) => event.stopPropagation()}
+                        >
+                            <BrainCircuit className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span className="agent-thinking-label">{thinkingLabel}</span>
+                            <ChevronDown className="agent-thinking-chevron size-3" aria-hidden="true" />
+                        </button>
+                    </Popover>
+                </>
             ) : null}
         </>
     );

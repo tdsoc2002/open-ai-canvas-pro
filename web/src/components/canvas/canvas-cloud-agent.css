@@ -1748,10 +1748,12 @@
     }
 }
 
-/* 极窄窗口时上下文只留细环，常规侧栏宽度常显百分比。 */
-@container (max-width: 299px) {
+/* 窄侧栏下上下文只留细环（悬停/点击查看完整用量），为同排模型名与运行态按钮留出横向空间。 */
+@container (max-width: 420px) {
     .agent-context-ring {
-        padding: 0 4px;
+        width: 22px;
+        justify-content: center;
+        padding: 0;
         gap: 0;
     }
     .agent-context-meter-copy {
@@ -2562,19 +2564,15 @@ summary.agent-tool-step:hover {
 .agent-composer-toolbar {
     display: flex;
     min-width: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-2);
 }
 
 .agent-composer-controls {
     min-width: 0;
-    flex: 1 0 auto;
+    flex: 1 1 0%;
     flex-wrap: nowrap;
-}
-
-.agent-composer-controls:has(.agent-model-thinking-inline) {
-    flex: 1 1 calc(var(--space-24) + var(--space-12));
 }
 
 .agent-composer-selection {
@@ -2624,6 +2622,9 @@ summary.agent-tool-step:hover {
 
 @container (max-width: 280px) {
     /* 极窄时只留图标与箭头。 */
+    .agent-composer-model-slot {
+        min-width: 36px;
+    }
     .agent-composer-model-trigger .canvas-model-picker-trigger-text {
         display: none;
     }
@@ -2761,7 +2762,7 @@ summary.agent-tool-step:hover {
 }
 
 .agent-composer-model-slot {
-    min-width: 0;
+    min-width: 52px;
     max-width: 14rem;
     flex: 0 1 auto;
     border-radius: var(--r-md);
@@ -2771,6 +2772,20 @@ summary.agent-tool-step:hover {
 .agent-model-thinking-inline {
     flex: 0 1 calc(var(--space-24) + var(--space-4));
     min-width: var(--space-20);
+}
+
+.agent-thinking-trigger.agent-model-thinking-compact {
+    display: none;
+    flex: none;
+}
+
+@container (max-width: 480px) {
+    .agent-model-thinking-inline {
+        display: none;
+    }
+    .agent-thinking-trigger.agent-model-thinking-compact {
+        display: inline-flex;
+    }
 }
 
 .agent-model-thinking-inline .thinking-level-slider {
@@ -2790,7 +2805,7 @@ summary.agent-tool-step:hover {
     display: flex;
     min-width: 0;
     max-width: 100%;
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-1);
@@ -4830,6 +4845,19 @@ summary.agent-tool-step:hover {
     .agent-thinking-label,
     .agent-thinking-chevron,
     .agent-skills-label {
+        display: none;
+    }
+}
+
+@container (max-width: 380px) {
+    .agent-composer-submit .agent-permission-trigger {
+        width: 22px;
+        justify-content: center;
+        padding: 0;
+        gap: 0;
+    }
+
+    .agent-composer-submit .agent-permission-label {
         display: none;
     }
 }
