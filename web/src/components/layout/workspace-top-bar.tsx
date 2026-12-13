@@ -21,9 +21,8 @@ import { cn } from "@/lib/utils";
 import { workspacePageTitleKey } from "@/lib/workspace-page-title";
 import { workspacePagePath } from "@/lib/workspace-routes";
 import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
-import { openTeamInvitations } from "./team-invitation-center";
 import { openSpaceDirectory } from "./team-space-directory";
-import { BrandMark, Coins, PanelLeftClose, PanelLeftOpen, UserPlus } from "@/components/ui/icons";
+import { BrandMark, Coins, PanelLeftClose, PanelLeftOpen } from "@/components/ui/icons";
 
 const TEAM_PAGE_TITLES: Record<string, string> = { "/members": "成员与邀请", "/wallet": "团队积分" };
 
@@ -104,12 +103,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
                 <div className="app-workspace-topbar-utilities">
                     <LanguageMenu />
                     {user ? <TopbarFeedbackButton /> : null}
-                    {user && teamsEnabled ? (
-                        <button type="button" className="app-workspace-topbar-icon-button" aria-label="团队邀请" title="团队邀请" onClick={openTeamInvitations}>
-                            <UserPlus size={18} />
-                        </button>
-                    ) : null}
-                    {user ? <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button" autoOpen /> : null}
+                    {user ? <SystemAnnouncementCenter key={user.id} userId={user.id} className="app-workspace-topbar-icon-button" autoOpen includeTeamInvitations={teamsEnabled} /> : null}
                     <AnimatedThemeToggler className="app-workspace-topbar-icon-button" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
                 </div>
                 <WorkspaceAccountMenu />

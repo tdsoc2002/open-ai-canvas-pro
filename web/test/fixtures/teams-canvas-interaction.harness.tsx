@@ -189,6 +189,7 @@ test("team owners can switch lists without sharing or resetting the current page
             inviteeUserId: `invitee-${index + 1}`,
             inviteeName: `受邀人 ${index + 1}`,
             status: "pending",
+            createdAt: "2026-11-24T00:00:00Z",
             expiresAt: "2026-12-01T00:00:00Z",
         })),
     );

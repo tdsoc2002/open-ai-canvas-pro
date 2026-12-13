@@ -1003,6 +1003,8 @@ paths:
                       data: { $ref: "#/components/schemas/UserFeedback" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
   /feedbacks/my:
     get:
@@ -5712,6 +5714,7 @@ components:
         type: { type: string, enum: [bug, feature, improvement, other] }
         title: { type: string, description: 最多 200 个 UTF-8 字节 }
         content: { type: string, description: 最多 10000 个 UTF-8 字节 }
+        taskId: { type: string, description: 提交者关联的生成任务 ID }
         attachments:
           {
             type: string,
@@ -5739,6 +5742,8 @@ components:
           { type: string, minLength: 1, description: 最多 200 个 UTF-8 字节 }
         content:
           { type: string, minLength: 1, description: 最多 10000 个 UTF-8 字节 }
+        taskId: { type: string, description: 可选的生成任务 ID，服务端校验任务归属 }
+        taskTeamId: { type: string, description: 关联团队任务时传对应团队 ID，个人任务省略 }
         contact: { type: string }
         attachments:
           {

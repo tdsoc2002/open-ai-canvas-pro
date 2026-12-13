@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { App, Button, Input, Popconfirm, Select, Space, Table, Tag, Image as AntImage, Segmented } from "antd";
+import { App, Button, Input, Popconfirm, Select, Space, Table, Tag, Image as AntImage, Segmented, Typography } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
 import type { ColumnsType } from "antd/es/table";
 import { AlertCircle, Archive, ArchiveRestore, Bug, CheckCircle2, Clock, FileText, Inbox, Lightbulb, MessageSquare, Paperclip, Play, RefreshCw, Search, Send, UserRound, Clock3 } from "@/components/ui/icons";
@@ -433,6 +433,15 @@ export default function AdminFeedbacksPage() {
                             <label className="block text-xs font-semibold text-foreground mb-2">反馈内容说明</label>
                             <div className="rounded-xl border border-border/70 bg-muted/10 p-3 text-xs leading-relaxed whitespace-pre-wrap text-foreground/90">{selectedItem.content}</div>
                         </div>
+
+                        {selectedItem.taskId ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-foreground">关联任务</span>
+                                <Typography.Text code copyable={{ text: selectedItem.taskId }} className="break-all">
+                                    {selectedItem.taskId}
+                                </Typography.Text>
+                            </div>
+                        ) : null}
 
                         {/* Attachments */}
                         {selectedAttachments.length > 0 ? (

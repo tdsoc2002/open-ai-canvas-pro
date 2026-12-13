@@ -1,3 +1,4 @@
+import { workspaceTeamId } from "@/lib/workspace-routes";
 import { compactApiParams, http, serializeApiParams } from "./request";
 
 export type FeedbackType = "bug" | "feature" | "improvement" | "other";
@@ -21,6 +22,7 @@ export interface FeedbackItem {
     type: FeedbackType;
     title: string;
     content: string;
+    taskId?: string;
     attachments?: string; // JSON encoded FeedbackAttachment[]
     environment?: string; // JSON encoded client info
     status: FeedbackStatus;
@@ -30,15 +32,6 @@ export interface FeedbackItem {
     archivedAt?: string;
     createdAt: string;
     updatedAt: string;
-}
-
-export interface SubmitFeedbackPayload {
-    type: FeedbackType;
-    title: string;
-    content: string;
-    contact?: string;
-    attachments?: string;
-    environment?: string;
 }
 
 export interface FeedbackListResult {
@@ -57,8 +50,19 @@ export interface AdminFeedbackFilter {
     limit?: number;
 }
 
-export async function submitFeedback(payload: SubmitFeedbackPayload): Promise<FeedbackItem> {
-    return http.post<FeedbackItem>("/feedbacks", payload);
+export async function submitFeedback(content: string, attachments: readonly FeedbackAttachment[] = [], taskId?: string): Promise<FeedbackItem> {
+    const firstLine = content.split("\n", 1)[0];
+    // 反馈接口按 UTF-8 字节限制标题，截取时保留完整字符。
+    const { read } = new TextEncoder().encodeInto(firstLine, new Uint8Array(200));
+    const title = firstLine.slice(0, read).trimEnd();
+    return http.post<FeedbackItem>("/feedbacks", {
+        type: "other",
+        title,
+        content,
+        attachments: attachments.length ? JSON.stringify(attachments) : undefined,
+        taskId,
+        taskTeamId: taskId ? workspaceTeamId : undefined,
+    });
 }
 
 export async function getMyFeedbacks(): Promise<FeedbackItem[]> {

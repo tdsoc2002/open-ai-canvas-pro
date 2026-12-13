@@ -7,9 +7,11 @@ import { getMyFeedbacks, type FeedbackItem, type FeedbackType, type FeedbackAtta
 import { FeedbackModal } from "@/components/feedback/feedback-modal";
 import { currentLocale } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { useUserStore } from "@/stores/use-user-store";
 
 export function FeedbackInboxPane() {
     const { t } = useTranslation();
+    const userId = useUserStore((state) => state.user?.id);
     const [loading, setLoading] = useState(false);
     const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
     const [submitModalOpen, setSubmitModalOpen] = useState(false);
@@ -111,6 +113,7 @@ export function FeedbackInboxPane() {
             )}
 
             <FeedbackModal
+                key={userId}
                 open={submitModalOpen}
                 onClose={() => {
                     setSubmitModalOpen(false);
@@ -189,6 +192,13 @@ function FeedbackDetailCard({ item, onPreviewVideo }: { item: FeedbackItem; onPr
             </div>
 
             <div className="text-foreground/80 leading-relaxed whitespace-pre-wrap rounded-lg bg-muted/20 p-3">{item.content}</div>
+
+            {item.taskId ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    {t("account.feedback.relatedTask")}
+                    <code className="break-all text-foreground">{item.taskId}</code>
+                </div>
+            ) : null}
 
             {parsedAttachments.length > 0 ? (
                 <div className="space-y-2">

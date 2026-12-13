@@ -39,6 +39,7 @@ type UserFeedback struct {
 	Type        FeedbackType   `gorm:"size:32;index" json:"type"`
 	Title       string         `gorm:"size:256" json:"title"`
 	Content     string         `gorm:"type:text" json:"content"`
+	TaskID      string         `gorm:"size:36" json:"taskId,omitempty"`
 	Attachments string         `gorm:"type:text" json:"attachments"` // JSON array of FeedbackAttachment
 	Environment string         `gorm:"type:text" json:"environment"` // JSON object of browser/device info
 	Status      FeedbackStatus `gorm:"size:32;index;default:'pending'" json:"status"`

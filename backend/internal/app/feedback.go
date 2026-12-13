@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -18,6 +20,8 @@ type SubmitFeedbackRequest struct {
 	Type        model.FeedbackType `json:"type"`
 	Title       string             `json:"title"`
 	Content     string             `json:"content"`
+	TaskID      string             `json:"taskId"`
+	TaskTeamID  string             `json:"taskTeamId"`
 	Attachments string             `json:"attachments"` // JSON string of []model.FeedbackAttachment
 	Environment string             `json:"environment"` // JSON string
 	Contact     string             `json:"contact"`
@@ -55,6 +59,26 @@ func (s *Service) SubmitFeedback(actor *model.User, req SubmitFeedbackRequest) (
 	}
 	if len(content) > 10000 {
 		return nil, kernel.BadAuthRequest("反馈内容不能超过 10000 个字")
+	}
+
+	taskID := strings.TrimSpace(req.TaskID)
+	if taskID != "" {
+		teamID := strings.TrimSpace(req.TaskTeamID)
+		if teamID != "" {
+			if err := s.RequireFeature(FeatureTeams); err != nil {
+				return nil, err
+			}
+		}
+		ownerKey, err := s.WorkspaceContentKey(actor.ID, teamID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.repo.TaskForUser(ownerKey, taskID); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, NotFound("关联任务不存在")
+			}
+			return nil, err
+		}
 	}
 
 	fbType := req.Type
@@ -99,6 +123,7 @@ func (s *Service) SubmitFeedback(actor *model.User, req SubmitFeedbackRequest) (
 		Type:        fbType,
 		Title:       title,
 		Content:     content,
+		TaskID:      taskID,
 		Attachments: attachments,
 		Environment: env,
 		Status:      model.FeedbackStatusPending,

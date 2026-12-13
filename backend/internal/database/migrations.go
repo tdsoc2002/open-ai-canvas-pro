@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 116
+const CurrentSchemaVersion int64 = 120
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -418,6 +418,15 @@ var schemaMigrations = []migration{
 	}},
 	{version: 115, name: "task_resource_references", checksum: "sha256:task-resource-references-v115", apply: migrateTaskResourceReferences},
 	{version: 116, name: "payment_reconciliation_bill_import", checksum: "sha256:payment-reconciliation-bill-import-v116", apply: migratePaymentReconciliationBillImport},
+	{version: 120, name: "feedback_task_id", checksum: "sha256:feedback-task-id-v120", apply: func(tx *gorm.DB) error {
+		if !tx.Migrator().HasTable(&model.UserFeedback{}) {
+			return tx.AutoMigrate(&model.UserFeedback{})
+		}
+		if tx.Migrator().HasColumn(&model.UserFeedback{}, "TaskID") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.UserFeedback{}, "TaskID")
+	}},
 }
 
 func migratePaymentReconciliationBillImport(tx *gorm.DB) error {

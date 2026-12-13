@@ -1,12 +1,13 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Tag } from "antd";
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { getAnnouncementFeed, markAnnouncementsRead } from "@/services/api/announcements";
 import { Bell } from "@/components/ui/icons";
+import { OPEN_INVITATIONS_EVENT, useTeamInvitations } from "./team-invitation-center";
 
 const AnnouncementTimelineModal = lazy(() => import("@/components/ui/aceternity/announcement-timeline-modal").then((module) => ({ default: module.AnnouncementTimelineModal })));
 
@@ -26,9 +27,10 @@ type SystemAnnouncementCenterProps = {
     /** 兼容旧调用：入口按钮已统一为只变色、不位移不缩放（docs/ui-design-system.md §3.0）。 */
     staticMotion?: boolean;
     autoOpen?: boolean;
+    includeTeamInvitations?: boolean;
 };
 
-export function SystemAnnouncementCenter({ userId, className, style, showLabel = false, labelClassName, autoOpen = false }: SystemAnnouncementCenterProps) {
+export function SystemAnnouncementCenter({ userId, className, style, showLabel = false, labelClassName, autoOpen = false, includeTeamInvitations = false }: SystemAnnouncementCenterProps) {
     const { t } = useTranslation();
     const reducedMotion = useReducedMotion();
     const queryClient = useQueryClient();
@@ -47,7 +49,15 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
     });
     const announcements = feedQuery.data?.announcements || [];
     const unreadCount = Math.max(0, feedQuery.data?.unreadCount || 0);
-    const error = feedQuery.error instanceof Error ? feedQuery.error.message : feedQuery.error ? t("account.layout.announcements.loadFailed") : "";
+    const { acceptedInvitation, invitations, respond } = useTeamInvitations(userId, includeTeamInvitations);
+    const pendingInvitations = includeTeamInvitations && !invitations.isError ? (invitations.data ?? []) : [];
+    const invitationItems = acceptedInvitation ? [...pendingInvitations.filter((invitation) => invitation.id !== acceptedInvitation.id), acceptedInvitation] : pendingInvitations;
+    const pendingInvitationCount = pendingInvitations.length;
+    const notificationCount = unreadCount + pendingInvitationCount;
+    const title = t("settings.preferences.notifications");
+    const label = unreadCount ? t("account.layout.announcements.unreadLabel", { count: unreadCount }) : title;
+    const showInvitations = includeTeamInvitations && !automaticPrompt;
+    const errors = [feedQuery.error && (feedQuery.error.message || t("account.layout.announcements.loadFailed")), showInvitations && invitations.error && `邀请读取失败 · ${invitations.error.message}`].filter(Boolean);
 
     useEffect(() => {
         if (!autoOpen || open || !feedQuery.isSuccess || announcements.length === 0) return;
@@ -57,9 +67,10 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
         setOpen(true);
     }, [announcements, autoOpen, dismissedFingerprint, feedQuery.isSuccess, open, unreadCount, userId]);
 
-    const openAnnouncements = async () => {
+    const openNotifications = async () => {
         setAutomaticPrompt(false);
         setOpen(true);
+        if (includeTeamInvitations) void invitations.refetch();
         const feed = (await feedQuery.refetch()).data;
         if (!feed?.unreadCount) return;
         try {
@@ -71,6 +82,14 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
             // 已读状态是辅助读路径，失败时保留角标，下一次打开或轮询会继续尝试同步。
         }
     };
+
+    const onOpenTeamInvitations = useEffectEvent(() => void openNotifications());
+    useEffect(() => {
+        if (!includeTeamInvitations) return;
+        const show = () => onOpenTeamInvitations();
+        window.addEventListener(OPEN_INVITATIONS_EVENT, show);
+        return () => window.removeEventListener(OPEN_INVITATIONS_EVENT, show);
+    }, [includeTeamInvitations]);
 
     const dismissAutomaticPrompt = (duration: "once" | "today") => {
         const fingerprint = announcementFeedFingerprint(announcements);
@@ -87,15 +106,16 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
                 type="button"
                 className={className}
                 style={style}
-                onClick={() => void openAnnouncements()}
-                aria-label={unreadCount ? t("account.layout.announcements.unreadLabel", { count: unreadCount }) : t("account.layout.announcements.title")}
-                title={t("account.layout.announcements.title")}
+                onClick={() => void openNotifications()}
+                aria-label={pendingInvitationCount ? `${label}，${pendingInvitationCount} 个待处理团队邀请` : label}
+                aria-haspopup="dialog"
+                title={title}
                 data-icon-only={showLabel ? undefined : true}
             >
                 <span className="relative shrink-0">
                     <Bell size={16} />
                     <AnimatePresence initial={false}>
-                        {unreadCount > 0 ? (
+                        {notificationCount > 0 ? (
                             <motion.span
                                 key="unread-dot"
                                 initial={reducedMotion ? false : { opacity: 0, scale: 0.5 }}
@@ -110,9 +130,9 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
                 </span>
                 {showLabel ? (
                     <span className={`min-w-0 flex-1 items-center justify-between gap-2 whitespace-nowrap ${labelClassName || ""}`}>
-                        <span>{t("account.layout.announcements.title")}</span>
-                        <Tag color={unreadCount > 0 ? "gold" : undefined} className="!m-0 !min-w-6 !px-2 !text-center !text-[var(--fs-micro)] !font-medium !leading-[18px] tabular-nums">
-                            {announcements.length}
+                        <span>{title}</span>
+                        <Tag color={notificationCount > 0 ? "gold" : undefined} className="!m-0 !min-w-6 !px-2 !text-center !text-[var(--fs-micro)] !font-medium !leading-[18px] tabular-nums">
+                            {announcements.length + pendingInvitationCount}
                         </Tag>
                     </span>
                 ) : null}
@@ -122,13 +142,25 @@ export function SystemAnnouncementCenter({ userId, className, style, showLabel =
                     <AnnouncementTimelineModal
                         open
                         announcements={announcements}
-                        loading={feedQuery.isFetching}
-                        error={announcements.length ? "" : error}
+                        invitationFeed={
+                            showInvitations
+                                ? {
+                                      items: invitationItems,
+                                      onRespond: (id, action) => respond.mutate({ id, action }),
+                                      responding: respond.isPending ? respond.variables : undefined,
+                                  }
+                                : undefined
+                        }
+                        loading={feedQuery.isPending || (showInvitations && invitations.isPending)}
+                        error={errors.join(" · ")}
                         automaticPrompt={automaticPrompt}
                         onClose={() => dismissAutomaticPrompt("once")}
                         onDismissOnce={() => dismissAutomaticPrompt("once")}
                         onDismissToday={() => dismissAutomaticPrompt("today")}
-                        onRetry={() => void feedQuery.refetch()}
+                        onRetry={() => {
+                            if (feedQuery.isError) void feedQuery.refetch();
+                            if (showInvitations && invitations.isError) void invitations.refetch();
+                        }}
                     />
                 </Suspense>
             ) : null}

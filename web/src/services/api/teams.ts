@@ -6,7 +6,18 @@ export type SpaceCredits = { availableMicrocredits: number; reservedMicrocredits
 export type TeamSpaceCredit = Pick<TeamSummary, "name" | "role" | "parentId" | "parentName"> & SpaceCredits & { teamId: string; poolAvailableMicrocredits: number };
 export type SpaceCreditOverview = { personal: SpaceCredits; spaces: TeamSpaceCredit[] };
 export type TeamMember = { id: string; userId: string; teamId: string; role: "owner" | "member"; username: string; displayName: string };
-export type TeamInvitation = { id: string; teamId: string; teamName: string; parentName?: string; inviterName: string; inviteeUserId: string; inviteeName: string; status: "pending" | "accepted" | "rejected" | "revoked" | "expired"; expiresAt: string };
+export type TeamInvitation = {
+    id: string;
+    teamId: string;
+    teamName: string;
+    parentName?: string;
+    inviterName: string;
+    inviteeUserId: string;
+    inviteeName: string;
+    status: "pending" | "accepted" | "rejected" | "revoked" | "expired";
+    createdAt: string;
+    expiresAt: string;
+};
 export type TeamInviteCandidate = { id: string; username: string; displayName: string; status: "available" | "member" | "pending" };
 export type TeamCreditAccount = { id: string; kind: string; userId?: string; teamId?: string; membershipId?: string; availableMicrocredits: number; reservedMicrocredits: number; version: number };
 export type TeamWallet = { pool?: TeamCreditAccount; poolAvailableMicrocredits: number; myAccount: TeamCreditAccount; members?: { membershipId: string; userId: string; account: TeamCreditAccount }[] };

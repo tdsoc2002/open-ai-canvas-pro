@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -11,13 +13,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func newTestFeedbackService(t *testing.T) (*Service, *model.User, *model.User) {
+func newTestFeedbackService(t *testing.T) (*Service, *gorm.DB, *model.User, *model.User) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&model.User{}, &model.UserFeedback{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.UserFeedback{}, &model.Task{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
@@ -34,22 +36,34 @@ func newTestFeedbackService(t *testing.T) (*Service, *model.User, *model.User) {
 		t.Fatal(err)
 	}
 
-	return svc, admin, user
+	return svc, db, admin, user
 }
 
 func TestFeedbackSubmitAndList(t *testing.T) {
-	svc, admin, user := newTestFeedbackService(t)
+	svc, db, admin, user := newTestFeedbackService(t)
+	if err := db.Create(&[]model.Task{
+		{ID: "feedback-own-task", UserID: user.ID, Type: "canvas_video", Status: model.TaskStatusSucceeded},
+		{ID: "feedback-other-task", UserID: admin.ID, Type: "canvas_video", Status: model.TaskStatusSucceeded},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	// 1. Submit feedback as user
 	req := SubmitFeedbackRequest{
 		Type:        model.FeedbackTypeBug,
 		Title:       "视频下载按钮未响应",
 		Content:     "在生成视频后，点击卡片右上角的下载按钮无反应。",
+		TaskID:      "feedback-other-task",
 		Contact:     "test@example.com",
 		Attachments: `[{"id":"res_1","name":"screen.png","type":"image","url":"/api/resources/res_1/file","size":1024}]`,
 		Environment: `{"browser":"Chrome 120","os":"macOS"}`,
 	}
+	var denied *AuthError
+	if _, err := svc.SubmitFeedback(user, req); !errors.As(err, &denied) || denied.Status != http.StatusNotFound {
+		t.Fatalf("expected a task owned by another account to be rejected, got %v", err)
+	}
 
+	req.TaskID = "feedback-own-task"
 	fb, err := svc.SubmitFeedback(user, req)
 	if err != nil {
 		t.Fatalf("SubmitFeedback failed: %v", err)
@@ -63,8 +77,8 @@ func TestFeedbackSubmitAndList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MyFeedbacks failed: %v", err)
 	}
-	if len(myList) != 1 || myList[0].Title != req.Title {
-		t.Fatalf("expected 1 feedback, got %d", len(myList))
+	if len(myList) != 1 || myList[0].Title != req.Title || myList[0].TaskID != req.TaskID {
+		t.Fatalf("expected submitted feedback and task ID, got %+v", myList)
 	}
 
 	// 3. Admin view feedbacks
@@ -72,7 +86,7 @@ func TestFeedbackSubmitAndList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AdminListFeedbacks failed: %v", err)
 	}
-	if adminList.Total != 1 || len(adminList.List) != 1 {
+	if adminList.Total != 1 || len(adminList.List) != 1 || adminList.List[0].TaskID != req.TaskID {
 		t.Fatalf("admin expected 1 feedback, got total=%d", adminList.Total)
 	}
 
