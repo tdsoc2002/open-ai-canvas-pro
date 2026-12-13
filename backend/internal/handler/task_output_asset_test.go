@@ -36,13 +36,18 @@ func TestTaskOutputAssetHTTP(t *testing.T) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&model.User{}, &model.AuthSession{}, &model.Task{}, &model.Resource{}, &model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.AuthSession{}, &model.Task{}, &model.Resource{}, &model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}, &model.Team{}, &model.TeamMembership{}); err != nil {
 		t.Fatal(err)
 	}
 
 	for _, item := range []any{
 		&model.User{ID: "owner", Username: "owner", Email: "owner@example.invalid", Role: model.UserRoleUser, Status: model.UserStatusActive},
 		&model.AuthSession{ID: "output-session", UserID: "owner", TokenHash: auth.HashToken("test-token"), ExpiresAt: time.Now().Add(time.Hour)},
+		&model.Team{ID: "studio", OwnerUserID: "owner", Status: model.TeamActive},
+		&model.TeamMembership{ID: "membership", TeamID: "studio", UserID: "owner", Role: model.TeamOwner, Status: model.TeamActive},
+		&model.Task{ID: "team-video", UserID: model.TeamContentKey("studio"), Status: model.TaskStatusSucceeded, ResultJSON: `{"video":{"resourceId":"clip"}}`},
+		&model.Resource{ID: "clip", UserID: model.TeamContentKey("studio"), Kind: "video", Status: model.ResourceStatusReady},
+		&model.Asset{ID: "team-asset", UserID: model.TeamContentKey("studio"), Kind: "video", PayloadJSON: `{"data":{"storageKey":"resource:clip"},"metadata":{"taskId":"team-video","librarySaved":false}}`},
 		&model.Task{ID: "completed", UserID: "owner", Status: model.TaskStatusSucceeded, ResultJSON: completedResult},
 		&model.Task{ID: "historical-task", UserID: "owner", Status: model.TaskStatusSucceeded, ResultJSON: `{"mode":"video","video":{"resourceId":"old-frame"}}`},
 		&model.Task{ID: "running", UserID: "owner", Status: model.TaskStatusRunning},
@@ -85,7 +90,26 @@ func TestTaskOutputAssetHTTP(t *testing.T) {
 	}
 
 	router := gin.New()
-	RegisterTaskRoutes(router.Group("/api"), service.New(repository.New(db), t.TempDir()))
+	svc := service.New(repository.New(db), t.TempDir())
+	t.Cleanup(func() { _ = svc.Close() })
+	RegisterTaskRoutes(router.Group("/api"), svc)
+	registerTaskReadRoutes(router.Group("/api/teams/:teamId/workspace"), svc)
+	t.Run("team video requires active membership and matching workspace", func(t *testing.T) {
+		for _, tc := range []struct {
+			path string
+			want int
+		}{
+			{"/teams/studio/workspace/tasks/team-video/output-asset?resourceId=clip", http.StatusOK},
+			{"/teams/unrelated/workspace/tasks/team-video/output-asset?resourceId=clip", http.StatusForbidden},
+			{"/teams/studio/workspace/tasks/completed/output-asset?resourceId=second", http.StatusNotFound},
+			{"/tasks/team-video/output-asset?resourceId=clip", http.StatusNotFound},
+		} {
+			rec := profileRequest(router, http.MethodGet, "/api"+tc.path, "", "output-session.test-token")
+			if rec.Code != tc.want {
+				t.Fatalf("path %s returned %d, want %d: %s", tc.path, rec.Code, tc.want, rec.Body.String())
+			}
+		}
+	})
 	for _, tc := range []struct {
 		name       string
 		path       string

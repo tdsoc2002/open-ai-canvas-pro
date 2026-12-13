@@ -5,10 +5,15 @@ import { http } from "@/services/api/request";
 import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
 import { commitRemoteAssetChange } from "@/services/user-data-sync";
 
+export async function getGenerationOutputAsset(taskId: string, resourceId: string, signal?: AbortSignal) {
+    const { asset } = await http.get<{ asset: unknown }>(`/tasks/${encodeURIComponent(taskId)}/output-asset`, { params: { resourceId }, signal });
+    return parseAssetRecord(asset);
+}
+
 export async function saveGenerationOutputToLibrary(taskId: string, resourceId: string) {
     const scope = getActiveUserScope();
-    const { asset } = await http.get<{ asset: unknown }>(`/tasks/${encodeURIComponent(taskId)}/output-asset`, { params: { resourceId } });
-    return saveExistingAssetToLibrary(parseAssetRecord(asset).id, scope, resourceId);
+    const asset = await getGenerationOutputAsset(taskId, resourceId);
+    return saveExistingAssetToLibrary(asset.id, scope, resourceId);
 }
 
 /** 由服务端在原记录上设置入库标记；不会用浏览器缓存替换项目资产的当前版本。 */

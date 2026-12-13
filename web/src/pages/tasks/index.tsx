@@ -20,7 +20,8 @@ import { backendProviderConfig, logicalModelIDForConfig } from "@/services/api/g
 
 import {
     createGenerationTask,
-    listGenerationTasks,
+    listGenerationTaskPage,
+    type GenerationTaskPage,
     listTaskLogs,
     queryFailedVideoProviderTask,
     queryGenerationTask,
@@ -38,6 +39,7 @@ import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-stor
 import { listProjects, type ProjectSummary } from "@/services/api/projects";
 import { TaskDetailModal } from "./task-detail-modal";
 import { TaskGridCard } from "./task-grid-card";
+import { mergeTaskHistoryPage } from "./task-history";
 import { TaskGroupHeader, type TaskGroup } from "./task-group-header";
 import { TaskListRow } from "./task-list-row";
 import { formatModelName, getTaskCanvasContext, isTaskFailed, taskMediaKind } from "./task-shared";
@@ -88,6 +90,11 @@ function taskInProgress(task: GenerationTask) {
 }
 
 export default function TasksPage() {
+    const ownerId = useUserStore((state) => state.user?.id);
+    return <TaskHistory key={ownerId} />;
+}
+
+function TaskHistory() {
     const { message } = App.useApp();
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -129,7 +136,8 @@ export default function TasksPage() {
     const [taskLogs, setTaskLogs] = useState<TaskLog[]>([]);
     const [logsLoading, setLogsLoading] = useState(false);
     const [mediaPreview, setMediaPreview] = useState<{ url: string; kind: "image" | "video"; title: string } | null>(null);
-    const [tasks, setTasks] = useState<GenerationTask[]>([]);
+    const [{ tasks, nextCursor }, setHistory] = useState<GenerationTaskPage>({ tasks: [] });
+    const [loadingMore, setLoadingMore] = useState(false);
     const syncedCanvasTaskIdsRef = useRef(new Set<string>());
     const tasksRef = useRef<GenerationTask[]>([]);
     const canvasById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
@@ -287,22 +295,24 @@ export default function TasksPage() {
     }, []);
 
     const loadTasks = useCallback(
-        async (showLoading = false) => {
+        async (showLoading = false, cursor?: string) => {
             const ownerId = useUserStore.getState().user?.id;
             const unread = ownerId ? useTaskHistoryUnreadStore.getState().byUser[ownerId] : undefined;
             if (showLoading) setLoading(true);
+            if (cursor) setLoadingMore(true);
             try {
-                const next = await listGenerationTasks();
+                const result = await listGenerationTaskPage({ limit: 100, activeOnly: false, cursor });
                 if (ownerId !== useUserStore.getState().user?.id) return undefined;
-                setTasks((current) => reconcileTaskSummaries(current, next));
-                if (ownerId && unread) useTaskHistoryUnreadStore.getState().acknowledge(ownerId, unread);
-                void syncCompletedCanvasTasks(next);
-                return next;
+                setHistory((current) => mergeTaskHistoryPage(current, result, cursor));
+                if (!cursor && ownerId && unread) useTaskHistoryUnreadStore.getState().acknowledge(ownerId, unread);
+                void syncCompletedCanvasTasks(result.tasks);
+                return result.tasks;
             } catch (error) {
-                if (showLoading) message.error(error instanceof Error ? error.message : t("library.tasks.page.loadFailed"));
+                if ((showLoading || cursor) && ownerId === useUserStore.getState().user?.id) message.error(error instanceof Error ? error.message : t("library.tasks.page.loadFailed"));
                 return undefined;
             } finally {
                 if (showLoading) setLoading(false);
+                if (cursor) setLoadingMore(false);
             }
         },
         [message, syncCompletedCanvasTasks, t],
@@ -376,7 +386,7 @@ export default function TasksPage() {
             const currentTask = await queryGenerationTask(id);
             const savingMedia = Boolean(currentTask.mediaStage);
             const next = currentTask.status === "queued" || currentTask.status === "running" || currentTask.status === "succeeded" ? currentTask : savingMedia ? await recoverGenerationTaskMedia(id) : await retryGenerationTask(id);
-            setTasks((items) => items.map((item) => (item.id === id ? next : item)));
+            setHistory((current) => ({ ...current, tasks: current.tasks.map((item) => (item.id === id ? next : item)) }));
             setDetailTask((current) => (current?.id === id ? { ...current, ...next } : current));
             setStatusFilter("active");
             setPage(1);
@@ -400,7 +410,7 @@ export default function TasksPage() {
                 return;
             }
             if (request === detailRequest.current) setDetailTask(result.task);
-            setTasks((items) => items.map((item) => (item.id === task.id ? { ...item, ...result.task } : item)));
+            setHistory((current) => ({ ...current, tasks: current.tasks.map((item) => (item.id === task.id ? { ...item, ...result.task } : item)) }));
             const logs = await listTaskLogs(task.id);
             if (request === detailRequest.current) setTaskLogs(logs);
             await syncGenerationTaskToCanvasStore(result.task);
@@ -442,7 +452,7 @@ export default function TasksPage() {
                         metadata: { videoEditOperation: values.operation },
                     },
                 });
-                setTasks((items) => [task, ...items]);
+                setHistory((current) => ({ ...current, tasks: [task, ...current.tasks.filter((item) => item.id !== task.id)] }));
             }
             setStatusFilter("active");
             setPage(1);
@@ -647,6 +657,19 @@ export default function TasksPage() {
                             }
                         />
                     )}
+                    {nextCursor ? (
+                        <div className="flex justify-center py-2">
+                            <Button
+                                loading={loadingMore}
+                                onClick={async () => {
+                                    const older = await loadTasks(false, nextCursor);
+                                    if (older?.length && !groupingActive) setPage(oldestFirst ? 1 : Math.floor(filteredTasks.length / pageSize) + 1);
+                                }}
+                            >
+                                {t("canvasC.workspaceHistory.older")}
+                            </Button>
+                        </div>
+                    ) : null}
                     {!groupingActive && filteredTasks.length > pageSize ? (
                         <PaginationBar
                             current={page}
@@ -744,28 +767,6 @@ function TaskCenterSkeleton({ viewMode, label }: { viewMode: TaskViewMode; label
             ))}
         </div>
     );
-}
-
-function reconcileTaskSummaries(current: GenerationTask[], next: GenerationTask[]) {
-    if (current.length === 0) return next;
-    const currentById = new Map(current.map((task) => [task.id, task]));
-    let changed = false;
-    const reconciled = next.map((task) => {
-        const previous = currentById.get(task.id);
-        if (
-            previous?.updatedAt === task.updatedAt &&
-            previous.previewUrl === task.previewUrl &&
-            previous.previewPosterUrl === task.previewPosterUrl &&
-            previous.billing?.status === task.billing?.status &&
-            previous.billing?.amountMicrocredits === task.billing?.amountMicrocredits &&
-            previous.billing?.chargedMicrocredits === task.billing?.chargedMicrocredits &&
-            previous.billing?.refundedMicrocredits === task.billing?.refundedMicrocredits
-        )
-            return previous;
-        changed = true;
-        return task;
-    });
-    return changed ? reconciled : current;
 }
 
 function groupTasksByCanvas(tasks: GenerationTask[], canvasById: Map<string, { title: string; projectId?: string }>, projectNameById: Map<string, string>): TaskGroup[] {

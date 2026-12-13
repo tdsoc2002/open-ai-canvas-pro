@@ -35,7 +35,12 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         outputCount: "{{count}}本",
     },
     workspaceHistory: {
-        title: "履歴 · 直近 30 件（Agent を含む）",
+        recover: "復元",
+        title: "履歴（Agent を含む）",
+        unlinkedVideos: "未配置の動画",
+        restoreVideo: "新規ノードとして追加",
+        noUnlinked: "このページに未配置の動画はありません",
+        older: "以前のタスクを読み込む",
         emptyTitle: "履歴はまだありません",
         emptyDescription: "生成を開始すると、ここに記録が表示されます。",
     },

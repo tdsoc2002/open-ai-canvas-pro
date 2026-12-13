@@ -35,7 +35,12 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         outputCount: "{{count}} vidéo",
     },
     workspaceHistory: {
-        title: "Historique · 30 derniers (Agent inclus)",
+        recover: "Voir",
+        title: "Historique (Agent inclus)",
+        unlinkedVideos: "Vidéos hors canevas",
+        restoreVideo: "Ajouter un nœud",
+        noUnlinked: "Aucune vidéo non liée sur cette page",
+        older: "Charger les tâches précédentes",
         emptyTitle: "Aucun historique",
         emptyDescription: "Les enregistrements apparaissent ici après le lancement d'une génération.",
     },
