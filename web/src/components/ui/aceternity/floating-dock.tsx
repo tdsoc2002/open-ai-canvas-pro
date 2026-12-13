@@ -1,6 +1,7 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { forwardRef, useEffect, useState, type CSSProperties, type FocusEvent, type MouseEvent, type ReactNode } from "react";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { forwardRef, useEffect, useId, useState, type CSSProperties, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 
+import { AnimatedIconSwap } from "@/components/ui/animated-icon-swap";
 import { Tooltip } from "@/components/ui/base/tooltip/tooltip";
 import { translate } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -112,7 +113,7 @@ export const FloatingDock = forwardRef<HTMLDivElement, FloatingDockProps>(functi
             )}
             style={{ ...style, "--dock-item-size": toolbar ? `var(--button-height${coarsePointer ? "-lg" : compact ? "-sm" : ""})` : `${itemSize}px` } as CSSProperties}
         >
-            {renderDockItems(items, { compact, vertical, showLabel: showLabels, nativeTitle: scrollable && !toolbar, motionEnabled: !reducedMotion && !toolbar, portalTooltip: toolbar })}
+            {renderDockItems(items, { compact, vertical, showLabel: showLabels, nativeTitle: scrollable && !toolbar, motionEnabled: !reducedMotion, portalTooltip: toolbar })}
         </div>
     );
 });
@@ -229,18 +230,19 @@ function DockCommandButton({ command, compact, vertical, showLabel, nativeTitle,
         return (
             <motion.button
                 type="button"
+                data-no-press
                 aria-label={command.label}
                 aria-expanded={expanded}
                 {...menuProps}
                 aria-pressed={pressed}
                 disabled={command.disabled}
                 className={cn(
-                    "aceternity-dock-command is-labeled inline-flex h-[var(--dock-item-size)] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[var(--dock-item-radius)] border-0 px-2 outline-none",
+                    "aceternity-dock-command is-labeled inline-flex h-[var(--dock-item-size)] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[var(--dock-item-radius)] border-0 px-2 outline-none transition-colors duration-150",
                     command.active && "is-active",
                     command.danger && "is-danger",
                 )}
                 whileTap={motionEnabled && !command.disabled ? { scale: 0.96 } : undefined}
-                transition={aceternityMotion.spring.dock}
+                transition={aceternityMotion.spring.tap}
                 onClick={command.onClick}
             >
                 <span className="grid size-3.5 shrink-0 place-items-center">{command.icon}</span>
@@ -255,6 +257,7 @@ function DockCommandButton({ command, compact, vertical, showLabel, nativeTitle,
             <Tooltip title={portalTooltip ? command.label : undefined} placement={vertical ? "right" : "top"}>
                 <motion.button
                     type="button"
+                    data-no-press
                     aria-label={command.label}
                     title={nativeTitle ? command.label : undefined}
                     data-icon-only
@@ -263,18 +266,26 @@ function DockCommandButton({ command, compact, vertical, showLabel, nativeTitle,
                     aria-pressed={pressed}
                     disabled={command.disabled}
                     className={cn(
-                        "aceternity-dock-command relative grid h-[var(--dock-item-size)] place-items-center rounded-[var(--dock-item-radius)] border-0 outline-none",
+                        "aceternity-dock-command relative grid h-[var(--dock-item-size)] place-items-center rounded-[var(--dock-item-radius)] border-0 outline-none transition-colors duration-150",
                         command.wide ? "min-w-[var(--dock-precision-width)] px-2" : "w-[var(--dock-item-size)]",
                         command.quiet && "is-quiet",
                         command.active && "is-active",
                         command.danger && "is-danger",
                     )}
                     whileTap={tap}
-                    transition={aceternityMotion.spring.dock}
+                    transition={aceternityMotion.spring.tap}
                     onClick={command.onClick}
                     {...(portalTooltip ? {} : tooltip.handlers)}
                 >
-                    <span className={cn("grid place-items-center", command.wide ? "h-4 w-full" : compact ? "size-[15px]" : "size-4")}>{command.icon}</span>
+                    <span className={cn("grid place-items-center", command.wide ? "h-4 w-full" : compact ? "size-[15px]" : "size-4")}>
+                        {motionEnabled && command.active !== undefined && !command.expands ? (
+                            <AnimatedIconSwap iconKey={`${command.id}-${Boolean(command.active)}`} className="size-full">
+                                {command.icon}
+                            </AnimatedIconSwap>
+                        ) : (
+                            command.icon
+                        )}
+                    </span>
                 </motion.button>
             </Tooltip>
             {!nativeTitle && !portalTooltip ? <DockTooltip show={tooltip.visible && !command.disabled} label={command.label} compact={compact} /> : null}
@@ -283,79 +294,82 @@ function DockCommandButton({ command, compact, vertical, showLabel, nativeTitle,
 }
 
 function DockSwitch({ entry, compact, vertical, showLabel, nativeTitle, motionEnabled, portalTooltip }: { entry: FloatingDockSwitch } & DockItemRenderProps) {
+    const groupId = useId();
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [focusedId, setFocusedId] = useState<string | null>(null);
     const labeled = showLabel || entry.options.some((option) => option.displayLabel);
 
     return (
-        <span
-            role="radiogroup"
-            aria-label={entry.label}
-            className={cn("aceternity-dock-switch relative inline-flex shrink-0 items-center gap-0.5 rounded-[calc(var(--dock-item-radius)+2px)] p-0.5", vertical && "flex-col", labeled && "is-labeled")}
-            onKeyDown={(event) => {
-                const forward = vertical ? "ArrowDown" : "ArrowRight";
-                const backward = vertical ? "ArrowUp" : "ArrowLeft";
-                if (event.key !== forward && event.key !== backward) return;
-                event.preventDefault();
-                if (vertical) event.stopPropagation();
-                const selectedIndex = Math.max(
-                    0,
-                    entry.options.findIndex((option) => option.value === entry.value),
-                );
-                const direction = event.key === forward ? 1 : -1;
-                const next = entry.options[(selectedIndex + direction + entry.options.length) % entry.options.length];
-                if (next) {
-                    entry.onChange(next.value);
-                    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[(selectedIndex + direction + entry.options.length) % entry.options.length]?.focus();
-                }
-            }}
-        >
-            {entry.options.map((option) => {
-                const checked = option.value === entry.value;
-                const showTooltip = !portalTooltip && !labeled && !nativeTitle && (hoveredId === option.id || focusedId === option.id);
-                return (
-                    <span key={option.id} className="relative inline-flex shrink-0">
-                        <Tooltip title={portalTooltip ? option.label : undefined} placement={vertical ? "right" : "top"}>
-                            <button
-                                type="button"
-                                role="radio"
-                                data-icon-only={!labeled || undefined}
-                                aria-checked={checked}
-                                aria-label={option.label}
-                                tabIndex={checked ? 0 : -1}
-                                title={nativeTitle ? option.label : undefined}
-                                className={cn(
-                                    "aceternity-dock-switch-option relative inline-flex h-[calc(var(--dock-item-size)-4px)] items-center justify-center border-0 outline-none",
-                                    labeled ? "gap-1 rounded-[var(--dock-item-radius)] px-2" : "w-[calc(var(--dock-item-size)-4px)] rounded-[var(--dock-item-radius)]",
-                                )}
-                                onMouseEnter={() => setHoveredId(option.id)}
-                                onMouseLeave={() => setHoveredId((current) => (current === option.id ? null : current))}
-                                onFocus={(event) => {
-                                    if (event.currentTarget.matches(":focus-visible")) setFocusedId(option.id);
-                                }}
-                                onBlur={() => setFocusedId((current) => (current === option.id ? null : current))}
-                                onMouseDown={() => setFocusedId(null)}
-                                onClick={() => {
-                                    if (!checked) entry.onChange(option.value);
-                                }}
-                            >
-                                {checked ? (
-                                    <motion.span
-                                        aria-hidden
-                                        layoutId={`dock-switch-thumb-${entry.id}`}
-                                        layoutDependency={entry.value}
-                                        className="aceternity-dock-switch-thumb pointer-events-none absolute inset-0 rounded-[var(--dock-item-radius)]"
-                                        transition={motionEnabled ? aceternityMotion.spring.dock : { duration: 0 }}
-                                    />
-                                ) : null}
-                                <span className={cn("relative z-[1] grid shrink-0 place-items-center", compact ? "size-[15px]" : "size-4")}>{option.icon}</span>
-                                {labeled ? <span className="relative z-[1] shrink-0 whitespace-nowrap text-[length:var(--fs-micro)] font-semibold leading-none">{option.displayLabel || option.label}</span> : null}
-                            </button>
-                        </Tooltip>
-                        <DockTooltip show={showTooltip} label={option.label} compact={compact} />
-                    </span>
-                );
-            })}
-        </span>
+        <LayoutGroup id={groupId}>
+            <span
+                role="radiogroup"
+                aria-label={entry.label}
+                className={cn("aceternity-dock-switch relative inline-flex shrink-0 items-center gap-0.5 rounded-[calc(var(--dock-item-radius)+2px)] p-0.5", vertical && "flex-col", labeled && "is-labeled")}
+                onKeyDown={(event) => {
+                    const forward = vertical ? "ArrowDown" : "ArrowRight";
+                    const backward = vertical ? "ArrowUp" : "ArrowLeft";
+                    if (event.key !== forward && event.key !== backward) return;
+                    event.preventDefault();
+                    if (vertical) event.stopPropagation();
+                    const selectedIndex = Math.max(
+                        0,
+                        entry.options.findIndex((option) => option.value === entry.value),
+                    );
+                    const direction = event.key === forward ? 1 : -1;
+                    const next = entry.options[(selectedIndex + direction + entry.options.length) % entry.options.length];
+                    if (next) {
+                        entry.onChange(next.value);
+                        event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[(selectedIndex + direction + entry.options.length) % entry.options.length]?.focus();
+                    }
+                }}
+            >
+                {entry.options.map((option) => {
+                    const checked = option.value === entry.value;
+                    const showTooltip = !portalTooltip && !labeled && !nativeTitle && (hoveredId === option.id || focusedId === option.id);
+                    return (
+                        <span key={option.id} className="relative inline-flex shrink-0">
+                            <Tooltip title={portalTooltip ? option.label : undefined} placement={vertical ? "right" : "top"}>
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    data-icon-only={!labeled || undefined}
+                                    aria-checked={checked}
+                                    aria-label={option.label}
+                                    tabIndex={checked ? 0 : -1}
+                                    title={nativeTitle ? option.label : undefined}
+                                    className={cn(
+                                        "aceternity-dock-switch-option relative inline-flex h-[calc(var(--dock-item-size)-4px)] items-center justify-center border-0 outline-none transition-colors duration-150",
+                                        labeled ? "gap-1 rounded-[var(--dock-item-radius)] px-2" : "w-[calc(var(--dock-item-size)-4px)] rounded-[var(--dock-item-radius)]",
+                                    )}
+                                    onMouseEnter={() => setHoveredId(option.id)}
+                                    onMouseLeave={() => setHoveredId((current) => (current === option.id ? null : current))}
+                                    onFocus={(event) => {
+                                        if (event.currentTarget.matches(":focus-visible")) setFocusedId(option.id);
+                                    }}
+                                    onBlur={() => setFocusedId((current) => (current === option.id ? null : current))}
+                                    onMouseDown={() => setFocusedId(null)}
+                                    onClick={() => {
+                                        if (!checked) entry.onChange(option.value);
+                                    }}
+                                >
+                                    {checked ? (
+                                        <motion.span
+                                            aria-hidden
+                                            layoutId={`dock-switch-thumb-${entry.id}`}
+                                            layoutDependency={entry.value}
+                                            className="aceternity-dock-switch-thumb pointer-events-none absolute inset-0 rounded-[var(--dock-item-radius)]"
+                                            transition={motionEnabled ? aceternityMotion.spring.pill : { duration: 0 }}
+                                        />
+                                    ) : null}
+                                    <span className={cn("relative z-[1] grid shrink-0 place-items-center", compact ? "size-[15px]" : "size-4")}>{option.icon}</span>
+                                    {labeled ? <span className="relative z-[1] shrink-0 whitespace-nowrap text-[length:var(--fs-micro)] font-semibold leading-none">{option.displayLabel || option.label}</span> : null}
+                                </button>
+                            </Tooltip>
+                            <DockTooltip show={showTooltip} label={option.label} compact={compact} />
+                        </span>
+                    );
+                })}
+            </span>
+        </LayoutGroup>
     );
 }

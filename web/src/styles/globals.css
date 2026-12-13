@@ -270,18 +270,23 @@
 
     /* --- 7. 动效（对应 #99 动效 token）--- */
     /* duration */
-    /* UI 过渡只用 150–250ms；退出用 --motion-dur-exit（比进入快）。循环动画不受此限。 */
-    --motion-dur-instant: 150ms;
-    --motion-dur-fast: 150ms;
-    --motion-dur-base: 200ms;
-    --motion-dur-slow: 250ms;
-    --motion-dur-emphasize: 250ms;
-    --motion-dur-enter: 200ms;
-    --motion-dur-exit: 150ms;
+    /* UI 过渡只用 80–240ms；退出用 --motion-dur-exit（比进入快）。循环动画不受此限。 */
+    --motion-dur-press-in: calc(80ms * var(--motion-scale));
+    --motion-dur-press-out: calc(150ms * var(--motion-scale));
+    --motion-dur-instant: calc(140ms * var(--motion-scale));
+    --motion-dur-fast: calc(150ms * var(--motion-scale));
+    --motion-dur-base: calc(200ms * var(--motion-scale));
+    --motion-dur-spatial: calc(220ms * var(--motion-scale));
+    --motion-dur-slow: calc(240ms * var(--motion-scale));
+    --motion-dur-emphasize: calc(240ms * var(--motion-scale));
+    --motion-dur-enter: calc(160ms * var(--motion-scale));
+    --motion-dur-exit: calc(110ms * var(--motion-scale));
     /* easing */
+    --motion-ease-press-in: cubic-bezier(0.2, 0, 0, 1);
     --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --motion-ease-in: cubic-bezier(0.64, 0, 0.78, 0);
+    --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
     --motion-ease-in-out: cubic-bezier(0.64, 0, 0.36, 1);
+    --motion-ease-spring: cubic-bezier(0.2, 1.12, 0.32, 1);
     --motion-ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
     --motion-ease-linear: linear;
     /* delay */
@@ -739,9 +744,9 @@
 
 :root {
     --radius: 0.5rem;
-    --motion-instant: 150ms;
-    --motion-state: 180ms;
-    --motion-panel: 240ms;
+    --motion-instant: var(--motion-dur-instant);
+    --motion-state: calc(180ms * var(--motion-scale));
+    --motion-panel: var(--motion-dur-spatial);
     --ease-aceternity: var(--motion-ease-out);
     --ease-product-enter: cubic-bezier(0.16, 1, 0.3, 1);
     --workspace-canvas: var(--background);
@@ -1385,9 +1390,30 @@
     [draggable="true"]:active {
         cursor: grabbing;
     }
-    /* 按下时按钮轻微缩小，松开回弹。用独立 scale 属性，不覆盖组件已有的 transform。 */
-    button:not(:disabled):not([role="switch"]):not([data-no-press]):active {
-        scale: 0.97;
+    /* 按下时按钮分级弹性微缩，松开柔顺回弹；菜单/分段/标签页等轨道内选项豁免外框缩放，避免文字抖动与滑块错位。 */
+    :where(button:not(:disabled):not([role="switch"]):not([data-no-press])) {
+        transition:
+            color var(--motion-dur-fast) var(--motion-ease-out),
+            background-color var(--motion-dur-fast) var(--motion-ease-out),
+            border-color var(--motion-dur-fast) var(--motion-ease-out),
+            box-shadow var(--motion-dur-fast) var(--motion-ease-out),
+            opacity var(--motion-dur-fast) var(--motion-ease-out),
+            scale var(--motion-dur-press-out) var(--motion-ease-spring);
+    }
+    button:not(:disabled):not([role="switch"]):not([role="menuitem"]):not([role="menuitemcheckbox"]):not([role="menuitemradio"]):not([role="option"]):not([role="radio"]):not([role="tab"]):not([data-no-press]):active {
+        scale: 0.975;
+        transition-duration: var(--motion-dur-press-in);
+        transition-timing-function: var(--motion-ease-press-in);
+    }
+    button:is([data-icon-only], .ant-btn-icon-only, .app-workspace-topbar-icon-button):not(:disabled):not([role="radio"]):not([data-no-press]):active {
+        scale: 0.93;
+    }
+    :where(button:is([role="menuitem"], [role="radio"], [role="tab"]), .app-workspace-nav-link) svg {
+        transition: scale var(--motion-dur-press-out) var(--motion-ease-spring);
+    }
+    :where(button:is([role="menuitem"], [role="radio"], [role="tab"]):not(:disabled), .app-workspace-nav-link):active svg {
+        scale: 0.93;
+        transition-duration: var(--motion-dur-press-in);
     }
 }
 
@@ -2220,6 +2246,21 @@
         box-shadow: 0 1px 2px color-mix(in srgb, black 24%, transparent);
     }
 
+    .canvas-view-switch-option:has(> .canvas-view-switch-pill) {
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .canvas-view-switch-pill {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        border-radius: var(--r-full);
+        background: var(--view-switch-active-bg);
+        box-shadow: 0 1px 2px color-mix(in srgb, black 24%, transparent);
+        pointer-events: none;
+    }
+
     .canvas-view-switch-option:focus-visible {
         outline: 2px solid var(--view-switch-hover);
         outline-offset: 2px;
@@ -2490,11 +2531,24 @@
         position: relative;
     }
 
+    .app-workspace-nav-active-pill {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: var(--workspace-nav-active-bg);
+        pointer-events: none;
+    }
+
     /* 侧栏激活项只保留底色高亮，不使用左侧竖条（用户决策：选中不画竖线）。 */
     .app-workspace-nav-link.is-active {
         background: var(--workspace-nav-active-bg);
         color: var(--foreground);
         box-shadow: none;
+    }
+
+    .app-workspace-nav-link.is-active:has(> .app-workspace-nav-active-pill) {
+        background: transparent;
     }
 
     .app-workspace-nav-link.is-active:hover {
@@ -15368,13 +15422,13 @@
         view-transition-name: workspace-page;
     }
     ::view-transition-group(workspace-page) {
-        animation-duration: var(--motion-dur-fast);
+        animation-duration: var(--motion-dur-enter);
     }
     ::view-transition-old(workspace-page) {
-        animation: workspace-page-leave var(--motion-dur-fast) ease-out both;
+        animation: workspace-page-leave 90ms var(--motion-ease-in) both;
     }
     ::view-transition-new(workspace-page) {
-        animation: workspace-page-enter var(--motion-dur-fast) var(--motion-ease-out) both;
+        animation: workspace-page-enter var(--motion-dur-enter) var(--motion-ease-out) both;
     }
     @keyframes workspace-page-leave {
         to {
@@ -15384,7 +15438,7 @@
     @keyframes workspace-page-enter {
         from {
             opacity: 0;
-            transform: translateY(4px);
+            transform: translateY(3px);
         }
     }
     @supports not (view-transition-name: workspace-page) {
@@ -25777,6 +25831,9 @@ button.workspace-wallet-balance {
     background: var(--workspace-nav-active-bg) !important;
     color: var(--user-ink) !important;
     font-weight: 600 !important;
+}
+.app-user-workspace .app-workspace-nav-link.is-active:has(> .app-workspace-nav-active-pill) {
+    background: transparent !important;
 }
 .app-user-workspace .app-workspace-nav-link:hover:not(.is-active),
 .app-user-workspace .app-workspace-nav-link:focus-visible:not(.is-active) {

@@ -19,12 +19,17 @@
     box-shadow: none !important;
 }
 
-/* 只过渡颜色、边缘、阴影与透明度。AntD 默认的 transition: all 会连带过渡宽高和内边距，
-   加载、换文案时按钮会“伸缩”；按压的 0.97 缩放（globals.css 全局 button:active）即时生效，不做回弹。 */
+/* 只过渡颜色、边缘、阴影、透明度与按压 scale。AntD 默认的 transition: all 会连带过渡宽高和内边距，
+   加载、换文案时按钮会“伸缩”；显式加入 scale 让按下迅速压实、松开柔顺回弹。 */
 :root .ant-btn {
-    transition-property: color, background-color, border-color, box-shadow, opacity;
-    transition-duration: 150ms;
-    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+    transition-duration: var(--motion-dur-fast, 150ms);
+    transition-timing-function: var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+:root .ant-btn:not(:disabled, .ant-btn-disabled):active {
+    transition-duration: var(--motion-dur-press-in, 80ms);
+    transition-timing-function: var(--motion-ease-press-in, cubic-bezier(0.2, 0, 0, 1));
 }
 
 /* 次要按钮是实体键：1px 边缘 + 亮色 1px 接触阴影 / 暗色顶部 1px 内高光；按下时收起阴影。 */

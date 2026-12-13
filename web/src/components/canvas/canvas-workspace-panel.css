@@ -62,6 +62,7 @@
 }
 .canvas-main-with-workspace .canvas-workspace-zoom-controls {
     left: calc(var(--canvas-workspace-inset) + var(--canvas-inset-x));
+    transition: left var(--motion-dur-spatial) var(--motion-ease-out);
 }
 .canvas-workspace-corner {
     --canvas-workspace-material: color-mix(in srgb, var(--canvas-workspace-base) 86%, transparent);
@@ -91,6 +92,9 @@
     flex: none;
     max-width: min(360px, calc(50% - var(--space-2)));
     padding-inline-start: calc((var(--canvas-workspace-rail-width) - 2.25rem) / 2 - var(--stroke-1));
+    transition:
+        width var(--motion-dur-spatial) var(--motion-ease-out),
+        border-radius var(--motion-dur-spatial) var(--motion-ease-out);
 }
 .canvas-workspace-shell {
     display: flex;
@@ -98,6 +102,9 @@
     min-height: 0;
     overflow: hidden;
     contain: layout paint;
+    transition:
+        width var(--motion-dur-spatial) var(--motion-ease-out),
+        border-radius var(--motion-dur-spatial) var(--motion-ease-out);
 }
 .canvas-workspace-corner.is-expanded > .canvas-topbar-project-cluster {
     width: var(--canvas-workspace-open-width);
@@ -214,12 +221,27 @@
 .canvas-workspace-corner.is-expanded .canvas-workspace-rail-divider {
     margin-top: auto;
 }
-.canvas-workspace-rail .canvas-workspace-rail-button > span {
+.canvas-workspace-rail-pill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: var(--r-lg);
+    background: var(--dock-command-active);
+    pointer-events: none;
+}
+.canvas-workspace-rail .canvas-workspace-rail-button > :is(svg, span:not(.canvas-workspace-rail-pill)) {
+    position: relative;
+    z-index: 1;
+}
+.canvas-workspace-rail .canvas-workspace-rail-button:active:not(:disabled) > svg {
+    scale: 0.92;
+}
+.canvas-workspace-rail .canvas-workspace-rail-button > span:not(.canvas-workspace-rail-pill) {
     display: block;
     width: 100%;
     text-align: center;
 }
-.canvas-workspace-rail-tools .canvas-workspace-rail-button > span {
+.canvas-workspace-rail-tools .canvas-workspace-rail-button > span:not(.canvas-workspace-rail-pill) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -230,6 +252,10 @@
     height: 18px;
     margin-inline: auto;
     stroke-width: 1.75;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out),
+        scale var(--motion-dur-press-out) var(--motion-ease-spring);
 }
 .canvas-workspace-rail .canvas-workspace-rail-button:hover {
     background: var(--dock-command-hover);
@@ -238,6 +264,9 @@
 .canvas-workspace-rail .canvas-workspace-rail-button:is([aria-pressed="true"], [aria-expanded="true"]) {
     background: var(--dock-command-active);
     color: var(--dock-command-active-text);
+}
+.canvas-workspace-rail .canvas-workspace-rail-button:has(> .canvas-workspace-rail-pill) {
+    background: transparent;
 }
 
 .canvas-workspace-rail :focus:not([data-input-modality="keyboard"]) {
@@ -249,7 +278,11 @@
     outline-offset: -2px;
 }
 @media (prefers-reduced-motion: reduce) {
-    .canvas-workspace-rail .canvas-workspace-rail-button {
+    .canvas-workspace-rail .canvas-workspace-rail-button,
+    .canvas-workspace-rail svg,
+    .canvas-workspace-shell,
+    .canvas-workspace-corner > .canvas-topbar-project-cluster,
+    .canvas-main-with-workspace .canvas-workspace-zoom-controls {
         transition: none;
     }
 }

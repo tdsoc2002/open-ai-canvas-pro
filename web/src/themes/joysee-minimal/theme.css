@@ -103,6 +103,12 @@
     color: var(--joysee-brand) !important;
     font-weight: 500 !important;
 }
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link.is-active:has(> .app-workspace-nav-active-pill) {
+    background: transparent !important;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-active-pill {
+    background: var(--workspace-nav-active-bg);
+}
 :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-sidebar-navigation .app-workspace-nav-link.is-active .app-workspace-nav-icon > svg {
     stroke-width: 1.9;
 }

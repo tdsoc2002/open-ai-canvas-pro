@@ -1,9 +1,12 @@
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { App, Button } from "antd";
 import { ArrowLeft, Boxes, Bug, Inbox, MessageSquareText, ShieldCheck, SlidersHorizontal, UserRound, BookMarked } from "@/components/ui/icons";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
+
+import { aceternityMotion } from "@/lib/aceternity-motion";
 
 import { refreshSystemChannels } from "@/lib/user-session";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
@@ -42,6 +45,8 @@ const configSections: Array<{ key: ConfigSectionKey; group: ConfigSectionGroup; 
 export default function SettingsPage() {
     const { message } = App.useApp();
     const { t } = useTranslation();
+    const reducedMotion = useReducedMotion();
+    const navGroupId = useId();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const requestedSection = searchParams.get("section");
@@ -151,38 +156,57 @@ export default function SettingsPage() {
             ) : null}
             <div className="settings-library-frame flex min-h-0 flex-1 flex-col md:flex-row">
                 <aside className="settings-nav-panel w-full shrink-0 md:w-[200px]">
-                    <nav className="thin-scrollbar flex gap-1 overflow-x-auto p-2 md:block md:p-2" aria-label={t("settings.nav")}>
-                        {configSectionGroups.map((group) => {
-                            const items = visibleConfigSections.filter((section) => section.group === group);
-                            if (!items.length) return null;
-                            return (
-                                <div key={group} className="settings-nav-group contents md:block md:space-y-1" role="group" aria-labelledby={`settings-nav-group-${group}`}>
-                                    <p id={`settings-nav-group-${group}`} className="settings-nav-group-label hidden md:block">
-                                        {t(`settings.groups.${group}`)}
-                                    </p>
-                                    {items.map((item) => {
-                                        const selected = item.key === activeTab;
-                                        return (
-                                            <button
-                                                key={item.key}
-                                                type="button"
-                                                className={`settings-nav-item flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:w-full md:gap-3 ${selected ? "is-active" : "text-foreground/58 hover:bg-muted/55 hover:text-foreground"}`}
-                                                onClick={() => selectSection(item.key)}
-                                                aria-current={selected ? "page" : undefined}
-                                            >
-                                                <span className={`shrink-0 ${selected ? "text-[var(--workspace-accent)]" : ""}`}>{item.icon}</span>
-                                                <span className="whitespace-nowrap text-sm font-medium">{t(`settings.sections.${item.key}.label`)}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            );
-                        })}
-                    </nav>
+                    <LayoutGroup id={navGroupId}>
+                        <nav className="thin-scrollbar flex gap-1 overflow-x-auto p-2 md:block md:p-2" aria-label={t("settings.nav")}>
+                            {configSectionGroups.map((group) => {
+                                const items = visibleConfigSections.filter((section) => section.group === group);
+                                if (!items.length) return null;
+                                return (
+                                    <div key={group} className="settings-nav-group contents md:block md:space-y-1" role="group" aria-labelledby={`settings-nav-group-${group}`}>
+                                        <p id={`settings-nav-group-${group}`} className="settings-nav-group-label hidden md:block">
+                                            {t(`settings.groups.${group}`)}
+                                        </p>
+                                        {items.map((item) => {
+                                            const selected = item.key === activeTab;
+                                            return (
+                                                <button
+                                                    key={item.key}
+                                                    type="button"
+                                                    data-no-press
+                                                    className={`settings-nav-item relative isolate flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:w-full md:gap-3 ${selected ? "is-active" : "text-foreground/58 hover:bg-muted/55 hover:text-foreground"}`}
+                                                    onClick={() => selectSection(item.key)}
+                                                    aria-current={selected ? "page" : undefined}
+                                                >
+                                                    {selected ? (
+                                                        <motion.span
+                                                            layoutId="settings-nav-active-pill"
+                                                            aria-hidden="true"
+                                                            className="settings-nav-active-pill pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-[var(--workspace-nav-active-bg)]"
+                                                            transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill}
+                                                        />
+                                                    ) : null}
+                                                    <span className={`shrink-0 transition-colors ${selected ? "text-[var(--workspace-accent)]" : ""}`}>{item.icon}</span>
+                                                    <span className="whitespace-nowrap text-sm font-medium">{t(`settings.sections.${item.key}.label`)}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })}
+                        </nav>
+                    </LayoutGroup>
                 </aside>
                 <section className="settings-content flex min-h-0 min-w-0 flex-1 flex-col">
                     <div className="app-workspace-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6 md:py-5">
-                        <div className={`settings-pane-root ${activeTab === "prompts" || activeTab === "feedbacks" || activeTab === "agent-memory" ? "h-full w-full" : "mx-auto w-full max-w-none"}`}>{panes[activeTab]}</div>
+                        <motion.div
+                            key={activeTab}
+                            initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: aceternityMotion.duration.enter, ease: aceternityMotion.easing.enter }}
+                            className={`settings-pane-root ${activeTab === "prompts" || activeTab === "feedbacks" || activeTab === "agent-memory" ? "h-full w-full" : "mx-auto w-full max-w-none"}`}
+                        >
+                            {panes[activeTab]}
+                        </motion.div>
                     </div>
                 </section>
             </div>

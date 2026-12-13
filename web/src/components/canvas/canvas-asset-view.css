@@ -8,6 +8,22 @@
     aspect-ratio: 16 / 9;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    .canvas-asset-view-layer {
+        animation: canvas-asset-view-enter var(--motion-dur-enter, 160ms) var(--motion-ease-out);
+    }
+    @keyframes canvas-asset-view-enter {
+        from {
+            opacity: 0;
+            transform: scale(0.992);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+}
+
 @media (width < 25rem) {
     .canvas-asset-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));

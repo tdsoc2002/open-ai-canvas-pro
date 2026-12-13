@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Switch } from "@/components/ui/base/switch";
@@ -110,6 +110,7 @@ export function CanvasToolbar({
     compact?: boolean;
 }) {
     const { t } = useTranslation();
+    const reducedMotion = useReducedMotion();
     const rootRef = useRef<HTMLDivElement>(null);
     const dockRef = useRef<HTMLDivElement>(null);
     const { bringToFront, zIndex } = useCanvasOverlayLayer("main-toolbar", "var(--z-toolbar)");
@@ -330,29 +331,31 @@ export function CanvasToolbar({
                 />
             )}
 
-            {hasMoreCommands && panel === "more" && (
-                <CanvasToolbarMoreMenu
-                    id={moreId}
-                    label={moreLabel}
-                    x={railPanelAnchor ? undefined : panelX}
-                    commands={more}
-                    destructive={destructive}
-                    onDismiss={() => setPanel(null)}
-                    onChoose={(command, event) => {
-                        setPanel(null);
-                        panelAnchor.current?.focus({ preventScroll: true });
-                        command.onClick?.(event);
-                    }}
-                />
-            )}
+            <AnimatePresence>
+                {hasMoreCommands && panel === "more" ? (
+                    <CanvasToolbarMoreMenu
+                        id={moreId}
+                        label={moreLabel}
+                        x={railPanelAnchor ? undefined : panelX}
+                        commands={more}
+                        destructive={destructive}
+                        onDismiss={() => setPanel(null)}
+                        onChoose={(command, event) => {
+                            setPanel(null);
+                            panelAnchor.current?.focus({ preventScroll: true });
+                            command.onClick?.(event);
+                        }}
+                    />
+                ) : null}
+            </AnimatePresence>
 
             <AnimatePresence>
                 {panel === "appearance" ? (
                     <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: aceternityMotion.duration.panel, ease: aceternityMotion.easing.enter }}
+                        initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.98, y: 2, pointerEvents: "none" }}
+                        transition={{ duration: aceternityMotion.duration.enter, ease: aceternityMotion.easing.enter }}
                         className="canvas-toolbar-popup pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] z-[var(--dock-z-popover)] w-[296px] max-w-full"
                         style={vertical || railPanelAnchor ? undefined : { left: panelX || "50%", transformOrigin: "bottom center", x: "-50%" }}
                     >
@@ -402,19 +405,25 @@ export function CanvasToolbar({
 
 function AddNodeMenu({ id, x, vertical, fromRail, label, theme, commands }: { id: string; x: string; vertical: boolean; fromRail: boolean; label: string; theme: CanvasTheme; commands: CanvasCreateCommand[] }) {
     const menuRef = useRef<HTMLDivElement>(null);
+    const isPresent = useIsPresent();
+    const reducedMotion = useReducedMotion();
     useLayoutEffect(() => {
         if (fromRail) menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
     }, [fromRail]);
     return (
         <motion.div
             ref={menuRef}
-            id={id}
-            role={fromRail ? "dialog" : undefined}
-            aria-label={fromRail ? label : undefined}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: aceternityMotion.duration.panel, ease: aceternityMotion.easing.enter }}
+            id={isPresent ? id : undefined}
+            role={fromRail && isPresent ? "dialog" : undefined}
+            aria-hidden={!isPresent || undefined}
+            aria-label={fromRail && isPresent ? label : undefined}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.98, y: 2, pointerEvents: "none" }}
+            transition={{
+                duration: isPresent ? aceternityMotion.duration.enter : aceternityMotion.duration.exit,
+                ease: isPresent ? aceternityMotion.easing.enter : aceternityMotion.easing.exit,
+            }}
             className="canvas-toolbar-popup pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] z-[var(--dock-z-popover)] w-[420px] max-w-full"
             style={vertical || fromRail ? undefined : { left: x || "50%", transformOrigin: "bottom center", x: "-50%" }}
         >

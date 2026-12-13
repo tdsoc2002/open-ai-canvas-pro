@@ -1,5 +1,7 @@
+import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import type { FloatingDockCommand } from "@/components/ui/aceternity/floating-dock";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 
 type Props = {
     id: string;
@@ -13,23 +15,33 @@ type Props = {
 
 export function CanvasToolbarMoreMenu({ id, label, x, commands, destructive, onChoose, onDismiss }: Props) {
     const menuRef = useRef<HTMLDivElement>(null);
+    const isPresent = useIsPresent();
+    const reducedMotion = useReducedMotion();
     useLayoutEffect(() => {
         menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     }, []);
     const item = (command: FloatingDockCommand) => (
-        <button key={command.id} type="button" role="menuitem" tabIndex={-1} disabled={command.disabled} data-danger={command.danger || undefined} onClick={(event) => onChoose(command, event)}>
+        <button key={command.id} type="button" role={isPresent ? "menuitem" : undefined} tabIndex={-1} disabled={command.disabled} data-danger={command.danger || undefined} onClick={(event) => onChoose(command, event)}>
             {command.icon}
             <span>{command.displayLabel ?? command.label}</span>
         </button>
     );
     return (
-        <div
+        <motion.div
             ref={menuRef}
-            role="menu"
-            id={id}
-            aria-label={label}
+            role={isPresent ? "menu" : undefined}
+            aria-hidden={!isPresent || undefined}
+            id={isPresent ? id : undefined}
+            aria-label={isPresent ? label : undefined}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.98, y: 2, pointerEvents: "none" }}
+            transition={{
+                duration: isPresent ? aceternityMotion.duration.enter : aceternityMotion.duration.exit,
+                ease: isPresent ? aceternityMotion.easing.enter : aceternityMotion.easing.exit,
+            }}
             className="canvas-toolbar-more-menu"
-            style={{ left: x }}
+            style={{ left: x, transformOrigin: "bottom center" }}
             data-canvas-no-zoom
             data-canvas-wheel-scroll
             onWheel={(event) => event.stopPropagation()}
@@ -54,6 +66,6 @@ export function CanvasToolbarMoreMenu({ id, label, x, commands, destructive, onC
                     {destructive.map(item)}
                 </>
             )}
-        </div>
+        </motion.div>
     );
 }

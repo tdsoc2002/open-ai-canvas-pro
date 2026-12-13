@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { AnimatedIconSwap } from "@/components/ui/animated-icon-swap";
 import { ChevronDown, Eye, EyeOff, Focus, HelpCircle, LayoutGrid, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw } from "@/components/ui/icons";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { canvasBottomRowLayout, canvasOverlayBounds } from "@/lib/canvas/canvas-overlay-layout";
 import { CanvasZoomReadout, useCanvasZoomPercent } from "./canvas-zoom-readout";
@@ -198,7 +201,9 @@ export function CanvasZoomControls({
     ) : null;
     const connectionControl = onHideNodeConnectionsChange ? (
         <button type="button" aria-label={connectionLabel} title={connectionAction} aria-pressed={hideNodeConnections} onClick={() => onHideNodeConnectionsChange(!hideNodeConnections)}>
-            <ConnectionIcon aria-hidden="true" />
+            <AnimatedIconSwap iconKey={hideNodeConnections ? "hidden" : "visible"}>
+                <ConnectionIcon aria-hidden="true" data-icon="visibility" data-icon-active={String(hideNodeConnections)} />
+            </AnimatedIconSwap>
             {compact ? connectionLabel : null}
         </button>
     ) : null;
@@ -269,84 +274,120 @@ export function CanvasZoomControls({
                         {Math.round(scale * 100)}%
                     </span>
                     <CanvasZoomReadout target={targetPercent} />
-                    <ChevronDown aria-hidden="true" />
+                    <ChevronDown aria-hidden="true" className={precisionOpen ? "rotate-180 transition-transform duration-150" : "transition-transform duration-150"} />
                 </button>
-                {precisionOpen && (
-                    <div
-                        ref={panelRef}
-                        id={panelId}
-                        className="canvas-zoom-menu"
-                        role="dialog"
-                        aria-label="画布缩放"
-                        data-canvas-wheel-scroll
-                        onBlur={(event) => {
-                            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== triggerRef.current) setPrecisionOpen(false);
-                        }}
-                        onKeyDown={(event) => {
-                            if (event.target instanceof HTMLInputElement || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-                            event.preventDefault();
-                            event.stopPropagation();
-                            const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
-                            const index = buttons.indexOf(event.target as HTMLButtonElement);
-                            const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
-                            buttons[next]?.focus();
-                        }}
-                    >
-                        <button type="button" aria-label="放大画布" onClick={() => commitScale(liveScaleRef.current + 0.1)}>
-                            <Plus />
-                            放大<kbd>{modifier}+</kbd>
-                        </button>
-                        <button type="button" aria-label="缩小画布" onClick={() => commitScale(liveScaleRef.current - 0.1)}>
-                            <Minus />
-                            缩小<kbd>{modifier}−</kbd>
-                        </button>
-                        <hr />
-                        <button type="button" aria-label="适应画布" onClick={onFitContent}>
-                            <Focus />
-                            适应画布<kbd>{modifier}2</kbd>
-                        </button>
-                        <button type="button" onClick={() => commitScale(1)}>
-                            <RotateCcw />
-                            缩放到 100%<kbd>{modifier}0</kbd>
-                        </button>
-                        <hr />
-                        <div className="canvas-zoom-range-row">
-                            <input ref={rangeRef} type="range" min="5" max="200" step="1" defaultValue={Math.round(liveScaleRef.current * 100)} onChange={(event) => commitScale(Number(event.target.value) / 100)} aria-label="精确缩放画布" />
-                            <span ref={panelLabelRef}>{Math.round(liveScaleRef.current * 100)}%</span>
-                        </div>
-                        <div className="canvas-zoom-stops">
-                            {QUICK_ZOOM_LEVELS.map((level) => (
-                                <button type="button" key={level} onClick={() => commitScale(level)}>
-                                    {Math.round(level * 100)}%
-                                </button>
-                            ))}
-                        </div>
-                        {compact ? (
-                            <>
-                                <hr />
-                                {arrangeControl}
-                                {connectionControl}
-                                {mapControl}
-                                {shortcutsControl}
-                            </>
-                        ) : null}
-                        {onFollowAgentChange ? (
-                            <>
-                                <hr />
-                                <button type="button" aria-pressed={followAgent} onClick={() => onFollowAgentChange(!followAgent)}>
-                                    <FollowIcon aria-hidden="true" />
-                                    镜头跟随 Agent
-                                    <span className="ml-auto text-[length:var(--fs-caption)] text-[var(--cn-muted)]" aria-hidden="true">
-                                        {followAgent ? "开" : "关"}
-                                    </span>
-                                </button>
-                            </>
-                        ) : null}
-                    </div>
-                )}
+                <AnimatePresence>
+                    {precisionOpen ? (
+                        <ZoomPrecisionDialog
+                            ref={panelRef}
+                            id={panelId}
+                            onBlur={(event) => {
+                                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== triggerRef.current) setPrecisionOpen(false);
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.target instanceof HTMLInputElement || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+                                const index = buttons.indexOf(event.target as HTMLButtonElement);
+                                const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+                                buttons[next]?.focus();
+                            }}
+                        >
+                            <button type="button" aria-label="放大画布" onClick={() => commitScale(liveScaleRef.current + 0.1)}>
+                                <Plus />
+                                放大<kbd>{modifier}+</kbd>
+                            </button>
+                            <button type="button" aria-label="缩小画布" onClick={() => commitScale(liveScaleRef.current - 0.1)}>
+                                <Minus />
+                                缩小<kbd>{modifier}−</kbd>
+                            </button>
+                            <hr />
+                            <button type="button" aria-label="适应画布" onClick={onFitContent}>
+                                <Focus />
+                                适应画布<kbd>{modifier}2</kbd>
+                            </button>
+                            <button type="button" onClick={() => commitScale(1)}>
+                                <RotateCcw />
+                                缩放到 100%<kbd>{modifier}0</kbd>
+                            </button>
+                            <hr />
+                            <div className="canvas-zoom-range-row">
+                                <input ref={rangeRef} type="range" min="5" max="200" step="1" defaultValue={Math.round(liveScaleRef.current * 100)} onChange={(event) => commitScale(Number(event.target.value) / 100)} aria-label="精确缩放画布" />
+                                <span ref={panelLabelRef}>{Math.round(liveScaleRef.current * 100)}%</span>
+                            </div>
+                            <div className="canvas-zoom-stops">
+                                {QUICK_ZOOM_LEVELS.map((level) => (
+                                    <button type="button" key={level} onClick={() => commitScale(level)}>
+                                        {Math.round(level * 100)}%
+                                    </button>
+                                ))}
+                            </div>
+                            {compact ? (
+                                <>
+                                    <hr />
+                                    {arrangeControl}
+                                    {connectionControl}
+                                    {mapControl}
+                                    {shortcutsControl}
+                                </>
+                            ) : null}
+                            {onFollowAgentChange ? (
+                                <>
+                                    <hr />
+                                    <button type="button" aria-pressed={followAgent} onClick={() => onFollowAgentChange(!followAgent)}>
+                                        <AnimatedIconSwap iconKey={followAgent ? "follow" : "unfollow"}>
+                                            <FollowIcon aria-hidden="true" />
+                                        </AnimatedIconSwap>
+                                        镜头跟随 Agent
+                                        <span className="ml-auto text-[length:var(--fs-caption)] text-[var(--cn-muted)]" aria-hidden="true">
+                                            {followAgent ? "开" : "关"}
+                                        </span>
+                                    </button>
+                                </>
+                            ) : null}
+                        </ZoomPrecisionDialog>
+                    ) : null}
+                </AnimatePresence>
                 {!compact ? mapControl : null}
             </div>
             {!compact ? shortcutsControl : null}
         </div>
     );
 }
+
+const ZoomPrecisionDialog = forwardRef<
+    HTMLDivElement,
+    {
+        id: string;
+        children: ReactNode;
+        onBlur: (event: FocusEvent<HTMLDivElement>) => void;
+        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+    }
+>(function ZoomPrecisionDialog({ id, children, onBlur, onKeyDown }, ref) {
+    const isPresent = useIsPresent();
+    const reducedMotion = useReducedMotion();
+    return (
+        <motion.div
+            ref={ref}
+            id={isPresent ? id : undefined}
+            className="canvas-zoom-menu"
+            role={isPresent ? "dialog" : undefined}
+            aria-hidden={!isPresent || undefined}
+            aria-label={isPresent ? "画布缩放" : undefined}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.98, y: 2, pointerEvents: "none" }}
+            transition={{
+                duration: isPresent ? aceternityMotion.duration.enter : aceternityMotion.duration.exit,
+                ease: isPresent ? aceternityMotion.easing.enter : aceternityMotion.easing.exit,
+            }}
+            style={{ transformOrigin: "bottom center" }}
+            data-canvas-wheel-scroll
+            onBlur={onBlur}
+            onKeyDown={onKeyDown}
+        >
+            {children}
+        </motion.div>
+    );
+});

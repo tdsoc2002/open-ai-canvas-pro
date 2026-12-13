@@ -48,6 +48,14 @@
     border-radius: var(--r-full);
     background: transparent;
     color: inherit;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out),
+        scale var(--motion-dur-press-out) var(--motion-ease-spring);
+}
+.canvas-view-pill > button:not(:disabled):active {
+    scale: 0.93;
+    transition-duration: var(--motion-dur-press-in);
 }
 .canvas-view-help {
     width: 40px;
@@ -169,18 +177,6 @@
 .canvas-zoom-stops button {
     min-height: var(--space-7);
 }
-@media (prefers-reduced-motion: no-preference) {
-    .canvas-zoom-menu {
-        animation: canvas-zoom-reveal var(--motion-dur-fast) var(--motion-ease-out);
-    }
-    @keyframes canvas-zoom-reveal {
-        from {
-            opacity: 0;
-            transform: translateY(4px);
-        }
-    }
-}
-
 .canvas-workspace-zoom-controls > .canvas-zoom-controls {
     flex: 0 1 auto;
 }

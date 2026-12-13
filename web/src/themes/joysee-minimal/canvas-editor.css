@@ -149,6 +149,15 @@
         color var(--motion-instant) ease-out;
 }
 
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-pill {
+    inset: 0 auto auto 50%;
+    translate: -50% 0;
+    width: var(--canvas-rail-icon-box);
+    height: var(--canvas-rail-icon-box);
+    border-radius: var(--canvas-rail-icon-radius);
+    background: var(--dock-command-active);
+}
+
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:hover > svg {
     background: var(--dock-command-hover);
 }
@@ -156,6 +165,10 @@
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:is([aria-pressed="true"], [aria-expanded="true"]) > svg {
     background: var(--dock-command-active);
     color: var(--dock-command-active-text);
+}
+
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-items .canvas-workspace-rail-button:has(> .canvas-workspace-rail-pill) > svg {
+    background: transparent;
 }
 
 :root[data-skin="joysee-minimal"] .canvas-edge-layout .canvas-workspace-rail-menu {
@@ -297,6 +310,7 @@
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor .canvas-main-toolbar.has-view-controls {
     left: calc(var(--canvas-workspace-inset, 0px) + var(--canvas-inset-x));
     --canvas-dock-popover-offset: var(--space-16);
+    transition: left var(--motion-dur-spatial) var(--motion-ease-out);
 }
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor .canvas-main-toolbar.is-left-aligned {
     justify-content: flex-start;
@@ -335,13 +349,13 @@
     scrollbar-width: thin;
 }
 
-:root[data-skin="joysee-minimal"] .joysee-canvas-dock-group [data-icon-only] > span:has(> svg),
-:root[data-skin="joysee-minimal"] .joysee-canvas-dock :is(.canvas-view-switch-option, .canvas-view-pill > button) > svg {
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock-group [data-icon-only] > span:has(svg),
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock :is(.canvas-view-switch-option, .canvas-view-pill > button) svg {
     width: var(--joysee-dock-icon-size);
     height: var(--joysee-dock-icon-size);
 }
 
-:root[data-skin="joysee-minimal"] .joysee-canvas-dock :is([data-icon-only] > span, .canvas-view-switch-option, .canvas-view-pill > button) > svg {
+:root[data-skin="joysee-minimal"] .joysee-canvas-dock :is([data-icon-only] > span, .canvas-view-switch-option, .canvas-view-pill > button) svg {
     stroke-width: 1.5;
 }
 

@@ -115,7 +115,7 @@ export function Switch({ size = "md", checked: checkedProp, defaultChecked = fal
                 aria-hidden="true"
                 data-state={checked ? "on" : "off"}
                 className={cn(
-                    "sc-switch-thumb absolute left-0.5 top-1/2 grid -translate-y-1/2 place-items-center rounded-full border border-border/80 bg-surface-strong transition-transform duration-150 ease-out motion-reduce:transition-none",
+                    "sc-switch-thumb absolute left-0.5 top-1/2 grid -translate-y-1/2 place-items-center rounded-full border border-border/80 bg-surface-strong transition-transform duration-[160ms] ease-[var(--motion-ease-spring)] motion-reduce:transition-none",
                     thumbClass,
                     checked ? "origin-right" : "origin-left",
                     !disabled && !loading && "motion-safe:group-active/switch:scale-x-110",

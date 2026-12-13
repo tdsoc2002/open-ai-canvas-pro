@@ -28,7 +28,7 @@
 
 .ra-pop-in {
     transform-origin: var(--ra-pop-origin, top);
-    animation: ra-pop-in var(--ra-pop-duration, 150ms) var(--workspace-ease, cubic-bezier(0.4, 0, 0.2, 1));
+    animation: ra-pop-in var(--ra-pop-duration, var(--motion-dur-enter, 160ms)) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 /* React Aria exposes the placement on the floating element. */

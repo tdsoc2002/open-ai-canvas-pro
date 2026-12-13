@@ -160,9 +160,8 @@ function NavItem({
 
     const Icon = item.icon;
     const { t } = useTranslation();
-    const joysee = useThemePack()?.workspaceStyle === "joysee";
     const reducedMotion = useReducedMotion();
-    const activePill = isActive && !joysee ? <motion.span layoutId="workspace-nav-active-pill" className="app-workspace-nav-active-pill" aria-hidden transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.dock} /> : null;
+    const activePill = isActive ? <motion.span layoutId="workspace-nav-active-pill" className="app-workspace-nav-active-pill" aria-hidden transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill} /> : null;
     const accessibleTitle = item.unread ? `${item.title} · ${t("library.tasks.page.created")}` : item.title;
     const rowStyle = !collapsed && level > 0 ? ({ "--workspace-nav-indent": `${level * 12}px` } as CSSProperties) : undefined;
 
@@ -220,6 +219,7 @@ function NavItem({
                 <Link
                     to={linkTo}
                     viewTransition
+                    data-no-press
                     className={rowClassName}
                     data-nav-id={item.id}
                     style={rowStyle}
@@ -234,7 +234,7 @@ function NavItem({
                     {rowContent(icon)}
                 </Link>
             ) : (
-                <button type="button" className={rowClassName} data-nav-id={item.id} style={rowStyle} aria-label={collapsed ? item.title : undefined} onClick={handleClick} aria-expanded={hasChildren ? isOpen : undefined}>
+                <button type="button" data-no-press className={rowClassName} data-nav-id={item.id} style={rowStyle} aria-label={collapsed ? item.title : undefined} onClick={handleClick} aria-expanded={hasChildren ? isOpen : undefined}>
                     {activePill}
                     {rowContent(icon)}
                 </button>

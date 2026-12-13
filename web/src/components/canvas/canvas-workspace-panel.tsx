@@ -1,10 +1,12 @@
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { CanvasWorkspaceAssetPanel } from "./canvas-workspace-asset-panel";
 import { CanvasWorkspaceHistoryPanel } from "./canvas-workspace-history-panel";
 import type { InsertAssetPayload } from "./asset-picker-modal";
-import { useDeferredValue, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Button } from "antd";
 import { useTranslation } from "react-i18next";
 import { ClipboardCheck, Images, Folder, History, Layers3, X } from "@/components/ui/icons";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 import { searchCanvasNodes } from "@/lib/canvas/canvas-node-search";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
@@ -56,6 +58,8 @@ export function CanvasWorkspacePanel({
     onCancelTask: (task: GenerationTask) => void;
 }) {
     const { t } = useTranslation();
+    const reducedMotion = useReducedMotion();
+    const railGroupId = useId();
     const [tab, setTab] = useState("nodes");
     const theme = canvasThemes[useActiveTheme()];
     const [query, setQuery] = useState("");
@@ -90,38 +94,46 @@ export function CanvasWorkspacePanel({
             <button className="canvas-workspace-close" type="button" aria-label="关闭工作区" onClick={closePanel}>
                 <X className="size-4" />
             </button>
-            {tab === "nodes" && <CanvasWorkspaceNodeListPanel nodes={nodes} config={config} results={results} query={query} deferredQuery={deferredQuery} selectedNodeIds={selectedNodeIds} onQueryChange={setQuery} onFocus={onFocus} />}
-            {tab === "assets" && <CanvasWorkspaceAssetPanel onInsert={onInsertAssets} onManage={onAssets} onProjectAssets={onProjectAssets} />}
-            {(tab === "tasks" || history) && (
-                <>
-                    {tasks.error ? (
-                        <div role="alert" className="p-4">
-                            任务加载失败。<Button onClick={() => void tasks.refetch()}>重试</Button>
-                        </div>
-                    ) : tasks.loading ? (
-                        <p className="p-4">正在加载任务…</p>
-                    ) : history ? (
-                        <CanvasWorkspaceHistoryPanel
-                            key={projectId}
-                            projectId={projectId}
-                            nodes={nodes}
-                            onRestoreAsset={onRestoreAsset}
-                            onFocus={onFocus}
-                            tasks={tasks.allTasks}
-                            recoveryMedia={mediaOnly ? recovery.media : undefined}
-                            onToggleMedia={() => setTab(mediaOnly ? "history" : "media")}
-                            hasMore={tasks.hasMore}
-                            onLoadMore={() => void tasks.fetchMore()}
-                            refreshFailed={tasks.refreshFailed}
-                            refreshing={tasks.refreshing}
-                            onRefresh={() => void tasks.refetch()}
-                            onCancelTask={onCancelTask}
-                        />
-                    ) : (
-                        <CanvasWorkspaceTaskPanel tasks={tasks.tasks.filter((t) => t.status === "queued" || t.status === "running")} refreshing={tasks.refreshing} onRefresh={() => void tasks.refetch()} onCancelTask={onCancelTask} />
-                    )}
-                </>
-            )}
+            <motion.div
+                key={tab}
+                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.15, ease: aceternityMotion.easing.enter }}
+                className="flex min-h-0 flex-1 flex-col"
+            >
+                {tab === "nodes" && <CanvasWorkspaceNodeListPanel nodes={nodes} config={config} results={results} query={query} deferredQuery={deferredQuery} selectedNodeIds={selectedNodeIds} onQueryChange={setQuery} onFocus={onFocus} />}
+                {tab === "assets" && <CanvasWorkspaceAssetPanel onInsert={onInsertAssets} onManage={onAssets} onProjectAssets={onProjectAssets} />}
+                {(tab === "tasks" || history) && (
+                    <>
+                        {tasks.error ? (
+                            <div role="alert" className="p-4">
+                                任务加载失败。<Button onClick={() => void tasks.refetch()}>重试</Button>
+                            </div>
+                        ) : tasks.loading ? (
+                            <p className="p-4">正在加载任务…</p>
+                        ) : history ? (
+                            <CanvasWorkspaceHistoryPanel
+                                key={projectId}
+                                projectId={projectId}
+                                nodes={nodes}
+                                onRestoreAsset={onRestoreAsset}
+                                onFocus={onFocus}
+                                tasks={tasks.allTasks}
+                                recoveryMedia={mediaOnly ? recovery.media : undefined}
+                                onToggleMedia={() => setTab(mediaOnly ? "history" : "media")}
+                                hasMore={tasks.hasMore}
+                                onLoadMore={() => void tasks.fetchMore()}
+                                refreshFailed={tasks.refreshFailed}
+                                refreshing={tasks.refreshing}
+                                onRefresh={() => void tasks.refetch()}
+                                onCancelTask={onCancelTask}
+                            />
+                        ) : (
+                            <CanvasWorkspaceTaskPanel tasks={tasks.tasks.filter((t) => t.status === "queued" || t.status === "running")} refreshing={tasks.refreshing} onRefresh={() => void tasks.refetch()} onCancelTask={onCancelTask} />
+                        )}
+                    </>
+                )}
+            </motion.div>
         </div>
     );
     const entries = [
@@ -152,38 +164,59 @@ export function CanvasWorkspacePanel({
             >
                 <nav className="canvas-workspace-rail" aria-label="画布左侧菜单" data-canvas-wheel-scroll>
                     {railMenu ? <div className="canvas-workspace-rail-menu">{railMenu}</div> : null}
-                    <div className="canvas-workspace-rail-items">
-                        {entries.map(({ id, label, icon: Icon }) => (
-                            <button
-                                key={id}
-                                type="button"
-                                className="canvas-workspace-rail-button"
-                                title={id === "media" ? t("canvasC.workspaceHistory.unlinkedMedia") : open && tab === id ? `收起${label}` : `打开${label}`}
-                                aria-pressed={open && tab === id}
-                                onPointerDown={markPointer}
-                                onKeyDown={markKeyboard}
-                                onClick={(event) => {
-                                    toggleRef.current = event.currentTarget;
-                                    if (open && tab === id) onClose();
-                                    else {
-                                        setTab(id);
-                                        onOpen();
-                                    }
-                                }}
-                            >
-                                <Icon />
-                                <span>{label}</span>
-                            </button>
-                        ))}
-                    </div>
+                    <LayoutGroup id={railGroupId}>
+                        <div className="canvas-workspace-rail-items">
+                            {entries.map(({ id, label, icon: Icon }) => (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    data-no-press
+                                    className="canvas-workspace-rail-button"
+                                    title={id === "media" ? t("canvasC.workspaceHistory.unlinkedMedia") : open && tab === id ? `收起${label}` : `打开${label}`}
+                                    aria-pressed={open && tab === id}
+                                    onPointerDown={markPointer}
+                                    onKeyDown={markKeyboard}
+                                    onClick={(event) => {
+                                        toggleRef.current = event.currentTarget;
+                                        if (open && tab === id) onClose();
+                                        else {
+                                            setTab(id);
+                                            onOpen();
+                                        }
+                                    }}
+                                >
+                                    {open && tab === id ? (
+                                        <motion.span
+                                            layoutId="canvas-workspace-rail-pill"
+                                            aria-hidden="true"
+                                            className="canvas-workspace-rail-pill"
+                                            transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill}
+                                        />
+                                    ) : null}
+                                    <Icon />
+                                    <span>{label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </LayoutGroup>
                     {railToolsRef ? <div ref={railToolsRef} className="canvas-workspace-rail-items canvas-workspace-rail-tools" /> : null}
                     {railFooter ? <div className="canvas-workspace-rail-footer">{railFooter}</div> : null}
                 </nav>
-                {open ? (
-                    <aside id="canvas-workspace-details" className="min-h-0 min-w-0 flex-1" aria-label="画布工作区">
-                        {content}
-                    </aside>
-                ) : null}
+                <AnimatePresence initial={false}>
+                    {open ? (
+                        <motion.aside
+                            id="canvas-workspace-details"
+                            className="min-h-0 min-w-0 flex-1"
+                            aria-label="画布工作区"
+                            initial={reducedMotion ? false : { opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={reducedMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: -8, pointerEvents: "none" }}
+                            transition={{ duration: aceternityMotion.duration.spatial, ease: aceternityMotion.easing.enter }}
+                        >
+                            {content}
+                        </motion.aside>
+                    ) : null}
+                </AnimatePresence>
             </div>
         </div>
     );

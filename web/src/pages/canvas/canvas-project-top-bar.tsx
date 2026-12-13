@@ -1,5 +1,8 @@
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { workspacePath } from "@/lib/workspace-routes";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { AnimatedIconSwap } from "@/components/ui/animated-icon-swap";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 import { Link } from "react-router";
 import { BrandMark, Clapperboard, CloudDownload, CopyPlus, Eraser, Focus, FolderKanban, Home, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "@/components/ui/icons";
 import { Button, Dropdown } from "antd";
@@ -319,11 +322,12 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImpor
 }
 
 export function CanvasViewSwitch({ view, onChange, theme, inToolbar }: { view: CanvasProjectView; onChange: (view: CanvasProjectView) => void; theme: CanvasTheme; inToolbar: boolean }) {
+    const reducedMotion = useReducedMotion();
+    const groupId = useId();
     const items: Array<{ value: CanvasProjectView; label: string; icon: ReactNode }> = [
         { value: "canvas", label: "画布", icon: <Workflow /> },
         { value: "assets", label: "资产", icon: <PanelsLeftBottom /> },
     ];
-    const visibleItems = inToolbar ? items.filter((item) => item.value !== view) : items;
     const style = {
         ...canvasDockStyle(theme, theme.node.text),
         "--view-switch-idle": theme.node.muted,
@@ -331,34 +335,67 @@ export function CanvasViewSwitch({ view, onChange, theme, inToolbar }: { view: C
         "--view-switch-active-bg": theme.node.text,
         "--view-switch-active-fg": theme.canvas.background,
     } as CSSProperties;
+
+    if (inToolbar) {
+        const nextItem = items.find((item) => item.value !== view) ?? items[0];
+        const actionLabel = `切换到${nextItem.label}视图`;
+        return (
+            <div className="canvas-view-switch pointer-events-auto flex items-center" style={style}>
+                <CanvasTopBarTooltip label={actionLabel} placement="top">
+                    <button
+                        type="button"
+                        data-icon-only
+                        className="canvas-view-switch-option"
+                        style={{ color: "var(--view-switch-color)" }}
+                        aria-label={actionLabel}
+                        onClick={() => onChange(nextItem.value)}
+                    >
+                        <AnimatedIconSwap iconKey={nextItem.value}>{nextItem.icon}</AnimatedIconSwap>
+                    </button>
+                </CanvasTopBarTooltip>
+            </div>
+        );
+    }
+
     return (
-        <div
-            role={inToolbar ? undefined : "group"}
-            aria-label={inToolbar ? undefined : "画布视图"}
-            className={`canvas-view-switch pointer-events-auto items-center ${inToolbar ? "flex" : "canvas-topbar-cluster col-start-2 row-start-1 hidden justify-self-center xl:flex"}`}
-            style={style}
-        >
-            {visibleItems.map((item) => {
-                const label = `${item.label}视图`;
-                const selected = view === item.value;
-                const actionLabel = `切换到${label}`;
-                return (
-                    <CanvasTopBarTooltip key={item.value} label={selected ? `当前：${label}` : actionLabel} placement={inToolbar ? "top" : "bottom"}>
-                        {/* 未分层的 `button { color: inherit }` 会压过 @layer 里的颜色规则，颜色走行内变量，由样式表按状态切换。 */}
-                        <button
-                            type="button"
-                            className="canvas-view-switch-option"
-                            style={{ color: "var(--view-switch-color)" }}
-                            aria-label={inToolbar ? actionLabel : label}
-                            aria-pressed={inToolbar ? undefined : selected}
-                            onClick={() => onChange(item.value)}
-                        >
-                            {item.icon}
-                        </button>
-                    </CanvasTopBarTooltip>
-                );
-            })}
-        </div>
+        <LayoutGroup id={groupId}>
+            <div
+                role="group"
+                aria-label="画布视图"
+                className="canvas-view-switch canvas-topbar-cluster pointer-events-auto col-start-2 row-start-1 hidden items-center justify-self-center xl:flex"
+                style={style}
+            >
+                {items.map((item) => {
+                    const label = `${item.label}视图`;
+                    const selected = view === item.value;
+                    const actionLabel = `切换到${label}`;
+                    return (
+                        <CanvasTopBarTooltip key={item.value} label={selected ? `当前：${label}` : actionLabel} placement="bottom">
+                            {/* 未分层的 `button { color: inherit }` 会压过 @layer 里的颜色规则，颜色走行内变量，由样式表按状态切换。 */}
+                            <button
+                                type="button"
+                                data-no-press
+                                className="canvas-view-switch-option relative"
+                                style={{ color: "var(--view-switch-color)" }}
+                                aria-label={label}
+                                aria-pressed={selected}
+                                onClick={() => onChange(item.value)}
+                            >
+                                {selected ? (
+                                    <motion.span
+                                        layoutId="canvas-view-switch-pill"
+                                        aria-hidden="true"
+                                        className="canvas-view-switch-pill"
+                                        transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill}
+                                    />
+                                ) : null}
+                                <span className="relative z-[1] grid place-items-center">{item.icon}</span>
+                            </button>
+                        </CanvasTopBarTooltip>
+                    );
+                })}
+            </div>
+        </LayoutGroup>
     );
 }
 

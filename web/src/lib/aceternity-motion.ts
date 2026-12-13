@@ -15,17 +15,24 @@
  */
 export const aceternityMotion = {
     duration: {
+        pressIn: 0.08,
+        exit: 0.11,
         instant: 0.12,
-        state: 0.2,
-        panel: 0.32,
+        enter: 0.16,
+        state: 0.18,
+        spatial: 0.22,
+        panel: 0.22,
     },
     spring: {
-        dock: { mass: 0.12, stiffness: 220, damping: 18 },
-        surface: { mass: 0.32, stiffness: 280, damping: 26 },
-        panel: { mass: 0.42, stiffness: 320, damping: 28 },
+        tap: { type: "spring" as const, stiffness: 520, damping: 28, mass: 0.6 },
+        pill: { type: "spring" as const, stiffness: 420, damping: 34, mass: 0.8 },
+        dock: { type: "spring" as const, stiffness: 420, damping: 32, mass: 0.75 },
+        surface: { type: "spring" as const, stiffness: 360, damping: 32, mass: 0.85 },
+        panel: { type: "spring" as const, stiffness: 360, damping: 34, mass: 0.9 },
     },
     easing: {
-        enter: [0.2, 0.85, 0.18, 1] as const,
+        enter: [0.22, 1, 0.36, 1] as const,
         exit: [0.4, 0, 1, 1] as const,
+        spring: [0.2, 1.12, 0.32, 1] as const,
     },
 } as const;

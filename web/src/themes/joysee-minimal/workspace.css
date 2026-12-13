@@ -91,6 +91,10 @@
     background: transparent;
     color: var(--user-ink-muted);
     font-size: var(--fs-ui);
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out),
+        scale var(--motion-dur-press-out) var(--motion-ease-spring);
 }
 :root[data-skin="joysee-minimal"] .collection-scope-navigation > button:is([aria-pressed="true"], :hover) {
     background: var(--control-selected-bg);
@@ -141,6 +145,9 @@
 :root[data-skin="joysee-minimal"] :is(.plugins-sidebar-item, .assets-filter-item, .assets-folder-item) {
     border-radius: var(--button-radius);
     box-shadow: none;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out);
 }
 :root[data-skin="joysee-minimal"] :is(.plugins-sidebar-item, .assets-filter-item, .assets-folder-item):is([aria-pressed="true"], .is-active) {
     background: var(--control-selected-bg);
@@ -190,6 +197,12 @@
 :root[data-skin="joysee-minimal"] .app-user-workspace .settings-nav-item.is-active {
     background: var(--control-selected-bg);
     color: var(--control-selected-fg);
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .settings-nav-item.is-active:has(> .settings-nav-active-pill) {
+    background: transparent;
+}
+:root[data-skin="joysee-minimal"] .app-user-workspace .settings-nav-active-pill {
+    background: var(--control-selected-bg);
 }
 :root[data-skin="joysee-minimal"] .app-user-workspace .workspace-state {
     min-height: 256px;
@@ -248,7 +261,7 @@
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    :root[data-skin="joysee-minimal"] .skill-tile {
+    :root[data-skin="joysee-minimal"] :is(.skill-tile, .collection-scope-navigation > button, .plugins-sidebar-item, .assets-filter-item, .assets-folder-item) {
         transition: none;
     }
 }
