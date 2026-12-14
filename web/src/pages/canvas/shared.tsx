@@ -6,7 +6,7 @@ import { nanoid } from "nanoid";
 
 import { AuthLoginLink } from "@/components/auth/auth-login-link";
 import { ConnectionPath } from "@/components/canvas/canvas-connections";
-import { CanvasNodeToolbar, CanvasNodeInfoModal } from "@/components/canvas/canvas-node-toolbar";
+import { CanvasNodeToolbar } from "@/components/canvas/canvas-node-toolbar";
 import { CanvasFrameNode } from "@/components/canvas/canvas-frame-node";
 import { CanvasNode } from "@/components/canvas/canvas-node";
 import { CanvasCharacterReferenceNodeContent } from "@/components/canvas/canvas-character-reference-node";
@@ -48,7 +48,7 @@ export default function SharedCanvasPage() {
     const [backgroundMode, setBackgroundMode] = useState<"lines" | "dots" | "blank">("dots");
     const [viewport, setViewport] = useState<ViewportTransform>({ x: 0, y: 0, k: 1 });
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-    const [infoNodeId, setInfoNodeId] = useState<string | null>(null);
+    const [characterNodeId, setCharacterNodeId] = useState<string | null>(null);
     const [toolbarNodeId, setToolbarNodeId] = useState<string | null>(null);
     const [dragOffset, setDragOffset] = useState<Position | null>(null);
     const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
@@ -58,7 +58,7 @@ export default function SharedCanvasPage() {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
 
     const unauthorized = useCallback(() => message.warning("未授权：分享画布仅供查看，该操作不会执行。"), [message]);
-    const infoNode = nodes.find((node) => node.id === infoNodeId) || null;
+    const characterNode = nodes.find((node) => node.id === characterNodeId && node.metadata?.sharedCharacter) || null;
     const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
     const frameChildrenById = useMemo(() => {
         const result = new Map<string, CanvasNodeData[]>();
@@ -134,7 +134,7 @@ export default function SharedCanvasPage() {
                         return origin ? { ...node, position: { x: origin.x + offset.x, y: origin.y + offset.y } } : node;
                     }),
                 );
-            else setInfoNodeId(drag.primaryId);
+            else setCharacterNodeId(drag.primaryId);
             dragRef.current = null;
             setDragOffset(null);
             document.body.style.cursor = "default";
@@ -254,7 +254,7 @@ export default function SharedCanvasPage() {
                         className="h-full w-full"
                         onDoubleClickCapture={(event) => {
                             event.stopPropagation();
-                            setInfoNodeId(node.id);
+                            setCharacterNodeId(node.id);
                         }}
                     >
                         <CanvasCharacterReferenceNodeContent node={node} />
@@ -351,7 +351,7 @@ export default function SharedCanvasPage() {
                     style={{ left: connectionBounds.left, top: connectionBounds.top, width: connectionBounds.width, height: connectionBounds.height, pointerEvents: "none", zIndex: 0 }}
                 >
                     {visibleConnections.map(({ connection, from, to }) => (
-                        <ConnectionPath key={connection.id} connection={connection} from={from} to={to} active={false} onSelect={() => setInfoNodeId(to.id)} />
+                        <ConnectionPath key={connection.id} connection={connection} from={from} to={to} active={false} onSelect={() => setSelectedNodeId(to.id)} />
                     ))}
                 </svg>
                 {visibleNodes.map((node) =>
@@ -412,7 +412,7 @@ export default function SharedCanvasPage() {
                             onContentChange={unauthorized}
                             onRetry={unauthorized}
                             onOpenTaskDetails={unauthorized}
-                            onViewImage={(target) => setInfoNodeId(target.id)}
+                            onViewImage={unauthorized}
                             onContextMenu={(event, nodeId) => openContextMenu(event, nodeId)}
                         />
                     ),
@@ -425,8 +425,7 @@ export default function SharedCanvasPage() {
                 containerRef={containerRef}
                 onKeep={keepToolbar}
                 onLeave={hideToolbar}
-                onInfo={(node) => setInfoNodeId(node.id)}
-                onEditText={unauthorized}
+                onEditText={(node) => (node.metadata?.sharedCharacter ? setCharacterNodeId(node.id) : unauthorized())}
                 onDecreaseFont={unauthorized}
                 onIncreaseFont={unauthorized}
                 onToggleDialog={unauthorized}
@@ -480,9 +479,10 @@ export default function SharedCanvasPage() {
             {contextMenu ? (
                 <SharedContextMenu
                     menu={contextMenu}
+                    node={contextMenu.nodeId ? nodeById.get(contextMenu.nodeId) || null : null}
                     onAdd={addNode}
-                    onInfo={() => {
-                        if (contextMenu.nodeId) setInfoNodeId(contextMenu.nodeId);
+                    onViewCharacter={() => {
+                        if (contextMenu.nodeId) setCharacterNodeId(contextMenu.nodeId);
                         setContextMenu(null);
                     }}
                     onUnauthorized={() => {
@@ -491,16 +491,12 @@ export default function SharedCanvasPage() {
                     }}
                 />
             ) : null}
-            {infoNode?.metadata?.sharedCharacter ? (
-                <CanvasCharacterReferenceModal node={infoNode} open onClose={() => setInfoNodeId(null)} />
-            ) : (
-                <CanvasNodeInfoModal node={infoNode} open={Boolean(infoNode)} onClose={() => setInfoNodeId(null)} readOnly onUnauthorized={unauthorized} />
-            )}
+            {characterNode ? <CanvasCharacterReferenceModal node={characterNode} open onClose={() => setCharacterNodeId(null)} /> : null}
         </main>
     );
 }
 
-function SharedContextMenu({ menu, onAdd, onInfo, onUnauthorized }: { menu: ContextMenu; onAdd: (type: CanvasNodeType) => void; onInfo: () => void; onUnauthorized: () => void }) {
+function SharedContextMenu({ menu, node, onAdd, onViewCharacter, onUnauthorized }: { menu: ContextMenu; node: CanvasNodeData | null; onAdd: (type: CanvasNodeType) => void; onViewCharacter: () => void; onUnauthorized: () => void }) {
     const theme = canvasThemes[useActiveTheme()];
     return (
         <div
@@ -511,7 +507,7 @@ function SharedContextMenu({ menu, onAdd, onInfo, onUnauthorized }: { menu: Cont
         >
             {menu.nodeId ? (
                 <>
-                    <MenuButton icon={<Eye />} label="查看节点信息" onClick={onInfo} />
+                    {node?.metadata?.sharedCharacter ? <MenuButton icon={<Eye />} label="查看角色详情" onClick={onViewCharacter} /> : null}
                     <MenuButton icon={<LockKeyhole />} label="编辑或生成" onClick={onUnauthorized} />
                 </>
             ) : (

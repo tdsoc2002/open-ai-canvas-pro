@@ -56,7 +56,7 @@ import { CanvasCharacterReferenceModal } from "@/components/canvas/canvas-charac
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { resolveProjectCanvasStyle } from "@/components/canvas/canvas-style-picker-modal";
 import { createStyleProfileSnapshot, resolveStyleProfile, serializeStyleProfile } from "@/lib/canvas/style-profile";
-import { CanvasNodeToolbar, CanvasNodeInfoModal } from "@/components/canvas/canvas-node-toolbar";
+import { CanvasNodeToolbar } from "@/components/canvas/canvas-node-toolbar";
 import { CanvasMediaVersionModal } from "@/components/canvas/canvas-media-version-modal";
 import { CanvasVideoFrameDialog } from "@/components/canvas/canvas-video-frame-dialog";
 import { CanvasVideoSegmentDialog } from "@/components/canvas/canvas-video-segment-dialog";
@@ -317,7 +317,6 @@ function CanvasViewportPage() {
     const [stylePickerOpen, setStylePickerOpen] = useState(false);
     // 姿势库：null 表示未打开，position 为右键菜单落点，缺省插到视口中心。
     const [poseLibraryRequest, setPoseLibraryRequest] = useState<{ position?: Position } | null>(null);
-    const [infoNodeId, setInfoNodeId] = useState<string | null>(null);
     const [comparedImageIds, setComparedImageIds] = useState<string[] | null>(null);
     const [mediaVersionNodeId, setMediaVersionNodeId] = useState<string | null>(null);
     const [superResolveNodeId, setSuperResolveNodeId] = useState<string | null>(null);
@@ -1015,7 +1014,6 @@ function CanvasViewportPage() {
             setTextEditorNodeId(clearDeletedId);
             setCharacterReferenceNodeId(clearDeletedId);
             setDrawingNodeId(clearDeletedId);
-            setInfoNodeId(clearDeletedId);
             setFrameDialogNodeId(clearDeletedId);
             setSegmentDialogNodeId(clearDeletedId);
             setVideoProcessingDialog((current) => (current && removedIds.has(current.nodeId) ? null : current));
@@ -1527,7 +1525,6 @@ function CanvasViewportPage() {
         displayConnections,
         queryGesturePreview,
         frameChildrenById,
-        infoNode,
         regionEditNode,
         imageEditNode,
         mentionReferencesByNodeId,
@@ -1558,7 +1555,6 @@ function CanvasViewportPage() {
         collapsingBatchIds,
         addedSkills,
         previsScenes: currentProject?.previsScenes,
-        infoNodeId,
         cropNodeId,
         regionEditNodeId,
         imageEditNodeId,
@@ -1830,7 +1826,6 @@ function CanvasViewportPage() {
         setConnections([]);
         setTextEditorNodeId(null);
         setDrawingNodeId(null);
-        setInfoNodeId(null);
         setCropNodeId(null);
         setRegionEditNodeId(null);
         setAnnotationNodeId(null);
@@ -1855,7 +1850,6 @@ function CanvasViewportPage() {
         setSelectedConnectionId,
         setContextMenu,
         setShortcutsOpen,
-        setInfoNodeId,
         setCropNodeId,
         setRegionEditNodeId,
         setAnnotationNodeId,
@@ -3557,7 +3551,6 @@ function CanvasViewportPage() {
                                 containerRef={containerRef}
                                 onKeep={keepNodeToolbar}
                                 onLeave={hideNodeToolbar}
-                                onInfo={(node) => (node.metadata?.workflowKind === "character" && (node.metadata.characterAssetId || node.metadata.officialAssetId) ? openTextNodeEditor(node) : setInfoNodeId(node.id))}
                                 onEditText={openTextNodeEditor}
                                 onOpenDrawing={openDrawingNode}
                                 onDecreaseFont={(node) => handleFontSizeChange(node.id, Math.max(10, (node.metadata?.fontSize || 14) - 2))}
@@ -3725,7 +3718,6 @@ function CanvasViewportPage() {
 
                             <input ref={imageInputRef} type="file" accept="image/*,video/*,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav" className="hidden" onChange={handleImageInputChange} />
 
-                            <CanvasNodeInfoModal node={infoNode} open={Boolean(infoNode)} onClose={() => setInfoNodeId(null)} onMetadataChange={handleConfigNodeChange} />
 
                             {drama.summary && dramaAdoptNode ? <CanvasDramaAdoptModal node={dramaAdoptNode} nodes={nodes} summary={drama.summary} cast={drama.cast} onClose={drama.closeAdopt} onAdopted={drama.markAdopted} /> : null}
 

@@ -9,7 +9,6 @@ import {
     History,
     Images,
     Image as ImageIcon,
-    Info,
     LoaderCircle,
     Lock,
     Maximize2,
@@ -73,7 +72,7 @@ function hasAudio(ctx: ToolContext) {
     return isAudio(ctx) && Boolean(ctx.nodeMetadata?.content || ctx.nodeMetadata?.storageKey);
 }
 function isCharacterReference(ctx: ToolContext) {
-    return isText(ctx) && ctx.nodeMetadata?.workflowKind === "character" && Boolean(ctx.nodeMetadata?.characterAssetId);
+    return (isText(ctx) && ctx.nodeMetadata?.workflowKind === "character" && Boolean(ctx.nodeMetadata?.characterAssetId || ctx.nodeMetadata?.officialAssetId)) || Boolean(ctx.nodeMetadata?.sharedCharacter);
 }
 function isEditableText(ctx: ToolContext) {
     return isText(ctx) && !isCharacterReference(ctx);
@@ -144,21 +143,21 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         run: (ctx) => ctx.handlers.onNodeOpenDrawing?.(ctx.node!),
     },
     {
-        id: "info",
+        id: "viewCharacter",
         toolbar: "node-hover",
         category: "node-state",
-        label: (ctx) => (isCharacterReference(ctx) ? "查看角色详情" : "查看节点信息"),
-        displayLabel: (ctx) => (isCharacterReference(ctx) ? "角色详情" : "节点信息"),
-        icon: (ctx) => (isCharacterReference(ctx) ? <UserRound className="size-3.5" /> : <Info className="size-3.5" />),
+        label: "查看角色详情",
+        displayLabel: "角色详情",
+        icon: <UserRound className="size-3.5" />,
         defaultVisible: true,
         defaultOrder: 10,
         nodeToolbar: {
-            group: (ctx) => (isCharacterReference(ctx) || (!isImage(ctx) && !isVideo(ctx) && !isAudio(ctx) && !isEditableText(ctx) && !isConfig(ctx) && !(isDrawing(ctx) && Boolean(ctx.handlers.onNodeOpenDrawing))) ? "primary" : "more"),
+            group: "primary",
             order: 10,
             section: "节点管理",
-            description: "查看节点尺寸、位置与生成记录",
         },
-        run: (ctx) => ctx.handlers.onNodeInfo(ctx.node!),
+        applicable: isCharacterReference,
+        run: (ctx) => ctx.handlers.onNodeEditText(ctx.node!),
     },
     {
         id: "delete",

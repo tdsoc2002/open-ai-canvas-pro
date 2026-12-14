@@ -32,7 +32,6 @@ type UseCanvasRenderModelOptions = {
     collapsingBatchIds: Set<string>;
     addedSkills: Skill[];
     previsScenes?: PrevisScene[];
-    infoNodeId: string | null;
     cropNodeId: string | null;
     regionEditNodeId: string | null;
     imageEditNodeId: string | null;
@@ -62,7 +61,6 @@ export function useCanvasRenderModel({
     collapsingBatchIds,
     addedSkills,
     previsScenes,
-    infoNodeId,
     cropNodeId,
     regionEditNodeId,
     imageEditNodeId,
@@ -230,7 +228,6 @@ export function useCanvasRenderModel({
     const selectedNodeIdForToolbar = selectedNodeIds.size === 1 ? [...selectedNodeIds][0] : null;
     const toolbarCandidate = selectedNodeIdForToolbar ? nodeById.get(selectedNodeIdForToolbar) || null : null;
     const toolbarNode = isFrameNode(toolbarCandidate) ? null : toolbarCandidate;
-    const infoNode = infoNodeId ? nodeById.get(infoNodeId) || null : null;
     const cropNode = cropNodeId ? nodeById.get(cropNodeId) || null : null;
     const regionEditNode = regionEditNodeId ? nodeById.get(regionEditNodeId) || null : null;
     const imageEditNode = imageEditNodeId ? nodeById.get(imageEditNodeId) || null : null;
@@ -423,7 +420,6 @@ export function useCanvasRenderModel({
         queryGesturePreview,
         frameChildrenById,
         imageAssets,
-        infoNode,
         regionEditNode,
         imageEditNode,
         mentionReferencesByNodeId,

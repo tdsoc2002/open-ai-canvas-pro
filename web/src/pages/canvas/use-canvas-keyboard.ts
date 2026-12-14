@@ -11,7 +11,6 @@ type UseCanvasKeyboardOptions = {
     setSelectedConnectionId: Dispatch<SetStateAction<string | null>>;
     setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
     setShortcutsOpen: Dispatch<SetStateAction<boolean>>;
-    setInfoNodeId: Dispatch<SetStateAction<string | null>>;
     setCropNodeId: Dispatch<SetStateAction<string | null>>;
     setRegionEditNodeId: Dispatch<SetStateAction<string | null>>;
     setAnnotationNodeId: Dispatch<SetStateAction<string | null>>;
@@ -58,7 +57,6 @@ export function useCanvasKeyboard({
     setSelectedConnectionId,
     setContextMenu,
     setShortcutsOpen,
-    setInfoNodeId,
     setCropNodeId,
     setRegionEditNodeId,
     setAnnotationNodeId,
@@ -204,7 +202,6 @@ export function useCanvasKeyboard({
                     return;
                 }
                 deselectCanvas();
-                setInfoNodeId(null);
                 setCropNodeId(null);
                 setRegionEditNodeId(null);
                 setAnnotationNodeId(null);
@@ -255,7 +252,6 @@ export function useCanvasKeyboard({
         setAnnotationNodeId,
         setContextMenu,
         setCropNodeId,
-        setInfoNodeId,
         setRegionEditNodeId,
         setSelectedConnectionId,
         setSelectedNodeIds,

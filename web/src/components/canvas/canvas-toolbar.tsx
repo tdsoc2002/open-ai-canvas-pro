@@ -212,7 +212,6 @@ export function CanvasToolbar({
         onCreateReferenceGroup: () => {},
         onBatchConnect: () => {},
         onSendSelectionToAgent: () => {},
-        onNodeInfo: () => {},
         onNodeDelete: () => {},
         onNodeRetry: () => {},
         onNodeEditText: () => {},
