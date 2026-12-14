@@ -144,6 +144,8 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
             previewTitle: "生成結果のプレビュー",
             generated: "生成結果",
             generatedItem: "生成結果 {{index}}",
+            fallbackDownload: "予備のダウンロード",
+            downloadOriginal: "オリジナルをダウンロード",
             saveToLibrary: "素材ライブラリに保存",
             savedToLibrary: "素材ライブラリに保存しました",
             saveToLibraryFailed: "素材ライブラリへの保存に失敗しました",

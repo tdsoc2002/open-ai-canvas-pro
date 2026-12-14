@@ -26,13 +26,24 @@ export { logicalModelIDForConfig };
 
 export type BackendGenerationMode = "text" | "image" | "video" | "audio";
 
+type BackendAudioResult = { dataUrl: string; storageKey?: string; durationMs?: number; bytes?: number; mimeType?: string; format?: string };
+
 export type BackendGenerationResult = {
     projectAssetImageStatus?: "bound" | "stale";
     mode?: BackendGenerationMode;
-    images?: Array<{ dataUrl: string; storageKey?: string; width?: number; height?: number; bytes?: number; mimeType?: string }>;
-    video?: { dataUrl: string; storageKey?: string; width?: number; height?: number; durationMs?: number; bytes?: number; mimeType?: string };
-    audio?: { dataUrl: string; storageKey?: string; durationMs?: number; bytes?: number; mimeType?: string; format?: string };
-    audios?: Array<{ dataUrl: string; storageKey?: string; durationMs?: number; bytes?: number; mimeType?: string; format?: string }>;
+    images?: Array<{ dataUrl: string; storageKey?: string; resourceId?: string; url?: string; width?: number; height?: number; bytes?: number; mimeType?: string }>;
+    video?: {
+        dataUrl: string;
+        storageKey?: string;
+        width?: number;
+        height?: number;
+        durationMs?: number;
+        bytes?: number;
+        mimeType?: string;
+        videoPreview?: { content: string; storageKey: string; width: number; height: number; bytes: number; mimeType: string };
+    };
+    audio?: BackendAudioResult;
+    audios?: BackendAudioResult[];
     text?: string;
     assetId?: string;
     toolCalls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string }; thoughtSignature?: string }>;
@@ -642,15 +653,25 @@ function omittedImageQuality(value: string | undefined) {
     return !normalized || normalized === "auto" || normalized === "any" ? undefined : value;
 }
 
+function archivedOutputId(output: { resourceId?: unknown; dataUrl?: unknown; url?: unknown }) {
+    const id = typeof output.resourceId === "string" ? output.resourceId.trim() : "";
+    return resourceIdFromFileUrl(output.dataUrl) || resourceIdFromFileUrl(output.url) || (/^[\w-]{1,80}$/.test(id) ? id : "");
+}
+
 export function parseBackendGenerationResult(task: GenerationTask): BackendGenerationResult {
     if (!task.resultJson) throw new Error("后端任务没有返回结果");
     const result = JSON.parse(task.resultJson) as BackendGenerationResult & { text?: unknown; video?: { resourceId?: unknown; url?: unknown } };
     if (!result || typeof result !== "object") throw new Error("后端任务结果格式错误");
+    if (Array.isArray(result.images)) {
+        result.images = result.images.map((image) => {
+            const resourceId = archivedOutputId(image);
+            return resourceId ? { ...image, dataUrl: resourceFileUrl(resourceId), storageKey: resourceStorageKey(resourceId) } : image;
+        });
+    }
     const video = result.video;
     if (video) {
         // 与任务历史的成片选择一致。持久文件地址优先，只有资源 ID 时也必须走带鉴权的资源读取。
-        const id = typeof video.resourceId === "string" ? video.resourceId.trim() : "";
-        const resourceId = resourceIdFromFileUrl(video.dataUrl) || resourceIdFromFileUrl(video.url) || (/^[\w-]{1,80}$/.test(id) ? id : "");
+        const resourceId = archivedOutputId(video);
         if (resourceId) {
             result.video = { ...video, dataUrl: resourceFileUrl(resourceId), storageKey: resourceStorageKey(resourceId) };
         } else if (!(typeof video.storageKey === "string" && video.storageKey.trim()) && !(typeof video.dataUrl === "string" && video.dataUrl.trim())) {

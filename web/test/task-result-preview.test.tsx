@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { GenerationTask } from "@/services/api/task-center";
 
@@ -14,16 +14,29 @@ const task: GenerationTask = {
 
 test("真实详情预览组件：音频控件、多结果切换、停播、失败与文本正文", async () => {
     const dom = new Window({ url: "http://fixture.invalid/" });
-    const globals = { window: dom, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true };
+    const globals = {
+        window: dom,
+        document: dom.document,
+        getComputedStyle: dom.getComputedStyle.bind(dom),
+        HTMLElement: dom.HTMLElement,
+        SVGElement: dom.SVGElement,
+        ShadowRoot: dom.ShadowRoot,
+        Element: dom.Element,
+        requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+        cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
+        IS_REACT_ACT_ENVIRONMENT: true,
+    };
     const original = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
     for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     const { act } = await import("react");
     const { createRoot } = await import("react-dom/client");
     const { TaskResultPreview } = await import("@/pages/tasks/task-result-preview");
+    const browserDownload = await import("@/services/task-original-download");
+    const download = spyOn(browserDownload, "downloadTaskOriginal").mockResolvedValue(undefined);
     const host = dom.document.createElement("div");
     dom.document.body.append(host);
     const root = createRoot(host as unknown as Element);
-    const render = (kind: "audio" | "text", data: Partial<GenerationTask> = {}) => act(() => root.render(<TaskResultPreview key={kind} task={{ ...task, ...data }} kind={kind} title={task.prompt} loading={false} onPreview={() => {}} />));
+    const render = (kind: "image" | "audio" | "text", data: Partial<GenerationTask> = {}) => act(() => root.render(<TaskResultPreview key={kind} task={{ ...task, ...data }} kind={kind} title={task.prompt} loading={false} onPreview={() => {}} />));
 
     try {
         const first = "data:audio/wav;base64,AAAA";
@@ -67,7 +80,18 @@ test("真实详情预览组件：音频控件、多结果切换、停播、失�
         expect(reader?.textContent).not.toContain("不要显示");
         await render("text", { type: "canvas_text" });
         expect(host.textContent).toContain("暂无文本正文");
+
+        await render("image", { type: "canvas_image", resultJson: JSON.stringify({ images: [{ resourceId: "first" }, { url: "https://expired.example.test/file", storageKey: "resource:last" }] }) });
+        await act(() => host.querySelectorAll(".task-detail-thumbs button")[1].click());
+        const downloadButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent.includes("下载原件"));
+        expect(downloadButton).toBeDefined();
+        await act(async () => downloadButton!.click());
+        expect(download).toHaveBeenCalledWith("last");
+        expect(host.querySelector("a[download]")?.getAttribute("href")).toContain("/resources/last/file?download=1&fallback=1");
+        await render("image", { type: "canvas_image", resultJson: JSON.stringify({ images: [{ url: "https://expired.example.test/file" }] }) });
+        expect(host.textContent).not.toContain("下载原件");
     } finally {
+        download.mockRestore();
         await act(() => root.unmount());
         await dom.happyDOM.abort();
         for (const [key, descriptor] of original) {

@@ -143,6 +143,8 @@ export const zhCN = {
             previewTitle: "生成结果预览",
             generated: "生成结果",
             generatedItem: "生成结果 {{index}}",
+            fallbackDownload: "备用下载",
+            downloadOriginal: "下载原件",
             saveToLibrary: "保存到资产库",
             savedToLibrary: "已保存到资产库",
             saveToLibraryFailed: "保存到资产库失败",

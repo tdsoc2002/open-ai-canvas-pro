@@ -144,6 +144,8 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
             previewTitle: "생성 결과 미리보기",
             generated: "생성 결과",
             generatedItem: "생성 결과 {{index}}",
+            fallbackDownload: "대체 다운로드",
+            downloadOriginal: "원본 다운로드",
             saveToLibrary: "소재 라이브러리에 저장",
             savedToLibrary: "소재 라이브러리에 저장했습니다",
             saveToLibraryFailed: "소재 라이브러리에 저장하지 못했습니다",

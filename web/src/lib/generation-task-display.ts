@@ -30,8 +30,20 @@ export function canCancelGenerationTask(task: GenerationTaskDisplayTarget) {
     return cancellablePreSubmissionStages.has(stage);
 }
 
+const attentionLabels = {
+    partial: "部分图片已交付，可从任务详情下载",
+    original_unreadable: "已归档，原件暂时无法读取",
+    checkpoint_missing: "归档恢复记录不可用，需核对原任务",
+    billing: "原件已保存，图片用量待核对",
+};
+
+export function deliveryAttentionLabel(stage: GenerationTask["mediaStage"]) {
+    return stage === "partial" || stage === "original_unreadable" || stage === "checkpoint_missing" || stage === "billing" ? attentionLabels[stage] : "";
+}
+
 export function mediaDeliverySummary(status: TaskStatus | undefined, stage: GenerationTask["mediaStage"]) {
     if (!stage) return "";
+    if (stage === "partial" || stage === "original_unreadable" || stage === "checkpoint_missing" || stage === "billing") return attentionLabels[stage];
     if (stage === "completed") return "生成成功 · 文件保存成功 · 素材登记成功";
     const prefix = stage === "download" || stage === "checkpoint" ? "生成成功" : stage === "register" ? "生成成功 · 文件保存成功" : "生成成功 · 下载成功";
     const action = { download: "下载", upload: "上传 OSS", local_save: "保存文件", register: "登记素材", checkpoint: "记录恢复信息" }[stage];
@@ -65,6 +77,9 @@ const savingStageLabels: Record<GenerationSavingState, string> = {
 };
 
 export function generationTaskStatusLabel(task: GenerationTaskDisplayTarget) {
+    if (task.mediaStage === "partial") return "部分已交付";
+    if (task.mediaStage === "original_unreadable") return "原件暂不可用";
+    if (task.mediaStage === "billing" || task.mediaStage === "checkpoint_missing") return "待核对";
     if (generationTaskSaving(task) && task.status === "failed") return "保存未完成";
     if (generationTaskSaving(task) && (task.status === "queued" || task.status === "running")) return "保存中";
     if (isGenerationTaskSubmissionUncertain(task)) return "提交结果待确认";
@@ -74,6 +89,8 @@ export function generationTaskStatusLabel(task: GenerationTaskDisplayTarget) {
 }
 
 export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
+    const attention = deliveryAttentionLabel(task.mediaStage);
+    if (attention) return attention;
     if (isGenerationTaskSubmissionUncertain(task)) return "为避免重复扣费，未自动重试";
     // 状态标签已表达“保存中”，这里补充保存的真实进展（正常保存 / 失败后自动重试 / 等待保存）。
     if (generationTaskSaving(task) && (task.status === "queued" || task.status === "running")) return savingStageLabels[generationTaskSavingState(task.stage)];
@@ -181,13 +198,17 @@ export function generationPhaseStep(phase: GenerationPhase) {
         case "uncertain":
             return 1;
         case "saving":
-        case "finalizing":
             return 2;
+        case "finalizing":
+            return GENERATION_PHASE_STEPS.length;
     }
 }
 
-/** 四段式主文案：提交中 → 排队中 → 生成中 → 归档中；上游有可读排队/阶段文案时优先展示。 */
-export function generationPhaseLabel(phase: GenerationPhase, _kind?: GenerationMediaKind, stage?: string) {
+const generationKindNoun: Record<GenerationMediaKind, string> = { image: "图片", video: "视频", audio: "音频", text: "文本" };
+
+/** 归档阶段需区分正常保存、等待、重试和载入已保存的结果。 */
+export function generationPhaseLabel(phase: GenerationPhase, kind?: GenerationMediaKind, stage?: string) {
+    const noun = kind ? generationKindNoun[kind] : "作品";
     switch (phase) {
         case "submitting":
         case "preparing":
@@ -195,10 +216,13 @@ export function generationPhaseLabel(phase: GenerationPhase, _kind?: GenerationM
         case "queued":
             return upstreamGenerationStage(stage) || "排队中";
         case "generating":
-            return upstreamGenerationStage(stage) || "生成中";
-        case "saving":
+            return upstreamGenerationStage(stage) || `正在生成${noun}`;
+        case "saving": {
+            const saving = generationTaskSavingState(stage);
+            return saving === "retrying" ? "保存遇到问题，正在重试" : saving === "waiting" ? "等待保存" : `正在保存${noun}`;
+        }
         case "finalizing":
-            return "归档中";
+            return `正在载入${noun}`;
         case "uncertain":
             return "提交结果待确认";
     }

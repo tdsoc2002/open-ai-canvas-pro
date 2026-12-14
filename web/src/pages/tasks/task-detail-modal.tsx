@@ -3,6 +3,7 @@ import { AlertCircle, Bug, Copy, RefreshCw, RotateCcw, X } from "@/components/ui
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import { TaskOriginalDownload } from "@/components/task-original-download";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { currentLocale, translate } from "@/i18n";
 import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
@@ -126,6 +127,13 @@ function TaskDetailContent({
         <div className={showPreview ? "task-detail" : "task-detail is-without-preview"} data-tone={taskTone(task)}>
             {showPreview ? <TaskResultPreview task={task} kind={kind} title={title} loading={loading} onPreview={onPreviewMedia} /> : null}
             <aside className="task-detail-side">
+                {task.status !== "succeeded" && task.archivedOutputs?.length ? (
+                    <div className="flex flex-wrap gap-2">
+                        {task.archivedOutputs.map((item) => (
+                            <TaskOriginalDownload key={item.outputIndex} number={item.outputIndex + 1} resourceId={item.resourceId} />
+                        ))}
+                    </div>
+                ) : null}
                 <header className="task-detail-header">
                     <div className="task-detail-heading">
                         <h2>{kindTitle}</h2>

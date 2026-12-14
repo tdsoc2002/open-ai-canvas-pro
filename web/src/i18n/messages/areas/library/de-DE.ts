@@ -144,6 +144,8 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
             previewTitle: "Ergebnisvorschau",
             generated: "Ergebnis",
             generatedItem: "Ergebnis {{index}}",
+            fallbackDownload: "Alternativer Download",
+            downloadOriginal: "Original herunterladen",
             saveToLibrary: "In der Mediathek speichern",
             savedToLibrary: "In der Mediathek gespeichert",
             saveToLibraryFailed: "Speichern in der Mediathek fehlgeschlagen",

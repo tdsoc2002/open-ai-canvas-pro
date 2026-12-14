@@ -8,6 +8,39 @@ test("历史入库定位当前结果的资源，不使用结果序号、参考�
     expect(taskResultResourceId({ url: "https://cdn.example.test/image.jpg?path=/api/resources/fake/file", kind: "image" })).toBe("");
 });
 
+test("任务详情完整保留超过 12 项的归档结果，漏掉预览地址或预览过期仍以原资源展示", () => {
+    const images = Array.from({ length: 16 }, (_, index) => ({ resourceId: "image-" + index }));
+    const media = taskResultMedia(
+        JSON.stringify({
+            images: [...images, { storageKey: "resource:last" }, { resourceId: "image-0", url: "https://expired.example.test/old" }],
+            referenceImages: [{ resourceId: "reference" }],
+            metadata: { images: [{ resourceId: "ignored" }] },
+        }),
+        "image",
+    );
+    expect(media.map(taskResultResourceId)).toEqual([...images.map((image) => image.resourceId), "last"]);
+    expect(media[16]).toEqual({ url: "/api/resources/last/file", kind: "image" });
+    expect(taskResultMedia(JSON.stringify({ video: { storageKey: "resource:video", url: "https://expired.example.test/media" } }), "video")).toEqual([{ url: "/api/resources/video/file", kind: "video" }]);
+});
+
+test("团队归档资源按资源 ID 去重，不用无效 ID 或任意外部文件路径下载", () => {
+    const url = "/api/teams/team-1/workspace/resources/clip/file?variant=playback";
+    const media = taskResultMedia(JSON.stringify({ video: { dataUrl: url, url: url.split("?")[0] } }), "video");
+    expect(media).toEqual([{ url, kind: "video" }]);
+    expect(media.map(taskResultResourceId)).toEqual(["clip"]);
+    expect(taskResultResourceId({ kind: "image", url: "https://cdn.example.test/resources/untrusted/file" })).toBe("");
+    expect(taskResultResourceId({ kind: "image", url: "", resourceId: "../private" })).toBe("");
+    expect(taskResultMedia(JSON.stringify({ images: [{ resourceId: "abc?id=1" }, { storageKey: "resource:bad/id" }] }), "image")).toEqual([]);
+});
+
+test("与后端一致，归档文件地址优先于旧资源标识，直接引用也可以下载", () => {
+    const images = [{ dataUrl: "/api/resources/final/file", url: "/api/resources/preview/file", resourceId: "stale", storageKey: "resource:old" }, "resource:second"];
+    expect(taskResultMedia(JSON.stringify({ images }), "image")).toEqual([
+        { url: "/api/resources/final/file", kind: "image" },
+        { url: "/api/resources/second/file", kind: "image" },
+    ]);
+});
+
 test("历史详情识别无扩展名的本地媒体，不把封面和参考图当成结果", () => {
     const raw = JSON.stringify({ video: { url: "/api/resources/video/file?variant=playback", posterUrl: "/api/resources/cover/file" }, images: ["/api/resources/image/file"], referenceImage: "/api/resources/reference/file" });
     expect(taskResultMedia(raw, "video")).toEqual([

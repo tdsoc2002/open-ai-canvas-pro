@@ -24,8 +24,15 @@ export type GenerationTaskOutput = {
     materializationErrorCode?: string;
 };
 
+export type ArchivedTaskOutput = {
+    outputIndex: number;
+    mediaType: "image" | "video" | "audio";
+    resourceId: string;
+};
+
 export type GenerationTask = {
     id: string;
+    serverDelivery?: boolean;
     clientOperationId?: string;
     retryOf?: string;
     attemptGroupId?: string;
@@ -34,7 +41,7 @@ export type GenerationTask = {
     status: TaskStatus;
     progress?: number;
     stage?: string;
-    mediaStage?: "download" | "upload" | "local_save" | "register" | "completed" | "checkpoint";
+    mediaStage?: "download" | "upload" | "local_save" | "register" | "completed" | "checkpoint" | "billing" | "checkpoint_missing" | "original_unreadable" | "partial";
     canRecoverMedia?: boolean;
     prompt: string;
     operation?: string;
@@ -56,6 +63,9 @@ export type GenerationTask = {
     resultJson?: string;
     resultState?: GenerationTaskResultState;
     outputs?: GenerationTaskOutput[];
+    mediaOutputCount?: number;
+    archivedOutputs?: ArchivedTaskOutput[];
+    canvasDelivery?: { state: "pending" | "confirmed" | "recoverable" | "unavailable"; reason?: string; revision: number };
     textDraft?: string;
     error?: string;
     attempts: number;
@@ -187,6 +197,7 @@ export type GenerationTaskPageRequest = {
     projectId?: string;
     activeOnly: boolean;
     videoResultsOnly?: boolean;
+    mediaResultsOnly?: boolean;
     cursor?: string;
 };
 
@@ -199,7 +210,7 @@ type GenerationTaskListDependencies = {
 
 function requestTaskPage(page: GenerationTaskPageRequest, signal?: AbortSignal) {
     const params = { pageSize: page.limit, projectId: page.projectId, activeOnly: page.activeOnly || undefined };
-    return http.get<GenerationTaskPage>("/tasks", { params: { ...params, pagination: "cursor", cursor: page.cursor, videoResultsOnly: page.videoResultsOnly || undefined }, signal });
+    return http.get<GenerationTaskPage>("/tasks", { params: { ...params, pagination: "cursor", cursor: page.cursor, videoResultsOnly: page.videoResultsOnly || undefined, mediaResultsOnly: page.mediaResultsOnly || undefined }, signal });
 }
 
 export async function listGenerationTaskPage(page: GenerationTaskPageRequest, signal?: AbortSignal) {
@@ -261,6 +272,18 @@ async function collectGenerationTaskPages<T>(readPage: (request: GenerationTaskP
 
 export function queryGenerationTask(id: string, options?: { signal?: AbortSignal }) {
     return http.get<GenerationTask>(`/tasks/${encodeURIComponent(id)}`, { signal: options?.signal }).then(observedTask);
+}
+
+/** 生成终态和画布交付是两次提交。只观察原任务，页面卸载不会撤销后台交付。 */
+export async function waitForCanvasTaskDelivery(completed: GenerationTask, signal: AbortSignal) {
+    const until = Date.now() + 30_000;
+    let latest = completed;
+    while (latest.canvasDelivery?.state === "pending" && Date.now() < until) {
+        await delay(2000, signal);
+        latest = await queryGenerationTask(completed.id, { signal });
+    }
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    return latest.canvasDelivery;
 }
 
 /** 所有任务读取都汇入完成跟踪，生成完成提醒不依赖某个页面是否还在轮询。 */

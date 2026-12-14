@@ -144,6 +144,8 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
             previewTitle: "Aperçu du résultat",
             generated: "Résultat",
             generatedItem: "Résultat {{index}}",
+            fallbackDownload: "Téléchargement alternatif",
+            downloadOriginal: "Télécharger l’original",
             saveToLibrary: "Enregistrer dans la médiathèque",
             savedToLibrary: "Enregistré dans la médiathèque",
             saveToLibraryFailed: "Impossible d’enregistrer dans la médiathèque",

@@ -144,6 +144,8 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
             previewTitle: "Result preview",
             generated: "Result",
             generatedItem: "Result {{index}}",
+            fallbackDownload: "Alternative download",
+            downloadOriginal: "Download original",
             saveToLibrary: "Save to asset library",
             savedToLibrary: "Saved to asset library",
             saveToLibraryFailed: "Could not save to asset library",

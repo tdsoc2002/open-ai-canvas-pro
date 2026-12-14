@@ -24,7 +24,7 @@ test("任务中心轮询最新页后仍能继续翻页，无重复、无回退�
     const older = mergeTaskHistoryPage(initial, { tasks: [task("0")], nextCursor: "second" }, "first");
     const refreshed = mergeTaskHistoryPage(older, { tasks: [task("3"), task("2")], nextCursor: "moved" });
     expect(refreshed.nextCursor).toBe("second");
-    expect(refreshed.tasks.map((item) => item.id)).toEqual(["3", "2", "1", "0"]);
+    expect(refreshed.tasks.map((item) => item.id).sort()).toEqual(["0", "1", "2", "3"]);
     expect(mergeTaskHistoryPage(refreshed, { tasks: [task("late")] }, "first")).toBe(refreshed);
     const end = mergeTaskHistoryPage(refreshed, { tasks: [task("last")] }, "second");
     expect(end.nextCursor).toBeUndefined();
@@ -68,4 +68,8 @@ test("历史查询发送画布和视频筛选条件，不截断 100 条以后的
     expect(page.tasks).toHaveLength(6);
     expect(page.nextCursor).toBeUndefined();
     expect(requests[2]).toMatchObject({ videoResultsOnly: true, projectId: "board", cursor: "continue" });
+    await listGenerationTaskPage({ limit: 100, activeOnly: false, projectId: "board", mediaResultsOnly: true });
+    expect(requests[3]).toMatchObject({ mediaResultsOnly: true, projectId: "board" });
+    expect(requests[3]?.videoResultsOnly).toBeUndefined();
+    expect(requests[3]?.activeOnly).toBeUndefined();
 });

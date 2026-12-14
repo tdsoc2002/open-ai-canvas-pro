@@ -27,8 +27,5 @@ export function mergeTaskHistoryPage(current: GenerationTaskPage, incoming: Gene
     }
     // 首次响应前创建的任务也可能和首页重叠，此时尚无可保留的历史页。
     const nextCursor = cursor || !overlap || current.tasks.length < incoming.tasks.length ? incoming.nextCursor : current.nextCursor;
-    if (!changed && nextCursor === current.nextCursor) return current;
-    // 保留服务端同一时刻的排序，迟到的首页也不能把本地新建任务挤到末尾。
-    const ordered = cursor ? tasks : new Map([...incoming.tasks.map((task) => [task.id, task] as const), ...tasks]);
-    return { tasks: [...ordered.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), nextCursor };
+    return !changed && nextCursor === current.nextCursor ? current : { tasks: [...tasks.values()], nextCursor };
 }

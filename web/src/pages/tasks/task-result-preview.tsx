@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { MediaPreview } from "@/components/media-preview";
 import { generationTaskStatusLabel } from "@/lib/generation-task-display";
 import type { GenerationTask } from "@/services/api/task-center";
+import { TaskOriginalDownload } from "@/components/task-original-download";
 import { saveGenerationOutputToLibrary } from "@/services/asset-library";
 import { taskResultMedia, taskResultResourceId, taskResultText, type TaskResultMedia } from "./task-result-media";
 import { taskKindIcon, type taskMediaKind } from "./task-shared";
@@ -83,12 +84,12 @@ function TaskResultGallery({ media, title, onPreview, saveTaskId }: { media: Tas
                     ))}
                 </div>
             ) : null}
-            {saveTaskId && resourceId ? <SaveTaskOutputButton taskId={saveTaskId} resourceId={resourceId} /> : null}
+            {saveTaskId && resourceId ? <TaskOutputActions key={resourceId} taskId={saveTaskId} resourceId={resourceId} /> : null}
         </div>
     );
 }
 
-function SaveTaskOutputButton({ taskId, resourceId }: { taskId: string; resourceId: string }) {
+function TaskOutputActions({ taskId, resourceId }: { taskId: string; resourceId: string }) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const [saving, setSaving] = useState(false);
@@ -105,7 +106,8 @@ function SaveTaskOutputButton({ taskId, resourceId }: { taskId: string; resource
         }
     };
     return (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+            <TaskOriginalDownload resourceId={resourceId} />
             <Button icon={<BookmarkPlus />} loading={saving} onClick={() => void save()}>
                 {t("library.tasks.detail.saveToLibrary")}
             </Button>

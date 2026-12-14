@@ -32,6 +32,8 @@ import {
     type TaskLog,
 } from "@/services/api/task-center";
 import { syncGenerationTaskToCanvasStore } from "@/lib/canvas/canvas-generation-task-sync";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
+import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveModelRequestConfig, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -285,10 +287,14 @@ function TaskHistory() {
             candidates.map(async (task) => {
                 syncedCanvasTaskIdsRef.current.add(task.id);
                 try {
-                    const detail = task.resultJson ? task : await queryGenerationTask(task.id);
-                    await syncGenerationTaskToCanvasStore(detail);
-                } catch {
+                    const session = captureUserSession();
+                    const detail = task.resultJson ? task : await queryGenerationTask(task.id, { signal: session.signal });
+                    assertCurrentUserSession(session);
+                    if (!(await syncGenerationTaskToCanvasStore(detail))) syncedCanvasTaskIdsRef.current.delete(task.id);
+                } catch (error) {
                     syncedCanvasTaskIdsRef.current.delete(task.id);
+                    if (error instanceof Error && error.name === "AbortError") return;
+                    recordDiagnosticEvent({ level: "warning", category: "task", code: "canvas_task_apply", taskId: task.id, canvasId: task.projectId, message: "任务结果尚未同步到画布" });
                 }
             }),
         );
