@@ -14,6 +14,7 @@ import { formatCredits } from "@/constant/credits";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { mediaDeliverySummary } from "@/lib/generation-task-display";
 import { batchRecoverAdminApiLogs, exportAdminApiLogs, listAdminApiLogs, type ApiCallLog } from "@/services/api/auth";
+import { MediaDeliveryMonitor } from "./media-delivery-monitor";
 import { ApiLogDetailDrawer } from "../components/api-log-detail-drawer";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminBatchBar, AdminDataTable, AdminExportButton, AdminFilterChip, AdminStatusBadge, AdminTableEmpty } from "../components/admin-ui";
@@ -306,6 +307,7 @@ export default function LogsPage() {
             title="请求明细"
             actions={
                 <>
+                    <MediaDeliveryMonitor />
                     <Button
                         icon={<RefreshCw className="size-4" />}
                         loading={loading}

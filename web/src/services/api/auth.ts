@@ -804,6 +804,24 @@ export function updateAdminDrawingEngineSetting(input: Pick<CanvasDrawingEngineS
 
 export type AdminApiLogParams = AdminListParams & Pick<AnalyticsFilters, "from" | "to" | "userId" | "model" | "channelId"> & { recordType?: "request" | "download" | "all"; capability?: "text" | "image" | "video" | "audio" };
 
+export type MediaDeliveryIssue = {
+    taskId: string;
+    phase: "archive" | "canvas" | "integrity" | "original";
+    state: "running" | "queued" | "pending" | "failed" | "unavailable" | "recoverable";
+    reason: string;
+    attempts: number;
+    updatedAt: string;
+    nextAttemptAt?: string;
+};
+
+export function listMediaDeliveryIssues(page: number, limit: number, signal?: AbortSignal) {
+    return http.get<{ items: MediaDeliveryIssue[]; total: number; alerts: number }>("/admin/media-deliveries", { params: { page, limit }, signal });
+}
+
+export function retryMediaDelivery({ taskId, phase }: MediaDeliveryIssue) {
+    return http.post<{ queued: boolean }>(`/admin/media-deliveries/${encodeURIComponent(taskId)}/retry`, { phase });
+}
+
 export function listAdminApiLogs(params: AdminApiLogParams = {}) {
     return http.get<{ logs: ApiCallLog[]; total: number; page: number; pageSize: number }>("/admin/api-logs", { params });
 }

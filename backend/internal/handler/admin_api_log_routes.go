@@ -14,6 +14,43 @@ import (
 )
 
 func registerAdminAPILogRoutes(r *gin.RouterGroup, svc *service.Service) {
+	r.GET("/admin/media-deliveries", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		page, limit, err := parsePaginationQuery(c, 20)
+		if err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		result, err := svc.AdminMediaDeliveries(user, page, limit)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, result)
+	})
+	r.POST("/admin/media-deliveries/:id/retry", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var req struct {
+			Phase string `json:"phase"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		if err := svc.AdminRetryMediaDelivery(user, c.Param("id"), req.Phase); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"queued": true})
+	})
 	r.GET("/admin/api-logs", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

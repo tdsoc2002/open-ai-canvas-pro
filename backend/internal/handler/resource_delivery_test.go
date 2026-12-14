@@ -152,3 +152,16 @@ func TestServeResourceDeliveryHeadSkipsBody(t *testing.T) {
 		t.Fatalf("unexpected HEAD headers: %#v", recorder.Header())
 	}
 }
+
+func TestServeResourceDeliveryFallbackAttachment(t *testing.T) {
+	resource := &model.Resource{ID: "original", MimeType: "image/png"}
+	router := gin.New()
+	router.GET("/original", func(c *gin.Context) {
+		serveResourceDelivery(c, &service.ResourceDelivery{Resource: resource, Access: &assets.ResourceAccess{Delivery: assets.DeliveryProxy}, Stream: &assets.ResourceStream{Resource: resource, Body: io.NopCloser(strings.NewReader("png")), ContentLength: 3, StatusCode: 200}}, "private, no-store", originalDownloadDisposition(resource))
+	})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest("GET", "/original?download=1&fallback=1", nil))
+	if rec.Code != 200 || rec.Header().Get("Location") != "" || !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") || rec.Header().Get("Cache-Control") != "private, no-store" || rec.Body.String() != "png" {
+		t.Fatal(rec.Code, rec.Header())
+	}
+}

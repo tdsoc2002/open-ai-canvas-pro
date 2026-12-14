@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/assets"
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -125,4 +126,12 @@ func serveResourceDelivery(c *gin.Context, delivery *service.ResourceDelivery, c
 		return
 	}
 	c.DataFromReader(stream.StatusCode, stream.ContentLength, mimeType, stream.Body, nil)
+}
+
+func originalDownloadDisposition(resource *model.Resource) string {
+	name := resource.ID
+	if extensions, err := mime.ExtensionsByType(resource.MimeType); err == nil && len(extensions) > 0 {
+		name += extensions[0]
+	}
+	return mime.FormatMediaType("attachment", map[string]string{"filename": name})
 }

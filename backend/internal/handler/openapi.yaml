@@ -363,6 +363,37 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /admin/media-deliveries:
+    get:
+      tags: [admin]
+      summary: 查看未完成的画布作品归档与投递
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: data 包含 total、alerts 和 items。每条记录包含 taskId、phase、state、reason、attempts、updatedAt 和可选 nextAttemptAt。
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /admin/media-deliveries/{id}/retry:
+    post:
+      tags: [admin]
+      summary: 重新排队失败的归档或已停止的画布投递，保留原任务和订单
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phase]
+              properties:
+                phase: { type: string, enum: [archive, canvas, original] }
+      responses:
+        "200": { description: 已入队，返回 data.queued }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /admin/api-logs/{id}:
     get:
       tags: [admin]
@@ -4682,6 +4713,10 @@ paths:
           name: videoResultsOnly
           description: 仅查询画布内已成功的 canvas_video 任务。需传入 pagination=cursor 和 projectId，不能与 activeOnly=true 同用。
           schema: { type: boolean, default: false }
+        - in: query
+          name: mediaResultsOnly
+          description: 查询画布中已成功或已有部分归档原件的图片和视频任务。需传入 pagination=cursor 和 projectId，不能与 activeOnly=true、videoResultsOnly=true 或 workbenchKind 同用。无可找回素材的任务仍占分页位置。
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: 当前空间任务摘要列表或游标页
@@ -4702,7 +4737,20 @@ paths:
                             properties:
                               tasks:
                                 type: array
-                                items: { type: object }
+                                items:
+                                  type: object
+                                  properties:
+                                    mediaOutputCount: { type: integer, minimum: 1 }
+                                    archivedOutputs:
+                                      type: array
+                                      description: 指定 projectId 的普通历史和 mediaResultsOnly 页中，当前可找回的原作品。无可用素材时省略。
+                                      items:
+                                        type: object
+                                        required: [outputIndex, mediaType, resourceId]
+                                        properties:
+                                          outputIndex: { type: integer, minimum: 0, description: 从零开始的原始输出序号 }
+                                          mediaType: { type: string, enum: [image, video] }
+                                          resourceId: { type: string, description: 当前空间内的原文件资源 ID }
                               nextCursor: { type: string }
         "400":
           $ref: "#/components/responses/Error"
@@ -4719,6 +4767,53 @@ paths:
         "200":
           $ref: "#/components/responses/Envelope"
         "400":
+          $ref: "#/components/responses/Error"
+  /tasks/{id}:
+    servers: *workspaceContentServers
+    get:
+      tags: [tasks]
+      summary: 读取当前空间的生成任务及画布交付状态
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 任务终态与画布交付状态分别确认。原件按实际输出序号提供。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          status: { type: string }
+                          serverDelivery: { type: boolean }
+                          clientOperationId: { type: string }
+                          mediaOutputCount: { type: integer, minimum: 1 }
+                          archivedOutputs:
+                            description: 当前可下载的原件，部分归档时保留原始输出序号，不能据此推断整单成功。
+                            type: array
+                            items:
+                              type: object
+                              required: [outputIndex, mediaType, resourceId]
+                              properties:
+                                outputIndex: { type: integer, minimum: 0 }
+                                mediaType: { type: string, enum: [image, video] }
+                                resourceId: { type: string }
+                          canvasDelivery:
+                            type: object
+                            required: [state, revision]
+                            properties:
+                              state: { type: string, enum: [pending, confirmed, recoverable, unavailable] }
+                              reason: { type: string }
+                              revision: { type: integer, format: int64 }
+        "404":
           $ref: "#/components/responses/Error"
   /tasks/{id}/output-asset:
     servers: *workspaceContentServers
@@ -5708,6 +5803,16 @@ components:
       properties:
         idempotencyKey: { type: string, description: 团队提交必须提供的单次操作标识 }
         maxChargeMicrocredits: { type: integer, format: int64, minimum: 0, description: 团队提交时确认的报价上限 }
+        input:
+          type: object
+          properties:
+            metadata:
+              type: object
+              description: 普通画布图片和视频使用 serverDelivery 时必须先同步目标节点和本次操作标识。
+              properties:
+                serverDelivery: { type: boolean }
+                clientOperationId: { type: string, minLength: 1, maxLength: 160 }
+                nodeId: { type: string, minLength: 1, maxLength: 160 }
         projectId: { type: string }
         type: { type: string }
         operation: { type: string }

@@ -45,7 +45,7 @@ func TestTaskOutputAssetHTTP(t *testing.T) {
 		&model.AuthSession{ID: "output-session", UserID: "owner", TokenHash: auth.HashToken("test-token"), ExpiresAt: time.Now().Add(time.Hour)},
 		&model.Team{ID: "studio", OwnerUserID: "owner", Status: model.TeamActive},
 		&model.TeamMembership{ID: "membership", TeamID: "studio", UserID: "owner", Role: model.TeamOwner, Status: model.TeamActive},
-		&model.Task{ID: "team-video", UserID: model.TeamContentKey("studio"), Status: model.TaskStatusSucceeded, ResultJSON: `{"video":{"resourceId":"clip"}}`},
+		&model.Task{ID: "team-video", UserID: model.TeamContentKey("studio"), Status: model.TaskStatusSucceeded, ResultJSON: `{"video":{"dataUrl":"/api/teams/studio/workspace/resources/clip/file?download=1"}}`},
 		&model.Resource{ID: "clip", UserID: model.TeamContentKey("studio"), Kind: "video", Status: model.ResourceStatusReady},
 		&model.Asset{ID: "team-asset", UserID: model.TeamContentKey("studio"), Kind: "video", PayloadJSON: `{"data":{"storageKey":"resource:clip"},"metadata":{"taskId":"team-video","librarySaved":false}}`},
 		&model.Task{ID: "completed", UserID: "owner", Status: model.TaskStatusSucceeded, ResultJSON: completedResult},

@@ -96,6 +96,18 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		switch c.Query("pagination") {
 		case "cursor":
 			options.VideoResultsOnly = c.Query("videoResultsOnly") == "true"
+			if value, ok := c.GetQuery("mediaResultsOnly"); ok {
+				if value != "true" && value != "false" {
+					failService(c, service.BadAuthRequest("媒体筛选参数无效"))
+					return
+				}
+				options.MediaResultsOnly = value == "true"
+				if options.MediaResultsOnly && c.Query("workbenchKind") != "" {
+					failService(c, service.BadAuthRequest("画布媒体筛选不能指定工作台类型"))
+					return
+				}
+			}
+			options.IncludeArchivedOutputs = options.ProjectID != "" && !options.ActiveOnly && !options.VideoResultsOnly
 			page, err := svc.TaskHistory(ownerKey, options, c.Query("cursor"))
 			if err != nil {
 				failService(c, err)
@@ -104,8 +116,8 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			ok(c, page)
 			return
 		case "":
-			if c.Query("cursor") != "" || c.Query("videoResultsOnly") != "" {
-				failService(c, service.BadAuthRequest("任务游标和视频筛选需要使用分页模式"))
+			if c.Query("cursor") != "" || c.Query("videoResultsOnly") != "" || c.Query("mediaResultsOnly") != "" {
+				failService(c, service.BadAuthRequest("任务游标和媒体筛选需要使用分页模式"))
 				return
 			}
 		default:
@@ -127,7 +139,7 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		task, err := svc.Task(ownerKey, c.Param("id"))
 		if err != nil {
-			fail(c, http.StatusNotFound, err)
+			failService(c, err)
 			return
 		}
 		ok(c, task)

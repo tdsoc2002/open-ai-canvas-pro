@@ -46,7 +46,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 					}
 				}
 			}
-			if err := tx.AutoMigrate(&model.User{}, &model.AuthSession{}, &model.Task{}, &model.ApiCallLog{}, &model.BillingOrder{}); err != nil {
+			if err := tx.AutoMigrate(&model.User{}, &model.AuthSession{}, &model.Task{}, &model.TaskResourceReference{}, &model.ApiCallLog{}, &model.BillingOrder{}, &model.Resource{}, &model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}); err != nil {
 				t.Fatal(err)
 			}
 			if err := tx.Create(&model.User{ID: "owner", Username: "owner", Role: model.UserRoleUser, Status: model.UserStatusActive}).Error; err != nil {
@@ -131,7 +131,90 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			if len(active.Tasks) != 1 || active.Tasks[0].ID != "generating" {
 				t.Fatal("active status filter was lost")
 			}
-			for _, invalid := range []string{"pagination=cursor&cursor=bad", "pagination=cursor&pageSize=101", "pagination=cursor&videoResultsOnly=true", query + "&activeOnly=true", "pagination=invalid", "cursor=invalid"} {
+			for _, item := range []any{
+				&model.Task{ID: "photos", UserID: "owner", ProjectID: "gallery", Type: "canvas_image", Status: model.TaskStatusSucceeded, CreatedAt: start,
+					ResultJSON: `{"images":[{"resourceId":"one"},{"url":"https://cdn.invalid/expired"},{"storageKey":"resource:two"},{"resourceId":"archived"},{"resourceId":"foreign"},{"resourceId":"pending"},{"resourceId":"deleted"},{"resourceId":"ambiguous"}]}`},
+				&model.Task{ID: "movie", UserID: "owner", ProjectID: "gallery", Type: "canvas_video", Status: model.TaskStatusSucceeded, CreatedAt: start,
+					ResultJSON: `{"video":{"url":"https://cdn.invalid/expired","storageKey":"resource:clip","posterUrl":"https://cdn.invalid/poster"}}`},
+				&model.Task{ID: "gone", UserID: "owner", ProjectID: "gallery", Type: "canvas_video", Status: model.TaskStatusSucceeded, CreatedAt: start, ResultJSON: `{"video":{"url":"https://cdn.invalid/missing"}}`},
+				&model.Task{ID: "other-owner", UserID: "other", ProjectID: "gallery", Type: "canvas_image", Status: model.TaskStatusSucceeded, CreatedAt: start},
+				&model.Task{ID: "unsuccessful", UserID: "owner", ProjectID: "gallery", Type: "canvas_image", Status: model.TaskStatusFailed, CreatedAt: start},
+				&model.Task{ID: "text", UserID: "owner", ProjectID: "gallery", Type: "canvas_text", Status: model.TaskStatusSucceeded, CreatedAt: start},
+				&model.Asset{ID: "invalid-payload", UserID: "owner", Kind: "image", PayloadJSON: "{"},
+				&model.Asset{ID: "ambiguous-copy", UserID: "owner", Kind: "image", PayloadJSON: `{"data":{"storageKey":"resource:ambiguous"},"metadata":{"taskId":"photos"}}`},
+				&model.AssetVersion{ID: "current", AssetID: "asset-two", Version: 1},
+				&model.AssetRepresentation{ID: "repr", TaskID: "photos", AssetVersionID: "current", ResourceID: "two", Role: "output"},
+			} {
+				if err := tx.Create(item).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, id := range []string{"one", "two", "archived", "foreign", "pending", "deleted", "ambiguous", "clip"} {
+				taskID, kind := "photos", "image"
+				if id == "clip" {
+					taskID, kind = "movie", "video"
+				}
+				file := model.Resource{ID: id, UserID: "owner", Kind: kind, Status: model.ResourceStatusReady}
+				if id == "pending" {
+					file.Status = model.ResourceStatusPending
+				} else if id == "foreign" {
+					file.UserID = "other"
+				}
+				if err := tx.Create(&file).Error; err != nil {
+					t.Fatal(err)
+				}
+				if id == "deleted" {
+					continue
+				}
+				asset := model.Asset{ID: "asset-" + id, UserID: "owner", Kind: kind}
+				if id == "archived" {
+					asset.Status = model.AssetVersionStatusArchived
+				} else if id == "two" {
+					taskID = "" // 由版本表现确立关联。
+					asset.PrimaryVersionID = "current"
+				}
+				asset.PayloadJSON = fmt.Sprintf(`{"data":{"storageKey":"resource:%s"},"metadata":{"taskId":"%s"}}`, id, taskID)
+				if err := tx.Create(&asset).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			const media = "pagination=cursor&projectId=gallery&mediaResultsOnly=true&pageSize=2"
+			var first, second, history service.TaskHistoryPage
+			get(media, 200, &first)
+			if len(first.Tasks) != 2 || first.NextCursor == "" || first.Tasks[0].ID != "photos" || first.Tasks[1].ID != "movie" {
+				t.Fatalf("unexpected media page: %+v", first)
+			}
+			get("pagination=cursor&projectId=gallery", 200, &history)
+			if len(history.Tasks) != 5 {
+				t.Fatalf("regular history missing tasks: %+v", history)
+			}
+			for _, page := range []service.TaskHistoryPage{first, history} {
+				for _, task := range page.Tasks {
+					items := task.ArchivedOutputs
+					switch task.ID {
+					case "photos":
+						if len(items) != 2 || items[0].ResourceID != "one" || items[0].OutputIndex != 0 || items[1].ResourceID != "two" || items[1].OutputIndex != 2 || items[1].MediaType != "image" {
+							t.Fatalf("wrong original image positions: %+v", items)
+						}
+					case "movie":
+						if len(items) != 1 || items[0].ResourceID != "clip" || items[0].MediaType != "video" || task.PreviewURL != "/api/resources/clip/file" {
+							t.Fatalf("missing movie output: %+v", task)
+						}
+					default:
+						if len(items) != 0 {
+							t.Fatalf("unavailable outputs must not appear: %+v", items)
+						}
+					}
+				}
+			}
+			get(media+"&cursor="+first.NextCursor, 200, &second)
+			if len(second.Tasks) != 1 || second.Tasks[0].ID != "gone" || second.NextCursor != "" || second.Tasks[0].PreviewURL != "" || first.Tasks[1].PreviewPosterURL != "" {
+				t.Fatalf("unexpected media continuation or temporary URL: %+v", second)
+			}
+			for _, invalid := range []string{
+				"pagination=cursor&cursor=bad", "pagination=cursor&pageSize=101", "pagination=cursor&videoResultsOnly=true", query + "&activeOnly=true", "pagination=invalid", "cursor=invalid",
+				"mediaResultsOnly=true", "pagination=cursor&mediaResultsOnly=true", "pagination=cursor&mediaResultsOnly=invalid", media + "&activeOnly=true", media + "&videoResultsOnly=true", media + "&workbenchKind=image",
+			} {
 				get(invalid, 400, nil)
 			}
 		})

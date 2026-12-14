@@ -308,6 +308,15 @@ func registerWorkspaceResourceFiles(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		if c.Query("fallback") == "1" && c.Query("download") == "1" && c.Query("access") != "1" {
+			delivery, err := svc.PrepareOriginalDownload(ownerKey, c.Param("id"), c.GetHeader("Range"))
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			serveResourceDelivery(c, delivery, "private, no-store", originalDownloadDisposition(delivery.Resource))
+			return
+		}
 		options := resourceAccessOptions(c)
 		// 图片格式转码：客户端在下载时带 format=jpeg，原件为 PNG/WebP 时由平台读取
 		// 原字节转码输出，兜底那些忽略 output_format 参数的模型/渠道。转码不可行或
