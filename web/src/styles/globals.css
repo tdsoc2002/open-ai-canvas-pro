@@ -14755,7 +14755,7 @@
         }
     }
 
-    /* 节点状态徽章：生成中/失败只给内容区不自带状态的节点；“已完成”只在本次刚生成完时出现一次。 */
+    /* 节点状态徽章：生成中/失败只给内容区不自带状态的节点。 */
     .canvas-node-status-chip {
         position: absolute;
         z-index: 20;
@@ -14784,33 +14784,12 @@
         background: color-mix(in srgb, var(--status-error) 16%, transparent);
         color: var(--status-error);
     }
-    .canvas-node-status-chip[data-tone="success"] {
-        background: var(--status-success);
-        box-shadow: 0 4px 14px color-mix(in srgb, var(--status-success) 30%, transparent);
-        color: var(--color-neutral-0);
-        animation: canvas-node-done-chip 2.4s var(--motion-ease-out) both;
-    }
     .canvas-node-status-chip-dot {
         width: 6px;
         height: 6px;
         border-radius: var(--r-full);
         background: currentColor;
         animation: canvas-node-status-pulse 1.4s ease-in-out infinite;
-    }
-    @keyframes canvas-node-done-chip {
-        0% {
-            opacity: 0;
-            transform: translateY(-4px) scale(0.92);
-        }
-        10%,
-        78% {
-            opacity: 1;
-            transform: none;
-        }
-        100% {
-            opacity: 0;
-            transform: translateY(-2px);
-        }
     }
     @keyframes canvas-node-status-pulse {
         0%,

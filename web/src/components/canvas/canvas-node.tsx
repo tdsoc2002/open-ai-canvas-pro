@@ -5,7 +5,6 @@ import {
     AlertCircle,
     BookOpenCheck,
     Brush,
-    Check,
     ChevronRight,
     Copy,
     Download,
@@ -203,7 +202,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const canHoverPlay = onMediaHoverChange && canPlayVideo;
     const generationRevealing = useGenerationReveal(generationStatus, disableMediaEffects);
     const statusShownInContent = canvasNodeRendersStatusContent(data, { isBatchRoot, isEditingContent, hasCustomRenderer: Boolean(renderNodeContent) });
-    const statusBadge = generationStatus === "success" ? (generationRevealing ? generationStatus : undefined) : (generationStatus === "loading" || generationStatus === "error") && !statusShownInContent ? generationStatus : undefined;
+    const statusBadge = (generationStatus === "loading" || generationStatus === "error") && !statusShownInContent ? generationStatus : undefined;
     const canResyncTask = canvasNodeCanResyncTask(data.metadata);
 
     useEffect(() => {
@@ -406,7 +405,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         } as React.CSSProperties
                     }
                 >
-                    {/* 节点状态徽章（对应 #97 决策2）：内容区已展示生成中/失败时不重复；完成徽章只在本次刚生成完时短暂出现。 */}
+                    {/* 节点状态徽章（对应 #97 决策2）：内容区已展示生成中/失败时不重复。 */}
                     {showChrome && statusBadge && data.type !== CanvasNodeType.Frame ? <NodeStatusBadge status={statusBadge} /> : null}
                     <CanvasNodeContent
                         node={data}
@@ -939,11 +938,11 @@ function nodeTypeIcon(node: CanvasNodeData) {
     return Notes;
 }
 
-// 刚生成完成的出现动画窗口：覆盖图片解码等待和完成徽章的停留，过后撤掉标记，避免重复播放。
+// 刚生成完成的出现动画窗口：覆盖图片解码等待，过后撤掉标记，避免重复播放。
 const GENERATION_REVEAL_MS = 2600;
 
 /**
- * 只有本次挂载期间亲眼看到“生成中 → 完成”的节点才播放出现动画与完成徽章；
+ * 只有本次挂载期间亲眼看到“生成中 → 完成”的节点才播放出现动画；
  * 刷新页面、滚动回视口或切换 LOD 重新挂载的已完成节点保持静止。
  */
 function useGenerationReveal(status: string | undefined, disabled: boolean) {
@@ -962,7 +961,7 @@ function useGenerationReveal(status: string | undefined, disabled: boolean) {
 }
 
 // 节点状态徽章（对应 #97 决策2：左上角状态指示）。生成中/失败只用于内容区不自带状态的节点。
-function NodeStatusBadge({ status }: { status: "loading" | "success" | "error" }) {
+function NodeStatusBadge({ status }: { status: "loading" | "error" }) {
     if (status === "loading") {
         return (
             <div className="canvas-node-status-chip" data-tone="loading" role="status">
@@ -971,18 +970,10 @@ function NodeStatusBadge({ status }: { status: "loading" | "success" | "error" }
             </div>
         );
     }
-    if (status === "error") {
-        return (
-            <div className="canvas-node-status-chip" data-tone="error">
-                <AlertCircle aria-hidden="true" strokeWidth={2} />
-                生成失败
-            </div>
-        );
-    }
     return (
-        <div className="canvas-node-status-chip" data-tone="success" role="status">
-            <Check aria-hidden="true" strokeWidth={2.5} />
-            已完成
+        <div className="canvas-node-status-chip" data-tone="error">
+            <AlertCircle aria-hidden="true" strokeWidth={2} />
+            生成失败
         </div>
     );
 }
