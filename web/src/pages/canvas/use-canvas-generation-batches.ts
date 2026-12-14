@@ -80,8 +80,11 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                     const node = nodeById.get(target.nodeId);
                     if (!node) throw new Error(translate("canvasPage.batches.targetMissingRegenerate"));
                     return {
-                        id: nanoid(), ...target, status: "waiting" as const, retryCount: 0,
-                        inputSnapshot: mode === "batch_image" ? target.inputSnapshot ?? createCanvasBatchInputSnapshot(node, nodesRef.current, connectionsRef.current, assets) : undefined,
+                        id: nanoid(),
+                        ...target,
+                        status: "waiting" as const,
+                        retryCount: 0,
+                        inputSnapshot: mode === "batch_image" ? (target.inputSnapshot ?? createCanvasBatchInputSnapshot(node, nodesRef.current, connectionsRef.current, assets)) : undefined,
                     };
                 });
             } catch (error) {
@@ -129,8 +132,13 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                     if (batch.projectId !== projectId) return batch;
                     let batchChanged = false;
                     const nextItems = batch.items.map((item) => {
-                        if (item.status === "succeeded" || item.status === "failed" || item.status === "cancelled") return item;
                         const node = nodeById.get(item.nodeId);
+                        if (item.status === "succeeded" || item.status === "cancelled") return item;
+                        // 观察中断后的原任务仍可能被后台交付，回读到同一任务后再更新批次。
+                        if (item.status === "failed") {
+                            const sameAttempt = item.taskId ? item.taskId === node?.metadata?.taskId : item.clientOperationId && item.clientOperationId === node?.metadata?.taskClientOperationId;
+                            if (!sameAttempt || !node?.metadata?.serverDelivery || !node.metadata.taskId || node.metadata.status !== "success") return item;
+                        }
                         let patch: Partial<CanvasGenerationBatchItem> | null = null;
                         if (!node) {
                             patch = { status: "failed", errorDetails: translate("canvasPage.batches.targetMissing") };
@@ -141,8 +149,9 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                             patch = {
                                 status: node.metadata.taskStatus === "cancelled" ? "cancelled" : "failed",
                                 taskId: node.metadata.taskId,
+                                clientOperationId: node.metadata.taskClientOperationId,
                                 errorDetails,
-                                costUncertain: isGenerationCostUncertainError(new Error(errorDetails)),
+                                costUncertain: Boolean(node.metadata.serverDelivery && !node.metadata.taskId) || isGenerationCostUncertainError(new Error(errorDetails)),
                             };
                         } else if (node.metadata?.taskId) {
                             const taskStatus = node.metadata.taskStatus;
@@ -152,7 +161,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                                 status: taskStatus === "queued" ? "queued" : taskStatus === "failed" ? "failed" : taskStatus === "cancelled" ? "cancelled" : "running",
                                 errorDetails: undefined,
                             };
-                        } else if (item.status === "submitting" && !controllersRef.current.has(batchItemKey(batch.id, item.id))) {
+                        } else if (item.status === "submitting" && !node.metadata?.serverDelivery && !controllersRef.current.has(batchItemKey(batch.id, item.id))) {
                             patch = { status: "waiting", errorDetails: undefined };
                         }
                         if (!patch || !itemChanged(item, patch)) return item;
@@ -204,15 +213,13 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
             for (const sourceNode of currentNodes) {
                 for (const batch of sourceNode.metadata?.generationBatches || []) {
                     if (batch.projectId !== projectId || batch.status === "completed" || batch.status === "cancelled") continue;
-                    let batchAvailableSlots = batch.concurrency
-                        ? Math.max(0, batch.concurrency - batch.items.filter((item) => ["submitting", "queued", "running"].includes(item.status)).length)
-                        : Number.POSITIVE_INFINITY;
+                    let batchAvailableSlots = batch.concurrency ? Math.max(0, batch.concurrency - batch.items.filter((item) => ["submitting", "queued", "running"].includes(item.status)).length) : Number.POSITIVE_INFINITY;
                     for (const item of batch.items) {
                         if (item.status !== "waiting" || availableSlots <= 0 || batchAvailableSlots <= 0) continue;
                         const node = nodeById.get(item.nodeId);
                         if (!node) continue;
                         // 已绑定任务或已有成品的节点交给恢复/对账链路处理，绝不重复提交。
-                        if (node.metadata?.taskId || (node.metadata?.status === "success" && node.metadata.content && !batchOutputResultPending(node.metadata))) continue;
+                        if (node.metadata?.taskId || (node.metadata?.serverDelivery && node.metadata.status === "loading") || (node.metadata?.status === "success" && node.metadata.content && !batchOutputResultPending(node.metadata))) continue;
                         candidates.push({ batch, item, node });
                         availableSlots -= 1;
                         batchAvailableSlots -= 1;
@@ -263,14 +270,18 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
             const failedItems = batch.items.filter((item) => item.status === "failed" && (!itemId || item.id === itemId));
             if (!failedItems.length) return message.info(translate("canvasPage.batches.nothingToRetry"));
             const nodeById = new Map(nodesRef.current.map((node) => [node.id, node]));
+            const awaitingDelivery = failedItems.filter((item) => {
+                const meta = nodeById.get(item.nodeId)?.metadata;
+                return meta?.serverDelivery && meta.taskId && (meta.taskCanRecoverMedia || (meta.taskStatus !== "failed" && meta.taskStatus !== "cancelled"));
+            });
+            if (awaitingDelivery.length) message.warning("已提交的任务请在原节点重新获取或恢复保存，未重复生成");
             const blockedItems = failedItems.filter((item) => {
                 const node = nodeById.get(item.nodeId);
                 return unchangedModeratedPrompt(node?.metadata, item.inputSnapshot?.prompt ?? (node ? nodeGenerationPrompt(node) : ""));
             });
-            const retryableItems = failedItems.filter((item) => !blockedItems.includes(item));
-            if (blockedItems.length) message.warning(blockedItems.some((item) => item.inputSnapshot)
-                ? translate("canvasPage.batches.tasksBlocked", { count: blockedItems.length })
-                : translate("canvasPage.batches.shotsBlocked", { count: blockedItems.length }));
+            const retryableItems = failedItems.filter((item) => !blockedItems.includes(item) && !awaitingDelivery.includes(item));
+            if (blockedItems.length)
+                message.warning(blockedItems.some((item) => item.inputSnapshot) ? translate("canvasPage.batches.tasksBlocked", { count: blockedItems.length }) : translate("canvasPage.batches.shotsBlocked", { count: blockedItems.length }));
             if (!retryableItems.length) return;
             const retry = async () => {
                 const retryContexts = new Map<string, Awaited<ReturnType<typeof createGenerationRetryContext>>>();
@@ -289,7 +300,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                             const batches = (node.metadata?.generationBatches || []).map((currentBatch) => {
                                 if (currentBatch.id !== batchId) return currentBatch;
                                 const items = currentBatch.items.map((item) =>
-                                    retryItemIds.has(item.id) ? { ...item, status: "waiting" as const, taskId: undefined, errorDetails: undefined, costUncertain: false, retryCount: item.retryCount + 1 } : item,
+                                    retryItemIds.has(item.id) ? { ...item, status: "waiting" as const, taskId: undefined, clientOperationId: undefined, errorDetails: undefined, costUncertain: false, retryCount: item.retryCount + 1 } : item,
                                 );
                                 const nextBatch = { ...currentBatch, items, updatedAt: new Date().toISOString() };
                                 return { ...nextBatch, status: generationBatchStatus(nextBatch) };
@@ -308,7 +319,9 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                                           attemptGroupId: retryContext.attemptGroupId,
                                           taskClientOperationId: retryContext.clientOperationId,
                                       }
-                                    : {}),
+                                    : node.metadata?.serverDelivery && !node.metadata.taskId
+                                      ? { serverDelivery: true, taskClientOperationId: node.metadata.taskClientOperationId }
+                                      : {}),
                             },
                         };
                     }),
@@ -348,9 +361,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                 onOk: () => {
                     const latestNodeById = new Map(nodesRef.current.map((node) => [node.id, node]));
                     const latestBatch = findBatch(nodesRef.current, sourceNodeId, batchId);
-                    const latestStoppableItems = latestBatch
-                        ? latestBatch.items.filter((item) => item.status === "waiting" && stoppableItems.some((candidate) => candidate.id === item.id) && !latestNodeById.get(item.nodeId)?.metadata?.taskId)
-                        : [];
+                    const latestStoppableItems = latestBatch ? latestBatch.items.filter((item) => item.status === "waiting" && stoppableItems.some((candidate) => candidate.id === item.id) && !latestNodeById.get(item.nodeId)?.metadata?.taskId) : [];
                     const stoppableIds = new Set(latestStoppableItems.map((item) => item.id));
                     updateBatch(sourceNodeId, batchId, (current) => {
                         const items = current.items.map((item) => (stoppableIds.has(item.id) ? { ...item, status: "cancelled" as const, errorDetails: undefined } : item));

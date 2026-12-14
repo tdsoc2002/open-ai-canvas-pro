@@ -7,7 +7,8 @@ import { fitImageNodeSize, fitNodeSize, imageNodeSizeFromRatio, preserveImageNod
 import { compositeEmotionImage } from "@/lib/canvas/canvas-emotion";
 import { storeGeneratedAudio } from "@/services/api/audio";
 import { storeGeneratedVideo } from "@/services/api/video";
-import { parseBackendGenerationResult } from "@/services/api/generation-task";
+import { parseBackendGenerationResult, type BackendGenerationResult } from "@/services/api/generation-task";
+import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import type { GenerationTask, GenerationTaskOutput } from "@/services/api/task-center";
 import { resolveMediaUrl, resolveVideoMediaUrl, type UploadedFile } from "@/services/file-storage";
 import { resolveImageUrl, uploadImage, type UploadedImage } from "@/services/image-storage";
@@ -241,7 +242,7 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
         if (!result.video?.storageKey && !result.video?.dataUrl) throw new Error("后端任务没有返回视频");
         const video = result.video.storageKey ? await resolveGeneratedStoredVideo({ ...result.video, storageKey: result.video.storageKey }) : await storeGeneratedVideo({ url: result.video.dataUrl, mimeType: result.video.mimeType || "video/mp4" });
         const poster = task.previewPosterUrl?.trim();
-        const previewContent = outputIndex === 0 && task.previewKind !== "image" && poster && poster !== result.video.dataUrl && poster !== video.url ? poster : undefined;
+        const previewContent = !video.preview && outputIndex === 0 && task.previewKind !== "image" && poster && poster !== result.video.dataUrl && poster !== video.url ? poster : undefined;
         const completion = completedTaskMetadata(task);
         if (node.metadata?.videoDraftStage === "draft_generating") {
             const draftTaskId = task.providerRequestId?.trim();
@@ -299,26 +300,19 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
     };
 }
 
-type GeneratedVideoResult = {
-    dataUrl: string;
-    storageKey?: string;
-    width?: number;
-    height?: number;
-    durationMs?: number;
-    bytes?: number;
-    mimeType?: string;
-};
-
 /**
  * 已持久化的视频通过受鉴权的播放地址交付；整段 Blob 缓存不参与成功判定。
  * 地址解析失败仍向上传播，不能用任务里的旧地址掩盖资源失效或访问失败。
  */
-async function resolveGeneratedStoredVideo(result: GeneratedVideoResult & { storageKey: string }): Promise<UploadedFile> {
+async function resolveGeneratedStoredVideo(result: NonNullable<BackendGenerationResult["video"]> & { storageKey: string }): Promise<UploadedFile> {
     const url = await resolveVideoMediaUrl(result.storageKey, result.dataUrl || "");
     if (!url) throw new Error("生成视频资源地址为空，未标记为成功");
+    const preview = result.videoPreview;
+    const posterId = resourceIdFromStorageKey(preview?.storageKey);
     return {
         url,
         storageKey: result.storageKey,
+        preview: preview && posterId && preview.storageKey !== result.storageKey ? { ...preview, url: resourceFileUrl(posterId) } : undefined,
         width: result.width,
         height: result.height,
         durationMs: result.durationMs,
@@ -367,7 +361,8 @@ export async function applyMaterializedGenerationTaskResultToNodes(nodes: Canvas
         }
         result.images = images;
     } else if (asset.kind === "video") {
-        result.video = { dataUrl: asset.data.url, ...asset.data };
+        const videoPreview = asset.data.storageKey && asset.data.storageKey === result.video?.storageKey ? result.video.videoPreview : undefined;
+        result.video = { dataUrl: asset.data.url, ...asset.data, videoPreview };
         previewPosterUrl = (asset.coverUrl !== asset.data.url ? asset.coverUrl : "") || (output.outputIndex === 0 ? task.previewPosterUrl : undefined);
     } else if (asset.kind === "audio") {
         result.audio = { dataUrl: asset.data.url, ...asset.data };
@@ -403,7 +398,8 @@ export async function applyMaterializedGenerationTaskResultToNodes(nodes: Canvas
 
 export function generationTaskOutputsApplied(node: CanvasNodeData, task: GenerationTask, nodes: CanvasNodeData[] = [node]) {
     if (batchOutputResultPending(node.metadata)) return false;
-    if (generationTaskMode(task) !== "text") {
+    const mode = generationTaskMode(task);
+    if (mode !== "text") {
         const assets = useAssetStore.getState().assets;
         const hasBoundAsset = (item: CanvasNodeData) => Boolean(item.metadata?.assetId && findCanvasNodeAsset(assets, item, task.projectId || "")?.id === item.metadata.assetId);
         if (!hasBoundAsset(node)) return false;
@@ -417,8 +413,24 @@ export function generationTaskOutputsApplied(node: CanvasNodeData, task: Generat
     }
     if (node.metadata?.layerExtraction?.extractionTaskId === task.id && node.metadata.content) return true;
     if (node.metadata?.taskId !== task.id || node.metadata.status !== "success" || !node.metadata.content) return false;
-    if (generationTaskMode(task) !== "image") return true;
-    const count = parseBackendGenerationResult(task).images?.length || 1;
+    if (mode !== "image" && mode !== "video") return true;
+    // 旧图仍可能有完整的素材引用。只有当前任务的原件才算交付，不能仅凭 taskId 和 success 判断。
+    const result = task.resultJson ? parseBackendGenerationResult(task) : undefined;
+    const media = node.metadata;
+    const outputResource = (index: number) => resourceIdFromStorageKey((mode === "image" ? result?.images?.[index] : result?.video)?.storageKey || task.outputs?.find((output) => output.outputIndex === index)?.providerArtifactRef);
+    const first = outputResource(0);
+    if (mode === "video") return !first || resourceIdFromStorageKey(media.storageKey) === first;
+    const count = result?.images?.length || task.outputs?.length || 1;
+    if (!media.imageLayerGroup && !media.layerExtraction && !media.emotionEdit) {
+        if (count === 1 && first && resourceIdFromStorageKey(media.storageKey) !== first) return false;
+        if (count > 1) {
+            const children = nodes.filter((item) => item.metadata?.batchRootId === node.id && media.batchChildIds?.includes(item.id));
+            for (let index = 0; index < count; index++) {
+                const expected = outputResource(index);
+                if (expected && !children.some((child) => resourceIdFromStorageKey(child.metadata?.storageKey) === expected)) return false;
+            }
+        }
+    }
     return node.metadata.generationOutputCount === count || (count > 1 && (node.metadata.batchChildIds?.length || 0) >= count);
 }
 
@@ -684,7 +696,7 @@ export async function buildExperimentalImageLayerResult(root: CanvasNodeData, no
 }
 
 export async function syncGenerationTaskToCanvasStore(task: GenerationTask) {
-    if (task.status !== "succeeded" || !task.projectId) return false;
+    if (task.status !== "succeeded" || !task.projectId || task.serverDelivery) return false;
     // 短剧任务使用业务项目 ID，不能拿它请求同名的画布项目。
     const domainProjectId = task.clientContext?.domainProjectId || generationTaskInput(task)?.metadata?.domainProjectId;
     if (domainProjectId === task.projectId || !generationTaskNodeId(task)) return false;
@@ -694,17 +706,20 @@ export async function syncGenerationTaskToCanvasStore(task: GenerationTask) {
         if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
         if (!project) return false;
         const node = findGenerationTaskNode(project.nodes, task);
-        if (!node) return false;
+        if (!node || node.metadata?.serverDelivery) return false;
+        // 任务中心可能拿到旧快照。换任务或解除绑定后，原件只能由用户主动添加。
+        if ((task.type === "canvas_image" || task.type === "canvas_video") && node.metadata?.taskId !== task.id) return false;
         if (generationTaskOutputsApplied(node, task, project.nodes)) return false;
         if (generationTaskMode(task) !== "text") {
             const { consumeGenerationTaskNode } = await import("@/services/project-asset-sync");
-            const { applyCanvasGenerationTaskNodeEffect } = await import("@/services/canvas-generation-consumer");
+            const { applyCanvasGenerationTaskNodeEffect, canRecoverArchivedCanvasMedia, recoverArchivedCanvasMedia } = await import("@/services/canvas-generation-consumer");
             const { attachNodeEffectKey } = await import("@/services/generation-task-materializer");
             const nodesRef = {
                 get current() {
                     return useCanvasStore.getState().projects.find((item) => item.id === project.id)?.nodes || [];
                 },
             };
+            const setNodes = (update: CanvasNodeData[] | ((current: CanvasNodeData[]) => CanvasNodeData[])) => useCanvasStore.getState().updateProject(project.id, { nodes: typeof update === "function" ? update(nodesRef.current) : update });
             const apply = async ({ task: materialized, output, effectKey, signal }: { task: GenerationTask; output: GenerationTaskOutput; effectKey: string; signal?: AbortSignal }) => {
                 await applyCanvasGenerationTaskNodeEffect({
                     projectId: project.id,
@@ -714,15 +729,20 @@ export async function syncGenerationTaskToCanvasStore(task: GenerationTask) {
                     effectKey,
                     signal,
                     nodesRef,
-                    setNodes: (update) => useCanvasStore.getState().updateProject(project.id, { nodes: typeof update === "function" ? update(nodesRef.current) : update }),
+                    setNodes,
                 });
             };
-            const materialized = await consumeGenerationTaskNode(task, node.id, 0, apply, { signal, managed: true });
-            const current = nodesRef.current.find((item) => item.id === node.id);
-            if (current && !generationTaskOutputsApplied(current, materialized, nodesRef.current)) {
-                const output = materialized.outputs?.find((item) => item.outputIndex === 0);
-                if (!output) throw new Error("生成任务没有可恢复的输出");
-                await apply({ task: materialized, output, effectKey: attachNodeEffectKey(task.id, node.id, 0), signal });
+            try {
+                const materialized = await consumeGenerationTaskNode(task, node.id, 0, apply, { signal, managed: true });
+                const current = nodesRef.current.find((item) => item.id === node.id);
+                if (current && !generationTaskOutputsApplied(current, materialized, nodesRef.current)) {
+                    const output = materialized.outputs?.find((item) => item.outputIndex === 0);
+                    if (!output) throw new Error("生成任务没有可恢复的输出");
+                    await apply({ task: materialized, output, effectKey: attachNodeEffectKey(task.id, node.id, 0), signal });
+                }
+            } catch (error) {
+                if (signal.aborted || !canRecoverArchivedCanvasMedia(task, error)) throw error;
+                if (!(await recoverArchivedCanvasMedia({ projectId: project.id, nodeId: node.id, task, signal, nodesRef, setNodes }))) throw error;
             }
             return true;
         }

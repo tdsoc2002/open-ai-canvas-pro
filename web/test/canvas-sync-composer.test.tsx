@@ -13,10 +13,10 @@ test("unconfirmed sync prevents sending without disabling the real Agent input",
     expect(markup).not.toContain('contenteditable="false"');
 });
 
-test("在独立 DOM 中验证同步状态和缺图时的手动保存提示", () => {
-    const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-save-status.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
+test("在独立 DOM 中验证同步提示和视频找回", () => {
+    const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-video-recovery.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
     const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
     expect(result.exitCode, output).toBe(0);
-    expect(output).toContain("2 pass");
+    expect(output).toContain("4 pass");
     expect(output).toContain("0 fail");
 }, 35000);

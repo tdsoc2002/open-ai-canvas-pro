@@ -19,6 +19,7 @@ import { PREVIS_DEFAULT_WORLD } from "@/lib/canvas/previs/previs-world";
 import { uploadImage } from "@/services/image-storage";
 import { uploadMediaFile } from "@/services/file-storage";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
+import { hasRemoteUserDataSyncSession, saveCanvasNodeBindings, prepareCanvasForCloudAction } from "@/services/user-data-sync";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type Position } from "@/types/canvas";
 import type { PrevisCanvasExport, PrevisScene, PrevisSceneOutput } from "@/types/previs";
@@ -157,6 +158,7 @@ export function useCanvasPrevis({
     const applyPrevisOutput = useCallback(
         async (output: PrevisSceneOutput) => {
             const outputProjectId = projectId;
+            const scope = getActiveUserScope();
             if (projectIdRef.current !== outputProjectId) throw new Error(translate("canvasPage.previs.projectSwitched"));
             const sourceNodeAtStart = nodesRef.current.find((item) => item.id === previsNodeId);
             if (!sourceNodeAtStart || sourceNodeAtStart.metadata?.previsSceneId !== output.scene.id) throw new Error(translate("canvasPage.previs.shotMissing"));
@@ -172,13 +174,23 @@ export function useCanvasPrevis({
             const outputProject = useCanvasStore.getState().projects.find((item) => item.id === outputProjectId);
             const sourceNode = nodesRef.current.find((item) => item.id === sourceNodeId);
             const latestScene = outputProject?.previsScenes.find((item) => item.id === output.scene.id);
-            if (projectIdRef.current !== outputProjectId || !outputProject || !sourceNode || sourceNode.metadata?.previsSceneId !== output.scene.id || !latestScene || !latestScene.shots.some((shot) => shot.id === output.shot.id))
+            if (
+                getActiveUserScope() !== scope ||
+                projectIdRef.current !== outputProjectId ||
+                !outputProject ||
+                !sourceNode ||
+                sourceNode.metadata?.previsSceneId !== output.scene.id ||
+                !latestScene ||
+                !latestScene.shots.some((shot) => shot.id === output.shot.id)
+            )
                 throw new Error(translate("canvasPage.previs.changedDuringOutput"));
             const previewId = sourceNode.metadata?.previsPreviewNodeId || `image-previs-${Date.now()}`;
             const mergedScene = mergePrevisOutputPreview(latestScene, { sceneId: output.scene.id, shotId: output.shot.id, previewNodeId: previewId });
             if (!mergedScene) throw new Error(translate("canvasPage.previs.shotChangedDuringOutput"));
             const previewSize = fitImageNodeSize(image.width, image.height);
-            const nextNodes = [...nodesRef.current];
+            const baseNodes = nodesRef.current;
+            const baseConnections = connectionsRef.current;
+            const nextNodes = [...baseNodes];
             const previewIndex = nextNodes.findIndex((item) => item.id === previewId);
             const existingPreview = previewIndex >= 0 ? nextNodes[previewIndex] : null;
             const previewNode: CanvasNodeData = {
@@ -316,11 +328,26 @@ export function useCanvasPrevis({
                 if (assetId) return { ...item, metadata: { ...item.metadata, assetId } };
                 return item.id === sourceNode.id ? { ...item, metadata: { ...item.metadata, ...previsMetadata } } : item;
             });
+            if (
+                scope !== getActiveUserScope() ||
+                projectIdRef.current !== outputProjectId ||
+                nodesRef.current !== baseNodes ||
+                connectionsRef.current !== baseConnections ||
+                currentPrevisScenes(projectId, []).find((scene) => scene.id === output.scene.id) !== latestScene
+            )
+                throw new Error(translate("canvasPage.previs.changedDuringOutput"));
             nodesRef.current = finalizedNodes;
             connectionsRef.current = nextConnections;
             setNodes(finalizedNodes);
             setConnections(nextConnections);
             savePrevisScene(mergedScene);
+            if (hasRemoteUserDataSyncSession())
+                await saveCanvasNodeBindings(
+                    projectId,
+                    finalizedNodes,
+                    finalizedNodes.filter((item) => producedIds.has(item.id)),
+                    nextConnections,
+                );
         },
         [connectionsRef, previsNodeId, domainProjectId, nodesRef, projectId, savePrevisScene, setConnections, setNodes],
     );
@@ -398,6 +425,14 @@ export function useCanvasPrevis({
             setConnections(connectionsRef.current);
             setSelectedNodeIds(new Set(added.map((node) => node.id)));
             setSelectedConnectionId(null);
+            if (hasRemoteUserDataSyncSession()) {
+                const images = added.filter((node) => node.type === CanvasNodeType.Image);
+                if (images.length) await saveCanvasNodeBindings(projectId, nodesRef.current, images, connectionsRef.current);
+                else {
+                    useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current, connections: connectionsRef.current });
+                    await prepareCanvasForCloudAction(projectId);
+                }
+            }
         },
         [connectionsRef, domainProjectId, message, nodesRef, previsNodeId, projectId, setConnections, setNodes, setSelectedConnectionId, setSelectedNodeIds],
     );

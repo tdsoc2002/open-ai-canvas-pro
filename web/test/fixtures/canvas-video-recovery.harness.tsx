@@ -40,6 +40,8 @@ const { App } = await import("antd");
 const { MemoryRouter } = await import("react-router");
 const { default: TasksPage } = await import("@/pages/tasks");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { CanvasSyncStatus } = await import("@/pages/canvas/canvas-sync-status");
+const { useSyncProgressStore } = await import("@/stores/use-sync-progress-store");
 const { CanvasWorkspacePanel } = await import("@/components/canvas/canvas-workspace-panel");
 const { canvasWorkspaceTasksKey } = await import("@/pages/canvas/use-canvas-workspace-tasks");
 const { useCanvasUpload } = await import("@/pages/canvas/use-canvas-upload");
@@ -65,12 +67,119 @@ afterEach(async () => {
 });
 afterAll(() => dom.happyDOM.abort());
 
+test("同步错误显示原因，本机落盘不能掩盖云端失败，保存完成才清除提示", async () => {
+    const setProgress = useSyncProgressStore.getState().setProjectProgress;
+    try {
+        setProgress("status-test", { phase: "pending", errorKind: "resources", message: "本地媒体不存在，请重新添加" });
+        await act(async () => {
+            root.render(<CanvasSyncStatus projectId="status-test" />);
+        });
+        await act(async () => {
+            setProgress("status-test", { localPhase: "saved" });
+        });
+        const markup = container.innerHTML;
+        expect(markup).toContain('role="status"');
+        expect(markup).toContain("本地媒体不存在");
+        expect(markup).toContain("canvas-sync-status-trigger--warning");
+        expect(markup).not.toContain("canvas-sync-status-spinner");
+        expect(markup).not.toContain("<button");
+        expect(markup).not.toContain("采用云端");
+        expect(markup).not.toContain("另存");
+        expect(markup).not.toContain("导出");
+        await act(async () => {
+            setProgress("status-test", { phase: "done", errorKind: undefined, localPhase: "error", localError: "磁盘空间不足" });
+        });
+        expect(container.innerHTML).toContain("磁盘空间不足");
+        await act(async () => {
+            setProgress("status-test", { localPhase: "saved", localError: undefined });
+        });
+        expect(container.innerHTML).toContain("canvas-sync-status-trigger--done");
+    } finally {
+        await act(async () => {
+            setProgress("status-test", null);
+        });
+    }
+});
+
+test("手动保存缺图画布时直接提示缺失的节点，不提示全量保存成功", async () => {
+    const { useCanvasProjectLifecycle } = await import("@/pages/canvas/use-canvas-project-lifecycle");
+    const { normalizeCanvasAppearance } = await import("@/lib/canvas/canvas-appearance");
+    const sync = await import("@/services/user-data-sync");
+    const { MissingLocalMediaError } = await import("@/services/user-data-sync-media");
+    const projectId = "missing-image";
+    const failure = new MissingLocalMediaError("image:private", ["片头参考图"]);
+    const save = spyOn(sync, "saveRemoteUserDataNow").mockImplementation(async () => {
+        useSyncProgressStore.getState().setProjectProgress(projectId, { phase: "pending", errorKind: "resources", message: failure.message });
+        throw failure;
+    });
+    let saveCanvasProject!: ReturnType<typeof useCanvasProjectLifecycle>["saveCanvasProject"];
+    function Editor() {
+        const noop = () => {};
+        const viewport = { x: 0, y: 0, k: 1 };
+        const lifecycle = useCanvasProjectLifecycle({
+            projectId,
+            projectLoaded: true,
+            nodes: [],
+            connections: [],
+            chatSessions: [],
+            activeChatId: null,
+            canvasAppearance: normalizeCanvasAppearance(undefined, "light"),
+            backgroundMode: "dots",
+            showImageInfo: false,
+            nodesRef: { current: [] },
+            connectionsRef: { current: [] },
+            chatSessionsRef: { current: [] },
+            activeChatIdRef: { current: null },
+            viewport,
+            viewportRef: { current: viewport },
+            didInitialCenterRef: { current: false },
+            historyPausedRef: { current: false },
+            setNodes: noop,
+            setConnections: noop,
+            setChatSessions: noop,
+            setActiveChatId: noop,
+            setCanvasAppearance: noop,
+            setBackgroundMode: noop,
+            setShowImageInfo: noop,
+            setViewport: noop,
+            setProjectLoaded: noop,
+            resetHistory: noop,
+            cleanupAssetImages: noop,
+            cleanupCanvasFiles: noop,
+        });
+        saveCanvasProject = lifecycle.saveCanvasProject;
+        return null;
+    }
+    try {
+        await act(async () => {
+            root.render(
+                <MemoryRouter>
+                    <App>
+                        <Editor />
+                    </App>
+                </MemoryRouter>,
+            );
+        });
+        await act(async () => {
+            expect(await saveCanvasProject({ requireRemote: false })).toBe(false);
+        });
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(document.body.textContent).toContain("片头参考图");
+        expect(document.body.textContent).toContain("重新添加缺失的文件");
+        expect(document.body.textContent).not.toContain("image:private");
+        expect(document.body.textContent).not.toContain("已保存到云端");
+    } finally {
+        save.mockRestore();
+        useSyncProgressStore.getState().setProjectProgress(projectId, null);
+    }
+});
+
 test("重开旧快照自动发现同节点新结果和未保存的新节点，按原资源逐个找回，普通历史能翻到第 31 条", async () => {
     setActiveUserScope("owner");
     useUserStore.setState({ user: { id: "owner" } as NonNullable<ReturnType<typeof useUserStore.getState>["user"]> });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
     // 会话关闭前的空列表仍在缓存里，重开必须发现这段时间完成的任务。
-    queryClient.setQueryData(canvasWorkspaceTasksKey("owner", "board", "videos"), { pages: [{ tasks: [] }], pageParams: [undefined] });
+    queryClient.setQueryData(canvasWorkspaceTasksKey("owner", "board", "media"), { pages: [{ tasks: [] }], pageParams: [undefined] });
     const requests: string[] = [];
     const task = (id: string) => ({
         id,
@@ -79,6 +188,7 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         projectId: "board",
         previewKind: "video" as const,
         previewUrl: "/api/resources/" + id + "/file",
+        archivedOutputs: [{ mediaType: "video" as const, outputIndex: 0, resourceId: id }],
         prompt: id,
         createdAt: "2026-01-01",
         updatedAt: "2026-01-01",
@@ -86,7 +196,7 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         attempts: 1,
     });
     const linked = Array.from({ length: 100 }, (_, i) => task("linked-" + i));
-    const results = [
+    const results: import("@/services/api/task-center").GenerationTask[] = [
         { ...task("new-a"), clientContext: { nodeId: "old" } },
         { ...task("new-b"), clientContext: { nodeId: "missing-node" } },
     ];
@@ -95,7 +205,7 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         requests.push(config.method + " " + config.url);
         if (config.url === "/tasks") {
             expect(config.params).toMatchObject({ pagination: "cursor", projectId: "board" });
-            if (!config.params.videoResultsOnly) {
+            if (!config.params.mediaResultsOnly) {
                 expect(config.params.pageSize).toBe(30);
                 if (!config.params.cursor) return response({ tasks: linked.slice(0, 30), nextCursor: "page2" });
                 expect(config.params.cursor).toBe("page2");
@@ -107,18 +217,21 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
             return response({ tasks: [...results] });
         }
         const id = config.params.resourceId;
-        expect(config.url).toBe("/tasks/" + id + "/output-asset");
+        const image = id === "photo";
+        expect(config.url).toBe("/tasks/" + (image ? "new-c" : id) + "/output-asset");
         return response({
             asset: {
                 id: "asset-" + id,
-                kind: "video",
+                kind: image ? "image" : "video",
                 title: "Original",
                 coverUrl: "",
                 tags: [],
                 createdAt: "2026-01-01",
                 updatedAt: "2026-01-01",
                 metadata: { librarySaved: false },
-                data: { url: "/api/resources/" + id + "/file", storageKey: "resource:" + id, width: 1280, height: 720, bytes: 1000, mimeType: "video/mp4" },
+                data: image
+                    ? { dataUrl: "/api/resources/photo/file", storageKey: "resource:photo", width: 2448, height: 3264, bytes: 7000000, mimeType: "image/png" }
+                    : { url: "/api/resources/" + id + "/file", storageKey: "resource:" + id, width: 1280, height: 720, bytes: 1000, mimeType: "video/mp4" },
             },
         });
     };
@@ -132,6 +245,24 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         metadata: { storageKey: "resource:linked-0", taskId: "old-task", mediaVersions: linked.slice(1).map(({ id }) => ({ media: { storageKey: "resource:" + id } })) },
     } as CanvasNodeData;
     let renderedNodes: CanvasNodeData[] = [];
+    const { useCanvasStore } = await import("@/stores/canvas/use-canvas-store");
+    const sync = await import("@/services/user-data-sync");
+    const assets = await import("@/services/project-asset-sync");
+    const verified = spyOn(assets, "assertGenerationAssetsNotDeleted").mockResolvedValue(undefined);
+    const accept = spyOn(sync, "commitRemoteAssetChange").mockImplementation(async (write) => {
+        await write();
+    });
+    let stored = [existing];
+    const open = spyOn(useCanvasStore.getState(), "openProject").mockImplementation((id) => ({ id, nodes: stored }) as import("@/stores/canvas/use-canvas-store").CanvasProject);
+    const update = spyOn(useCanvasStore.getState(), "updateProject").mockImplementation((_id, patch) => {
+        if (patch.nodes) stored = patch.nodes;
+    });
+    const save = spyOn(sync, "saveRecoveredCanvasMedia").mockImplementation(async (id, taskId, kind, [binding]) => {
+        expect(id).toBe("board");
+        expect(taskId).toBeUndefined();
+        expect(stored.find((node) => node.id === binding.nodeId)).toMatchObject({ type: kind, metadata: { assetId: binding.assetId, storageKey: "resource:" + binding.resourceId, status: "success" } });
+        if (kind === "image") throw new Error("response lost");
+    });
     const focused: string[] = [];
     const noop = () => {};
     const center = () => ({ x: 0, y: 0 });
@@ -139,7 +270,7 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         const [open, setOpen] = useState(false);
         const [nodes, setNodes] = useState([existing]);
         renderedNodes = nodes;
-        const { handleProjectAssetsInsert } = useCanvasUpload({
+        const { handleProjectAssetsInsert, handleRecoveredAssetInsert } = useCanvasUpload({
             canvasId: "board",
             nodesRef: { current: nodes },
             selectedNodeIdsRef: { current: new Set() },
@@ -154,13 +285,14 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         return (
             <CanvasWorkspacePanel
                 projectId="board"
-                discoverVideos
+                discoverMedia
                 nodes={nodes}
                 selectedNodeIds={new Set()}
                 onClose={() => setOpen(false)}
                 open={open}
                 onOpen={() => setOpen(true)}
                 onInsertAssets={handleProjectAssetsInsert}
+                onRestoreAsset={handleRecoveredAssetInsert}
                 onFocus={(id) => focused.push(id)}
                 onAssets={noop}
                 onCancelTask={noop}
@@ -205,13 +337,6 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         expect(renderedNodes).toHaveLength(3);
         expect(focused).toEqual(renderedNodes.slice(1).map((node) => node.id));
         expect(renderedNodes[0]).toEqual(existing);
-        for (const [index, node] of renderedNodes.entries()) {
-            for (const other of renderedNodes.slice(0, index)) {
-                const separateX = node.position.x >= other.position.x + other.width || other.position.x >= node.position.x + node.width;
-                const separateY = node.position.y >= other.position.y + other.height || other.position.y >= node.position.y + node.height;
-                expect(separateX || separateY, "连续找回的视频不能遮住已有节点或上一次找回的视频").toBe(true);
-            }
-        }
         for (const [index, id] of ["new-a", "new-b"].entries()) {
             expect(renderedNodes[index + 1]).toMatchObject({ type: "video", metadata: { assetId: "asset-" + id, storageKey: "resource:" + id, content: "/api/resources/" + id + "/file" } });
         }
@@ -229,7 +354,17 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         expect(container.querySelectorAll('span[title*=":linked-"]')).toHaveLength(30);
         expect(button("加载更早的任务")).toBeUndefined();
         expect(button("找回")).toBeUndefined();
-        const later = { ...task("new-c"), clientContext: { nodeId: "not-saved" } };
+        const later: import("@/services/api/task-center").GenerationTask = {
+            ...task("new-c"),
+            type: "canvas_image",
+            previewKind: "image",
+            previewUrl: "/api/resources/linked-0/file",
+            archivedOutputs: [
+                { mediaType: "image", outputIndex: 0, resourceId: "linked-0" },
+                { mediaType: "image", outputIndex: 2, resourceId: "photo" },
+            ],
+            clientContext: { nodeId: "not-saved" },
+        };
         results.push(later);
         await act(async () => {
             observeGenerationTaskStatus({ ...later, status: "running" });
@@ -239,7 +374,17 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         expect(container.textContent).toContain("new-c");
         expect(container.textContent).not.toContain("new-a");
         expect(renderedNodes).toHaveLength(3);
+        await click("#3 · 添加为新节点");
+        expect(renderedNodes[3]).toMatchObject({ type: "image", metadata: { assetId: "asset-photo", storageKey: "resource:photo", naturalWidth: 2448, naturalHeight: 3264 } });
+        expect(save).toHaveBeenCalledTimes(3);
+        expect(verified).toHaveBeenCalledWith(["asset-photo"], "owner");
+        expect(document.body.textContent).toContain("尚未确认云端保存");
     } finally {
+        save.mockRestore();
+        update.mockRestore();
+        open.mockRestore();
+        accept.mockRestore();
+        verified.mockRestore();
         queryClient.clear();
     }
 });

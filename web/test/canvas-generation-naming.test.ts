@@ -23,6 +23,10 @@ async function generate(mode: keyof typeof executors, source: CanvasNodeData, pr
     const submittedTitles: string[] = [];
     spyOn(generation, "runBackendGenerationTask").mockImplementation(async (request) => {
         submittedTitles.push(String(request.metadata?.assetTitle));
+        if (mode !== "audio") {
+            expect(request.metadata?.serverDelivery).toBe(true);
+            expect(request.clientOperationId).toBe(`op-${request.metadata?.nodeId}`);
+        }
         request.onTaskUpdate?.({ id: `task-${request.metadata?.nodeId}`, type: `canvas_${mode}`, status: "succeeded", prompt: request.prompt, createdAt: "", updatedAt: "", attempts: 1 });
         return {};
     });
@@ -50,6 +54,7 @@ async function generate(mode: keyof typeof executors, source: CanvasNodeData, pr
         bindGenerationTask: noop,
         applyGenerationTaskResult: async () => {},
         registerPendingNodeIds: noop,
+        prepareMediaDelivery: async (ids) => ids.map((id) => `op-${id}`),
         showError: (message) => {
             throw new Error(message);
         },

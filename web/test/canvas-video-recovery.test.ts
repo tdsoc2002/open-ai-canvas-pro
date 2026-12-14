@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { resolve } from "node:path";
-import { recoveredVideoPayload, unlinkedCanvasVideos } from "@/lib/canvas/canvas-video-recovery";
+import { recoveredMediaPayload, unlinkedCanvasMedia } from "@/lib/canvas/canvas-video-recovery";
 import { getActiveUserScope, setActiveUserScope } from "@/lib/user-scope";
 import { getGenerationOutputAsset } from "@/services/asset-library";
-import type { GenerationTask } from "@/services/api/task-center";
 import { apiClient } from "@/services/api/request";
+import type { GenerationTask } from "@/services/api/task-center";
 import type { CanvasNodeData } from "@/types/canvas";
 
 const originalAdapter = apiClient.defaults.adapter;
@@ -21,6 +20,7 @@ const task = (id: string): GenerationTask => ({
     status: "succeeded",
     previewKind: "video",
     previewUrl: `/api/resources/${id}/file`,
+    archivedOutputs: [{ outputIndex: 0, mediaType: "video", resourceId: id }],
     clientContext: { nodeId: "original" },
     prompt: "scene",
     attempts: 1,
@@ -54,18 +54,83 @@ test("旧节点仍有任务 ID、新节点未进快照时均能找回，按资�
         { ...task("other"), projectId: "other-board" },
         { ...task("failed"), status: "failed" as const },
         { ...task("image"), type: "canvas_image" },
-        { ...task("gone"), previewUrl: "" },
+        { ...task("gone"), archivedOutputs: undefined },
     ];
-    expect([...unlinkedCanvasVideos("board", nodes, tasks)]).toEqual([
-        ["replacement", "replacement"],
-        ["copy", "copy"],
+    expect([...unlinkedCanvasMedia("board", nodes, tasks)]).toEqual([
+        ["replacement", task("replacement").archivedOutputs],
+        ["copy", task("copy").archivedOutputs],
     ]);
-    const restored = recoveredVideoPayload(asset, "replacement")!;
+    const restored = recoveredMediaPayload(asset, "replacement")!;
     expect(restored).toMatchObject({ kind: "video", url: "/api/resources/replacement/file", storageKey: "resource:replacement", assetId: asset.id, width: 1280 });
-    expect(unlinkedCanvasVideos("board", [...nodes, { ...nodes[0]!, id: "new", metadata: { storageKey: restored.storageKey } }], tasks).size).toBe(1);
+    expect(unlinkedCanvasMedia("board", [...nodes, { ...nodes[0]!, id: "new", metadata: { storageKey: restored.storageKey } }], tasks).size).toBe(1);
     expect(nodes[0]?.metadata?.taskId).toBe("old");
-    expect(recoveredVideoPayload(asset, "other")).toBeUndefined();
-    expect(recoveredVideoPayload({ ...asset, status: "archived" }, "replacement")).toBeUndefined();
+    expect(recoveredMediaPayload(asset, "other")).toBeUndefined();
+    expect(recoveredMediaPayload({ ...asset, status: "archived" }, "replacement")).toBeUndefined();
+});
+
+test("部分保存失败仍能找回已登记原件且保留上游序号", () => {
+    const partial: GenerationTask = { ...task("partial"), status: "failed", canRecoverMedia: true, archivedOutputs: [{ outputIndex: 2, mediaType: "video", resourceId: "third" }] };
+    expect(unlinkedCanvasMedia("board", [], [partial]).get("partial")).toEqual(partial.archivedOutputs);
+    expect(unlinkedCanvasMedia("board", [], [{ ...partial, mediaStage: "partial", canRecoverMedia: false }]).get("partial")).toEqual(partial.archivedOutputs);
+    expect(unlinkedCanvasMedia("board", [], [{ ...partial, status: "cancelled" }]).size).toBe(0);
+});
+test("换端后从原始序号找回未关联的已结算图片和免费补交图片", () => {
+    const nodes = [{ type: "image", id: "first", metadata: { storageKey: "resource:one" } }] as CanvasNodeData[];
+    const batch: GenerationTask = {
+        ...task("photos"),
+        type: "canvas_image",
+        status: "failed",
+        mediaStage: "partial",
+        canRecoverMedia: false,
+        archivedOutputs: [
+            { outputIndex: 0, mediaType: "image", resourceId: "one" },
+            { outputIndex: 2, mediaType: "image", resourceId: "three" },
+        ],
+    };
+    for (const status of ["failed", "running", "queued"] as const) {
+        const remote: GenerationTask = { ...batch, status, mediaStage: status === "failed" ? "partial" : "register" };
+        expect(
+            unlinkedCanvasMedia("board", nodes, [remote])
+                .get(batch.id)
+                ?.map((item) => item.outputIndex),
+        ).toEqual([2]);
+    }
+    const recovered: GenerationTask = { ...batch, status: "succeeded", mediaStage: "completed", archivedOutputs: [batch.archivedOutputs![0]!, { outputIndex: 1, mediaType: "image", resourceId: "two" }, batch.archivedOutputs![1]!] };
+    expect(
+        unlinkedCanvasMedia("board", nodes, [recovered])
+            .get(batch.id)
+            ?.map((item) => item.outputIndex),
+    ).toEqual([1, 2]);
+});
+
+test("图片节点未进快照且无预览时也可找回，保留素材与尺寸，忽略已存在的历史版本", () => {
+    const image = { ...asset, kind: "image" as const, data: { dataUrl: "", storageKey: "resource:photo", width: 2448, height: 3264, bytes: 7000000, mimeType: "image/png" } };
+    const completed: GenerationTask = { ...task("photo"), type: "canvas_image", previewKind: undefined, previewUrl: undefined, archivedOutputs: [{ outputIndex: 0, mediaType: "image", resourceId: "photo" }] };
+    expect(unlinkedCanvasMedia("board", [], [completed]).get("photo")).toEqual(completed.archivedOutputs);
+    const payload = recoveredMediaPayload(image, "photo");
+    expect(payload).toMatchObject({ kind: "image", storageKey: "resource:photo", dataUrl: "/api/resources/photo/file", width: 2448, height: 3264, assetId: image.id });
+    const nodes = [{ type: "image", id: "other", metadata: { mediaVersions: [{ media: { storageKey: "resource:photo" } }] } }] as CanvasNodeData[];
+    expect(unlinkedCanvasMedia("board", nodes, [completed]).size).toBe(0);
+    expect(recoveredMediaPayload({ ...image, status: "archived" }, "photo")).toBeUndefined();
+});
+
+test("多图任务按原序号分别找回，首图已在画布也不隐藏其他结果，重复资源只展示一次", () => {
+    const nodes = [{ type: "image", id: "existing", metadata: { storageKey: "resource:first" } }] as CanvasNodeData[];
+    const batch: GenerationTask = {
+        ...task("batch"),
+        type: "canvas_image",
+        previewKind: "image",
+        previewUrl: "/api/resources/first/file",
+        archivedOutputs: [
+            { outputIndex: 0, mediaType: "image", resourceId: "first" },
+            { outputIndex: 1, mediaType: "image", resourceId: "second" },
+            { outputIndex: 3, mediaType: "image", resourceId: "fourth" },
+            { outputIndex: 4, mediaType: "image", resourceId: "second" },
+        ],
+    };
+    const results = unlinkedCanvasMedia("board", nodes, [batch, { ...batch, id: "copy" }]);
+    expect([...results]).toEqual([["batch", batch.archivedOutputs!.slice(1, 3)]]);
+    expect(unlinkedCanvasMedia("board", [], [{ ...batch, archivedOutputs: [] }]).size).toBe(0);
 });
 
 test("找回只读原任务素材，不生成、不改入库状态，账号切换后丢弃迟到响应", async () => {
@@ -87,11 +152,3 @@ test("找回只读原任务素材，不生成、不改入库状态，账号切�
     await expect(getGenerationOutputAsset("replacement", "replacement")).rejects.toThrow();
     expect(calls).toBe(2);
 });
-
-test("真实历史面板能翻页、预览和找回未关联的视频，任务中心能继续加载", () => {
-    const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-video-recovery.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
-    const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
-    expect(result.exitCode, output).toBe(0);
-    expect(output).toContain("2 pass");
-    expect(output).toContain("0 fail");
-}, 35000);

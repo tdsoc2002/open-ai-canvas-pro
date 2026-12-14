@@ -38,7 +38,11 @@ type AssetResult = { assetId: string; syncPending: boolean };
 const ensureAsset = mock(async ({ node }: AssetInput): Promise<AssetResult> => ({ assetId: `asset:${node.id}`, syncPending: false }));
 mock.module("antd", () => ({ ...antd, App: { ...antd.App, useApp: () => ({ message: { info: silent, error: silent, warning, success: silent } }) } }));
 mock.module("@/services/image-storage", () => ({ ...imageStorage, uploadImage: upload }));
-mock.module("@/services/project-asset-sync", () => ({ ensureCanvasNodeAsset: ensureAsset }));
+const projectAssets = await import("@/services/project-asset-sync");
+const sync = await import("@/services/user-data-sync");
+const confirm = mock(async (_id: string, _nodes: CanvasNodeData[], _targets: CanvasNodeData[]) => {});
+mock.module("@/services/user-data-sync", () => ({ ...sync, hasRemoteUserDataSyncSession: () => true, saveCanvasNodeBindings: confirm, prepareCanvasForCloudAction: async () => {} }));
+mock.module("@/services/project-asset-sync", () => ({ ...projectAssets, ensureCanvasNodeAsset: ensureAsset }));
 
 // Keep node creation, sizing, layout, scope and the authoritative canvas store real.
 const { useCanvasPrevis } = await import("@/pages/canvas/use-canvas-previs");
@@ -186,7 +190,7 @@ beforeEach(async () => {
     connectionsRef.current = [{ id: "existing-link", fromNodeId: "keep", toNodeId: "source" }];
     selectedNodeIds = new Set(["source"]);
     selectedConnectionId = "existing-link";
-    for (const fn of [upload, ensureAsset, warning, setNodes, setConnections, setSelectedNodeIds, setSelectedConnectionId, updateProject]) fn.mockClear();
+    for (const fn of [upload, ensureAsset, confirm, warning, setNodes, setConnections, setSelectedNodeIds, setSelectedConnectionId, updateProject]) fn.mockClear();
     upload.mockImplementation(async () => uploaded());
     ensureAsset.mockImplementation(async ({ node }) => ({ assetId: `asset:${node.id}`, syncPending: false }));
     projects([project(projectId)]);
@@ -267,6 +271,7 @@ for (const renderMode of ["beauty", "clay"] as const) {
             expect(connectionsRef.current.slice(beforeLinks.length)).toEqual([expect.objectContaining({ fromNodeId: picture.id, toNodeId: video.id })]);
             expect(upload).toHaveBeenCalledWith(output.image);
             expect(ensureAsset).toHaveBeenCalledTimes(1);
+            expect(confirm.mock.calls[0]?.[2]).toEqual([picture]);
             expect(ensureAsset.mock.calls[0][0]).toMatchObject({ canvasId: projectId, domainProjectId: "domain-project", source: "canvas-manual", node: { id: picture.id, type: CanvasNodeType.Image } });
             expect(selectedNodeIds).toEqual(new Set([picture.id, video.id]));
             expect(selectedConnectionId).toBeNull();

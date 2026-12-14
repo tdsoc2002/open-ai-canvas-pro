@@ -1,7 +1,10 @@
 import { nanoid } from "nanoid";
 import { message } from "antd";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasBatchTableData, type CanvasBatchRow, type StoryboardRow } from "@/types/canvas";
-import { runBackendGenerationTask } from "@/services/api/generation-task";
+import { parseBackendGenerationResult, runBackendGenerationTask } from "@/services/api/generation-task";
+import type { GenerationTask } from "@/services/api/task-center";
+import { prepareCanvasMediaDelivery, type CanvasDeliveryEditor } from "./canvas-generation-delivery";
+import { ownsCanvasTaskUpdate } from "@/lib/canvas/canvas-task-state";
 import { buildGenerationConfig, resolveCanvasGenerationModel } from "@/lib/canvas/canvas-project-generation";
 import { modelCompatibilityError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -82,19 +85,13 @@ function chineseNumber(value: string) {
 }
 
 export function parseListModeJson(text: string): ListGenerationResult | null {
-    const candidates = [
-        text.trim(),
-        ...Array.from(text.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi), (match) => match[1].trim()),
-        ...balancedJsonObjects(text),
-    ];
+    const candidates = [text.trim(), ...Array.from(text.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi), (match) => match[1].trim()), ...balancedJsonObjects(text)];
     for (const candidate of candidates) {
         try {
             const parsed = JSON.parse(candidate) as { columns?: unknown; rows?: unknown };
             const columns = normalizeListColumns(parsed.columns);
             if (!columns.length || !Array.isArray(parsed.rows) || !parsed.rows.length) continue;
-            const rows = parsed.rows
-                .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row))
-                .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, listCellText(value)])));
+            const rows = parsed.rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row)).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, listCellText(value)])));
             if (rows.length) return { columns, rows };
         } catch {
             // Try the next candidate. Models often wrap valid JSON in prose or a code block.
@@ -104,42 +101,40 @@ export function parseListModeJson(text: string): ListGenerationResult | null {
 }
 
 export function parseStoryboardJson(text: string): { title?: string; rows: StoryboardRow[] } | null {
-    const candidates = [
-        text.trim(),
-        ...Array.from(text.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi), (match) => match[1].trim()),
-        ...balancedJsonObjects(text),
-    ];
+    const candidates = [text.trim(), ...Array.from(text.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi), (match) => match[1].trim()), ...balancedJsonObjects(text)];
     for (const candidate of candidates) {
         try {
             const parsed = JSON.parse(candidate) as { title?: unknown; rows?: unknown };
             if (!Array.isArray(parsed.rows) || !parsed.rows.length) continue;
             const rows = parsed.rows
                 .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row))
-                .map((row, index) => createStoryboardRow(index + 1, {
-                    shotNumber: Number(row.shotNumber) || index + 1,
-                    durationSeconds: Math.max(1, Math.min(60, Number(row.durationSeconds) || 6)),
-                    sourceStartMs: sourceTimeMs(row.sourceStartSeconds),
-                    sourceEndMs: sourceTimeMs(row.sourceEndSeconds),
-                    keyframeTimeMs: sourceTimeMs(row.keyframeTimeSeconds),
-                    plotDescription: listCellText(row.plotDescription),
-                    dialogue: listCellText(row.dialogue),
-                    narrativeIntent: listCellText(row.narrativeIntent),
-                    viewerPOV: listCellText(row.viewerPOV),
-                    performanceBlocking: listCellText(row.performanceBlocking),
-                    shotSize: listCellText(row.shotSize),
-                    emotion: listCellText(row.emotion),
-                    lightingAndAtmosphere: listCellText(row.lightingAndAtmosphere),
-                    audioEffects: listCellText(row.audioEffects),
-                    camera: listCellText(row.camera),
-                    motion: listCellText(row.motion),
-                    timeBeats: listCellText(row.timeBeats),
-                    imageGenerationPrompt: listCellText(row.imageGenerationPrompt) || listCellText(row.plotDescription),
-                    videoMotionPrompt: listCellText(row.videoMotionPrompt) || [listCellText(row.plotDescription), listCellText(row.motion)].filter(Boolean).join("；"),
-                    mustHave: Array.isArray(row.mustHave) ? row.mustHave.map(listCellText).filter(Boolean) : [],
-                    optionalDetails: Array.isArray(row.optionalDetails) ? row.optionalDetails.map(listCellText).filter(Boolean) : [],
-                    continuityOut: listCellText(row.continuityOut),
-                    negativePrompt: listCellText(row.negativePrompt),
-                }));
+                .map((row, index) =>
+                    createStoryboardRow(index + 1, {
+                        shotNumber: Number(row.shotNumber) || index + 1,
+                        durationSeconds: Math.max(1, Math.min(60, Number(row.durationSeconds) || 6)),
+                        sourceStartMs: sourceTimeMs(row.sourceStartSeconds),
+                        sourceEndMs: sourceTimeMs(row.sourceEndSeconds),
+                        keyframeTimeMs: sourceTimeMs(row.keyframeTimeSeconds),
+                        plotDescription: listCellText(row.plotDescription),
+                        dialogue: listCellText(row.dialogue),
+                        narrativeIntent: listCellText(row.narrativeIntent),
+                        viewerPOV: listCellText(row.viewerPOV),
+                        performanceBlocking: listCellText(row.performanceBlocking),
+                        shotSize: listCellText(row.shotSize),
+                        emotion: listCellText(row.emotion),
+                        lightingAndAtmosphere: listCellText(row.lightingAndAtmosphere),
+                        audioEffects: listCellText(row.audioEffects),
+                        camera: listCellText(row.camera),
+                        motion: listCellText(row.motion),
+                        timeBeats: listCellText(row.timeBeats),
+                        imageGenerationPrompt: listCellText(row.imageGenerationPrompt) || listCellText(row.plotDescription),
+                        videoMotionPrompt: listCellText(row.videoMotionPrompt) || [listCellText(row.plotDescription), listCellText(row.motion)].filter(Boolean).join("；"),
+                        mustHave: Array.isArray(row.mustHave) ? row.mustHave.map(listCellText).filter(Boolean) : [],
+                        optionalDetails: Array.isArray(row.optionalDetails) ? row.optionalDetails.map(listCellText).filter(Boolean) : [],
+                        continuityOut: listCellText(row.continuityOut),
+                        negativePrompt: listCellText(row.negativePrompt),
+                    }),
+                );
             if (rows.length) return { title: typeof parsed.title === "string" ? parsed.title : undefined, rows };
         } catch {
             // Continue with the next JSON candidate.
@@ -194,8 +189,28 @@ function storyboardColumnLabel(column: StoryboardColumn) {
 
 function storyboardCells(row: StoryboardRow) {
     const values: Record<string, string> = {};
-    const fields: Array<keyof StoryboardRow> = ["durationSeconds", "plotDescription", "dialogue", "narrativeIntent", "viewerPOV", "performanceBlocking", "shotSize", "emotion", "lightingAndAtmosphere", "audioEffects", "camera", "motion", "timeBeats", "imageGenerationPrompt", "videoMotionPrompt", "continuityOut", "negativePrompt"];
-    fields.forEach((field) => { values[`storyboard-${field}`] = String(row[field] || ""); });
+    const fields: Array<keyof StoryboardRow> = [
+        "durationSeconds",
+        "plotDescription",
+        "dialogue",
+        "narrativeIntent",
+        "viewerPOV",
+        "performanceBlocking",
+        "shotSize",
+        "emotion",
+        "lightingAndAtmosphere",
+        "audioEffects",
+        "camera",
+        "motion",
+        "timeBeats",
+        "imageGenerationPrompt",
+        "videoMotionPrompt",
+        "continuityOut",
+        "negativePrompt",
+    ];
+    fields.forEach((field) => {
+        values[`storyboard-${field}`] = String(row[field] || "");
+    });
     values[`storyboard-mustHave`] = row.mustHave.join("、");
     values[`storyboard-optionalDetails`] = row.optionalDetails.join("、");
     return values;
@@ -253,7 +268,10 @@ function listCellText(value: unknown): string {
 }
 
 function normalizedCellKey(value: string) {
-    return value.trim().toLocaleLowerCase().replace(/[\s\-_：:，,。.!！？?（）()【】\[\]]/g, "");
+    return value
+        .trim()
+        .toLocaleLowerCase()
+        .replace(/[\s\-_：:，,。.!！？?（）()【】\[\]]/g, "");
 }
 
 function rowCellValue(row: Record<string, string>, columnName: string, columnIndex: number) {
@@ -284,39 +302,27 @@ function normalizeRequestedRows(parsed: ListGenerationResult, targetCount?: numb
     return expanded.slice(0, targetCount);
 }
 
-type HandleListGenerateOptions = {
+type HandleListGenerateOptions = CanvasDeliveryEditor & {
     sourceNodeId: string;
     prompt: string;
-    nodes: CanvasNodeData[];
-    connections: CanvasConnection[];
     config: AiConfig;
-    projectId: string;
-    setNodes: (updater: (prev: CanvasNodeData[]) => CanvasNodeData[]) => void;
     setConnections: (updater: (prev: CanvasConnection[]) => CanvasConnection[]) => void;
     setRunningNodeId: (id: string | null) => void;
     setDialogNodeId: (id: string | null) => void;
+    bindGenerationTask: (id: string, task: GenerationTask) => void;
+    applyGenerationTaskResult: (id: string, task: GenerationTask) => Promise<void>;
 };
 
-export async function handleListGenerate({
-    sourceNodeId,
-    prompt,
-    nodes,
-    connections,
-    config,
-    projectId,
-    setNodes,
-    setConnections,
-    setRunningNodeId,
-    setDialogNodeId,
-}: HandleListGenerateOptions) {
+export async function handleListGenerate(options: HandleListGenerateOptions) {
+    const { sourceNodeId, prompt, config, projectId, setNodes, setConnections, setRunningNodeId, setDialogNodeId, bindGenerationTask, applyGenerationTaskResult } = options;
+    const nodes = options.nodesRef.current,
+        connections = options.connectionsRef.current;
     const sourceNode = nodes.find((n) => n.id === sourceNodeId);
     if (!sourceNode) return;
 
     // Find connected media nodes. 视频列表模式不再强制要求图片；可使用连接的视频节点，
     // 或从提示词中识别出直接粘贴的视频地址。
-    const connectedImageIds = connections
-        .filter((c) => c.toNodeId === sourceNodeId && c.fromNodeId !== sourceNodeId)
-        .map((c) => c.fromNodeId);
+    const connectedImageIds = connections.filter((c) => c.toNodeId === sourceNodeId && c.fromNodeId !== sourceNodeId).map((c) => c.fromNodeId);
     const imageNodes = nodes.filter((n) => connectedImageIds.includes(n.id) && n.type === CanvasNodeType.Image && Boolean(n.metadata?.content || n.metadata?.storageKey));
     const videoNodes = nodes.filter((n) => connectedImageIds.includes(n.id) && n.type === CanvasNodeType.Video && Boolean(n.metadata?.content || n.metadata?.storageKey));
     const promptVideoUrls = videoNodes.length ? [] : videoUrlsFromPrompt(prompt);
@@ -327,6 +333,7 @@ export async function handleListGenerate({
         return;
     }
 
+    const batchNodeId = `batch-table-${nanoid()}`;
     setRunningNodeId(sourceNodeId);
 
     try {
@@ -369,155 +376,148 @@ export async function handleListGenerate({
 
         const fullPrompt = `${isVideoAnalysis ? VIDEO_LIST_MODE_SYSTEM_PROMPT : LIST_MODE_SYSTEM_PROMPT}\n\n用户任务：${prompt}\n\n图片数量：${imageNodes.length} 张\n视频数量：${referenceVideos.length} 个\n目标行数：${targetRowCount || "未指定，按任务判断"}`;
 
-        const result = await runBackendGenerationTask({
-            projectId,
-            mode: "text",
-            prompt: fullPrompt,
-            config: listConfig,
-            referenceImages,
-            referenceVideos,
-            streamText: false,
-        });
-
-        const text = result.text || "";
-        if (isVideoAnalysis) {
-            const storyboard = parseStoryboardJson(text);
-            if (!storyboard) {
-                message.error("视频分析返回格式异常，请重试");
-                return;
-            }
-            const storyboardRows = storyboard.rows.map((row, index) => ({ ...row, shotNumber: index + 1 }));
-            const batchTable: CanvasBatchTableData = {
-                operation: "creative",
-                concurrency: 10,
-                aiGenerated: true,
-                contentKind: "storyboard",
-                storyboardRows,
-                storyboardTitle: storyboard.title || "视频脚本拆解",
-                storyboardSourceNodeIds: [...videoNodes.map((node) => node.id), ...imageNodes.map((node) => node.id)],
-                referenceColumns: [{ id: "ai-ref", label: "输入视频", type: "image" }],
-                textColumns: cinematicStoryboardColumns()
-                    .filter((column) => !["shotNumber", "assets"].includes(column))
-                    .map((column) => ({ id: `storyboard-${column}`, label: storyboardColumnLabel(column), type: "text" as const })),
-                rows: storyboardRows.map((row) => ({
-                    id: row.id,
-                    enabled: true,
-                    inputNodeIds: videoNodes.length ? [videoNodes[0].id] : [],
-                    prompt: row.videoMotionPrompt || row.plotDescription,
-                    cells: storyboardCells(row),
-                })),
-            };
-            const sourcePos = sourceNode.position;
-            const batchNodeId = `batch-table-${nanoid()}`;
-            const batchNode: CanvasNodeData = {
-                id: batchNodeId,
-                type: CanvasNodeType.BatchTable,
-                title: storyboard.title || "视频分镜多维表格",
-                position: { x: sourcePos.x + 400, y: sourcePos.y },
-                width: 1280,
-                height: 560,
-                metadata: { batchTable, model: listConfig.model, status: "idle" },
-            };
-            const newConnections: CanvasConnection[] = [...videoNodes, ...imageNodes].map((inputNode) => ({
+        const inputs = isVideoAnalysis ? [...videoNodes, ...imageNodes] : imageNodes;
+        const placeholder: CanvasNodeData = {
+            id: batchNodeId,
+            type: CanvasNodeType.BatchTable,
+            title: isVideoAnalysis ? "视频分镜多维表格" : "AI 多维表格",
+            position: { x: sourceNode.position.x + 400, y: sourceNode.position.y },
+            width: 1280,
+            height: 560,
+            metadata: {
+                model: listConfig.model,
+                status: "loading",
+                listGeneration: { imageIds: imageNodes.map((n) => n.id), videoIds: videoNodes.map((n) => n.id), isVideoAnalysis, targetRowCount },
+                batchTable: { operation: "creative", concurrency: 10, aiGenerated: true, referenceColumns: [{ id: "ai-ref", label: isVideoAnalysis ? "输入视频" : "输入", type: "image" }], rows: [] },
+            },
+        };
+        setNodes((prev) => [...prev, placeholder]);
+        setConnections((prev) => [
+            ...prev,
+            ...inputs.map((inputNode): CanvasConnection => ({
                 id: `conn-${nanoid()}`,
                 fromNodeId: inputNode.id,
                 fromHandleId: "output",
                 toNodeId: batchNodeId,
                 toHandleId: "batch-reference:ai-ref",
                 relation: "batch-input",
-            }));
-            setNodes((prev) => [...prev, batchNode]);
-            setConnections((prev) => [...prev, ...newConnections]);
-            setDialogNodeId(batchNodeId);
-            message.success(`已生成视频分镜表：${storyboardRows.length} 个镜头`);
-            return;
-        }
-        const parsed = parseListModeJson(text);
-
-        if (!parsed) {
-            message.error("AI 返回格式异常，请重试");
-            return;
-        }
-
-        const rowsForTable = normalizeRequestedRows(parsed, targetRowCount);
-        if (targetRowCount && rowsForTable.length !== targetRowCount) {
-            throw new Error(`模型只返回了 ${rowsForTable.length} 行，未满足你要求的 ${targetRowCount} 行，请重试`);
-        }
-
-        // Build batch table data
-        const textColumns = parsed.columns.map((name, i) => ({
-            id: `ai-col-${i}`,
-            label: name,
-            type: "text" as const,
-        }));
-
-        const referenceColumn = { id: "ai-ref", label: "输入", type: "image" as const };
-
-        const rows: CanvasBatchRow[] = rowsForTable.map((row, rowIndex) => {
-            const imageNode = imageNodes[rowIndex % imageNodes.length];
-            const cells: Record<string, string> = {};
-            parsed.columns.forEach((colName, colIndex) => {
-                cells[`ai-col-${colIndex}`] = rowCellValue(row, colName, colIndex);
-            });
-            // Build prompt from all text cells
-            const cellPrompts = parsed.columns.map((colName, colIndex) => {
-                const val = cells[`ai-col-${colIndex}`];
-                return val ? `${colName}：${val}` : "";
-            }).filter(Boolean);
-
-            return {
-                id: `batch-row-${nanoid()}`,
-                enabled: true,
-                inputNodeIds: imageNode ? [imageNode.id] : [],
-                prompt: cellPrompts.join("\n"),
-                cells,
-            };
+            })),
+        ]);
+        const [clientOperationId] = await prepareCanvasMediaDelivery(options, [batchNodeId]);
+        let completed: GenerationTask | undefined;
+        await runBackendGenerationTask({
+            projectId,
+            clientOperationId,
+            metadata: { nodeId: batchNodeId, sourceNodeId, edit: "list", serverDelivery: true },
+            mode: "text",
+            prompt: fullPrompt,
+            config: listConfig,
+            referenceImages,
+            referenceVideos,
+            streamText: false,
+            onTaskUpdate: (task) => {
+                bindGenerationTask(batchNodeId, task);
+                if (task.status === "succeeded") completed = task;
+            },
         });
+        if (!completed) throw new Error("任务缺少完成回执");
+        await applyGenerationTaskResult(batchNodeId, completed);
+        setDialogNodeId(batchNodeId);
+    } catch (err) {
+        const details = err instanceof Error ? err.message : "列表生成失败";
+        setNodes((prev) => prev.map((node) => (node.id === batchNodeId && node.metadata?.listGeneration ? { ...node, metadata: { ...node.metadata, status: "error" as const, errorDetails: details } } : node)));
+        message.error(details);
+    } finally {
+        setRunningNodeId(null);
+    }
+}
 
+export function applyGeneratedList(node: CanvasNodeData, task: GenerationTask): CanvasNodeData {
+    const pending = node.metadata?.listGeneration;
+    if (!pending || !ownsCanvasTaskUpdate(node, task) || node.metadata?.taskId !== task.id || node.metadata.batchTable?.rows.length) return node;
+    const text = parseBackendGenerationResult(task).text || "";
+    const { imageIds, videoIds, isVideoAnalysis, targetRowCount } = pending;
+    const finish = (batchTable: CanvasBatchTableData, title = node.title): CanvasNodeData => ({ ...node, title, metadata: { ...node.metadata, batchTable, listGeneration: undefined, status: "success", taskStatus: "succeeded", errorDetails: undefined } });
+    if (isVideoAnalysis) {
+        const storyboard = parseStoryboardJson(text);
+        if (!storyboard) {
+            throw new Error("视频分析返回格式异常，请重试");
+        }
+        const storyboardRows = storyboard.rows.map((row, index) => ({ ...row, shotNumber: index + 1 }));
         const batchTable: CanvasBatchTableData = {
             operation: "creative",
             concurrency: 10,
             aiGenerated: true,
-            referenceColumns: [referenceColumn],
-            textColumns,
-            rows,
+            contentKind: "storyboard",
+            storyboardRows,
+            storyboardTitle: storyboard.title || "视频脚本拆解",
+            storyboardSourceNodeIds: [...videoIds, ...imageIds],
+            referenceColumns: [{ id: "ai-ref", label: "输入视频", type: "image" }],
+            textColumns: cinematicStoryboardColumns()
+                .filter((column) => !["shotNumber", "assets"].includes(column))
+                .map((column) => ({ id: `storyboard-${column}`, label: storyboardColumnLabel(column), type: "text" as const })),
+            rows: storyboardRows.map((row) => ({
+                id: row.id,
+                enabled: true,
+                inputNodeIds: videoIds.slice(0, 1),
+                prompt: row.videoMotionPrompt || row.plotDescription,
+                cells: storyboardCells(row),
+            })),
         };
 
-        // Create the batch table node
-        const sourcePos = sourceNode.position;
-        const batchNodeId = `batch-table-${nanoid()}`;
-        const batchNode: CanvasNodeData = {
-            id: batchNodeId,
-            type: CanvasNodeType.BatchTable,
-            title: "AI 多维表格",
-            position: { x: sourcePos.x + 400, y: sourcePos.y },
-            width: 1280,
-            height: 560,
-            metadata: {
-                batchTable,
-                model: listConfig.model,
-                status: "idle",
-            },
-        };
-
-        // Create connections from each image node to the batch table's reference handle
-        const newConnections: CanvasConnection[] = imageNodes.map((imgNode) => ({
-            id: `conn-${nanoid()}`,
-            fromNodeId: imgNode.id,
-            fromHandleId: "output",
-            toNodeId: batchNodeId,
-            toHandleId: "batch-reference:ai-ref",
-            relation: "batch-input",
-        }));
-
-        setNodes((prev) => [...prev, batchNode]);
-        setConnections((prev) => [...prev, ...newConnections]);
-        setDialogNodeId(batchNodeId);
-
-        message.success(`已生成多维表格：${parsed.columns.length} 列 × ${rows.length} 行`);
-    } catch (err) {
-        message.error(err instanceof Error ? err.message : "列表生成失败");
-    } finally {
-        setRunningNodeId(null);
+        return finish(batchTable, node.title === "视频分镜多维表格" ? storyboard.title || node.title : node.title);
     }
+    const parsed = parseListModeJson(text);
+
+    if (!parsed) {
+        throw new Error("AI 返回格式异常，请重试");
+    }
+
+    const rowsForTable = normalizeRequestedRows(parsed, targetRowCount);
+    if (targetRowCount && rowsForTable.length !== targetRowCount) {
+        throw new Error(`模型只返回了 ${rowsForTable.length} 行，未满足你要求的 ${targetRowCount} 行，请重试`);
+    }
+
+    // Build batch table data
+    const textColumns = parsed.columns.map((name, i) => ({
+        id: `ai-col-${i}`,
+        label: name,
+        type: "text" as const,
+    }));
+
+    const referenceColumn = { id: "ai-ref", label: "输入", type: "image" as const };
+
+    const rows: CanvasBatchRow[] = rowsForTable.map((row, rowIndex) => {
+        const imageId = imageIds[rowIndex % imageIds.length];
+        const cells: Record<string, string> = {};
+        parsed.columns.forEach((colName, colIndex) => {
+            cells[`ai-col-${colIndex}`] = rowCellValue(row, colName, colIndex);
+        });
+        // Build prompt from all text cells
+        const cellPrompts = parsed.columns
+            .map((colName, colIndex) => {
+                const val = cells[`ai-col-${colIndex}`];
+                return val ? `${colName}：${val}` : "";
+            })
+            .filter(Boolean);
+
+        return {
+            id: `batch-row-${nanoid()}`,
+            enabled: true,
+            inputNodeIds: imageId ? [imageId] : [],
+            prompt: cellPrompts.join("\n"),
+            cells,
+        };
+    });
+
+    const batchTable: CanvasBatchTableData = {
+        operation: "creative",
+        concurrency: 10,
+        aiGenerated: true,
+        referenceColumns: [referenceColumn],
+        textColumns,
+        rows,
+    };
+
+    return finish(batchTable);
 }

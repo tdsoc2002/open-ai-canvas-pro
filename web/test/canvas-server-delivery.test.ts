@@ -1,0 +1,335 @@
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
+
+import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import * as capabilities from "@/lib/model-capabilities";
+import { createCanvasStateWriter } from "@/lib/canvas/canvas-editor-state";
+import { syncGenerationTaskToCanvasStore } from "@/lib/canvas/canvas-generation-task-sync";
+import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
+import { canvasTaskBindingStatus, markCanvasDeliveryFailure, markCanvasTaskRecoveryUnconfirmed, ownsCanvasTaskUpdate, resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
+import { observeCanvasMediaDelivery, prepareCanvasMediaDelivery } from "@/pages/canvas/canvas-generation-delivery";
+import { executeImageGeneration } from "@/pages/canvas/canvas-image-generation-executor";
+import { executeAudioGeneration, executeVideoDraftUpgrade, executeVideoGeneration } from "@/pages/canvas/canvas-media-generation-executors";
+import { executeTextGeneration } from "@/pages/canvas/canvas-text-generation-executor";
+import * as generation from "@/services/api/generation-task";
+import * as resources from "@/services/api/resources";
+import { saveCanvasDrawing, loadCanvasDrawing, loadCanvasDrawingPreview, loadCanvasDrawingRender } from "@/lib/canvas/canvas-drawing-storage";
+import * as assets from "@/services/project-asset-sync";
+import * as library from "@/services/asset-library";
+import * as emotion from "@/lib/canvas/canvas-emotion";
+import * as imageStorage from "@/services/image-storage";
+import { recoverArchivedCanvasMedia } from "@/services/canvas-generation-consumer";
+import { useAssetStore, withAssetStorePersistenceSuppressed, type ImageAsset } from "@/stores/use-asset-store";
+import { apiClient } from "@/services/api/request";
+import { waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
+import * as sync from "@/services/user-data-sync";
+import { useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
+import { defaultConfig } from "@/stores/use-config-store";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const adapter = apiClient.defaults.adapter;
+const originalProjects = useCanvasStore.getState().projects;
+const originalAssets = useAssetStore.getState().assets;
+const node = (id: string, metadata: CanvasNodeData["metadata"] = { status: "loading" }): CanvasNodeData => ({
+    id,
+    type: CanvasNodeType.Image,
+    title: id,
+    position: { x: 0, y: 0 },
+    width: 320,
+    height: 180,
+    metadata,
+});
+const submitted = node("n", { status: "loading", taskId: "task", serverDelivery: true, taskClientOperationId: "op", taskStatus: "succeeded" });
+const task: GenerationTask = {
+    id: "task",
+    type: "canvas_image",
+    serverDelivery: true,
+    clientOperationId: "op",
+    projectId: "canvas",
+    status: "succeeded",
+    prompt: "风景",
+    attempts: 1,
+    createdAt: "",
+    updatedAt: "",
+    canvasDelivery: { state: "confirmed", revision: 12 },
+};
+
+afterEach(() => {
+    mock.restore();
+    withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: originalAssets }));
+    apiClient.defaults.adapter = adapter;
+    withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState({ projects: originalProjects }));
+    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+    else delete (globalThis as { window?: unknown }).window;
+});
+
+function editor() {
+    const projectId = withCanvasStorePersistenceSuppressed(() => useCanvasStore.getState().createProject("画布"));
+    const nodesRef = { current: [node("a"), node("b")] };
+    const setNodes = createCanvasStateWriter(nodesRef, () => {});
+    return { projectId, nodesRef, setNodes, connectionsRef: { current: [{ id: "edge", fromNodeId: "a", toNodeId: "b" }] } };
+}
+
+test("音频保留旧版本试听时不能把模型完成当成新音频已交付", () => {
+    const pending = { ...submitted, type: CanvasNodeType.Audio, metadata: { ...submitted.metadata, storageKey: "resource:old", content: "old" } };
+    expect(canvasTaskBindingStatus(pending, task)).toBe("loading");
+});
+
+test("绘图源文件与渲染图只凭云端节点可重开，旧版本不冒充最新文档", async () => {
+    const { projectId } = editor();
+    const files = new Map<string, Blob>();
+    spyOn(sync, "hasRemoteUserDataSyncSession").mockReturnValue(true);
+    spyOn(resources, "uploadResourceFile").mockImplementation(async (file, kind) => {
+        files.set("resource:" + kind, file);
+        return { id: kind } as resources.RemoteResource;
+    });
+    spyOn(resources, "getResourceBlob").mockImplementation(async (key) => files.get(key) ?? null);
+    const image = new Blob(["preview"], { type: "image/png" });
+    const snapshot = { elements: [{ type: "rectangle" }] };
+    const saved = await saveCanvasDrawing(projectId, "doc", "excalidraw", snapshot, null, image, { blob: image, width: 40, height: 30, mimeType: image.type, pageId: "p", background: "white" });
+    const update = (revision: number) =>
+        withCanvasStorePersistenceSuppressed(() =>
+            useCanvasStore.getState().updateProject(projectId, { nodes: [{ ...node("n", { drawingDocument: saved.drawingDocument, drawingId: "doc", drawingRevision: revision, drawingUpdatedAt: saved.updatedAt }), type: CanvasNodeType.Drawing }] }),
+        );
+    update(1);
+    expect((await loadCanvasDrawing(projectId, "doc"))?.snapshot).toEqual(snapshot);
+    expect(await (await loadCanvasDrawingPreview(projectId, "doc"))?.text()).toBe("preview");
+    expect(await loadCanvasDrawingRender(projectId, "doc")).toMatchObject({ storageKey: "resource:image", revision: 1 });
+    update(2);
+    await expect(loadCanvasDrawing(projectId, "doc")).rejects.toThrow("版本不一致");
+});
+
+test("关页后从原任务取表情原图并完成合成，云端回执确认的是加工结果", async () => {
+    const canvas = editor();
+    const raw = {
+        id: "raw",
+        kind: "image",
+        title: "原图",
+        coverUrl: "raw-url",
+        tags: [],
+        createdAt: "2026-01-01",
+        updatedAt: "2026-01-01",
+        data: { dataUrl: "raw-url", storageKey: "resource:raw", width: 320, height: 180, bytes: 80, mimeType: "image/png" },
+        metadata: { taskId: "task", nodeId: "n" },
+    } as ImageAsset;
+    const edited = { ...submitted, metadata: { ...submitted.metadata, emotionEdit: { sourceNodeId: "base", editRegion: {}, faceBox: {} } } } as CanvasNodeData;
+    canvas.nodesRef.current = [node("base", { status: "success", content: "base-url" }), edited];
+    spyOn(sync, "hasRemoteUserDataSyncSession").mockReturnValue(true);
+    spyOn(library, "getGenerationOutputAsset").mockResolvedValue(raw);
+    spyOn(assets, "assertGenerationAssetsNotDeleted").mockResolvedValue(undefined);
+    spyOn(sync, "commitRemoteAssetChange").mockImplementation(async (read) => {
+        const asset = await read();
+        withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: [asset] }));
+    });
+    spyOn(imageStorage, "resolveImageUrl").mockResolvedValue("base-url");
+    const composite = spyOn(emotion, "compositeEmotionImage").mockResolvedValue("derived-data");
+    spyOn(imageStorage, "uploadImage").mockResolvedValue({ url: "derived-url", storageKey: "resource:derived", width: 320, height: 180, bytes: 50, mimeType: "image/png" });
+    spyOn(assets, "ensureCanvasNodeAsset").mockResolvedValue({ assetId: "derived-asset", created: true, linkedToProject: false, syncPending: false });
+    const saved = spyOn(sync, "saveCanvasNodeBindings").mockResolvedValue(undefined);
+    const complete = { ...task, projectId: canvas.projectId, inputJson: JSON.stringify({ metadata: { edit: "emotion", nodeId: "n" } }), resultJson: JSON.stringify({ images: [{ resourceId: "raw" }] }) };
+    expect(await recoverArchivedCanvasMedia({ ...canvas, nodeId: "n", task: complete, signal: new AbortController().signal })).toBe(true);
+    expect(composite).toHaveBeenCalledTimes(1);
+    expect(saved.mock.calls[0][2][0].metadata).toMatchObject({ assetId: "derived-asset", storageKey: "resource:derived", status: "success" });
+    expect(await recoverArchivedCanvasMedia({ ...canvas, nodeId: "n", task: complete, signal: new AbortController().signal })).toBe(false);
+});
+
+test("样片转成片先保存样片版本，接单后关页仍保留服务端绑定", async () => {
+    const canvas = editor();
+    const source = { ...node("a", { status: "success", taskId: "draft", storageKey: "resource:draft", videoDraftStage: "draft_ready", videoDraftSourceTaskId: "draft", videoDraftResolution: "480p" }), type: CanvasNodeType.Video };
+    canvas.nodesRef.current = [source];
+    canvas.connectionsRef.current = [];
+    const controller = new AbortController();
+    spyOn(capabilities, "videoDraftCapabilityFor").mockReturnValue({ resolution: "480p", finalResolutions: ["1080p"] });
+    spyOn(sync, "prepareCanvasForGeneration").mockResolvedValue(undefined);
+    const generate = spyOn(generation, "runBackendGenerationTask").mockImplementation(async (request) => {
+        request.onTaskUpdate?.({ ...task, id: "final", type: "canvas_video", clientOperationId: request.clientOperationId, status: "queued" });
+        controller.abort();
+        throw new DOMException("Aborted", "AbortError");
+    });
+    const apply = mock(async () => {});
+    await withCanvasStorePersistenceSuppressed(() =>
+        executeVideoDraftUpgrade(
+            {
+                projectId: canvas.projectId,
+                nodeId: source.id,
+                sourceNode: source,
+                generationConfig: defaultConfig,
+                controller,
+                setNodes: canvas.setNodes,
+                prepareMediaDelivery: (ids) => prepareCanvasMediaDelivery(canvas, ids),
+                bindGenerationTask: (_, accepted) => canvas.setNodes((current) => current.map((item) => ({ ...item, metadata: { ...item.metadata, taskId: accepted.id } }))),
+                applyGenerationTaskResult: apply,
+                showError: (details) => {
+                    throw new Error(details);
+                },
+            },
+            "draft",
+            "1080p",
+        ),
+    );
+    const pending = useCanvasStore.getState().openProject(canvas.projectId)?.nodes[0].metadata!;
+    expect(pending.taskId).toBeUndefined();
+    expect(pending.mediaVersions?.[0].media.storageKey).toBe("resource:draft");
+    expect(pending.taskClientOperationId).toBeTruthy();
+    expect(generate.mock.calls[0][0]).toMatchObject({ clientOperationId: pending.taskClientOperationId, metadata: { serverDelivery: true, videoDraftSourceTaskId: "draft" } });
+    expect(canvas.nodesRef.current[0].metadata).toMatchObject({ videoDraftStage: "final_generating", taskId: "final", status: "loading" });
+    expect(apply).not.toHaveBeenCalled();
+});
+
+test("接单前一次提交全部目标和连线，每张子图独立分配操作 ID", async () => {
+    const canvas = editor();
+    const prepare = spyOn(sync, "prepareCanvasForGeneration").mockImplementation(async (id, targets) => {
+        const project = useCanvasStore.getState().openProject(id)!;
+        expect(project.connections).toEqual(canvas.connectionsRef.current);
+        for (const target of targets) {
+            expect(project.nodes.find((item) => item.id === target.nodeId)?.metadata).toMatchObject({ status: "loading", taskClientOperationId: target.clientOperationId, serverDelivery: true });
+        }
+    });
+    const ids = await withCanvasStorePersistenceSuppressed(() => prepareCanvasMediaDelivery(canvas, ["a", "b"]));
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids).toEqual(canvas.nodesRef.current.map((item) => item.metadata?.taskClientOperationId));
+});
+
+test("未确认云端占位或同步中目标被替换时阻止生成，重试保留原操作 ID", async () => {
+    const canvas = editor();
+    const prepare = spyOn(sync, "prepareCanvasForGeneration").mockRejectedValueOnce(new Error("未确认"));
+    await expect(withCanvasStorePersistenceSuppressed(() => prepareCanvasMediaDelivery(canvas, ["a"], "retry"))).rejects.toThrow("未确认");
+    expect(canvas.nodesRef.current[0].metadata?.taskClientOperationId).toBe("retry");
+    prepare.mockImplementationOnce(async () => {
+        canvas.nodesRef.current = [node("a", { status: "loading", taskClientOperationId: "new" })];
+    });
+    await expect(withCanvasStorePersistenceSuppressed(() => prepareCanvasMediaDelivery(canvas, ["a"], "retry"))).rejects.toThrow("节点已切换");
+});
+
+test("重新打开未收到接单回执的节点保留操作 ID，不接收同节点旧任务", () => {
+    const waiting = node("n", { status: "loading", taskClientOperationId: "op", serverDelivery: true });
+    expect(ownsCanvasTaskUpdate(waiting, task)).toBe(true);
+    expect(ownsCanvasTaskUpdate(waiting, { ...task, clientOperationId: "other" })).toBe(false);
+    expect(ownsCanvasTaskUpdate(waiting, { ...task, serverDelivery: undefined })).toBe(false);
+    expect(ownsCanvasTaskUpdate(submitted, { ...task, id: "other" })).toBe(false);
+    expect(markCanvasTaskRecoveryUnconfirmed(waiting, undefined, "等待确认").metadata?.taskClientOperationId).toBe("op");
+    const reset = resetGenerationTaskMetadata(submitted.metadata);
+    expect(reset.serverDelivery).toBeUndefined();
+    expect(ownsCanvasTaskUpdate(node("n", reset), task)).toBe(false);
+});
+
+test("生成完成但还没写入画布时锁定再次生成，迟到的失败不能覆盖新尝试或已交付结果", () => {
+    expect(isCanvasNodeGenerating(submitted)).toBe(true);
+    expect(markCanvasDeliveryFailure(submitted, "other", { errorDetails: "断线" }, false)).toBe(submitted);
+    expect(markCanvasDeliveryFailure(submitted, "op", { errorDetails: "断线" }, true)).toBe(submitted);
+    const finished = node("n", { ...submitted.metadata, status: "success" });
+    expect(ownsCanvasTaskUpdate(finished, task)).toBe(false);
+    expect(markCanvasDeliveryFailure(finished, "op", { errorDetails: "断线" }, false)).toBe(finished);
+    expect(markCanvasDeliveryFailure(submitted, "op", { errorDetails: "断线" }, false).metadata?.resourceReloadAvailable).toBe(true);
+});
+
+test("交付等待只读取原任务，确认后同步云端画布，任务中心不再写回", async () => {
+    const nodesRef = { current: [submitted] };
+    const refresh = spyOn(sync, "refreshCanvasAfterAgent").mockImplementation(async () => {
+        nodesRef.current = [node("n", { ...submitted.metadata, status: "success", storageKey: "resource:cloud" })];
+        return undefined;
+    });
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { setTimeout: (fn: () => void) => queueMicrotask(fn), clearTimeout: () => {} } });
+    let calls = 0;
+    apiClient.defaults.adapter = async (config) => {
+        calls++;
+        expect(config.url).toBe("/tasks/task");
+        expect(config.method).toBe("get");
+        return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: task } };
+    };
+    await observeCanvasMediaDelivery("canvas", "n", { ...task, canvasDelivery: { state: "pending", revision: 0 } }, nodesRef, new AbortController().signal);
+    expect(calls).toBe(1);
+    expect(refresh).toHaveBeenCalledWith("canvas", "sync");
+    expect(nodesRef.current[0].metadata?.storageKey).toBe("resource:cloud");
+    expect(await syncGenerationTaskToCanvasStore(task)).toBe(false);
+});
+
+test("用户删除节点、切换操作、原件不可用或关闭页面时不会强制回填", async () => {
+    const refresh = spyOn(sync, "refreshCanvasAfterAgent");
+    const signal = new AbortController().signal;
+    for (const current of [[], [node("n", { ...submitted.metadata, taskClientOperationId: "new" })]]) {
+        await observeCanvasMediaDelivery("canvas", "n", task, { current }, signal);
+    }
+    for (const state of ["recoverable", "unavailable"] as const) {
+        await expect(observeCanvasMediaDelivery("canvas", "n", { ...task, canvasDelivery: { state, revision: 0 } }, { current: [submitted] }, signal)).rejects.toThrow("原件");
+    }
+    await expect(waitForCanvasTaskDelivery({ ...task, canvasDelivery: { state: "pending", revision: 0 } }, AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
+    expect(refresh).not.toHaveBeenCalled();
+});
+
+test("服务端确认后本地还有待同步编辑，只提示页面延迟，不判定生成失败", async () => {
+    const nodesRef = { current: [submitted] };
+    spyOn(sync, "refreshCanvasAfterAgent").mockResolvedValue(undefined);
+    const warning = await observeCanvasMediaDelivery("canvas", "n", task, nodesRef, new AbortController().signal);
+    expect(warning).toContain("服务端已交付");
+    expect(nodesRef.current[0]).toBe(submitted);
+});
+
+for (const type of [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Text, CanvasNodeType.Audio] as const) {
+    test(`${type} 接单前保护旧版本，等待云端确认后才提交，关页只停止观察`, async () => {
+        const canvas = editor();
+        const source = { ...node("a", type === CanvasNodeType.Text ? { status: "loading" } : { status: "success", taskId: "old", storageKey: "resource:old", content: "/api/resources/old/file" }), type };
+        canvas.nodesRef.current = [source];
+        canvas.connectionsRef.current = [];
+        const controller = new AbortController();
+        const noop = () => {};
+        let unlock!: () => void;
+        const saved = new Promise<void>((resolve) => {
+            unlock = resolve;
+        });
+        const preflight = spyOn(sync, "prepareCanvasForGeneration").mockImplementation(async () => saved);
+        const generate = spyOn(generation, "runBackendGenerationTask").mockImplementation(async (request) => {
+            const accepted = { ...task, id: "accepted", clientOperationId: request.clientOperationId, status: "queued" as const };
+            request.onTaskUpdate?.(accepted);
+            controller.abort();
+            throw new DOMException("Aborted", "AbortError");
+        });
+        const apply = mock(async () => {});
+        const execute = { image: executeImageGeneration, video: executeVideoGeneration, audio: executeAudioGeneration, text: executeTextGeneration }[type];
+        const promise = withCanvasStorePersistenceSuppressed(() =>
+            execute({
+                projectId: canvas.projectId,
+                nodeId: source.id,
+                sourceNode: source,
+                canvasNodes: canvas.nodesRef.current,
+                canvasConnections: [],
+                prompt: "风景",
+                effectivePrompt: "风景",
+                generationConfig: { ...defaultConfig, count: "1" },
+                generationContext: buildNodeGenerationContext(source.id, canvas.nodesRef.current, [], "风景", []),
+                controller,
+                editingTextNode: false,
+                styleMetadata: {},
+                skillMetadata: {},
+                setNodes: canvas.setNodes,
+                setConnections: createCanvasStateWriter(canvas.connectionsRef, noop),
+                setSelectedNodeIds: noop,
+                setSelectedConnectionId: noop,
+                setDialogNodeId: noop,
+                startGenerationRequest: () => controller,
+                finishGenerationRequest: noop,
+                registerPendingNodeIds: noop,
+                bindGenerationTask: (id, accepted) => canvas.setNodes((current) => current.map((item) => (item.id === id ? { ...item, metadata: { ...item.metadata, taskId: accepted.id } } : item))),
+                applyGenerationTaskResult: apply,
+                showError: (error) => {
+                    throw new Error(error);
+                },
+                prepareMediaDelivery: (ids) => prepareCanvasMediaDelivery(canvas, ids),
+            }),
+        );
+        expect(preflight).toHaveBeenCalledTimes(1);
+        expect(generate).not.toHaveBeenCalled();
+        const pending = useCanvasStore.getState().openProject(canvas.projectId)?.nodes[0].metadata!;
+        expect(pending.taskId).toBeUndefined();
+        if (type !== CanvasNodeType.Text) expect(pending.mediaVersions?.find((version) => version.id === pending.currentMediaVersionId)?.media.storageKey).toBe("resource:old");
+        unlock();
+        await promise.catch((error) => {
+            if (error.name !== "AbortError") throw error;
+        });
+        expect(generate).toHaveBeenCalledTimes(1);
+        expect(generate.mock.calls[0][0]).toMatchObject({ clientOperationId: pending.taskClientOperationId, metadata: { nodeId: "a", serverDelivery: true } });
+        expect(canvas.nodesRef.current[0].metadata).toMatchObject({ status: "loading", taskId: "accepted" });
+        expect(apply).not.toHaveBeenCalled();
+    });
+}

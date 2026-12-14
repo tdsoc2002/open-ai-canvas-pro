@@ -8,9 +8,10 @@ import { VIDEO_NODE_MAX_SIZE, nodeSizeFromRatio } from "@/lib/canvas/canvas-node
 import { nextCanvasVersionLabel } from "@/lib/canvas/canvas-layout";
 import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, isGenerationCanceled, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
+import { isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
 import { generationFailureMetadata } from "@/lib/generation-error";
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
-import { restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
+import { markCanvasDeliveryFailure, restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
 import { isDoubaoAudioConfig, isEvoLinkSeedAudioConfig } from "@/lib/audio-generation";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
@@ -20,7 +21,6 @@ import type { CanvasGenerationExecution } from "./canvas-generation-executor-typ
 
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
-const NODE_STATUS_ERROR = "error" as const;
 
 export async function executeVideoGeneration({
     nodeId,
@@ -44,6 +44,7 @@ export async function executeVideoGeneration({
     skillMetadata,
     taskContext,
     retryContext,
+    prepareMediaDelivery,
     showError,
 }: CanvasGenerationExecution) {
     const draftMode = generationConfig.videoDraftMode === true;
@@ -159,15 +160,18 @@ export async function executeVideoGeneration({
     }
 
     const singleTaskConfig = { ...generationConfig, count: "1" };
+    const operations = await prepareMediaDelivery(targetIds);
+    if (controller.signal.aborted) return;
     targetIds.forEach((targetId) => startGenerationRequest(targetId, nodeId, nodeId, controller));
     const targets = [videoNode, ...extraNodes];
     const results = await Promise.allSettled(
-        targets.map((target) =>
+        targets.map((target, index) =>
             runCanvasGenerationTaskToConsumer(
                 {
                     projectId,
                     nodeId: target.id,
                     ...retryContext,
+                    clientOperationId: operations[index],
                     mode: "video",
                     prompt: effectivePrompt,
                     config: singleTaskConfig,
@@ -186,6 +190,7 @@ export async function executeVideoGeneration({
                         ...videoGenerationMetadata,
                         ...styleMetadata,
                         ...skillMetadata,
+                        serverDelivery: true,
                     },
                 },
                 {
@@ -195,17 +200,16 @@ export async function executeVideoGeneration({
             ).finally(() => finishGenerationRequest(target.id, controller)),
         ),
     );
-    const failed = results.flatMap((result, index) => (result.status === "rejected" ? [{ targetId: targets[index].id, reason: result.reason }] : []));
-    if (!failed.length) return;
-    const canceled = failed.find((item) => isGenerationCanceled(item.reason));
-    if (canceled || failed.length === targets.length) throw (canceled ?? failed[0]).reason;
-    const firstFailure = generationFailureMetadata(failed[0].reason, prompt);
-    showError(firstFailure.errorDetails);
-    const failureByTarget = new Map(failed.map((item) => [item.targetId, generationFailureMetadata(item.reason, prompt)]));
+    const failed = results.flatMap((result, index) => (result.status === "rejected" ? [{ targetId: targets[index].id, index, reason: result.reason }] : []));
+    if (!failed.length || controller.signal.aborted) return;
+    if (targets.length === 1 && isGenerationTaskCapacityError(failed[0].reason)) throw failed[0].reason;
+    const failureByTarget = new Map(failed.map((item) => [item.targetId, item]));
+    const first = failed.find(({ reason }) => !isGenerationCanceled(reason));
+    if (first) showError(generationFailureMetadata(first.reason, prompt).errorDetails);
     setNodes((current) =>
         current.map((node) => {
             const failure = failureByTarget.get(node.id);
-            return failure ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...failure } } : node;
+            return failure ? markCanvasDeliveryFailure(node, operations[failure.index], generationFailureMetadata(failure.reason, prompt), isGenerationCanceled(failure.reason)) : node;
         }),
     );
 }
@@ -222,19 +226,38 @@ export async function executeVideoDraftUpgrade(
         bindGenerationTask,
         applyGenerationTaskResult,
         showError,
-    }: Pick<CanvasGenerationExecution, "nodeId" | "generationConfig" | "sourceNode" | "controller" | "projectId" | "taskContext" | "setNodes" | "bindGenerationTask" | "applyGenerationTaskResult" | "showError">,
+        prepareMediaDelivery,
+    }: Pick<CanvasGenerationExecution, "nodeId" | "generationConfig" | "sourceNode" | "controller" | "projectId" | "taskContext" | "setNodes" | "bindGenerationTask" | "applyGenerationTaskResult" | "showError" | "prepareMediaDelivery">,
     draftSourceTaskId: string,
     resolution: string,
 ) {
     const label = formatVideoResolutionLabel(resolution);
     if (!videoDraftFinalResolutions(generationConfig, generationConfig.model).includes(resolution)) throw new Error(`当前渠道未开放 ${label} 成片`);
     const upgradeConfig = { ...generationConfig, vquality: resolution, videoDraftMode: false };
-    let submitted = false;
+    setNodes((current) =>
+        current.map((node) => {
+            if (node.id !== nodeId || node.metadata?.videoDraftStage !== "draft_ready" || node.metadata.videoDraftSourceTaskId !== draftSourceTaskId) return node;
+            return {
+                ...node,
+                metadata: {
+                    ...resetGenerationTaskMetadata(node.metadata, "loading"),
+                    ...mediaVersionFieldsBeforeReplace(node),
+                    videoDraftStage: "final_generating" as const,
+                    videoDraftError: undefined,
+                    vquality: resolution,
+                },
+            };
+        }),
+    );
+    let operationId: string | undefined;
     try {
+        [operationId] = await prepareMediaDelivery([nodeId]);
+        if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
         await runCanvasGenerationTaskToConsumer(
             {
                 projectId,
                 nodeId,
+                clientOperationId: operationId,
                 mode: "video",
                 prompt: `生成 ${label} 成片`,
                 config: upgradeConfig,
@@ -248,22 +271,11 @@ export async function executeVideoDraftUpgrade(
                     source: "canvas_video",
                     ...taskContext,
                     videoDraftSourceTaskId: draftSourceTaskId,
+                    serverDelivery: true,
                 },
             },
             {
-                bindTask: (task) => {
-                    if (!submitted) {
-                        submitted = true;
-                        setNodes((current) =>
-                            current.map((node) =>
-                                node.id === nodeId
-                                    ? { ...node, metadata: { ...node.metadata, videoDraftStage: "final_generating", videoDraftError: undefined, vquality: resolution } }
-                                    : node,
-                            ),
-                        );
-                    }
-                    bindGenerationTask(nodeId, task);
-                },
+                bindTask: (task) => bindGenerationTask(nodeId, task),
                 consumeTask: (task) => applyGenerationTaskResult(nodeId, task),
             },
         );
@@ -273,10 +285,10 @@ export async function executeVideoDraftUpgrade(
         if (!canceled) showError(details);
         setNodes((current) =>
             current.map((node) => {
-                if (node.id !== nodeId || !node.metadata) return node;
-                const { videoDraftStage, taskStatus } = node.metadata;
-                const failedUpgrade = videoDraftStage === "final_generating" && (taskStatus === "failed" || taskStatus === "cancelled");
-                return failedUpgrade || (videoDraftStage === "draft_ready" && !canceled) ? { ...node, metadata: restoreVideoDraftAfterUpgradeFailure(node.metadata, details) } : node;
+                const meta = node.metadata;
+                if (node.id !== nodeId || meta?.videoDraftStage !== "final_generating" || meta.videoDraftSourceTaskId !== draftSourceTaskId || (operationId && meta.taskClientOperationId !== operationId)) return node;
+                if (meta.taskId && meta.taskStatus !== "failed" && meta.taskStatus !== "cancelled") return node;
+                return { ...node, metadata: restoreVideoDraftAfterUpgradeFailure(meta, details) };
             }),
         );
     }
@@ -302,6 +314,7 @@ export async function executeAudioGeneration({
     taskContext,
     skillMetadata,
     retryContext,
+    prepareMediaDelivery,
 }: CanvasGenerationExecution) {
     const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Audio];
     // 空音频节点与已有生成结果都原位产出；旧音频进入版本历史，生成期间仍可试听。
@@ -332,6 +345,8 @@ export async function executeAudioGeneration({
     );
     if (!reuseSourceNode && !isExistingAudioNode) setConnections((current) => [...current, { id: nanoid(), fromNodeId: nodeId, toNodeId: audioId }]);
 
+    const [operationId] = await prepareMediaDelivery([audioId]);
+    if (controller.signal.aborted) return;
     startGenerationRequest(audioId, nodeId, nodeId, controller);
     try {
         await runCanvasGenerationTaskToConsumer(
@@ -339,6 +354,7 @@ export async function executeAudioGeneration({
                 projectId,
                 nodeId: audioId,
                 ...retryContext,
+                clientOperationId: operationId,
                 mode: "audio",
                 prompt: doubaoAudioPrompt(generationConfig, effectivePrompt, generationContext.referenceAudios.length, generationContext.referenceImages.length),
                 config: generationConfig,
@@ -353,6 +369,7 @@ export async function executeAudioGeneration({
                     resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
                     resolvedCharacterVoiceKey: generationContext.resolvedCharacterVoices[0]?.voiceKey,
                     ...skillMetadata,
+                    serverDelivery: true,
                 },
             },
             {

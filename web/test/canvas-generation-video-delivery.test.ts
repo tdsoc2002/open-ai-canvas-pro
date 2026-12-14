@@ -6,7 +6,7 @@ import { apiClient } from "@/services/api/request";
 import { clearResourceAccessCache } from "@/services/api/resources";
 import { projectGenerationTaskResult } from "@/services/project-asset-sync";
 import type { GenerationTask } from "@/services/api/task-center";
-import { applyCanvasGenerationTaskNodeEffect } from "@/services/canvas-generation-consumer";
+import { applyCanvasGenerationTaskNodeEffect, canRecoverArchivedCanvasMedia, CanvasGenerationDurableAckError, recoverArchivedCanvasMedia } from "@/services/canvas-generation-consumer";
 import * as resourceCache from "@/services/resource-blob-cache";
 import { useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -52,7 +52,46 @@ function playbackAdapter(onAccess?: () => void) {
     };
 }
 
-describe("生成视频交付", () => {
+describe("生成图片与视频交付", () => {
+    test("多张云端图片按原顺序识别，只有已完成任务的本地写入异常才可走归档恢复", () => {
+        const completed = { ...task, type: "canvas_image", resultJson: JSON.stringify({ images: [{ resourceId: "first" }, { dataUrl: "/api/resources/second/file" }, { storageKey: "resource:third" }] }) };
+        expect(projectGenerationTaskResult(completed).outputs?.map((output) => output.providerArtifactRef)).toEqual(["resource:first", "resource:second", "resource:third"]);
+        const error = new DOMException("No space", "QuotaExceededError");
+        expect(canRecoverArchivedCanvasMedia(completed, new CanvasGenerationDurableAckError(error))).toBe(true);
+        expect(canRecoverArchivedCanvasMedia(completed, new Error("permission denied"))).toBe(false);
+        expect(canRecoverArchivedCanvasMedia({ ...completed, status: "running" }, error)).toBe(false);
+        expect(canRecoverArchivedCanvasMedia({ ...completed, type: "canvas_text" }, error)).toBe(false);
+    });
+
+    test("图片回填仅取原任务归档资源，旧地址失效也不下载整图到本地", async () => {
+        const completed = { ...task, type: "canvas_image", resultJson: JSON.stringify({ images: [{ resourceId: "photo", dataUrl: "https://stale.invalid/image.png", width: 2448, height: 3264 }] }) };
+        apiClient.defaults.adapter = async (config) => {
+            expect(config.url).toBe("/resources/access");
+            expect(JSON.parse(config.data)[0]).toMatchObject({ resourceId: "photo", purpose: "display" });
+            return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { items: [{ access: { url: "https://media.example.test/image.png", delivery: "origin" } }] } } };
+        };
+        const result = await buildGenerationTaskNodeResult({ ...node, type: CanvasNodeType.Image }, completed);
+        expect(result.metadata).toMatchObject({ storageKey: "resource:photo", content: "https://media.example.test/image.png", status: "success", naturalWidth: 2448, naturalHeight: 3264 });
+        expect(cacheRead).not.toHaveBeenCalled();
+    });
+
+    test("本地保存失败后不恢复已删除、已换任务或其他画布的节点", async () => {
+        const recover = (nodes: CanvasNodeData[], projectId = "canvas") =>
+            recoverArchivedCanvasMedia({
+                task: { ...task, projectId: "canvas" },
+                nodeId: node.id,
+                projectId,
+                signal: new AbortController().signal,
+                nodesRef: { current: nodes },
+                setNodes: () => {
+                    throw new Error("不能写入已失效的节点");
+                },
+            });
+        expect(await recover([])).toBe(false);
+        expect(await recover([{ ...node, metadata: { taskId: "another" } }])).toBe(false);
+        expect(await recover([node], "other")).toBe(false);
+    });
+
     for (const video of [
         { resourceId: "generated-video" },
         { resourceId: "generated-video", dataUrl: "https://stale.invalid/video.mp4" },
@@ -109,9 +148,7 @@ describe("生成视频交付", () => {
         });
     }
 
-    test("播放地址解析期间取消后不提交画布或发布成功节点", async () => {
-        const controller = new AbortController();
-        playbackAdapter(() => controller.abort());
+    function seedVideoAsset() {
         withAssetStorePersistenceSuppressed(() =>
             useAssetStore.setState({
                 assets: [
@@ -128,6 +165,46 @@ describe("生成视频交付", () => {
                 ],
             }),
         );
+    }
+
+    test("播放地址解析期间云端已交付同一个原件，不再改写版本或重复提交", async () => {
+        const effectKey = "attach-node:video-task:video-node:0";
+        const nodesRef = { current: [node] };
+        seedVideoAsset();
+        playbackAdapter(() => {
+            nodesRef.current = [
+                {
+                    ...node,
+                    metadata: {
+                        ...node.metadata,
+                        content: "/api/resources/generated-video/file",
+                        storageKey: "resource:generated-video",
+                        assetId: "generated-asset",
+                        status: "success",
+                        currentMediaVersionId: "server-version",
+                        generationEffectKeys: [effectKey],
+                    },
+                },
+            ];
+        });
+        await applyCanvasGenerationTaskNodeEffect({
+            projectId: "canvas",
+            nodeId: node.id,
+            task,
+            output: { outputIndex: 0, mediaType: "video", materializedAssetId: "generated-asset" },
+            effectKey,
+            nodesRef,
+            setNodes: () => {
+                throw new Error("不能重复发布同一成片");
+            },
+        });
+        expect(nodesRef.current[0]?.metadata?.currentMediaVersionId).toBe("server-version");
+    });
+
+    test("播放地址解析期间取消后不提交画布或发布成功节点", async () => {
+        const controller = new AbortController();
+        playbackAdapter(() => controller.abort());
+        seedVideoAsset();
         let publications = 0;
         await expect(
             applyCanvasGenerationTaskNodeEffect({

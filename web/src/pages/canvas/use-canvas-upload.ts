@@ -17,6 +17,7 @@ import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
 import { fitImageNodeSize, fitNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { CANVAS_UPLOAD_ACCEPT, createFileUploadPlaceholder, uploadNodeType, uploadPercent } from "@/lib/canvas/canvas-file-upload";
 import { recordReplacedMediaVersion } from "@/lib/canvas/canvas-media-versions";
+import { canvasMediaResourceIds, type RecoveredMediaPayload } from "@/lib/canvas/canvas-video-recovery";
 import { resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { uploadMediaFile } from "@/services/file-storage";
 import { resolveImageUrl, uploadImage } from "@/services/image-storage";
@@ -25,8 +26,10 @@ import { registerUploadPreview, releaseUploadPreview } from "@/services/canvas-u
 import { acquireCachedResourceObjectUrl } from "@/services/resource-blob-cache";
 import { getProjectUnit } from "@/services/api/projects";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
+import { saveCanvasNodeBindings } from "@/services/user-data-sync";
 import { getLocalMediaBlob, isLocalStorageKey } from "@/services/user-data-sync-media";
 import { useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { CanvasNodeType, type CanvasNodeData, type ContextMenuState, type Position } from "@/types/canvas";
 import type { CanvasUploadStatus } from "./canvas-project-feedback";
 
@@ -278,17 +281,26 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
 
     const persistMediaNode = useCallback(
         async (node: CanvasNodeData, options: { refreshProject?: boolean } = {}) => {
+            const scope = getActiveUserScope();
+            const session = uploadSessionRef.current;
+            let persisted = false;
             try {
                 const result = await ensureCanvasNodeAsset({ canvasId, domainProjectId, node, source: "canvas-upload" });
-                setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
+                if (!session.active || scope !== getActiveUserScope()) return { persisted: false, syncPending: true };
+                persisted = true;
+                const target = { ...node, metadata: { ...node.metadata, assetId: result.assetId } };
+                setNodes((current) => current.map((item) => (item.id === node.id && item.metadata?.storageKey === node.metadata?.storageKey ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
+                if (!result.syncPending && resourceIdFromStorageKey(node.metadata?.storageKey)) {
+                    await saveCanvasNodeBindings(canvasId, nodesRef.current, [target]);
+                }
                 if (domainProjectId && options.refreshProject !== false) await queryClient.invalidateQueries({ queryKey: ["project", domainProjectId] });
                 return { persisted: true, syncPending: result.syncPending };
             } catch (error) {
                 message.warning(error instanceof Error ? translate("canvasPage.upload.mediaSyncFailedWithReason", { error: error.message }) : translate("canvasPage.upload.mediaSyncFailed"));
-                return { persisted: false, syncPending: false };
+                return { persisted, syncPending: persisted };
             }
         },
-        [canvasId, domainProjectId, message, queryClient, setNodes],
+        [canvasId, domainProjectId, message, nodesRef, queryClient, setNodes],
     );
 
     const activeUploadsRef = useRef(new Set<string>());
@@ -383,6 +395,8 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                             ? {
                                   assetId: undefined,
                                   taskId: undefined,
+                                  taskClientOperationId: undefined,
+                                  serverDelivery: undefined,
                                   freeResize: false,
                                   isBatchRoot: undefined,
                                   batchRootId: undefined,
@@ -1140,6 +1154,30 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
         } satisfies CanvasNodeData;
     }, []);
 
+    const handleRecoveredAssetInsert = useCallback(
+        async (payload: RecoveredMediaPayload, resourceId: string, signal: AbortSignal) => {
+            const session = uploadSessionRef.current;
+            const scope = getActiveUserScope();
+            const origin = getCanvasCenter();
+            const candidate = await createAssetPayloadNode(payload, origin);
+            if (!session.active || scope !== getActiveUserScope() || signal.aborted) throw new DOMException("Aborted", "AbortError");
+            const store = useCanvasStore.getState();
+            const project = store.openProject(canvasId);
+            if (!project) throw new Error(translate("canvasPage.taskRecovery.recoveryUnavailable"));
+            if (canvasMediaResourceIds(nodesRef.current).has(resourceId) || canvasMediaResourceIds(project.nodes).has(resourceId)) throw new Error(translate("canvasC.workspaceHistory.alreadyLinked"));
+            const placed = applyUploadBatchLayout([...nodesRef.current, candidate], createUploadBatchLayout(origin, [candidate.id]));
+            const node = placed[placed.length - 1];
+            // 只向最新快照追加找回的节点。云端确认不能依赖下一轮 React effect 或面板仍然打开。
+            store.updateProject(canvasId, { nodes: [...project.nodes, node] });
+            setNodes((current) => (current.some((item) => item.id === node.id) ? current : [...current, node]));
+            setSelectedNodeIds(new Set([node.id]));
+            setSelectedConnectionId(null);
+            setDialogNodeId(null);
+            return node;
+        },
+        [canvasId, createAssetPayloadNode, getCanvasCenter, nodesRef, setDialogNodeId, setNodes, setSelectedConnectionId, setSelectedNodeIds],
+    );
+
     const insertAssetPayloads = useCallback(
         async (payloads: InsertAssetPayload[], origin: Position, successMessage: string, failureMessage: string): Promise<CanvasNodeData[]> => {
             const session = uploadSessionRef.current;
@@ -1195,6 +1233,7 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
         handleFileDragOver,
         handleImageInputChange,
         handleProjectAssetsInsert,
+        handleRecoveredAssetInsert,
         handleProjectChapterInsert,
         handleUploadFiles,
         handleUploadRequest,

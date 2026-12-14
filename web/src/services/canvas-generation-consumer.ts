@@ -1,17 +1,22 @@
 import type { Dispatch, SetStateAction } from "react";
 
-import { applyMaterializedGenerationTaskResultToNodes, generationTaskInput } from "@/lib/canvas/canvas-generation-task-sync";
+import { applyMaterializedGenerationTaskResultToNodes, generationTaskInput, generationTaskOutputsApplied } from "@/lib/canvas/canvas-generation-task-sync";
 import { commitCanvasGenerationResult, completedGenerationObservationBase } from "@/lib/canvas/canvas-generation-result";
 import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { imageLayerCompositeSignature } from "@/lib/canvas/canvas-image-layers";
+import { ownsCanvasTaskUpdate } from "@/lib/canvas/canvas-task-state";
 import { findCanvasNodeAsset, requiresMaterializedCanvasAsset } from "@/lib/canvas/canvas-node-asset";
 import { sameCanvasContent } from "@/lib/canvas/canvas-content";
+import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
+import { isCanvasStorageWriteError } from "@/lib/canvas/sync-recovery";
 import { parseCanvasStorageDocument, rebaseCanvasProjects, serializeCanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
-import { getActiveUserScope } from "@/lib/user-scope";
+import { assertCurrentUserSession, captureUserSession, getActiveUserScope } from "@/lib/user-scope";
+import { resourceIdFromStorageKey } from "@/services/api/resources";
+import { attachNodeEffectKey } from "@/services/generation-task-materializer";
 import type { GenerationTask, GenerationTaskOutput } from "@/services/api/task-center";
 import { generationEffectApplied } from "@/services/generation-consumer-dedupe";
-import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
+import { assertGenerationAssetsNotDeleted, ensureCanvasNodeAsset, projectGenerationTaskResult } from "@/services/project-asset-sync";
 import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
 import {
     CANVAS_STORE_KEY,
@@ -48,6 +53,10 @@ export function isCanvasGenerationDurableAckError(error: unknown): error is Canv
     return error instanceof CanvasGenerationDurableAckError;
 }
 
+export function canRecoverArchivedCanvasMedia(task: GenerationTask, error: unknown) {
+    return (task.type === "canvas_video" || task.type === "canvas_image" || task.type === "canvas_audio") && task.status === "succeeded" && isCanvasStorageWriteError(isCanvasGenerationDurableAckError(error) ? error.cause : error);
+}
+
 // ACT: 完整交付流程由调用方的 consumer 管理，覆盖素材落盘及后续画布提交。
 export async function prepareCanvasMediaNodeAsset(projectId: string, node: CanvasNodeData, signal?: AbortSignal): Promise<CanvasNodeData> {
     throwIfAborted(signal);
@@ -58,7 +67,7 @@ export async function prepareCanvasMediaNodeAsset(projectId: string, node: Canva
         const project = useCanvasStore.getState().projects.find((item) => item.id === projectId);
         if (!project) throw new Error("画布项目已不存在，无法登记结果素材");
         const asset = await ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId: project.projectId, node, source: node.metadata?.taskId ? "canvas-generation" : "canvas-manual", signal });
-        await flushAssetStorePersistence();
+        if (!node.metadata?.serverDelivery) await flushAssetStorePersistence();
         throwIfAborted(signal);
         return { ...node, metadata: { ...node.metadata, assetId: asset.assetId } };
     } catch (error) {
@@ -139,6 +148,91 @@ function reconcileCanvasGenerationLiveProject(scope: string, durableDocument: Re
     adapter.write({ nodes: reconciled.nodes, connections: reconciled.connections, chatSessions: reconciled.chatSessions, activeChatId: reconciled.activeChatId });
 }
 
+// 用原任务已归档的素材恢复，编辑器合成和普通原件都必须核对云端回执。
+export async function recoverArchivedCanvasMedia(input: { projectId: string; nodeId: string; task: GenerationTask; signal: AbortSignal; nodesRef: { current: CanvasNodeData[] }; setNodes: Dispatch<SetStateAction<CanvasNodeData[]>> }) {
+    const { task, projectId, nodeId, signal, nodesRef } = input;
+    const snapshot = nodesRef.current;
+    const before = snapshot.find((node) => node.id === nodeId);
+    const kind = task.type === "canvas_video" ? "video" : task.type === "canvas_image" ? "image" : task.type === "canvas_audio" ? "audio" : undefined;
+    if (!kind || task.status !== "succeeded" || task.projectId !== projectId || !task.id || !task.resultJson || before?.type !== kind || before.metadata?.taskId !== task.id) return false;
+    // 图层和局部合成必须保留原处理流程，不能用上游原图替换派生结果。
+    const metadata = generationTaskInput(task)?.metadata;
+    const compose = metadata?.layerDecomposition || before.metadata.layerExtraction || before.metadata.emotionEdit || before.metadata.imageLayerGroup;
+    if (compose && (!task.serverDelivery || !ownsCanvasTaskUpdate(before, task))) return false;
+    if (task.serverDelivery && !compose) return false;
+    const projected = projectGenerationTaskResult(task);
+    const outputs = projected.outputs || [];
+    const resourceIds = outputs.map((output) => resourceIdFromStorageKey(output.providerArtifactRef));
+    if (!outputs.length || outputs.some((output, index) => !resourceIds[index] || output.mediaType !== kind || output.outputIndex !== index)) return false;
+    if (before.metadata.status === "success" && !resourceIds.includes(resourceIdFromStorageKey(before.metadata.storageKey))) return false;
+    const session = captureUserSession();
+    const assertActive = () => {
+        throwIfAborted(signal);
+        assertCurrentUserSession(session);
+    };
+    const { commitRemoteAssetChange, hasRemoteUserDataSyncSession, saveRecoveredCanvasMedia } = await import("@/services/user-data-sync");
+    if (!hasRemoteUserDataSyncSession()) return false;
+    const { getGenerationOutputAsset } = await import("@/services/asset-library");
+    assertActive();
+    const assets = await Promise.all(resourceIds.map((id) => getGenerationOutputAsset(task.id, id, signal)));
+    assertActive();
+    if (assets.some((asset, index) => asset.kind !== kind || asset.status === "archived" || resourceIdFromStorageKey(asset.data.storageKey) !== resourceIds[index])) return false;
+    await assertGenerationAssetsNotDeleted(
+        assets.map((asset) => asset.id),
+        session.scope,
+    );
+    assertActive();
+    for (const asset of assets) {
+        await commitRemoteAssetChange(async () => {
+            assertActive();
+            return asset;
+        });
+        assertActive();
+    }
+    const bound = outputs.map((output, index) => ({ ...output, materializedAssetId: assets[index].id }));
+    if (compose) {
+        const live = nodesRef.current.find((node) => node.id === nodeId);
+        if (!live || !ownsCanvasTaskUpdate(live, task)) return false;
+        await applyCanvasGenerationTaskNodeEffect({ ...input, task: { ...projected, outputs: bound }, output: bound[0], effectKey: attachNodeEffectKey(task.id, nodeId, 0) });
+        assertActive();
+        return true;
+    }
+    const applied = await applyMaterializedGenerationTaskResultToNodes(snapshot, { ...projected, outputs: bound }, bound[0], attachNodeEffectKey(task.id, nodeId, 0), nodeId);
+    assertActive();
+    const result = applied.nodes.find((node) => node.id === nodeId);
+    if (!applied.updated || !result) return false;
+    const children = applied.additionalNodes || [];
+    const bindings: { nodeId: string; assetId: string; resourceId: string }[] = [];
+    for (const node of [result, ...children]) {
+        const index = assets.findIndex((asset) => asset.id === node.metadata?.assetId);
+        if (index < 0 || resourceIdFromStorageKey(node.metadata?.storageKey) !== resourceIds[index]) return false;
+        bindings.push({ nodeId: node.id, assetId: assets[index].id, resourceId: resourceIds[index] });
+    }
+    if (assets.some((asset) => !bindings.some((binding) => binding.assetId === asset.id))) return false;
+    const ownsResult = (nodes: CanvasNodeData[]) =>
+        bindings.every((binding) => {
+            const original = snapshot.find((node) => node.id === binding.nodeId);
+            const node = nodes.find((item) => item.id === binding.nodeId);
+            if (!node) return !original && !before.metadata?.batchChildIds?.includes(binding.nodeId);
+            return node.type === kind && node.metadata?.taskId === task.id && (node.metadata.storageKey === original?.metadata?.storageKey || resourceIdFromStorageKey(node.metadata.storageKey) === binding.resourceId);
+        });
+    const project = useCanvasStore.getState().openProject(projectId);
+    if (!project || !ownsResult(project.nodes) || !ownsResult(nodesRef.current)) return false;
+    const batchRoot = ["mask", "region"].includes(metadata?.edit || "") ? before.metadata.batchRootId : undefined;
+    const merge = (nodes: CanvasNodeData[]) => {
+        const delivered = bindings.every((binding) => {
+            const media = nodes.find((item) => item.id === binding.nodeId)?.metadata;
+            return media?.status === "success" && media.assetId === binding.assetId && resourceIdFromStorageKey(media.storageKey) === binding.resourceId && generationEffectApplied(media, attachNodeEffectKey(task.id, nodeId, 0));
+        });
+        return delivered ? nodes : reconcileMaskBatchRoot(commitCanvasGenerationResult(nodes, before, result, task.id, children), batchRoot);
+    };
+    useCanvasStore.getState().updateProject(projectId, { nodes: canvasPersistentNodes(merge(project.nodes), project.nodes) });
+    input.setNodes((nodes) => (ownsResult(nodes) ? merge(nodes) : nodes));
+    await saveRecoveredCanvasMedia(projectId, task.id, kind, bindings);
+    assertActive();
+    return true;
+}
+
 export async function applyCanvasGenerationTaskNodeEffect(input: {
     projectId: string;
     nodeId: string;
@@ -168,9 +262,27 @@ export async function applyCanvasGenerationTaskNodeEffect(input: {
     const imageBatchRootId = ["mask", "region"].includes(generationTaskInput(input.task)?.metadata?.edit || "") ? before.metadata?.batchRootId : undefined;
     const previousNodes = input.nodesRef.current;
     if (groupChanged(previousNodes)) throw new CanvasGenerationDurableAckError(new Error("图层已修改，请按当前图层重新读取结果"));
+    const alreadyDelivered = (items: CanvasNodeData[]) => {
+        const live = items.find((item) => item.id === input.nodeId);
+        return live?.metadata?.taskId === input.task.id && generationEffectApplied(live.metadata, input.effectKey) && generationTaskOutputsApplied(live, input.task, items);
+    };
+    if (alreadyDelivered(previousNodes)) return;
     const nodes = commitCanvasGenerationResult(previousNodes, before, node, input.task.id, additionalNodes);
+    if (input.task.serverDelivery) {
+        // 原件已由服务端登记。加工结果直接写回，不让浏览器缓存成为交付的前置条件。
+        const { saveCanvasNodeBindings } = await import("@/services/user-data-sync");
+        throwIfAborted(input.signal);
+        const current = input.nodesRef.current;
+        const live = current.find((item) => item.id === before.id);
+        if (!live || !ownsCanvasTaskUpdate(live, input.task) || groupChanged(current)) throw new Error("画布节点已变化，请重新读取原任务");
+        const next = current === previousNodes ? nodes : commitCanvasGenerationResult(current, before, node, input.task.id, additionalNodes);
+        input.setNodes(next);
+        await saveCanvasNodeBindings(input.projectId, next, [node, ...additionalNodes]);
+        return;
+    }
+    let persisted: CanvasProject;
     try {
-        await persistCanvasGenerationEffect({
+        persisted = await persistCanvasGenerationEffect({
             projectId: input.projectId,
             effectKey: input.effectKey,
             previousNodes,
@@ -184,8 +296,17 @@ export async function applyCanvasGenerationTaskNodeEffect(input: {
         throw new CanvasGenerationDurableAckError(error);
     }
     throwIfAborted(input.signal);
-    // 持久化已完成；最后一次 await 之后仍按节点合并，保留期间发生的编辑。
-    input.setNodes((current) => groupChanged(current) ? current : reconcileMaskBatchRoot(commitCanvasGenerationResult(current, before, node, input.task.id, additionalNodes), imageBatchRootId));
+    // 持久化期间既可能收到云端交付，也可能发生删除或换任务。复用已保存的版本 ID。
+    const saved = persisted.nodes.find((item) => item.id === input.nodeId)?.metadata;
+    input.setNodes((current) => {
+        const live = current.find((item) => item.id === input.nodeId);
+        if (!live || (live.metadata?.taskId && live.metadata.taskId !== input.task.id) || (before.metadata?.taskId && !live.metadata?.taskId) || groupChanged(current) || alreadyDelivered(current)) return current;
+        const result =
+            saved?.currentMediaVersionId && saved.taskId === input.task.id && saved.storageKey === node.metadata?.storageKey
+                ? { ...node, metadata: { ...node.metadata, currentMediaVersionId: saved.currentMediaVersionId, mediaVersions: saved.mediaVersions } }
+                : node;
+        return reconcileMaskBatchRoot(commitCanvasGenerationResult(current, before, result, input.task.id, additionalNodes), imageBatchRootId);
+    });
 }
 
 export async function persistCanvasOperationContinuationEffect(input: {
@@ -532,95 +653,95 @@ export async function persistCanvasGenerationEffect(input: CanvasGenerationEffec
         return await withCanvasStorePersistenceLock(
             scope,
             async () => {
-            let latestDurable: ReturnType<typeof parseCanvasStorageDocument> | undefined;
-            let generationCommittedProject: CanvasProject | undefined;
-            let reconcileLiveOnFailure = false;
-            try {
-                throwIfAborted(input.signal);
-                const storage = localForageStorageForScope(scope);
-                await commitPendingCanvasStorePersistenceLocked(scope);
-                throwIfAborted(input.signal);
+                let latestDurable: ReturnType<typeof parseCanvasStorageDocument> | undefined;
+                let generationCommittedProject: CanvasProject | undefined;
+                let reconcileLiveOnFailure = false;
+                try {
+                    throwIfAborted(input.signal);
+                    const storage = localForageStorageForScope(scope);
+                    await commitPendingCanvasStorePersistenceLocked(scope);
+                    throwIfAborted(input.signal);
 
-                const durable = parseCanvasStorageDocument(await storage.getItem(CANVAS_STORE_KEY), memoryProjects);
-                latestDurable = durable;
-                throwIfAborted(input.signal);
-                const baseProject = input.completedTaskId ? {
-                    ...delta.baseProject,
-                    nodes: completedGenerationObservationBase(delta.baseProject.nodes, delta.localProject.nodes, durable.state.projects.find((project) => project.id === input.projectId)?.nodes ?? [], input.completedTaskId, input.effectKey),
-                } : delta.baseProject;
-                const rebased = rebaseCanvasProjects({
-                    document: durable,
-                    baseProjects: [baseProject],
-                    localProjects: [delta.localProject],
-                    baseRevision,
-                });
-                // The rebaser already resolves concurrent fields in favor of the
-                // latest durable value and merges unrelated generated fields.
-                // Commit that final document instead of rejecting the whole result.
-                if (rebased.conflicts.some((conflict) => conflict.reason !== "concurrent-update")) {
-                    reconcileLiveOnFailure = true;
-                    throw new Error("画布生成副作用与已删除内容冲突");
-                }
-
-                // 批量子图并发完成时，在锁内从最新子图派生主图，避免争写父节点。
-                if (input.imageBatchRootId) {
-                    rebased.document.state.projects = rebased.document.state.projects.map((project) => project.id === input.projectId
-                        ? { ...project, nodes: reconcileMaskBatchRoot(project.nodes, input.imageBatchRootId) }
-                        : project);
-                }
-
-                throwIfAborted(input.signal);
-                await storage.setItem(CANVAS_STORE_KEY, serializeCanvasStorageDocument(rebased.document));
-                // Dedicated generation setItem resolving is the commit point. From here, abort or ordinary persistence failures cannot negate the committed effect.
-                latestDurable = rebased.document;
-                generationCommittedProject = rebased.document.state.projects.find((candidate) => candidate.id === input.projectId);
-                recordCanvasStorageDocument(scope, rebased.document);
-                rebasePendingCanvasStorePersistenceAfterGenerationCommitLocked(scope, rebased.document);
-
-                while (pendingCanvasStorePersistence(scope)) {
-                    const ordinaryDocument = await commitPendingCanvasStorePersistenceLocked(scope);
-                    if (ordinaryDocument) {
-                        latestDurable = ordinaryDocument;
-                        recordCanvasStorageDocument(scope, ordinaryDocument);
+                    const durable = parseCanvasStorageDocument(await storage.getItem(CANVAS_STORE_KEY), memoryProjects);
+                    latestDurable = durable;
+                    throwIfAborted(input.signal);
+                    const baseProject = input.completedTaskId
+                        ? {
+                              ...delta.baseProject,
+                              nodes: completedGenerationObservationBase(delta.baseProject.nodes, delta.localProject.nodes, durable.state.projects.find((project) => project.id === input.projectId)?.nodes ?? [], input.completedTaskId, input.effectKey),
+                          }
+                        : delta.baseProject;
+                    const rebased = rebaseCanvasProjects({
+                        document: durable,
+                        baseProjects: [baseProject],
+                        localProjects: [delta.localProject],
+                        baseRevision,
+                    });
+                    // The rebaser already resolves concurrent fields in favor of the
+                    // latest durable value and merges unrelated generated fields.
+                    // Commit that final document instead of rejecting the whole result.
+                    if (rebased.conflicts.some((conflict) => conflict.reason !== "concurrent-update")) {
+                        reconcileLiveOnFailure = true;
+                        throw new Error("画布生成副作用与已删除内容冲突");
                     }
-                }
 
-                const finalDocument = parseCanvasStorageDocument(await storage.getItem(CANVAS_STORE_KEY), rebased.document.state.projects);
-                latestDurable = finalDocument;
-                recordCanvasStorageDocument(scope, finalDocument);
-                const persistedProject = rebaseCommittedCanvasGenerationOntoLiveProject(scope, input.projectId, finalDocument, memoryProject, baseRevision) ?? generationCommittedProject;
-                if (!persistedProject) throw new Error("画布项目不存在，无法确认生成副作用");
-                if (getActiveUserScope() === scope) {
-                    const publish = () => {
-                        useCanvasStore.setState((state) => ({
-                            projects: state.projects.map((project) => (project.id === input.projectId ? persistedProject : project)),
-                        }));
-                    };
-                    const durableProject = finalDocument.state.projects.find((project) => project.id === input.projectId);
-                    // 只有已落盘的快照才能跳过普通保存。rebase 带回的编辑仍是脏数据，
-                    // 否则 store 已接受编辑、后续 updateProject 判定无变化，刷新就会丢失。
-                    if (sameCanvasContent(durableProject, persistedProject) && JSON.stringify(durableProject?.viewport) === JSON.stringify(persistedProject.viewport)) {
-                        withCanvasStorePersistenceSuppressed(publish);
-                    } else {
-                        publish();
+                    // 批量子图并发完成时，在锁内从最新子图派生主图，避免争写父节点。
+                    if (input.imageBatchRootId) {
+                        rebased.document.state.projects = rebased.document.state.projects.map((project) => (project.id === input.projectId ? { ...project, nodes: reconcileMaskBatchRoot(project.nodes, input.imageBatchRootId) } : project));
                     }
-                }
-                return persistedProject;
-            } catch (error) {
-                if (generationCommittedProject) {
+
+                    throwIfAborted(input.signal);
+                    await storage.setItem(CANVAS_STORE_KEY, serializeCanvasStorageDocument(rebased.document));
+                    // Dedicated generation setItem resolving is the commit point. From here, abort or ordinary persistence failures cannot negate the committed effect.
+                    latestDurable = rebased.document;
+                    generationCommittedProject = rebased.document.state.projects.find((candidate) => candidate.id === input.projectId);
+                    recordCanvasStorageDocument(scope, rebased.document);
+                    rebasePendingCanvasStorePersistenceAfterGenerationCommitLocked(scope, rebased.document);
+
+                    while (pendingCanvasStorePersistence(scope)) {
+                        const ordinaryDocument = await commitPendingCanvasStorePersistenceLocked(scope);
+                        if (ordinaryDocument) {
+                            latestDurable = ordinaryDocument;
+                            recordCanvasStorageDocument(scope, ordinaryDocument);
+                        }
+                    }
+
+                    const finalDocument = parseCanvasStorageDocument(await storage.getItem(CANVAS_STORE_KEY), rebased.document.state.projects);
+                    latestDurable = finalDocument;
+                    recordCanvasStorageDocument(scope, finalDocument);
+                    const persistedProject = rebaseCommittedCanvasGenerationOntoLiveProject(scope, input.projectId, finalDocument, memoryProject, baseRevision) ?? generationCommittedProject;
+                    if (!persistedProject) throw new Error("画布项目不存在，无法确认生成副作用");
+                    if (getActiveUserScope() === scope) {
+                        const publish = () => {
+                            useCanvasStore.setState((state) => ({
+                                projects: state.projects.map((project) => (project.id === input.projectId ? persistedProject : project)),
+                            }));
+                        };
+                        const durableProject = finalDocument.state.projects.find((project) => project.id === input.projectId);
+                        // 只有已落盘的快照才能跳过普通保存。rebase 带回的编辑仍是脏数据，
+                        // 否则 store 已接受编辑、后续 updateProject 判定无变化，刷新就会丢失。
+                        if (sameCanvasContent(durableProject, persistedProject) && JSON.stringify(durableProject?.viewport) === JSON.stringify(persistedProject.viewport)) {
+                            withCanvasStorePersistenceSuppressed(publish);
+                        } else {
+                            publish();
+                        }
+                    }
+                    return persistedProject;
+                } catch (error) {
+                    if (generationCommittedProject) {
+                        if (latestDurable) {
+                            recordCanvasStorageDocument(scope, latestDurable);
+                            return rebaseCommittedCanvasGenerationOntoLiveProject(scope, input.projectId, latestDurable, memoryProject, baseRevision) ?? generationCommittedProject;
+                        }
+                        return generationCommittedProject;
+                    }
                     if (latestDurable) {
                         recordCanvasStorageDocument(scope, latestDurable);
-                        return rebaseCommittedCanvasGenerationOntoLiveProject(scope, input.projectId, latestDurable, memoryProject, baseRevision) ?? generationCommittedProject;
+                        reconcileCanvasGenerationFailure(scope, latestDurable.state.projects);
+                        if (reconcileLiveOnFailure) reconcileCanvasGenerationLiveProject(scope, latestDurable, delta.baseProject, delta.localProject);
                     }
-                    return generationCommittedProject;
+                    throw error;
                 }
-                if (latestDurable) {
-                    recordCanvasStorageDocument(scope, latestDurable);
-                    reconcileCanvasGenerationFailure(scope, latestDurable.state.projects);
-                    if (reconcileLiveOnFailure) reconcileCanvasGenerationLiveProject(scope, latestDurable, delta.baseProject, delta.localProject);
-                }
-                throw error;
-            }
             },
             { requireCrossRealmLock: true },
         );

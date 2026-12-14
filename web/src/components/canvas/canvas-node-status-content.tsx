@@ -1,7 +1,18 @@
 // 画布节点的运行状态内容：生成中（四段流转：提交中 → 排队中 → 生成中 → 归档中）、失败（重新获取 / 重新保存 / 重新生成）与未知节点兜底。
 
 import { type GenerationTask } from "@/services/api/task-center";
-import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, isGenerationTaskSubmissionUncertain, type GenerationMediaKind, type GenerationPhase } from "@/lib/generation-task-display";
+import {
+    deliveryAttentionLabel,
+    generationPhaseHint,
+    generationPhaseLabel,
+    generationTaskPhase,
+    generationTaskSavingState,
+    generationTaskShowsProgress,
+    isGenerationTaskSubmissionUncertain,
+    type GenerationMediaKind,
+    type GenerationPhase,
+} from "@/lib/generation-task-display";
+import { useTaskElapsed } from "@/hooks/use-task-elapsed";
 import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, Sparkles, type IconComponent } from "@/components/ui/icons";
 import { type CSSProperties, type MouseEvent } from "react";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
@@ -82,6 +93,7 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
         status: (metadata?.taskStatus || "running") as GenerationTask["status"],
         stage: metadata?.taskStage,
         mediaStage: metadata?.taskMediaStage,
+        progress: metadata?.taskProgress,
     };
     const workflow = metadata?.imageLayerWorkflow;
     // 还没拿到任务 ID 时一律视为“提交中”，不展示前端占位用的阶段字符串。
@@ -91,12 +103,25 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
     const activeStep = canvasLoadingStepIndex(phase);
     const hasPreviousVideo = node.type === CanvasNodeType.Video && Boolean(metadata?.content || metadata?.storageKey);
     const previousCover = hasPreviousVideo ? canvasNodeVideoPreviewReference(node) : null;
-    const title = workflow ? (workflow.stage === "planning" ? "正在规划拆层" : `正在拆层 · 共 ${workflow.total} 张`) : metadata?.experimentalLayerPlan?.progress || generationPhaseLabel(phase, kind, metadata?.taskStage);
+    const attention = deliveryAttentionLabel(displayTask.mediaStage);
+    const title =
+        attention ||
+        (metadata?.serverDelivery && phase === "finalizing"
+            ? "原件已保存，正在同步画布"
+            : workflow
+              ? workflow.stage === "planning"
+                  ? "正在规划拆层"
+                  : `正在拆层 · 共 ${workflow.total} 张`
+              : metadata?.experimentalLayerPlan?.progress || generationPhaseLabel(phase, kind, metadata?.taskStage));
     // 恢复监听没能确认状态时会在生成中节点上留下诊断（例如“最近任务中未找到对应记录”），以前完全不可见。
     const diagnostic = metadata?.errorDetails ? generationErrorMessage(metadata.errorDetails) : "";
-    const hint = uncertain ? generationPhaseHint(phase, kind, metadata?.taskStage) : "";
+    const saving = !attention && phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined;
+    const startedAt = saving && !diagnostic ? metadata?.taskCreatedAt : undefined;
+    const elapsed = useTaskElapsed(startedAt);
+    const progress = phase === "generating" && generationTaskShowsProgress(displayTask) ? Math.min(100, Math.round(displayTask.progress!)) : null;
+    const hint = uncertain || saving === "retrying" || progress !== null ? generationPhaseHint(phase, kind, metadata?.taskStage) : "";
     return (
-        <div className="canvas-gen-state" data-phase={phase} data-saving={phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined} style={canvasGenerationStateStyle(theme)}>
+        <div className="canvas-gen-state" data-phase={phase} data-saving={saving} style={canvasGenerationStateStyle(theme)}>
             {uncertain ? (
                 <>
                     <span className="canvas-gen-indicator" aria-hidden="true">
@@ -143,9 +168,15 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
                         <span key={title} className="canvas-gen-label" role="status">
                             {title}
                         </span>
+                        {startedAt ? <span className="canvas-gen-meta">任务已用时 {elapsed}</span> : null}
+                        {progress !== null ? <span className="canvas-gen-meta">{progress}%</span> : null}
                         {diagnostic ? (
                             <span className="canvas-gen-diagnostic" title={diagnostic}>
                                 {diagnostic}
+                            </span>
+                        ) : hint ? (
+                            <span className="canvas-gen-hint" title={hint}>
+                                {saving === "retrying" ? "作品已生成，不会重新生成" : hint}
                             </span>
                         ) : null}
                     </span>

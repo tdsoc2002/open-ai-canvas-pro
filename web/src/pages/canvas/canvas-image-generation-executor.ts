@@ -3,26 +3,24 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { canGenerateImageInPlace, findAvailableGenerationGroupPosition, imageGenerationChildPosition, imageGenerationGroupSize } from "@/lib/canvas/canvas-generation-layout";
-import { cancelIncompleteImageBatch, hasImageBatchResult, reconcileImageBatchRoot, retireImageBatchChildren } from "@/lib/canvas/canvas-image-batch-retry";
+import { hasImageBatchResult, reconcileImageBatchRoot, retireImageBatchChildren } from "@/lib/canvas/canvas-image-batch-retry";
 import { buildImageGenerationNodeTitle, canvasMediaTitleNumber, manualNodeTitle, nextCanvasMediaTitleNumber } from "@/lib/canvas/canvas-generation-title";
 import { fitImageNodeSize, imageNodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { canvasImageReferenceLimitError, buildImageGenerationMetadata, getGenerationCount, isGenerationCanceled, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer } from "@/lib/canvas/canvas-project-generation";
 import { imageGenerationReferenceConnections } from "@/lib/canvas/canvas-resource-references";
 import { followsReferenceImageSize } from "@/lib/canvas/canvas-reference-image-size";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
+import { isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
 import { batchOutputResultPending } from "@/lib/canvas/canvas-batch-references";
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
-import { commitProducedModel } from "@/lib/canvas/produced-model";
-import { CONTENT_MODERATION_ERROR_CODE, generationFailureMetadata, type GenerationFailureMetadata } from "@/lib/generation-error";
+import { generationFailureMetadata } from "@/lib/generation-error";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { markCanvasDeliveryFailure } from "@/lib/canvas/canvas-task-state";
 
 import type { CanvasGenerationExecution } from "./canvas-generation-executor-types";
 
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
-const NODE_STATUS_ERROR = "error" as const;
-const NODE_STATUS_IDLE = "idle" as const;
 
 export async function executeImageGeneration(
     {
@@ -51,6 +49,7 @@ export async function executeImageGeneration(
         retryContext,
         showError,
         registerPendingNodeIds,
+        prepareMediaDelivery,
     }: CanvasGenerationExecution,
     runTask?: Parameters<typeof runCanvasGenerationTaskToConsumer>[1]["runTask"],
 ) {
@@ -97,7 +96,7 @@ export async function executeImageGeneration(
     const rootId = reuseSourceNode ? nodeId : nanoid();
     const childIds = count > 1 ? Array.from({ length: count }, () => nanoid()) : [];
     const targetIds = count > 1 ? childIds : [rootId];
-    registerPendingNodeIds(reuseSourceNode ? childIds : [rootId, ...childIds]);
+    registerPendingNodeIds([rootId, ...childIds]);
     const rootWidth = outputNodeSize.width;
     const rootHeight = outputNodeSize.height;
     const preferredPosition = {
@@ -120,7 +119,7 @@ export async function executeImageGeneration(
             ...resetGenerationTaskMetadata(reuseSourceNode ? sourceNode?.metadata : undefined, NODE_STATUS_LOADING),
             manualTitle: Boolean(keptTitle),
             // 原位生成会清空旧图，先把它登记进版本历史，失败时也能从版本面板恢复。
-            ...(reuseSourceNode && count <= 1 ? mediaVersionFieldsBeforeReplace(sourceNode) : {}),
+            ...(reuseSourceNode ? mediaVersionFieldsBeforeReplace(sourceNode) : {}),
             imageLayerGroup: undefined,
             layerDecomposition: undefined,
             imageLayerWorkflow: undefined,
@@ -199,30 +198,28 @@ export async function executeImageGeneration(
     setNodes(nextNodes);
     setConnections((current) => {
         const removed = new Set(retired.removedIds);
-        const nextConnections = [...current.filter((connection) => !removed.has(connection.fromNodeId) && !removed.has(connection.toNodeId)), ...batchConnections];
-        if (projectId) {
-            useCanvasStore.getState().updateProject(projectId, { nodes: nextNodes, connections: nextConnections });
-        }
-        return nextConnections;
+        return [...current.filter((connection) => !removed.has(connection.fromNodeId) && !removed.has(connection.toNodeId)), ...batchConnections];
     });
     setSelectedNodeIds(new Set([nodeId]));
     setSelectedConnectionId(null);
     setDialogNodeId(nodeId);
 
+    const operationIds = await prepareMediaDelivery(targetIds);
+    if (controller.signal.aborted) return;
     targetIds.forEach((targetId) => startGenerationRequest(targetId, nodeId, nodeId, controller));
     if (count > 1) startGenerationRequest(rootId, nodeId, nodeId, controller);
     let hasSuccess = false;
-    let hasFailure = false;
-    let failureCount = 0;
-    let representativeFailure: GenerationFailureMetadata | undefined;
+    let interrupted = false;
+    let firstError: string | undefined;
     await Promise.all(
-        targetIds.map(async (targetId) => {
+        targetIds.map(async (targetId, index) => {
             try {
                 await runCanvasGenerationTaskToConsumer(
                     {
                         projectId,
                         nodeId: targetId,
                         ...retryContext,
+                        clientOperationId: operationIds[index],
                         mode: "image",
                         prompt: effectivePrompt,
                         config: { ...generationConfig, count: "1" },
@@ -237,6 +234,7 @@ export async function executeImageGeneration(
                             promptTemplateVariables: sourceNode?.metadata?.promptTemplateVariables,
                             ...styleMetadata,
                             ...skillMetadata,
+                            serverDelivery: true,
                         },
                     },
                     {
@@ -245,106 +243,35 @@ export async function executeImageGeneration(
                         consumeTask: (task) => applyGenerationTaskResult(targetId, task),
                     },
                 );
-                if (targetId !== rootId) {
-                    setNodes((current) => {
-                        const child = current.find((node) => node.id === targetId);
-                        const root = current.find((node) => node.id === rootId);
-                        if (!child || !hasImageBatchResult(child) || !root || root.metadata?.primaryImageId) return current;
-                        const center = { x: root.position.x + root.width / 2, y: root.position.y + root.height / 2 };
-                        const geometry = root.metadata?.locked
-                            ? {}
-                            : {
-                                  width: child.width,
-                                  height: child.height,
-                                  position: { x: center.x - child.width / 2, y: center.y - child.height / 2 },
-                              };
-                        const updated = current.map((node) =>
-                            node.id === rootId
-                                ? {
-                                      ...node,
-                                      ...geometry,
-                                      metadata: commitProducedModel(
-                                          {
-                                              ...node.metadata,
-                                              content: child.metadata?.content,
-                                              storageKey: child.metadata?.storageKey,
-                                              mimeType: child.metadata?.mimeType,
-                                              bytes: child.metadata?.bytes,
-                                              naturalWidth: child.metadata?.naturalWidth,
-                                              naturalHeight: child.metadata?.naturalHeight,
-                                              assetId: child.metadata?.assetId,
-                                              primaryImageId: targetId,
-                                              status: NODE_STATUS_SUCCESS,
-                                          },
-                                          child.metadata?.producedModel,
-                                      ),
-                                  }
-                                : node,
-                        );
-                        if (projectId) useCanvasStore.getState().updateProject(projectId, { nodes: updated });
-                        return updated;
-                    });
-                }
                 hasSuccess = true;
-                if (isConfigNode) setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_SUCCESS, errorDetails: undefined } } : node)));
-                return true;
             } catch (error) {
-                if (isGenerationCanceled(error)) return false;
+                if (controller.signal.aborted) return;
+                if (count === 1 && isGenerationTaskCapacityError(error)) throw error;
                 const failure = generationFailureMetadata(error, prompt);
-                if (!representativeFailure || failure.generationErrorCode === CONTENT_MODERATION_ERROR_CODE) representativeFailure = failure;
-                hasFailure = true;
-                failureCount += 1;
-                setNodes((current) => {
-                    const next = current.map((node) => (node.id === targetId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...failure } } : node));
-                    if (projectId) useCanvasStore.getState().updateProject(projectId, { nodes: next });
-                    return next;
-                });
-                return false;
+                interrupted = true;
+                if (!isGenerationCanceled(error)) firstError ??= failure.errorDetails;
+                setNodes((current) => current.map((node) => (node.id === targetId ? markCanvasDeliveryFailure(node, operationIds[index], failure, isGenerationCanceled(error)) : node)));
             } finally {
                 finishGenerationRequest(targetId, controller);
             }
         }),
     );
     if (count > 1) finishGenerationRequest(rootId, controller);
-    if (controller.signal.aborted) {
-        setNodes((current) => {
-            const cancelled = cancelIncompleteImageBatch(rootId, childIds, current, []);
-            if (cancelled.removedIds.length) {
-                const removed = new Set(cancelled.removedIds);
-                setConnections((connections) => connections.filter((connection) => !removed.has(connection.fromNodeId) && !removed.has(connection.toNodeId)));
-            }
-            return cancelled.nodes.map((node) => (node.id === nodeId && isConfigNode && node.metadata?.status === NODE_STATUS_LOADING ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_IDLE, errorDetails: undefined } } : node));
-        });
-        return;
+    // 离开页面只结束观察，已提交的子节点由后台接管，不能按未完成批次移除。
+    if (controller.signal.aborted) return;
+    if (isConfigNode) {
+        setNodes((current) =>
+            current.map((node) =>
+                node.id === nodeId && node.metadata?.status === NODE_STATUS_LOADING
+                    ? {
+                          ...node,
+                          metadata: { ...node.metadata, status: hasSuccess ? NODE_STATUS_SUCCESS : firstError ? "error" : "idle", errorDetails: hasSuccess ? undefined : firstError, generationErrorCode: undefined, failedPromptFingerprint: undefined },
+                      }
+                    : node,
+            ),
+        );
     }
-    if (hasFailure) showError(hasSuccess ? translate("canvasPage.generation.someImagesFailed") : translate("canvasPage.generation.allImagesFailed"));
-    setNodes((current) => {
-        const next = current.map((node) => {
-            if (node.id === nodeId && isConfigNode) {
-                return {
-                    ...node,
-                    metadata: {
-                        ...node.metadata,
-                        status: hasSuccess ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR,
-                        ...(hasSuccess ? { errorDetails: undefined, generationErrorCode: undefined, failedPromptFingerprint: undefined } : representativeFailure || { errorDetails: translate("canvasPage.generation.allImagesFailed") }),
-                    },
-                };
-            }
-            if (node.id === rootId) {
-                if (count > 1) return reconcileImageBatchRoot(node, current);
-                return {
-                    ...node,
-                    metadata: {
-                        ...node.metadata,
-                        status: hasSuccess ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR,
-                        batchFailedCount: count > 1 ? failureCount : undefined,
-                        ...(hasSuccess ? { errorDetails: undefined, generationErrorCode: undefined, failedPromptFingerprint: undefined } : representativeFailure || { errorDetails: translate("canvasPage.generation.allImagesFailed") }),
-                    },
-                };
-            }
-            return node;
-        });
-        if (projectId) useCanvasStore.getState().updateProject(projectId, { nodes: next });
-        return next;
-    });
+    if (!interrupted) return;
+    if (firstError) showError(hasSuccess ? translate("canvasPage.generation.someImagesFailed") : firstError);
+    if (count > 1) setNodes((current) => current.map((node) => (node.id === rootId && node.metadata?.batchChildIds?.every((id) => childIds.includes(id)) ? reconcileImageBatchRoot(node, current) : node)));
 }

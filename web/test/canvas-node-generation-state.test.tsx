@@ -64,12 +64,13 @@ test("视频节点缩小时沿用未生成空态，并保留已有视频封面",
 });
 
 describe("画布节点生成中", () => {
-    test("视频节点准备生成时显示四叶草、阶段和耗时", () => {
+    test("视频节点准备生成时显示提交阶段，耗时留到保存阶段", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "正在准备参考素材", taskCreatedAt: createdAt() }, CanvasNodeType.Video);
-        expect(markup).toContain('<span class="loading-clover" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
+        expect(markup).toContain('data-phase="submitting"');
+        expect(markup).toContain("canvas-gen-sparkle");
         expect(markup).not.toContain("canvas-gen-ring");
-        expect(markup).toContain("准备生成");
-        expect(markup).toContain("已用时");
+        expect(markup).toContain("提交中");
+        expect(markup).not.toContain("已用时");
         expect(markup).not.toContain("generation-phase-steps");
         expect(markup).not.toContain("查看详情");
         expect(markup).not.toContain("canvas-gen-backdrop");
@@ -144,6 +145,12 @@ describe("画布节点生成中", () => {
         expect(markup).not.toContain("查看详情");
     });
 
+    test("原件暂不可读时不再声称画布即将同步", () => {
+        const markup = renderNode({ serverDelivery: true, status: "loading", taskId: "task", taskStatus: "succeeded", taskMediaStage: "original_unreadable" }, CanvasNodeType.Video);
+        expect(markup).toContain("原件暂时无法读取");
+        expect(markup).not.toContain("正在同步画布");
+    });
+
     test("保存失败后自动重试时如实显示，不再显示成正常保存", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "作品已生成，保存遇到问题，正在自动恢复", taskMediaStage: "download", taskCreatedAt: createdAt() });
         expect(markup).toContain('data-saving="retrying"');
@@ -162,11 +169,12 @@ describe("画布节点生成中", () => {
         expect(waiting).not.toContain("轮到后自动开始");
 
         const syncing = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "等待上游任务同步" }, CanvasNodeType.Video);
-        expect(syncing).toContain("正在同步创作进度");
+        expect(syncing).toContain('data-phase="queued"');
+        expect(syncing).toContain("排队中");
         expect(syncing).not.toContain("正在生成视频");
 
         const submitting = renderNode({ status: "loading", taskStage: "正在准备生成任务", taskCreatedAt: createdAt() });
-        expect(submitting).toContain("正在提交");
+        expect(submitting).toContain("提交中");
         expect(submitting).not.toContain("正在准备生成任务");
         expect(submitting).not.toContain("查看详情");
 

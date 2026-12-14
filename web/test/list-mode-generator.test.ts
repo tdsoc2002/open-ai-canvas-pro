@@ -1,6 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseListModeJson, parseStoryboardJson, requestedListRowCount } from "@/pages/canvas/list-mode-generator";
+import { applyGeneratedList, parseListModeJson, parseStoryboardJson, requestedListRowCount } from "@/pages/canvas/list-mode-generator";
+import type { GenerationTask } from "@/services/api/task-center";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+
+test("换设备后按原任务恢复表格，不覆盖新任务或用户已编辑的行", () => {
+    const node = { id: "n", type: CanvasNodeType.BatchTable, metadata: { serverDelivery: true, taskClientOperationId: "op", taskId: "task", status: "loading", listGeneration: { imageIds: ["i"], videoIds: [], isVideoAnalysis: false } } } as CanvasNodeData;
+    const task = { id: "task", serverDelivery: true, clientOperationId: "op", type: "canvas_text", status: "succeeded", resultJson: JSON.stringify({ text: JSON.stringify({ columns: ["卖点"], rows: [{ 卖点: "轻便" }] }) }) } as GenerationTask;
+    expect(applyGeneratedList(node, { ...task, id: "stale" })).toBe(node);
+    const restored = applyGeneratedList(node, task);
+    expect(restored.metadata?.batchTable?.rows[0]).toMatchObject({ inputNodeIds: ["i"], cells: { "ai-col-0": "轻便" } });
+    expect(restored.metadata?.listGeneration).toBeUndefined();
+    expect(applyGeneratedList(restored, task)).toBe(restored);
+    const edited = { ...node, metadata: { ...node.metadata, batchTable: restored.metadata?.batchTable } };
+    expect(applyGeneratedList(edited, task)).toBe(edited);
+});
 
 test("extracts the requested row count from natural language", () => {
     expect(requestedListRowCount("帮我生成5个卖点")).toBe(5);

@@ -14,7 +14,7 @@ import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffe
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
+import { hasRemoteUserDataSyncSession, loadAssetsForUse, saveCanvasNodeBindings, saveRemoteUserDataNow, prepareCanvasForCloudAction } from "@/services/user-data-sync";
 import { canvasAssetHandoffIds } from "@/lib/canvas/canvas-asset-handoff";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { createCanvasGenerationLiveProjectAdapter, registerCanvasGenerationLiveProject } from "@/services/canvas-generation-consumer";
@@ -808,6 +808,7 @@ function CanvasViewportPage() {
         handleFileDragOver,
         handleImageInputChange,
         handleProjectAssetsInsert,
+        handleRecoveredAssetInsert,
         handleProjectChapterInsert,
         handleUploadFiles,
         handleUploadRequest,
@@ -900,7 +901,8 @@ function CanvasViewportPage() {
                 persist: async (nextNodes) => {
                     nodesRef.current = nextNodes;
                     updateProject(projectId, { nodes: nextNodes });
-                    await flushCanvasStorePersistence();
+                    if (hasRemoteUserDataSyncSession()) await prepareCanvasForCloudAction(projectId);
+                    else await flushCanvasStorePersistence();
                 },
             });
             setSearchParams(finalized.searchParams, { replace: true });
@@ -2460,8 +2462,10 @@ function CanvasViewportPage() {
                         void handleListGenerate({
                             sourceNodeId: nodeId,
                             prompt: listPrompt,
-                            nodes: nodesRef.current,
-                            connections: connectionsRef.current,
+                            nodesRef,
+                            connectionsRef,
+                            applyGenerationTaskResult,
+                            bindGenerationTask,
                             config: effectiveConfig,
                             projectId,
                             setNodes,
@@ -3116,8 +3120,9 @@ function CanvasViewportPage() {
                         open={workspaceOpen}
                         onOpen={() => setWorkspaceOpen(true)}
                         onInsertAssets={handleProjectAssetsInsert}
+                        onRestoreAsset={handleRecoveredAssetInsert}
                         projectId={projectId}
-                        discoverVideos={projectLoaded && savedProject}
+                        discoverMedia={projectLoaded && savedProject}
                         nodes={nodes}
                         selectedNodeIds={selectedNodeIds}
                         onClose={() => setWorkspaceOpen(false)}
@@ -3811,7 +3816,10 @@ function CanvasViewportPage() {
                                         projectId={projectId}
                                         open={Boolean(drawingNode)}
                                         onClose={() => setDrawingNodeId(null)}
-                                        onSaved={(nodeId, summary) => {
+                                        onSaved={async (nodeId, summary, previous) => {
+                                            const before = nodesRef.current.find((node) => node.id === nodeId);
+                                            if (!before || before.metadata?.drawingId !== drawingNode?.metadata?.drawingId || before.metadata?.drawingDocument?.storageKey !== previous?.drawingDocument?.storageKey)
+                                                throw new Error("绘图已更新，请重新打开后再保存");
                                             setNodes((current) =>
                                                 current.map((node) =>
                                                     node.id === nodeId
@@ -3820,6 +3828,7 @@ function CanvasViewportPage() {
                                                               metadata: {
                                                                   ...node.metadata,
                                                                   drawingEngine: summary.engine,
+                                                                  drawingDocument: summary.drawingDocument,
                                                                   drawingRevision: summary.revision,
                                                                   drawingUpdatedAt: summary.updatedAt,
                                                                   drawingShapeCount: summary.shapeCount,
@@ -3829,7 +3838,14 @@ function CanvasViewportPage() {
                                                         : node,
                                                 ),
                                             );
-                                            message.success("绘图已保存");
+                                            if (!summary.drawingDocument) {
+                                                message.warning("绘图仅保存在本机");
+                                                return;
+                                            }
+                                            const target = nodesRef.current.find((node) => node.id === nodeId);
+                                            if (!target) throw new Error("绘图节点已删除");
+                                            await saveCanvasNodeBindings(projectId, nodesRef.current, [target], connectionsRef.current);
+                                            message.success("绘图已保存到云端");
                                         }}
                                     />
                                 </Suspense>
@@ -3973,7 +3989,7 @@ function CanvasViewportPage() {
                                         onApply={applyPrevisOutput}
                                         onAddToCanvas={addPrevisToCanvas}
                                         onDeleteImageNode={(nodeId) => deleteNodes(new Set([nodeId]))}
-                                        onFlush={() => flushCanvasStorePersistence()}
+                                        onFlush={() => (hasRemoteUserDataSyncSession() ? prepareCanvasForCloudAction(projectId) : flushCanvasStorePersistence())}
                                         onboardingScope={previsOnboardingScope}
                                     />
                                 </Suspense>

@@ -20,6 +20,8 @@ const initialAssets = useAssetStore.getState().assets;
 afterEach(() => withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: initialAssets })));
 const task = {
     id: "new-task",
+    serverDelivery: true,
+    clientOperationId: "batch-operation",
     type: "canvas_image",
     status: "succeeded" as const,
     prompt: "new prompt",
@@ -94,6 +96,10 @@ async function executeCandidate(candidate: ReturnType<typeof prepare>, outcome: 
             },
             finishGenerationRequest: noop,
             registerPendingNodeIds: noop,
+            prepareMediaDelivery: async (ids) => {
+                setNodes((current) => current.map((item) => (ids.includes(item.id) ? { ...item, metadata: { ...item.metadata, serverDelivery: true, taskClientOperationId: task.clientOperationId } } : item)));
+                return [task.clientOperationId];
+            },
             showError: noop,
             bindGenerationTask: (id, completed) => setNodes((current) => current.map((node) => (node.id === id ? { ...node, metadata: { ...node.metadata, ...generationTaskMetadata(completed), status: canvasTaskBindingStatus(node, completed) } } : node))),
             applyGenerationTaskResult: async (id) => {

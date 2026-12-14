@@ -1,14 +1,37 @@
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import type { GenerationTask } from "@/services/api/task-center";
+import type { GenerationFailureMetadata } from "@/lib/generation-error";
 import { batchOutputResultPending } from "@/lib/canvas/canvas-batch-references";
 
-/** 上游成功不能把旧视频、旧提取图或尚未验收的去背景结果标成完成。 */
+/** 恢复期间换任务、改用旧版本或重新提交后，旧回复失效。 */
+export function canvasTaskRecoveryMatches(before: CanvasNodeData, current: CanvasNodeData, taskId: string) {
+    if (before.id !== current.id) return false;
+    if (current.metadata?.taskId) return current.metadata.taskId === taskId;
+    return !before.metadata?.taskId && current.metadata?.status === before.metadata?.status && current.metadata?.taskClientOperationId === before.metadata?.taskClientOperationId;
+}
+
+export function ownsCanvasTaskUpdate(node: CanvasNodeData, task: Pick<GenerationTask, "id" | "clientOperationId" | "serverDelivery">) {
+    if (!node.metadata?.serverDelivery || !task.serverDelivery) return !node.metadata?.serverDelivery && !task.serverDelivery;
+    const { taskId, taskClientOperationId, status } = node.metadata;
+    if (!taskClientOperationId || task.clientOperationId !== taskClientOperationId || status === "success") return false;
+    return taskId ? taskId === task.id : status === "loading";
+}
+
+/** 迟到的轮询失败只能标记原尝试，不能取消后台交付或修改后续生成。 */
+export function markCanvasDeliveryFailure(node: CanvasNodeData, operationId: string, failure: GenerationFailureMetadata, cancelled: boolean): CanvasNodeData {
+    const meta = node.metadata;
+    if (!meta || meta.taskClientOperationId !== operationId || meta.status === "success") return node;
+    if (cancelled) return meta.taskId ? node : { ...node, metadata: resetGenerationTaskMetadata(meta) };
+    return { ...node, metadata: { ...meta, ...failure, status: "error", resourceReloadAvailable: meta.taskStatus === "succeeded" || undefined } };
+}
+
+/** 重新生成时仍保留旧图或旧视频，只有当前任务回填后才能显示成功。 */
 export function canvasTaskBindingStatus(node: CanvasNodeData, task: Pick<GenerationTask, "id" | "status">): CanvasNodeMetadata["status"] {
     const extraction = node.metadata?.layerExtraction;
     if (task.status === "failed" || task.status === "cancelled" || extraction?.rejectedTaskId === task.id) return "error";
     if (batchOutputResultPending(node.metadata)) return "loading";
     if (task.status === "succeeded" && Boolean(node.metadata?.content || node.metadata?.storageKey)) {
-        if (node.type === CanvasNodeType.Video) return node.metadata?.status === "success" && node.metadata.taskId === task.id ? "success" : "loading";
+        if (node.type === CanvasNodeType.Video || (!extraction && (node.metadata?.serverDelivery || node.type === CanvasNodeType.Image))) return node.metadata?.status === "success" && node.metadata.taskId === task.id ? "success" : "loading";
         if (!extraction || (extraction.phase === "complete" && node.metadata?.taskId === task.id)) return "success";
         if (extraction.phase === "background-removal-required" && extraction.extractionTaskId === task.id) return "idle";
     }
@@ -43,6 +66,7 @@ export function markCanvasTaskRecoveryUnconfirmed(node: CanvasNodeData, expected
     if (node.metadata?.status === "success" || node.metadata?.taskId !== expectedTaskId) return node;
     if (expectedTaskId === undefined) {
         if (node.metadata?.status !== "loading") return node;
+        if (node.metadata.serverDelivery && node.metadata.taskClientOperationId) return { ...node, metadata: { ...node.metadata, status: "error", errorDetails: detail } };
         return { ...node, metadata: { ...resetGenerationTaskMetadata(node.metadata, "error"), errorDetails: detail } };
     }
     return { ...node, metadata: { ...node.metadata, errorDetails: detail } };
@@ -60,6 +84,7 @@ export function resetGenerationTaskMetadata(metadata: CanvasNodeMetadata | undef
     };
     delete next.taskId;
     delete next.taskClientOperationId;
+    delete next.serverDelivery;
     delete next.retryOf;
     delete next.attemptGroupId;
     delete next.taskStatus;

@@ -23,7 +23,9 @@ import { cropDataUrl, splitDataUrl, upscaleDataUrl } from "@/lib/canvas/canvas-i
 import { prepareRasterSource } from "@/lib/image-raster";
 import { isValidGridSplit, layoutGridSplitCells } from "@/lib/canvas/canvas-grid-split";
 import { audioMetadata, buildSourceImageLayerNodeResult, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-generation-task-sync";
-import { commitProducedModel } from "@/lib/canvas/produced-model";
+import { runBoundCanvasTask } from "./canvas-generation-delivery";
+import { saveCanvasNodeBindings } from "@/services/user-data-sync";
+import { getActiveUserScope } from "@/lib/user-scope";
 import { findAvailableGenerationGroupPosition, imageGenerationChildPosition, imageGenerationGroupSize } from "@/lib/canvas/canvas-generation-layout";
 import { buildImageGenerationNodeTitle, nextCanvasMediaTitleNumber } from "@/lib/canvas/canvas-generation-title";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
@@ -47,7 +49,7 @@ import { videoEnhanceTaskInput, type VideoEnhanceParams } from "@/lib/canvas/can
 import { videoDepthTaskInput, type VideoDepthParams } from "@/lib/canvas/canvas-video-depth";
 import { listVideoProcessingModels, videoProcessingSourceReference, type VideoProcessingOperation } from "@/lib/canvas/canvas-video-processing";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
-import { buildGenerationConfig, buildImageGenerationMetadata, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask, runCanvasGenerationTaskToConsumer } from "@/lib/canvas/canvas-project-generation";
+import { buildGenerationConfig, buildImageGenerationMetadata, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask } from "@/lib/canvas/canvas-project-generation";
 import { canvasImageNodeDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { fitImageNodeSize, fitNodeSize, preserveImageNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { compositeEmotionImage, emotionGenerationSizeFor, emotionProviderMask, normalizeEmotionPromptForProvider, resolveEmotionEditPlan, supportsEmotionEdit } from "@/lib/canvas/canvas-emotion";
@@ -188,26 +190,34 @@ export function useCanvasMediaTools({
 
     const persistMediaNodes = useCallback(
         async (mediaNodes: CanvasNodeData[]) => {
-            const assetIds = new Map<string, string>();
+            const scope = getActiveUserScope();
+            const assets = new Map<string, { assetId: string; storageKey?: string; syncPending: boolean }>();
             for (const mediaNode of mediaNodes) {
+                if (getActiveUserScope() !== scope) return;
                 try {
                     const result = await ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId, node: mediaNode, source: "canvas-manual" });
-                    assetIds.set(mediaNode.id, result.assetId);
+                    assets.set(mediaNode.id, { assetId: result.assetId, storageKey: mediaNode.metadata?.storageKey, syncPending: !!result.syncPending });
                 } catch (error) {
                     message.warning(translate("canvasPage.mediaTools.mediaNodeAssetWriteFailed", { error: error instanceof Error ? error.message : translate("canvasPage.common.unknownError") }));
                 }
             }
-            if (assetIds.size > 0) {
+            if (assets.size > 0 && getActiveUserScope() === scope) {
                 setNodes((current) =>
                     current.map((item) => {
-                        const assetId = assetIds.get(item.id);
-                        return assetId ? { ...item, metadata: { ...item.metadata, assetId } } : item;
+                        const asset = assets.get(item.id);
+                        return asset && item.metadata?.storageKey === asset.storageKey ? { ...item, metadata: { ...item.metadata, assetId: asset.assetId } } : item;
                     }),
                 );
+                const targets = nodesRef.current.filter((node) => {
+                    const asset = assets.get(node.id);
+                    return asset && !asset.syncPending && node.metadata?.assetId === asset.assetId && node.metadata.storageKey === asset.storageKey && asset.storageKey?.startsWith("resource:");
+                });
+                if (targets.length) {
+                    await saveCanvasNodeBindings(projectId, nodesRef.current, targets, connectionsRef.current).catch((error) => message.warning(error instanceof Error ? error.message : translate("canvasPage.mediaTools.mediaNodeAssetWriteFailed")));
+                }
             }
-            return assetIds;
         },
-        [domainProjectId, message, projectId, setNodes],
+        [connectionsRef, domainProjectId, message, nodesRef, projectId, setNodes],
     );
 
     const createImageReversePromptNodes = useCallback(
@@ -441,6 +451,7 @@ export function useCanvasMediaTools({
     // 从视频片段提取声音：FFmpeg 提取 MP3 → 上传为音频资源 → 创建音频节点 → 写入素材库/项目资产。
     const runExtractVideoAudio = useCallback(
         async (node: CanvasNodeData, params: CanvasVideoSegmentParams) => {
+            const scope = getActiveUserScope();
             const progress = startUploadStatus(translate("canvasPage.mediaTools.extractAudioTitle"), translate("canvasPage.mediaTools.loadingFfmpeg"), 4);
             try {
                 const mp3 = await extractVideoAudio({ url: node.metadata?.content, storageKey: node.metadata?.storageKey }, { startMs: params.startMs, endMs: params.endMs }, node.metadata?.durationMs, (status) => {
@@ -451,6 +462,7 @@ export function useCanvasMediaTools({
                 });
                 progress.update(translate("canvasPage.mediaTools.uploadingAudio"), 4);
                 const uploaded = await uploadMediaFile(mp3, "audio");
+                if (scope !== getActiveUserScope()) return;
                 const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Audio];
                 const audioNode = createCanvasNode(
                     CanvasNodeType.Audio,
@@ -465,7 +477,10 @@ export function useCanvasMediaTools({
                 setSelectedConnectionId(null);
                 try {
                     const result = await ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId, node: audioNode, source: "canvas-manual" });
-                    setNodes((current) => current.map((item) => (item.id === audioNodeId ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
+                    if (scope !== getActiveUserScope()) return;
+                    const target = { ...audioNode, metadata: { ...audioNode.metadata, assetId: result.assetId } };
+                    setNodes((current) => current.map((item) => (item.id === audioNodeId && item.metadata?.storageKey === audioNode.metadata?.storageKey ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
+                    if (!result.syncPending && uploaded.storageKey?.startsWith("resource:")) await saveCanvasNodeBindings(projectId, nodesRef.current, [target], connectionsRef.current);
                     progress.done(
                         result.syncPending
                             ? domainProjectId
@@ -484,7 +499,7 @@ export function useCanvasMediaTools({
                 message.error(details);
             }
         },
-        [domainProjectId, message, projectId, setConnections, setSelectedConnectionId, setSelectedNodeIds, setNodes, startUploadStatus],
+        [connectionsRef, domainProjectId, message, nodesRef, projectId, setConnections, setSelectedConnectionId, setSelectedNodeIds, setNodes, startUploadStatus],
     );
 
     const runTrimVideoSegments = useCallback(
@@ -578,12 +593,8 @@ export function useCanvasMediaTools({
                 selectedNodeIdsRef.current = selection;
                 setSelectedNodeIds(selection);
                 setSelectedConnectionId(null);
+                await persistMediaNodes(segmentNodes);
                 progress.done(translate("canvasPage.mediaTools.clipsCreatedWithTargets", { done: prepared.length, total: segments.length }));
-                segmentNodes.forEach((segmentNode) => {
-                    void ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId, node: segmentNode, source: "canvas-manual" })
-                        .then((result) => setNodes((current) => current.map((item) => (item.id === segmentNode.id ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item))))
-                        .catch((assetError) => message.warning(translate("canvasPage.mediaTools.clipAssetWriteFailed", { error: assetError instanceof Error ? assetError.message : translate("canvasPage.common.unknownError") })));
-                });
                 if (failedSegments.length) message.warning(translate("canvasPage.mediaTools.clipsPartialFailed", { failed: failedSegments.length, done: prepared.length }));
             } catch (error) {
                 const details = error instanceof Error ? error.message : translate("canvasPage.mediaTools.clipFailed");
@@ -591,7 +602,7 @@ export function useCanvasMediaTools({
                 message.error(details);
             }
         },
-        [connectionsRef, domainProjectId, effectiveConfig, message, nodesRef, projectId, selectedNodeIdsRef, setConnections, setSelectedConnectionId, setSelectedNodeIds, setNodes, startUploadStatus],
+        [connectionsRef, effectiveConfig, message, nodesRef, persistMediaNodes, selectedNodeIdsRef, setConnections, setSelectedConnectionId, setSelectedNodeIds, setNodes, startUploadStatus],
     );
 
     const handleSegmentConfirm = useCallback(
@@ -835,7 +846,8 @@ export function useCanvasMediaTools({
                 await Promise.all(
                     targetIds.map(async (targetId, index) => {
                         try {
-                            await runCanvasGenerationTaskToConsumer(
+                            await runBoundCanvasTask(
+                                { projectId, nodesRef, connectionsRef, setNodes },
                                 {
                                     projectId,
                                     nodeId: targetId,
@@ -909,6 +921,7 @@ export function useCanvasMediaTools({
             }
         },
         [
+            connectionsRef,
             applyGenerationTaskResult,
             bindGenerationTask,
             effectiveConfig,
@@ -968,7 +981,8 @@ export function useCanvasMediaTools({
             const controller = startGenerationRequest(childId, node.id, childId);
             let taskId: string | undefined;
             try {
-                await runCanvasGenerationTaskToConsumer(
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
                     { projectId, nodeId: childId, mode: "image", prompt, config: generationConfig, referenceImages: [source], signal: controller.signal, metadata: { assetTitle, sourceNodeId: node.id, edit: "text", ...styleMetadata } },
                     {
                         bindTask: (task) => {
@@ -991,6 +1005,7 @@ export function useCanvasMediaTools({
             }
         },
         [
+            connectionsRef,
             applyGenerationTaskResult,
             bindGenerationTask,
             effectiveConfig,
@@ -1122,7 +1137,8 @@ export function useCanvasMediaTools({
             const controller = startGenerationRequest(childId, node.id, childId);
             let taskId: string | undefined;
             try {
-                await runCanvasGenerationTaskToConsumer(
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
                     {
                         projectId,
                         nodeId: childId,
@@ -1154,6 +1170,7 @@ export function useCanvasMediaTools({
             }
         },
         [
+            connectionsRef,
             applyGenerationTaskResult,
             bindGenerationTask,
             effectiveConfig,
@@ -1585,7 +1602,8 @@ export function useCanvasMediaTools({
                             startGenerationRequest(targetId, node.id, taskNodeId, controller);
                             let stageTaskId: string | undefined;
                             try {
-                                return await runCanvasGenerationTaskToConsumer(
+                                return await runBoundCanvasTask(
+                                    { projectId, nodesRef, connectionsRef, setNodes },
                                     {
                                         projectId,
                                         nodeId: targetId,
@@ -1636,7 +1654,8 @@ export function useCanvasMediaTools({
                     });
                     return;
                 }
-                await runCanvasGenerationTaskToConsumer(
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
                     {
                         projectId,
                         nodeId: taskNodeId,
@@ -1684,6 +1703,7 @@ export function useCanvasMediaTools({
             }
         },
         [
+            connectionsRef,
             applyGenerationTaskResult,
             bindGenerationTask,
             effectiveConfig,
@@ -1692,7 +1712,6 @@ export function useCanvasMediaTools({
             message,
             nodesRef,
             projectId,
-            persistMediaNodes,
             planImageLayers,
             setConnections,
             setDialogNodeId,
@@ -1780,26 +1799,23 @@ export function useCanvasMediaTools({
             setDialogNodeId(childId);
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
-                const result = await runBackendCanvasGenerationTask({
-                    projectId,
-                    nodeId: childId,
-                    mode: "image",
-                    prompt: effectivePrompt,
-                    config: generationConfig,
-                    referenceImages: [source],
-                    signal: controller.signal,
-                    metadata: { sourceNodeId: node.id, edit: "angle", ...styleMetadata },
-                    onTaskCreated: (task) => bindGenerationTask(childId, task),
-                });
-                const image = result.images?.[0];
-                if (!image?.dataUrl) throw new Error(translate("canvasPage.mediaTools.noImageReturned"));
-                const uploaded = await uploadImage(image.dataUrl);
-                const size = fitImageNodeSize(uploaded.width, uploaded.height);
-                const currentNode = nodesRef.current.find((item) => item.id === childId);
-                if (!currentNode) throw new Error(translate("canvasPage.mediaTools.angleNodeDeleted"));
-                const finalizedNode = { ...currentNode, ...preserveImageNodeSize(currentNode, size), metadata: commitProducedModel({ ...currentNode.metadata, ...imageMetadata(uploaded), prompt: effectivePrompt, ...generationMetadata }) };
-                setNodes((current) => current.map((item) => (item.id === childId ? finalizedNode : item)));
-                await persistMediaNodes([finalizedNode]);
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
+                    {
+                        projectId,
+                        nodeId: childId,
+                        mode: "image",
+                        prompt: effectivePrompt,
+                        config: generationConfig,
+                        referenceImages: [source],
+                        signal: controller.signal,
+                        metadata: { sourceNodeId: node.id, edit: "angle", ...styleMetadata },
+                    },
+                    {
+                        bindTask: (task) => bindGenerationTask(childId, task),
+                        consumeTask: (task) => applyGenerationTaskResult(childId, task),
+                    },
+                );
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const details = generationErrorMessage(error);
@@ -1810,12 +1826,13 @@ export function useCanvasMediaTools({
             }
         },
         [
+            connectionsRef,
+            applyGenerationTaskResult,
             bindGenerationTask,
             effectiveConfig,
             finishGenerationRequest,
             isAiConfigReady,
             nodesRef,
-            persistMediaNodes,
             projectId,
             resolveImageEditStyle,
             setConnections,
@@ -1954,28 +1971,24 @@ export function useCanvasMediaTools({
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
                 const mask = emotionProviderMask(editPlan, { id: `${node.id}-emotion-mask`, name: "emotion-mask.png", type: "image/png", dataUrl: payload.maskDataUrl });
-                const result = await runBackendCanvasGenerationTask({
-                    projectId,
-                    nodeId: childId,
-                    mode: "image",
-                    prompt: providerPrompt,
-                    config: generationConfig,
-                    referenceImages: [editReference, characterReference],
-                    mask,
-                    signal: controller.signal,
-                    metadata: { sourceNodeId: node.id, edit: "emotion", emotionEditMode: editPlan.mode, emotion: emotionEdit, ...styleMetadata },
-                    onTaskCreated: (task) => bindGenerationTask(childId, task),
-                });
-                const image = result.images?.[0];
-                if (!image?.dataUrl) throw new Error(translate("canvasPage.mediaTools.noImageReturned"));
-                const composited = await compositeEmotionImage(node.metadata.content, image.dataUrl, payload.editRegion, payload.faceBox);
-                const uploaded = await uploadImage(composited);
-                const size = fitImageNodeSize(uploaded.width, uploaded.height);
-                const currentNode = nodesRef.current.find((item) => item.id === childId);
-                if (!currentNode) throw new Error(translate("canvasPage.mediaTools.expressionNodeDeleted"));
-                const finalizedNode = { ...currentNode, ...preserveImageNodeSize(currentNode, size), metadata: commitProducedModel({ ...currentNode.metadata, ...imageMetadata(uploaded), prompt: providerPrompt, ...generationMetadata, emotionEdit }) };
-                setNodes((current) => current.map((item) => (item.id === childId ? finalizedNode : item)));
-                await persistMediaNodes([finalizedNode]);
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
+                    {
+                        projectId,
+                        nodeId: childId,
+                        mode: "image",
+                        prompt: providerPrompt,
+                        config: generationConfig,
+                        referenceImages: [editReference, characterReference],
+                        mask,
+                        signal: controller.signal,
+                        metadata: { sourceNodeId: node.id, edit: "emotion", emotionEditMode: editPlan.mode, emotion: emotionEdit, ...styleMetadata },
+                    },
+                    {
+                        bindTask: (task) => bindGenerationTask(childId, task),
+                        consumeTask: (task) => applyGenerationTaskResult(childId, task),
+                    },
+                );
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const details = generationErrorMessage(error);
@@ -1987,13 +2000,14 @@ export function useCanvasMediaTools({
             }
         },
         [
+            connectionsRef,
+            applyGenerationTaskResult,
             bindGenerationTask,
             effectiveConfig,
             finishGenerationRequest,
             isAiConfigReady,
             message,
             nodesRef,
-            persistMediaNodes,
             projectId,
             resolveImageEditStyle,
             setConnections,
@@ -2065,7 +2079,8 @@ export function useCanvasMediaTools({
             const controller = startGenerationRequest(childId, node.id, childId);
             let taskId: string | undefined;
             try {
-                await runCanvasGenerationTaskToConsumer(
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
                     { ...input, signal: controller.signal },
                     {
                         bindTask: (task) => {

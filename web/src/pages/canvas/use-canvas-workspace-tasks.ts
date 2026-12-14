@@ -5,10 +5,10 @@ import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/r
 import { listGenerationTaskPage, type GenerationTask, type GenerationTaskPage } from "@/services/api/task-center";
 import { subscribeGenerationTaskSuccess } from "@/services/generation-completion-tracker";
 import { getActiveUserScope } from "@/lib/user-scope";
-import { unlinkedCanvasVideos } from "@/lib/canvas/canvas-video-recovery";
+import { unlinkedCanvasMedia } from "@/lib/canvas/canvas-video-recovery";
 import type { CanvasNodeData } from "@/types/canvas";
 
-type TaskView = "active" | "history" | "videos";
+type TaskView = "active" | "history" | "media";
 
 export function canvasWorkspaceTasksKey(userId: string | undefined, projectId: string, view: TaskView) {
     return ["canvas-workspace-tasks", getActiveUserScope(), userId, projectId, view] as const;
@@ -25,27 +25,28 @@ export function useCanvasWorkspaceTasks(projectId: string, enabled: boolean, vie
     const query = useInfiniteQuery({
         queryKey: canvasWorkspaceTasksKey(userId, projectId, view),
         initialPageParam: undefined as string | undefined,
-        queryFn: ({ pageParam, signal }) => listGenerationTaskPage({ limit: view === "videos" ? 100 : 30, projectId, activeOnly: view === "active", videoResultsOnly: view === "videos", cursor: pageParam }, signal),
+        queryFn: ({ pageParam, signal }) => listGenerationTaskPage({ limit: view === "media" ? 100 : 30, projectId, activeOnly: view === "active", mediaResultsOnly: view === "media", cursor: pageParam }, signal),
         getNextPageParam: (page) => page.nextCursor,
         enabled: enabled && Boolean(projectId) && Boolean(userId),
-        // 短时间内重新打开也要查到离开期间完成的视频，不沿用旧的空列表。
-        ...(view === "videos" ? { staleTime: 0 } : {}),
+        // 重开画布也要发现离开期间完成的任务，不能沿用缓存的空列表。
+        ...(view === "media" ? { staleTime: 0 } : {}),
         refetchInterval: (current) => {
             const pages = current.state.data?.pages;
-            if (view === "videos" || (pages && pages.length > 1)) return false;
+            if (pages && pages.length > 1) return false;
+            if (view === "media") return 15_000;
             const data = pages?.[0]?.tasks;
             if (!data?.length) return 10_000;
             const hasActive = data.some((task) => (task.status === "queued" || task.status === "running") && !isInternalAgentTask(task));
             return hasActive ? 3_000 : 10_000;
         },
-        refetchOnWindowFocus: (current) => (current.state.data?.pages.length || 0) < 2,
+        refetchOnWindowFocus: (current) => view === "media" || (current.state.data?.pages.length || 0) < 2,
     });
 
     useEffect(() => {
         if (!enabled || !userId || !projectId) return;
-        if (view === "videos") {
+        if (view === "media") {
             return subscribeGenerationTaskSuccess((task) => {
-                if (task.projectId === projectId && task.type === "canvas_video") void query.refetch();
+                if (task.projectId === projectId && (task.type === "canvas_video" || task.type === "canvas_image" || task.type === "canvas_audio")) void query.refetch();
             });
         }
         const handleTaskCreated = (event: Event) => {
@@ -89,15 +90,15 @@ export function useCanvasWorkspaceTasks(projectId: string, enabled: boolean, vie
     };
 }
 
-export function useCanvasRecoveryVideos(projectId: string, nodes: CanvasNodeData[], enabled: boolean) {
-    const query = useCanvasWorkspaceTasks(projectId, enabled, "videos");
+export function useCanvasRecoveryMedia(projectId: string, nodes: CanvasNodeData[], enabled: boolean) {
+    const query = useCanvasWorkspaceTasks(projectId, enabled, "media");
     const { allTasks, hasMore, refreshing, refreshFailed, fetchMore } = query;
-    const videos = useMemo(() => unlinkedCanvasVideos(projectId, nodes, allTasks), [projectId, nodes, allTasks]);
+    const media = useMemo(() => unlinkedCanvasMedia(projectId, nodes, allTasks), [projectId, nodes, allTasks]);
     // 画布快照可能只有旧任务，甚至连新节点也没有。已关联的整页不能作为没有遗漏的依据。
     useEffect(() => {
-        if (enabled && !videos.size && hasMore && !refreshing && !refreshFailed) void fetchMore({ cancelRefetch: false });
-    }, [enabled, videos.size, allTasks, hasMore, refreshing, refreshFailed, fetchMore]);
-    return { ...query, videos };
+        if (enabled && !media.size && hasMore && !refreshing && !refreshFailed) void fetchMore({ cancelRefetch: false });
+    }, [enabled, media.size, allTasks, hasMore, refreshing, refreshFailed, fetchMore]);
+    return { ...query, media };
 }
 
 function isInternalAgentTask(task: GenerationTask) {

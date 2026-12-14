@@ -3,6 +3,7 @@ import { Button, Modal } from "antd";
 import { XCircle } from "@/components/ui/icons";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
+import { TaskOriginalDownload } from "@/components/task-original-download";
 import { TaskDetailItem } from "./canvas-project-feedback";
 import { canCancelGenerationTask, generationTaskShowsProgress, generationTaskStageLabel } from "@/lib/generation-task-display";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
@@ -12,6 +13,19 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { resolveMediaUrl } from "@/services/file-storage";
+
+function deliveryLabel(delivery: NonNullable<GenerationTask["canvasDelivery"]>) {
+    switch (delivery.state) {
+        case "confirmed":
+            return "已写入画布";
+        case "pending":
+            return delivery.reason ? "暂未写入，后台将重试" : "正在写入画布";
+        case "recoverable":
+            return "未写入，请查看历史任务";
+        case "unavailable":
+            return "原件不完整，需核查";
+    }
+}
 
 type CanvasProjectStatusDialogsProps = {
     theme: { node: { stroke: string; panel: string; muted: string; fill: string } };
@@ -60,7 +74,21 @@ export function CanvasProjectStatusDialogs({
                             <TaskDetailItem label="开始时间" value={formatTaskTime(task.startedAt)} />
                             <TaskDetailItem label="完成时间" value={formatTaskTime(task.completedAt)} />
                             <TaskDetailItem label="耗时" value={formatTaskDuration(task)} />
+                            {task.archivedOutputs?.length ? (
+                                <TaskDetailItem
+                                    label="原件"
+                                    value={task.mediaOutputCount && task.mediaOutputCount > task.archivedOutputs.length ? `可下载 ${task.archivedOutputs.length} / ${task.mediaOutputCount} 份` : `已归档 ${task.archivedOutputs.length} 份`}
+                                />
+                            ) : null}
+                            {task.canvasDelivery ? <TaskDetailItem label="画布交付" value={deliveryLabel(task.canvasDelivery)} /> : null}
                         </div>
+                        {task.archivedOutputs?.length ? (
+                            <div className="flex flex-wrap gap-2">
+                                {task.archivedOutputs.map((output, _, outputs) => (
+                                    <TaskOriginalDownload key={output.outputIndex} resourceId={output.resourceId} number={task.status !== "succeeded" || outputs.length > 1 || output.outputIndex > 0 ? output.outputIndex + 1 : undefined} />
+                                ))}
+                            </div>
+                        ) : null}
                         <div>
                             <div className="mb-2 text-xs font-semibold" style={{ color: theme.node.muted }}>
                                 提示词

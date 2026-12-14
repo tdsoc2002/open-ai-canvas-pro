@@ -14,6 +14,9 @@ import { runGenerationConsumer } from "@/services/generation-consumer-lifecycle"
 import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-result";
 import { resolveImageRequestSize } from "@/services/api/image-validation";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
+import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
+import { markCanvasDeliveryFailure } from "@/lib/canvas/canvas-task-state";
+import { prepareCanvasMediaDelivery, runBoundCanvasTask } from "./canvas-generation-delivery";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import { buildEmotionImageArtifacts, emotionGenerationSizeFor, emotionProviderMask, normalizeEmotionPromptForProvider, resolveEmotionEditPlan, supportsEmotionEdit } from "@/lib/canvas/canvas-emotion";
 import {
@@ -48,10 +51,10 @@ import type { Skill } from "@/services/api/skills";
 import { skillRuntime, type SkillRuntimeMetadata } from "@/services/skill-runtime";
 import { queryGenerationTask, recoverGenerationTaskMedia, waitForGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { resolveImageUrl } from "@/services/image-storage";
-import { loadPromptMentionedAssets } from "@/services/user-data-sync";
+import { loadPromptMentionedAssets, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { Asset } from "@/stores/use-asset-store";
-import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeTypeId } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId } from "@/types/canvas";
 
 type UseCanvasGenerationRetryOptions = {
     projectId: string;
@@ -142,6 +145,17 @@ export function useCanvasGenerationRetry({
                 }
                 return;
             }
+            if (node.metadata?.serverDelivery && !node.metadata.taskId) {
+                try {
+                    await refreshCanvasAfterAgent(projectId, "sync");
+                    const live = nodesRef.current.find((item) => item.id === node.id);
+                    if (!live || live.metadata?.taskClientOperationId !== node.metadata.taskClientOperationId || live.metadata?.status === "success") return;
+                    node = live;
+                } catch (error) {
+                    message.error(error instanceof Error ? error.message : translate("canvasPage.retry.cannotVerifyTask"));
+                    return;
+                }
+            }
             if (node.metadata?.taskId) {
                 try {
                     sourceTask = await queryGenerationTask(node.metadata.taskId);
@@ -226,7 +240,8 @@ export function useCanvasGenerationRetry({
                         ),
                     );
                     const retryContext = sourceTask ? await createGenerationRetryContext(sourceTask.id, node.metadata.attemptGroupId) : {};
-                    await runCanvasGenerationTaskToConsumer(
+                    await runBoundCanvasTask(
+                        { projectId, nodesRef, connectionsRef, setNodes },
                         {
                             projectId,
                             nodeId: node.id,
@@ -271,7 +286,7 @@ export function useCanvasGenerationRetry({
                 }
                 return;
             }
-            if (sourceTask?.mediaStage && sourceTask.status !== "cancelled") {
+            if (sourceTask && sourceTask.status !== "cancelled" && (sourceTask.mediaStage || (sourceTask.serverDelivery && sourceTask.status !== "failed"))) {
                 const controller = startGenerationRequest(node.id, node.id, node.id);
                 try {
                     const initialTask = sourceTask.status === "failed" ? await recoverGenerationTaskMedia(sourceTask.id) : sourceTask;
@@ -309,7 +324,8 @@ export function useCanvasGenerationRetry({
                 try {
                     const inputOptions = { config: effectiveConfig, source: videoProcessingSourceReference(sourceVideoNode), sourceNodeId: sourceVideoNode.id, projectId, nodeId: node.id, signal: controller.signal };
                     const input = videoDepth ? videoDepthTaskInput({ ...inputOptions, params: videoDepth }) : videoEnhanceTaskInput({ ...inputOptions, params: videoEnhance! });
-                    await runCanvasGenerationTaskToConsumer(
+                    await runBoundCanvasTask(
+                        { projectId, nodesRef, connectionsRef, setNodes },
                         { ...input, ...retryContext },
                         {
                             bindTask: (task) => {
@@ -483,6 +499,11 @@ export function useCanvasGenerationRetry({
                       }
                     : undefined;
 
+            const retryContext = node.metadata?.taskId ? await createGenerationRetryContext(node.metadata.taskId, node.metadata.attemptGroupId) : undefined;
+            const currentNode = nodesRef.current.find((item) => item.id === node.id);
+            if (!currentNode || currentNode.metadata?.taskId !== node.metadata?.taskId || currentNode.metadata?.taskClientOperationId !== node.metadata?.taskClientOperationId || currentNode.metadata?.status === "success") return;
+            const serverDelivery = !node.metadata?.isBatchRoot && (!node.metadata?.videoDraftStage || generationConfig.videoDraftMode);
+            let operationId: string | undefined;
             setRunningNodeId(node.id);
             // 新尝试必须清掉上一次的任务字段，否则卡片会沿用旧 taskCreatedAt 继续计时。
             setNodes((current) =>
@@ -492,6 +513,7 @@ export function useCanvasGenerationRetry({
                               ...item,
                               metadata: {
                                   ...resetGenerationTaskMetadata(item.metadata, NODE_STATUS_LOADING),
+                                  ...(serverDelivery ? mediaVersionFieldsBeforeReplace(item) : {}),
                                   taskCreatedAt: new Date().toISOString(),
                                   errorDetails: undefined,
                                   generationErrorCode: undefined,
@@ -503,10 +525,18 @@ export function useCanvasGenerationRetry({
                 ),
             );
             const controller = startGenerationRequest(node.id, sourceNode.id, node.id);
-            const retryContext = node.metadata?.taskId ? await createGenerationRetryContext(node.metadata.taskId, node.metadata.attemptGroupId) : {};
             const runAndConsumeRetry = async (input: Parameters<typeof runBackendCanvasGenerationTask>[0]) => {
+                if (serverDelivery) {
+                    const retryId = retryContext?.clientOperationId || (node.metadata?.serverDelivery ? node.metadata.taskClientOperationId : undefined);
+                    [operationId] = await prepareCanvasMediaDelivery({ projectId, nodesRef, connectionsRef, setNodes }, [node.id], retryId);
+                }
                 await runCanvasGenerationTaskToConsumer(
-                    { ...input, ...retryContext },
+                    {
+                        ...input,
+                        ...retryContext,
+                        ...(operationId ? { clientOperationId: operationId } : {}),
+                        metadata: { ...input.metadata, ...(serverDelivery ? { serverDelivery: true } : {}) },
+                    },
                     {
                         bindTask: (task) => bindGenerationTask(node.id, task),
                         consumeTask: (task) => applyGenerationTaskResult(node.id, task),
@@ -683,6 +713,7 @@ export function useCanvasGenerationRetry({
                         retry: true,
                         sourceNodeId: sourceNode.id,
                         layerDecomposition: Boolean(node.metadata?.layerDecomposition),
+                        ...(node.metadata?.layerDecomposition ? { edit: "layer-decomposition" } : {}),
                         resolvedCharacterVersions: context?.resolvedCharacterVersions || [],
                         promptTemplateOperation: node.metadata?.promptTemplateOperation,
                         promptTemplateVariables: node.metadata?.promptTemplateVariables,
@@ -691,10 +722,18 @@ export function useCanvasGenerationRetry({
                     },
                 });
             } catch (error) {
-                if (isGenerationCanceled(error)) return;
+                if (controller.signal.aborted) return;
                 const failure = generationFailureMetadata(error, retryPromptSource);
-                message.error(failure.errorDetails);
-                setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...failure } } : item)));
+                const cancelled = isGenerationCanceled(error);
+                if (!cancelled) message.error(failure.errorDetails);
+                setNodes((current) =>
+                    current.map((item) => {
+                        if (item.id !== node.id) return item;
+                        if (operationId) return markCanvasDeliveryFailure(item, operationId, failure, cancelled);
+                        if (cancelled || item.metadata?.status === "success" || (serverDelivery && item.metadata?.taskId)) return item;
+                        return { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...failure } };
+                    }),
+                );
             } finally {
                 finishGenerationRequest(node.id, controller);
                 setRunningNodeId(null);

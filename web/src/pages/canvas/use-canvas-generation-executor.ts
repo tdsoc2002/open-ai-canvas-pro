@@ -28,6 +28,7 @@ import type { Asset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasBatchInputSnapshot, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 import { executeImageGeneration } from "./canvas-image-generation-executor";
+import { prepareCanvasMediaDelivery } from "./canvas-generation-delivery";
 import { executeAudioGeneration, executeVideoDraftUpgrade, executeVideoGeneration } from "./canvas-media-generation-executors";
 import { executeTextGeneration } from "./canvas-text-generation-executor";
 
@@ -153,7 +154,19 @@ export function useCanvasGenerationExecutor({
                         setRunningNodeId(nodeId);
                         try {
                             await executeVideoDraftUpgrade(
-                                { nodeId, generationConfig, sourceNode, controller, projectId, taskContext: options?.context, setNodes, bindGenerationTask, applyGenerationTaskResult, showError: (content) => message.error(content) },
+                                {
+                                    nodeId,
+                                    generationConfig,
+                                    sourceNode,
+                                    controller,
+                                    projectId,
+                                    taskContext: options?.context,
+                                    setNodes,
+                                    bindGenerationTask,
+                                    applyGenerationTaskResult,
+                                    prepareMediaDelivery: (ids) => prepareCanvasMediaDelivery({ projectId, nodesRef, connectionsRef, setNodes }, ids),
+                                    showError: (content) => message.error(content),
+                                },
                                 draftTaskId,
                                 options.videoDraftFinalResolution,
                             );
@@ -199,7 +212,7 @@ export function useCanvasGenerationExecutor({
                     const resetUnsubmittedNode = (status: CanvasNodeMetadata["status"] = NODE_STATUS_IDLE, patch?: Partial<CanvasNodeMetadata>, nodeIds = [nodeId]) => {
                         setNodes((current) =>
                             current.map((node) => {
-                                if (!nodeIds.includes(node.id) || node.metadata?.status !== NODE_STATUS_LOADING || node.metadata?.taskId) return node;
+                                if (!nodeIds.includes(node.id) || node.metadata?.status !== NODE_STATUS_LOADING || node.metadata?.taskId || node.metadata.serverDelivery) return node;
                                 return { ...node, metadata: { ...resetGenerationTaskMetadata(node.metadata, status), ...patch } };
                             }),
                         );
@@ -362,6 +375,13 @@ export function useCanvasGenerationExecutor({
                         setRunningNodeId(null);
                         return;
                     }
+                    const liveSource = nodesRef.current.find((node) => node.id === nodeId);
+                    if ((mode === "image" || mode === "video") && (!liveSource || liveSource.metadata?.taskId !== sourceNode?.metadata?.taskId || liveSource.metadata?.taskClientOperationId !== sourceNode?.metadata?.taskClientOperationId)) {
+                        finishGenerationRequest(nodeId, controller);
+                        setRunningNodeId(null);
+                        message.warning("生成目标已变更，本次任务未提交");
+                        return;
+                    }
                     if (isPreparingEmptyImage) {
                         setNodes((current) =>
                             current.map((node) =>
@@ -413,7 +433,7 @@ export function useCanvasGenerationExecutor({
                     const execution = {
                         projectId,
                         nodeId,
-                        sourceNode,
+                        sourceNode: mode === "image" || mode === "video" ? liveSource : sourceNode,
                         canvasNodes: nodesRef.current,
                         canvasConnections: connectionsRef.current,
                         prompt,
@@ -426,6 +446,10 @@ export function useCanvasGenerationExecutor({
                         skillMetadata: skillExecution.metadata,
                         taskContext: options?.context,
                         retryContext: options?.retryContext,
+                        prepareMediaDelivery: (ids: readonly string[]) => {
+                            const unresolved = ids[0] === nodeId && sourceNode?.metadata?.serverDelivery && !sourceNode.metadata.taskId ? sourceNode.metadata.taskClientOperationId : undefined;
+                            return prepareCanvasMediaDelivery({ projectId, nodesRef, connectionsRef, setNodes }, ids, options?.retryContext?.clientOperationId || unresolved);
+                        },
                         setNodes,
                         setConnections,
                         setSelectedNodeIds,
@@ -456,6 +480,7 @@ export function useCanvasGenerationExecutor({
                         else await executeTextGeneration(execution);
                         resetUnsubmittedNode();
                     } catch (error) {
+                        if (controller.signal.aborted) return;
                         if (isGenerationCanceled(error)) {
                             resetUnsubmittedNode(NODE_STATUS_IDLE, undefined, [nodeId, ...pendingNodeIds]);
                             return;
@@ -465,24 +490,19 @@ export function useCanvasGenerationExecutor({
                             setNodes((current) =>
                                 current.map((node) => {
                                     if (node.id !== nodeId && !pendingNodeIds.includes(node.id)) return node;
-                                    const metadata = { ...(node.metadata || {}), status: NODE_STATUS_IDLE, errorDetails: undefined };
-                                    delete metadata.taskId;
-                                    delete metadata.taskStatus;
-                                    delete metadata.taskProgress;
-                                    delete metadata.taskStage;
-                                    delete metadata.taskCreatedAt;
-                                    delete metadata.taskUpdatedAt;
-                                    delete metadata.taskStartedAt;
-                                    delete metadata.taskCompletedAt;
-                                    delete metadata.taskDurationMs;
-                                    return { ...node, metadata };
+                                    if (node.metadata?.taskId) return node;
+                                    return { ...node, metadata: resetGenerationTaskMetadata(node.metadata, NODE_STATUS_IDLE) };
                                 }),
                             );
                             return;
                         }
                         message.error(failure.errorDetails);
                         setNodes((current) =>
-                            current.map((node) => (node.id === nodeId || pendingNodeIds.includes(node.id) ? (node.id === nodeId && !markSourceStatus ? node : { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...failure } }) : node)),
+                            current.map((node) => {
+                                if (!pendingNodeIds.includes(node.id) && (node.id !== nodeId || !markSourceStatus)) return node;
+                                if (node.metadata?.serverDelivery && (node.metadata.taskId || node.metadata.status !== NODE_STATUS_LOADING)) return node;
+                                return { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...failure } };
+                            }),
                         );
                     } finally {
                         finishGenerationRequest(nodeId, controller);

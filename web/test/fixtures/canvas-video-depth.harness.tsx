@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { CanvasConnection, CanvasNodeData } from "../../src/types/canvas";
 
@@ -50,6 +50,10 @@ const config = {
         }),
     ],
 };
+const { createCanvasStateWriter } = await import("../../src/lib/canvas/canvas-editor-state");
+const sync = await import("../../src/services/user-data-sync");
+const prepare = spyOn(sync, "prepareCanvasForGeneration").mockResolvedValue(undefined);
+afterAll(() => prepare.mockRestore());
 const source: CanvasNodeData = { id: "source", type: CanvasNodeType.Video, title: "原视频", position: { x: 0, y: 0 }, width: 720, height: 405, metadata: { storageKey: "resource:source", content: "/source.mp4", durationMs: 18_600, status: "success" } };
 afterAll(() => dom.happyDOM.abort());
 
@@ -72,12 +76,14 @@ test("opening and cancelling create nothing; confirming creates one connected re
     let processing: Promise<void> | undefined;
     const consumed: string[] = [];
     function Harness() {
-        const [nodes, setNodes] = useState([source]);
-        const [connections, setConnections] = useState<CanvasConnection[]>([]);
+        const [nodes, publishNodes] = useState([source]);
+        const [connections, publishConnections] = useState<CanvasConnection[]>([]);
         const nodesRef = useRef(nodes);
         nodesRef.current = nodes;
+        const setNodes = createCanvasStateWriter(nodesRef, publishNodes);
         const connectionsRef = useRef(connections);
         connectionsRef.current = connections;
+        const setConnections = createCanvasStateWriter(connectionsRef, publishConnections);
         const tools = useCanvasMediaTools({
             projectId: "canvas-test",
             nodesRef,
@@ -151,6 +157,8 @@ test("opening and cancelling create nothing; confirming creates one connected re
         await click("打开深度");
         await click("开始处理");
         expect(requests).toHaveLength(1);
+        expect(prepare).toHaveBeenCalledWith("canvas-test", [{ nodeId: snapshot.nodes[1]!.id, clientOperationId: requests[0].body.input.metadata.clientOperationId }]);
+        expect(requests[0].body.input.metadata.serverDelivery).toBe(true);
         expect(requests[0]).toMatchObject({ url: "/tasks", body: { operation: "depth", input: { metadata: { videoEditOperation: "depth" }, referenceVideos: [{ storageKey: "resource:source" }] } } });
         expect(snapshot.nodes).toHaveLength(2);
         expect(snapshot.nodes[0]).toEqual(source);
@@ -217,9 +225,10 @@ test("retry reuses the result node and depth parameters; a missing source cannot
     let nodesSnapshot!: CanvasNodeData[];
     const consumed: string[] = [];
     function Harness() {
-        const [nodes, setNodes] = useState([source, result]);
+        const [nodes, publishNodes] = useState([source, result]);
         const nodesRef = useRef(nodes);
         nodesRef.current = nodes;
+        const setNodes = createCanvasStateWriter(nodesRef, publishNodes);
         nodesSnapshot = nodes;
         removeSource = () => setNodes((current) => current.filter((node) => node.id !== source.id));
         retry = useCanvasGenerationRetry({

@@ -54,6 +54,7 @@ describe("applyGeneratedMediaResultMetadata", () => {
         const staleAsset = { ...imageAsset("asset", "resource:old"), metadata: { taskId: "task", nodeId: node.id } };
         withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: [staleAsset] }));
         expect(generationTaskOutputsApplied(node, task)).toBe(false);
+        expect(generationTaskOutputsApplied({ ...node, metadata: { ...node.metadata, storageKey: "resource:old", content: "/old.png" } }, task)).toBe(false);
         withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: [imageAsset("asset", "resource:new")] }));
         expect(generationTaskOutputsApplied(node, task)).toBe(true);
         expect(generationTaskOutputsApplied({ ...node, metadata: { ...node.metadata, assetId: "missing" } }, task)).toBe(false);
@@ -127,8 +128,15 @@ describe("applyGeneratedMediaResultMetadata", () => {
     test("生成视频优先使用本次结果的封面，而不是旧节点封面", async () => {
         const node = videoNode("asset-old", "video:old");
         const task = {
-            id: "task", type: "canvas_video", status: "succeeded" as const, prompt: "", attempts: 1, createdAt: "", updatedAt: "",
-            previewKind: "video" as const, previewPosterUrl: "https://example.test/new.jpg",
+            id: "task",
+            type: "canvas_video",
+            status: "succeeded" as const,
+            prompt: "",
+            attempts: 1,
+            createdAt: "",
+            updatedAt: "",
+            previewKind: "video" as const,
+            previewPosterUrl: "https://example.test/new.jpg",
             resultJson: JSON.stringify({ video: { dataUrl: "https://example.test/new.mp4" } }),
         };
         const result = await buildGenerationTaskNodeResult(node, task);

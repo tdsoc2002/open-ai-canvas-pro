@@ -6,12 +6,13 @@ import { MediaPreview } from "@/components/media-preview";
 
 import { taskBillingLabel } from "@/lib/generation-task-billing";
 import { canCancelGenerationTask, formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
-import type { GenerationTask } from "@/services/api/task-center";
+import type { ArchivedTaskOutput, GenerationTask } from "@/services/api/task-center";
+import { resourceFileUrl } from "@/services/api/resources";
 import { useUserStore } from "@/stores/use-user-store";
 import { progressFillStyle } from "@/lib/progress-fill";
 
 // 任务列表项：任务面板与历史面板共用；进度、时长、计费与取消菜单都在这里渲染。
-export const TaskListItem = memo(function TaskListItem({ task, onCancelTask, videoUrl }: { task: GenerationTask; onCancelTask?: (task: GenerationTask) => void; videoUrl?: string }) {
+export const TaskListItem = memo(function TaskListItem({ task, onCancelTask, media }: { task: GenerationTask; onCancelTask?: (task: GenerationTask) => void; media?: ArchivedTaskOutput[] }) {
     const { t } = useTranslation();
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const [expanded, setExpanded] = useState(false);
@@ -82,7 +83,16 @@ export const TaskListItem = memo(function TaskListItem({ task, onCancelTask, vid
 
             {expanded ? (
                 <div className="mt-2 border-t border-border/50 px-1 pt-2 text-[var(--fs-label)] leading-3 text-foreground/50">
-                    {videoUrl ? <MediaPreview src={videoUrl} kind="video" alt={task.prompt} controls className="mb-2 aspect-video w-full rounded-md object-contain" /> : null}
+                    {media?.map(({ resourceId, mediaType, outputIndex }) => (
+                        <figure key={resourceId} className="mb-2">
+                            {outputIndex > 0 || (task.archivedOutputs?.length || 0) > 1 ? <figcaption>#{outputIndex + 1}</figcaption> : null}
+                            {mediaType === "audio" ? (
+                                <audio src={resourceFileUrl(resourceId)} controls preload="none" className="w-full" />
+                            ) : (
+                                <MediaPreview src={resourceFileUrl(resourceId)} kind={mediaType} alt={task.prompt} controls className="aspect-video w-full rounded-md object-contain" />
+                            )}
+                        </figure>
+                    ))}
                     <div className="flex items-center justify-between gap-2">
                         <span>{t("canvasC.taskItem.stage")}</span>
                         <span className="max-w-[200px] truncate text-right text-foreground/70">{generationTaskStageLabel(task)}</span>

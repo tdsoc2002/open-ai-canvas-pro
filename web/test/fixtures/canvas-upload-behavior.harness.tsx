@@ -80,7 +80,17 @@ mock.module("@/services/api/resources", () => ({
         return { id: file.name };
     },
 }));
+const confirmed: CanvasNodeData[] = [];
+const sync = await import("@/services/user-data-sync");
+const projectAssets = await import("@/services/project-asset-sync");
+mock.module("@/services/user-data-sync", () => ({
+    ...sync,
+    saveCanvasNodeBindings: async (id: string, nodes: CanvasNodeData[], targets: CanvasNodeData[]) => {
+        if (id === "canvas") confirmed.push(...targets.filter((target) => nodes.some((node) => node.id === target.id && node.metadata?.assetId === target.metadata?.assetId)));
+    },
+}));
 mock.module("@/services/project-asset-sync", () => ({
+    ...projectAssets,
     ensureCanvasNodeAsset: async ({ node }: { node: CanvasNodeData }) => {
         persisted.push(node);
         return { assetId: `asset:${node.id}`, syncPending: false };
@@ -126,6 +136,7 @@ beforeEach(async () => {
     selectedNodeIdsRef.current = new Set();
     dialogNodeId = null;
     persisted.length = 0;
+    confirmed.length = 0;
     pending.clear();
     deferUploads = false;
     failure = undefined;
@@ -309,6 +320,7 @@ test("替换丢失的本机媒体时保留云端和仍可读取的历史，失�
         expect(history.map((item) => item.media.storageKey)).toEqual(["resource:cloud", type + ":saved", "resource:" + file.name]);
         expect(node.metadata!.currentMediaVersionId).toBe(history.at(-1)!.id);
         expect(persisted.at(-1)!.metadata!.mediaVersions).toEqual(history);
+        expect(confirmed.at(-1)?.metadata?.storageKey).toBe("resource:" + file.name);
         expect(original.metadata!.storageKey).toBe(type + ":lost");
     }
 });
