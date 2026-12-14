@@ -2,17 +2,21 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 
 import { resolveCanvasAppearance, resolveCanvasGridColor, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { resolveCanvasPointerIntent } from "@/lib/canvas/canvas-selection";
+import { CANVAS_MAX_SCALE } from "@/lib/canvas/canvas-viewport";
 import { isDiscreteCanvasWheel } from "@/lib/canvas/canvas-wheel";
 import { canvasWheelBelongsToViewport, canvasWheelIntentTarget, createCanvasWheelIntent } from "@/lib/canvas/canvas-wheel-intent";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { applyCanvasLiveViewport, CANVAS_GRID_BLEED, canvasGridMetrics, setCanvasGestureActive, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { useActiveTheme } from "@/stores/use-theme-store";
-import type { ViewportTransform } from "@/types/canvas";
+import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
+import { CANVAS_ZOOM_IDLE_MS, CanvasVideoFocusContext, useCanvasVideoFocus } from "./use-canvas-video-focus";
 
 type CanvasViewportProps = {
     interactive?: boolean;
     containerRef: React.RefObject<HTMLDivElement | null>;
     viewport: ViewportTransform;
+    videoFocusNodes?: readonly CanvasNodeData[];
+    selectedNodeId?: string | null;
     appearance?: CanvasAppearance;
     backgroundMode?: CanvasBackgroundMode;
     onViewportChange: (viewport: ViewportTransform) => void;
@@ -52,6 +56,8 @@ export function CanvasViewport({
     interactive = true,
     containerRef,
     viewport,
+    videoFocusNodes,
+    selectedNodeId = null,
     appearance,
     backgroundMode = "dots",
     onViewportChange,
@@ -85,6 +91,8 @@ export function CanvasViewport({
     const viewportRef = useRef(viewport);
     const scaleRef = useRef(viewport.k);
     const containerRectRef = useRef<DOMRect | null>(null);
+    const [focusSize, setFocusSize] = useState({ width: 0, height: 0 });
+    const { store: videoFocus, pendingZoom, commitZoom } = useCanvasVideoFocus(viewport, focusSize, videoFocusNodes, selectedNodeId, interactive);
     const frameRef = useRef<number | null>(null);
     const nextViewportRef = useRef<ViewportTransform | null>(null);
     const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -146,8 +154,13 @@ export function CanvasViewport({
     }, [containerRef]);
 
     const syncViewport = useCallback(() => {
-        if (interactive) onViewportChange(viewportRef.current);
-    }, [interactive, onViewportChange]);
+        if (!interactive) return;
+        if (pendingZoom.current) {
+            commitZoom({ ...pendingZoom.current, viewport: viewportRef.current, selectedNodeId });
+            pendingZoom.current = null;
+        }
+        onViewportChange(viewportRef.current);
+    }, [interactive, onViewportChange, pendingZoom, commitZoom, selectedNodeId]);
 
     const scheduleViewportChange = useCallback(
         (next: ViewportTransform, commitAfterIdle = false) => {
@@ -173,7 +186,7 @@ export function CanvasViewport({
                 setCanvasGestureActive(containerRef.current, "canvasViewportInteracting", false);
                 syncViewport();
                 syncTimerRef.current = null;
-            }, 120);
+            }, CANVAS_ZOOM_IDLE_MS);
         },
         [containerRef, onViewportPreviewChange, syncViewport],
     );
@@ -261,6 +274,7 @@ export function CanvasViewport({
             const newScale = clampScale(current.k * factor);
             const worldX = (mouseX - current.x) / current.k;
             const worldY = (mouseY - current.y) / current.k;
+            pendingZoom.current = { point: { x: mouseX, y: mouseY }, time: performance.now() };
 
             scheduleViewportChange(
                 {
@@ -271,7 +285,7 @@ export function CanvasViewport({
                 true,
             );
         },
-        [containerRef, scheduleViewportChange],
+        [containerRef, pendingZoom, scheduleViewportChange],
     );
 
     const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -382,6 +396,7 @@ export function CanvasViewport({
                     const centerY = (first.y + second.y) / 2 - rect.top;
                     const distance = Math.max(Math.hypot(second.x - first.x, second.y - first.y), 1);
                     const scale = clampScale(pinch.initialScale * (distance / pinch.initialDistance));
+                    pendingZoom.current = { point: { x: centerX, y: centerY }, time: performance.now() };
                     scheduleViewportChange({
                         x: centerX - pinch.worldX * scale,
                         y: centerY - pinch.worldY * scale,
@@ -452,13 +467,16 @@ export function CanvasViewport({
             window.removeEventListener("pointerup", handlePointerEnd);
             window.removeEventListener("pointercancel", handlePointerEnd);
         };
-    }, [interactive, containerRef, onCanvasDeselect, scheduleViewportChange, syncViewport]);
+    }, [interactive, containerRef, onCanvasDeselect, pendingZoom, scheduleViewportChange, syncViewport]);
 
-    useEffect(() => {
+    // 首次渲染已选中视频时，清晰度判断也需要视口尺寸。
+    useLayoutEffect(() => {
         const container = containerRef.current;
         if (!container || !interactive) return;
         const updateRect = () => {
             containerRectRef.current = container.getBoundingClientRect();
+            const { width, height } = containerRectRef.current;
+            setFocusSize((current) => (current.width === width && current.height === height ? current : { width, height }));
         };
         const handleWheelPointerMove = (event: PointerEvent) => {
             const target = event.target instanceof Element ? event.target : null;
@@ -552,7 +570,7 @@ export function CanvasViewport({
             {graphicsLayer}
             <div data-canvas-world-layer data-popover-anchor-container className="canvas-world-layer absolute origin-top-left" style={{ transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0)` }}>
                 <div data-canvas-world-raster-layer data-popover-anchor-container className="canvas-world-raster-layer absolute origin-top-left">
-                    {children}
+                    <CanvasVideoFocusContext value={videoFocus}>{children}</CanvasVideoFocusContext>
                 </div>
             </div>
             {isPanning ? <div aria-hidden className="absolute inset-0 z-[var(--z-canvas-overlay)] cursor-grabbing" /> : null}
@@ -603,5 +621,5 @@ function wheelDeltaToPixels(delta: number, deltaMode: number) {
 }
 
 function clampScale(scale: number) {
-    return Math.min(Math.max(scale, 0.05), 2);
+    return Math.min(Math.max(scale, 0.05), CANVAS_MAX_SCALE);
 }

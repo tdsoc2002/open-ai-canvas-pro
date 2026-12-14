@@ -35,6 +35,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { CanvasImageLayerControls } from "./canvas-image-layer-controls";
 import type { VideoPlaybackRequest } from "@/components/video-player";
+import { isCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
@@ -335,7 +336,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                 onPointerEnter={
                     canHoverPlay
                         ? (event) => {
-                              if (event.pointerType === "mouse" && event.buttons === 0 && !isConnecting && !dragOffset) onMediaHoverChange(data.id, true);
+                              if (event.pointerType === "mouse" && event.buttons === 0 && !isConnecting && !dragOffset && !isCanvasGestureActive(event.currentTarget)) onMediaHoverChange(data.id, true);
                           }
                         : undefined
                 }

@@ -5,6 +5,11 @@ export const CANVAS_GRAPHICS_VIEWPORT_PREVIEW_EVENT = "canvas:graphics-viewport-
 export const CANVAS_SELECTION_PREVIEW_EVENT = "canvas:selection-preview";
 export const CANVAS_NODE_DRAG_PREVIEW_EVENT = "canvas:node-drag-preview";
 const CANVAS_INTERACTION_CHANGE_EVENT = "canvas:interaction-change";
+const CANVAS_GESTURE_SELECTOR = '[data-canvas-viewport-interacting="true"],[data-canvas-node-dragging="true"]';
+
+export function isCanvasGestureActive(element: Element) {
+    return Boolean(element.closest(CANVAS_GESTURE_SELECTOR));
+}
 
 export function setCanvasGestureActive(container: HTMLDivElement | null, attribute: "canvasNodeDragging" | "canvasViewportInteracting", active: boolean) {
     if (!container || (container.dataset[attribute] === "true") === active) return;
@@ -14,7 +19,7 @@ export function setCanvasGestureActive(container: HTMLDivElement | null, attribu
 }
 
 export function observeCanvasGestureActive(doc: Document, listener: (active: boolean) => void) {
-    const update = () => listener(Boolean(doc.querySelector('[data-canvas-viewport-interacting="true"],[data-canvas-node-dragging="true"]')));
+    const update = () => listener(Boolean(doc.querySelector(CANVAS_GESTURE_SELECTOR)));
     doc.addEventListener(CANVAS_INTERACTION_CHANGE_EVENT, update);
     update();
     return () => doc.removeEventListener(CANVAS_INTERACTION_CHANGE_EVENT, update);

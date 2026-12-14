@@ -27,7 +27,7 @@ import { PanoramaNodeContent } from "./nodes/panorama-node";
 import { ArtCritiqueNodeContent } from "./nodes/ai-art-critique-node";
 import { MediaConversionNodeContent } from "./nodes/media-conversion-node";
 import { MEDIA_CONVERSION_NODE_TYPE } from "@/lib/media-conversion/contracts";
-import { AudioNodeContent, EmptyImageContent, EmptyMediaIcon, EmptyVideoContent, ImageNodeContent, InactiveVideoPreview, VideoNodeContent } from "./canvas-node-media-content";
+import { AudioNodeContent, EmptyImageContent, EmptyMediaIcon, EmptyVideoContent, ImageNodeContent, VideoNodeContent } from "./canvas-node-media-content";
 import { ErrorContent, LoadingContent, UnknownNodeContent } from "./canvas-node-status-content";
 
 export type CanvasNodeContentProps = {
@@ -92,7 +92,12 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
         return <ImageNodeContent {...props} />;
     }
     if (props.renderLOD === "shell") return <CanvasNodeShellContent node={props.node} theme={props.theme} />;
-    if (props.renderLOD === "preview") return <CanvasNodePreviewContent node={props.node} theme={props.theme} />;
+    if (props.renderLOD === "preview") {
+        const { node } = props;
+        // 与完整节点返回同一组件，缩放时保留已加载的封面。
+        if (node.type === CanvasNodeType.Video && (node.metadata?.content || node.metadata?.storageKey) && node.metadata?.status !== "loading" && node.metadata?.status !== "error") return <VideoNodeContent {...props} />;
+        return <CanvasNodePreviewContent node={node} theme={props.theme} />;
+    }
     const hasCustomContent = canvasNodeUsesCustomContent(props.node, props.isEditingContent);
     if (hasCustomContent && props.renderNodeContent) return props.renderNodeContent(props.node);
     if (props.node.type === ART_CRITIQUE_NODE_TYPE) return <ArtCritiqueNodeContent node={props.node} />;
@@ -144,9 +149,6 @@ function CanvasNodePreviewContent({ node, theme }: { node: CanvasNodeData; theme
                 fallback={<CanvasNodeShellContent node={node} theme={theme} />}
             />
         );
-    }
-    if (node.type === CanvasNodeType.Video && (node.metadata?.content || node.metadata?.storageKey) && node.metadata?.status !== "loading" && node.metadata?.status !== "error") {
-        return <InactiveVideoPreview node={node} theme={theme} />;
     }
     return <CanvasNodeShellContent node={node} theme={theme} />;
 }

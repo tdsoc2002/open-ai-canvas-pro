@@ -6,12 +6,14 @@ import { Image as ImageIcon, ImageOff, Music2, Notes, RotateCw, Video } from "@/
 import "./canvas-image-state.css";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
+import { CANVAS_ZOOM_IDLE_MS, useCanvasVideoHDPoster } from "./use-canvas-video-focus";
+import { canvasNodeRenderPadding } from "@/lib/canvas/canvas-render-budget";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
 import { createDefaultSubtitleStyle } from "@/types/timeline";
 import { CanvasVideoPreviewImage } from "./canvas-video-preview-image";
 import { VideoPlayer } from "@/components/video-player";
 import { CanvasSubtitleOverlay } from "./canvas-subtitle-overlay";
-import { type CanvasNodeData, CanvasNodeType } from "@/types/canvas";
+import { type CanvasNodeData, type CanvasNodeMetadata, CanvasNodeType } from "@/types/canvas";
 import { CanvasAudioPlayer } from "./canvas-audio-player";
 import { buildLibTVImagePreviewUrl, buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import { resolveVideoMediaUrl } from "@/services/file-storage";
@@ -23,7 +25,7 @@ import { getActiveUserScope } from "@/lib/user-scope";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { isCanvasImageActive, prepareCanvasImage, subscribeCanvasImageActivity } from "@/services/canvas-image-loader";
 import { useCachedResourceUrl } from "@/hooks/use-cached-resource-url";
-import { getResourceAccess, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
+import { forgetResourceVideoPoster, getResourceAccess, getResourceHDVideoPoster, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
 import type { CanvasNodeContentProps } from "./canvas-node-content";
 import { ErrorContent, LoadingContent } from "./canvas-node-status-content";
 
@@ -85,11 +87,21 @@ export function EmptyVideoContent({ theme }: { theme: CanvasTheme }) {
     return <EmptyMediaContent icon="video" label="空视频节点" theme={theme} className="canvas-video-empty" />;
 }
 
-export function VideoNodeContent({ node, theme, mediaPlayback }: CanvasNodeContentProps) {
+export function VideoNodeContent({ node, theme, mediaPlayback, renderLOD, disableMediaEffects }: CanvasNodeContentProps) {
+    const source = node.metadata?.storageKey || node.metadata?.content;
+    if (!source) return <EmptyVideoContent theme={theme} />;
+    return (
+        <div className="relative size-full overflow-hidden rounded-[var(--node-radius)] bg-black">
+            <InactiveVideoPreview node={node} theme={theme} renderLOD={renderLOD} hasPlayer={Boolean(mediaPlayback)} disableMediaEffects={disableMediaEffects} />
+            {mediaPlayback ? <CanvasVideoPlayback key={source} node={node} theme={theme} mediaPlayback={mediaPlayback} disableMediaEffects={disableMediaEffects} /> : null}
+        </div>
+    );
+}
+
+function CanvasVideoPlayback({ node, theme, mediaPlayback, disableMediaEffects }: Pick<CanvasNodeContentProps, "node" | "theme" | "disableMediaEffects"> & { mediaPlayback: NonNullable<CanvasNodeContentProps["mediaPlayback"]> }) {
     const playerBoxRef = useRef<HTMLDivElement>(null);
     const { updateMediaNode } = useCanvasNodeActions();
-    const { url, loading, onError } = useVideoPlaybackUrl(node, Boolean(mediaPlayback));
-    const preview = canvasNodeVideoPreviewReference(node);
+    const { url, loading, onError } = useVideoPlaybackUrl(node, true);
     const subtitleEntries = node.metadata?.subtitleEntries || [];
     const subtitleStyle = node.metadata?.subtitleStyle || createDefaultSubtitleStyle();
     const [currentTimeMs, setCurrentTimeMs] = useState(0);
@@ -148,8 +160,14 @@ export function VideoNodeContent({ node, theme, mediaPlayback }: CanvasNodeConte
         };
     }, [node.id, node.metadata?.naturalHeight, node.metadata?.naturalWidth, subtitleEntries.length, updateMediaNode, url]);
 
-    if (!node.metadata?.content && !node.metadata?.storageKey) return <EmptyVideoContent theme={theme} />;
-    if (!mediaPlayback) return <InactiveVideoPreview node={node} theme={theme} />;
+    if (!url) {
+        if (loading || canvasNodeVideoPreviewReference(node)) return null;
+        return (
+            <div className="absolute inset-0">
+                <InactiveMediaCard icon={<Video className="size-7" />} title={node.title || "视频"} hint="视频资源不可用" theme={theme} />
+            </div>
+        );
+    }
 
     const sourceRatio = (videoSize?.width || node.metadata?.naturalWidth || node.width) / Math.max(1, videoSize?.height || node.metadata?.naturalHeight || node.height);
     const fitHeight = Math.min(node.height, node.width / Math.max(0.01, sourceRatio));
@@ -158,45 +176,28 @@ export function VideoNodeContent({ node, theme, mediaPlayback }: CanvasNodeConte
     const activeHighlight = activeEntry ? (node.metadata?.subtitleHighlights || []).find((item) => item.entryIndex === activeEntry.index) : undefined;
 
     return (
-        <div ref={playerBoxRef} className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[var(--node-radius)] bg-black">
-            {/* 远程封面的容器保留在 DOM 中，整层退出布局才能避免挤压播放器。 */}
-            {preview || !url || loading ? (
-                <div className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-150 ${videoReady ? "opacity-0" : "opacity-100"}`}>
-                    {preview ? (
-                        <CanvasVideoPreviewImage
-                            node={node}
-                            alt={`${node.title || "视频"} 静态预览`}
-                            loading="eager"
-                            decoding="sync"
-                            draggable={false}
-                            className="absolute inset-0 size-full select-none object-contain"
-                            fallback={<Video className="size-7 text-white/40" />}
-                        />
-                    ) : (
-                        <InactiveMediaCard icon={<Video className="size-7" />} title={node.title || "视频"} hint={loading ? "正在加载视频" : "视频资源不可用"} theme={theme} />
-                    )}
-                </div>
-            ) : null}
-            {url ? (
-                <div className={`relative z-[1] transition-opacity duration-150 ${videoReady ? "opacity-100" : "opacity-0"}`} style={{ width: fitWidth, height: Math.round(fitHeight) }}>
-                    <VideoPlayer
-                        key={playerKey}
-                        src={url}
-                        mimeType={node.metadata?.mimeType}
-                        title={node.title || "视频"}
-                        hasAudio={inferVideoHasAudio(node.metadata)}
-                        playbackRequest={mediaPlayback}
-                        preload="metadata"
-                        brandColor={theme.accent.primary}
-                        className="h-full w-full rounded-[var(--node-radius)] bg-black"
-                        dataCanvasNoZoom
-                        compactControls
-                        onCanPlay={() => setVideoReady(true)}
-                        onError={onError}
-                    />
-                    {activeEntry && activeEntry.text.trim() ? <CanvasSubtitleOverlay text={activeEntry.text} highlight={activeHighlight} style={subtitleStyle} /> : null}
-                </div>
-            ) : null}
+        <div
+            ref={playerBoxRef}
+            className={`absolute inset-0 flex items-center justify-center bg-black ${disableMediaEffects ? "" : "transition-opacity duration-[var(--motion-dur-fast)] motion-reduce:transition-none"} ${videoReady ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        >
+            <div className="relative" style={{ width: fitWidth, height: Math.round(fitHeight) }}>
+                <VideoPlayer
+                    key={playerKey}
+                    src={url}
+                    mimeType={node.metadata?.mimeType}
+                    title={node.title || "视频"}
+                    hasAudio={inferVideoHasAudio(node.metadata)}
+                    playbackRequest={mediaPlayback}
+                    preload="metadata"
+                    brandColor={theme.accent.primary}
+                    className="h-full w-full rounded-[var(--node-radius)] bg-black"
+                    dataCanvasNoZoom
+                    compactControls
+                    onCanPlay={() => setVideoReady(true)}
+                    onError={onError}
+                />
+                {activeEntry && activeEntry.text.trim() ? <CanvasSubtitleOverlay text={activeEntry.text} highlight={activeHighlight} style={subtitleStyle} /> : null}
+            </div>
         </div>
     );
 }
@@ -217,9 +218,12 @@ export function AudioNodeContent({ node, theme }: CanvasNodeContentProps) {
     return <CanvasAudioPlayer node={node} theme={theme} />;
 }
 
-export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProps, "node" | "theme">) {
+function InactiveVideoPreview({ node, theme, renderLOD, hasPlayer, disableMediaEffects }: Pick<CanvasNodeContentProps, "node" | "theme" | "renderLOD" | "disableMediaEffects"> & { hasPlayer: boolean }) {
     const previewRef = useRef<HTMLDivElement>(null);
-    const nearViewport = useNearViewport(previewRef);
+    const resourceId = resourceIdFromStorageKey(node.metadata?.storageKey);
+    const inPreviewWindow = renderLOD === "preview" && Boolean(resourceId);
+    const nearViewport = useVideoNearViewport(previewRef, inPreviewWindow);
+    const focused = useCanvasVideoHDPoster(node.id);
     const sourceKey = node.metadata?.storageKey || node.metadata?.content;
     const assetId = node.metadata?.assetId;
     const persistedPreview = canvasNodeVideoPreviewReference(node);
@@ -235,14 +239,18 @@ export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProp
     });
     const previewKey = persistedPreview || linkedCover ? JSON.stringify([sourceKey, persistedPreviewStorageKey, persistedPreviewSource || linkedCover]) : "";
     const [failedPreviewKey, setFailedPreviewKey] = useState("");
-    const markPreviewUnavailable = useCallback(() => setFailedPreviewKey(previewKey), [previewKey]);
+    const markPreviewUnavailable = useCallback(() => {
+        forgetResourceVideoPoster(node.metadata?.storageKey);
+        setFailedPreviewKey(previewKey);
+    }, [node.metadata?.storageKey, previewKey]);
     const showPersistedPreview = Boolean(previewKey && failedPreviewKey !== previewKey);
     const { updateMediaNode } = useCanvasNodeActions();
     const updateMediaNodeRef = useRef(updateMediaNode);
     const canHydrate = !showPersistedPreview && nearViewport && Boolean(sourceKey && updateMediaNode);
     const [hydrating, setHydrating] = useState(false);
-    const [localPreview, setLocalPreview] = useState<{ sourceKey: string | undefined; url: string }>();
+    const [localPreview, setLocalPreview] = useState<{ sourceKey: string | undefined; url?: string; poster?: CanvasNodeMetadata["videoPreview"] }>();
     const localPreviewUrl = localPreview?.sourceKey === sourceKey ? localPreview?.url : undefined;
+    const pendingPoster = !showPersistedPreview && localPreview?.sourceKey === sourceKey ? localPreview?.poster : undefined;
     const localPreviewUrlRef = useRef("");
 
     useEffect(() => {
@@ -260,8 +268,8 @@ export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProp
         if (localPreviewUrlRef.current) {
             URL.revokeObjectURL(localPreviewUrlRef.current);
             localPreviewUrlRef.current = "";
-            setLocalPreview(undefined);
         }
+        setLocalPreview(undefined);
         if (!canHydrate) {
             setHydrating(false);
             return;
@@ -282,6 +290,8 @@ export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProp
                 }
                 void hydrated.persisted.then((videoPreview) => {
                     if (controller.signal.aborted || !videoPreview || getActiveUserScope() !== scope) return;
+                    // 平台小图已就绪，显示不必等待整组媒体元数据写回画布。
+                    if (!hydrated.localUrl) setLocalPreview({ sourceKey, poster: videoPreview });
                     // 首帧就是画面本身：未播放过的节点也按首帧比例校正，不再横着显示竖屏视频。
                     updateMediaNodeRef.current?.(node.id, (current) => {
                         if (current.type !== CanvasNodeType.Video || (current.metadata?.storageKey || current.metadata?.content) !== sourceKey || getActiveUserScope() !== scope) return current;
@@ -302,12 +312,13 @@ export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProp
         };
     }, [canHydrate, node.id, node.metadata?.importSource?.provider, sourceKey, persistedPreviewSource, persistedPreviewStorageKey]);
 
-    if (showPersistedPreview || localPreviewUrl) {
+    if (nearViewport && (showPersistedPreview || pendingPoster || localPreviewUrl)) {
         return (
             <div ref={previewRef} className="relative size-full overflow-hidden rounded-[var(--node-radius)] bg-black">
-                {showPersistedPreview ? (
+                {showPersistedPreview || pendingPoster ? (
                     <CanvasVideoPreviewImage
-                        node={node}
+                        node={pendingPoster ? { ...node, metadata: { ...node.metadata, videoPreview: pendingPoster } } : node}
+                        eager={inPreviewWindow || Boolean(pendingPoster)}
                         fallbackSrc={linkedCover}
                         alt={`${node.title || "视频"} 静态预览`}
                         loading="lazy"
@@ -320,6 +331,7 @@ export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProp
                 ) : (
                     <img src={localPreviewUrl} alt={`${node.title || "视频"} 静态预览`} loading="lazy" decoding="sync" draggable={false} className="pointer-events-none size-full select-none object-contain" />
                 )}
+                {resourceId && updateMediaNode ? <HDVideoPoster key={resourceId} resourceId={resourceId} focused={focused} hasPlayer={hasPlayer} disableMediaEffects={disableMediaEffects} /> : null}
             </div>
         );
     }
@@ -327,6 +339,62 @@ export function InactiveVideoPreview({ node, theme }: Pick<CanvasNodeContentProp
         <div ref={previewRef} className="relative size-full">
             <InactiveMediaCard icon={<Video className="size-7" />} title={node.title || "视频"} hint={hydrating ? "正在生成首帧" : !nearViewport ? "进入视口后加载首帧" : ""} theme={theme} />
         </div>
+    );
+}
+
+function HDVideoPoster({ resourceId, focused, hasPlayer, disableMediaEffects }: { resourceId: string; focused: boolean; hasPlayer: boolean; disableMediaEffects?: boolean }) {
+    const [url, setUrl] = useState("");
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        if (!focused) {
+            if (!url) return;
+            const release = setTimeout(
+                () => {
+                    setReady(false);
+                    setUrl("");
+                },
+                disableMediaEffects ? 0 : 160,
+            );
+            return () => clearTimeout(release);
+        }
+        // 播放已开始加载时不重复抽帧，已有高清封面继续垫在播放器下方。
+        if (url || hasPlayer) return;
+        const controller = new AbortController();
+        void getResourceHDVideoPoster(resourceId, controller.signal)
+            .then((blob) => {
+                if (!controller.signal.aborted) setUrl(URL.createObjectURL(blob));
+            })
+            .catch((error: unknown) => {
+                if (!controller.signal.aborted) console.warn("视频高清封面加载失败", error instanceof Error ? error.name : "UnknownError");
+            });
+        return () => controller.abort();
+    }, [resourceId, focused, url, hasPlayer, disableMediaEffects]);
+
+    useEffect(() => {
+        if (url) return () => URL.revokeObjectURL(url);
+    }, [url]);
+
+    if (!url) return null;
+    return (
+        <img
+            src={url}
+            alt=""
+            decoding="async"
+            draggable={false}
+            onLoad={(event) => {
+                const image = event.currentTarget;
+                void image.decode().then(
+                    () => {
+                        if (image.isConnected) setReady(true);
+                    },
+                    () => {
+                        if (image.isConnected) console.warn("视频高清封面解码失败");
+                    },
+                );
+            }}
+            onError={() => console.warn("视频高清封面解码失败")}
+            className={`pointer-events-none absolute inset-0 size-full select-none object-contain ${disableMediaEffects ? "" : "transition-opacity duration-[var(--motion-dur-fast)] motion-reduce:transition-none"} ${focused && ready ? "opacity-100" : "opacity-0"}`}
+        />
     );
 }
 
@@ -351,7 +419,7 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
     const fallback = node.metadata?.importSource?.provider === "libtv" ? buildLibTVVideoSourceUrl(rawContent) : rawContent;
     const storageKey = node.metadata?.storageKey || "";
     const [url, setUrl] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(active);
     const recoveryRef = useRef<AbortController | null>(null);
     const recoveryAttemptedRef = useRef(false);
     const sourceGenerationRef = useRef(0);
@@ -827,6 +895,61 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
         originalHeight: isThumbnail ? current.originalHeight : undefined,
         reloadLocalImage: isLocalImage ? () => setLocalReload((count) => count + 1) : undefined,
     };
+}
+
+type MediaObserver = { observer: IntersectionObserver; listeners: Map<Element, (visible: boolean) => void> };
+const videoObservers = new WeakMap<Element | Document, MediaObserver>();
+const previewVideoObservers = new WeakMap<Element | Document, MediaObserver>();
+
+function observeMediaVisibility(element: Element, inPreviewWindow: boolean, notify: (visible: boolean) => void) {
+    const root = element.closest("[data-canvas-viewport]");
+    const key = root ?? element.ownerDocument;
+    const observers = inPreviewWindow ? previewVideoObservers : videoObservers;
+    let group = observers.get(key);
+    if (!group) {
+        const listeners = new Map<Element, (visible: boolean) => void>();
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting);
+            },
+            { root, rootMargin: `${canvasNodeRenderPadding(inPreviewWindow)}px` },
+        );
+        group = { observer, listeners };
+        observers.set(key, group);
+    }
+    const { observer, listeners } = group;
+    let exitTimer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+        clearTimeout(exitTimer);
+        if (!listeners.delete(element)) return;
+        observer.unobserve(element);
+        if (!listeners.size) {
+            observer.disconnect();
+            observers.delete(key);
+        }
+    };
+    listeners.set(element, (visible) => {
+        clearTimeout(exitTimer);
+        // 缩放时节点短暂跨出缓冲区，等一轮输入停顿，回到视口便复用原图层。
+        if (!visible && root?.getAttribute("data-canvas-viewport-interacting") === "true") {
+            exitTimer = setTimeout(() => notify(false), CANVAS_ZOOM_IDLE_MS);
+        } else notify(visible);
+    });
+    observer.observe(element);
+    return stop;
+}
+
+function useVideoNearViewport(ref: RefObject<Element | null>, inPreviewWindow = false) {
+    const [nearViewport, setNearViewport] = useState(inPreviewWindow);
+    useEffect(() => {
+        const element = ref.current;
+        if (!element || typeof IntersectionObserver === "undefined") {
+            setNearViewport(true);
+            return;
+        }
+        return observeMediaVisibility(element, inPreviewWindow, setNearViewport);
+    }, [inPreviewWindow, ref]);
+    return nearViewport;
 }
 
 export function useNearViewport(ref: RefObject<Element | null>, enabled = true) {

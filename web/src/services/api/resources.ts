@@ -1,4 +1,5 @@
 import { getActiveUserScope } from "@/lib/user-scope";
+import { resourceIdFromStorageKey } from "@/lib/resource-storage-key";
 import { workspaceApiPath } from "@/lib/workspace-routes";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { http, apiBaseURL, ApiError } from "@/services/api/request";
@@ -113,6 +114,9 @@ export class ResourceUploadError extends Error {
 
 const resourceCache = new Map<string, RemoteResource>();
 const resourceRequests = new Map<string, Promise<RemoteResource>>();
+type VideoPosterResource = Pick<RemoteResource, "id" | "size" | "width" | "height" | "mimeType">;
+const videoPosters = new Map<string, VideoPosterResource>();
+const hdVideoPosters = new Map<string, Blob>();
 const missingResourceIds = new Set<string>();
 export type ResourceAccessPurpose = "display" | "copy" | "download" | "browser-process" | "provider-input" | "ecommerce-export";
 export type ResourceAccessVariant = "original" | "playback" | "thumbnail";
@@ -222,6 +226,8 @@ export function clearResourceAccessCache() {
     accessRequests.clear();
     resourceCache.clear();
     resourceRequests.clear();
+    videoPosters.clear();
+    hdVideoPosters.clear();
     missingResourceIds.clear();
 }
 
@@ -251,13 +257,7 @@ export async function syncResourceToArkPrivateAsset(id: string) {
     return data.sync;
 }
 
-const BARE_RESOURCE_ID_PATTERN = /^[0-9a-f]{32}$/i;
-
-export function resourceIdFromStorageKey(storageKey?: string) {
-    const trimmed = storageKey?.trim() || "";
-    if (trimmed.startsWith("resource:")) return trimmed.slice("resource:".length).trim();
-    return BARE_RESOURCE_ID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : "";
-}
+export { resourceIdFromStorageKey };
 
 export function isResourceUrl(url?: string) {
     const base = String(apiBaseURL).replace(/\/+$/, "");
@@ -599,9 +599,53 @@ export function resourceFileUrl(id: string) {
     return `${base}${workspaceApiPath(`/resources/${encodeURIComponent(id)}/file`)}`;
 }
 
+function hdVideoPosterPath(id: string) {
+    return `/resources/${encodeURIComponent(id)}/video-poster/hd`;
+}
+
+export async function getResourceHDVideoPoster(id: string, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const url = hdVideoPosterPath(id);
+    const key = resourceCacheKey(workspaceApiPath(url));
+    const cached = hdVideoPosters.get(key);
+    if (cached) {
+        hdVideoPosters.delete(key);
+        hdVideoPosters.set(key, cached);
+        return cached;
+    }
+    const generation = accessGeneration;
+    const scope = getActiveUserScope();
+    const { data } = await http.raw<Blob>({ method: "get", url, signal, responseType: "blob", timeout: 60_000 });
+    signal.throwIfAborted();
+    assertResourceRequestCurrent(generation, scope);
+    if (!data.size || data.type.split(";")[0] !== "image/jpeg") throw new Error("高清封面格式无效");
+    // 仅保留最近查看的压缩首帧，节点退出焦点后可释放解码图。
+    if (hdVideoPosters.size >= 6) hdVideoPosters.delete(hdVideoPosters.keys().next().value!);
+    hdVideoPosters.set(key, data);
+    return data;
+}
+
+export function forgetResourceVideoPoster(storageKey?: string) {
+    const id = resourceIdFromStorageKey(storageKey);
+    if (!id) return;
+    videoPosters.delete(resourceCacheKey(id));
+    hdVideoPosters.delete(resourceCacheKey(workspaceApiPath(hdVideoPosterPath(id))));
+}
+
 export async function ensureResourceVideoPoster(id: string, signal?: AbortSignal) {
-    const { resource } = await http.post<{ resource: Pick<RemoteResource, "id" | "size" | "width" | "height" | "mimeType"> }>(`/resources/${encodeURIComponent(id)}/video-poster`, undefined, { signal, timeout: 60_000 });
-    return resource;
+    signal?.throwIfAborted();
+    const key = resourceCacheKey(id);
+    const cached = videoPosters.get(key);
+    if (cached) return cached;
+    const scope = getActiveUserScope();
+    const generation = accessGeneration;
+    const { resource } = await http.post<{ resource: VideoPosterResource }>(`/resources/${encodeURIComponent(id)}/video-poster`, undefined, { signal, timeout: 60_000 });
+    assertResourceRequestCurrent(generation, scope);
+    // 分批挂载的同源节点可能错过在途请求；这里只缓存持久资源描述，不缓存视频或签名地址。
+    if (videoPosters.size >= 256) videoPosters.delete(videoPosters.keys().next().value!);
+    const poster = { id: resource.id, width: resource.width, height: resource.height, size: resource.size, mimeType: resource.mimeType };
+    videoPosters.set(key, poster);
+    return poster;
 }
 
 export function resolveResourceUrl(storageKey?: string, fallback = "") {

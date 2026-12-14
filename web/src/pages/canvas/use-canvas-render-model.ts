@@ -443,5 +443,6 @@ export function useCanvasRenderModel({
         candidateNodes,
         immediateRenderNodeIds,
         renderViewBounds: renderBounds.view,
+        mediaBounds: renderBounds.enter,
     };
 }

@@ -178,21 +178,26 @@ func registerWorkspaceResourceRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"usage": usage})
 	})
 	registerWorkspaceResourceFiles(r, svc)
+	registerWorkspaceVideoPosters(r, svc)
 }
 
-func registerAccountResourceExtras(r *gin.RouterGroup, svc *service.Service) {
-	r.POST("/resources/:id/video-poster", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
+	posterOwner := func(c *gin.Context, rateKey string) (string, bool) {
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
-			return
+			return "", false
 		}
 		policy, available := loadRuntimePolicy(c, svc)
-		if !available || !enforceRateLimit(c, "resource-video-poster:"+user.ID, policy.Request.ResourceUploadPerMinute, time.Minute) {
+		return ownerKey, available && enforceRateLimit(c, rateKey+ownerKey, policy.Request.ResourceUploadPerMinute, time.Minute)
+	}
+	r.POST("/resources/:id/video-poster", func(c *gin.Context) {
+		ownerKey, allowed := posterOwner(c, "resource-video-poster:")
+		if !allowed {
 			return
 		}
 		ctx := c.Request.Context()
-		poster, err := svc.EnsureResourceVideoPoster(ctx, user.ID, c.Param("id"))
+		poster, err := svc.EnsureResourceVideoPoster(ctx, ownerKey, c.Param("id"))
 		if errors.Is(err, context.Canceled) && ctx.Err() == context.Canceled {
 			c.Status(statusClientClosedRequest)
 			return
@@ -203,6 +208,27 @@ func registerAccountResourceExtras(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"resource": gin.H{"id": poster.ID, "width": poster.Width, "height": poster.Height, "size": poster.Size, "mimeType": poster.MimeType}})
 	})
+	r.GET("/resources/:id/video-poster/hd", func(c *gin.Context) {
+		ownerKey, allowed := posterOwner(c, "resource-video-poster-hd:")
+		if !allowed {
+			return
+		}
+		ctx := c.Request.Context()
+		data, err := svc.ResourceHDVideoPoster(ctx, ownerKey, c.Param("id"))
+		if ctx.Err() == context.Canceled {
+			c.Status(statusClientClosedRequest)
+			return
+		}
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		c.Data(http.StatusOK, "image/jpeg", data)
+	})
+}
+
+func registerAccountResourceExtras(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/resources/:id/ark-private-asset", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

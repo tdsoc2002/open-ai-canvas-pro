@@ -4496,10 +4496,11 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
   /resources/{id}/video-poster:
+    servers: *workspaceContentServers
     post:
       tags: [resources]
-      summary: 生成或取得当前用户视频的静态 JPEG 封面
-      description: 只接受当前用户已就绪的视频资源 ID，幂等返回小图资源，不转发或重新上传原视频。
+      summary: 生成或取得当前工作区视频的静态 JPEG 封面
+      description: 只接受当前工作区已就绪的视频资源 ID，幂等返回小图资源，不转发或重新上传原视频。
       parameters:
         - in: path
           name: id
@@ -4513,6 +4514,32 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /resources/{id}/video-poster/hd:
+    servers: *workspaceContentServers
+    get:
+      tags: [resources]
+      summary: 按需读取当前工作区托管视频的高清 JPEG 首帧（最长边 1280px）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 临时生成的高清首帧，不新增素材
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /resources/{id}/file:
     servers: *workspaceContentServers

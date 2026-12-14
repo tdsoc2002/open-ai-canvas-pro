@@ -1548,6 +1548,7 @@ function CanvasViewportPage() {
         candidateNodes,
         immediateRenderNodeIds,
         renderViewBounds,
+        mediaBounds,
     } = useCanvasRenderModel({
         nodes,
         connections,
@@ -3214,6 +3215,8 @@ function CanvasViewportPage() {
                                         {(gestureNodes, visibleDisplayConnections) => (
                                             <CanvasViewport
                                                 interactive={!isAssetView}
+                                                videoFocusNodes={candidateNodes}
+                                                selectedNodeId={activeNodeId}
                                                 containerRef={containerRef}
                                                 viewport={viewport}
                                                 appearance={displayedAppearance}
@@ -3265,6 +3268,7 @@ function CanvasViewportPage() {
                                                             gestureNodes={gestureNodes}
                                                             immediateRenderNodeIds={immediateRenderNodeIds}
                                                             renderViewBounds={renderViewBounds}
+                                                            mediaBounds={mediaBounds}
                                                             nodeRenderLODById={nodeRenderLODById}
                                                             nodeStackOrder={nodeStackOrder}
                                                             frameChildrenById={frameChildrenById}

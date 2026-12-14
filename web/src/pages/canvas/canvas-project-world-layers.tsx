@@ -16,7 +16,9 @@ import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/ca
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
-import type { CanvasSpatialBounds } from "@/lib/canvas/canvas-spatial-index";
+import { canvasNodeBounds, type CanvasSpatialBounds } from "@/lib/canvas/canvas-spatial-index";
+import { observeCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
+import { intersectsCanvasBounds } from "@/lib/canvas/canvas-node-visibility";
 import { useCanvasProgressiveNodeMount } from "./use-canvas-progressive-node-mount";
 import type { CanvasDisplayConnection, CanvasFolderStyle, CanvasFolderTheme, CanvasNodeData, Position, SelectionBox } from "@/types/canvas";
 
@@ -42,6 +44,7 @@ type CanvasProjectWorldLayersProps = {
     gestureNodes: CanvasNodeData[];
     immediateRenderNodeIds: Set<string>;
     renderViewBounds: CanvasSpatialBounds;
+    mediaBounds: CanvasSpatialBounds;
     nodeRenderLODById: Map<string, CanvasNodeRenderLOD>;
     nodeStackOrder: CanvasNodeStackOrder;
     frameChildrenById: Map<string, CanvasNodeData[]>;
@@ -119,7 +122,15 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
         clearTimeout(hoverTimer.current);
         setActiveMedia({ nodeId, paused: false, muted: false, source: "click" });
     }, []);
-    useEffect(() => () => clearTimeout(hoverTimer.current), []);
+    useEffect(() => {
+        const stop = observeCanvasGestureActive(document, (active) => {
+            if (active) clearTimeout(hoverTimer.current);
+        });
+        return () => {
+            stop();
+            clearTimeout(hoverTimer.current);
+        };
+    }, []);
     const activeMediaNodeId = activeMedia?.nodeId;
     useEffect(() => {
         const handlePointerDown = (event: PointerEvent) => {
@@ -139,9 +150,12 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
             window.removeEventListener("blur", handleWindowBlur);
         };
     }, [activeMediaNodeId, pauseMedia]);
+    // 选中节点在视口外也会保留完整控件，播放器按已提交的视口缓冲区独立释放。
+    const mediaNode = activeMediaNodeId ? props.nodeById.get(activeMediaNodeId) : null;
+    const retainPlayer = mediaNode && props.nodeRenderLODById.has(mediaNode.id) && intersectsCanvasBounds(canvasNodeBounds(mediaNode), props.mediaBounds);
     useEffect(() => {
-        if (activeMediaNodeId && !props.nodeById.has(activeMediaNodeId)) setActiveMedia(null);
-    }, [activeMediaNodeId, props.nodeById]);
+        if (activeMediaNodeId && !retainPlayer) setActiveMedia(null);
+    }, [activeMediaNodeId, retainPlayer]);
     const mountedNodes = useCanvasProgressiveNodeMount(props.candidateNodes, props.immediateRenderNodeIds, props.renderViewBounds);
     const gestureIds = useMemo(() => new Set(props.gestureNodes.map((node) => node.id)), [props.gestureNodes]);
     const visibleNodes = useMemo(() => {
