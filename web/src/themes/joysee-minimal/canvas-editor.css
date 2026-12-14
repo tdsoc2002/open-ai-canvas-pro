@@ -26,6 +26,18 @@
     --canvas-edge-topbar-height: calc(var(--canvas-topbar-h) + env(safe-area-inset-top));
     --canvas-topbar-offset: calc(var(--canvas-edge-topbar-height) + var(--space-2));
     --canvas-edge-frame-border: var(--border);
+    --canvas-edge-dock-inset: max(calc(var(--canvas-inset-y) - var(--space-1)), env(safe-area-inset-bottom));
+    --canvas-edge-dock-padding-y: var(--space-half);
+    --canvas-edge-dock-view-height: calc(var(--space-8) + 2 * var(--canvas-edge-dock-padding-y));
+    --canvas-edge-dock-tool-size: var(--button-height-sm);
+    /* 视图控制组与命令组中较高的一组决定工具栏的内容高度。 */
+    --canvas-edge-dock-height: calc(max(var(--canvas-edge-dock-view-height), var(--canvas-edge-dock-tool-size) + 2 * var(--space-1)) + 2 * (var(--canvas-edge-dock-padding-y) + var(--stroke-1)));
+}
+
+@media (pointer: coarse) {
+    :root[data-skin="joysee-minimal"] .joysee-canvas-editor.canvas-edge-layout {
+        --canvas-edge-dock-tool-size: var(--button-height-lg);
+    }
 }
 
 :root[data-skin="joysee-minimal"].dark .joysee-canvas-editor.canvas-edge-layout {
@@ -79,7 +91,7 @@
     --canvas-rail-icon-size: calc(var(--space-4) + var(--space-half));
     --canvas-rail-icon-radius: calc(var(--r-md) + var(--space-half));
     width: var(--canvas-workspace-rail-width);
-    padding-block: 0 max(var(--space-3), env(safe-area-inset-bottom));
+    padding-block: 0;
     padding-inline: var(--canvas-rail-start-padding) var(--space-1);
     gap: var(--space-3);
     background: var(--canvas-edge-navigation, var(--canvas-edge-surface));
@@ -200,9 +212,12 @@
     inset-block-end: 0;
     z-index: 1;
     display: flex;
+    align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    min-block-size: calc(var(--canvas-edge-dock-height) + var(--canvas-edge-dock-inset));
     margin-block-start: auto;
+    padding-block-end: var(--canvas-edge-dock-inset);
     background: inherit;
 }
 
@@ -308,6 +323,7 @@
 }
 
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor .canvas-main-toolbar.has-view-controls {
+    bottom: var(--canvas-edge-dock-inset, var(--canvas-inset-y));
     left: calc(var(--canvas-workspace-inset, 0px) + var(--canvas-inset-x));
     --canvas-dock-popover-offset: var(--space-16);
     transition: left var(--motion-dur-spatial) var(--motion-ease-out);
@@ -325,9 +341,15 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
+    min-block-size: var(--canvas-edge-dock-height, 0px);
     min-width: 0;
     max-width: 100%;
-    padding: var(--space-1);
+    padding: var(--canvas-edge-dock-padding-y, var(--space-1)) var(--space-1);
+}
+
+:root[data-skin="joysee-minimal"] .canvas-edge-layout .joysee-canvas-dock-views > .canvas-view-pill {
+    block-size: var(--canvas-edge-dock-view-height);
+    padding-block: var(--canvas-edge-dock-padding-y);
 }
 
 :root[data-skin="joysee-minimal"] .joysee-canvas-dock > .canvas-view-switch {
