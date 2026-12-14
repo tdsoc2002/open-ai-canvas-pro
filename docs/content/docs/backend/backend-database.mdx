@@ -64,6 +64,12 @@ Redis 逻辑库不是防御恶意客户端的权限边界，只适合同一信�
 
 版本 121 `team_invite_links` 将 `team_invite_codes` 的主键改为邀请记录 `id`，按 `(team_id, expires_at)` 查询空间内的有效邀请。新邀请记录签发时间 `created_at`，用站点 `.settings-key` 加密邀请码并存入 `code_cipher`，使用唯一的 SHA-256 摘要 `digest` 校验加入请求。迁移前的记录沿用原空间 ID 作为邀请 ID，保留摘要、签发人和到期时间，密文为空，仍可加入或停用。迁移站点时需一并保留原加密密钥。
 
+版本 125 为 `task_media_outputs` 增加可空的 `source_expires_at`，仅记录能从上游签名中确定的到期时间，不存明文下载地址。旧行保持空值，仍按计划恢复。
+
+版本 124 `task_media_outputs` 按任务和原始输出序号记录已归档原件、补交及修复状态。保存中的进度由加密检查点维护，原件登记时仅写对应序号，部分结算时只新增缺失项。已有归档由巡检逐批建立索引，不改变原订单。
+
+版本 123 的 `canvas_task_deliveries` 用于画布文本、图片、音频和视频的后台交付。可直接写回的任务与归档素材、任务终态在同一事务登记，每个任务至多一行。需要编辑器合成的任务保留原件和节点绑定，不进入直接写回队列。升级不对历史画布批量写入。旧作品通过历史面板按原始输出找回。
+
 版本 122 `team_invite_revoked_at` 为 `team_invite_codes` 增加可空的 `revoked_at`。手动停用时按空间和邀请 ID 写入停用时间，保留记录。预览和加入只接受 `revoked_at` 为空且未到期的邀请。已删除的旧记录无法恢复。
 
 版本 106 `team_workspaces` 在 SQLite 和 PostgreSQL 使用同一组业务表。个人项目、画布、素材和历史任务不搬入团队，各团队从空库和零余额开始。
@@ -472,7 +478,8 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 
 - 只覆盖平台存储（无 `storage_setting_id` 的系统存储，或 `storage_locations.scope=platform`）；用户自有对象存储失败时不兜底，保持“作品保存未完成”。
 - 兜底受总量 10 GiB（未补传与未清理的本地文件合计）和数据盘剩余 5 GiB 两个下限保护，不满足时不兜底。
-- 补传成功后按 `id + provider=local + object_key + ready` 条件更新 `resources` 的存储字段、`e_tag`，播放副本状态置为 `none`；资源 ID 和 `/api/resources/{id}/file` 不变。资源已删除时取消任务并删除可能已上传的目标对象；资源行仍引用目标对象时不删除。仍有其他资源行引用本地文件时保留本地文件。
+- 平台存储上传成功但无法回读或摘要不符时，普通归档在暂存文件摘要一致且满足本地兜底条件时，沿用原资源 ID 和已占用配额，切回本地并登记补传。
+- 补传回读验证通过后，在同一事务中核对领取人、租期、尝试次数及资源绑定，切换位置并安排清理。取消或租约失效不会删除对象。清理前再次回读，远端异常时仅允许恢复与原任务、资源 ID、上传标识和 SHA-256 一致的保留副本。未能确认安全时保留副本并顺延一小时，避免阻塞后续批次。确认本地副本不存在时释放占用记录。
 - 播放副本转码进行中时顺延补传。某个存储位置补传成功后，同位置等待退避的任务提前执行。
 
 ## 短剧自动制作（Schema 61–67）
@@ -591,7 +598,7 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 
 `auth_sessions.reauthenticated_at` 记录当前会话的 Linux.do 重新核验时间，有效 5 分钟；`o_auth_states.reauth_user_id/reauth_session_id` 绑定发起重新核验的账号及会话。重新核验只允许原绑定的第三方身份，不创建账号或新登录会话。`auth_verifications.session_id/credential_hash` 将 `profile_email` 用途的验证码绑定到当前用户、当前会话和密码状态。密码、邮箱修改及旧会话撤销在同一事务提交；登录会话签发同时检查账号凭据，阻止并发旧密码登录在撤销之后再创建会话。升级执行 `migrate-schema up` / `verify`，禁止手工修改既有迁移记录。
 
-当前主账本版本为 120，乐见扩展账本版本为 8。主账本 120 增加用户反馈关联任务 ID，116 支持支付对账续跑，115 增加任务资源引用，114 增加支付订单明细，113 增加兑换批次限制和专项积分池，112 扩宽 PostgreSQL 画布文件夹的归属列，111 增加画布文件夹，110 增加 Agent 历史归档，109 增加模型请求插件版本和任务快照，108 迁移共享工作区数据，107 增加公司与小组关系，106 引入团队空间与积分账户，105 增加图片用量计费。升级影响与回退约束见本页对应节。
+当前主账本版本为 125，乐见扩展账本版本为 8。主账本 125 增加原件地址到期时间，124 增加逐项原件记录，123 增加画布生成结果交付记录，122 保留手动停用的邀请链接，121 支持多条独立邀请链接，120 增加用户反馈关联任务 ID，119 增加画布镜头、创作记录和订单关联，118 增加组织角色与邀请码，117 新增团队画布成本归属，116 支持支付对账续跑，115 增加任务资源引用，114 增加支付订单明细，113 增加兑换批次限制与专项积分池，112 扩宽 PostgreSQL 画布文件夹的归属列，111 增加画布文件夹，110 增加 Agent 历史归档，109 增加模型请求插件版本和任务快照，108 迁移共享工作区数据，107 增加公司与小组关系，106 引入团队空间与积分账户，105 增加图片用量计费。升级影响与回退约束见本页对应节。
 
 版本 98 的视频请求生成快照、版本 97 的渠道网站与独立 Key、版本 96 的画布统一文本节点、版本 95 的方舟可信素材绑定唯一索引与版本 94 的短剧独立风格与跨作品素材见本页对应节；版本 87 的灵感上新、版本 86 的方舟素材组与版本 85 的站点姿势库见本页首节；版本 77 的记忆文件列补齐、版本 76 的 Agent 记忆文件与技能自动发现、版本 75 的用户分组与多币种计价、版本 74 的剧情段参考图指定、版本 73 的短剧单集素材类型与版本 72 的推广中心表见本页首节；版本 61–67 的短剧自动制作表与版本 70 的作品补传表见本页首节；版本 59 `channel_model_protocol_length` 将 `channel_models.protocol` 从 `varchar(32)` 扩为 `varchar(64)`，保留既有记录并允许存储 33 字符的 MediaKit 协议 ID。版本 58 的记忆提案与恢复结构见本页首节。版本 56 `sql_perf_indexes` 为 `api_call_logs` 与 `tasks` 增加 `created_at_epoch`（Unix 秒），回填既有 `created_at` 并分别创建 `idx_api_logs_created_epoch`、`idx_tasks_created_epoch`，SQLite 时间范围查询使用裸列以命中索引；新记录通过 `BeforeCreate` 从 `created_at` 派生该值。另增加 `api_call_logs(request_kind, status, created_at)` 与 `credit_ledger_entries(user_id, type)` 复合索引。版本 55 `provider_catalog_source` 为 `model_channels` 增加 `catalog_provider_id`（最长 64 字、非空、默认空字符串、带索引），为 `channel_models` 增加 `catalog_model_key`（最长 120 字、非空、默认空字符串），记录一键接入的目录服务商与推荐模型，仅用于来源展示和“已接入”计数，不参与路由、启停或计费。版本 53 新增独立登录日志表 `login_logs`，详见本页“用户登录日志”。版本 50 新增 `canvas_mutation_receipts`，按 `(user_id, canvas_id, mutation_id)` 唯一记录画布 operations 请求摘要、确定性结果和提交 revision，供响应丢失后的幂等重放使用；receipt 与画布内容、revision 在同一事务提交。版本 49 `banner_sort_order` 为 `banner_announcements` 增加可配置的 `sort_order` 展示顺序；版本 48 `channel_proxy_url` 为 `model_channels` 增加渠道级出站代理地址 `proxy_url`，支持 `socks5://`、`http://`、`https://`；留空时沿用全局代理。代理地址只返回管理员视图，普通用户目录不暴露渠道代理或其中的认证信息。版本 42 `cloud_agent_pi_sessions` 新增 `cloud_agent_pi_sessions` 表，按运行 ID 保存 Pi 原生 JSONL 会话快照、用户 ID、乐观并发 revision 和更新时间；会话正文由 Agent runtime 管理，Go 只将其作为不透明快照读写，不替代有界控制检查点、事件日志或任务记录。版本 41 `resource_thumbnail` 为 `resources` 增加缩略图元数据。版本 40 `builtin_skill_tombstones` 新增内置技能删除记录，管理员删除平台技能后，后续启动同步不会重新创建该技能；版本 39 `skill_library_categories` 新增 `skill_library_categories` 表，并为 `user_skill_states` 增加 `library_category_id`，保存个人技能库分类及每个用户对技能的归类；分类不改变 `skills.tag` 的技能广场共享分类。版本 38 `prefixed_id_sequence_reconcile` 创建（若缺失）并校准 `id_sequences`：`CHANNEL`、`MODEL`、`PTIER`、`ATTEMPT`、`LMODEL`、`REVISION`、`ROUTE` 按对应业务表的最大有效 ID 前移，包含软删除记录，不回退已有序列、不重写业务 ID。分配新 ID 时再次校准并检查冲突；SQLite → PostgreSQL 迁移完成后也校准序列。 `cloud_agent_gemini_cache` 创建 `cloud_agent_gemini_caches`，保存用户范围内的官方 Gemini 缓存元数据；版本 37 `cloud_agent_gemini_cache_identity` 将缓存标识约束修正为 `(user_id, cache_key)`，移除旧的全局 cache_key 唯一索引。版本 35 `auth_notifications` 为认证通知与组合验证补齐 `auth_verifications`、`notification_quotas`、`sms_channels`、`sms_records` 四张表，并为 `users` 增加 `phone`、`email_verified_at`、`phone_verified_at`，为 `email_verification_codes` 增加 `attempts`；同时创建非空手机号唯一索引。版本 34 `task_media_recovery` 为 `tasks` 增加 `media_recovery_json`（text）和 `media_stage`（最长 24 字）。版本 33 `oauth_state_accepted_terms` 为 `o_auth_states` 增加非空布尔列 `accepted_terms`，默认 `false`，不替历史流程补造同意记录。
 
@@ -601,10 +608,10 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 
 ### 生成成功后的作品保存恢复
 
-- 使用原任务主键、计费订单及现有 worker 租约，不新增执行批次或第二套队列。`media_stage` 为 `download | upload | local_save | register | checkpoint | completed`，表示当前结果的保存阶段，不改变上游生成日志的成功状态。
-- `media_recovery_json` 使用已有 settings-key 加密，记录媒体地址、暂存文件名、资源 ID 和有界重试计数；不保存媒体 base64，不向任务 JSON/摘要返回该字段。数据库与 `.settings-key` 必须一起备份；该字段计入任务存储用量。
+- 使用原任务主键、计费订单及现有 worker 租约，不新增执行批次或第二套队列。`media_stage` 为 `download | upload | local_save | register | checkpoint | billing | completed | checkpoint_missing | original_unreadable`，表示当前结果的保存阶段，不改变上游生成日志的成功状态。
+- `media_recovery_json` 使用已有 settings-key 加密，记录媒体地址、原任务标识、结果请求、图片用量依据、暂存文件名、原件 SHA-256、资源 ID 和重试进度；不保存媒体 base64，不向任务 JSON/摘要返回该字段。数据库与 `.settings-key` 必须一起备份；该字段计入任务存储用量。
 - 下载前写入恢复记录，下载后记录暂存文件，上传后记录资源。通过任务 ID 和输出索引生成稳定的资源上传键、素材 ID；任务成功、结果记录及素材登记在同一数据库事务提交，登记失败则不发布任务成功。
-- 资源清理 Worker 启动时和每小时清理超过 24 小时的残留暂存文件。未完成恢复记录（排队、运行或失败任务）引用的普通暂存文件最长保留 7 天，源点动力视频归档记录仍引用的成片和续传文件不受 7 天限制。
+- 资源清理 Worker 启动时和每小时清理超过 24 小时的残留暂存文件。清理前排除仍被未完成任务或本地加密记录引用的原件、暂存文件和续传文件。
 - 记录保留在终态任务中，成功后清理对应暂存文件；任务的既有保留/删除策略不变。结构迁移只增加列，不扫描日志，不修改历史任务、结果或账单。没有恢复记录的历史失败任务不会自动变为可恢复。
 
 ### 云端 Agent 运行时
@@ -655,6 +662,20 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 | --- | --- | --- |
 | `canvas_projects` | 当前画布内容及递增 `revision` | 所有正常画布写入都通过 operations 服务更新；对象删除后迟到更新不能隐式重建 |
 | `canvas_mutation_receipts` | 保存 `(user_id, canvas_id, mutation_id)`、请求摘要、提交摘要 `result_json` 和提交 revision | 唯一请求身份与画布内容在同一事务提交；同 ID 不同摘要返回冲突；`result_json` 不含画布正文；创建超过 7 天的回执由后台 worker 每小时分批删除 |
+| `task_media_outputs` | 联合主键 `task_id, output_index`，记录工作区、类型、资源、文件大小、SHA-256、状态、暂存名、来源到期时间、租约、重试计划与免费补交时间 | 仅保存非敏感定位信息，原始请求、来源地址仍放在加密检查点内 |
+| `canvas_task_deliveries` | `task_id` 主键，记录工作区、画布、节点、状态、原因、尝试次数、下次领取时间和确认版本 | 按 `state, next_attempt_at` 扫描。只记录交付进度，不存作品、提示词或上游链接 |
+
+普通画布图片和视频在接单事务内绑定节点与任务，同步登记订单预扣。个人任务按用户和操作 ID 确定任务 ID，团队复用成员幂等键。`tasks.submission_hash` 用于识别相同操作下被修改的请求。文件落盘与数据库分开提交，恢复中的每份原件通过 `task_resource_references.role = recovery` 受保护，完成事务将其转换为正式结果引用。清理也核对旧检查点及上传标识，仍被引用的暂存文件不会只因文件年龄被删除。内联作品先在 `media-staging` 分块加密写入全部原始内容，按账号、任务和执行轮次隔离并校验摘要。发布暂存文件并写入数据库检查点后才清除加密记录。重启恢复需要相同数据目录和密钥，多实例必须共享这些文件。数据库检查点按原序号保存每个文件的资源 ID 和失败阶段，不保存内联正文。多份结果按输出序号独立保存。声明式图片任务先保存原件再核算用量。需要核对订单或张数时，保留原件，暂缓发布该批素材。正式归档后将引用转换为结果。
+
+声明式图片和视频的独立结果请求在首次下载前写入加密检查点。手写视频渠道和即梦图片保留原任务 ID，恢复时只查询原任务和下载原件。源点动力使用分段续传，普通结果接口保留原下载容量和本地兜底策略。图片解码和视频轨道校验通过后，正式存储的原件必须回读并与暂存 SHA-256 一致。本地兜底文件补传成功后同样回读，匹配后才切换资源位置。全量回读会增加对象存储读取量。
+
+同一轮巡检中，同一任务只检查一次，深检覆盖浅检。巡检每分钟优先抽查最近两分钟完成的 16 条画布任务，另按任务 ID 顺序检查最多 64 条的归属、大小和可读性，遍历后间隔一小时再开始。每轮优先复查最多 4 条异常任务，再顺序深检最多 16 条任务。对有摘要的原件完整回读核对 SHA-256，深度巡检遍历完成后间隔 24 小时再开始。扫描进度原子写入数据目录的 `media-audit.json`。浅检不会清除深检报出的损坏。存在已核实的补传副本时可自动切回本地，否则记录 `original_unreadable`，保留原任务和账务。用户经平台下载原件时，打开失败、源站断流、整件长度或摘要不符都会触发复核。原视频替换复用该资源已占用的字节额度，仍校验磁盘空间、大小和摘要。仅在确认原件缺失或损坏且原任务、资源、上传标识、字节数和摘要全部匹配时允许从原来源恢复。
+
+普通画布按图计量的订单在部分原件永久下载失败或自动下载窗口到期时，按可交付原件的原始序号登记用量。已核实的原件按原始位置独立登记，订单归属和状态须通过校验。部分结算事务复核登记、提交用量、退回差额并标记 `media_stage=partial`。任务仍为 `failed`，不触发整单画布写入或重投。计量冲突、整单定价和已退款订单不走按张结算。
+
+画布写回、原件恢复和巡检共用调度逻辑，分别执行。部分结算后每张缺图独立进入 `supplement`，已归档原件损坏进入 `repair`。图片、视频各有两个后台消费者，每 5 秒检查到期项，受保存并发限制。已到重试时间的任务优先取回即将到期的来源，按租约、领取序号和原检查点防止重复提交。开始下载前登记暂存名，原子发布后再写摘要和大小。重启时重新校验并复用已落盘的原件。失败退避至最多 15 分钟，原来源无法取回时尝试 100 次后保留人工重试入口。已校验暂存的原件遇到存储或登记故障会继续重试。免费补交成功后记录 `complimentary_at` 和原输出序号，原账单和退还差额不变。全部补齐后复用原任务的完成事务登记素材和画布交付。缺少可信来源时保留异常记录。
+
+归档事务提交后立即唤醒交付队列，每 5 秒另行扫描到期的 `pending` 记录。每批最多领取 32 条，单进程最多并发处理四组不同画布，同一批次同一画布依次处理。领取设置租期和尝试序号，进程退出后可重新领取。临时写入失败按 5 秒起步指数退避，最大间隔一小时。旧客户端尚未绑定节点时最多检查 5 次。普通生成核对权限、操作 ID、任务 ID、节点基线和全部素材。多图按任务整组写入，回读一致后标记 `confirmed`，版本号只代表确认当时的画布。已换任务、删除或需编辑器处理时停止写入并标记 `recoverable`，任务或输出不完整时标记 `unavailable`。实际可取回的文件以当前空间的原件查询为准。交付不重跑模型、不新建订单、不复活已删除的节点。
 
 `canvas_mutation_receipts` 不保存整批历史版本，也不保存画布正文，只保存一次请求的恢复摘要。早期构建在 `result_json` 中写入整份画布，每次编辑一份且从不清理，表随编辑次数线性增长；升级后旧回执在 7 天内被清理。PostgreSQL 删除行后空间只供表内复用，不归还磁盘；需要回收磁盘时先备份，在维护窗口执行 `VACUUM (FULL, ANALYZE) canvas_mutation_receipts;`（会锁表），或用 `pg_repack` 在线重整。服务端在事务内锁定画布、创建或读取 receipt、校验字段/对象基线、应用 operations、递增 revision、写入结果并完成 receipt；事务失败时不留下可重放的半成品。客户端可在响应丢失、断网或刷新后用原始 `mutationId` 和原始 payload 重放。
 
