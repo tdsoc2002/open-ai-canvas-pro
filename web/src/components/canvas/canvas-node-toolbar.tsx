@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type AriaAttributes, type AriaRole, type ReactNode, type RefObject } from "react";
 import { App, Button, Input, Modal, Tag } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
@@ -609,14 +609,17 @@ function NodeDockMenuButton({
             children: entries.map((tool) => {
                 const isSplit = Boolean(split && tool.id === "split");
                 const inspect = mediaMenu ? () => setInspectedId(tool.id) : undefined;
-                return {
-                    key: tool.id,
-                    icon: mediaMenu ? undefined : tool.icon,
+                const accessibility: AriaAttributes & { role: AriaRole } = {
                     role: tool.active === undefined ? "menuitem" : "menuitemcheckbox",
                     "aria-checked": tool.active,
                     "aria-description": tool.description,
                     "aria-haspopup": isSplit ? "dialog" : undefined,
                     "aria-expanded": isSplit ? splitPanelOpen : undefined,
+                };
+                return {
+                    key: tool.id,
+                    icon: mediaMenu ? undefined : tool.icon,
+                    ...accessibility,
                     onPointerEnter: inspect,
                     onFocus: inspect,
                     label: mediaMenu ? (

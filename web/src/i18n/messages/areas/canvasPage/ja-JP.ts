@@ -120,6 +120,9 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         emptyVideoDepth: "動画ノードが空のため、相対深度動画を作成できません",
         noDepthModel: "管理者がまだ相対深度モデルを設定していません",
         titleDepth: "{{title}} · 相対深度",
+        emptyVideoSubtitleErase: "動画ノードが空のため、字幕を削除できません",
+        noSubtitleEraseModel: "管理者が字幕削除用のモデルをまだ設定していません",
+        titleSubtitleErase: "{{title}} · 字幕削除",
         titleEnhance: "{{title}} · 画質補正 {{resolution}}",
     },
     layerMaterials: {
@@ -309,6 +312,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         enhanceFailed: "画質補正に失敗しました",
         depthSourceMissing: "元の動画ノードが削除されたか空です。処理タスクは送信していません",
         depthFailed: "相対深度処理に失敗しました",
+        subtitleEraseFailed: "字幕の削除に失敗しました",
         notRetryable: "このノードでは通常の生成再試行を使用できません",
         layerProtocolMissing: "元のレイヤー分割モデルに専用プロトコルが設定されていないため、再試行できません",
         promptRejected: "このプロンプトはコンテンツ審査を通過しませんでした。修正してから再生成してください",

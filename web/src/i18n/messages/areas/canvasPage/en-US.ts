@@ -120,6 +120,9 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         emptyVideoDepth: "The video node is empty, so a relative depth video can't be created",
         noDepthModel: "No relative depth model has been configured by an admin yet",
         titleDepth: "{{title}} · Relative depth",
+        emptyVideoSubtitleErase: "The video node is empty, so subtitles can't be removed",
+        noSubtitleEraseModel: "The administrator hasn't configured a subtitle removal model",
+        titleSubtitleErase: "{{title}} · Subtitles removed",
         titleEnhance: "{{title}} · Enhanced {{resolution}}",
     },
     layerMaterials: {
@@ -309,6 +312,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         enhanceFailed: "Video enhancement failed",
         depthSourceMissing: "The source video node was deleted or is empty. No processing task was submitted",
         depthFailed: "Relative depth processing failed",
+        subtitleEraseFailed: "Subtitle removal failed",
         notRetryable: "This node can't use the standard generation retry",
         layerProtocolMissing: "The original layer model has no dedicated layer protocol configured, so it can't be retried",
         promptRejected: "This prompt didn't pass content moderation. Edit it before regenerating",

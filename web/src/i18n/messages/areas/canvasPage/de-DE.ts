@@ -120,6 +120,9 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         emptyVideoDepth: "Der Videoknoten ist leer, ein relatives Tiefenvideo kann nicht erstellt werden",
         noDepthModel: "Ein Administrator hat noch kein Modell für relative Tiefe konfiguriert",
         titleDepth: "{{title}} · Relative Tiefe",
+        emptyVideoSubtitleErase: "Der Videoknoten ist leer, Untertitel können nicht entfernt werden",
+        noSubtitleEraseModel: "Der Administrator hat noch kein Modell zum Entfernen von Untertiteln eingerichtet",
+        titleSubtitleErase: "{{title}} · Ohne Untertitel",
         titleEnhance: "{{title}} · Verbessert {{resolution}}",
     },
     layerMaterials: {
@@ -309,6 +312,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         enhanceFailed: "Qualitätsverbesserung fehlgeschlagen",
         depthSourceMissing: "Der Quellvideoknoten wurde gelöscht oder ist leer. Keine Verarbeitungsaufgabe gesendet",
         depthFailed: "Verarbeitung der relativen Tiefe fehlgeschlagen",
+        subtitleEraseFailed: "Entfernen der Untertitel fehlgeschlagen",
         notRetryable: "Dieser Knoten unterstützt die normale Generierungswiederholung nicht",
         layerProtocolMissing: "Für das ursprüngliche Ebenenmodell ist kein spezielles Ebenenprotokoll konfiguriert, Wiederholung nicht möglich",
         promptRejected: "Dieser Prompt hat die Inhaltsprüfung nicht bestanden. Bearbeiten Sie ihn vor der erneuten Generierung",

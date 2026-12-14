@@ -120,6 +120,9 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         emptyVideoDepth: "Le nœud vidéo est vide, impossible de créer une vidéo de profondeur relative",
         noDepthModel: "Aucun modèle de profondeur relative n’a encore été configuré",
         titleDepth: "{{title}} · Profondeur relative",
+        emptyVideoSubtitleErase: "Le nœud vidéo est vide, impossible de supprimer les sous-titres",
+        noSubtitleEraseModel: "L’administrateur n’a pas encore configuré de modèle de suppression des sous-titres",
+        titleSubtitleErase: "{{title}} · Sans sous-titres",
         titleEnhance: "{{title}} · Amélioration {{resolution}}",
     },
     layerMaterials: {
@@ -309,6 +312,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         enhanceFailed: "Échec de l’amélioration de la qualité",
         depthSourceMissing: "Le nœud vidéo source a été supprimé ou est vide. Aucune tâche de traitement envoyée",
         depthFailed: "Échec du traitement de profondeur relative",
+        subtitleEraseFailed: "Échec de la suppression des sous-titres",
         notRetryable: "Ce nœud ne peut pas utiliser la relance de génération standard",
         layerProtocolMissing: "Le modèle de calques d’origine n’a pas de protocole dédié configuré, impossible de relancer",
         promptRejected: "Ce prompt n’a pas passé la modération, modifiez-le avant de régénérer",
