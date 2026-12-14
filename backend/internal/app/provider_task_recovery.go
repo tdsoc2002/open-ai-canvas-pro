@@ -326,6 +326,10 @@ func (s *Service) checkVideoRecoveryOrder(task *model.Task) error {
 	return nil
 }
 
+func isSubtitleEraseCanvasTask(task model.Task) bool {
+	return task.Type == "canvas_video" && task.Operation == "erase_subtitles" && isCanvasMediaResult(task)
+}
+
 func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, claimUserID string) (*ProviderTaskQueryResult, error) {
 	billing := s.taskBilling()
 	if task == nil || task.ID == "" {
@@ -426,6 +430,14 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 		return &ProviderTaskQueryResult{Task: taskForOutput(*task), ProviderStatus: providerStatus, Recovered: false}, nil
 	}
 
+	if checkpoint == nil && isSubtitleEraseCanvasTask(*task) {
+		// The archive path uses a copy of the leased task and persists its checkpoint.
+		archived, err := s.repo.Task(task.ID)
+		if err != nil {
+			return nil, err
+		}
+		*task = *archived
+	}
 	result, err = s.persistGeneratedMediaResult(task.UserID, result)
 	if err != nil {
 		_ = s.log(task.UserID, task.ID, "error", "人工查询已取得视频，但结果保存失败", err.Error())
@@ -445,6 +457,9 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 			return nil, errors.Join(err, fmt.Errorf("记录任务结果未保存的计费待核对状态失败：%w", uncertainErr))
 		}
 		return nil, err
+	}
+	if task.MediaRecoveryJSON != "" {
+		s.cleanupMediaCheckpointFiles(task)
 	}
 	billingSettled := true
 	var billingErr error

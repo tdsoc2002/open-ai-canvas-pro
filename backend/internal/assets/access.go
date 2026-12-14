@@ -133,7 +133,7 @@ func ResolveAccess(resource *model.Resource, setting storage.Settings, options A
 	access := &ResourceAccess{ResourceID: resource.ID, RequestedVariant: options.Variant, ActualVariant: VariantOriginal,
 		IssuedAt: now, ExpiresAt: &expires, RefreshAt: now.Add(expires.Sub(now) * 4 / 5), Revision: resource.ETag + ":" + resource.PlaybackStatus + ":" + storage.DeliveryRevision(setting)}
 	if options.Variant == VariantPlayback {
-		if resource.Provider == "local" && resource.PlaybackStatus == model.PlaybackStatusReady && resource.PlaybackObjectKey != "" {
+		if resource.PlaybackStatus == model.PlaybackStatusReady && resource.PlaybackObjectKey != "" {
 			access.ActualVariant = VariantPlayback
 		} else {
 			access.FallbackReason = "playback_not_ready"
@@ -141,6 +141,10 @@ func ResolveAccess(resource *model.Resource, setting storage.Settings, options A
 	}
 	if options.Variant == VariantThumbnail {
 		access.FallbackReason = "thumbnail_not_ready"
+	}
+	objectKey := resource.ObjectKey
+	if access.ActualVariant == VariantPlayback {
+		objectKey = resource.PlaybackObjectKey
 	}
 	if options.Purpose == PurposeEcommerceExport {
 		access.Delivery = DeliveryProxy
@@ -170,7 +174,7 @@ func ResolveAccess(resource *model.Resource, setting storage.Settings, options A
 		access.URL, err = storage.SignedOriginObjectDownloadURL(setting, resource.ObjectKey, expires, options.DownloadName)
 		access.Delivery = DeliveryOrigin
 	} else if storage.CDNEnabled(setting) {
-		access.URL, err = storage.SignCDNURL(setting, resource.ObjectKey, expires)
+		access.URL, err = storage.SignCDNURL(setting, objectKey, expires)
 		access.Delivery = DeliveryCDN
 		if setting.Delivery.CDNAuthMode == "public" {
 			access.ExpiresAt = nil
@@ -179,9 +183,9 @@ func ResolveAccess(resource *model.Resource, setting storage.Settings, options A
 		return nil, AccessError(503, "resource_cdn_unconfigured", "CDN 访问鉴权未配置，请检查存储分发设置")
 	} else if storage.PublicOrigin(setting) {
 		if signedAt.IsZero() {
-			access.URL, err = storage.SignedOriginObjectURL(setting, resource.ObjectKey, expires)
+			access.URL, err = storage.SignedOriginObjectURL(setting, objectKey, expires)
 		} else {
-			access.URL, err = storage.SignedOriginObjectDisplayURL(setting, resource.ObjectKey, signedAt, expires)
+			access.URL, err = storage.SignedOriginObjectDisplayURL(setting, objectKey, signedAt, expires)
 		}
 		access.Delivery = DeliveryOrigin
 		if setting.CDNBaseURL != "" {

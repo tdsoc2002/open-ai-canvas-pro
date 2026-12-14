@@ -18,6 +18,7 @@ const paths: Record<string, string> = {
     "json-canonicalize": import.meta.resolve("json-canonicalize"),
     zustand: import.meta.resolve("zustand"),
     "@/services/api/resources": join(dir, "resources.ts"),
+    "@/lib/resource-storage-key": fileURLToPath(new URL("lib/resource-storage-key.ts", root)),
     "@/services/generation-artifact-sink": fileURLToPath(new URL("services/generation-artifact-sink.ts", root)),
     "@/lib/workspace-routes": fileURLToPath(new URL("lib/workspace-routes.ts", root)),
     "@/lib/canvas/sync-recovery": fileURLToPath(new URL("lib/canvas/sync-recovery.ts", root)),

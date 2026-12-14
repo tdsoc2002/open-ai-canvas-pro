@@ -405,6 +405,15 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 			}
 			delay := detachedProviderPollDelay
 			var pendingErr providerStatePendingError
+			var channelErr providerChannelReadError
+			if errors.As(err, &channelErr) {
+				stage = "等待恢复原渠道配置"
+				message = ""
+				delay = time.Minute
+				if task.Stage != stage {
+					_ = s.log(task.UserID, task.ID, "warn", stage, fmt.Sprintf("%s（%T）", channelErr.Error(), channelErr.cause))
+				}
+			}
 			if errors.As(err, &pendingErr) {
 				stage = "等待上游任务同步"
 				message = "上游任务状态暂未同步，将继续回查原任务"
@@ -420,7 +429,7 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 				return deferErr
 			}
 			// 分离式回查每 15 秒一轮，只在首次转入后台回查时记录日志。
-			if message != "" || task.PollStage == "accepted" {
+			if channelErr.cause == nil && (message != "" || task.PollStage == "accepted") {
 				_ = s.log(task.UserID, task.ID, "info", firstNonEmpty(message, "上游已收单，释放执行位并按间隔回查原任务"), stage)
 			}
 			return nil
@@ -534,6 +543,10 @@ func (s *Service) shouldDeferProviderTask(task model.Task, decryptedInput string
 	providerRequestID := strings.TrimSpace(task.ProviderRequestID)
 	if providerRequestID == "" {
 		return false
+	}
+	var channelErr providerChannelReadError
+	if isSubtitleEraseCanvasTask(task) && errors.As(err, &channelErr) {
+		return !providerTaskWaitExpired(task, time.Now())
 	}
 	deferSignal := errors.Is(err, context.DeadlineExceeded)
 	var pendingErr providerStatePendingError

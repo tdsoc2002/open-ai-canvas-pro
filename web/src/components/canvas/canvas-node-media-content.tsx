@@ -25,7 +25,7 @@ import { getActiveUserScope } from "@/lib/user-scope";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { isCanvasImageActive, prepareCanvasImage, subscribeCanvasImageActivity } from "@/services/canvas-image-loader";
 import { useCachedResourceUrl } from "@/hooks/use-cached-resource-url";
-import { forgetResourceVideoPoster, getResourceAccess, getResourceHDVideoPoster, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
+import { forgetResourceVideoPoster, getResourceAccess, getResourceHDVideoPoster, prepareResourceVideoPlayback, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
 import type { CanvasNodeContentProps } from "./canvas-node-content";
 import { ErrorContent, LoadingContent } from "./canvas-node-status-content";
 
@@ -101,7 +101,7 @@ export function VideoNodeContent({ node, theme, mediaPlayback, renderLOD, disabl
 function CanvasVideoPlayback({ node, theme, mediaPlayback, disableMediaEffects }: Pick<CanvasNodeContentProps, "node" | "theme" | "disableMediaEffects"> & { mediaPlayback: NonNullable<CanvasNodeContentProps["mediaPlayback"]> }) {
     const playerBoxRef = useRef<HTMLDivElement>(null);
     const { updateMediaNode } = useCanvasNodeActions();
-    const { url, loading, onError } = useVideoPlaybackUrl(node, true);
+    const { url, loading, onError, retry, subtitleResult } = useVideoPlaybackUrl(node, true);
     const subtitleEntries = node.metadata?.subtitleEntries || [];
     const subtitleStyle = node.metadata?.subtitleStyle || createDefaultSubtitleStyle();
     const [currentTimeMs, setCurrentTimeMs] = useState(0);
@@ -161,10 +161,22 @@ function CanvasVideoPlayback({ node, theme, mediaPlayback, disableMediaEffects }
     }, [node.id, node.metadata?.naturalHeight, node.metadata?.naturalWidth, subtitleEntries.length, updateMediaNode, url]);
 
     if (!url) {
-        if (loading || canvasNodeVideoPreviewReference(node)) return null;
         return (
-            <div className="absolute inset-0">
-                <InactiveMediaCard icon={<Video className="size-7" />} title={node.title || "视频"} hint="视频资源不可用" theme={theme} />
+            <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center bg-black/70 px-2 py-2 text-xs text-white" data-canvas-no-zoom>
+                {loading ? (
+                    <span role="status">正在准备播放</span>
+                ) : (
+                    <button
+                        type="button"
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            retry();
+                        }}
+                    >
+                        视频暂时无法播放 · 重试
+                    </button>
+                )}
             </div>
         );
     }
@@ -188,7 +200,7 @@ function CanvasVideoPlayback({ node, theme, mediaPlayback, disableMediaEffects }
                     title={node.title || "视频"}
                     hasAudio={inferVideoHasAudio(node.metadata)}
                     playbackRequest={mediaPlayback}
-                    preload="metadata"
+                    preload={subtitleResult ? "auto" : "metadata"}
                     brandColor={theme.accent.primary}
                     className="h-full w-full rounded-[var(--node-radius)] bg-black"
                     dataCanvasNoZoom
@@ -312,7 +324,8 @@ function InactiveVideoPreview({ node, theme, renderLOD, hasPlayer, disableMediaE
         };
     }, [canHydrate, node.id, node.metadata?.importSource?.provider, sourceKey, persistedPreviewSource, persistedPreviewStorageKey]);
 
-    if (nearViewport && (showPersistedPreview || pendingPoster || localPreviewUrl)) {
+    const showDirectPoster = showPersistedPreview && !resourceId;
+    if (showDirectPoster || (nearViewport && (showPersistedPreview || pendingPoster || localPreviewUrl))) {
         return (
             <div ref={previewRef} className="relative size-full overflow-hidden rounded-[var(--node-radius)] bg-black">
                 {showPersistedPreview || pendingPoster ? (
@@ -418,8 +431,10 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
     const rawContent = node.metadata?.content || "";
     const fallback = node.metadata?.importSource?.provider === "libtv" ? buildLibTVVideoSourceUrl(rawContent) : rawContent;
     const storageKey = node.metadata?.storageKey || "";
+    const subtitleResult = node.metadata?.videoEditOperation === "erase_subtitles";
     const [url, setUrl] = useState("");
     const [loading, setLoading] = useState(active);
+    const [attempt, setAttempt] = useState(0);
     const recoveryRef = useRef<AbortController | null>(null);
     const recoveryAttemptedRef = useRef(false);
     const sourceGenerationRef = useRef(0);
@@ -429,35 +444,42 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
         recoveryAttemptedRef.current = false;
         recoveryRef.current?.abort();
         recoveryRef.current = null;
-        let cancelled = false;
+        const controller = new AbortController();
         if (!active) {
             setUrl("");
             setLoading(false);
-            return () => {
-                cancelled = true;
-            };
+            return;
         }
         setLoading(true);
-        void resolveVideoMediaUrl(storageKey, fallback)
+        const resourceId = resourceIdFromStorageKey(storageKey);
+        const source = async () => {
+            if (!subtitleResult || !resourceId) return resolveVideoMediaUrl(storageKey, fallback);
+            const access = await getResourceAccess(storageKey, "display", "playback");
+            if (controller.signal.aborted || access.actualVariant === "playback") return resolveResourceAccessURL(access.url);
+            return resolveResourceAccessURL((await prepareResourceVideoPlayback(resourceId, controller.signal)).url);
+        };
+        void source()
             .then((resolved) => {
-                if (!cancelled) setUrl(resolved);
+                if (!controller.signal.aborted) setUrl(resolved);
             })
             .catch(() => {
-                if (!cancelled) setUrl(fallback);
+                if (!controller.signal.aborted) setUrl(subtitleResult && resourceId ? "" : fallback);
             })
             .finally(() => {
-                if (!cancelled) setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             });
         return () => {
-            cancelled = true;
+            controller.abort();
             recoveryRef.current?.abort();
         };
-    }, [active, fallback, storageKey]);
+    }, [active, attempt, fallback, storageKey, subtitleResult]);
 
     const onError = () => {
         const resourceId = resourceIdFromStorageKey(storageKey);
-        if (!active || !resourceId || recoveryAttemptedRef.current) {
-            if (!resourceId) setUrl("");
+        if (!active) return;
+        if (!resourceId || recoveryAttemptedRef.current) {
+            setUrl("");
+            setLoading(false);
             return;
         }
         recoveryAttemptedRef.current = true;
@@ -512,7 +534,7 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
         });
     };
 
-    return { url, loading, onError };
+    return { url, loading, onError, retry: () => setAttempt((value) => value + 1), subtitleResult };
 }
 
 export function InactiveMediaCard({ icon, title, hint, theme }: { icon: ReactNode; title: string; hint: string; theme: CanvasTheme }) {

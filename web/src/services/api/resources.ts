@@ -594,6 +594,17 @@ function resourceCacheKey(id: string) {
     return `${getActiveUserScope()}:${id}`;
 }
 
+export async function prepareResourceVideoPlayback(id: string, signal: AbortSignal) {
+    const generation = accessGeneration;
+    const scope = getActiveUserScope();
+    const { access } = await http.post<{ access: ResourceAccess }>(`/resources/${encodeURIComponent(id)}/video-playback`, undefined, { signal, timeout: 130_000 });
+    assertResourceRequestCurrent(generation, scope);
+    const entry = { value: access, expiresAt: resourceAccessCacheExpiry(access) };
+    accessCache.set(`${scope}:${id}:display:playback:`, entry);
+    await persistDisplayAccess(scope, id, "playback", entry);
+    return access;
+}
+
 export function resourceFileUrl(id: string) {
     const base = String(apiBaseURL).replace(/\/+$/, "");
     return `${base}${workspaceApiPath(`/resources/${encodeURIComponent(id)}/file`)}`;

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
@@ -372,6 +373,11 @@ func providerPrefersMediaURLs(interfaceType string, input canvasGenerationInput)
 	return false
 }
 
+type providerChannelReadError struct{ cause error }
+
+func (e providerChannelReadError) Error() string { return "读取系统渠道配置失败" }
+func (e providerChannelReadError) Unwrap() error { return e.cause }
+
 func (s *Service) resolveProviderConfig(config providerConfig, task *model.Task) (providerConfig, error) {
 	config.registry = s.protocolRegistry()
 	if isRunningHubInterface(config.InterfaceType) && strings.TrimSpace(config.BaseURL) == "" {
@@ -393,8 +399,11 @@ func (s *Service) resolveProviderConfig(config providerConfig, task *model.Task)
 		return config, err
 	}
 	channel, err := s.SystemChannel(channelID)
-	if err != nil {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return providerConfig{}, errors.New("系统渠道不存在或已停用")
+	}
+	if err != nil {
+		return providerConfig{}, providerChannelReadError{cause: err}
 	}
 	modelKey := strings.TrimPrefix(strings.TrimSpace(config.ChannelModelKey), "models/")
 	requestedModel := strings.TrimPrefix(strings.TrimSpace(config.Model), "models/")

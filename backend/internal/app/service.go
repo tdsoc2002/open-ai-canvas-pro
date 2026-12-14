@@ -42,6 +42,7 @@ type Service struct {
 	storageMu                sync.Mutex
 	storageTestMu            sync.Mutex
 	videoPosterRequests      singleflight.Group
+	videoPlaybackRequests    singleflight.Group
 	workerRuntimeMu          sync.Mutex
 	agentSchedulerMu         sync.Mutex
 	agentSchedulerWake       chan struct{}

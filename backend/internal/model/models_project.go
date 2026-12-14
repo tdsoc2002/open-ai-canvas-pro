@@ -46,8 +46,7 @@ type Resource struct {
 	Height           int    `json:"height"`
 	DurationMs       int64  `json:"durationMs"`
 	ETag             string `json:"etag" gorm:"size:160"`
-	// 浏览器兼容播放副本（HEVC/H.265 原片在 Chrome 等无法解码，由 ffmpeg 转 H.264）：
-	// PlaybackStatus: none|processing|ready|failed；PlaybackObjectKey 为本地播放目录下的文件名。
+	// 浏览器兼容的 H.264 播放副本。PlaybackObjectKey 是本地播放目录下的文件名或同一存储位置的对象键。
 	PlaybackStatus    string `json:"playbackStatus" gorm:"index;size:24"`
 	PlaybackObjectKey string `json:"playbackObjectKey"`
 	PlaybackError     string `json:"playbackError" gorm:"type:text"`

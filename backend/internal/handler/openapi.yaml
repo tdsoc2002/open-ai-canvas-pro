@@ -4541,6 +4541,26 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /resources/{id}/video-playback:
+    servers: *workspaceContentServers
+    post:
+      tags: [resources]
+      summary: 准备或复用浏览器兼容的 MP4 播放副本
+      description: 只接受当前工作区的就绪视频，源文件上限 256 MiB。返回 data.access，原件继续用于下载。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /resources/{id}/file:
     servers: *workspaceContentServers
     get:

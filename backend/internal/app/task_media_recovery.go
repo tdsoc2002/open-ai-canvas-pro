@@ -303,8 +303,9 @@ func recoverProtocolOutputs(ctx context.Context, config providerConfig, referenc
 		return nil, false, nil
 	}
 	task := &executing
-	// Manual video queries retain their existing recovery lease and completion path.
-	if task.Status != model.TaskStatusRunning {
+	manualSubtitleRecovery := task.Status == model.TaskStatusFailed && strings.HasPrefix(task.LeaseOwner, "manual-recovery:") &&
+		checkpoint.Mode == "video" && isSubtitleEraseCanvasTask(*task)
+	if task.Status != model.TaskStatusRunning && !manualSubtitleRecovery {
 		return nil, false, nil
 	}
 	if task.MediaRecoveryJSON != "" {
@@ -601,9 +602,11 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 			if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
 				return nil, err
 			}
-			config, err = s.resolveProviderConfig(config, task)
-			if err != nil {
-				return nil, &mediaRecoveryError{stage: "download", cause: err}
+			if config.registry == nil {
+				config, err = s.resolveProviderConfig(config, task)
+				if err != nil {
+					return nil, &mediaRecoveryError{stage: "download", retryable: retryableMediaRegistration(err), cause: err}
+				}
 			}
 			if checkpoint.VideoResultRequest != nil {
 				data, _, err := s.downloadProtocolVideoResult(ctx, task, config, checkpoint, 0)

@@ -71,7 +71,13 @@ func (s *Service) resolveResourceAccess(resource *model.Resource, options Resour
 			return nil, assets.AccessError(409, "resource_not_ready", "资源尚未上传完成")
 		}
 		now := time.Now().UTC()
-		return &ResourceAccess{ResourceID: resource.ID, RequestedVariant: options.Variant, ActualVariant: assets.VariantOriginal, Delivery: assets.DeliveryProxy, IssuedAt: now, RefreshAt: now.Add(time.Hour), Revision: resource.ETag, URL: workspaceResourceFileURL(resource.UserID, resource.ID)}, nil
+		access := &ResourceAccess{ResourceID: resource.ID, RequestedVariant: options.Variant, ActualVariant: assets.VariantOriginal, Delivery: assets.DeliveryProxy, IssuedAt: now, RefreshAt: now.Add(time.Hour), Revision: resource.ETag, URL: workspaceResourceFileURL(resource.UserID, resource.ID)}
+		if options.Variant == assets.VariantPlayback && resource.PlaybackStatus == model.PlaybackStatusReady && resource.PlaybackObjectKey != "" {
+			access.ActualVariant = assets.VariantPlayback
+			access.URL += "?variant=playback"
+			access.Revision += ":" + resource.PlaybackObjectKey
+		}
+		return access, nil
 	}
 	var setting ossSettingValue
 	if resource.Provider != "local" {
@@ -131,7 +137,13 @@ func (s *Service) prepareResourceDelivery(userID string, resource *model.Resourc
 		return delivery, nil
 	}
 	if access.ActualVariant == assets.VariantPlayback {
-		delivery.Stream, err = s.OpenResourcePlaybackRange(userID, resource.ID)
+		if resource.Provider == "local" {
+			delivery.Stream, err = s.OpenResourcePlaybackRange(userID, resource.ID)
+		} else {
+			playback := *resource
+			playback.ObjectKey, playback.MimeType, playback.Size = resource.PlaybackObjectKey, "video/mp4", 0
+			delivery.Stream, err = s.openResourceRange(resource.UserID, &playback, rangeHeader)
+		}
 	} else {
 		delivery.Stream, err = s.openResourceRange(userID, resource, rangeHeader)
 	}

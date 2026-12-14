@@ -175,6 +175,14 @@ func (r *Repository) SaveResource(resource *model.Resource) error {
 	return r.db.Save(resource).Error
 }
 
+func (r *Repository) SaveResourcePlayback(source *model.Resource, key string) (bool, error) {
+	result := r.db.Model(&model.Resource{}).
+		Where("id = ? AND user_id = ? AND status = ?", source.ID, source.UserID, model.ResourceStatusReady).
+		Where("provider = ? AND endpoint = ? AND bucket = ? AND object_key = ? AND storage_setting_id = ?", source.Provider, source.Endpoint, source.Bucket, source.ObjectKey, source.StorageSettingID).
+		UpdateColumns(map[string]any{"playback_status": model.PlaybackStatusReady, "playback_object_key": key, "playback_error": ""})
+	return result.RowsAffected == 1, result.Error
+}
+
 // UpdateResourceThumbnail only updates a still-ready row and cannot resurrect a deleted resource.
 func (r *Repository) UpdateResourceThumbnail(userID string, id string, values map[string]any) (bool, error) {
 	result := r.db.Model(&model.Resource{}).

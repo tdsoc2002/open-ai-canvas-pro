@@ -182,7 +182,7 @@ func registerWorkspaceResourceRoutes(r *gin.RouterGroup, svc *service.Service) {
 }
 
 func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
-	posterOwner := func(c *gin.Context, rateKey string) (string, bool) {
+	videoOwner := func(c *gin.Context, rateKey string) (string, bool) {
 		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
@@ -192,7 +192,7 @@ func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
 		return ownerKey, available && enforceRateLimit(c, rateKey+ownerKey, policy.Request.ResourceUploadPerMinute, time.Minute)
 	}
 	r.POST("/resources/:id/video-poster", func(c *gin.Context) {
-		ownerKey, allowed := posterOwner(c, "resource-video-poster:")
+		ownerKey, allowed := videoOwner(c, "resource-video-poster:")
 		if !allowed {
 			return
 		}
@@ -209,7 +209,7 @@ func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"resource": gin.H{"id": poster.ID, "width": poster.Width, "height": poster.Height, "size": poster.Size, "mimeType": poster.MimeType}})
 	})
 	r.GET("/resources/:id/video-poster/hd", func(c *gin.Context) {
-		ownerKey, allowed := posterOwner(c, "resource-video-poster-hd:")
+		ownerKey, allowed := videoOwner(c, "resource-video-poster-hd:")
 		if !allowed {
 			return
 		}
@@ -225,6 +225,22 @@ func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
 		}
 		c.Header("Cache-Control", "private, no-store")
 		c.Data(http.StatusOK, "image/jpeg", data)
+	})
+	r.POST("/resources/:id/video-playback", func(c *gin.Context) {
+		ownerKey, allowed := videoOwner(c, "resource-video-playback:")
+		if !allowed {
+			return
+		}
+		access, err := svc.EnsureResourceVideoPlayback(c.Request.Context(), ownerKey, c.Param("id"))
+		if c.Request.Context().Err() == context.Canceled {
+			c.Status(statusClientClosedRequest)
+			return
+		}
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"access": access})
 	})
 }
 

@@ -494,6 +494,7 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 - `GET /api/resources/:id/file` 仍是稳定平台入口，负责本地/平台代理字节流，可直连的云媒体返回 307 到 CDN 或对象存储，非媒体附件走平台流；`?access=1` 只返回访问描述，不打开正文。`Range` 只影响字节流路径。
 - `POST /api/resources/:id/video-poster` 查询当前工作区已就绪的托管视频的封面，缺失时由后端按需抽帧。按原视频资源 ID 复用，返回最长边 400px 小图的 `resource.id/width/height/size/mimeType`。
 - `GET /api/resources/:id/video-poster/hd` 从原视频临时提取最长边不超过 1280px 的首帧，不放大低分辨率视频。直接返回 `image/jpeg`，响应为 `private, no-store`，不新增素材或覆盖小图。两种封面接口均支持团队路径前缀 `/api/teams/:teamId/workspace`，按工作区校验归属。自动抽帧的原视频上限为 256 MiB，不代理外部 URL。
+- `POST /api/resources/:id/video-playback` 为当前工作区已就绪的托管视频准备或复用浏览器兼容的 H.264 MP4 播放副本，返回 `data.access`。同样支持团队路径前缀，原视频上限为 256 MiB，下载继续使用原件。
 - 公共资源、画布分享、外观、公告、管理员资源和日志媒体复用同一个 HTTP 执行器。公共签名链接受自身到期时间和变体绑定限制，但已签发的外部 URL 不承诺立即撤销。
 
 当前自动签名能力：公开 CDN、七牛私有下载签名和对象存储源站签名。阿里云/腾讯云/火山引擎私有 CDN 签名尚未自动支持，不能仅填写 CDN 域名就宣称已命中 CDN。真实 CORS、Range、CDN 命中率及账单收益必须在实际云环境通过浏览器网络记录和服务端流量观测验收。
