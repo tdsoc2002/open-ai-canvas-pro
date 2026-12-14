@@ -23,6 +23,14 @@ func (r *Repository) CanvasShareByTokenHash(tokenHash string) (*model.CanvasShar
 	return &share, nil
 }
 
+func (r *Repository) CanvasShareRecordByTokenHash(tokenHash string) (*model.CanvasShare, error) {
+	var share model.CanvasShare
+	if err := r.db.First(&share, "token_hash = ?", tokenHash).Error; err != nil {
+		return nil, err
+	}
+	return &share, nil
+}
+
 func (r *Repository) DeleteCanvasShare(userID string, projectID string) error {
 	return r.db.Delete(&model.CanvasShare{}, "user_id = ? AND project_id = ?", userID, projectID).Error
 }

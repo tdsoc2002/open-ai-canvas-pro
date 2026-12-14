@@ -168,6 +168,10 @@ func (s *Service) PublicCanvasShare(token string) (PublicCanvasShare, error) {
 	return s.canvasDomain().PublicCanvasShare(token)
 }
 
+func (s *Service) PublicCanvasShareForViewer(token string, viewerUserID string) (PublicCanvasShare, error) {
+	return s.canvasDomain().PublicCanvasShareForViewer(token, viewerUserID)
+}
+
 func (s *Service) OpenSharedCanvasResource(token string, resourceID string) (*model.Resource, io.ReadCloser, error) {
 	return s.canvasDomain().OpenSharedCanvasResource(token, resourceID)
 }
@@ -178,6 +182,10 @@ func (s *Service) OpenSharedCanvasResourceRange(token string, resourceID string,
 
 func (s *Service) PrepareSharedCanvasResourceDelivery(token string, resourceID string, options ResourceAccessOptions, rangeHeader string) (*ResourceDelivery, error) {
 	return s.canvasDomain().PrepareSharedCanvasResourceDelivery(token, resourceID, options, rangeHeader)
+}
+
+func (s *Service) PrepareSharedCanvasResourceDeliveryForViewer(token string, resourceID string, viewerUserID string, options ResourceAccessOptions, rangeHeader string) (*ResourceDelivery, error) {
+	return s.canvasDomain().PrepareSharedCanvasResourceDeliveryForViewer(token, resourceID, viewerUserID, options, rangeHeader)
 }
 
 func (s *Service) validateCanvasMediaAssets(userID string, raw json.RawMessage) error {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"time"
 	"yingce/backend/internal/assets"
@@ -25,10 +26,11 @@ type CanvasShareRequest struct {
 }
 
 type CanvasShareStatus struct {
-	Enabled   bool       `json:"enabled"`
-	Token     string     `json:"token,omitempty"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	Enabled     bool       `json:"enabled"`
+	Token       string     `json:"token,omitempty"`
+	ExpiresDays int        `json:"expiresDays,omitempty"`
+	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
+	CreatedAt   *time.Time `json:"createdAt,omitempty"`
 }
 
 type PublicCanvasShare struct {
@@ -67,10 +69,26 @@ func (s *Service) CanvasShareStatus(userID string, projectID string) (CanvasShar
 	}
 	share, err := s.repo.CanvasShareForProject(userID, projectID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return CanvasShareStatus{Enabled: false}, nil
-	}
-	if err != nil {
+		share = &model.CanvasShare{ID: kernel.NewID(), UserID: userID, ProjectID: projectID, Enabled: false}
+		if err := s.assignCanvasShareToken(share); err != nil {
+			return CanvasShareStatus{}, err
+		}
+		if saveErr := s.repo.Save(share); saveErr != nil {
+			existing, lookupErr := s.repo.CanvasShareForProject(userID, projectID)
+			if lookupErr != nil {
+				return CanvasShareStatus{}, saveErr
+			}
+			share = existing
+		}
+	} else if err != nil {
 		return CanvasShareStatus{}, err
+	} else if strings.TrimSpace(share.TokenCipher) == "" {
+		if err := s.assignCanvasShareToken(share); err != nil {
+			return CanvasShareStatus{}, err
+		}
+		if err := s.repo.Save(share); err != nil {
+			return CanvasShareStatus{}, err
+		}
 	}
 	return s.canvasShareStatus(share)
 }
@@ -89,13 +107,7 @@ func (s *Service) CreateCanvasShare(userID string, projectID string, req CanvasS
 		return CanvasShareStatus{}, err
 	}
 	if req.Rotate || strings.TrimSpace(share.TokenCipher) == "" {
-		token, tokenErr := newCanvasShareToken()
-		if tokenErr != nil {
-			return CanvasShareStatus{}, tokenErr
-		}
-		share.TokenHash = canvasShareTokenHash(token)
-		share.TokenCipher, err = s.host.EncryptSecret(token)
-		if err != nil {
+		if err := s.assignCanvasShareToken(share); err != nil {
 			return CanvasShareStatus{}, err
 		}
 	}
@@ -115,11 +127,24 @@ func (s *Service) DeleteCanvasShare(userID string, projectID string) error {
 	if _, err := s.repo.CanvasProjectForUser(userID, projectID); err != nil {
 		return err
 	}
-	return s.repo.DeleteCanvasShare(userID, projectID)
+	share, err := s.repo.CanvasShareForProject(userID, projectID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	share.Enabled = false
+	share.ExpiresAt = nil
+	return s.repo.Save(share)
 }
 
 func (s *Service) PublicCanvasShare(token string) (PublicCanvasShare, error) {
-	share, project, err := s.sharedCanvasProject(token)
+	return s.PublicCanvasShareForViewer(token, "")
+}
+
+func (s *Service) PublicCanvasShareForViewer(token string, viewerUserID string) (PublicCanvasShare, error) {
+	share, project, err := s.sharedCanvasProject(token, viewerUserID)
 	if err != nil {
 		return PublicCanvasShare{}, err
 	}
@@ -147,18 +172,26 @@ func (s *Service) OpenSharedCanvasResourceRange(token string, resourceID string,
 }
 
 func (s *Service) PrepareSharedCanvasResourceDelivery(token string, resourceID string, options assets.AccessOptions, rangeHeader string) (*assets.ResourceDelivery, error) {
-	userID, resource, share, err := s.sharedCanvasResource(token, resourceID)
+	return s.PrepareSharedCanvasResourceDeliveryForViewer(token, resourceID, "", options, rangeHeader)
+}
+
+func (s *Service) PrepareSharedCanvasResourceDeliveryForViewer(token string, resourceID string, viewerUserID string, options assets.AccessOptions, rangeHeader string) (*assets.ResourceDelivery, error) {
+	userID, resource, share, err := s.sharedCanvasResourceForViewer(token, resourceID, viewerUserID)
 	if err != nil {
 		return nil, err
 	}
-	if share.ExpiresAt != nil {
+	if share.ExpiresAt != nil && share.ExpiresAt.After(time.Now()) {
 		options.ExpiresAt = *share.ExpiresAt
 	}
 	return s.host.PrepareResourceDelivery(userID, resource, options, rangeHeader)
 }
 
 func (s *Service) sharedCanvasResource(token string, resourceID string) (string, *model.Resource, *model.CanvasShare, error) {
-	share, project, err := s.sharedCanvasProject(token)
+	return s.sharedCanvasResourceForViewer(token, resourceID, "")
+}
+
+func (s *Service) sharedCanvasResourceForViewer(token string, resourceID string, viewerUserID string) (string, *model.Resource, *model.CanvasShare, error) {
+	share, project, err := s.sharedCanvasProject(token, viewerUserID)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -194,32 +227,79 @@ func (s *Service) sharedCanvasResource(token string, resourceID string) (string,
 	return share.UserID, resource, share, nil
 }
 
-func (s *Service) sharedCanvasProject(token string) (*model.CanvasShare, *model.CanvasProject, error) {
+func (s *Service) sharedCanvasProject(token string, viewerUserID string) (*model.CanvasShare, *model.CanvasProject, error) {
 	token = strings.TrimSpace(token)
 	if len(token) < 32 || len(token) > 128 {
 		return nil, nil, gorm.ErrRecordNotFound
 	}
-	share, err := s.repo.CanvasShareByTokenHash(canvasShareTokenHash(token))
+	share, err := s.repo.CanvasShareRecordByTokenHash(canvasShareTokenHash(token))
 	if err != nil {
 		return nil, nil, err
 	}
-	if share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now()) {
+	isOwner := viewerUserID != "" && share.UserID == viewerUserID
+	expired := share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now())
+	if (!share.Enabled || expired) && !isOwner {
 		return nil, nil, gorm.ErrRecordNotFound
 	}
 	project, err := s.repo.CanvasProjectForUser(share.UserID, share.ProjectID)
 	return share, project, err
 }
 
+func (s *Service) assignCanvasShareToken(share *model.CanvasShare) error {
+	token, err := newCanvasShareToken()
+	if err != nil {
+		return err
+	}
+	cipherText, err := s.host.EncryptSecret(token)
+	if err != nil {
+		return err
+	}
+	share.TokenHash = canvasShareTokenHash(token)
+	share.TokenCipher = cipherText
+	return nil
+}
+
+func canvasShareExpiresDays(share *model.CanvasShare) int {
+	if share == nil || share.ExpiresAt == nil {
+		return 0
+	}
+	base := share.UpdatedAt
+	if base.IsZero() || !share.ExpiresAt.After(base) {
+		base = share.CreatedAt
+	}
+	if base.IsZero() || !share.ExpiresAt.After(base) {
+		base = time.Now()
+	}
+	days := int(math.Round(share.ExpiresAt.Sub(base).Hours() / 24))
+	if days <= 0 {
+		return 1
+	}
+	return days
+}
+
 func (s *Service) canvasShareStatus(share *model.CanvasShare) (CanvasShareStatus, error) {
-	if share == nil || !share.Enabled || (share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now())) {
+	if share == nil {
 		return CanvasShareStatus{Enabled: false}, nil
 	}
-	token, err := s.host.DecryptSecret(share.TokenCipher)
-	if err != nil {
-		return CanvasShareStatus{}, err
+	var token string
+	if strings.TrimSpace(share.TokenCipher) != "" {
+		var err error
+		token, err = s.host.DecryptSecret(share.TokenCipher)
+		if err != nil {
+			return CanvasShareStatus{}, err
+		}
+	}
+	if !share.Enabled || (share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now())) {
+		return CanvasShareStatus{Enabled: false, Token: token}, nil
 	}
 	createdAt := share.CreatedAt
-	return CanvasShareStatus{Enabled: true, Token: token, ExpiresAt: share.ExpiresAt, CreatedAt: &createdAt}, nil
+	return CanvasShareStatus{
+		Enabled:     true,
+		Token:       token,
+		ExpiresDays: canvasShareExpiresDays(share),
+		ExpiresAt:   share.ExpiresAt,
+		CreatedAt:   &createdAt,
+	}, nil
 }
 
 func newCanvasShareToken() (string, error) {

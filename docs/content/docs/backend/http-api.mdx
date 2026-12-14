@@ -252,6 +252,12 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 `GET /api/tasks` 默认沿用数组响应。传入 `pagination=cursor` 时，`data` 返回 `{ tasks, nextCursor? }`。列表按创建时间和任务 ID 倒序排列，`pageSize` 默认为 50，可取 1 至 100。沿用原筛选条件，下一页把 `nextCursor` 作为 `cursor` 传入，没有游标表示已到末页。查询已完成的画布视频时传 `projectId` 和 `videoResultsOnly=true`，不能同时启用 `activeOnly=true`。
 
+## 个人画布分享
+
+- `GET /api/canvas-projects/:id/share` 仅供画布所有者调用。首次读取会生成仅自己可见的分享链接，`data.share` 返回 `token` 和 `enabled`。有有效期的公开分享还返回 `expiresDays` 和 `expiresAt`。
+- `POST /api/canvas-projects/:id/share` 设为公开。`expiresDays` 可取 0–365，`0` 表示长期有效。弹窗提供长期、7 天和 30 天三个选项。默认沿用链接，显式传入 `rotate: true` 时更换令牌。
+- `DELETE /api/canvas-projects/:id/share` 将链接改为仅自己可见并保留令牌。分享关闭或到期时，`GET /api/public/canvas-shares/:token` 及其 `/resources/:resourceId/file` 路径只接受登录的画布所有者，其他访问返回 404。公开且有效的链接可匿名读取，资源访问限于分享画布引用的资源。
+
 ## 画布实时会话
 
 `GET /api/canvas-projects/:id/realtime` 使用登录 Cookie 升级为 WebSocket，握手校验当前用户对画布的归属和请求 Origin。首帧 `welcome` 提供服务端分配的 `selfId` 和窗口 Presence；客户端发送 `presence`，服务端推送 `peer`、`leave`、`invalidate` 和 `heartbeat`。Presence 只含有界世界坐标和拖拽矩形，不包含密钥、编辑租约 token、画布正文或实际保存指令。

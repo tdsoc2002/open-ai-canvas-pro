@@ -1,126 +1,155 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Button, Input, Modal, Spin } from "antd";
-import { Copy, Link2, RefreshCw, Share2, Unlink } from "@/components/ui/icons";
+import { App, Button } from "antd";
+import { Copy, X } from "@/components/ui/icons";
 
-import { canvasThemes } from "@/lib/canvas-theme";
-import { createCanvasShare, deleteCanvasShare, getCanvasShare, type CanvasShareStatus } from "@/services/api/canvas-share";
-import { useActiveTheme } from "@/stores/use-theme-store";
 import { Select } from "@/components/ui/base/select";
+import { AppModal } from "@/components/ui/product/app-modal";
+import { useCopyText } from "@/hooks/use-copy-text";
+import { createCanvasShare, deleteCanvasShare, getCanvasShare, type CanvasShareStatus } from "@/services/api/canvas-share";
+import { ApiError } from "@/services/api/request";
+
+type ShareScopeValue = "private" | "0" | "7" | "30";
+
+const SHARE_SCOPE_OPTIONS: Array<{ value: ShareScopeValue; label: string }> = [
+    { value: "private", label: "仅自己可见" },
+    { value: "0", label: "所有人可查看（长期有效）" },
+    { value: "7", label: "所有人可查看（7 天有效）" },
+    { value: "30", label: "所有人可查看（30 天有效）" },
+];
+
+function resolveScopeValue(share: CanvasShareStatus): ShareScopeValue {
+    if (!share.enabled) return "private";
+    if (!share.expiresDays || share.expiresDays <= 0) return "0";
+    if (share.expiresDays <= 7) return "7";
+    return "30";
+}
 
 export function CanvasShareModal({ projectId, open, onClose, beforeCreate }: { projectId: string; open: boolean; onClose: () => void; beforeCreate: () => Promise<boolean | void> }) {
-    const { message, modal } = App.useApp();
-    const theme = canvasThemes[useActiveTheme()];
+    const { message } = App.useApp();
+    const copyText = useCopyText();
     const [share, setShare] = useState<CanvasShareStatus>({ enabled: false });
-    const [expiresDays, setExpiresDays] = useState(0);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const shareUrl = useMemo(() => (share.token ? `${window.location.origin}/share/canvas/${share.token}` : ""), [share.token]);
+    const [scopeOpen, setScopeOpen] = useState(false);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const result = await getCanvasShare(projectId);
-            setShare(result.share);
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "读取分享状态失败");
-        } finally {
-            setLoading(false);
-        }
-    }, [message, projectId]);
+    const shareUrl = useMemo(() => (share.token ? `${window.location.origin}/share/canvas/${share.token}` : ""), [share.token]);
+    const scopeValue = useMemo(() => resolveScopeValue(share), [share]);
 
     useEffect(() => {
-        if (open) void load();
-    }, [load, open]);
+        setShare({ enabled: false });
+    }, [projectId]);
 
-    const copy = async (value = shareUrl) => {
-        if (!value) return;
-        await navigator.clipboard.writeText(value);
-        message.success("分享链接已复制");
+    useEffect(() => {
+        if (!open) return;
+        let active = true;
+        const load = async () => {
+            setLoading(true);
+            try {
+                let result: { share: CanvasShareStatus };
+                try {
+                    result = await getCanvasShare(projectId);
+                } catch (error) {
+                    if (error instanceof ApiError && error.status === 404) {
+                        const saved = await beforeCreate();
+                        if (saved === false) return;
+                        result = await getCanvasShare(projectId);
+                    } else {
+                        throw error;
+                    }
+                }
+                if (active) setShare(result.share);
+            } catch (error) {
+                if (active) message.error(error instanceof Error ? error.message : "读取分享状态失败");
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+        void load();
+        return () => {
+            active = false;
+        };
+    }, [beforeCreate, message, open, projectId]);
+
+    const handleScopeChange = useCallback(
+        async (next: ShareScopeValue) => {
+            setScopeOpen(false);
+            if (next === scopeValue) return;
+            setSubmitting(true);
+            try {
+                if (next === "private") {
+                    await deleteCanvasShare(projectId);
+                    setShare((current) => ({ token: current.token, enabled: false }));
+                } else {
+                    const saved = await beforeCreate();
+                    if (saved === false) return;
+                    const result = await createCanvasShare(projectId, { expiresDays: Number(next) });
+                    setShare(result.share);
+                }
+            } catch (error) {
+                message.error(error instanceof Error ? error.message : "更新访问权限失败");
+            } finally {
+                setSubmitting(false);
+            }
+        },
+        [beforeCreate, message, projectId, scopeValue],
+    );
+
+    const handleClose = () => {
+        setScopeOpen(false);
+        onClose();
     };
-
-    const create = async (rotate = false) => {
-        setSubmitting(true);
-        try {
-            const saved = await beforeCreate();
-            if (saved === false) return;
-            const result = await createCanvasShare(projectId, { expiresDays, rotate });
-            setShare(result.share);
-            const url = result.share.token ? `${window.location.origin}/share/canvas/${result.share.token}` : "";
-            await copy(url);
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "创建分享链接失败");
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const revoke = () =>
-        modal.confirm({
-            title: "停止公开分享？",
-            content: "现有分享链接会立即失效，原画布内容不会被删除。",
-            okText: "停止分享",
-            okButtonProps: { danger: true },
-            cancelText: "取消",
-            onOk: async () => {
-                await deleteCanvasShare(projectId);
-                setShare({ enabled: false });
-                message.success("已停止分享");
-            },
-        });
 
     return (
-        <Modal
-            title={
-                <span className="inline-flex items-center gap-2">
-                    <Share2 className="size-4" />
-                    分享画布
-                </span>
-            }
-            open={open}
-            onCancel={onClose}
-            footer={null}
-            centered
-            width={520}
-            destroyOnHidden
-        >
-            <Spin spinning={loading}>
-                <div className="border-t pt-5" style={{ borderColor: theme.node.stroke }}>
-                    {share.enabled && shareUrl ? (
-                        <div className="space-y-4">
-                            <Input value={shareUrl} readOnly suffix={<Button type="text" className="!h-7 !w-7 !min-w-7 !p-0" icon={<Copy className="size-3.5" />} onClick={() => void copy()} aria-label="复制分享链接" />} />
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-xs" style={{ color: theme.node.muted }}>
-                                    {share.expiresAt ? `有效至 ${new Date(share.expiresAt).toLocaleString("zh-CN")}` : "长期有效，直至手动停止分享"}
-                                </span>
-                                <div className="flex gap-2">
-                                    <Button icon={<RefreshCw className="size-3.5" />} loading={submitting} onClick={() => void create(true)}>
-                                        重新生成链接
-                                    </Button>
-                                    <Button danger icon={<Unlink className="size-3.5" />} onClick={revoke}>
-                                        停止分享
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="flex items-center gap-2">
-                            <Select
-                                value={expiresDays}
-                                onChange={setExpiresDays}
-                                className="min-w-40"
-                                options={[
-                                    { value: 0, label: "长期有效" },
-                                    { value: 7, label: "7 天有效" },
-                                    { value: 30, label: "30 天有效" },
-                                ]}
-                            />
-                            <Button type="primary" icon={<Link2 className="size-4" />} loading={submitting} onClick={() => void create(false)}>
-                                创建并复制链接
-                            </Button>
-                        </div>
-                    )}
+        <AppModal open={open} onCancel={handleClose} title={null} closable={false} footer={null} centered destroyOnHidden flush width={480}>
+            <div className="text-foreground">
+                <div className="flex items-center justify-between border-b border-border/60 px-6 py-3">
+                    <h2 className="!m-0 text-base font-semibold leading-6 text-foreground">分享链接</h2>
+                    <button
+                        type="button"
+                        onClick={handleClose}
+                        aria-label="关闭"
+                        className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <X className="size-4" />
+                    </button>
                 </div>
-            </Spin>
-        </Modal>
+
+                <div className="border-b border-border/60 px-6 py-5">
+                    <div className="flex items-center gap-3">
+                        <input
+                            type="text"
+                            readOnly
+                            value={shareUrl}
+                            placeholder={loading ? "正在获取分享链接…" : ""}
+                            aria-label="分享链接"
+                            onFocus={(event) => event.currentTarget.select()}
+                            className="h-10 min-w-0 flex-1 truncate rounded-lg border-0 bg-foreground/[0.06] px-3.5 text-sm text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        />
+                        <Button type="primary" size="large" className="!h-10 shrink-0 !rounded-lg !px-4 !font-medium" icon={<Copy className="size-4" />} disabled={!shareUrl || loading} onClick={() => copyText(shareUrl, "分享链接已复制")}>
+                            复制链接
+                        </Button>
+                    </div>
+                </div>
+
+                <div className="px-6 py-5">
+                    <div className="mb-3.5 text-sm font-medium text-foreground">访问权限设置</div>
+                    <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm text-muted-foreground">选择范围</span>
+                        <Select<ShareScopeValue>
+                            ariaLabel="选择范围"
+                            appearance="field"
+                            value={scopeValue}
+                            open={scopeOpen}
+                            onOpenChange={setScopeOpen}
+                            disabled={loading || submitting}
+                            loading={submitting}
+                            onSelect={(next) => void handleScopeChange(next)}
+                            className="w-56"
+                            options={SHARE_SCOPE_OPTIONS}
+                        />
+                    </div>
+                </div>
+            </div>
+        </AppModal>
     );
 }

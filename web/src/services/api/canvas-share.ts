@@ -5,6 +5,7 @@ import { http } from "@/services/api/request";
 export type CanvasShareStatus = {
     enabled: boolean;
     token?: string;
+    expiresDays?: number;
     expiresAt?: string;
     createdAt?: string;
 };
