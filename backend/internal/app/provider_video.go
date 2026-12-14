@@ -132,7 +132,11 @@ func runVideoTaskWithPolicy(ctx context.Context, input canvasGenerationInput, po
 		}
 		status := strings.ToLower(stringField(state, "status"))
 		if status == "completed" || status == "succeeded" || status == "success" || status == "done" {
-			if videoURL := newAPIVideoResultURL(state); videoURL != "" {
+			videoURL := newAPIVideoResultURL(state)
+			if outcome, handled, err := archivePolledVideo(ctx, input.Config, id, videoURL, "videos"); handled {
+				return outcome, err
+			}
+			if videoURL != "" {
 				data, mimeType, err := runVideoDownload(ctx, id, pollPolicy, func(ctx context.Context) ([]byte, string, error) {
 					return getProviderExternalBinary(withProviderRequestKind(ctx, "download"), input.Config, videoURL)
 				})
@@ -249,6 +253,9 @@ func runSeedanceVideosTask(ctx context.Context, input canvasGenerationInput, pol
 		status := strings.ToLower(stringField(state, "status"))
 		if status == "completed" || status == "succeeded" {
 			videoURL := stringField(state, "video_url")
+			if outcome, handled, err := archivePolledVideo(ctx, input.Config, id, videoURL, "seedance"); handled {
+				return outcome, err
+			}
 			if videoURL != "" {
 				data, mimeType, err := runVideoDownload(ctx, id, pollPolicy, func(ctx context.Context) ([]byte, string, error) {
 					return getExternalBinary(withProviderRequestKind(ctx, "download"), videoURL)
@@ -342,6 +349,9 @@ func runSeedanceAgentPlanVideoTask(ctx context.Context, input canvasGenerationIn
 			videoURL := stringField(content, "video_url")
 			if videoURL == "" {
 				return videoPollOutcome{}, fmt.Errorf("%s任务成功但没有返回视频 URL", providerName)
+			}
+			if outcome, handled, err := archivePolledVideo(ctx, input.Config, id, videoURL, "ark"); handled {
+				return outcome, err
 			}
 			data, mimeType, err := runVideoDownload(ctx, id, pollPolicy, func(ctx context.Context) ([]byte, string, error) {
 				return getExternalBinary(withProviderRequestKind(ctx, "download"), videoURL)
@@ -614,4 +624,18 @@ func seedanceErrorMessage(state map[string]interface{}) string {
 		return code
 	}
 	return ""
+}
+
+func archivePolledVideo(ctx context.Context, config providerConfig, id, raw, source string) (videoPollOutcome, bool, error) {
+	if raw != "" {
+		out, handled, err := recoverProtocolOutputs(ctx, config, []protocol.MediaReference{{URL: raw}}, &mediaCheckpoint{Mode: "video", SourceTaskID: id, LegacyPoll: source})
+		return videoPollOutcome{Done: handled, Result: out}, handled, err
+	}
+	task, ok := ctx.Value(mediaExecutionTaskKey{}).(model.Task)
+	metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext)
+	if !ok || task.Status != model.TaskStatusRunning || metadata.Service == nil {
+		return videoPollOutcome{}, false, nil
+	}
+	out, err := metadata.Service.queueProtocolVideoArchive(ctx, &task, config, id, protocol.RequestSpec{Method: "GET", Path: "/videos/" + id + "/content"}, nil, false)
+	return videoPollOutcome{Done: true, Result: out}, true, err
 }

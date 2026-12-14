@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/protocol"
+
 	"github.com/volcengine/volc-sdk-golang/base"
 )
 
@@ -78,6 +80,9 @@ func runVolcengineJiMengImageTask(ctx context.Context, input canvasGenerationInp
 		}
 		switch strings.ToLower(strings.TrimSpace(result.Data.Status)) {
 		case "done":
+			if out, handled, err := recoverProtocolOutputs(ctx, input.Config, jiMengImageReferences(result), &mediaCheckpoint{Mode: "image", SourceTaskID: taskID, LegacyPoll: "jimeng", ImageReceipt: directImageReceipt(ctx, input)}); handled {
+				return out, err
+			}
 			images, err := jiMengImageDataURLs(ctx, result)
 			if err != nil {
 				return nil, fmt.Errorf("即梦图片任务 %s 结果读取失败：%w", taskID, err)
@@ -204,4 +209,15 @@ func jiMengImageDimensions(value string) (int, int) {
 		return 0, 0
 	}
 	return width, height
+}
+
+func jiMengImageReferences(result jiMengResponse) []protocol.MediaReference {
+	var refs []protocol.MediaReference
+	for _, raw := range result.Data.ImageURLs {
+		refs = append(refs, protocol.MediaReference{URL: raw})
+	}
+	for _, data := range result.Data.BinaryDataBase64 {
+		refs = append(refs, protocol.MediaReference{DataURL: "data:image/png;base64," + strings.TrimSpace(data)})
+	}
+	return refs
 }

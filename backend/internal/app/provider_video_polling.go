@@ -88,6 +88,10 @@ func runVideoPollLoop(ctx context.Context, taskID string, policy videoPollPolicy
 		}
 		outcome, err := query(ctx)
 		if err != nil {
+			var saving *mediaRecoveryError
+			if errors.As(err, &saving) {
+				return nil, err
+			}
 			if !policy.RetryTransient {
 				retry, notFound := retryableVideoPollError(ctx, err)
 				if !retry || notFound || isTransientResponseDecodeError(err) || transientFailures >= policy.TransientRetryLimit {

@@ -18,7 +18,11 @@ import (
 
 const maxVideoPosterSourceBytes int64 = 256 << 20
 
-var videoPosterSlots = make(chan struct{}, 2)
+var mediaPreviewSlots = make(chan struct{}, 2)
+
+func videoPosterIdentity(id string) string {
+	return "derived:video-poster:v1:" + id
+}
 
 // EnsureResourceVideoPoster saves a reusable JPEG for a video owned by the
 // caller. The browser does not receive or re-upload the source video bytes.
@@ -30,10 +34,14 @@ func (s *Service) EnsureResourceVideoPoster(ctx context.Context, userID, id stri
 	if err != nil {
 		return nil, err
 	}
-	if source.Status != model.ResourceStatusReady || source.Kind != "video" || !strings.HasPrefix(source.MimeType, "video/") {
+	return s.ensureVideoPoster(ctx, userID, source, "")
+}
+
+func (s *Service) ensureVideoPoster(ctx context.Context, userID string, source *model.Resource, stagedPath string) (*model.Resource, error) {
+	if source.UserID != userID || source.Status != model.ResourceStatusReady || source.Kind != "video" || !strings.HasPrefix(source.MimeType, "video/") {
 		return nil, BadAuthRequest("只能为就绪的视频资源生成封面")
 	}
-	identity := "derived:video-poster:v1:" + source.ID
+	identity := videoPosterIdentity(source.ID)
 	result := s.videoPosterRequests.DoChan(source.ID, func() (any, error) {
 		existing, err := s.resourceForUploadKey(userID, normalizedResourceUploadKey([]string{identity}))
 		if err != nil {
@@ -52,17 +60,20 @@ func (s *Service) EnsureResourceVideoPoster(ctx context.Context, userID, id stri
 			return nil, BadAuthRequest("视频文件大小超出自动封面处理范围")
 		}
 
-		// The durable result belongs to the source, not the browser tab that
-		// requested it. Navigation does not cancel an already accepted job.
-		work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
+		// 按需补图可在标签页离开后完成，归档抽帧则必须遵守暂存原件的生命周期。
+		parent := ctx
+		if stagedPath == "" {
+			parent = context.WithoutCancel(ctx)
+		}
+		work, cancel := context.WithTimeout(parent, 45*time.Second)
 		defer cancel()
 		select {
-		case videoPosterSlots <- struct{}{}:
-			defer func() { <-videoPosterSlots }()
+		case mediaPreviewSlots <- struct{}{}:
+			defer func() { <-mediaPreviewSlots }()
 		case <-work.Done():
 			return nil, WrapAppError(http.StatusServiceUnavailable, "视频封面处理繁忙，请稍后重试", work.Err())
 		}
-		return s.createResourceVideoPoster(work, userID, source, identity)
+		return s.createResourceVideoPoster(work, userID, source, identity, stagedPath)
 	})
 	select {
 	case <-ctx.Done():
@@ -75,31 +86,18 @@ func (s *Service) EnsureResourceVideoPoster(ctx context.Context, userID, id stri
 	}
 }
 
-func (s *Service) createResourceVideoPoster(ctx context.Context, userID string, source *model.Resource, identity string) (*model.Resource, error) {
+func (s *Service) createResourceVideoPoster(ctx context.Context, userID string, source *model.Resource, identity, stagedPath string) (*model.Resource, error) {
 	dir, err := os.MkdirTemp("", "yingce-video-poster-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	inputPath, outputPath := filepath.Join(dir, "source"), filepath.Join(dir, "poster.jpg")
-	input, err := os.Create(inputPath)
-	if err != nil {
-		return nil, err
-	}
-	stream, err := s.openResourceRange(userID, source, "")
-	if err != nil {
-		_ = input.Close()
-		return nil, WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
-	}
-	stop := context.AfterFunc(ctx, func() { _ = stream.Body.Close() })
-	size, copyErr := io.Copy(input, io.LimitReader(stream.Body, maxVideoPosterSourceBytes+1))
-	stop()
-	_ = stream.Body.Close()
-	if err := errors.Join(copyErr, input.Close(), ctx.Err()); err != nil {
-		return nil, WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
-	}
-	if size <= 0 || size > maxVideoPosterSourceBytes {
-		return nil, BadAuthRequest("视频文件大小超出自动封面处理范围")
+	inputPath, outputPath := stagedPath, filepath.Join(dir, "poster.jpg")
+	if inputPath == "" {
+		inputPath = filepath.Join(dir, "source")
+		if err := s.stagePosterSource(ctx, userID, source, inputPath); err != nil {
+			return nil, err
+		}
 	}
 	if err := renderResourceVideoPoster(ctx, inputPath, outputPath); err != nil {
 		return nil, WrapAppError(http.StatusUnprocessableEntity, "无法从原视频提取首帧", err)
@@ -118,6 +116,29 @@ func (s *Service) createResourceVideoPoster(ctx context.Context, userID string, 
 		return nil, err
 	}
 	return s.UploadResourceFile(userID, "video-poster.jpg", info.Size(), "image", config.Width, config.Height, 0, output, identity)
+}
+
+func (s *Service) stagePosterSource(ctx context.Context, userID string, source *model.Resource, inputPath string) error {
+	input, err := os.Create(inputPath)
+	if err != nil {
+		return err
+	}
+	stream, err := s.openResourceRange(userID, source, "")
+	if err != nil {
+		_ = input.Close()
+		return WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = stream.Body.Close() })
+	size, copyErr := io.Copy(input, io.LimitReader(stream.Body, maxVideoPosterSourceBytes+1))
+	stop()
+	_ = stream.Body.Close()
+	if err := errors.Join(copyErr, input.Close(), ctx.Err()); err != nil {
+		return WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
+	}
+	if size <= 0 || size > maxVideoPosterSourceBytes {
+		return BadAuthRequest("视频文件大小超出自动封面处理范围")
+	}
+	return nil
 }
 
 func renderResourceVideoPoster(ctx context.Context, input, output string) error {

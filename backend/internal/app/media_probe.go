@@ -137,16 +137,27 @@ func mediaProbeTag(tags map[string]string, key string) string {
 // probeStoredResourceMedia 探测已保存资源：本地存储直接读文件；对象存储只下载文件头
 // （mediaProbeRemoteHeadBytes），并在读取卡住时由看门狗关闭读取流。
 func (s *Service) probeStoredResourceMedia(ctx context.Context, resource *model.Resource) (mediaProbeInfo, error) {
+	return s.probeStoredMediaBytes(ctx, resource, mediaProbeRemoteHeadBytes)
+}
+
+func (s *Service) probeStoredMediaBytes(ctx context.Context, resource *model.Resource, maxBytes int64) (mediaProbeInfo, error) {
 	if resource == nil || resource.Status != model.ResourceStatusReady || strings.TrimSpace(resource.ObjectKey) == "" {
 		return mediaProbeInfo{}, errors.New("资源未就绪")
 	}
 	if !mediaProbeAvailable() {
 		return mediaProbeInfo{}, errMediaProbeUnavailable
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if resource.Provider == "local" {
 		return probeMediaFile(ctx, filepath.Join(s.dataDir, "resources", filepath.FromSlash(resource.ObjectKey)))
 	}
-	stream, err := s.openResourceRange(resource.UserID, resource, fmt.Sprintf("bytes=0-%d", mediaProbeRemoteHeadBytes-1))
+	rangeHeader := ""
+	if maxBytes < resource.Size || resource.Size <= 0 {
+		rangeHeader = fmt.Sprintf("bytes=0-%d", maxBytes-1)
+	}
+	stream, err := s.openResourceRange(resource.UserID, resource, rangeHeader)
 	if err != nil {
 		return mediaProbeInfo{}, err
 	}
@@ -156,13 +167,15 @@ func (s *Service) probeStoredResourceMedia(ctx context.Context, resource *model.
 		_ = stream.Body.Close()
 	})
 	defer watchdog.Stop()
+	stop := context.AfterFunc(ctx, func() { _ = stream.Body.Close() })
+	defer stop()
 	defer stream.Body.Close()
 	file, err := os.CreateTemp("", "yingce-probe-*")
 	if err != nil {
 		return mediaProbeInfo{}, err
 	}
 	defer os.Remove(file.Name())
-	_, copyErr := io.Copy(file, io.LimitReader(stream.Body, mediaProbeRemoteHeadBytes))
+	_, copyErr := io.Copy(file, io.LimitReader(stream.Body, maxBytes))
 	closeErr := file.Close()
 	if copyErr != nil {
 		if stalled.Load() {

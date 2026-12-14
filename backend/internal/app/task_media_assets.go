@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 // A deleted canvas/project must not be resurrected by an old download worker.
@@ -19,6 +20,7 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 	if id == "" {
 		return "", nil
 	}
+	independent := task.SubmissionHash != "" && isCanvasMediaResult(*task) && canvasSubmissionFromInput(task.InputJSON).ServerDelivery
 	canvas, err := s.repo.CanvasProjectForUser(task.UserID, id)
 	if err == nil {
 		id = canvas.ProjectID
@@ -27,9 +29,15 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 		}
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
+	} else if independent {
+		// 已接单的作品仍属于原工作区。画布移除后只存任务原件，不恢复画布或往其他项目挂载。
+		return "", nil
 	}
 	project, err := s.repo.ProjectForUser(task.UserID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
+		if independent {
+			return "", nil
+		}
 		// 电商任务的 projectId 是电商项目 ID：作品只进素材库，不挂业务项目素材库。
 		if _, ecommerceErr := s.repo.EcommerceProject(task.UserID, id); ecommerceErr == nil {
 			return "", nil
@@ -42,6 +50,9 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 		return "", err
 	}
 	if project.Status == model.ProjectStatusArchived {
+		if independent {
+			return "", nil
+		}
 		return "", BadAuthRequest("项目已归档，无法恢复作品")
 	}
 	return project.ID, nil
@@ -97,15 +108,52 @@ func generationMediaAssetTitle(task model.Task, kind string, index, count int) s
 // Uses the same effect key and ID as browser materialization, so reconnecting
 // the canvas cannot create a second asset for a server-delivered output.
 func (s *Service) registerRecoveredMediaAssets(task model.Task) error {
-	projectID, err := s.mediaTaskProject(&task)
-	if err != nil {
-		return err
-	}
 	checkpoint, err := s.decodeMediaCheckpoint(&task)
 	if err != nil {
 		return err
 	}
+	if task.BillingOrderID != "" && isCanvasMediaResult(task) {
+		order, err := s.repo.LockMediaOrder(task.BillingOrderID)
+		if err != nil {
+			return err
+		}
+		if !mediaOrderAllowsDelivery(task, *order, checkpoint) {
+			return repository.ErrTaskStateConflict
+		}
+	}
+	return s.registerMediaItems(task, checkpoint.Mode, checkpoint.Items)
+}
+
+// 空的序号列表表示整批完成，部分交付和补交只登记指定的原始序号。
+func (s *Service) registerMediaItems(task model.Task, mode string, items []mediaCheckpointItem, indices ...int) error {
 	representations, err := s.repo.AssetRepresentationsForTask(task.ID)
+	if err != nil {
+		return err
+	}
+	registered := make(map[string]bool, len(representations))
+	for _, r := range representations {
+		if r.AssetVersionID != "" {
+			registered[r.ResourceID] = true
+		}
+	}
+	pending := make([]int, 0, len(items))
+	if len(indices) == 0 {
+		for i := range items {
+			if !registered[items[i].ResourceID] {
+				pending = append(pending, i)
+			}
+		}
+	} else {
+		for _, i := range indices {
+			if !registered[items[i].ResourceID] {
+				pending = append(pending, i)
+			}
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	projectID, err := s.mediaTaskProject(&task)
 	if err != nil {
 		return err
 	}
@@ -120,22 +168,13 @@ func (s *Service) registerRecoveredMediaAssets(task model.Task) error {
 			return err
 		}
 	}
-	for index, item := range checkpoint.Items {
-		registered := false
-		for _, representation := range representations {
-			if representation.ResourceID == item.ResourceID && representation.AssetVersionID != "" {
-				registered = true
-				break
-			}
-		}
-		if registered {
-			continue
-		}
+	for _, index := range pending {
+		item := items[index]
 		resource, err := s.repo.ResourceForUser(task.UserID, item.ResourceID)
 		if err != nil {
 			return err
 		}
-		if resource.Status != model.ResourceStatusReady {
+		if resource.Status != model.ResourceStatusReady || resource.Kind != mode {
 			return errors.New("作品文件尚未保存完成")
 		}
 		effectKey := fmt.Sprintf("materialize:%s:%d", task.ID, index)
@@ -149,18 +188,22 @@ func (s *Service) registerRecoveredMediaAssets(task model.Task) error {
 		now := time.Now()
 		url := workspaceResourceFileURL(task.UserID, resource.ID)
 		data := map[string]any{"storageKey": "resource:" + resource.ID, "mimeType": resource.MimeType, "bytes": resource.Size, "width": resource.Width, "height": resource.Height, "durationMs": resource.DurationMs}
-		if checkpoint.Mode == "image" {
+		if mode == "image" {
 			data["dataUrl"] = url
 		} else {
 			data["url"] = url
 		}
-		title := generationMediaAssetTitle(task, checkpoint.Mode, index, len(checkpoint.Items))
-		librarySaved := task.WorkbenchKind == checkpoint.Mode && (checkpoint.Mode == model.WorkbenchKindImage || checkpoint.Mode == model.WorkbenchKindVideo)
+		title := generationMediaAssetTitle(task, mode, index, len(items))
+		librarySaved := task.WorkbenchKind == mode && (mode == model.WorkbenchKindImage || mode == model.WorkbenchKindVideo)
 		metadata := map[string]any{"source": "generation-task", "librarySaved": librarySaved, "generationEffectKey": effectKey, "taskId": task.ID, "outputIndex": index}
 		if projectID != "" {
 			metadata["projectIds"] = []string{projectID}
 		}
-		payload, err := json.Marshal(map[string]any{"id": assetID, "kind": checkpoint.Mode, "category": model.AssetCategoryMaterial, "status": model.AssetVersionStatusConfirmed, "source": "生成任务", "title": title, "coverUrl": url, "tags": []string{"生成"}, "createdAt": now.UTC().Format(time.RFC3339Nano), "updatedAt": now.UTC().Format(time.RFC3339Nano), "data": data, "metadata": metadata})
+		coverURL := url
+		if item.VideoPreview != nil {
+			coverURL = item.VideoPreview.Content
+		}
+		payload, err := json.Marshal(map[string]any{"id": assetID, "kind": mode, "category": model.AssetCategoryMaterial, "status": model.AssetVersionStatusConfirmed, "source": "生成任务", "title": title, "coverUrl": coverURL, "tags": []string{"生成"}, "createdAt": now.UTC().Format(time.RFC3339Nano), "updatedAt": now.UTC().Format(time.RFC3339Nano), "data": data, "metadata": metadata})
 		if err != nil {
 			return err
 		}
@@ -171,7 +214,7 @@ func (s *Service) registerRecoveredMediaAssets(task model.Task) error {
 		if err := validateStructuredStorageQuotaWithPolicy(usage, "asset", true, int64(len(payload)), policy.Resource); err != nil {
 			return err
 		}
-		asset := &model.Asset{ID: assetID, UserID: task.UserID, CreatedBy: creator, Kind: checkpoint.Mode, Category: model.AssetCategoryMaterial, Status: model.AssetVersionStatusConfirmed, Title: title, PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now}
+		asset := &model.Asset{ID: assetID, UserID: task.UserID, CreatedBy: creator, Kind: mode, Category: model.AssetCategoryMaterial, Status: model.AssetVersionStatusConfirmed, Title: title, PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now}
 		if err := s.repo.UpsertAsset(asset); err != nil {
 			return err
 		}

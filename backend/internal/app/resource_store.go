@@ -25,6 +25,10 @@ import (
 	"yingce/backend/internal/model"
 )
 
+func (s *Service) resourceObjectPath(key string) string {
+	return filepath.Join(s.dataDir, "resources", filepath.FromSlash(key))
+}
+
 func (s *Service) UploadResource(userID string, header *multipart.FileHeader, kind string, width int, height int, durationMs int64, uploadIdentity ...string) (*model.Resource, error) {
 	return s.uploadResource(userID, header, kind, width, height, durationMs, false, uploadIdentity...)
 }
@@ -256,7 +260,7 @@ func (s *Service) openResourceRange(userID string, resource *model.Resource, ran
 		return nil, BadAuthRequest("资源尚未上传完成")
 	}
 	if resource.Provider == "local" {
-		body, err := os.Open(filepath.Join(s.dataDir, "resources", filepath.FromSlash(resource.ObjectKey)))
+		body, err := os.Open(s.resourceObjectPath(resource.ObjectKey))
 		if err != nil {
 			return nil, err
 		}

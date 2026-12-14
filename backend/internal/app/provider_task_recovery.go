@@ -139,6 +139,11 @@ func (s *Service) AdminRecoverVideoByURL(ctx context.Context, actor *model.User,
 	if task.Status != model.TaskStatusFailed {
 		return nil, BadAuthRequest("只能恢复失败的视频任务")
 	}
+	if task.BillingOrderID != "" {
+		if err := s.checkVideoRecoveryOrder(task); err != nil {
+			return nil, err
+		}
+	}
 	if strings.TrimSpace(providerRequestID) != "" {
 		task.ProviderRequestID = strings.TrimSpace(providerRequestID)
 	}
@@ -310,6 +315,17 @@ func recoveryURLForAudit(value *url.URL) string {
 	return value.Scheme + "://" + value.Host + value.Path
 }
 
+func (s *Service) checkVideoRecoveryOrder(task *model.Task) error {
+	order, err := s.mediaRecoveryOrder(task)
+	if err != nil {
+		return err
+	}
+	if order.TeamID != "" && order.Status == model.BillingStatusRefunded {
+		return BadAuthRequest("团队订单已退款，请在重试保存时明确选择结算方式")
+	}
+	return nil
+}
+
 func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, claimUserID string) (*ProviderTaskQueryResult, error) {
 	billing := s.taskBilling()
 	if task == nil || task.ID == "" {
@@ -342,12 +358,8 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 		return nil, BadAuthRequest("该任务没有可恢复的上游任务 ID")
 	}
 	if task.BillingOrderID != "" {
-		order, err := s.repo.BillingOrder(task.BillingOrderID)
-		if err != nil {
+		if err := s.checkVideoRecoveryOrder(task); err != nil {
 			return nil, err
-		}
-		if order.UserID != task.UserID || order.TaskID != task.ID {
-			return nil, BadAuthRequest("任务与计费订单归属不一致")
 		}
 	}
 

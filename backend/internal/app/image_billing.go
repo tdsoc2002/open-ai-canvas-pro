@@ -17,6 +17,7 @@ import (
 	"yingce/backend/internal/imagebilling"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
+	"yingce/backend/internal/repository"
 )
 
 func imageBillingReservation(intent ModelRequestIntent) (int64, int64, error) {
@@ -56,6 +57,60 @@ func imagePricingSnapshot(p *model.ImagePricing, pricing groupPricing) (*model.I
 	return imagebilling.MapPrices(p, pricing.convertPrice)
 }
 
+var errImageCountMismatch = errors.New("腾讯 VOD OG 返回图片张数与请求不一致，不能按原张数结算")
+
+// 只保留复核用量需要的证据，重启后无需再次下载图片或提交模型。
+type imageReceipt struct {
+	Inputs   int            `json:"inputs"`
+	Expected int            `json:"expected,omitempty"`
+	Usage    map[string]any `json:"usage,omitempty"`
+}
+
+// 退款授权绑定原订单，仅用于整单恢复。部分作品和普通历史查询不使用该授权。
+func mediaOrderAllowsDelivery(task model.Task, order model.BillingOrder, cp *mediaCheckpoint) bool {
+	teamID, team := model.TeamIDFromContentKey(task.UserID)
+	if order.ID == "" || order.ID != task.BillingOrderID || order.TaskID != task.ID || team && order.TeamID != teamID || !team && (order.TeamID != "" || order.UserID != task.UserID) {
+		return false
+	}
+	if cp != nil && cp.RefundedBilling != "" {
+		return order.Status == model.BillingStatusRefunded && cp.RefundedOrderID == order.ID && (cp.RefundedBilling == refundedBillingWaive || !team && cp.RefundedBilling == refundedBillingCharge)
+	}
+	switch order.Status {
+	case model.BillingStatusRunning, model.BillingStatusReserved, model.BillingStatusSettled, model.BillingStatusUncertain:
+		return true
+	}
+	return false
+}
+
+func (s *Service) recordArchivedImageUsage(ctx context.Context, task *model.Task, cp *mediaCheckpoint, items []any) error {
+	receipt := cp.ImageReceipt
+	if receipt.Expected != 0 && receipt.Expected != len(items) {
+		return errImageCountMismatch
+	}
+	if task.BillingOrderID == "" {
+		return nil
+	}
+	order, err := s.mediaRecoveryOrder(task)
+	if err != nil {
+		return err
+	}
+	var recovery *model.Task
+	if order.Status == model.BillingStatusRefunded {
+		if !mediaOrderAllowsDelivery(*task, *order, cp) {
+			return repository.ErrTaskStateConflict
+		}
+		if cp.RefundedBilling == refundedBillingWaive {
+			return nil
+		}
+		recovery = task
+	}
+	refs := make([]protocol.MediaReference, len(items))
+	for i := range refs {
+		refs[i].Metadata = cp.Items[i].Reference.Metadata
+	}
+	return s.persistImageUsage(ctx, order, providerConfig{}, receipt.Inputs, &protocol.Result{Images: refs, Usage: receipt.Usage}, items, recovery)
+}
+
 func recordProtocolImageUsage(ctx context.Context, input canvasGenerationInput, request protocol.GenerationRequest, result *protocol.Result) error {
 	if input.Mode != "image" || result == nil {
 		return nil
@@ -68,10 +123,14 @@ func recordProtocolImageUsage(ctx context.Context, input canvasGenerationInput, 
 	if err != nil {
 		return err
 	}
+	return metadata.Service.persistImageUsage(ctx, order, input.Config, len(request.Images), result, nil, nil)
+}
+
+func (s *Service) persistImageUsage(ctx context.Context, order *model.BillingOrder, config providerConfig, inputs int, result *protocol.Result, archived []any, recovery *model.Task) error {
 	if order.BillingMode != imagebilling.Mode && order.CostBillingMode != imagebilling.Mode {
 		return nil
 	}
-	usage := &model.ImageBillingUsage{InputImages: int64(len(request.Images)), Source: "provider_and_request"}
+	usage := &model.ImageBillingUsage{InputImages: int64(inputs), Source: "provider_and_request"}
 	needsPixels := func(pricing *model.ImagePricing) bool {
 		return pricing != nil && !(len(pricing.OutputTiers) == 1 && pricing.OutputTiers[0].MaxPixels == 0)
 	}
@@ -90,6 +149,9 @@ func recordProtocolImageUsage(ctx context.Context, input canvasGenerationInput, 
 		}
 	}
 	for index := range result.Images {
+		if archived != nil && archived[index] == nil {
+			continue
+		}
 		reference := &result.Images[index]
 		output := model.ImageOutputUsage{Index: index}
 		if size, ok := reference.Metadata["size"].(string); ok {
@@ -101,8 +163,15 @@ func recordProtocolImageUsage(ctx context.Context, input canvasGenerationInput, 
 				return errors.New("上游图片尺寸格式无效，需核对费用")
 			}
 		}
-		if measurePixels && (output.Width == 0 || output.Height == 0) {
-			data, mime, downloadErr := protocolMediaBytes(ctx, input.Config, *reference)
+		if measurePixels && archived != nil {
+			item := archived[index].(map[string]any)
+			width, height := int64(item["width"].(int)), int64(item["height"].(int))
+			if width <= 0 || height <= 0 || output.Width != 0 && output.Width != width || output.Height != 0 && output.Height != height {
+				return errors.New("图片实际尺寸与计费用量不一致，需核对费用")
+			}
+			output.Width, output.Height, usage.Source = width, height, "provider_and_media"
+		} else if measurePixels && (output.Width == 0 || output.Height == 0) {
+			data, mime, downloadErr := protocolMediaBytes(ctx, config, *reference)
 			if downloadErr != nil {
 				return downloadErr
 			}
@@ -116,7 +185,10 @@ func recordProtocolImageUsage(ctx context.Context, input canvasGenerationInput, 
 		}
 		usage.Outputs = append(usage.Outputs, output)
 	}
-	return metadata.Service.repo.RecordImageBillingUsage(order.ID, usage)
+	if recovery != nil {
+		return s.repo.RecordRecoveredImageUsage(recovery, usage)
+	}
+	return s.repo.RecordImageBillingUsage(order.ID, usage)
 }
 
 func imageProxyIntent(body []byte) (ModelRequestIntent, error) {

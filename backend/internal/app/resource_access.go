@@ -215,3 +215,22 @@ func (s *Service) PreparePublicResourceDelivery(id, expires, signature string, o
 	options.ExpiresAt = time.Unix(seconds, 0)
 	return s.prepareResourceDelivery(resource.UserID, resource, options, rangeHeader)
 }
+
+// 仅登录工作区的原件下载可绕过分发地址，公开分享仍使用原有签名和分发策略。
+func (s *Service) PrepareOriginalDownload(owner, id, byteRange string) (*ResourceDelivery, error) {
+	resource, err := s.repo.ResourceForUser(owner, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, NotFound("资源不存在或不可访问")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if resource.Kind != "image" && resource.Kind != "video" {
+		return nil, BadAuthRequest("仅支持图片和视频原件")
+	}
+	stream, err := s.openCheckedOriginal(resource, byteRange)
+	if err != nil {
+		return nil, err
+	}
+	return &ResourceDelivery{Resource: resource, Stream: stream, Access: &ResourceAccess{ResourceID: id, ActualVariant: assets.VariantOriginal, Delivery: assets.DeliveryProxy}}, nil
+}

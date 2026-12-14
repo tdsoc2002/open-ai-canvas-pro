@@ -274,7 +274,11 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 	}
 	switch input.Mode {
 	case "image":
-		return runImageTask(ctx, input)
+		result, err := runImageTask(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		return archiveDirectCanvasMedia(ctx, task, input, result)
 	case "text":
 		if input.AgentRequests != nil {
 			input, err = resolveAgentResourcePlaceholders(input, true)
@@ -298,9 +302,17 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		}
 		return result, taskErr
 	case "video":
-		return runVideoTask(ctx, input)
+		result, err := runVideoTask(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		return archiveDirectCanvasMedia(ctx, task, input, result)
 	case "audio":
-		return runAudioTask(ctx, input)
+		result, err := runAudioTask(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		return archiveDirectCanvasMedia(ctx, task, input, result)
 	default:
 		return nil, fmt.Errorf("不支持的生成模式：%s", input.Mode)
 	}

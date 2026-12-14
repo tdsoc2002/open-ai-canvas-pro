@@ -32,14 +32,14 @@ func protocolVideoArchiveName(taskID, upstreamID string) string {
 	return protocolVideoArchivePrefix + *mediaUploadKey(taskID+":"+upstreamID, 0)
 }
 
-func (s *Service) queueProtocolVideoArchive(ctx context.Context, task *model.Task, config providerConfig, taskID string, spec protocol.RequestSpec, result *protocol.Result) (map[string]interface{}, error) {
+func (s *Service) queueProtocolVideoArchive(ctx context.Context, task *model.Task, config providerConfig, taskID string, spec protocol.RequestSpec, result *protocol.Result, ranged bool) (map[string]interface{}, error) {
 	if taskID == "" {
 		return nil, errors.New("视频归档需要上游任务 ID")
 	}
 	name := protocolVideoArchiveName(task.ID, taskID)
 	checkpoint := &mediaCheckpoint{
 		Mode: "video", Items: []mediaCheckpointItem{{TempName: name}}, StartedAt: time.Now(),
-		VideoResultRequest: &spec, VideoResultTaskID: taskID,
+		VideoResultRequest: &spec, VideoResultTaskID: taskID, StandardVideo: !ranged,
 	}
 	if task.Status == model.TaskStatusRunning {
 		checkpoint.WaitingSince = checkpoint.StartedAt
@@ -56,11 +56,27 @@ func (s *Service) queueProtocolVideoArchive(ctx context.Context, task *model.Tas
 	return s.materializeTaskMedia(ctx, task, config, checkpoint)
 }
 
+func (s *Service) fetchVideoContent(ctx context.Context, task *model.Task, config providerConfig, cp *mediaCheckpoint, replacementBytes int64) ([]byte, error) {
+	if cp.StandardVideo {
+		data, _, err := s.downloadProtocolVideoResult(ctx, task, config, cp, replacementBytes)
+		return data, err
+	}
+	return s.fetchProtocolVideoArchive(ctx, task.UserID, config, *cp.VideoResultRequest, s.mediaTempPath(cp.Items[0].TempName), replacementBytes)
+}
+
 func (s *Service) prepareProtocolVideoArchive(ctx context.Context, task *model.Task, config providerConfig, checkpoint *mediaCheckpoint) error {
 	item := &checkpoint.Items[0]
 	resource, err := s.resourceForUploadKey(task.UserID, mediaUploadKey(task.ID, 0))
-	if err != nil || (resource != nil && resource.Status == model.ResourceStatusReady) {
+	if err != nil {
 		return err
+	}
+	if resource != nil && resource.Status == model.ResourceStatusReady {
+		if err := s.verifyTaskMediaResource(task.UserID, resource); !errors.Is(err, errMediaObjectMissing) {
+			if err != nil && checkpoint.StandardVideo && item.TempName != "" && item.SHA256 != "" {
+				return nil
+			}
+			return err
+		}
 	}
 	if item.TempName == "" {
 		item.TempName = protocolVideoArchiveName(task.ID, checkpoint.VideoResultTaskID)
@@ -82,7 +98,7 @@ func (s *Service) prepareProtocolVideoArchive(ctx context.Context, task *model.T
 		return err
 	}
 	spec := *checkpoint.VideoResultRequest
-	data, err := s.fetchProtocolVideoArchive(ctx, task.UserID, config, spec, path)
+	data, err := s.fetchVideoContent(ctx, task, config, checkpoint, 0)
 	if err != nil {
 		return err
 	}
@@ -110,15 +126,13 @@ func (s *Service) prepareProtocolVideoArchive(ctx context.Context, task *model.T
 	if err != nil {
 		return err
 	}
-	items, err := s.stageProtocolMediaReferences("video", manifest.Videos)
-	if err != nil {
-		return err
-	}
-	checkpoint.Items, checkpoint.VideoResultRequest = items, nil
+	checkpoint.SourceTaskID = checkpoint.VideoResultTaskID
+	checkpoint.Manifest = checkpoint.VideoResultRequest
+	checkpoint.VideoResultRequest = nil
 	if len(manifest.Usage) > 0 {
 		checkpoint.VideoUsage = manifest.Usage
 	}
-	return s.saveMediaCheckpoint(task, checkpoint, "download")
+	return s.stageProtocolMediaReferences(task, checkpoint, manifest.Videos)
 }
 
 type protocolVideoResume struct {
@@ -127,7 +141,7 @@ type protocolVideoResume struct {
 	Source string `json:"source"`
 }
 
-func (s *Service) fetchProtocolVideoArchive(ctx context.Context, userID string, config providerConfig, spec protocol.RequestSpec, path string) ([]byte, error) {
+func (s *Service) fetchProtocolVideoArchive(ctx context.Context, userID string, config providerConfig, spec protocol.RequestSpec, path string, replacementBytes int64) ([]byte, error) {
 	if _, err := s.prepareMediaStaging(); err != nil {
 		return nil, err
 	}
@@ -171,7 +185,7 @@ func (s *Service) fetchProtocolVideoArchive(ctx context.Context, userID string, 
 				stall.Stop()
 				return false, nil
 			}
-			maxBytes, err := s.protocolVideoStagingCapacity(userID)
+			maxBytes, err := s.protocolVideoStagingCapacity(userID, replacementBytes)
 			if err != nil {
 				return true, err
 			}
@@ -374,7 +388,7 @@ func removeProtocolVideoPartial(part, state string) error {
 	return nil
 }
 
-func inspectProtocolVideoArchive(ctx context.Context, path string) (string, error) {
+func inspectProtocolVideoArchive(ctx context.Context, path string, ranged bool) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -384,7 +398,7 @@ func inspectProtocolVideoArchive(ctx context.Context, path string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if info.Size() > maxProtocolVideoArchiveBytes {
+	if ranged && info.Size() > maxProtocolVideoArchiveBytes {
 		return "", errProtocolVideoArchiveSize
 	}
 	var header [512]byte
@@ -417,38 +431,9 @@ func inspectProtocolVideoArchive(ctx context.Context, path string) (string, erro
 		if verifyCtx.Err() != nil {
 			return "", verifyCtx.Err()
 		}
-		return "", fmt.Errorf("视频数据包校验失败：%w", err)
+		return "", fmt.Errorf("%w：视频数据包校验失败", errInvalidArchivedVideo)
 	}
 	return mimeType, nil
-}
-
-func (s *Service) verifyProtocolVideoResource(userID string, resource *model.Resource) error {
-	if resource.Provider == "local" {
-		path := filepath.Join(s.dataDir, "resources", filepath.FromSlash(resource.ObjectKey))
-		info, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() || info.Size() != resource.Size {
-			return errors.New("本地归档视频与资源记录大小不一致")
-		}
-		if err := syncProtocolVideoFile(path); err != nil {
-			return err
-		}
-		return syncProtocolVideoDirectory(filepath.Dir(path))
-	}
-	stream, err := s.openResourceRange(userID, resource, "bytes=0-0")
-	if err != nil {
-		return err
-	}
-	defer stream.Body.Close()
-	if !(stream.StatusCode == http.StatusPartialContent && stream.ContentRange == fmt.Sprintf("bytes 0-0/%d", resource.Size) && stream.ContentLength == 1) &&
-		!(stream.StatusCode == http.StatusOK && stream.ContentLength == resource.Size) {
-		return errors.New("对象存储归档视频与资源记录大小不一致")
-	}
-	var b [1]byte
-	_, err = io.ReadFull(stream.Body, b[:])
-	return err
 }
 
 func validateArchiveMP4Boxes(ctx context.Context, file io.ReaderAt, size int64) error {

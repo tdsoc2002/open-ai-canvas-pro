@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 // 生成作品的本地兜底：平台对象存储写入失败时，作品先存到后端数据目录，任务照常
@@ -203,4 +204,40 @@ func (s *Service) taskMediaObjectWriter(task *model.Task, stagedPath string, fal
 		*fallbackCause = err
 		return "", nil
 	}
+}
+
+// 对象已占用配额，回读失败时只切换同一资源的位置，不重复创建或计费。
+func (s *Service) rescueUnreadableUpload(task *model.Task, cp *mediaCheckpoint, index int, remote *model.Resource, cause error) error {
+	item := cp.Items[index]
+	if item.TempName == "" || item.SHA256 == "" || remote.UploadKey == nil || *remote.UploadKey != *mediaUploadKey(task.ID, index) || (cp.VideoResultTaskID != "" && !cp.StandardVideo) || s.localFallbackRefusal(remote) != nil {
+		return cause
+	}
+	path := s.mediaTempPath(item.TempName)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != remote.Size {
+		return cause
+	}
+	digest, err := mediaFileDigest(path)
+	if err != nil || digest != item.SHA256 {
+		return cause
+	}
+	local := *remote
+	err = s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.CheckMediaRegistrationLease(task); err != nil {
+			return err
+		}
+		writer := Service{repo: tx, dataDir: s.dataDir}
+		if err := writer.fallbackTaskMediaToLocal(task, &local, path, cause); err != nil {
+			return err
+		}
+		if err := writer.verifyArchivedBytes(&local, digest); err != nil {
+			return err
+		}
+		return tx.MoveUnreadableToLocal(remote, local.ObjectKey)
+	})
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	*remote = local
+	return nil
 }

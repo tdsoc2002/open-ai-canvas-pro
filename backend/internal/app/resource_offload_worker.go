@@ -52,13 +52,10 @@ func (s *Service) startResourceOffloadWorker() {
 }
 
 func (s *Service) drainResourceOffloadJobs(ctx context.Context, limit int) {
-	owner := s.workerID
-	if owner == "" {
-		owner = newID()
-	}
 	// 同一轮里某个存储位置写入失败后，不再对它发起新的上传，只顺延剩余任务。
 	blocked := map[string]bool{}
 	for index := 0; index < limit && ctx.Err() == nil; index++ {
+		owner := newID()
 		job, err := s.repo.ClaimNextResourceOffloadJob(owner, resourceOffloadLease)
 		if err != nil {
 			slog.Warn("resource offload claim failed", "error", err)
@@ -88,10 +85,10 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 		return
 	}
 	if err != nil || resource.UserID != job.UserID || resource.Status != model.ResourceStatusReady || resource.Provider != "local" || resource.ObjectKey != job.LocalObjectKey {
-		if err != nil {
-			resource = nil
+		// 取消任务不具有删除对象的权限，删除由资源清理流程负责。
+		if err := s.repo.FinishResourceOffloadJob(job.ID, owner, model.ResourceOffloadStatusCancelled, map[string]any{"last_error": "资源已删除或已变更"}); err != nil {
+			slog.Warn("resource offload cancel failed", "jobId", job.ID, "error", err)
 		}
-		s.cancelResourceOffload(job, owner, resource, "资源已删除或已不使用这份本地文件")
 		return
 	}
 	// 转码会把播放副本状态写回资源行，等转码结束再切换，避免远端资源带上本地播放副本。
@@ -117,6 +114,12 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 		s.retryResourceOffload(job, owner, "local_open_failed", err.Error())
 		return
 	}
+	digest, err := s.offloadDigest(job)
+	if err != nil {
+		_ = file.Close()
+		s.retryResourceOffload(job, owner, "verify_failed", "本地原件无法核验，未覆盖远端对象")
+		return
+	}
 	target := &model.Resource{ID: resource.ID, UserID: resource.UserID, Kind: resource.Kind, Provider: job.TargetProvider, Endpoint: job.TargetEndpoint, Bucket: job.TargetBucket, StorageSettingID: job.TargetStorageSettingID, ObjectKey: job.TargetObjectKey, MimeType: resource.MimeType, Size: resource.Size}
 	setting, err := s.ossSettingForResourceRetry(job.UserID, target)
 	if err != nil {
@@ -129,6 +132,15 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 	etag, err := putOSSObjectContext(uploadCtx, s.storageSettingWithRuntimePolicy(setting), job.TargetObjectKey, resource.MimeType, resource.Size, file)
 	cancel()
 	_ = file.Close()
+	if err == nil {
+		target.Status = model.ResourceStatusReady
+		err = s.verifyArchivedBytes(target, digest)
+		if err != nil {
+			s.retryResourceOffload(job, owner, "verify_failed", "目标原件回读失败或内容不一致，保留本地文件")
+			s.logResourceOffload(job, resource, started, errors.New("对象存储补传校验失败"))
+			return
+		}
+	}
 	mediaStorageBreaker.record(key, err)
 	if err != nil {
 		blocked[key] = true
@@ -137,22 +149,9 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 		s.logResourceOffload(job, resource, started, err)
 		return
 	}
-	switched, err := s.repo.SwitchResourceToObjectStorage(job, etag)
-	if err != nil {
-		s.retryResourceOffload(job, owner, "switch_failed", err.Error())
+	if err := s.repo.CompleteVerifiedOffload(job, owner, etag, resource.PlaybackObjectKey, time.Now().Add(resourceOffloadLocalRetention)); err != nil {
+		s.retryResourceOffload(job, owner, "switch_failed", "资源位置或领取状态变化，保留副本等待核对")
 		return
-	}
-	if !switched {
-		latest, readErr := s.repo.Resource(job.ResourceID)
-		if readErr != nil {
-			latest = nil
-		}
-		s.cancelResourceOffload(job, owner, latest, "上传完成时资源已变化")
-		return
-	}
-	deleteAfter := time.Now().Add(resourceOffloadLocalRetention)
-	if err := s.repo.FinishResourceOffloadJob(job.ID, owner, model.ResourceOffloadStatusDone, map[string]any{"local_playback_key": resource.PlaybackObjectKey, "local_delete_after": &deleteAfter, "last_error_code": "", "last_error": ""}); err != nil {
-		slog.Warn("resource offload finish failed", "jobId", job.ID, "error", err)
 	}
 	if err := s.repo.ExpediteResourceOffloadJobs(job.TargetProvider, job.TargetEndpoint, job.TargetBucket, time.Now()); err != nil {
 		slog.Warn("resource offload expedite failed", "error", err)
@@ -160,28 +159,7 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 	s.logResourceOffload(job, resource, started, nil)
 }
 
-// cancelResourceOffload 结束不再需要的补传。资源已删除时，删除可能已上传的目标对象；
-// 资源行仍引用目标对象时（例如之后的重试直接上传成功）绝不删除它。
-func (s *Service) cancelResourceOffload(job *model.ResourceOffloadJob, owner string, resource *model.Resource, reason string) {
-	if resource == nil || resource.Status == model.ResourceStatusDeleted {
-		target := &model.Resource{ID: job.ResourceID, UserID: job.UserID, Provider: job.TargetProvider, Endpoint: job.TargetEndpoint, Bucket: job.TargetBucket, StorageSettingID: job.TargetStorageSettingID, ObjectKey: job.TargetObjectKey}
-		if setting, err := s.ossSettingForResource(job.UserID, target); err == nil {
-			if err := deleteOSSObject(s.storageSettingWithRuntimePolicy(setting), job.TargetObjectKey); err != nil {
-				slog.Warn("resource offload target cleanup failed", "jobId", job.ID, "error", err)
-			}
-		}
-	}
-	s.removeUnreferencedLocalObject(job.LocalObjectKey, "")
-	if err := s.repo.FinishResourceOffloadJob(job.ID, owner, model.ResourceOffloadStatusCancelled, map[string]any{"last_error": reason}); err != nil {
-		slog.Warn("resource offload cancel failed", "jobId", job.ID, "error", err)
-	}
-}
-
-func (s *Service) removeUnreferencedLocalObject(objectKey, playbackKey string) bool {
-	referenced, err := s.repo.LocalObjectReferenced(objectKey)
-	if err != nil || referenced {
-		return false
-	}
+func (s *Service) removeOffloadFiles(objectKey, playbackKey string) bool {
 	if err := s.deleteLocalResourceObject(objectKey); err != nil {
 		slog.Warn("resource offload local cleanup failed", "error", err)
 		return false
@@ -201,17 +179,86 @@ func (s *Service) cleanupOffloadedLocalFiles() {
 		return
 	}
 	for _, job := range jobs {
-		referenced, err := s.repo.LocalObjectReferenced(job.LocalObjectKey)
-		if err != nil {
-			continue
-		}
-		// 仍有资源行引用本地文件时保留文件，只结束清理，避免反复检查。
-		if referenced || s.removeUnreferencedLocalObject(job.LocalObjectKey, job.LocalPlaybackKey) {
-			if err := s.repo.MarkResourceOffloadLocalDeleted(job.ID); err != nil {
-				slog.Warn("resource offload cleanup mark failed", "jobId", job.ID, "error", err)
+		if err := s.cleanupOffloadCopy(&job); err != nil {
+			_, statErr := os.Lstat(s.resourceObjectPath(job.LocalObjectKey))
+			missing := errors.Is(statErr, os.ErrNotExist)
+			if deferErr := s.repo.DeferOffloadCleanup(&job, missing); deferErr != nil {
+				slog.Warn("更新补传副本清理计划失败", "jobId", job.ID, "error", deferErr)
 			}
 		}
 	}
+}
+
+func (s *Service) cleanupOffloadCopy(job *model.ResourceOffloadJob) error {
+	resource, err := s.repo.ResourceForUser(job.UserID, job.ResourceID)
+	if err != nil {
+		return err
+	}
+	if resource.Provider != job.TargetProvider || resource.ObjectKey != job.TargetObjectKey || resource.Endpoint != job.TargetEndpoint || resource.Bucket != job.TargetBucket {
+		return errors.New("补传对象已变化")
+	}
+	digest, err := s.offloadDigest(job)
+	if err != nil {
+		return err
+	}
+	if err = s.verifyArchivedBytes(resource, digest); err != nil {
+		return s.restoreOffloadCopy(resource, job, digest)
+	}
+	return s.repo.CleanupVerifiedCopy(job, func() error {
+		if !s.removeOffloadFiles(job.LocalObjectKey, job.LocalPlaybackKey) {
+			return errors.New("本地副本清理失败")
+		}
+		return nil
+	})
+}
+
+func (s *Service) offloadDigest(job *model.ResourceOffloadJob) (string, error) {
+	path := s.resourceObjectPath(job.LocalObjectKey)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() != job.Size {
+		return "", errMediaObjectMissing
+	}
+	digest, err := mediaFileDigest(path)
+	if err != nil || job.TaskID == "" {
+		return digest, err
+	}
+	task, err := s.repo.TaskForUser(job.UserID, job.TaskID)
+	if err != nil {
+		return "", err
+	}
+	if task.MediaRecoveryJSON != "" {
+		cp, err := s.decodeMediaCheckpoint(task)
+		if err != nil {
+			return "", err
+		}
+		for _, item := range cp.Items {
+			if item.ResourceID == job.ResourceID && item.SHA256 != "" && item.SHA256 != digest {
+				return "", errMediaObjectMissing
+			}
+		}
+	}
+	return digest, nil
+}
+
+// 只能恢复任务加密记录中与同一输出绑定、摘要一致的原件。
+func (s *Service) restoreOffloadCopy(resource *model.Resource, job *model.ResourceOffloadJob, digest string) error {
+	task, err := s.repo.TaskForUser(job.UserID, job.TaskID)
+	if err != nil {
+		return err
+	}
+	cp, err := s.decodeMediaCheckpoint(task)
+	if err != nil {
+		return err
+	}
+	for i, item := range cp.Items {
+		if item.ResourceID == resource.ID && item.SHA256 != "" && item.SHA256 == digest && resource.UploadKey != nil && *resource.UploadKey == *mediaUploadKey(task.ID, i) {
+			return s.repo.RestoreVerifiedLocal(job)
+		}
+	}
+	return errors.New("本地副本与归档记录不一致")
 }
 
 func (s *Service) logResourceOffload(job *model.ResourceOffloadJob, resource *model.Resource, started time.Time, err error) {

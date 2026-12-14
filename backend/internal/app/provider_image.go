@@ -275,6 +275,8 @@ func geminiImageDataURLs(payload map[string]interface{}) ([]map[string]string, e
 			return nil, errors.New(message)
 		}
 	}
+	missing := 0
+	var invalid error
 	candidates, _ := payload["candidates"].([]interface{})
 	images := make([]map[string]string, 0)
 	for _, candidateValue := range candidates {
@@ -291,17 +293,25 @@ func geminiImageDataURLs(payload map[string]interface{}) ([]map[string]string, e
 				data := strings.TrimSpace(stringField(inlineData, "data"))
 				mimeType := firstNonEmptyString(stringField(inlineData, "mimeType"), stringField(inlineData, "mime_type"))
 				if data == "" {
+					missing++
+					images = append(images, nil)
 					continue
 				}
 				if mimeType == "" {
 					mimeType = "image/png"
 				}
 				if !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
-					return nil, fmt.Errorf("Gemini Images 返回了非图片 MIME 类型：%s", mimeType)
+					invalid = fmt.Errorf("Gemini Images 返回了非图片 MIME 类型：%s", mimeType)
+					missing++
+					images = append(images, nil)
+					continue
 				}
 				decoded, err := base64.StdEncoding.DecodeString(data)
 				if err != nil {
-					return nil, fmt.Errorf("Gemini Images 返回的图片数据无效：%w", err)
+					invalid = fmt.Errorf("Gemini Images 返回的图片数据无效：%w", err)
+					missing++
+					images = append(images, nil)
+					continue
 				}
 				images = append(images, map[string]string{"dataUrl": dataURL(mimeType, decoded)})
 				continue
@@ -310,11 +320,17 @@ func geminiImageDataURLs(payload map[string]interface{}) ([]map[string]string, e
 			if fileData != nil {
 				if fileURL := firstNonEmptyString(stringField(fileData, "fileUri"), stringField(fileData, "file_uri")); fileURL != "" {
 					images = append(images, map[string]string{"dataUrl": fileURL})
+				} else {
+					missing++
+					images = append(images, nil)
 				}
 			}
 		}
 	}
-	if len(images) == 0 {
+	if len(images) == missing {
+		if invalid != nil {
+			return nil, invalid
+		}
 		return nil, errors.New("Gemini Images 接口没有返回图片")
 	}
 	return images, nil
@@ -465,6 +481,13 @@ func runVolcengineArkImageTask(ctx context.Context, input canvasGenerationInput)
 	if err := postJSON(ctx, input.Config, "/images/generations", body, &payload); err != nil {
 		return nil, err
 	}
+	if task, ok := ctx.Value(mediaExecutionTaskKey{}).(model.Task); ok && task.Status == model.TaskStatusRunning && isCanvasMediaResult(task) {
+		images, err := imageDataURLs(payload)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"mode": "image", "images": images}, nil
+	}
 	images, err := volcengineArkImageDataURLs(ctx, input.Config, payload)
 	if err != nil {
 		return nil, err
@@ -581,16 +604,21 @@ func imageDataURLs(payload imageResponse) ([]map[string]string, error) {
 		return nil, errors.New("接口没有返回图片")
 	}
 	images := make([]map[string]string, 0, len(payload.Data))
+	usable := false
 	for _, item := range payload.Data {
 		if b64, ok := item["b64_json"].(string); ok && b64 != "" {
-			images = append(images, map[string]string{"dataUrl": "data:image/png;base64," + b64})
+			usable = true
+			images = append(images, map[string]string{"dataUrl": "data:image/png;base64," + b64, "url": stringField(item, "url")})
 			continue
 		}
 		if url, ok := item["url"].(string); ok && url != "" {
+			usable = true
 			images = append(images, map[string]string{"dataUrl": url})
+		} else {
+			images = append(images, nil)
 		}
 	}
-	if len(images) == 0 {
+	if !usable {
 		return nil, errors.New("接口没有返回可用图片")
 	}
 	return images, nil

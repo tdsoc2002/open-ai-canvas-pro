@@ -130,6 +130,29 @@ func (s *Service) cleanupDetachedUserResources(userID string, candidates []model
 			referenced[resourceID] = struct{}{}
 		}
 	}
+	// 旧检查点没有 recovery 索引；新任务也可能刚写完对象就中断，来不及登记资源 ID。
+	// 只有正常引用都未命中的上传记录才需要解密该账号的待归档检查点。
+	unindexed := make(map[string]string)
+	for _, resource := range candidates {
+		if _, found := referenced[resource.ID]; !found && resource.UploadKey != nil {
+			unindexed[*resource.UploadKey] = resource.ID
+		}
+	}
+	if len(unindexed) > 0 {
+		err := s.visitPendingMediaCheckpoints(userID, func(taskID string, checkpoint *mediaCheckpoint) {
+			for index, item := range checkpoint.Items {
+				if id := unindexed[*mediaUploadKey(taskID, index)]; id != "" {
+					referenced[id] = struct{}{}
+				}
+				if item.ResourceID != "" {
+					referenced[item.ResourceID] = struct{}{}
+				}
+			}
+		})
+		if err != nil {
+			return err
+		}
+	}
 	detached := make([]model.Resource, 0, len(candidates))
 	for _, resource := range candidates {
 		if _, exists := referenced[resource.ID]; !exists {
