@@ -13,9 +13,9 @@ describe("workspace credit gift mark", () => {
         expect(topBar.match(/<BalanceMark aria-hidden/g)).toHaveLength(2);
         expect(canvas).toContain('<WorkspaceCreditGiftMark className="is-compact" />');
         expect(canvas).not.toContain("Coins");
-        expect(mark).toContain("#FFB34A");
-        expect(mark).toContain("#12B8A8");
+        expect(mark).toContain("useThemePack()?.creditMark");
+        expect(mark).toContain("<Gift />");
         expect(css).toContain(".app-workspace-credit-gift");
-        expect(css).toContain("rotate(-8deg)");
+        expect(css).toContain(".app-workspace-credit-gift.is-compact svg");
     });
 });

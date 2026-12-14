@@ -115,7 +115,7 @@
     --joysee-home-stage-edge: color-mix(in srgb, var(--foreground) 6%, transparent);
     border-radius: 0;
     background: var(--creation-coast-background, var(--background)) !important;
-    box-shadow: inset 1px 0 0 var(--joysee-home-stage-edge);
+    border-inline-start: 1px solid var(--joysee-home-stage-edge);
 }
 :root[data-skin="joysee-minimal"].dark .app-user-workspace .app-workspace-shell.is-creation-workspace:has(.creation-home-scroll) .app-workspace-stage {
     --joysee-home-stage-edge: color-mix(in srgb, var(--foreground) 8%, transparent);
@@ -692,7 +692,7 @@
 }
 /* shared/model-picker 的 !important 位于 utilities 层，主题在同层覆盖真实触发器。 */
 @layer utilities {
-    :root[data-skin="joysee-minimal"] body :is(.creation-mode-menu.ant-dropdown .ant-dropdown-menu, .creation-control-popover.is-image-settings .creation-control-popover-surface) {
+    :root[data-skin="joysee-minimal"] body :is(.creation-mode-menu, .creation-control-popover.is-image-settings .creation-control-popover-surface) {
         --menu-radius: var(--r-2xl);
     }
     :root[data-skin="joysee-minimal"] .app-user-workspace .creation-launchpad .creation-model-picker.canvas-composer-model-picker {

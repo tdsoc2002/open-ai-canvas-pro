@@ -608,7 +608,9 @@ describe("site traffic explicit production wiring", () => {
         expect(create.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
         const composer = await source("pages/create/creation-workspace.tsx");
         expect(composer).toContain("onSubmit={props.onSubmit}");
-        expect(composer).toMatch(/<SubmitButton\b[^>]*disabled=\{interactionBusy \|\| !canSubmit\}[^>]*onClick=\{props\.onSubmit\}/);
+        const submit = composer.match(/<SubmitButton\b[\s\S]*?<\/SubmitButton>/)?.[0] ?? "";
+        expect(submit).toContain("disabled={interactionBusy || !canSubmit}");
+        expect(submit).toContain("onClick={props.onSubmit}");
     });
 
     test("new-canvas explicit handlers count once and destination auto-create effects do not count", async () => {
@@ -621,7 +623,8 @@ describe("site traffic explicit production wiring", () => {
         expect(await source("pages/create/creation-agent-entry.tsx")).not.toContain("trackSiteTrafficAction");
         const sidebar = await source("components/layout/workspace-sidebar-nav.tsx");
         expect(sidebar).toContain('if (item.to === "/" || item.to === "/create") trackSiteTrafficAction("open_create")');
-        expect(sidebar).toContain('if (item.to === "/ecommerce") trackSiteTrafficAction("open_ecommerce")');
+        expect(sidebar.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
+        expect(sidebar).not.toContain('trackSiteTrafficAction("open_ecommerce")');
     });
 });
 

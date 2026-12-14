@@ -30,9 +30,9 @@ describe("workspace route loading", () => {
         }
         expect(modules).toContain('projectDetail: preloadableLazy(() => import("@/pages/projects/detail"))');
         expect(modules).toContain('slug === "projects" && segments.length > 1');
-        expect(navigation).toMatch(/onPointerEnter=\{\(event\) => \{\s*events\?\.onPointerEnter\(event\);\s*preloadWorkspaceRoute\(linkTo\);/);
+        expect(navigation).toContain("onPointerEnter={() => preloadWorkspaceRoute(linkTo)}");
         expect(navigation).toContain("onPointerDown={() => preloadWorkspaceRoute(linkTo)}");
-        expect(navigation).toMatch(/onFocus=\{\(event\) => \{\s*events\?\.onFocus\(event\);\s*preloadWorkspaceRoute\(linkTo\);/);
+        expect(navigation).toContain("onFocus={() => preloadWorkspaceRoute(linkTo)}");
     });
 
     test("moves inspiration browsing to a sidebar route and hands prompts back to creation", () => {

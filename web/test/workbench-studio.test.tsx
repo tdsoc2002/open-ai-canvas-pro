@@ -393,7 +393,7 @@ test("必填素材未上传时，仍在禁用的批量提交按钮内展示火�
         document.body.innerHTML = renderToStaticMarkup(<ComposerFooter estimate={0.36} busy={false} disabledReason="请上传“商品原图”" onSubmit={() => {}} />);
         const footer = document.querySelector("footer")!;
         const button = footer.querySelector("button")!;
-        expect(button.querySelector('.anticon-fire[aria-hidden="true"] svg')).not.toBeNull();
+        expect(button.querySelector('[data-slot="submit-cost-icon"][aria-hidden="true"]')).not.toBeNull();
         expect(button.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("0.36");
         expect(button.getAttribute("aria-label")).toBe("Submit (预计消耗 0.36 积分)");
         expect(button.disabled).toBe(true);
