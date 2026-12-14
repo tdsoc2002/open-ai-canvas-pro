@@ -148,7 +148,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const mentionCanvasReferences = useMemo(() => canvasReferences.filter((item) => item.kind !== "tool" && (!canMentionReference || canMentionReference(item))), [canvasReferences, canMentionReference]);
     const activeMentionCanvasReferences = useMemo(() => mentionCanvasReferences.filter((item) => item.active), [mentionCanvasReferences]);
     const mentionAssetReferences = useMemo(() => (canMentionReference ? assetReferences.filter(canMentionReference) : assetReferences), [assetReferences, canMentionReference]);
-    const availableReferences = useMemo(() => [...(onSelectReference ? mentionCanvasReferences : activeMentionCanvasReferences), ...mentionAssetReferences], [onSelectReference, mentionCanvasReferences, activeMentionCanvasReferences, mentionAssetReferences]);
+    const availableReferences = useMemo(
+        () => [...(onSelectReference ? mentionCanvasReferences : activeMentionCanvasReferences), ...mentionAssetReferences],
+        [onSelectReference, mentionCanvasReferences, activeMentionCanvasReferences, mentionAssetReferences],
+    );
     // 只在有查询词时使用；空查询时菜单按连线节点、技能和素材库分类分组展示。
     const mentionQuery = mention?.query.trim().toLowerCase() || "";
     const filteredReferences = useMemo(

@@ -93,10 +93,7 @@ export function CanvasPresetPicker({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
             />
-            <div
-                className="thin-scrollbar mt-1 max-h-72 space-y-0.5 overflow-y-auto"
-                style={availableHeight > 0 ? { maxHeight: Math.min(288, Math.max(80, Math.floor(availableHeight - 68))) } : undefined}
-            >
+            <div className="thin-scrollbar mt-1 max-h-72 space-y-0.5 overflow-y-auto" style={availableHeight > 0 ? { maxHeight: Math.min(288, Math.max(80, Math.floor(availableHeight - 68))) } : undefined}>
                 {presets.length ? (
                     presets.map((preset) => (
                         <button

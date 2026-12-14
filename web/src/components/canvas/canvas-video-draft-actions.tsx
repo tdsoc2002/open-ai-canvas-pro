@@ -45,7 +45,15 @@ export function CanvasVideoDraftActions({
                                     <span>成片分辨率</span>
                                     <div role="group" aria-label="成片分辨率" className="flex gap-1.5">
                                         {resolutions.map((value) => (
-                                            <Button key={value} className="flex-1" size="small" type={value === resolution ? "default" : "text"} aria-pressed={value === resolution} disabled={running || locked} onClick={() => setPreferredResolution(value)}>
+                                            <Button
+                                                key={value}
+                                                className="flex-1"
+                                                size="small"
+                                                type={value === resolution ? "default" : "text"}
+                                                aria-pressed={value === resolution}
+                                                disabled={running || locked}
+                                                onClick={() => setPreferredResolution(value)}
+                                            >
                                                 {formatVideoResolutionLabel(value)}
                                             </Button>
                                         ))}

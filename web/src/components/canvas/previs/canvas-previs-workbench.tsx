@@ -1694,12 +1694,7 @@ export function CanvasPrevisWorkbench({
     const saveStatusClass = saveIndicator.tone === "danger" ? "is-danger" : saveIndicator.busy ? "is-busy" : "";
     return (
         <ConfigProvider theme={getAntThemeConfig(colorTheme === "dark", skin)}>
-            <div
-                data-canvas-previs-workbench
-                data-canvas-no-zoom
-                className="previs-desk is-floating fixed inset-0 z-[var(--z-toast)] flex min-h-0 min-w-0 flex-col overflow-hidden"
-                style={colorTheme === "light" ? PREVIS_LIGHT_TOKENS : undefined}
-            >
+            <div data-canvas-previs-workbench data-canvas-no-zoom className="previs-desk is-floating fixed inset-0 z-[var(--z-toast)] flex min-h-0 min-w-0 flex-col overflow-hidden" style={colorTheme === "light" ? PREVIS_LIGHT_TOKENS : undefined}>
                 <header className="previs-desk-header">
                     <div className="pv-float-group pv-float-group--left">
                         <button type="button" className="previs-desk-icon-button" aria-label="关闭世界引擎" title="关闭世界引擎" onClick={closeWorkbench}>
