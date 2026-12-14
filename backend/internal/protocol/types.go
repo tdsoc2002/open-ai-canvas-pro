@@ -37,17 +37,18 @@ const (
 )
 
 type MediaReference struct {
-	ID        string         `json:"id,omitempty"`
-	URL       string         `json:"url,omitempty"`
-	DataURL   string         `json:"dataUrl,omitempty"`
-	Kind      string         `json:"kind,omitempty"`
-	Role      string         `json:"role,omitempty"`
-	MIMEType  string         `json:"mimeType,omitempty"`
-	Name      string         `json:"name,omitempty"`
-	Order     int            `json:"order,omitempty"`
-	Weight    float64        `json:"weight,omitempty"`
-	Metadata  map[string]any `json:"metadata,omitempty"`
-	Ephemeral bool           `json:"ephemeral,omitempty"`
+	ID                string         `json:"id,omitempty"`
+	URL               string         `json:"url,omitempty"`
+	DataURL           string         `json:"dataUrl,omitempty"`
+	Kind              string         `json:"kind,omitempty"`
+	Role              string         `json:"role,omitempty"`
+	MIMEType          string         `json:"mimeType,omitempty"`
+	Name              string         `json:"name,omitempty"`
+	Order             int            `json:"order,omitempty"`
+	ExplicitZeroOrder bool           `json:"explicitZeroOrder,omitempty"`
+	Weight            float64        `json:"weight,omitempty"`
+	Metadata          map[string]any `json:"metadata,omitempty"`
+	Ephemeral         bool           `json:"ephemeral,omitempty"`
 }
 
 // OutputOptions is the provider-neutral output contract. Legacy top-level

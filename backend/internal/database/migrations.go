@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 122
+const CurrentSchemaVersion int64 = 125
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -436,6 +436,15 @@ var schemaMigrations = []migration{
 			return nil
 		}
 		return tx.Migrator().AddColumn(&model.TeamInviteCode{}, "RevokedAt")
+	}},
+	{version: 123, name: "canvas_task_deliveries", checksum: "sha256:canvas-task-deliveries-v123", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.CanvasTaskDelivery{})
+	}},
+	{version: 124, name: "task_media_outputs", checksum: "sha256:task-media-outputs-v124", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.TaskMediaOutput{})
+	}},
+	{version: 125, name: "task_media_source_expiry", checksum: "sha256:task-media-source-expiry-v125", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.TaskMediaOutput{})
 	}},
 }
 

@@ -431,8 +431,11 @@ func (a manifestAdapter) parse(payload map[string]any, c PollContext) CreateResu
 	paths := append([]string{}, a.manifest.Response.ResultURLPaths...)
 	paths = append(paths, a.manifest.Response.ResultPaths...)
 	for _, path := range paths {
-		for _, value := range mediaPathValues(payload, path) {
-			item := MediaReference{URL: value, Kind: a.manifest.Response.ResultKind, Ephemeral: a.manifest.Response.ResultEphemeral}
+		kind := a.manifest.Response.ResultKind
+		if kind == "" {
+			kind = "video"
+		}
+		for _, item := range mediaPathValues(payload, path, kind, a.manifest.Response.ResultEphemeral) {
 			switch a.manifest.Response.ResultKind {
 			case "image":
 				result.Images = append(result.Images, item)
@@ -503,6 +506,7 @@ func mediaReferencesFromManifestValue(value any, kind string, ephemeral bool) []
 		case string:
 			trimmed := strings.TrimSpace(typed)
 			if trimmed == "" {
+				result = append(result, MediaReference{Kind: kind})
 				continue
 			}
 			reference := MediaReference{Kind: kind, Ephemeral: ephemeral}
@@ -516,7 +520,7 @@ func mediaReferencesFromManifestValue(value any, kind string, ephemeral bool) []
 			reference := MediaReference{
 				ID: manifestString(typed["id"]), URL: manifestString(typed["url"]), DataURL: manifestString(typed["dataUrl"]),
 				Kind: defaultValue(manifestString(typed["kind"]), kind), Role: manifestString(typed["role"]), MIMEType: manifestString(typed["mimeType"]),
-				Name: manifestString(typed["name"]), Order: manifestInt(typed["order"]), Weight: manifestFloat(typed["weight"]), Ephemeral: ephemeral || manifestTruthy(typed["ephemeral"]),
+				Name: manifestString(typed["name"]), Order: manifestInt(typed["order"]), ExplicitZeroOrder: manifestString(typed["order"]) == "0", Weight: manifestFloat(typed["weight"]), Ephemeral: ephemeral || manifestTruthy(typed["ephemeral"]),
 			}
 			reference.Metadata = make(map[string]any)
 			metadata, _ := typed["metadata"].(map[string]any)
@@ -538,12 +542,12 @@ func mediaReferencesFromManifestValue(value any, kind string, ephemeral bool) []
 			}
 			// OpenAI / Ark 等渠道常直接返回裸 b64_json；声明式结果下载要求 data URL。
 			reference.DataURL = normalizeManifestInlineDataURL(reference.DataURL, reference.Kind, firstString(typed, "output_format", "mime_type", "mimeType"))
-			if reference.URL != "" || reference.DataURL != "" {
-				result = append(result, reference)
-			}
+			result = append(result, reference)
+		default:
+			result = append(result, MediaReference{Kind: kind})
 		}
 	}
-	return result
+	return preserveMediaSlots(result, kind)
 }
 
 func normalizeManifestInlineDataURL(value, kind, formatHint string) string {
@@ -604,7 +608,14 @@ var (
 	manifestHTMLVideoRegex = regexp.MustCompile(`(?i)<video[^>]+src=['"]([^'"]+)['"]`)
 )
 
-func mediaPathValues(payload map[string]any, path string) []string {
+func mediaPathValues(payload map[string]any, path, kind string, ephemeral bool) []MediaReference {
+	wrap := func(values []string) []MediaReference {
+		var refs []MediaReference
+		for _, value := range values {
+			refs = append(refs, MediaReference{Kind: kind, URL: value, Ephemeral: ephemeral})
+		}
+		return refs
+	}
 	value := pathValue(payload, path)
 	if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
 		trimmed := strings.TrimSpace(text)
@@ -616,7 +627,7 @@ func mediaPathValues(payload map[string]any, path string) []string {
 				}
 			}
 			if len(res) > 0 {
-				return res
+				return wrap(res)
 			}
 		}
 		if matches := manifestHTMLVideoRegex.FindAllStringSubmatch(trimmed, -1); len(matches) > 0 {
@@ -627,27 +638,11 @@ func mediaPathValues(payload map[string]any, path string) []string {
 				}
 			}
 			if len(res) > 0 {
-				return res
+				return wrap(res)
 			}
 		}
-		return []string{trimmed}
+		return wrap([]string{trimmed})
 	}
-	items, ok := value.([]any)
-	if !ok {
-		return nil
-	}
-	values := make([]string, 0, len(items))
-	for _, item := range items {
-		switch typed := item.(type) {
-		case string:
-			if strings.TrimSpace(typed) != "" {
-				values = append(values, strings.TrimSpace(typed))
-			}
-		case map[string]any:
-			if url := firstString(typed, "url", "file_url", "fileUrl", "video_url", "videoUrl", "image_url", "imageUrl"); url != "" {
-				values = append(values, url)
-			}
-		}
-	}
-	return values
+	items, _ := value.([]any)
+	return mediaReferencesFromManifestValue(items, kind, ephemeral)
 }

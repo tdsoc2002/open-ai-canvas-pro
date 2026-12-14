@@ -57,26 +57,39 @@ type Task struct {
 	InputJSON                 string               `json:"inputJson" gorm:"type:text"`
 	ResultJSON                string               `json:"resultJson" gorm:"type:text"`
 	// MediaRecoveryJSON is an encrypted server-only checkpoint, never a public result.
-	MediaRecoveryJSON string     `json:"-" gorm:"type:text"`
-	MediaStage        string     `json:"mediaStage,omitempty" gorm:"size:24"`
-	CanRecoverMedia   bool       `json:"canRecoverMedia,omitempty" gorm:"-"`
-	TextDraft         string     `json:"textDraft,omitempty" gorm:"type:text"`
-	Error             string     `json:"error"`
-	Attempts          int        `json:"attempts"`
-	StartedAt         *time.Time `json:"startedAt"`
-	CompletedAt       *time.Time `json:"completedAt"`
-	CreatedAt         time.Time  `json:"createdAt" gorm:"index:idx_tasks_user_created,priority:2;index:idx_tasks_status_created,priority:2;index:idx_tasks_claim,priority:3;index:idx_tasks_user_project_created,priority:3"`
-	CreatedAtEpoch    int64      `json:"-" gorm:"index:idx_tasks_created_epoch"`
-	UpdatedAt         time.Time  `json:"updatedAt"`
+	MediaRecoveryJSON string                `json:"-" gorm:"type:text"`
+	MediaStage        string                `json:"mediaStage,omitempty" gorm:"size:24"`
+	CanRecoverMedia   bool                  `json:"canRecoverMedia,omitempty" gorm:"-"`
+	ClientOperationID string                `json:"clientOperationId,omitempty" gorm:"-"`
+	ServerDelivery    bool                  `json:"serverDelivery,omitempty" gorm:"-"`
+	CanvasDelivery    *CanvasDeliveryStatus `json:"canvasDelivery,omitempty" gorm:"-"`
+	MediaOutputCount  int                   `json:"mediaOutputCount,omitempty" gorm:"-"`
+	ArchivedOutputs   []ArchivedTaskOutput  `json:"archivedOutputs,omitempty" gorm:"-"`
+	TextDraft         string                `json:"textDraft,omitempty" gorm:"type:text"`
+	Error             string                `json:"error"`
+	Attempts          int                   `json:"attempts"`
+	StartedAt         *time.Time            `json:"startedAt"`
+	CompletedAt       *time.Time            `json:"completedAt"`
+	CreatedAt         time.Time             `json:"createdAt" gorm:"index:idx_tasks_user_created,priority:2;index:idx_tasks_status_created,priority:2;index:idx_tasks_claim,priority:3;index:idx_tasks_user_project_created,priority:3"`
+	CreatedAtEpoch    int64                 `json:"-" gorm:"index:idx_tasks_created_epoch"`
+	UpdatedAt         time.Time             `json:"updatedAt"`
 
 	ResourceReferencesIndexed bool                    `json:"-" gorm:"<-:create;not null;default:false"`
 	ResourceReferences        []TaskResourceReference `json:"-" gorm:"foreignKey:TaskID;constraint:OnDelete:CASCADE"`
 }
 
 const (
-	TaskResourceInput  = "input"
-	TaskResourceResult = "result"
+	TaskResourceInput    = "input"
+	TaskResourceResult   = "result"
+	TaskResourceRecovery = "recovery"
 )
+
+type ArchivedTaskOutput struct {
+	OutputIndex      int    `json:"outputIndex"`
+	MediaType        string `json:"mediaType"`
+	ResourceID       string `json:"resourceId"`
+	PosterResourceID string `json:"-"`
+}
 
 type TaskResourceReference struct {
 	TaskID     string `gorm:"primaryKey;size:36;index:idx_task_resource_lookup,priority:2"`

@@ -146,6 +146,8 @@ func Models() []any {
 		&model.CanvasSnapshot{},
 		&model.CanvasSnapshotResource{},
 		&model.CanvasMutationReceipt{},
+		&model.CanvasTaskDelivery{},
+		&model.TaskMediaOutput{},
 		&model.CanvasEditLease{},
 		&model.WorkbenchTool{},
 		&model.WorkbenchPreset{},

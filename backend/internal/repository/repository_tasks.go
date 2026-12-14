@@ -236,9 +236,12 @@ func (r *Repository) SaveTaskCompletionWithRegistration(task *model.Task, expect
 	return r.Transaction(func(repo *Repository) error {
 		tx := repo.db
 		storedResultJSON := task.ResultJSON
-		updated := taskLeaseWriter(tx.Model(&model.Task{}), task.LeaseOwner).
-			Where("id = ? AND status = ?", task.ID, expected).
-			Select("*").Omit("id", "created_at").Updates(task)
+		query := taskLeaseWriter(tx.Model(&model.Task{}), task.LeaseOwner).
+			Where("id = ? AND status = ?", task.ID, expected)
+		if task.MediaRecoveryJSON != "" && expected == model.TaskStatusRunning {
+			query = query.Where("COALESCE(billing_order_id,'') = ? AND media_recovery_json = ?", task.BillingOrderID, task.MediaRecoveryJSON)
+		}
+		updated := query.Select("*").Omit("id", "created_at").Updates(task)
 		if updated.Error != nil {
 			return updated.Error
 		}
@@ -423,12 +426,13 @@ type TaskHistoryQuery struct {
 	ActiveOnly       bool
 	WorkbenchKind    string
 	VideoResultsOnly bool
+	MediaResultsOnly bool
 	Before           *TaskHistoryCursor
 }
 
 func (r *Repository) TaskHistoryRows(userID string, options TaskHistoryQuery) ([]model.Task, error) {
 	var tasks []model.Task
-	query := r.db.Select("id", "project_id", "type", "workbench_kind", "status", "stage", "media_stage", "media_recovery_json", "progress", "prompt", "operation", "provider", "model", "input_json", "result_json", "billing_order_id", "provider_request_id", "provider_cancel_status", "provider_cancel_error", "provider_cancel_attempts", "provider_cancel_requested_at", "provider_cancelled_at", "provider_cancel_next_check_at", "attempts", "started_at", "completed_at", "created_at", "updated_at", "agent_run_id", "generation_id", "approval_id", "authorized_charge_microcredits", "execution_diagnostic_json", "cancellation_source", "cancellation_actor_id", "cancellation_requested_at").
+	query := r.db.Select("id", "project_id", "type", "workbench_kind", "creation_submission_id", "status", "stage", "media_stage", "media_recovery_json", "progress", "prompt", "operation", "provider", "model", "input_json", "result_json", "billing_order_id", "provider_request_id", "provider_cancel_status", "provider_cancel_error", "provider_cancel_attempts", "provider_cancel_requested_at", "provider_cancelled_at", "provider_cancel_next_check_at", "attempts", "started_at", "completed_at", "created_at", "updated_at", "agent_run_id", "generation_id", "approval_id", "authorized_charge_microcredits", "execution_diagnostic_json", "cancellation_source", "cancellation_actor_id", "cancellation_requested_at").
 		Where("user_id = ?", userID)
 	if projectID := strings.TrimSpace(options.ProjectID); projectID != "" {
 		query = query.Where("project_id = ?", projectID)
@@ -438,6 +442,9 @@ func (r *Repository) TaskHistoryRows(userID string, options TaskHistoryQuery) ([
 	}
 	if options.VideoResultsOnly {
 		query = query.Where("type = ? AND status = ?", "canvas_video", model.TaskStatusSucceeded)
+	}
+	if options.MediaResultsOnly {
+		query = query.Where("type IN ? AND (status = ? OR (status IN ? AND EXISTS (SELECT 1 FROM task_resource_references r WHERE r.task_id = tasks.id AND r.role = ?)))", []string{"canvas_image", "canvas_video", "canvas_audio"}, model.TaskStatusSucceeded, []model.TaskStatus{model.TaskStatusFailed, model.TaskStatusQueued, model.TaskStatusRunning}, model.TaskResourceRecovery)
 	}
 	if workbenchKind := options.WorkbenchKind; workbenchKind != "" {
 		taskType := "canvas_" + workbenchKind

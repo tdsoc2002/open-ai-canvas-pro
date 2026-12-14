@@ -72,7 +72,12 @@ func (r *Repository) syncTaskResourceReferences(task *model.Task, protect bool) 
 			}
 		}
 	}
-	if err := r.db.Where("task_id = ?", task.ID).Delete(&model.TaskResourceReference{}).Error; err != nil {
+	// 索引重建只有输入和正式结果，不能覆盖未完成任务的加密检查点引用。
+	remove := r.db.Where("task_id = ?", task.ID)
+	if task.Status != model.TaskStatusSucceeded && task.Status != model.TaskStatusCancelled {
+		remove = remove.Where("role <> ?", model.TaskResourceRecovery)
+	}
+	if err := remove.Delete(&model.TaskResourceReference{}).Error; err != nil {
 		return err
 	}
 	if len(references) > 0 {
@@ -125,10 +130,13 @@ func (r *Repository) taskResourceReferences(userID string, resourceIDs []string)
 		SELECT t.id, t.prompt AS title, t.status AS task_status, ref.resource_id, ref.role AS task_resource_role,
 		       '' AS input_json, '' AS result_json
 		FROM task_resource_references ref JOIN tasks t ON t.id = ref.task_id
-		WHERE t.user_id = ? AND t.resource_references_indexed = true AND ref.resource_id IN ?
+		WHERE t.user_id = ? AND ref.resource_id IN ?
+		  AND ((t.resource_references_indexed = true AND ref.role <> ?) OR
+		       (ref.role = ? AND t.status IN ?))
 		UNION ALL
 		SELECT id, prompt AS title, status AS task_status, '', '', COALESCE(input_json, ''), COALESCE(result_json, '')
-		FROM tasks WHERE user_id = ? AND resource_references_indexed = false`, userID, resourceIDs, userID).Scan(&rows).Error
+		FROM tasks WHERE user_id = ? AND resource_references_indexed = false`, userID, resourceIDs, model.TaskResourceRecovery, model.TaskResourceRecovery,
+		[]model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning, model.TaskStatusFailed}, userID).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

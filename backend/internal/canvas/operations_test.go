@@ -16,6 +16,32 @@ import (
 	"yingce/backend/internal/repository"
 )
 
+func TestApplyCanvasOperationsProtectsServerDelivery(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		patch  string
+		reject bool
+	}{
+		{"late poll", `{"metadata.status":"loading"}`, true},
+		{"late failure", `{"metadata.status":"error"}`, true},
+		{"lost identity", `{"metadata.taskId":null}`, true},
+		{"new generation", `{"metadata.taskId":null,"metadata.taskClientOperationId":"next","metadata.status":"loading"}`, false},
+		{"rename", `{"title":"新标题"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := map[string]json.RawMessage{"nodes": json.RawMessage(`[{"id":"node","type":"image","metadata":{"serverDelivery":true,"taskClientOperationId":"op","taskId":"task","storageKey":"resource:file","status":"success"}}]`), "connections": json.RawMessage("[]")}
+			op := CanvasOperation{ID: "node", Type: "patch_node", Before: map[string]json.RawMessage{"metadata.taskId": jsonRawValue("task"), "metadata.status": jsonRawValue("success")}}
+			if err := json.Unmarshal([]byte(tc.patch), &op.Patch); err != nil {
+				t.Fatal(err)
+			}
+			err := applyCanvasOperations(payload, []CanvasOperation{op})
+			if errors.Is(err, ErrCanvasOperationConflict) != tc.reject || (!tc.reject && err != nil) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestApplyCanvasOperationsReplaysSameMutationAndRejectsDifferentPayload(t *testing.T) {
 	svc := newCanvasOperationTestService(t)
 	if err := svc.repo.Create(&model.CanvasProject{

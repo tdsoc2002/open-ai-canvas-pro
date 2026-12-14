@@ -32,3 +32,31 @@ type CanvasMutationReceipt struct {
 	Revision      int64     `json:"revision"`
 	CreatedAt     time.Time `json:"createdAt" gorm:"index"`
 }
+
+type CanvasDeliveryStatus struct {
+	State    string `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+	Revision int64  `json:"revision"`
+}
+
+// CanvasTaskDelivery 记录归档后的画布交付，不保存文件地址、画布正文或上游请求。
+type CanvasTaskDelivery struct {
+	TaskID        string `gorm:"primaryKey;size:36"`
+	UserID        string `gorm:"not null;size:36"`
+	CanvasID      string `gorm:"not null;size:80"`
+	NodeID        string `gorm:"not null;size:160"`
+	State         string `gorm:"not null;size:16;index:idx_canvas_delivery_due,priority:1"`
+	Reason        string `gorm:"size:48"`
+	Revision      int64
+	Attempts      int
+	NextAttemptAt time.Time `gorm:"index:idx_canvas_delivery_due,priority:2"`
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+const (
+	CanvasDeliveryPending     = "pending"
+	CanvasDeliveryConfirmed   = "confirmed"
+	CanvasDeliveryRecoverable = "recoverable"
+	CanvasDeliveryUnavailable = "unavailable"
+)

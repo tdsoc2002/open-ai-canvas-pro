@@ -12,8 +12,17 @@ import (
 	"yingce/backend/internal/model"
 )
 
-// RecordImageBillingUsage persists provider evidence before media downloads.
+// RecordImageBillingUsage records the same verified usage idempotently across archive retries.
 func (r *Repository) RecordImageBillingUsage(id string, usage *model.ImageBillingUsage) error {
+	return r.recordImageBillingUsage(id, usage, nil)
+}
+
+// 管理员授权补扣时，归档前可能尚无图片用量。仅记录原任务本轮核实的用量，不在这里扣款。
+func (r *Repository) RecordRecoveredImageUsage(task *model.Task, usage *model.ImageBillingUsage) error {
+	return r.recordImageBillingUsage(task.BillingOrderID, usage, task)
+}
+
+func (r *Repository) recordImageBillingUsage(id string, usage *model.ImageBillingUsage, recovery *model.Task) error {
 	if err := imagebilling.ValidateUsage(usage); err != nil {
 		return err
 	}
@@ -26,6 +35,14 @@ func (r *Repository) RecordImageBillingUsage(id string, usage *model.ImageBillin
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", id).Error; err != nil {
 			return err
 		}
+		if recovery != nil {
+			if order.Status != model.BillingStatusRefunded || order.TeamID != "" || order.UserID != recovery.UserID || order.TaskID != recovery.ID || recovery.Status != model.TaskStatusRunning {
+				return ErrBillingStateConflict
+			}
+			if err := (&Repository{db: tx}).CheckMediaRegistrationLease(recovery); err != nil {
+				return err
+			}
+		}
 		if order.ImageUsage != nil {
 			previous, err := json.Marshal(order.ImageUsage)
 			if err != nil {
@@ -36,7 +53,7 @@ func (r *Repository) RecordImageBillingUsage(id string, usage *model.ImageBillin
 			}
 			return nil
 		}
-		if order.Status != model.BillingStatusReserved && order.Status != model.BillingStatusRunning && order.Status != model.BillingStatusUncertain {
+		if recovery == nil && order.Status != model.BillingStatusReserved && order.Status != model.BillingStatusRunning && order.Status != model.BillingStatusUncertain {
 			return errors.New("当前订单状态不允许记录图片用量")
 		}
 		return updateBillingOrderState(tx, order, map[string]any{"image_usage": string(raw), "usage_available": true, "usage_source": usage.Source, "updated_at": time.Now()})

@@ -379,6 +379,14 @@ func applyCanvasOperations(payload map[string]json.RawMessage, operations []Canv
 			if index < 0 {
 				return canvasObjectMissing(op.ID)
 			}
+			currentMeta, _ := nodes[index]["metadata"].(map[string]any)
+			activeTask, _ := currentMeta["taskId"].(string)
+			operationID, _ := currentMeta["taskClientOperationId"].(string)
+			serverBound := currentMeta["serverDelivery"] == true && activeTask != "" && operationID != ""
+			delivered := serverBound && currentMeta["status"] == "success" && (currentMeta["storageKey"] != nil || currentMeta["content"] != nil || currentMeta["batchTable"] != nil)
+			if serverBound && op.Patch["metadata.status"] != nil && op.Before["metadata"] == nil && !hasTaskIdentityFence(nodes[index], op.Before) {
+				return canvasOperationConflict("节点 %q 的生成状态缺少原任务标识", op.ID)
+			}
 			mergeTaskTimestamp := hasTaskIdentityFence(nodes[index], op.Before) && taskTimestampPatchIsMergeable(op.Patch, op.Before)
 			for path, expected := range op.Before {
 				if path == "id" {
@@ -420,6 +428,15 @@ func applyCanvasOperations(payload map[string]json.RawMessage, operations []Canv
 				}
 				if err := setCanvasPath(nodes[index], path, op.Patch[path]); err != nil {
 					return err
+				}
+			}
+			// 即使迟到的页面已读到最新版本，也不能用同一次生成的旧进度撤销服务端交付。
+			// 用户明确换代、切换版本或清空任务时操作 ID 会一起变化。
+			if serverBound {
+				next, _ := nodes[index]["metadata"].(map[string]any)
+				if next["taskClientOperationId"] == operationID && (next["taskId"] != activeTask ||
+					(delivered && (next["status"] == "loading" || next["status"] == "error"))) {
+					return canvasOperationConflict("节点 %q 的服务端生成结果已更新", op.ID)
 				}
 			}
 		case "remove_node":

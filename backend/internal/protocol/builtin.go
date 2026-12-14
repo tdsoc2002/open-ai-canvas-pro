@@ -496,20 +496,7 @@ func parseClaudeResponse(payload map[string]any) (CreateResult, error) {
 
 func parseImageResponse(payload map[string]any) (CreateResult, error) {
 	values, _ := payload["data"].([]any)
-	images := make([]MediaReference, 0, len(values))
-	for _, item := range values {
-		media, _ := item.(map[string]any)
-		if value := firstString(media, "url"); value != "" {
-			images = append(images, MediaReference{URL: value, Kind: "image"})
-			continue
-		}
-		if value := firstString(media, "b64_json", "data"); value != "" {
-			if !strings.HasPrefix(value, "data:") {
-				value = "data:image/png;base64," + value
-			}
-			images = append(images, MediaReference{DataURL: value, Kind: "image"})
-		}
-	}
+	images := mediaFromArray(values, CapabilityImage)
 	if len(images) == 0 {
 		return CreateResult{}, fmt.Errorf("image response has no image data")
 	}
@@ -819,28 +806,36 @@ func mediaValues(values []MediaReference) []string {
 func mediaFromArray(value any, capability Capability) []MediaReference {
 	values, _ := value.([]any)
 	result := make([]MediaReference, 0, len(values))
-	kind := string(capability)
 	for _, item := range values {
-		if value, ok := item.(string); ok && strings.TrimSpace(value) != "" {
-			result = append(result, MediaReference{URL: strings.TrimSpace(value), Kind: kind})
-			continue
-		}
-		if m, ok := item.(map[string]any); ok {
+		ref := MediaReference{Kind: string(capability)}
+		switch v := item.(type) {
+		case string:
+			ref.URL = strings.TrimSpace(v)
+		case map[string]any:
+			ref.ID, ref.Name, ref.Order = manifestString(v["id"]), firstString(v, "name"), manifestInt(v["order"])
+			ref.ExplicitZeroOrder = manifestString(v["order"]) == "0"
+			ref.URL = firstString(v, "url", "image_url", "video_url", "audio_url")
 			if capability == CapabilityImage {
-				if value := firstString(m, "b64_json", "data"); value != "" {
-					if !strings.HasPrefix(value, "data:") {
-						value = "data:image/png;base64," + value
-					}
-					result = append(result, MediaReference{DataURL: value, Kind: kind})
-					continue
-				}
+				ref.DataURL = normalizeManifestInlineDataURL(firstString(v, "b64_json", "data"), "image", firstString(v, "output_format"))
 			}
-			if value := firstString(m, "url", "image_url", "video_url", "audio_url"); value != "" {
-				result = append(result, MediaReference{URL: value, Kind: kind})
+		}
+		result = append(result, ref)
+	}
+	return preserveMediaSlots(result, string(capability))
+}
+
+// 已声明的图像和视频数组按原始位置归档。全空的响应仍由轮询处理。
+func preserveMediaSlots(refs []MediaReference, kind string) []MediaReference {
+	usable := refs[:0]
+	for _, ref := range refs {
+		if ref.URL != "" || ref.DataURL != "" {
+			if kind == "image" || kind == "video" {
+				return refs
 			}
+			usable = append(usable, ref)
 		}
 	}
-	return result
+	return usable
 }
 
 func dataMIME(value string) string {

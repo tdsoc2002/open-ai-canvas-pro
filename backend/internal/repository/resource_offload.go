@@ -64,7 +64,7 @@ func (r *Repository) ClaimNextResourceOffloadJob(owner string, leaseDuration tim
 
 func (r *Repository) RetryResourceOffloadJob(id, owner, code, message string, nextAttemptAt time.Time) error {
 	return r.db.Model(&model.ResourceOffloadJob{}).
-		Where("id = ? AND lease_owner = ?", id, owner).
+		Where("id = ? AND status = ? AND lease_owner = ? AND lease_expires_at > ?", id, model.ResourceOffloadStatusProcessing, owner, time.Now()).
 		Updates(map[string]any{
 			"status": model.ResourceOffloadStatusPending, "last_error_code": code, "last_error": message,
 			"next_attempt_at": nextAttemptAt, "lease_owner": "", "lease_expires_at": nil, "updated_at": time.Now(),
@@ -77,11 +77,69 @@ func (r *Repository) FinishResourceOffloadJob(id, owner string, status model.Res
 	for key, value := range updates {
 		values[key] = value
 	}
-	return r.db.Model(&model.ResourceOffloadJob{}).Where("id = ? AND lease_owner = ?", id, owner).Updates(values).Error
+	return r.db.Model(&model.ResourceOffloadJob{}).Where("id = ? AND status = ? AND lease_owner = ? AND lease_expires_at > ?", id, model.ResourceOffloadStatusProcessing, owner, time.Now()).Updates(values).Error
+}
+
+// CompleteVerifiedOffload 在同一事务内验证领取轮次、切换资源和安排副本清理。
+func (r *Repository) CompleteVerifiedOffload(job *model.ResourceOffloadJob, owner, etag, playback string, deleteAfter time.Time) error {
+	return r.Transaction(func(tx *Repository) error {
+		now := time.Now()
+		claim := tx.db.Model(&model.ResourceOffloadJob{}).
+			Where("id=? AND resource_id=? AND local_object_key=? AND status=? AND lease_owner=? AND attempts=? AND lease_expires_at>?", job.ID, job.ResourceID, job.LocalObjectKey, model.ResourceOffloadStatusProcessing, owner, job.Attempts, now).
+			Updates(map[string]any{"status": model.ResourceOffloadStatusDone, "local_playback_key": playback, "local_delete_after": deleteAfter, "last_error": "", "last_error_code": "", "lease_owner": "", "lease_expires_at": nil, "updated_at": now})
+		if claim.Error != nil {
+			return claim.Error
+		}
+		if claim.RowsAffected != 1 {
+			return ErrTaskStateConflict
+		}
+		ok, err := tx.SwitchResourceToObjectStorage(job, etag)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrTaskStateConflict
+		}
+		return nil
+	})
+}
+
+// 只有与当前远端资源匹配且仍保留原件的补传任务可用于回切。
+func (r *Repository) RetainedOffload(resource *model.Resource) (*model.ResourceOffloadJob, error) {
+	var job model.ResourceOffloadJob
+	err := r.db.Where("resource_id=? AND user_id=? AND status=? AND local_deleted_at IS NULL AND target_provider=? AND target_bucket=? AND target_endpoint=? AND target_object_key=?", resource.ID, resource.UserID, model.ResourceOffloadStatusDone, resource.Provider, resource.Bucket, resource.Endpoint, resource.ObjectKey).First(&job).Error
+	return &job, err
+}
+
+// 回切和清理竞争同一份副本，均先锁定相同的补传记录。
+func (r *Repository) RestoreVerifiedLocal(job *model.ResourceOffloadJob) error {
+	return r.Transaction(func(tx *Repository) error {
+		now := time.Now()
+		current := tx.retainedCopy(job).Updates(map[string]any{"status": model.ResourceOffloadStatusPending, "next_attempt_at": now.Add(time.Minute), "last_error_code": "origin_unreadable", "last_error": "远端校验失败，已切回本地原件", "local_delete_after": nil})
+		if current.Error != nil {
+			return current.Error
+		}
+		if current.RowsAffected != 1 {
+			return ErrTaskStateConflict
+		}
+		updated := tx.db.Model(&model.Resource{}).Where("id=? AND user_id=? AND status=? AND provider=? AND endpoint=? AND bucket=? AND object_key=? AND storage_setting_id=? AND size=?", job.ResourceID, job.UserID, model.ResourceStatusReady, job.TargetProvider, job.TargetEndpoint, job.TargetBucket, job.TargetObjectKey, job.TargetStorageSettingID, job.Size).
+			Updates(map[string]any{"provider": "local", "object_key": job.LocalObjectKey, "bucket": "", "endpoint": "", "storage_setting_id": "", "e_tag": "", "thumbnail_status": "", "updated_at": now})
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if updated.RowsAffected != 1 {
+			return ErrTaskStateConflict
+		}
+		return nil
+	})
+}
+
+func (r *Repository) retainedCopy(job *model.ResourceOffloadJob) *gorm.DB {
+	return r.db.Model(&model.ResourceOffloadJob{}).Where("id=? AND status=? AND local_deleted_at IS NULL AND local_object_key=? AND local_delete_after=? AND attempts=?", job.ID, model.ResourceOffloadStatusDone, job.LocalObjectKey, job.LocalDeleteAfter, job.Attempts)
 }
 
 // SwitchResourceToObjectStorage 只在资源仍是该任务写入的那份本地文件时切换存储位置。
-// 资源已删除、已被替换或已切换时返回 false，调用方负责清理刚上传的对象。
+// 资源已删除、已被替换或已切换时返回 false，禁止据此删除对象。
 func (r *Repository) SwitchResourceToObjectStorage(job *model.ResourceOffloadJob, etag string) (bool, error) {
 	result := r.db.Model(&model.Resource{}).
 		Where("id = ? AND user_id = ? AND provider = ? AND object_key = ? AND status = ?", job.ResourceID, job.UserID, "local", job.LocalObjectKey, model.ResourceStatusReady).
@@ -90,6 +148,7 @@ func (r *Repository) SwitchResourceToObjectStorage(job *model.ResourceOffloadJob
 			"storage_setting_id": job.TargetStorageSettingID, "object_key": job.TargetObjectKey, "e_tag": etag,
 			// 播放副本只服务本地资源；切到对象存储后与其他远端视频一致，按原片播放。
 			"playback_status": model.PlaybackStatusNone, "playback_object_key": "", "playback_error": "",
+			"thumbnail_status": "", "thumbnail_mime_type": "", "thumbnail_size": 0, "thumbnail_width": 0, "thumbnail_height": 0,
 			"updated_at": time.Now(),
 		})
 	return result.RowsAffected == 1, result.Error
@@ -107,6 +166,14 @@ func (r *Repository) LocalFallbackBytes() (int64, error) {
 	return total, err
 }
 
+func (r *Repository) DeferOffloadCleanup(job *model.ResourceOffloadJob, missing bool) error {
+	updates := map[string]any{"local_delete_after": time.Now().Add(time.Hour), "last_error_code": "cleanup_deferred", "last_error": "本地副本或远端原件尚未核实"}
+	if missing {
+		updates = map[string]any{"local_deleted_at": time.Now(), "last_error_code": "copy_missing", "last_error": "本地副本已不存在"}
+	}
+	return r.retainedCopy(job).Updates(updates).Error
+}
+
 func (r *Repository) DueResourceOffloadCleanups(now time.Time, limit int) ([]model.ResourceOffloadJob, error) {
 	var jobs []model.ResourceOffloadJob
 	err := r.db.Where("status = ? AND local_deleted_at IS NULL AND local_delete_after <= ?", model.ResourceOffloadStatusDone, now).
@@ -114,10 +181,32 @@ func (r *Repository) DueResourceOffloadCleanups(now time.Time, limit int) ([]mod
 	return jobs, err
 }
 
-func (r *Repository) MarkResourceOffloadLocalDeleted(id string) error {
-	now := time.Now()
-	return r.db.Model(&model.ResourceOffloadJob{}).Where("id = ? AND local_deleted_at IS NULL", id).
-		Updates(map[string]any{"local_deleted_at": &now, "updated_at": now}).Error
+func (r *Repository) CleanupVerifiedCopy(job *model.ResourceOffloadJob, remove func() error) error {
+	return r.Transaction(func(tx *Repository) error {
+		now := time.Now()
+		locked := tx.retainedCopy(job).Where("local_delete_after<=?", now).Updates(map[string]any{"local_deleted_at": now, "updated_at": now})
+		if locked.Error != nil {
+			return locked.Error
+		}
+		if locked.RowsAffected != 1 {
+			return ErrTaskStateConflict
+		}
+		var count int64
+		if err := tx.db.Model(&model.Resource{}).Where("id=? AND user_id=? AND status=? AND provider=? AND endpoint=? AND bucket=? AND object_key=? AND storage_setting_id=? AND size=?", job.ResourceID, job.UserID, model.ResourceStatusReady, job.TargetProvider, job.TargetEndpoint, job.TargetBucket, job.TargetObjectKey, job.TargetStorageSettingID, job.Size).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 1 {
+			return ErrTaskStateConflict
+		}
+		referenced, err := tx.LocalObjectReferenced(job.LocalObjectKey)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return ErrTaskStateConflict
+		}
+		return remove()
+	})
 }
 
 // ResourceOffloadSummary 是管理后台“待同步到对象存储”的概况。
@@ -171,4 +260,16 @@ func (r *Repository) LocalObjectReferenced(objectKey string) (bool, error) {
 	var count int64
 	err := r.db.Model(&model.Resource{}).Where("COALESCE(provider, '') IN ? AND object_key = ?", []string{"", "local"}, objectKey).Count(&count).Error
 	return count > 0, err
+}
+
+func (r *Repository) MoveUnreadableToLocal(original *model.Resource, key string) error {
+	result := r.db.Model(&model.Resource{}).Where("id=? AND user_id=? AND upload_key=? AND status=? AND provider=? AND storage_setting_id=? AND endpoint=? AND bucket=? AND object_key=? AND size=?", original.ID, original.UserID, original.UploadKey, model.ResourceStatusReady, original.Provider, original.StorageSettingID, original.Endpoint, original.Bucket, original.ObjectKey, original.Size).
+		Updates(map[string]any{"provider": "local", "endpoint": "", "bucket": "", "storage_setting_id": "", "object_key": key, "e_tag": "", "playback_status": "", "playback_object_key": "", "updated_at": time.Now()})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	return nil
 }
