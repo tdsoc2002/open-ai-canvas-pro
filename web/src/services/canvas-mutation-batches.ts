@@ -1,7 +1,7 @@
 import type { CanvasOperation, CanvasOperationsRequest, RemoteUserDataSummary } from "@/services/api/user-data";
 
 // ApplyUserCanvasOperations accepts at most 500 operations per transaction.
-const batchLimit = 500;
+export const canvasMutationBatchLimit = 500;
 export type CanvasMutationBatchState = {
     request: CanvasOperationsRequest;
     remainingOperations?: CanvasOperation[];
@@ -19,9 +19,9 @@ export async function submitCanvasMutationBatches(
     },
 ) {
     deps.assertSession();
-    if (state.request.operations.length > batchLimit) {
-        state.remainingOperations = [...state.request.operations.slice(batchLimit), ...(state.remainingOperations || [])];
-        state.request = { ...state.request, operations: state.request.operations.slice(0, batchLimit) };
+    if (state.request.operations.length > canvasMutationBatchLimit) {
+        state.remainingOperations = [...state.request.operations.slice(canvasMutationBatchLimit), ...(state.remainingOperations || [])];
+        state.request = { ...state.request, operations: state.request.operations.slice(0, canvasMutationBatchLimit) };
     }
     for (;;) {
         await deps.persist();
@@ -36,8 +36,8 @@ export async function submitCanvasMutationBatches(
             ...state.request,
             mutationId: deps.newId(),
             baseRevision: response.project.revision,
-            operations: state.remainingOperations.slice(0, batchLimit),
+            operations: state.remainingOperations.slice(0, canvasMutationBatchLimit),
         };
-        state.remainingOperations = state.remainingOperations.slice(batchLimit);
+        state.remainingOperations = state.remainingOperations.slice(canvasMutationBatchLimit);
     }
 }

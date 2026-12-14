@@ -143,7 +143,22 @@ describe("third-party import persistence", () => {
         expect(state.read().connections).toEqual([connection]);
     });
 
-    test("local persistence failure is never reported as pending cloud success and does not start the foreground remote save", async () => {
+    test("浏览器配额写满仍向云端提交导入节点，以云端确认结果为准", async () => {
+        const state = editor();
+        let uploaded = false;
+        const status = await applyCanvasImport([node("imported")], [], {
+            ...state,
+            persistLocal: async () => {
+                throw new DOMException("disk full", "QuotaExceededError");
+            },
+            syncRemote: async () => {
+                uploaded = state.read().nodes.some((node) => node.id === "imported");
+            },
+        });
+        expect(uploaded).toBe(true);
+        expect(status).toBe("synced");
+    });
+    test("local persistence timeout is never reported as pending cloud success and does not start the foreground remote save", async () => {
         const state = editor();
         let remoteStarted = false;
         await expect(

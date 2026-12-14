@@ -208,6 +208,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         done: "キャンバス操作が完了しました",
     },
     syncStatus: {
+        cloudSavedLocalFailed: "クラウドに保存済み。ローカルへの書き込みに失敗しました。",
         syncing: "キャンバスを同期中",
         synced: "同期済み",
         notSynced: "未同期",
@@ -473,6 +474,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         keepGenerating: "生成を続ける",
     },
     taskRecovery: {
+        mediaLocalWriteFailed: "生成結果をクラウドのキャンバスに保存しました。ローカルへの書き込みに失敗したため、端末の空き容量をご確認ください。",
         notThisCanvas: "この生成タスクは現在のキャンバスのものではありません",
         detailFailed: "タスクの詳細の読み込みに失敗しました",
         savedLocalProjectSync: "生成結果をローカルに保存しました。クラウドのプロジェクト素材を自動同期中です",

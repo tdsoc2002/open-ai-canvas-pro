@@ -1,3 +1,8 @@
+// Chromium 的 IndexedDB 也会把大段 JSON 存为外部 Blob，写入失败时可能只返回 UnknownError。
+export function isCanvasStorageWriteError(error: unknown): error is Error {
+    return error instanceof Error && (error.name === "QuotaExceededError" || error.message.includes("Failed to write blobs (IOError)"));
+}
+
 export class CanvasSyncPendingError extends Error {
     readonly retryable = true;
     constructor(message = "云端仍在处理，当前编辑可继续") {

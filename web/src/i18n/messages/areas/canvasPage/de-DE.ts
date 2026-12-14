@@ -208,6 +208,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         done: "Arbeitsflächen-Vorgang abgeschlossen",
     },
     syncStatus: {
+        cloudSavedLocalFailed: "In der Cloud gespeichert. Lokales Speichern fehlgeschlagen.",
         syncing: "Arbeitsfläche wird synchronisiert",
         synced: "Synchronisiert",
         notSynced: "Noch nicht synchronisiert",
@@ -473,6 +474,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         keepGenerating: "Weiter generieren",
     },
     taskRecovery: {
+        mediaLocalWriteFailed: "Ergebnis im Cloud-Canvas gespeichert. Lokales Speichern fehlgeschlagen. Bitte Gerätespeicher prüfen.",
         notThisCanvas: "Diese Generierungsaufgabe gehört nicht zur aktuellen Arbeitsfläche",
         detailFailed: "Aufgabendetails konnten nicht geladen werden",
         savedLocalProjectSync: "Ergebnis lokal gespeichert, Projekt-Assets werden in der Cloud synchronisiert",

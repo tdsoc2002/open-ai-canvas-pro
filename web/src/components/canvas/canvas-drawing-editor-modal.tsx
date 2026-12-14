@@ -19,7 +19,7 @@ type CanvasDrawingEditorModalProps = {
     projectId: string;
     node: CanvasNodeData | null;
     onClose: () => void;
-    onSaved: (nodeId: string, summary: Pick<CanvasDrawingSnapshot, "engine" | "revision" | "updatedAt" | "shapeCount" | "pageCount">) => void;
+    onSaved: (nodeId: string, summary: CanvasDrawingSnapshot, previous: CanvasDrawingSnapshot | null) => Promise<void>;
 };
 
 export function CanvasDrawingEditorModal({ open, projectId, node, onClose, onSaved }: CanvasDrawingEditorModalProps) {
@@ -45,7 +45,7 @@ export function CanvasDrawingEditorModal({ open, projectId, node, onClose, onSav
         setLoadError("");
         setSnapshot(null);
         currentRef.current = null;
-        void loadCanvasDrawing(projectId, node.metadata.drawingId)
+        void loadCanvasDrawing(projectId, node.metadata.drawingId, node.metadata)
             .then((saved) => {
                 if (cancelled) return;
                 if (saved && saved.engine !== engine) throw new Error(t("canvasA.drawingModal.engineMismatch", { expected: drawingEngineLabel(engine), actual: drawingEngineLabel(saved.engine) }));
@@ -70,8 +70,9 @@ export function CanvasDrawingEditorModal({ open, projectId, node, onClose, onSav
         try {
             const draft = await editorRef.current.createSave();
             const saved = await saveCanvasDrawing(projectId, node.metadata.drawingId, engine, draft.snapshot, currentRef.current, draft.preview, draft.render);
+            const previous = currentRef.current;
             currentRef.current = saved;
-            onSaved(node.id, saved);
+            await onSaved(node.id, saved, previous);
             return true;
         } catch (error) {
             message.error(error instanceof Error ? t("canvasA.drawingModal.saveFailedWithReason", { reason: error.message }) : t("canvasA.drawingModal.saveFailed"));

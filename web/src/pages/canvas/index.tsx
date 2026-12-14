@@ -398,51 +398,57 @@ export default function CanvasPage() {
                         }
                         remappedTimeline = { ...remappedTimeline, clips };
                     }
-                    updateProject(importedProjectId, { nodes: remappedNodes, timeline: remappedTimeline });
-
-                    await Promise.all(
-                        (item.drawingDocuments || []).map((document) => {
-                            const previewFile = document.previewPath ? zip.get(document.previewPath) : undefined;
-                            const preview = previewFile && !previewFile.type ? previewFile.slice(0, previewFile.size, "image/png") : previewFile;
-                            const renderFile = document.generationRender?.path ? zip.get(document.generationRender.path) : undefined;
-                            const renderBlob = renderFile && !renderFile.type ? renderFile.slice(0, renderFile.size, document.generationRender?.mimeType || "image/png") : renderFile;
-                            const render =
-                                renderBlob && document.generationRender
-                                    ? ({
-                                          blob: renderBlob,
-                                          pageId: document.generationRender.pageId,
-                                          width: document.generationRender.width,
-                                          height: document.generationRender.height,
-                                          mimeType: document.generationRender.mimeType,
-                                          background: document.generationRender.background,
-                                      } satisfies CanvasDrawingRenderDraft)
-                                    : undefined;
-                            const engine = document.engine || "tldraw";
-                            return saveCanvasDrawing(
-                                importedProjectId,
-                                document.drawingId,
-                                engine,
-                                document.snapshot,
-                                {
-                                    version: 2,
+                    const drawings = new Map(
+                        await Promise.all(
+                            (item.drawingDocuments || []).map(async (document) => {
+                                const previewFile = document.previewPath ? zip.get(document.previewPath) : undefined;
+                                const preview = previewFile && !previewFile.type ? previewFile.slice(0, previewFile.size, "image/png") : previewFile;
+                                const renderFile = document.generationRender?.path ? zip.get(document.generationRender.path) : undefined;
+                                const renderBlob = renderFile && !renderFile.type ? renderFile.slice(0, renderFile.size, document.generationRender?.mimeType || "image/png") : renderFile;
+                                const render =
+                                    renderBlob && document.generationRender
+                                        ? ({
+                                              blob: renderBlob,
+                                              pageId: document.generationRender.pageId,
+                                              width: document.generationRender.width,
+                                              height: document.generationRender.height,
+                                              mimeType: document.generationRender.mimeType,
+                                              background: document.generationRender.background,
+                                          } satisfies CanvasDrawingRenderDraft)
+                                        : undefined;
+                                const engine = document.engine || "tldraw";
+                                const saved = await saveCanvasDrawing(
+                                    importedProjectId,
+                                    document.drawingId,
                                     engine,
-                                    snapshot: document.snapshot,
-                                    revision: Math.max(0, document.revision - 1),
-                                    updatedAt: document.updatedAt,
-                                    shapeCount: document.shapeCount,
-                                    pageCount: document.pageCount,
-                                },
-                                preview,
-                                render,
-                            );
-                        }),
+                                    document.snapshot,
+                                    {
+                                        version: 2,
+                                        engine,
+                                        snapshot: document.snapshot,
+                                        revision: Math.max(0, document.revision - 1),
+                                        updatedAt: document.updatedAt,
+                                        shapeCount: document.shapeCount,
+                                        pageCount: document.pageCount,
+                                    },
+                                    preview,
+                                    render,
+                                );
+                                return [document.drawingId, saved] as const;
+                            }),
+                        ),
                     );
+                    remappedNodes = remappedNodes.map((node) => {
+                        if (node.type !== "drawing" || !node.metadata?.drawingId) return node;
+                        const saved = drawings.get(node.metadata.drawingId);
+                        return saved ? { ...node, metadata: { ...node.metadata, drawingDocument: saved.drawingDocument, drawingRevision: saved.revision, drawingUpdatedAt: saved.updatedAt } } : node;
+                    });
+                    updateProject(importedProjectId, { nodes: remappedNodes, timeline: remappedTimeline });
 
                     useSyncProgressStore.getState().setProjectProgress(importedProjectId, {
                         phase: "saving",
                         message: remoteSyncEnabled ? "正在保存画布结构" : "正在保存本地画布",
                     });
-                    await flushCanvasStorePersistence();
                     if (remoteSyncEnabled) {
                         try {
                             await saveRemoteUserDataNow(importedProjectId);
@@ -463,7 +469,7 @@ export default function CanvasPage() {
                 }
             }
 
-            await flushCanvasStorePersistence();
+            if (!remoteSyncEnabled) await flushCanvasStorePersistence();
             if (remoteSyncWarning) {
                 message.warning(`已导入 ${data.projects.length} 个画布，云端同步未完成，将自动重试`);
             } else {

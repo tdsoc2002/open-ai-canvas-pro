@@ -208,6 +208,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         done: "캔버스 작업이 완료되었습니다",
     },
     syncStatus: {
+        cloudSavedLocalFailed: "클라우드에 저장됨. 로컬 쓰기 실패",
         syncing: "캔버스 동기화 중",
         synced: "동기화됨",
         notSynced: "아직 동기화되지 않음",
@@ -473,6 +474,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         keepGenerating: "계속 생성",
     },
     taskRecovery: {
+        mediaLocalWriteFailed: "생성 결과를 클라우드 캔버스에 저장했습니다. 로컬 쓰기에 실패했습니다. 기기 저장 공간을 확인하세요.",
         notThisCanvas: "이 생성 작업은 현재 캔버스에 속하지 않습니다",
         detailFailed: "작업 세부 정보를 불러오지 못했습니다",
         savedLocalProjectSync: "생성 결과를 로컬에 저장했습니다. 클라우드 프로젝트 에셋을 자동 동기화 중입니다",

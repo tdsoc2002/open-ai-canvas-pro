@@ -18,11 +18,12 @@ export function CanvasSyncStatus({ projectId }: { projectId: string }) {
     }, [projectId, saving]);
     if (failed || (saving && delayed)) {
         const reason = progress?.localPhase === "error" ? progress.localError : failed ? progress?.message : t("canvasPage.syncStatus.delayed");
-        const label = [t("canvasPage.syncStatus.unsaved"), reason].filter(Boolean).join(" · ");
+        const summary = progress?.phase === "done" && progress.localPhase === "error" && progress.pendingChanges === 0 ? t("canvasPage.syncStatus.cloudSavedLocalFailed") : t("canvasPage.syncStatus.unsaved");
+        const label = [summary, reason].filter(Boolean).join(" · ");
         return (
             <span className="canvas-sync-status-trigger canvas-sync-status-trigger--warning inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-xs" role="status" aria-label={label} title={label}>
                 <AlertTriangle className="size-4" aria-hidden="true" />
-                {t("canvasPage.syncStatus.unsaved")}
+                {summary}
             </span>
         );
     }

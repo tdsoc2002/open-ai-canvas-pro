@@ -175,6 +175,7 @@ export type CanvasGenerationBatchItem = {
     rowId: string;
     nodeId: string;
     taskId?: string;
+    clientOperationId?: string;
     status: CanvasGenerationBatchItemStatus;
     retryCount: number;
     errorDetails?: string;
@@ -529,6 +530,7 @@ export type CanvasNodeMetadata = {
     actionBoardColumns?: number;
     taskId?: string;
     taskClientOperationId?: string;
+    serverDelivery?: boolean;
     retryOf?: string;
     attemptGroupId?: string;
     taskStatus?: "queued" | "running" | "succeeded" | "failed" | "cancelled" | string;
@@ -616,6 +618,7 @@ export type CanvasNodeMetadata = {
     storyboardComposerHeight?: number;
     generationBatches?: CanvasGenerationBatch[];
     batchTable?: CanvasBatchTableData;
+    listGeneration?: { imageIds: string[]; videoIds: string[]; isVideoAnalysis: boolean; targetRowCount?: number };
     batchSourceNodeId?: string;
     batchRowId?: string;
     batchOperation?: CanvasBatchOperation;
@@ -641,6 +644,11 @@ export type CanvasNodeMetadata = {
         projectId?: string;
     };
     drawingId?: string;
+    drawingDocument?: {
+        storageKey: string;
+        preview?: { storageKey: string };
+        render?: { storageKey: string; pageId: string; width: number; height: number; mimeType: string };
+    };
     drawingEngine?: "tldraw" | "excalidraw";
     drawingRevision?: number;
     drawingUpdatedAt?: string;

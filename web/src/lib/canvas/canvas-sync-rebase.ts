@@ -1,10 +1,89 @@
 import { canonicalize } from "json-canonicalize";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { mergeCanvasRichText, mergeCanvasText } from "@/lib/canvas/canvas-text-merge";
+import { attachNodeEffectKey } from "@/services/generation-task-materializer";
 
 const equal = (a: unknown, b: unknown) => canonicalize(a) === canonicalize(b);
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const identified = (items: unknown[]): items is { id: string }[] => items.every((item) => record(item) && typeof item.id === "string");
+
+// 轮询时间不会持久化，必须按真实结果和交付标记判定。
+function deliveredMedia(node: CanvasProject["nodes"][number] | undefined) {
+    const data = node?.metadata;
+    if (node?.type === "batch-table") return !!(data?.serverDelivery && data.status === "success" && data.taskId && data.taskStatus === "succeeded" && data.batchTable?.rows.length && !data.listGeneration);
+    if (!node || data?.status !== "success" || (data.taskStatus && data.taskStatus !== "succeeded") || !data.taskId || !data.assetId) return false;
+    if (node.type === "text") {
+        if (!data.serverDelivery || !data.content) return false;
+    } else if ((node.type !== "image" && node.type !== "video" && node.type !== "audio") || !data.storageKey?.startsWith("resource:")) return false;
+    const keys = data.generationEffectKeys;
+    return Boolean(keys?.includes(attachNodeEffectKey(data.taskId, node.id, 0)) || (data.batchRootId && keys?.includes(attachNodeEffectKey(data.taskId, data.batchRootId, 0))));
+}
+
+type NodeMetadata = CanvasProject["nodes"][number]["metadata"];
+
+function sameSubmission(cloud: NodeMetadata, local: NodeMetadata) {
+    return Boolean(cloud?.serverDelivery && cloud.taskClientOperationId && cloud.taskClientOperationId === local?.taskClientOperationId);
+}
+
+function selectedBatchResult(edited: CanvasProject["nodes"][number] | undefined, incoming: CanvasProject["nodes"][number], remoteNodes: Map<string, CanvasProject["nodes"][number]>) {
+    const local = edited?.metadata;
+    const primary = local?.primaryImageId;
+    if (!local || !primary || !local.batchChildIds?.includes(primary) || !incoming.metadata?.batchChildIds?.includes(primary) || local.taskId !== incoming.metadata.taskId || !deliveredMedia(edited)) return;
+    const selected = remoteNodes.get(primary)?.metadata;
+    if (selected?.batchRootId === incoming.id && selected.taskId === local.taskId && selected.storageKey === local.storageKey && selected.assetId === local.assetId) return selected;
+}
+
+// 回读后仍可能收到旧页面状态。即便本次提交没有版本冲突，也不能把同一任务倒退成未交付。
+export function retainDeliveredCanvasMedia(baseline: CanvasProject | undefined, draft: CanvasProject): CanvasProject {
+    if (!baseline || baseline.nodes === draft.nodes) return draft;
+    const unfinished = new Map(draft.nodes.filter((node) => (node.metadata?.taskId || node.metadata?.taskClientOperationId) && !deliveredMedia(node)).map((node) => [node.id, node.metadata]));
+    if (!unfinished.size) return draft;
+    const completed = baseline.nodes.filter((node) => {
+        const local = unfinished.get(node.id);
+        if (!node.metadata?.taskId || !local) return false;
+        return (local.taskId === node.metadata.taskId && deliveredMedia(node)) || (local.taskId !== node.metadata.taskId && sameSubmission(node.metadata, local));
+    });
+    if (!completed.length) return draft;
+    // 旧观察尚不知道新批次，不能把缺少的子图当作用户删除。
+    const unseen = new Set(completed.flatMap((node) => (unfinished.get(node.id)?.batchChildIds ? [] : node.metadata?.batchChildIds || [])));
+    const before = unseen.size ? { ...baseline, nodes: baseline.nodes.filter((node) => !unseen.has(node.id)) } : baseline;
+    return rebaseCanvasLocalEdits(before, baseline, draft);
+}
+
+const mediaResultKeys = new Set([
+    "batchTable",
+    "listGeneration",
+    "content",
+    "storageKey",
+    "assetId",
+    "previewContent",
+    "videoPreview",
+    "waveform",
+    "waveformVersion",
+    "videoDraftStage",
+    "videoDraftSourceTaskId",
+    "videoDraftResolution",
+    "videoDraftError",
+    "mimeType",
+    "bytes",
+    "naturalWidth",
+    "naturalHeight",
+    "durationMs",
+    "hasAudio",
+    "producedModel",
+    "generationOutputCount",
+    "errorDetails",
+    "resourceReloadAvailable",
+    "generationErrorCode",
+    "failedPromptFingerprint",
+    "assetVersionId",
+    "producedModelCandidate",
+    "isBatchRoot",
+    "batchChildIds",
+    "primaryImageId",
+    "batchRootId",
+    "serverDelivery",
+]);
 
 // Reapply authored fields to a fresh server baseline. Non-text scalar edits
 // keep the current editor's value; authored text uses the common baseline below.
@@ -53,6 +132,9 @@ export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remo
     const oldNodes = new Map(baseline?.nodes.map((node) => [node.id, node]));
     const remoteNodes = new Map(remote.nodes.map((node) => [node.id, node]));
     const localNodes = new Map(local.nodes.map((node) => [node.id, node]));
+    const removedChildren = new Set<string>();
+    // 已接单的节点必然已经在云端创建过。无可信基线时，旧缓存不能重新创建已移除的交付目标。
+    if (!baseline) merged.nodes = merged.nodes.filter((node) => remoteNodes.has(node.id) || !node.metadata?.serverDelivery || !node.metadata.taskId);
     merged.nodes = merged.nodes.map((node) => {
         const old = oldNodes.get(node.id);
         const incoming = remoteNodes.get(node.id);
@@ -80,19 +162,57 @@ export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remo
         const remoteTime = Date.parse(incoming.metadata?.taskUpdatedAt || "");
         // 落盘会剔除轮询时间。同一任务的保存回执若只带回提交时的时间，不能覆盖随后已回填的成片。
         const localTime = Date.parse(node.metadata?.taskUpdatedAt || old?.metadata?.taskUpdatedAt || "");
-        if (remoteTask === oldTask && !(remoteTask && remoteTask === node.metadata?.taskId && Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime))) return node;
+        const delivered = deliveredMedia(incoming);
+        const submitted = sameSubmission(incoming.metadata, edited?.metadata);
+        const boundOnServer = submitted && remoteTask && remoteTask !== edited?.metadata?.taskId;
+        const staleBinding = !baseline && edited?.metadata?.serverDelivery && edited.metadata.taskId && !submitted;
+        const changedOnServer = staleBinding || remoteTask !== oldTask || incoming.metadata?.taskClientOperationId !== old?.metadata?.taskClientOperationId;
+        const taskChangedLocally = delivered && edited && !changedOnServer && !submitted && edited.metadata?.taskId !== remoteTask;
+        const observedFailure = !delivered && submitted && remoteTask && edited?.metadata?.taskId === remoteTask && edited.metadata.status === "error" && (edited.metadata.taskStatus === "failed" || edited.metadata.taskStatus === "cancelled");
+        const newDelivery = delivered && (!deliveredMedia(old) || old?.metadata?.storageKey !== incoming.metadata?.storageKey || !deliveredMedia(edited));
+        if (!boundOnServer && !changedOnServer && !newDelivery && !(remoteTask && remoteTask === node.metadata?.taskId && Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime))) return node;
         // Task bindings/results follow the server; authored title, prompt and
         // geometry still survive a task replacement or newer terminal result.
         const metadata = { ...node.metadata };
-        const keys = new Set([...Object.keys(metadata), ...Object.keys(incoming.metadata || {})]);
+        const source = taskChangedLocally || observedFailure ? edited?.metadata : incoming.metadata;
+        const keys = new Set([...Object.keys(metadata), ...Object.keys(source || {})]);
         for (const key of keys) {
-            if (!key.startsWith("task") && !["status", "content", "storageKey", "assetId", "richText"].includes(key)) continue;
-            const value = incoming.metadata?.[key as keyof typeof incoming.metadata];
+            if (baseline && submitted && node.type === "text" && (key === "content" || key === "richText") && edited?.metadata?.content && edited.metadata.content !== old?.metadata?.content) continue;
+            if (submitted && node.type === "batch-table" && (key === "batchTable" || key === "listGeneration") && edited?.metadata?.batchTable?.rows.length) continue;
+            if (!key.startsWith("task") && !["status", "content", "storageKey", "assetId", "richText"].includes(key) && !((newDelivery || changedOnServer || boundOnServer) && mediaResultKeys.has(key))) continue;
+            const value = source?.[key as keyof typeof metadata];
             if (value === undefined) delete (metadata as Record<string, unknown>)[key];
             else (metadata as Record<string, unknown>)[key] = value;
         }
+        if (newDelivery && incoming.metadata) {
+            metadata.generationEffectKeys = [...new Set([...(incoming.metadata.generationEffectKeys || []), ...(metadata.generationEffectKeys || [])])];
+            // 两端同时收到同一批结果后，保留用户在本地改选的主图和明确移除的子图。
+            const selected = selectedBatchResult(edited, incoming, remoteNodes);
+            const children = edited?.metadata?.batchChildIds;
+            if (baseline && selected && children && incoming.metadata.batchChildIds) {
+                if (edited?.metadata?.primaryImageId !== old?.metadata?.primaryImageId || !children.includes(incoming.metadata.primaryImageId ?? "")) {
+                    metadata.primaryImageId = edited?.metadata?.primaryImageId;
+                    for (const key of ["content", "storageKey", "assetId", "previewContent", "mimeType", "bytes", "naturalWidth", "naturalHeight"] as const) {
+                        if (selected[key] === undefined) delete metadata[key];
+                        else Object.assign(metadata, { [key]: selected[key] });
+                    }
+                }
+                for (const id of incoming.metadata.batchChildIds) {
+                    if (!children.includes(id) && !localNodes.has(id) && (oldNodes.has(id) || edited?.metadata?.generationOutputCount === incoming.metadata.batchChildIds.length)) removedChildren.add(id);
+                }
+                metadata.batchChildIds = incoming.metadata.batchChildIds.filter((id) => !removedChildren.has(id));
+            }
+            // 两端为同一原件生成的版本 ID 可能不同，保留服务端版本和用户已有的其他版本。
+            const current = incoming.metadata.mediaVersions?.find((version) => version.id === incoming.metadata?.currentMediaVersionId && version.media.storageKey === incoming.metadata.storageKey);
+            if (current) {
+                const versions = (metadata.mediaVersions || []).filter((version) => version.id === current.id || version.media.storageKey !== current.media.storageKey);
+                metadata.mediaVersions = versions.some((version) => version.id === current.id) ? versions : [...versions, current];
+                metadata.currentMediaVersionId = taskChangedLocally ? edited?.metadata?.currentMediaVersionId : current.id;
+            }
+        }
         return { ...node, metadata };
     });
+    if (removedChildren.size) merged.nodes = merged.nodes.filter((node) => !removedChildren.has(node.id));
     const ids = new Set(merged.nodes.map((node) => node.id));
     return {
         ...merged,

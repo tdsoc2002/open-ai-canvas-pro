@@ -208,6 +208,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         done: "Opération sur le canevas terminée",
     },
     syncStatus: {
+        cloudSavedLocalFailed: "Enregistré dans le cloud. Échec de l’écriture locale.",
         syncing: "Synchronisation du canevas",
         synced: "Synchronisé",
         notSynced: "Pas encore synchronisé",
@@ -473,6 +474,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         keepGenerating: "Continuer la génération",
     },
     taskRecovery: {
+        mediaLocalWriteFailed: "Résultat enregistré sur le canevas dans le cloud. Échec de l’écriture locale. Vérifiez le stockage de votre appareil.",
         notThisCanvas: "Cette tâche de génération n’appartient pas au canevas actuel",
         detailFailed: "Échec du chargement des détails de la tâche",
         savedLocalProjectSync: "Résultat enregistré localement, synchronisation des ressources du projet en cours",

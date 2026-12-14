@@ -208,6 +208,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         done: "Canvas operation complete",
     },
     syncStatus: {
+        cloudSavedLocalFailed: "Saved in the cloud. Local write failed.",
         syncing: "Syncing canvas",
         synced: "Synced",
         notSynced: "Not synced yet",
@@ -473,6 +474,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         keepGenerating: "Keep generating",
     },
     taskRecovery: {
+        mediaLocalWriteFailed: "Result saved to the cloud canvas. Local write failed. Check your device storage.",
         notThisCanvas: "This generation task doesn't belong to the current canvas",
         detailFailed: "Failed to load task details",
         savedLocalProjectSync: "Result saved locally; syncing to cloud project assets",

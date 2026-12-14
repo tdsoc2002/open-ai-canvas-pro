@@ -207,6 +207,7 @@ export const zhCN = {
         done: "画布操作已完成",
     },
     syncStatus: {
+        cloudSavedLocalFailed: "云端已保存，本地写入失败",
         syncing: "正在同步画布",
         synced: "已同步",
         notSynced: "尚未同步",
@@ -472,6 +473,7 @@ export const zhCN = {
         keepGenerating: "继续生成",
     },
     taskRecovery: {
+        mediaLocalWriteFailed: "生成结果已保存到云端画布。本地写入失败，请检查设备存储空间。",
         notThisCanvas: "生成任务不属于当前画布",
         detailFailed: "任务详情加载失败",
         savedLocalProjectSync: "生成结果已保存到本地，云端项目资产正在自动同步",

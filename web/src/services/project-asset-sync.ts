@@ -16,8 +16,8 @@ import { generationArtifactStorageKey, isUsableGenerationMedia, loadOrStoreGener
 import { createProviderNeutralGenerationTaskEffectStore } from "@/services/provider-neutral-generation-effects";
 import { getCachedResourceBlob } from "@/services/resource-blob-cache";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
-import { CanvasSyncPendingError } from "@/lib/canvas/sync-recovery";
-import { createCanvasProjectAssetLinkQueue, type PendingCanvasProjectAssetLink } from "@/lib/canvas/project-asset-link-queue";
+import { CanvasSyncPendingError, isCanvasStorageWriteError } from "@/lib/canvas/sync-recovery";
+import { createCanvasProjectAssetLinkQueue, type CanvasProjectAssetLinkRequest, type PendingCanvasProjectAssetLink } from "@/lib/canvas/project-asset-link-queue";
 import { appQueryClient } from "@/lib/query-client";
 import { hasRemoteUserDataSyncSession, loadAssetsForUse, saveRemoteAssetNow, subscribeRemoteUserDataReady } from "@/services/user-data-sync";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -260,7 +260,7 @@ async function attemptCanvasProjectAssetLink(job: PendingCanvasProjectAssetLink,
     }
 }
 
-async function performCanvasProjectAssetLink(job: PendingCanvasProjectAssetLink, scope: string, signal?: AbortSignal) {
+async function performCanvasProjectAssetLink(job: CanvasProjectAssetLinkRequest, scope: string, signal?: AbortSignal) {
     const ensureCurrentScope = () => {
         throwIfAborted(signal);
         if (scope !== getActiveUserScope()) throw new DOMException("The operation was aborted", "AbortError");
@@ -349,7 +349,18 @@ if (typeof window !== "undefined") {
 async function syncAssetToProject(assetId: string, domainProjectId: string, category?: AssetCategory, folderId?: string, signal?: AbortSignal) {
     throwIfAborted(signal);
     const scope = getActiveUserScope();
-    const job = await projectAssetLinkQueueForScope(scope).upsert({ assetId, domainProjectId, category, folderId });
+    const queue = projectAssetLinkQueueForScope(scope);
+    const request = { assetId, domainProjectId, category, folderId };
+    let job: PendingCanvasProjectAssetLink;
+    try {
+        job = await queue.upsert(request);
+    } catch (error) {
+        // 本机写满时可以直接关联新素材，不能越过待处理的移动或分类操作。
+        if (!isCanvasStorageWriteError(error) || !hasRemoteUserDataSyncSession() || !isOnline() || (await queue.list()).some((item) => item.assetId === assetId && item.domainProjectId === domainProjectId)) throw error;
+        await performCanvasProjectAssetLink(request, scope, signal);
+        await appQueryClient.invalidateQueries({ queryKey: ["project", domainProjectId] });
+        return { linked: true, pending: false };
+    }
     if (job.nextAttemptAt > Date.now() && job.nextAttemptAt !== BLOCKED_PROJECT_ASSET_LINK_RETRY_AT) return { linked: false, pending: true };
     return attemptCanvasProjectAssetLink(job, scope, signal);
 }
@@ -673,6 +684,13 @@ export function isGenerationOutputAssetDeletedError(error: unknown): boolean {
     return false;
 }
 
+/** 读取已持久化的删除标记，不依赖本轮本地写入成功。 */
+export async function assertGenerationAssetsNotDeleted(assetIds: string[], scope: string) {
+    const document = parseAssetStorageDocumentRecovering(await localForageStorageForScope(scope).getItem(ASSET_STORE_KEY)).document;
+    if (scope !== getActiveUserScope()) throw new DOMException("账号已切换，无法恢复生成素材", "AbortError");
+    if (assetIds.some((id) => Boolean(document.tombstones.assets[id]))) throw new GenerationOutputAssetDeletedError();
+}
+
 export async function materializeGenerationTaskAssets(task: GenerationTask, signal?: AbortSignal): Promise<GenerationTask> {
     const scope = getActiveUserScope();
     const ensureCurrentScope = () => {
@@ -684,16 +702,14 @@ export async function materializeGenerationTaskAssets(task: GenerationTask, sign
     ensureCurrentScope();
     const assetIds = [...new Set((materialized.outputs || []).map((output) => output.materializedAssetId).filter((id): id is string => Boolean(id)))];
     if (!assetIds.length) return materialized;
-    const readTombstones = async () => {
+    const checkTombstones = async () => {
         await flushAssetStorePersistence();
         ensureCurrentScope();
-        const document = parseAssetStorageDocumentRecovering(await localForageStorageForScope(scope).getItem(ASSET_STORE_KEY)).document;
+        await assertGenerationAssetsNotDeleted(assetIds, scope);
         ensureCurrentScope();
-        return document.tombstones.assets;
     };
 
-    const initialTombstones = await readTombstones();
-    if (assetIds.some((id) => Boolean(initialTombstones[id]))) throw new GenerationOutputAssetDeletedError();
+    await checkTombstones();
 
     const loadedIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
     const missingIds = assetIds.filter((id) => !loadedIds.has(id));
@@ -707,8 +723,7 @@ export async function materializeGenerationTaskAssets(task: GenerationTask, sign
         }
     }
     ensureCurrentScope();
-    const tombstones = await readTombstones();
-    if (assetIds.some((id) => Boolean(tombstones[id]))) throw new GenerationOutputAssetDeletedError();
+    await checkTombstones();
 
     const availableIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
     for (const output of materialized.outputs || []) {

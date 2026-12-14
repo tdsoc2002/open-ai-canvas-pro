@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
-import { rebaseCanvasLocalEdits } from "../src/lib/canvas/canvas-sync-rebase";
+import { rebaseCanvasLocalEdits, retainDeliveredCanvasMedia } from "../src/lib/canvas/canvas-sync-rebase";
 import type { CanvasProject } from "../src/stores/canvas/use-canvas-store";
 
 const project = (): CanvasProject => ({
-    id: "canvas", title: "Canvas", revision: 1, createdAt: "2026-01-01", updatedAt: "2026-01-01",
+    id: "canvas",
+    title: "Canvas",
+    revision: 1,
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-01",
     nodes: [{ id: "node", type: "text", title: "Text", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { content: "Original", prompt: "Original prompt" } }] as CanvasProject["nodes"],
-    connections: [], viewport: { x: 0, y: 0, k: 1 },
+    connections: [],
+    viewport: { x: 0, y: 0, k: 1 },
 });
 
 test("concurrent authored text retains both inputs while unrelated cloud fields merge", () => {
@@ -68,4 +73,102 @@ test("undefined matches absent JSON fields and remote snapshots are not mutated"
     const before = structuredClone(remote);
     expect(rebaseCanvasLocalEdits(base, remote, local).nodes[0]!.title).toBe("Cloud title");
     expect(remote).toEqual(before);
+});
+
+test("同任务无轮询时间时，服务端已归档图片与客户端同时完成只保留一个版本", () => {
+    const base = project();
+    const image = { ...base.nodes[0]!, type: "image" as const, metadata: { taskId: "task", status: "loading" as const, prompt: "Original" } };
+    base.nodes = [image];
+    const completed = {
+        ...image,
+        metadata: {
+            ...image.metadata,
+            status: "success" as const,
+            storageKey: "resource:new",
+            content: "/api/resources/new/file",
+            assetId: "asset",
+            generationEffectKeys: ["attach-node:task:node:0"],
+            currentMediaVersionId: "server",
+            mediaVersions: [{ id: "server", number: 1, source: "generate" as const, media: { storageKey: "resource:new" }, createdAt: "" }],
+        },
+    };
+    const remote = { ...base, revision: 2, nodes: [completed] };
+    const edited = { ...completed, position: { x: 7, y: 3 }, metadata: { ...completed.metadata, prompt: "New prompt", currentMediaVersionId: "browser", mediaVersions: [{ ...completed.metadata.mediaVersions[0]!, id: "browser" }] } };
+    const result = rebaseCanvasLocalEdits(base, remote, { ...base, nodes: [edited] });
+    expect(result.nodes[0]?.metadata?.mediaVersions).toEqual(completed.metadata.mediaVersions);
+    expect(result.nodes[0]).toMatchObject({ position: edited.position, metadata: { currentMediaVersionId: "server", prompt: "New prompt" } });
+    const newer = { ...image, metadata: { ...image.metadata, taskId: "next" } };
+    const next = rebaseCanvasLocalEdits(base, remote, { ...base, nodes: [newer] }).nodes[0]!;
+    expect(next.metadata).toMatchObject({ status: "loading", taskId: "next" });
+    expect(next.metadata?.storageKey).toBeUndefined();
+});
+
+test("同任务旧观察没有多图索引时保留服务端已交付的子图，正常主动删除仍然生效", () => {
+    const remote = project();
+    const image = { ...remote.nodes[0]!, type: "image" as const };
+    const common = { taskId: "task", status: "success" as const, generationEffectKeys: ["attach-node:task:node:0"] };
+    const children = ["a", "b"].map((id) => ({ ...image, id, metadata: { ...common, batchRootId: image.id, storageKey: "resource:" + id, assetId: id } }));
+    const root = { ...image, metadata: { ...common, storageKey: "resource:a", assetId: "a", isBatchRoot: true, batchChildIds: ["a", "b"], primaryImageId: "a" } };
+    remote.nodes = [root, ...children];
+    const late = { ...image, title: "新名字", metadata: { taskId: "task", status: "error" as const } };
+    expect(retainDeliveredCanvasMedia(remote, { ...remote, nodes: [late] }).nodes).toEqual([{ ...root, title: "新名字" }, ...children]);
+    expect(retainDeliveredCanvasMedia(remote, { ...remote, nodes: [] }).nodes).toEqual([]);
+});
+
+test("接单前的占位状态不能清除服务端已确认的任务或已交付的原件", () => {
+    const base = project();
+    const placeholder = { ...base.nodes[0]!, type: "video" as const, metadata: { serverDelivery: true, taskClientOperationId: "op", status: "loading" as const } };
+    const bound = { ...placeholder, metadata: { ...placeholder.metadata, taskId: "server-task" } };
+    const complete = { ...bound, metadata: { ...bound.metadata, status: "success" as const, storageKey: "resource:movie", assetId: "movie", generationEffectKeys: ["attach-node:server-task:node:0"] } };
+    const stale = { ...placeholder, title: "edited", metadata: { ...placeholder.metadata, status: "error" as const, errorDetails: "connection interrupted" } };
+    for (const cloud of [bound, complete]) {
+        const remote = { ...base, nodes: [cloud] };
+        const draft = { ...base, nodes: [stale] };
+        expect(retainDeliveredCanvasMedia(remote, draft).nodes).toEqual([{ ...cloud, title: "edited" }]);
+        expect(rebaseCanvasLocalEdits({ ...base, nodes: [placeholder] }, remote, draft).nodes).toEqual([{ ...cloud, title: "edited" }]);
+    }
+});
+
+test("跨端回写保留文本生成期间的手工输入，空占位以云端正文为准", () => {
+    const base = project();
+    base.nodes[0]!.metadata = { serverDelivery: true, taskClientOperationId: "op", taskId: "t", status: "loading", content: "" };
+    const remote = structuredClone(base);
+    Object.assign(remote.nodes[0]!.metadata!, { status: "success", taskStatus: "succeeded", content: "模型正文", assetId: "asset", generationEffectKeys: ["attach-node:t:node:0"] });
+    const local = structuredClone(base);
+    expect(rebaseCanvasLocalEdits(base, remote, local).nodes[0]!.metadata?.content).toBe("模型正文");
+    local.nodes[0]!.metadata!.content = "手工输入";
+    const merged = rebaseCanvasLocalEdits(base, remote, local).nodes[0]!.metadata!;
+    expect(merged.content).toContain("手工输入");
+    expect(merged.assetId).toBe("asset");
+});
+
+test("另一端的旧样片缓存不会覆盖已交付成片或恢复样片操作", () => {
+    const base = project();
+    const bound = { ...base.nodes[0]!, type: "video" as const, metadata: { serverDelivery: true, taskClientOperationId: "upgrade", taskId: "final" } };
+    const complete = { ...bound, metadata: { ...bound.metadata, status: "success" as const, videoDraftStage: "final_ready" as const, storageKey: "resource:final", assetId: "movie", generationEffectKeys: ["attach-node:final:node:0"] } };
+    const stale = { ...bound, title: "edited", metadata: { ...bound.metadata, status: "loading" as const, storageKey: "resource:draft", videoDraftStage: "final_generating" as const, videoDraftSourceTaskId: "draft", videoDraftResolution: "480p" } };
+    expect(retainDeliveredCanvasMedia({ ...base, nodes: [complete] }, { ...base, nodes: [stale] }).nodes).toEqual([{ ...complete, title: "edited" }]);
+});
+
+test("多图服务端与浏览器同时交付时保留本地选择的主图和用户已删除的子图", () => {
+    const base = project();
+    const image = { ...base.nodes[0]!, type: "image" as const, metadata: { taskId: "task", status: "loading" as const } };
+    base.nodes = [image];
+    const common = { taskId: "task", status: "success" as const, generationEffectKeys: ["attach-node:task:node:0"] };
+    const children = ["a", "b", "c"].map((id) => ({ ...image, id, metadata: { ...common, batchRootId: image.id, storageKey: "resource:" + id, assetId: id } }));
+    const root = { ...image, metadata: { ...common, storageKey: "resource:a", assetId: "a", isBatchRoot: true, generationOutputCount: 3, batchChildIds: ["a", "b", "c"], primaryImageId: "a" } };
+    const selected = { ...root, metadata: { ...root.metadata, primaryImageId: "b", storageKey: "resource:b", assetId: "b", batchChildIds: ["a", "b"] } };
+    const merged = rebaseCanvasLocalEdits(base, { ...base, nodes: [root, ...children] }, { ...base, nodes: [selected, ...children.slice(0, 2)] });
+    expect(merged.nodes).toEqual([selected, ...children.slice(0, 2)]);
+    const stale = rebaseCanvasLocalEdits(undefined, { ...base, nodes: [root, ...children] }, { ...base, nodes: [selected, ...children.slice(0, 2)] });
+    expect(stale.nodes).toEqual([root, ...children]);
+});
+
+test("无可信基线时，旧缓存中的已接单任务不能复活云端已移除的节点和绑定", () => {
+    const remote = project();
+    const empty = { ...remote.nodes[0]!, type: "video" as const, metadata: { status: "idle" as const } };
+    remote.nodes = [empty];
+    const obsolete = { ...empty, metadata: { status: "loading" as const, serverDelivery: true, taskId: "removed", taskClientOperationId: "removed-op" } };
+    const stale = { ...remote, nodes: [obsolete, { ...obsolete, id: "removed-video" }] };
+    expect(rebaseCanvasLocalEdits(undefined, remote, stale).nodes).toEqual(remote.nodes);
 });

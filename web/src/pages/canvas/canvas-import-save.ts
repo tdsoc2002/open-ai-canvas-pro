@@ -1,6 +1,6 @@
 import { translate } from "@/i18n";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
-import { CanvasSyncPendingError } from "@/lib/canvas/sync-recovery";
+import { CanvasSyncPendingError, isCanvasStorageWriteError } from "@/lib/canvas/sync-recovery";
 import { canvasNodeToAsset, findCanvasNodeAsset } from "@/lib/canvas/canvas-node-asset";
 import { useAssetStore } from "@/stores/use-asset-store";
 
@@ -43,7 +43,7 @@ export async function applyCanvasImport(nodes: CanvasNodeData[], connections: Ca
     try {
         await persistence.persistLocal();
     } catch (error) {
-        throw new Error(translate("canvasPage.importSave.localSaveFailed"), { cause: error });
+        if (!isCanvasStorageWriteError(error)) throw new Error(translate("canvasPage.importSave.localSaveFailed"), { cause: error });
     }
     try {
         await persistence.syncRemote();
