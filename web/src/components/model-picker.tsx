@@ -318,7 +318,7 @@ export function ModelPicker({
         const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : event.key === "ArrowUp" ? Math.max(0, activeIndex - 1) : Math.min(buttons.length - 1, activeIndex + 1);
         focusPickerOption(buttons[nextIndex]);
     };
-    const renderModelOption = (modelGroup: DisplayModelGroup, label = modelGroup.label) => {
+    const renderModelOption = (modelGroup: DisplayModelGroup) => {
         const selected = modelGroup.models.includes(current);
         const usable = modelDisabledReason ? modelGroup.models.filter((item) => !modelDisabledReason(item)) : modelGroup.models;
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
@@ -331,7 +331,7 @@ export function ModelPicker({
                 model={displayModel}
                 capability={capability}
                 showConfiguredModelName={showConfiguredModelName}
-                label={label}
+                label={modelGroup.label}
                 showTags={!compact}
                 showPrice={showOptionPrices && creditsEnabled}
                 priceAt={showCurrentOptionPrices ? optionPriceTime : undefined}
@@ -358,7 +358,7 @@ export function ModelPicker({
                     model={displayModel}
                     capability={capability}
                     showConfiguredModelName={showConfiguredModelName}
-                    label={videoDraftOptionLabel(label)}
+                    label={videoDraftOptionLabel(modelGroup.label)}
                     showTags={!compact}
                     showPrice={showOptionPrices && creditsEnabled}
                     quoteUserId={open && !catalogPending && model && (matchCurrentRequirements || model === current) ? userId : undefined}
@@ -482,7 +482,7 @@ export function ModelPicker({
                             .filter((group) => group.key === activeGroupKey)
                             .map((group) => (
                                 <section key={group.key} aria-label={group.label} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
-                                    <div className="canvas-model-picker-options">{group.models.map((modelGroup) => renderModelOption(modelGroup, group.kind === "product" ? group.label : modelGroup.label))}</div>
+                                    <div className="canvas-model-picker-options">{group.models.map((modelGroup) => renderModelOption(modelGroup))}</div>
                                 </section>
                             ))}
                     </div>

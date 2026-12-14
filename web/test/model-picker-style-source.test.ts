@@ -19,7 +19,7 @@ test("共享渠道卡只保留选中高亮，金额使用品牌色，计费单�
     const tariff = styles.match(/\.model-picker-tariff \{([^}]+)\}/)?.[1] || "";
     expect(tariff).not.toContain("background:");
     expect(component).not.toContain("model-picker-price-icon");
-    expect(styles).toContain("width: min(800px, calc(100vw - 24px))");
+    expect(styles).toContain("width: min(780px, calc(100vw - 24px))");
 });
 
 test("双栏打开已选模型所属目录，小源单列每次先显示分类", async () => {

@@ -205,7 +205,7 @@ test("model rows preserve multiple promotional labels and colors without alterin
     expect(withoutTags).not.toContain("官方1折");
 });
 
-test("video capability tag is derived from limits and precedes editable model tags", () => {
+test("video capability icons expose limits separately from ordered model tags", () => {
     const config = fixture();
     const cost = config.channels[0].modelCosts![0];
     cost.capabilityConfig = defaultModelCapabilityConfig();
@@ -217,8 +217,8 @@ test("video capability tag is derived from limits and precedes editable model ta
 
     const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
 
-    expect(markup).toContain('data-color="green">图×30 · 视×10 · 音×10');
-    expect(markup.indexOf("图×30 · 视×10 · 音×10")).toBeLessThan(markup.indexOf("限时特价"));
+    expect(markup).toContain('aria-label="图×30 · 视×10 · 音×10"');
+    expect(markup).toContain('data-color="purple">限时特价');
     expect(markup.indexOf("限时特价")).toBeLessThan(markup.indexOf("按次收费"));
 });
 
@@ -267,9 +267,9 @@ test("text models show how many images and videos they can read, like video refe
     Object.assign(cost.capabilityConfig.text!.references, { maxImages: 9, maxVideos: 3 });
     cost.tags = [{ text: "按次收费", color: "blue" }];
     const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="text" showPrice owner="test-picker" onSelect={() => {}} />);
-    expect(markup).toContain('data-color="green">图×9 · 视×3');
+    expect(markup).toContain('aria-label="图×9 · 视×3"');
     expect(markup).not.toContain("音×");
-    expect(markup.indexOf("图×9 · 视×3")).toBeLessThan(markup.indexOf("按次收费"));
+    expect(markup).toContain('data-color="blue">按次收费');
 });
 
 test("text models without video understanding only show the image limit, and none when vision is off", () => {
@@ -278,7 +278,7 @@ test("text models without video understanding only show the image limit, and non
     cost.capabilityConfig = defaultModelCapabilityConfig();
     Object.assign(cost.capabilityConfig.text!.references, { maxImages: 9, maxVideos: 0 });
     const render = () => renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="text" showPrice={false} owner="test-picker" onSelect={() => {}} />);
-    expect(render()).toContain('data-color="green">图×9<');
+    expect(render()).toContain('aria-label="图×9"');
     expect(render()).not.toContain("视×");
     Object.assign(cost.capabilityConfig.text!.references, { maxImages: 0, maxVideos: 0 });
     expect(render()).not.toContain("图×");

@@ -123,6 +123,9 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
         expect(dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]')).not.toBeNull();
         expect(changes).toEqual([]);
         await render("agent");
+        const category = dom.document.querySelector<HTMLButtonElement>(".canvas-model-picker-brand[aria-current=true]")!;
+        expect(category).not.toBeNull();
+        await act(() => category.click());
         expect(host.querySelector("button")?.textContent).toBe("渠道 A");
         await act(() => assertSharedMenu().help.click());
         expect(dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]')).not.toBeNull();
