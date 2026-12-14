@@ -841,23 +841,31 @@ function NodeExternalHeader({
     const inverseScale = 1 / Math.max(scale, 0.05);
     const Icon = nodeTypeIcon(node);
     const screenNodeWidth = node.width * scale;
-    const maxHeaderWidth = Math.min(240, screenNodeWidth);
+    const maxHeaderWidth = 240;
     const fullWidth = Boolean(dimensionLabel || batchToggle);
-    const showDimension = Boolean(dimensionLabel && showTitle && (!batchToggle || screenNodeWidth >= 240));
+    const minHeaderWidth = fullWidth ? 280 : maxHeaderWidth;
+    const maxHeaderScale = Math.max(node.width, 1) / minHeaderWidth;
+    const showDimension = Boolean(dimensionLabel && showTitle && (!batchToggle || screenNodeWidth >= minHeaderWidth));
 
     return (
         <div
             className={`canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex items-center gap-2 ${batchToggle ? "h-8 pb-1.5 overflow-visible" : "h-6 overflow-hidden"}`}
             style={
                 {
-                    width: fullWidth ? "calc(var(--canvas-node-width) * var(--canvas-live-scale, 1))" : undefined,
+                    width: fullWidth
+                        ? showTitle
+                            ? `max(${minHeaderWidth}px, calc(var(--canvas-node-width) * var(--canvas-live-scale, 1)))`
+                            : "calc(var(--canvas-node-width) * var(--canvas-live-scale, 1))"
+                        : undefined,
                     maxWidth: fullWidth ? undefined : maxHeaderWidth,
                     "--canvas-node-width": `${node.width}px`,
                     borderRadius: "var(--r-sm)",
                     background: "transparent",
                     paddingInline: "0",
                     color: active ? theme.node.text : theme.node.label,
-                    transform: `scale(var(--canvas-live-inverse-scale, ${inverseScale}))`,
+                    transform: showTitle
+                        ? `scale(min(var(--canvas-live-inverse-scale, ${inverseScale}), ${maxHeaderScale}))`
+                        : `scale(var(--canvas-live-inverse-scale, ${inverseScale}))`,
                     transformOrigin: "left bottom",
                 } as React.CSSProperties
             }
