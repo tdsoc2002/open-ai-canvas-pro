@@ -307,8 +307,6 @@
     overflow-y: auto;
     padding: 0 var(--space-4) var(--space-2);
     scrollbar-gutter: stable;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--wb-ink) 18%, transparent) transparent;
 }
 .wb-section {
     display: grid;
@@ -1106,8 +1104,6 @@
     overflow-y: auto;
     padding: 0 var(--space-1) var(--space-6);
     scrollbar-gutter: stable;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--wb-ink) 18%, transparent) transparent;
 }
 .wb-batch-list,
 .wb-gallery-skeleton {

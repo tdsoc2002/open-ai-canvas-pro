@@ -323,37 +323,6 @@
         padding: 4px;
     }
 
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details) {
-        scrollbar-width: thin;
-        scrollbar-color: transparent transparent;
-    }
-
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details):is(:hover, :focus-within) {
-        scrollbar-color: color-mix(in srgb, currentColor 18%, transparent) transparent;
-    }
-
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar {
-        width: 4px;
-        height: 4px;
-    }
-
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar-thumb {
-        border-radius: 999px;
-        background: transparent;
-    }
-
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details):is(:hover, :focus-within)::-webkit-scrollbar-thumb {
-        background: color-mix(in srgb, currentColor 16%, transparent);
-    }
-
-    :is(.canvas-model-picker-menu, .canvas-model-picker-brand-rail, .canvas-model-picker-model-pane, .canvas-model-picker-compact-list, .model-picker-tariff-details)::-webkit-scrollbar-thumb:hover {
-        background: color-mix(in srgb, currentColor 28%, transparent);
-    }
-
     .canvas-model-picker-group + .canvas-model-picker-group {
         border-top: 1px solid var(--workspace-border);
         margin-top: 4px;

@@ -1,3 +1,56 @@
+@layer base {
+    :root {
+        --scrollbar-thumb: color-mix(in srgb, var(--foreground) 12%, transparent);
+        --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 26%, transparent);
+    }
+
+    :where(*) {
+        --scrollbar-thumb-current: var(--scrollbar-thumb);
+        scrollbar-color: var(--scrollbar-thumb-current) transparent;
+    }
+
+    :where(:hover, :focus-within) {
+        --scrollbar-thumb-current: var(--scrollbar-thumb-hover);
+    }
+
+    @supports (scrollbar-color: red transparent) {
+        :where(*) {
+            scrollbar-width: thin;
+        }
+    }
+
+    @supports not (scrollbar-color: red transparent) {
+        :where(*)::-webkit-scrollbar {
+            width: calc(var(--space-1) + var(--space-half));
+            height: calc(var(--space-1) + var(--space-half));
+            background: transparent;
+        }
+
+        :where(*)::-webkit-scrollbar-track,
+        :where(*)::-webkit-scrollbar-corner {
+            background: transparent;
+        }
+
+        :where(*)::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb-current);
+            border-radius: var(--r-full);
+        }
+    }
+
+    :where(.ant-select-dropdown .rc-virtual-list, .ant-table-tbody-virtual) {
+        --rc-virtual-list-scrollbar-bg: var(--scrollbar-thumb-current);
+    }
+}
+
+/* Ant Design 的表格吸底滚动条由 DOM 绘制，轨道和悬停态没有独立主题项。 */
+.ant-table-wrapper .ant-table .ant-table-sticky-scroll {
+    background-color: transparent;
+}
+
+.ant-table-wrapper .ant-table .ant-table-sticky-scroll-bar:is(:hover, .ant-table-sticky-scroll-bar-active) {
+    background-color: var(--scrollbar-thumb-hover);
+}
+
 @layer utilities {
     /* Shared scrollbar utilities used by canvas, project, settings and admin surfaces. */
     .hide-scrollbar {
@@ -10,105 +63,34 @@
     }
 
     .thin-scrollbar {
-        scrollbar-color: rgba(120, 113, 108, 0.45) transparent;
         scrollbar-width: thin;
-    }
-
-    .thin-scrollbar::-webkit-scrollbar {
-        height: 4px;
-        width: 4px;
-    }
-
-    .thin-scrollbar::-webkit-scrollbar-thumb {
-        background: rgba(120, 113, 108, 0.45);
-        border-radius: 999px;
     }
 
     .storyboard-scrollbar {
         overscroll-behavior: contain;
-        scrollbar-color: rgba(148, 163, 184, 0.72) rgba(120, 113, 108, 0.14);
-        scrollbar-gutter: stable;
-        scrollbar-width: auto;
     }
 
     /* 表头与滚动行区共享同宽 scrollbar gutter，保证列线对齐；滚动条本身透明隐藏 */
     .storyboard-header-gutter {
+        --scrollbar-thumb-current: transparent;
         overflow-x: hidden;
         overflow-y: scroll;
-        scrollbar-color: transparent transparent;
+    }
+
+    .storyboard-scrollbar,
+    .storyboard-header-gutter {
         scrollbar-gutter: stable;
         scrollbar-width: auto;
     }
 
-    .storyboard-scrollbar::-webkit-scrollbar {
+    .storyboard-scrollbar::-webkit-scrollbar,
+    .storyboard-header-gutter::-webkit-scrollbar {
         width: 12px;
-    }
-
-    .storyboard-scrollbar::-webkit-scrollbar-track {
-        background: rgba(120, 113, 108, 0.14);
-        border-left: 1px solid rgba(120, 113, 108, 0.18);
     }
 
     .storyboard-scrollbar::-webkit-scrollbar-thumb {
         min-height: 40px;
         border: 2px solid transparent;
-        border-radius: 999px;
-        background: rgba(148, 163, 184, 0.72);
         background-clip: content-box;
-    }
-
-    .storyboard-scrollbar::-webkit-scrollbar-thumb:hover {
-        background: rgba(186, 196, 210, 0.9);
-        background-clip: content-box;
-    }
-
-    .hover-scrollbar {
-        scrollbar-color: transparent transparent;
-        scrollbar-width: thin;
-    }
-
-    .hover-scrollbar:hover {
-        scrollbar-color: rgba(120, 113, 108, 0.5) transparent;
-    }
-
-    .hover-scrollbar::-webkit-scrollbar {
-        height: 6px;
-        width: 6px;
-    }
-
-    .hover-scrollbar::-webkit-scrollbar-thumb {
-        background: transparent;
-        border-radius: 999px;
-    }
-
-    .hover-scrollbar:hover::-webkit-scrollbar-track {
-        background: rgba(120, 113, 108, 0.12);
-        border-radius: 999px;
-    }
-
-    .hover-scrollbar:hover::-webkit-scrollbar-thumb {
-        background: rgba(120, 113, 108, 0.5);
-    }
-
-    .hover-scrollbar-hint {
-        position: relative;
-    }
-
-    .hover-scrollbar-hint::after {
-        background: rgba(120, 113, 108, 0.42);
-        border-radius: 999px;
-        bottom: 4px;
-        content: "";
-        height: 3px;
-        left: 12px;
-        opacity: 0;
-        pointer-events: none;
-        position: absolute;
-        right: 12px;
-        transition: opacity 0.18s ease;
-    }
-
-    .hover-scrollbar-hint:hover::after {
-        opacity: 1;
     }
 }

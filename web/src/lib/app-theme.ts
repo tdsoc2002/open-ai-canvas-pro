@@ -341,6 +341,7 @@ export function getAntThemeConfig(dark: boolean, skinID: unknown = JOYSEE_MINIMA
             },
             Table: {
                 headerBg: subtleBackground,
+                stickyScrollBarBg: "var(--scrollbar-thumb-current)",
                 headerColor: skin.textMuted || (dark ? "rgba(250, 250, 250, 0.62)" : "rgba(23, 23, 23, 0.58)"),
                 headerBorderRadius: 0,
                 rowHoverBg: skin.controlHover || (dark ? "rgba(255, 255, 255, 0.035)" : "rgba(17, 17, 17, 0.025)"),

@@ -71,7 +71,6 @@ import { creationAttachmentKind, creationUploadAccept, type CreationAttachment, 
 import { countOptions, modeLabels, qualityOptions, type CreationShotRailEntry } from "./creation-types";
 import { creationMessageNeedsResultSync } from "./creation-conversations";
 import "./creation-product.css";
-import "./creation-scrollbars.css";
 import { CreationAttachmentThumbnail, CreationMediaPreviewModal } from "./creation-workspace-messages";
 
 export { CreationHistoryDrawer } from "./creation-workspace-history";
@@ -547,7 +546,7 @@ export function CreationComposer(props: ComposerProps) {
                             onSubmit={props.onSubmit}
                             onContentSizeChange={props.variant === "empty" ? handlePromptContentSizeChange : undefined}
                             containerClassName={`creation-chat-mention-container${props.variant === "empty" ? " h-full" : ""}`}
-                            className="creation-chat-mention-editor creation-scrollbar"
+                            className="creation-chat-mention-editor"
                             style={{ color: "var(--creation-text)" }}
                             placeholder={props.placeholderOverride || (isHome && !teamTextReferences ? emptyPlaceholder : placeholder)}
                             aria-label="创作提示词，可使用 @ 引用当前参考内容或技能；回车发送，Shift+回车换行"

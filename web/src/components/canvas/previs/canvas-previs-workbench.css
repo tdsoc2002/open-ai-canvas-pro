@@ -490,8 +490,6 @@
     overflow-y: auto;
     overflow-x: hidden;
     background: var(--pd-s1);
-    scrollbar-width: thin;
-    scrollbar-color: var(--pd-b1) transparent;
 }
 .previs-desk-sidebar {
     border-right: 1px solid var(--pd-b0);

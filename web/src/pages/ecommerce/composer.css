@@ -147,8 +147,6 @@
     overflow-y: auto;
     padding: 0 var(--space-4) var(--space-2);
     scrollbar-gutter: stable;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--user-ink) 18%, transparent) transparent;
 }
 .ecs-block {
     display: grid;

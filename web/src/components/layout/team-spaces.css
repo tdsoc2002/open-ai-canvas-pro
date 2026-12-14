@@ -254,8 +254,6 @@
     max-height: min(17rem, 42dvh);
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--user-ink, var(--foreground)) 16%, transparent) transparent;
     margin: 0;
     padding: 0;
     list-style: none;

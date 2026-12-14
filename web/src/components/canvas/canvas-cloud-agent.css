@@ -1742,19 +1742,6 @@
     line-height: 1.5;
 }
 
-.agent-scene-capsules-scroll {
-    scrollbar-width: thin;
-}
-
-.agent-scene-capsules-scroll::-webkit-scrollbar {
-    height: 4px;
-}
-
-.agent-scene-capsules-scroll::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--foreground) 14%, transparent);
-}
-
 @media (prefers-reduced-motion: reduce) {
     .agent-scene-capsule {
         transition: none;

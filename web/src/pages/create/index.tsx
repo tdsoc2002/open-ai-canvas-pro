@@ -1883,7 +1883,7 @@ export default function CreatePage() {
                                 </motion.div>
                             ) : null}
                         </AnimatePresence>
-                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className={cn("creation-home-scroll creation-scrollbar", showHomeViewSwitcher && "has-view-switcher")}>
+                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className={cn("creation-home-scroll", showHomeViewSwitcher && "has-view-switcher")}>
                             <section ref={launchpadRef} className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
                                 <CreationHeroStage
                                     isTyping={hasPrompt}
@@ -1970,7 +1970,7 @@ export default function CreatePage() {
                             onContinueCanvas={() => void continueOnCanvas()}
                             openingCanvas={openingCanvas}
                         />
-                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-thread-scroll creation-scrollbar">
+                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-thread-scroll">
                             <section className="creation-thread-stage">
                                 <div className="creation-results">
                                     {activeConversation.messages.map((item, index) => (

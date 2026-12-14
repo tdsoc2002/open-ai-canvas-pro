@@ -255,7 +255,7 @@ export function CreationRecentCanvases({ onRequireLogin, presentation = "strip" 
                     <ArrowUpRight aria-hidden="true" />
                 </Link>
             </header>
-            <div className="creation-canvas-strip creation-scrollbar" role="list" aria-label={t("create.recent.listLabel")} aria-busy={loading}>
+            <div className="creation-canvas-strip" role="list" aria-label={t("create.recent.listLabel")} aria-busy={loading}>
                 <div className="creation-canvas-strip-item" role="listitem">
                     <button type="button" className="creation-canvas-tile is-create" disabled={!sessionHydrated || !canvasHydrated || creating} onClick={() => void createCanvas()} onPointerEnter={preload} onFocus={preload}>
                         <span className="creation-canvas-thumbnail is-create">{creating ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}</span>

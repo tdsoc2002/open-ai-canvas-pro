@@ -192,7 +192,7 @@ export function ModelIconPicker({ value, onChange }: { value?: string; onChange?
                                 );
                             })}
                         </nav>
-                        <div className="h-[min(360px,48dvh)] min-w-0 overflow-y-auto overscroll-contain p-3 [scrollbar-color:var(--control-selected-border)_transparent] [scrollbar-width:thin] max-[520px]:h-[min(320px,44dvh)]" ref={resultsRef}>
+                        <div className="h-[min(360px,48dvh)] min-w-0 overflow-y-auto overscroll-contain p-3 max-[520px]:h-[min(320px,44dvh)]" ref={resultsRef}>
                             <div className="mb-2 flex items-center justify-between gap-2 text-[length:var(--typ-caption)] font-medium">
                                 <span>{query ? "搜索结果" : categoryLabel}</span>
                                 <span className="text-xs font-normal text-muted-foreground" role="status">
