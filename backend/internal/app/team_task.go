@@ -60,7 +60,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 			if saved.SubmissionHash != digest {
 				return nil, BadAuthRequest("同一提交标识不能修改生成参数")
 			}
-			return taskForOutput(*saved), nil
+			return s.Task(storageKey, id)
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
@@ -109,6 +109,9 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 		return nil, err
 	}
 	task.InputJSON = string(encoded)
+	if metadata["serverDelivery"] == true && !canvasSubmissionFromInput(task.InputJSON).ServerDelivery {
+		return nil, BadAuthRequest("画布生成任务参数无效")
+	}
 	task.ID, task.SubmissionHash, task.ProjectID, task.BillingOrderID = id, digest, canvasID, order.ID
 	task.AuthorizedChargeMicrocredits = order.AmountMicrocredits
 	order.TaskID, order.IdempotencyKey, order.TeamID, order.MembershipID = id, "task:"+id, teamID, member.ID
@@ -136,7 +139,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	}
 	if err := s.createTaskWithinStorageQuota(task, order, policy); err != nil {
 		if saved, lookupErr := s.repo.TaskForUser(storageKey, id); lookupErr == nil && saved.SubmissionHash == digest {
-			return taskForOutput(*saved), nil
+			return s.Task(storageKey, id)
 		}
 		if errors.Is(err, repository.ErrInsufficientCredits) {
 			return nil, teamError(409, "team_credits_insufficient", "当前团队可用额度不足")
@@ -215,9 +218,24 @@ func (s *Service) teamGenerationInput(owner, mode string, req CreateTaskRequest)
 	selected := map[string]any{"channelId": channelID, "model": stringValue(config["model"]), "priceTierId": stringValue(config["priceTierId"])}
 	metadata, _ := req.Input["metadata"].(map[string]any)
 	context := make(map[string]any)
+	if metadata["serverDelivery"] == true {
+		context["serverDelivery"] = true
+		if mode == "text" && metadata["edit"] == "list" {
+			context["edit"] = "list"
+		}
+	}
 	for _, key := range []string{"conversationId", "messageId", "nodeId", "sourceNodeId", "clientOperationId", "attemptGroupId", "assetTitle", "videoDraftSourceTaskId"} {
 		if value, ok := metadata[key].(string); ok {
 			context[key] = value
+		}
+	}
+	if mode == "image" {
+		// 保留编辑类型供交付时区分可直接回写的结果和需要合成的原件。
+		if metadata["layerDecomposition"] == true {
+			context["layerDecomposition"] = true
+		}
+		if edit, ok := metadata["edit"].(string); ok && edit != "" {
+			context["edit"] = edit
 		}
 	}
 	if mode == "video" {
@@ -323,21 +341,25 @@ func (s *Service) taskModelActor(task *model.Task) (string, error) {
 }
 
 func (s *Service) authorizeQueuedTeamTask(task *model.Task, teamID string) error {
+	order, err := s.repo.BillingOrder(task.BillingOrderID)
+	if err != nil {
+		return err
+	}
+	return s.authorizeTeamTaskOrder(task, teamID, order)
+}
+
+func (s *Service) authorizeTeamTaskOrder(task *model.Task, teamID string, order *model.BillingOrder) error {
 	if err := s.RequireFeature(FeatureTeams); err != nil {
 		return err
 	}
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return err
 	}
-	order, err := s.repo.BillingOrder(task.BillingOrderID)
-	if err != nil {
-		return err
-	}
 	member, err := s.requireTeamMember(order.UserID, teamID, teamContent)
 	if err != nil {
 		return err
 	}
-	if order.TeamID != teamID || member.ID != order.MembershipID {
+	if order.ID != task.BillingOrderID || order.TaskID != task.ID || order.TeamID != teamID || member.ID != order.MembershipID {
 		return repository.ErrTeamWalletForbidden
 	}
 	return nil

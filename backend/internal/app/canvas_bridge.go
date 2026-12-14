@@ -28,6 +28,8 @@ type (
 
 type canvasHost struct {
 	svc *Service
+	// 接单时已持有锁，使用同一份策略，避免在事务外再次读取或重入互斥锁。
+	lockedPolicy *RuntimePolicySetting
 }
 
 func (h canvasHost) EncryptSecret(value string) (string, error) {
@@ -59,7 +61,7 @@ func (h canvasHost) PrepareResourceDelivery(userID string, resource *model.Resou
 }
 
 func (h canvasHost) WithStorageLock(fn func() error) error {
-	if h.svc == nil {
+	if h.svc == nil || h.lockedPolicy != nil {
 		if fn == nil {
 			return nil
 		}
@@ -74,9 +76,14 @@ func (h canvasHost) CanvasQuotaCheck(userID string) (func(*repository.Repository
 	if h.svc == nil {
 		return func(*repository.Repository, bool, int64) error { return nil }, nil
 	}
-	policy, err := h.svc.RuntimePolicy()
-	if err != nil {
-		return nil, err
+	var policy RuntimePolicySetting
+	if h.lockedPolicy != nil {
+		policy = *h.lockedPolicy
+	} else {
+		var err error
+		if policy, err = h.svc.RuntimePolicy(); err != nil {
+			return nil, err
+		}
 	}
 	return func(repo *repository.Repository, creating bool, deltaBytes int64) error {
 		usage, err := repo.UserStructuredStorageUsage(userID)

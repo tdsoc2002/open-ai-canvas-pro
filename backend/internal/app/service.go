@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/sync/singleflight"
+	"gorm.io/gorm"
 
 	"yingce/backend/internal/auth"
 	"yingce/backend/internal/canvas"
@@ -45,6 +46,7 @@ type Service struct {
 	agentSchedulerMu         sync.Mutex
 	agentSchedulerWake       chan struct{}
 	taskDispatcherWake       chan struct{}
+	canvasDeliveryWake       chan struct{}
 	geminiCacheLockMu        sync.Mutex
 	agentSchedulerCursor     string
 	agentConflictStreak      map[string]int
@@ -156,11 +158,13 @@ type CreateTaskRequest struct {
 }
 
 type TaskListOptions struct {
-	Limit            int
-	ProjectID        string
-	ActiveOnly       bool
-	WorkbenchKind    string
-	VideoResultsOnly bool
+	Limit                  int
+	ProjectID              string
+	ActiveOnly             bool
+	WorkbenchKind          string
+	VideoResultsOnly       bool
+	MediaResultsOnly       bool
+	IncludeArchivedOutputs bool
 }
 
 func New(repo *repository.Repository, dataDir string) *Service {
@@ -180,6 +184,7 @@ func newService(repo *repository.Repository, dataDir string) *Service {
 	}
 	service := &Service{repo: repo, dataDir: dataDir, activeStorageTests: make(map[string]bool), activeCancels: make(map[string]context.CancelFunc), agentConflictStreak: make(map[string]int), agentSchedulerWake: make(chan struct{}, 1), taskDispatcherWake: make(chan struct{}, 1), piRunners: make(map[string]context.CancelFunc), coordinator: coordinator, runtimeErr: err, pluginRuntime: pluginRuntime, pluginRuntimeErr: pluginRuntimeErr, paymentRegistry: paymentRegistry, workerID: newID(), routeCatalogTTL: 30 * time.Second, routeCatalogMaxStale: 5 * time.Minute, routeHealthBlocked: make(map[string]time.Time), geminiCacheLocks: make(map[string]*geminiCacheKeyLock)}
 	service.taskBillingCoordinator = newTaskBillingCoordinator(service.repo)
+	service.canvasDeliveryWake = make(chan struct{}, 1)
 	service.taskTerminalCoordinator = newTaskTerminalCoordinator(service)
 	service.taskRouteExecutor = newTaskRouteExecutor(service)
 	service.taskWorkerCoordinator = newTaskWorkerCoordinator(service)
@@ -332,10 +337,31 @@ func (s *Service) taskListSummaries(userID string, tasks []model.Task) ([]TaskSu
 
 func (s *Service) Task(userID string, id string) (*model.Task, error) {
 	task, err := s.repo.TaskForUser(userID, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, NotFound("任务不存在或无权访问")
+	}
 	if err != nil {
 		return nil, err
 	}
 	s.hydrateTaskProviderRequestID(task)
+	if (task.Status == model.TaskStatusSucceeded && isCanvasMediaResult(*task)) || partialMediaCandidate(*task) {
+		summaries := []TaskSummary{{ID: task.ID, Status: task.Status}}
+		if err := s.attachArchivedOutputs(userID, []model.Task{*task}, summaries, false); err != nil {
+			return nil, err
+		}
+		if summaries[0].MediaStage == "checkpoint_missing" {
+			task.MediaStage = "checkpoint_missing"
+			task.MediaRecoveryJSON = ""
+		}
+		task.ArchivedOutputs = summaries[0].ArchivedOutputs
+		task.MediaOutputCount = summaries[0].MediaOutputCount
+	}
+	if task.Status == model.TaskStatusSucceeded && isCanvasGeneration(*task) {
+		task.CanvasDelivery, err = s.repo.CanvasDeliveryStatus(userID, task.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return taskForOutput(*task), nil
 }
 

@@ -48,6 +48,15 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err := rejectPersonalTaskProvider(normalizedInput); err != nil {
 		return nil, err
 	}
+	if metadata, ok := normalizedInput["metadata"].(map[string]any); ok && metadata["serverDelivery"] != nil {
+		if enabled, ok := metadata["serverDelivery"].(bool); !ok || (enabled && (!strings.HasPrefix(taskType, "canvas_") || req.admission != nil || (req.creationPrepare != nil && req.teamCanvasID == ""))) {
+			return nil, BadAuthRequest("此任务不支持画布自动交付")
+		}
+	}
+	submissionID, submissionHash, saved, err := s.canvasSubmissionIdentity(userID, req)
+	if err != nil || saved != nil {
+		return saved, err
+	}
 	draftBinding, err := s.prepareVideoDraftTask(userID, &req, normalizedInput)
 	if err != nil {
 		return nil, err
@@ -187,6 +196,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	task := model.Task{ID: newID(), UserID: contentOwnerID, TraceID: req.TraceID, RequestID: req.RequestID, ProjectID: req.ProjectID, Type: taskType, WorkbenchKind: workbenchKind, Status: model.TaskStatusQueued, Stage: "等待队列调度", Progress: 5, Prompt: prompt, Operation: req.Operation, Provider: req.Provider, Model: req.Model}
 	var selected *model.ChannelModel
+	if submissionID != "" {
+		task.ID, task.SubmissionHash = submissionID, submissionHash
+	}
 	if routed != nil {
 		selected = &routed.ChannelModel
 	}
@@ -271,10 +283,19 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		return nil, fmt.Errorf("序列化任务输入失败：%w", err)
 	}
 	task.InputJSON = string(inputJSON)
+	if submissionID != "" && !canvasSubmissionFromInput(task.InputJSON).ServerDelivery {
+		return nil, BadAuthRequest("画布生成任务参数无效")
+	}
 	if billingOrder != nil {
 		task.BillingOrderID = billingOrder.ID
 	}
 	err = s.createTaskWithinStorageQuota(&task, billingOrder, policy)
+	if err != nil && submissionID != "" {
+		// 另一请求可能在入队检查之后抢先提交。只返回同一次操作，不再次冻结积分。
+		if existing, readErr := s.repo.TaskForUser(userID, submissionID); readErr == nil && existing.SubmissionHash == submissionHash {
+			return s.Task(userID, submissionID)
+		}
+	}
 	if errors.Is(err, repository.ErrActiveTaskLimit) {
 		return nil, BadAuthRequest(fmt.Sprintf("同时排队或运行的任务最多 %d 个，请等待已有任务完成", policy.Task.ActiveTaskLimit))
 	}

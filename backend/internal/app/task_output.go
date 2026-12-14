@@ -14,6 +14,8 @@ import (
 // TaskSummary 是任务列表/会话详情的读模型，不直接复用数据库 Task，避免把
 // 渠道模型、供应线路和受保护输入泄露到普通用户接口。
 type TaskSummary struct {
+	ClientOperationID         string                     `json:"clientOperationId,omitempty"`
+	ServerDelivery            bool                       `json:"serverDelivery,omitempty"`
 	ID                        string                     `json:"id"`
 	ProjectID                 string                     `json:"projectId,omitempty"`
 	Type                      string                     `json:"type"`
@@ -36,6 +38,8 @@ type TaskSummary struct {
 	PreviewURL                string                     `json:"previewUrl,omitempty"`
 	PreviewKind               string                     `json:"previewKind,omitempty"`
 	PreviewPosterURL          string                     `json:"previewPosterUrl,omitempty"`
+	MediaOutputCount          int                        `json:"mediaOutputCount,omitempty"`
+	ArchivedOutputs           []ArchivedTaskOutput       `json:"archivedOutputs,omitempty"`
 	Attempts                  int                        `json:"attempts"`
 	StartedAt                 *time.Time                 `json:"startedAt"`
 	CompletedAt               *time.Time                 `json:"completedAt"`
@@ -125,15 +129,18 @@ func taskSummaryForOutput(task model.Task) TaskSummary {
 	if isContentModerationFailure(task.Error) {
 		errorCode = contentModerationErrorCode
 	}
-	previewURL, previewKind, previewPosterURL := taskMediaPreviewWithPoster(task.ResultJSON, task.Type)
+	previewURL, previewKind, previewPosterURL := taskMediaPreviewWithPoster(task.ResultJSON, task.Type, task.UserID)
+	submission := canvasSubmissionFromInput(task.InputJSON)
 	return TaskSummary{
+		ClientOperationID:         submission.OperationID,
+		ServerDelivery:            submission.ServerDelivery,
 		ID:                        task.ID,
 		ProjectID:                 task.ProjectID,
 		Type:                      task.Type,
 		Status:                    task.Status,
 		Stage:                     task.Stage,
 		MediaStage:                task.MediaStage,
-		CanRecoverMedia:           task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed,
+		CanRecoverMedia:           task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed && task.MediaStage != "partial",
 		Progress:                  task.Progress,
 		Prompt:                    truncateRunes(task.Prompt, 500),
 		Operation:                 task.Operation,
@@ -231,11 +238,11 @@ func taskClientContext(raw string) *TaskClientContext {
 
 // 列表只暴露首个可访问媒体地址，避免把完整生成结果和内嵌数据带回前端。
 func taskMediaPreview(raw string, taskType string) (string, string) {
-	previewURL, previewKind, _ := taskMediaPreviewWithPoster(raw, taskType)
+	previewURL, previewKind, _ := taskMediaPreviewWithPoster(raw, taskType, "")
 	return previewURL, previewKind
 }
 
-func taskMediaPreviewWithPoster(raw string, taskType string) (string, string, string) {
+func taskMediaPreviewWithPoster(raw, taskType, owner string) (string, string, string) {
 	if strings.TrimSpace(raw) == "" {
 		return "", "", ""
 	}
@@ -248,20 +255,21 @@ func taskMediaPreviewWithPoster(raw string, taskType string) (string, string, st
 		defaultKind = "video"
 	}
 	previewURL, previewKind := findTaskMediaPreview(payload, defaultKind)
-	// 优先使用成片的持久地址。临时上游链接可能已经过期，参考素材和元数据不能当成输出。
-	if taskType == "canvas_video" && (previewKind != "video" || !isResourceFileURL(previewURL)) {
+	var posterURL string
+	if taskType == "canvas_video" {
 		result, _ := payload.(map[string]any)
 		video, _ := result["video"].(map[string]any)
-		id, _ := video["resourceId"].(string)
-		id = validCanvasResourceID(id)
-		if key, _ := video["storageKey"].(string); id == "" && strings.HasPrefix(key, "resource:") {
-			id = canvasResourceID(key)
+		// 仅取本次成片及其封面，按任务工作区构建持久地址，不沿用上游临时链接。
+		if id := archivedOutputResourceID(owner, video); id != "" {
+			previewURL, previewKind = workspaceResourceFileURL(owner, id), "video"
 		}
-		if id != "" {
-			previewURL, previewKind = resourceFileURL(id), "video"
+		if id := archivedOutputResourceID(owner, video["videoPreview"]); id != "" {
+			posterURL = workspaceResourceFileURL(owner, id)
 		}
 	}
-	posterURL := findTaskMediaPoster(payload)
+	if posterURL == "" {
+		posterURL = findTaskMediaPoster(payload)
+	}
 	if previewKind == "image" && posterURL == "" {
 		posterURL = previewURL
 	}
@@ -341,9 +349,11 @@ func truncateRunes(value string, limit int) string {
 }
 
 func taskForOutput(task model.Task) *model.Task {
-	task.CanRecoverMedia = task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed
+	task.CanRecoverMedia = task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed && task.MediaStage != "partial"
 	task.Diagnostic = taskExecutionDiagnostic(&task)
 	task.InputJSON = publicTaskInputJSON(task.InputJSON)
+	submission := canvasSubmissionFromInput(task.InputJSON)
+	task.ClientOperationID, task.ServerDelivery = submission.OperationID, submission.ServerDelivery
 	// Task.Error 可能来自历史记录中的“前置原因；上游：原文”。
 	// 普通用户任务接口只返回可行动提示，完整上游诊断留在后台请求日志。
 	if strings.TrimSpace(task.Error) != "" {

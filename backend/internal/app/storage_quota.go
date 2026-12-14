@@ -45,9 +45,18 @@ func validateStructuredReplacementQuotaWithPolicy(usage repository.UserStorageUs
 }
 
 func (s *Service) createTaskWithinStorageQuota(task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting) error {
+	submission := canvasSubmissionFromInput(task.InputJSON)
 	s.storageMu.Lock()
 	err := func() error {
 		defer s.storageMu.Unlock()
+		if submission.ServerDelivery {
+			return s.repo.Transaction(func(tx *repository.Repository) error {
+				if err := s.bindCanvasSubmission(tx, task, submission, policy); err != nil {
+					return err
+				}
+				return createTaskWithStorageQuotaRepository(tx, task, billingOrder, policy)
+			})
+		}
 		return createTaskWithStorageQuotaRepository(s.repo, task, billingOrder, policy)
 	}()
 	if err == nil {
@@ -93,7 +102,7 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 		return err
 	}
 	var register func(*repository.Repository) error
-	if _, team := model.TeamIDFromContentKey(task.UserID); team && task.Type == "canvas_text" {
+	if _, team := model.TeamIDFromContentKey(task.UserID); task.Type == "canvas_text" && (team || isCanvasGeneration(*task) && canvasSubmissionFromInput(task.InputJSON).ServerDelivery) {
 		asset, encoded, err := s.workspaceTextResultAsset(task, resultJSON)
 		if err != nil {
 			return err
@@ -130,8 +139,30 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 	completed.ResultJSON = string(resultJSON)
 	completed.InputJSON = publicInputJSON
 	completed.CompletedAt = ptr(time.Now())
+	delivery := newCanvasTaskDelivery(completed)
+	submission := canvasSubmissionFromInput(completed.InputJSON)
+	if isCanvasGeneration(completed) && submission.ServerDelivery && delivery == nil {
+		return errors.New("画布生成任务缺少可交付的归档原件")
+	}
+	// 编辑器按已绑定的任务读取原件合成。入队直接回写只会形成永远无法消除的 editor_required 告警。
+	if submission.needsComposition() {
+		delivery = nil
+	}
+	// 直接转存的结果可能没有恢复检查点，人工找回的视频也可能已换成新资源。
+	// 此时只按本次正式输出登记，不能把失效的旧检查点登记成已交付文件。
+	var directItems []mediaCheckpointItem
+	if (isCanvasMediaResult(completed) && task.MediaRecoveryJSON == "") || (expectedStatus == model.TaskStatusFailed && task.Type == "canvas_video") {
+		outputs, total := archivedTaskOutputsWithCount(completed)
+		if len(outputs) != total || (total == 0 && expectedStatus == model.TaskStatusFailed) {
+			return errors.New("生成作品缺少已保存的原始资源")
+		}
+		directItems = make([]mediaCheckpointItem, total)
+		for _, output := range outputs {
+			directItems[output.OutputIndex].ResourceID = output.ResourceID
+		}
+	}
 	visualImage := strings.Contains(task.InputJSON, "project_asset_image")
-	if register == nil && (task.MediaRecoveryJSON != "" || visualImage) {
+	if register == nil && (task.MediaRecoveryJSON != "" || visualImage || len(directItems) > 0) {
 		completed.MediaStage = "completed"
 		register = func(repo *repository.Repository) error {
 			writer := &Service{repo: repo, dataDir: s.dataDir}
@@ -152,19 +183,45 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 				}
 				completed.ResultJSON = string(encoded)
 			}
-			if task.MediaRecoveryJSON == "" {
-				return nil
+			if task.MediaRecoveryJSON != "" {
+				if err := writer.RegisterTaskOutputFromTask(completed); err != nil {
+					return err
+				}
 			}
-			if err := writer.RegisterTaskOutputFromTask(completed); err != nil {
-				return err
+			if len(directItems) > 0 {
+				if err := writer.registerMediaItems(completed, strings.TrimPrefix(completed.Type, "canvas_"), directItems); err != nil {
+					return err
+				}
+			} else if task.MediaRecoveryJSON != "" {
+				if err := writer.registerRecoveredMediaAssets(completed); err != nil {
+					return err
+				}
 			}
-			return writer.registerRecoveredMediaAssets(completed)
+			return nil
+		}
+	}
+	// 文本与媒体共用完成事务。画布写回只登记意图，冲突不能触发模型重跑。
+	if delivery != nil {
+		saveOutput := register
+		register = func(repo *repository.Repository) error {
+			if saveOutput != nil {
+				if err := saveOutput(repo); err != nil {
+					return err
+				}
+			}
+			return repo.QueueCanvasTaskDelivery(delivery)
 		}
 	}
 	if err := s.repo.SaveTaskCompletionWithRegistration(&completed, expectedStatus, results, register); err != nil {
 		return err
 	}
 	*task = completed
+	if delivery != nil {
+		select {
+		case s.canvasDeliveryWake <- struct{}{}:
+		default:
+		}
+	}
 	return nil
 }
 

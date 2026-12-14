@@ -46,10 +46,44 @@ func (s *Service) wakeTaskDispatcher() {
 	}
 }
 
+func (s *Service) startDeliveryScan(name string, interval time.Duration, wake <-chan struct{}, scan func(context.Context, time.Time) error) {
+	s.runWorkerLoop(func(ctx context.Context) {
+		first := interval
+		if wake != nil {
+			first = 0
+		}
+		timer := time.NewTimer(first)
+		defer timer.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			case <-wake:
+			}
+			if !s.IsDraining() && ctx.Err() == nil {
+				if err := scan(ctx, time.Now()); err != nil && ctx.Err() == nil {
+					log.Printf("delivery scan failed queue=%s error_type=%T", name, err)
+				}
+			}
+			timer.Reset(interval)
+		}
+	})
+}
+
 func (w *taskWorkerCoordinator) start(ctx context.Context) {
 	s := w.service
 	s.startTextReplayCleanup(ctx)
 	s.startCanvasMutationReceiptCleanup(ctx)
+	s.startDeliveryScan("canvas", 5*time.Second, s.canvasDeliveryWake, s.scanCanvasTaskDeliveries)
+	// 巡检和每种原件恢复使用独立执行通道，慢视频不阻塞图片或画布。
+	cursor := s.readMediaAuditCursor()
+	s.startDeliveryScan("audit", time.Minute, nil, func(ctx context.Context, _ time.Time) error { return s.advanceMediaAudit(ctx, &cursor) })
+	for range 2 {
+		for _, kind := range []string{"image", "video", "audio"} {
+			s.startDeliveryScan(kind, 5*time.Second, nil, func(ctx context.Context, _ time.Time) error { return s.processDueMediaOutputs(ctx, kind) })
+		}
+	}
 	s.startSiteTrafficCleanup(ctx)
 	s.startProviderCancellationReconciliation(ctx)
 	s.startBillingReviewAudit(ctx)
@@ -220,6 +254,15 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 	}
 	if task.Type == model.TaskTypeTimelineRender {
 		return w.processTimelineRender(task, ctx)
+	}
+	if err := s.restorePendingMediaCheckpoint(task); err != nil {
+		if isCanvasMediaResult(*task) && task.MediaRecoveryJSON == "" {
+			return errors.Join(err, s.repo.MarkMissingMediaCheckpoint(task))
+		}
+		return err
+	}
+	if task.MediaStage == "checkpoint_missing" && task.MediaRecoveryJSON == "" {
+		return s.handleMediaRecoveryFailure(task, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("归档恢复记录不可用")})
 	}
 	if task.MediaRecoveryJSON != "" {
 		result, recoveryErr := s.resumeTaskMedia(ctx, task)
