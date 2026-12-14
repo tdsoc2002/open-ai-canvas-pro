@@ -51,7 +51,7 @@ import { listVideoProcessingModels, videoProcessingSourceReference, type VideoPr
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { buildGenerationConfig, buildImageGenerationMetadata, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask } from "@/lib/canvas/canvas-project-generation";
 import { canvasImageNodeDimensions } from "@/lib/canvas/canvas-reference-image-size";
-import { fitImageNodeSize, fitNodeSize, preserveImageNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
+import { canvasVideoReferenceSize, fitImageNodeSize, fitNodeSize, imageNodeSizeFromRatio, nodeSizeFromRatio, preserveImageNodeSize, VIDEO_NODE_MAX_SIZE, videoNodeSizeFromDimensions } from "@/lib/canvas/canvas-node-size";
 import { compositeEmotionImage, emotionGenerationSizeFor, emotionProviderMask, normalizeEmotionPromptForProvider, resolveEmotionEditPlan, supportsEmotionEdit } from "@/lib/canvas/canvas-emotion";
 import { DEFAULT_PORTRAIT_TEXTURE_SETTINGS } from "@/lib/canvas/canvas-portrait-texture";
 import { IMAGE_PROMPT_REVERSE } from "@/lib/prompts";
@@ -551,13 +551,14 @@ export function useCanvasMediaTools({
                             height: size.height,
                             metadata: { ...videoMetadata(uploaded), prompt: `从「${sourceNode?.title || node.title || "视频"}」截取的片段 ${index + 1}`, status: NODE_STATUS_SUCCESS },
                         };
+                        const targetSize = nodeSizeFromRatio(generationConfig.size, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height) || size;
                         const targetNode: CanvasNodeData = {
                             id: nanoid(),
                             type: CanvasNodeType.Video,
                             title: translate("canvasPage.mediaTools.titlePendingClip", { title: sourceNode?.title || node.title || translate("canvasPage.common.video"), index: index + 1 }),
-                            position: { x: segmentNode.position.x + size.width + 96, y: segmentNode.position.y + (size.height - spec.height) / 2 },
-                            width: spec.width,
-                            height: spec.height,
+                            position: { x: segmentNode.position.x + size.width + 96, y: segmentNode.position.y + (size.height - targetSize.height) / 2 },
+                            width: targetSize.width,
+                            height: targetSize.height,
                             metadata: {
                                 prompt: params.prompt,
                                 status: "idle",
@@ -1771,7 +1772,7 @@ export function useCanvasMediaTools({
                 return;
             }
             const childId = nanoid();
-            const imageSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
+            const imageSpec = imageNodeSizeFromRatio(generationConfig.size || "auto") || { width: node.width, height: node.height };
             const title = buildAngleLabel(params);
             const prompt = buildAnglePrompt(params);
             const source = nodeReferenceImage(node);
@@ -1867,7 +1868,7 @@ export function useCanvasMediaTools({
             if (!node.metadata?.content) return;
             const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image", undefined, false, canvasImageNodeDimensions(node)), count: "1" };
             const childId = nanoid();
-            const imageSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
+            const imageSpec = imageNodeSizeFromRatio(generationConfig.size || "auto") || { width: node.width, height: node.height };
             const title = buildLightingLabel(options);
             const source = nodeReferenceImage(node);
             if (!source) return;
@@ -2043,7 +2044,7 @@ export function useCanvasMediaTools({
             setVideoProcessingDialog(null);
             const { operation, params } = request;
             const source = videoProcessingSourceReference(node);
-            const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
+            const spec = videoNodeSizeFromDimensions(source.width, source.height) || canvasVideoReferenceSize(node) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
             const childId = nanoid();
             const inputOptions = { config: effectiveConfig, source, sourceNodeId: node.id, projectId, nodeId: childId };
             const input = request.operation === "depth" ? videoDepthTaskInput({ ...inputOptions, params: request.params }) : videoEnhanceTaskInput({ ...inputOptions, params: request.params });

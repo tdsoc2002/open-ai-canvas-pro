@@ -17,7 +17,9 @@ import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
 import { markCanvasDeliveryFailure } from "@/lib/canvas/canvas-task-state";
 import { prepareCanvasMediaDelivery, runBoundCanvasTask } from "./canvas-generation-delivery";
+import { resolveVideoGenerationNodeSize } from "./canvas-media-generation-executors";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
+import { canvasVideoReferenceSize, videoNodeSizeFromDimensions } from "@/lib/canvas/canvas-node-size";
 import { buildEmotionImageArtifacts, emotionGenerationSizeFor, emotionProviderMask, normalizeEmotionPromptForProvider, resolveEmotionEditPlan, supportsEmotionEdit } from "@/lib/canvas/canvas-emotion";
 import {
     buildAudioGenerationMetadata,
@@ -318,11 +320,29 @@ export function useCanvasGenerationRetry({
                 }
                 const retryContext = node.metadata?.taskId ? await createGenerationRetryContext(node.metadata.taskId, node.metadata.attemptGroupId) : {};
                 const controller = startGenerationRequest(node.id, sourceVideoNode.id, node.id);
+                const source = videoProcessingSourceReference(sourceVideoNode);
+                const retrySize = videoNodeSizeFromDimensions(source.width, source.height) || canvasVideoReferenceSize(sourceVideoNode);
                 setRunningNodeId(node.id);
-                setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...resetGenerationTaskMetadata(item.metadata, "loading"), errorDetails: undefined } } : item)));
+                setNodes((current) =>
+                    current.map((item) => {
+                        if (item.id !== node.id) return item;
+                        const pinned = Boolean(item.metadata?.manualSize || item.metadata?.freeResize || item.metadata?.locked);
+                        return {
+                            ...item,
+                            ...(!pinned && retrySize
+                                ? {
+                                      width: retrySize.width,
+                                      height: retrySize.height,
+                                      position: { x: item.position.x + item.width / 2 - retrySize.width / 2, y: item.position.y + item.height / 2 - retrySize.height / 2 },
+                                  }
+                                : {}),
+                            metadata: { ...resetGenerationTaskMetadata(item.metadata, "loading"), errorDetails: undefined },
+                        };
+                    }),
+                );
                 let retryTaskId: string | undefined;
                 try {
-                    const inputOptions = { config: effectiveConfig, source: videoProcessingSourceReference(sourceVideoNode), sourceNodeId: sourceVideoNode.id, projectId, nodeId: node.id, signal: controller.signal };
+                    const inputOptions = { config: effectiveConfig, source, sourceNodeId: sourceVideoNode.id, projectId, nodeId: node.id, signal: controller.signal };
                     const input = videoDepth ? videoDepthTaskInput({ ...inputOptions, params: videoDepth }) : videoEnhanceTaskInput({ ...inputOptions, params: videoEnhance! });
                     await runBoundCanvasTask(
                         { projectId, nodesRef, connectionsRef, setNodes },
@@ -562,30 +582,38 @@ export function useCanvasGenerationRetry({
                 }
                 if (node.type === CanvasNodeType.Video) {
                     const videoGenerationMetadata = buildVideoGenerationMetadata(node, videoContext, generationConfig);
+                    const resolvedVideoSize = resolveVideoGenerationNodeSize(node, nodesRef.current, generationConfig, videoContext, videoGenerationMetadata);
                     setNodes((current) =>
-                        current.map((item) =>
-                            item.id === node.id
-                                ? {
-                                      ...item,
-                                      metadata: {
-                                          ...item.metadata,
-                                          prompt: mediaPrompt,
-                                          model: generationConfig.model,
-                                          producedModelCandidate: producedModelCandidateForGeneration(generationConfig),
-                                          size: generationConfig.size,
-                                          seconds: generationConfig.videoSeconds,
-                                          vquality: generationConfig.vquality,
-                                          generateAudio: generationConfig.videoGenerateAudio,
-                                          watermark: generationConfig.videoWatermark,
-                                          ...videoGenerationMetadata,
-                                          ...(generationConfig.videoDraftMode ? { videoDraftStage: "draft_generating" as const, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
-                                          ...styleMetadata,
-                                          ...skillMetadata,
-                                          references: videoContext ? generationReferenceUrls(videoContext) : item.metadata?.references,
-                                      },
-                                  }
-                                : item,
-                        ),
+                        current.map((item) => {
+                            if (item.id !== node.id) return item;
+                            const pinned = Boolean(item.metadata?.manualSize || item.metadata?.freeResize || item.metadata?.locked);
+                            return {
+                                ...item,
+                                ...(!pinned && resolvedVideoSize
+                                    ? {
+                                          width: resolvedVideoSize.width,
+                                          height: resolvedVideoSize.height,
+                                          position: { x: item.position.x + item.width / 2 - resolvedVideoSize.width / 2, y: item.position.y + item.height / 2 - resolvedVideoSize.height / 2 },
+                                      }
+                                    : {}),
+                                metadata: {
+                                    ...item.metadata,
+                                    prompt: mediaPrompt,
+                                    model: generationConfig.model,
+                                    producedModelCandidate: producedModelCandidateForGeneration(generationConfig),
+                                    size: generationConfig.size,
+                                    seconds: generationConfig.videoSeconds,
+                                    vquality: generationConfig.vquality,
+                                    generateAudio: generationConfig.videoGenerateAudio,
+                                    watermark: generationConfig.videoWatermark,
+                                    ...videoGenerationMetadata,
+                                    ...(generationConfig.videoDraftMode ? { videoDraftStage: "draft_generating" as const, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
+                                    ...styleMetadata,
+                                    ...skillMetadata,
+                                    references: videoContext ? generationReferenceUrls(videoContext) : item.metadata?.references,
+                                },
+                            };
+                        }),
                     );
                     await runAndConsumeRetry({
                         projectId,

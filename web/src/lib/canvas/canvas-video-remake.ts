@@ -9,6 +9,7 @@ import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Positi
 import { storyboardRowsFromBatchTable } from "./canvas-batch-storyboard";
 import { findAvailableGenerationGroupPosition } from "./canvas-generation-layout";
 import { declaredCanvasNodeAssetCategory } from "./canvas-node-asset";
+import { canvasVideoReferenceSize } from "./canvas-node-size";
 import { createCanvasNode } from "./canvas-project-domain";
 import { nodeReferenceImage } from "./canvas-project-generation";
 import { buildOrderedCanvasResourceReferences, canvasPromptSummaryText, getContextResourceNodes } from "./canvas-resource-references";
@@ -51,10 +52,13 @@ export function buildVideoRemakeDraft(sourceId: string, nodes: CanvasNodeData[],
         }
     }
     const additions: CanvasNodeData[] = [];
-    const placeNode = (type: typeof CanvasNodeType.Image | typeof CanvasNodeType.Video, preferred: Position) => {
-        const size = NODE_DEFAULT_SIZE[type];
+    const placeNode = (type: typeof CanvasNodeType.Image | typeof CanvasNodeType.Video, preferred: Position, customSize?: { width: number; height: number } | null) => {
+        const size = customSize || NODE_DEFAULT_SIZE[type];
         const position = findAvailableGenerationGroupPosition([...nodes, ...additions], preferred, size);
         const node = createCanvasNode(type, { x: position.x + size.width / 2, y: position.y + size.height / 2 });
+        node.position = position;
+        node.width = size.width;
+        node.height = size.height;
         additions.push(node);
         return node;
     };
@@ -64,7 +68,7 @@ export function buildVideoRemakeDraft(sourceId: string, nodes: CanvasNodeData[],
         images.set(slot.id, slot);
     }
 
-    const target = placeNode(CanvasNodeType.Video, { x: source.position.x + source.width + 96, y: source.position.y });
+    const target = placeNode(CanvasNodeType.Video, { x: source.position.x + source.width + 96, y: source.position.y }, canvasVideoReferenceSize(source));
     target.title = `视频复刻 · ${source.title || "视频"}`;
     const references = buildOrderedCanvasResourceReferences([...images.values()]);
     const prompt = buildVideoRemakePrompt(

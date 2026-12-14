@@ -547,6 +547,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
                       videoGenerateAudio: requestedConfig.videoGenerateAudio,
                       videoWatermark: requestedConfig.videoWatermark,
                   },
+                  requirements?.videoOperation,
               )
             : {};
     const modeCapability = mode === "video" || mode === "audio" ? mode : "image";

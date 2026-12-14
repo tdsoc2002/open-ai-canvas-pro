@@ -4,7 +4,7 @@ import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { canGenerateMediaInPlace, findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { buildGenerationNodeTitle, canvasMediaTitleNumber, manualNodeTitle, nextCanvasMediaTitleNumber } from "@/lib/canvas/canvas-generation-title";
 import { generationMediaTitlePrefix } from "@/lib/generation-asset-title";
-import { VIDEO_NODE_MAX_SIZE, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
+import { VIDEO_NODE_MAX_SIZE, canvasVideoReferenceSize, nodeSizeFromRatio, videoNodeSizeFromDimensions } from "@/lib/canvas/canvas-node-size";
 import { nextCanvasVersionLabel } from "@/lib/canvas/canvas-layout";
 import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, isGenerationCanceled, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
@@ -14,8 +14,11 @@ import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versi
 import { markCanvasDeliveryFailure, restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
 import { isDoubaoAudioConfig, isEvoLinkSeedAudioConfig } from "@/lib/audio-generation";
+import { preserveVideoSettings } from "@/lib/media-settings";
+import { modelCapabilityConfigFor, videoProfileForOperation } from "@/lib/model-capabilities";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
-import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
+import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 import type { CanvasGenerationExecution } from "./canvas-generation-executor-types";
 
@@ -49,7 +52,6 @@ export async function executeVideoGeneration({
 }: CanvasGenerationExecution) {
     const draftMode = generationConfig.videoDraftMode === true;
     const videoBatchCount = draftMode ? 1 : Math.max(1, Math.min(4, Math.floor(Number(sourceNode?.metadata?.videoCount) || 1)));
-    const spec = nodeSizeFromRatio(generationConfig.size, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
     const sourceHasVideo = sourceNode?.type === CanvasNodeType.Video && Boolean(sourceNode.metadata?.content || sourceNode.metadata?.storageKey);
     const createDraftSibling = draftMode && sourceHasVideo;
     const reuseSourceNode = !createDraftSibling && canGenerateMediaInPlace(sourceNode, CanvasNodeType.Video);
@@ -60,6 +62,16 @@ export async function executeVideoGeneration({
     const versionRootId = isExistingVideoNode && sourceNode ? sourceNode.metadata?.versionOfNodeId || sourceNode.id : undefined;
     const parent = sourceNode?.position || { x: 0, y: 0 };
     const videoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, generationConfig);
+    const resolvedVideoSize = resolveVideoGenerationNodeSize(sourceNode, canvasNodes, generationConfig, generationContext, videoGenerationMetadata);
+    const spec = resolvedVideoSize || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
+    const preserveSourceSize = Boolean(sourceNode?.metadata?.manualSize || sourceNode?.metadata?.freeResize || sourceNode?.metadata?.locked);
+    const inPlaceSize = sourceNode && (preserveSourceSize || !resolvedVideoSize) ? { width: sourceNode.width, height: sourceNode.height } : spec;
+    const inPlacePosition = sourceNode
+        ? {
+              x: sourceNode.position.x + sourceNode.width / 2 - inPlaceSize.width / 2,
+              y: sourceNode.position.y + sourceNode.height / 2 - inPlaceSize.height / 2,
+          }
+        : parent;
     const reusedNode = reuseSourceNode ? canvasNodes.find((node) => node.id === nodeId) : undefined;
     const keptVideoTitle = manualNodeTitle(reusedNode);
     const keptVideoNumber = reusedNode ? canvasMediaTitleNumber(reusedNode.title, "video") : 0;
@@ -74,13 +86,13 @@ export async function executeVideoGeneration({
         type: CanvasNodeType.Video,
         title: videoTitles[index],
         position: inPlace
-            ? sourceNode!.position
+            ? inPlacePosition
             : {
-                  x: reuseSourceNode ? parent.x : parent.x + (sourceNode?.width || spec.width) + 96,
-                  y: parent.y + index * ((inPlace ? sourceNode!.height : spec.height) + 24),
+                  x: reuseSourceNode ? inPlacePosition.x : parent.x + (sourceNode?.width || spec.width) + 96,
+                  y: (reuseSourceNode ? inPlacePosition.y : parent.y) + index * ((inPlace ? inPlaceSize.height : spec.height) + 24),
               },
-        width: inPlace ? sourceNode!.width : spec.width,
-        height: inPlace ? sourceNode!.height : spec.height,
+        width: inPlace ? inPlaceSize.width : spec.width,
+        height: inPlace ? inPlaceSize.height : spec.height,
         metadata: {
             // 就地重生成不能继承旧任务的计时字段；媒体内容与提示词不在清理范围内。
             ...resetGenerationTaskMetadata(inPlace ? sourceNode?.metadata : undefined, NODE_STATUS_LOADING),
@@ -380,6 +392,43 @@ export async function executeAudioGeneration({
     } finally {
         finishGenerationRequest(audioId, controller);
     }
+}
+
+export function resolveVideoGenerationNodeSize(
+    sourceNode: CanvasNodeData | undefined,
+    canvasNodes: CanvasNodeData[],
+    generationConfig: AiConfig,
+    generationContext: Pick<CanvasGenerationExecution["generationContext"], "referenceImages" | "referenceVideos"> | undefined,
+    videoGenerationMetadata?: Pick<CanvasNodeMetadata, "videoEditOperation" | "videoStartFrameNodeId">,
+) {
+    const operation = videoGenerationMetadata?.videoEditOperation;
+    const protocol = resolveModelRequestConfig(generationConfig, generationConfig.model).interfaceType;
+    const modelProfile = modelCapabilityConfigFor(generationConfig, generationConfig.model).video;
+    const operationProfile = modelProfile && operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
+    const followsSourceVideo = operation === "extend" || operation === "enhance" || operation === "depth" || operation === "erase_subtitles" || (operation === "inpaint" && (protocol === "tencent-vod-vs" || !operationProfile?.ratios.length));
+    const effectiveSize = operationProfile ? preserveVideoSettings(operationProfile, { ratio: generationConfig.size }, protocol).ratio : generationConfig.size;
+    const requestedVideoSize = followsSourceVideo ? null : nodeSizeFromRatio(effectiveSize, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
+    if (requestedVideoSize) return requestedVideoSize;
+    return resolveReferenceVideoNodeSize(sourceNode, canvasNodes, generationContext, videoGenerationMetadata?.videoStartFrameNodeId);
+}
+
+function resolveReferenceVideoNodeSize(
+    sourceNode: CanvasNodeData | undefined,
+    canvasNodes: CanvasNodeData[],
+    generationContext: Pick<CanvasGenerationExecution["generationContext"], "referenceImages" | "referenceVideos"> | undefined,
+    startFrameNodeId?: string,
+) {
+    if (generationContext?.referenceVideos.length) {
+        const video = generationContext.referenceVideos[0];
+        const size = videoNodeSizeFromDimensions(video.width, video.height) || canvasVideoReferenceSize(canvasNodes.find((node) => node.id === video.id));
+        if (size) return size;
+    }
+    if (generationContext?.referenceImages.length) {
+        const image = (startFrameNodeId ? generationContext.referenceImages.find((item) => item.id === startFrameNodeId) : undefined) || generationContext.referenceImages[0];
+        const size = videoNodeSizeFromDimensions(image.width, image.height) || canvasVideoReferenceSize(canvasNodes.find((node) => node.id === image.id));
+        if (size) return size;
+    }
+    return sourceNode?.type === CanvasNodeType.Video ? canvasVideoReferenceSize(sourceNode) : null;
 }
 
 function doubaoAudioPrompt(config: CanvasGenerationExecution["generationConfig"], prompt: string, audioCount: number, imageCount: number) {

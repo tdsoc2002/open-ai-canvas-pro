@@ -429,6 +429,7 @@ export function resolveModelGenerationDefaults(
     capability: "image" | "video" | undefined,
     explicit: Partial<ModelGenerationDefaults> = {},
     fallback: Partial<ModelGenerationDefaults> = {},
+    videoOperation?: string,
 ): Partial<ModelGenerationDefaults> {
     if (!capability) return {};
     const channel = resolveModelChannel(config, model);
@@ -464,8 +465,9 @@ export function resolveModelGenerationDefaults(
 
     if (capability === "video" && profile.video) {
         const protocol = resolveModelRequestConfig(config, model).interfaceType;
+        const videoProfile = videoOperation ? videoProfileForOperation(profile.video, videoOperation) : profile.video;
         const normalized = preserveVideoSettings(
-            profile.video,
+            videoProfile,
             {
                 seconds: source("videoSeconds"),
                 ratio: source("size"),

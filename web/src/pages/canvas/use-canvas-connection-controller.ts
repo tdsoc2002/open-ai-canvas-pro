@@ -15,8 +15,8 @@ import { CANVAS_WHEEL_POPUP_SELECTOR } from "@/lib/canvas/canvas-wheel-intent";
 import { audioModelForConnectionInput } from "@/lib/model-selection";
 import { attachNodeToStoryboardRow, createCanvasNode, normalizeConnection, storyboardPromptTemplateMetadata, storyboardRowFromHandle, storyboardRowVideoPrompt } from "@/lib/canvas/canvas-project-domain";
 import { attachVideoFrameConnection } from "@/lib/canvas/canvas-video-reference-mode";
-import { canvasImageNodeDimensions } from "@/lib/canvas/canvas-reference-image-size";
-import { imageNodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
+import { canvasImageNodeDimensions, followsReferenceImageSize } from "@/lib/canvas/canvas-reference-image-size";
+import { VIDEO_NODE_MAX_SIZE, canvasVideoReferenceSize, fitImageNodeSize, imageNodeSizeFromRatio, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { createCanvasDrawingFromImage } from "@/lib/canvas/canvas-drawing-storage";
 import { isDrawingEngineAvailable, type CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { normalizeRunningHubCapability, type AiConfig } from "@/stores/use-config-store";
@@ -216,7 +216,15 @@ export function useCanvasConnectionController({
                 return plan;
             }
             setNodes((currentNodes) =>
-                plan.connections.reduce((current, connection, index) => attachVideoFrameConnection(attachNodeToStoryboardRow(current, connection), [...connectionsRef.current, ...plan.connections.slice(0, index)], connection), currentNodes),
+                plan.connections.reduce(
+                    (current, connection, index) =>
+                        adaptEmptyTargetNodeToReferenceSize(
+                            attachVideoFrameConnection(attachNodeToStoryboardRow(current, connection), [...connectionsRef.current, ...plan.connections.slice(0, index)], connection),
+                            [...connectionsRef.current, ...plan.connections.slice(0, index)],
+                            connection,
+                        ),
+                    currentNodes,
+                ),
             );
             setConnections((currentConnections) => [...currentConnections, ...plan.connections]);
             setContextMenu(null);
@@ -261,7 +269,12 @@ export function useCanvasConnectionController({
                 setConnections((currentConnections) => currentConnections.map((item) => (item.id === exists.id ? { ...item, fromAnchorRatio, toAnchorRatio } : item)));
             } else {
                 setConnections((currentConnections) => [...currentConnections, { id: `conn-${Date.now()}`, fromNodeId, toNodeId, fromHandleId, toHandleId, fromAnchorRatio, toAnchorRatio }]);
-                setNodes((currentNodes) => attachVideoFrameConnection(attachNodeToStoryboardRow(currentNodes, { fromNodeId, toNodeId, fromHandleId, toHandleId }), connectionsRef.current, { fromNodeId, toNodeId }));
+                setNodes((currentNodes) =>
+                    adaptEmptyTargetNodeToReferenceSize(attachVideoFrameConnection(attachNodeToStoryboardRow(currentNodes, { fromNodeId, toNodeId, fromHandleId, toHandleId }), connectionsRef.current, { fromNodeId, toNodeId }), connectionsRef.current, {
+                        fromNodeId,
+                        toNodeId,
+                    }),
+                );
             }
             setContextMenu(null);
         },
@@ -344,9 +357,13 @@ export function useCanvasConnectionController({
                   ? pending.position
                   : connectedNodeCenterFromEdgeDrop(pending.position, spec, pending.connection.handleType);
             const newNode = createCanvasNode(nodeType, position, metadata);
-            // 从图片拖出的新图片节点按来源比例占位；生成时未选尺寸也按这张参考图的比例。
+            // 从图片或视频拖出的新媒体节点按来源比例占位；生成时未选尺寸也按参考媒体的比例。
             const referenceSize = nodeType === CanvasNodeType.Image && !batchSourceNodeIds.length ? canvasImageNodeDimensions(sourceNode) : undefined;
-            const referenceNodeSize = referenceSize ? imageNodeSizeFromRatio(`${referenceSize.width}:${referenceSize.height}`) : null;
+            const referenceNodeSize = referenceSize
+                ? imageNodeSizeFromRatio(`${referenceSize.width}:${referenceSize.height}`)
+                : nodeType === CanvasNodeType.Video && !batchSourceNodeIds.length && !storyboardRow
+                  ? canvasVideoReferenceSize(sourceNode)
+                  : null;
             if (referenceNodeSize) {
                 // 新节点在来源右侧，保持靠近来源的左边缘和垂直中心。
                 newNode.position = { x: newNode.position.x, y: newNode.position.y + newNode.height / 2 - referenceNodeSize.height / 2 };
@@ -1023,4 +1040,32 @@ function batchCellAtPoint(clientX: number, clientY: number) {
 
 function nodeAtPoint(clientX: number, clientY: number) {
     return document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(".node-element[data-node-id]")?.dataset.nodeId || null;
+}
+
+function adaptEmptyTargetNodeToReferenceSize(nodes: CanvasNodeData[], existingConnections: readonly Pick<CanvasConnection, "fromNodeId" | "toNodeId">[], connection: Pick<CanvasConnection, "fromNodeId" | "toNodeId">) {
+    const source = nodes.find((node) => node.id === connection.fromNodeId);
+    const target = nodes.find((node) => node.id === connection.toNodeId);
+    if (!source || !target || source.metadata?.workflowKind === "character") return nodes;
+    if (source.type !== CanvasNodeType.Image && source.type !== CanvasNodeType.Video) return nodes;
+    if (!source.metadata?.content && !source.metadata?.storageKey) return nodes;
+    if (target.type !== CanvasNodeType.Video && target.type !== CanvasNodeType.Image) return nodes;
+    if (target.metadata?.content || target.metadata?.storageKey || target.metadata?.status === "loading") return nodes;
+    if (target.metadata?.manualSize || target.metadata?.freeResize || target.metadata?.locked) return nodes;
+    const hasPriorVisualInput = existingConnections.some((item) => {
+        if (item.toNodeId !== target.id || item.fromNodeId === source.id) return false;
+        const candidate = nodes.find((node) => node.id === item.fromNodeId);
+        return (candidate?.type === CanvasNodeType.Image || candidate?.type === CanvasNodeType.Video) && Boolean(candidate.metadata?.content || candidate.metadata?.storageKey);
+    });
+    if (hasPriorVisualInput) return nodes;
+    if (target.type === CanvasNodeType.Video) {
+        if (nodeSizeFromRatio(target.metadata?.size || "", VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height)) return nodes;
+        const size = canvasVideoReferenceSize(source);
+        if (!size || (size.width === target.width && size.height === target.height)) return nodes;
+        return nodes.map((node) => (node.id === target.id ? { ...node, width: size.width, height: size.height, position: { x: node.position.x + node.width / 2 - size.width / 2, y: node.position.y + node.height / 2 - size.height / 2 } } : node));
+    }
+    if (!followsReferenceImageSize(target)) return nodes;
+    const dimensions = canvasImageNodeDimensions(source);
+    const size = dimensions ? fitImageNodeSize(dimensions.width, dimensions.height) : null;
+    if (!size || (size.width === target.width && size.height === target.height)) return nodes;
+    return nodes.map((node) => (node.id === target.id ? { ...node, width: size.width, height: size.height, position: { x: node.position.x + node.width / 2 - size.width / 2, y: node.position.y + node.height / 2 - size.height / 2 } } : node));
 }
