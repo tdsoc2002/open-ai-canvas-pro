@@ -18,7 +18,7 @@ describe("storyboard prompt panel boundaries", () => {
     });
 
     test("focusing a storyboard does not open a panel", () => {
-        expect(source("use-canvas-viewport-controller.ts")).toContain("node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Script ? null : node.id");
+        expect(source("use-canvas-viewport-controller.ts")).toContain("node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Script || isBatchChildImage ? null : node.id");
     });
 
     test("click and overlay guards remain while the storyboard editor stays available", () => {

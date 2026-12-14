@@ -9,8 +9,8 @@ function videoNode(overrides: Partial<CanvasNodeData> = {}, metadata: CanvasNode
         type: CanvasNodeType.Video,
         title: "视频",
         position: { x: 0, y: 0 },
-        width: 720,
-        height: 405,
+        width: 560,
+        height: 315,
         metadata: { content: "https://example.com/a.mp4", status: "success", ...metadata },
         ...overrides,
     };
@@ -22,8 +22,8 @@ describe("canvas video node sizing", () => {
         expect(fitted.width).toBeLessThan(fitted.height);
         expect(fitted.width / fitted.height).toBeCloseTo(432 / 768, 3);
         // 保持中心点不变。
-        expect(fitted.position.x + fitted.width / 2).toBeCloseTo(360, 3);
-        expect(fitted.position.y + fitted.height / 2).toBeCloseTo(202.5, 3);
+        expect(fitted.position.x + fitted.width / 2).toBeCloseTo(280, 3);
+        expect(fitted.position.y + fitted.height / 2).toBeCloseTo(157.5, 3);
     });
 
     test("keeps nodes whose ratio already matches, and respects manual, free and locked sizes", () => {
@@ -48,6 +48,8 @@ describe("canvas video node sizing", () => {
         expect(fromNatural.width).toBeLessThan(fromNatural.height);
         const fromPoster = ensureMediaNodeMinimumSize(videoNode({}, { videoPreview: { content: "p.png", width: 225, height: 400 } }));
         expect(fromPoster.width).toBeLessThan(fromPoster.height);
+        const oversized = ensureMediaNodeMinimumSize(videoNode({ width: 720, height: 405 }));
+        expect(oversized).toMatchObject({ width: 560, height: 315, position: { x: 80, y: 45 } });
         const unknown = videoNode();
         expect(ensureMediaNodeMinimumSize(unknown)).toBe(unknown);
     });

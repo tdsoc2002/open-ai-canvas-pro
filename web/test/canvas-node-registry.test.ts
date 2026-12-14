@@ -24,8 +24,8 @@ describe("节点注册表——覆盖完整性", () => {
 
 describe("节点注册表——几何", () => {
     test("最小尺寸按类型区分", () => {
-        expect(getNodeMinSize(CanvasNodeType.Image)).toEqual({ width: 420, height: 236 });
-        expect(getNodeMinSize(CanvasNodeType.Video)).toEqual({ width: 420, height: 236 });
+        expect(getNodeMinSize(CanvasNodeType.Image)).toEqual({ width: 320, height: 180 });
+        expect(getNodeMinSize(CanvasNodeType.Video)).toEqual({ width: 320, height: 180 });
         expect(getNodeMinSize(CanvasNodeType.Script).width).toBe(800);
         expect(getNodeMinSize(CanvasNodeType.Text)).toEqual({ width: 220, height: 160 });
     });
@@ -118,23 +118,14 @@ describe("connectionInputSummary——计数与跨类型覆盖", () => {
     });
 
     test("绘图计入 imageCount，脚本与技能计入 textCount", () => {
-        const nodes = [
-            node(CanvasNodeType.Drawing, undefined, "draw"),
-            node(CanvasNodeType.Script, undefined, "script"),
-            node(CanvasNodeType.Skill, undefined, "skill"),
-            node(CanvasNodeType.Text, undefined, "target"),
-        ];
+        const nodes = [node(CanvasNodeType.Drawing, undefined, "draw"), node(CanvasNodeType.Script, undefined, "script"), node(CanvasNodeType.Skill, undefined, "skill"), node(CanvasNodeType.Text, undefined, "target")];
         const summary = connectionInputSummary("target", nodes, [conn("draw", "target"), conn("script", "target"), conn("skill", "target")]);
         expect(summary.imageCount).toBe(1);
         expect(summary.textCount).toBe(2);
     });
 
     test("生成配置与背板作为上游一律不计数", () => {
-        const nodes = [
-            node(CanvasNodeType.Config, undefined, "config"),
-            node(CanvasNodeType.Frame, undefined, "frame"),
-            node(CanvasNodeType.Text, undefined, "target"),
-        ];
+        const nodes = [node(CanvasNodeType.Config, undefined, "config"), node(CanvasNodeType.Frame, undefined, "frame"), node(CanvasNodeType.Text, undefined, "target")];
         const summary = connectionInputSummary("target", nodes, [conn("config", "target"), conn("frame", "target")]);
         expect(summary).toEqual({ textCount: 0, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 });
     });

@@ -121,7 +121,7 @@ test("真实节点 DOM 与 SVG 连线同步；中断、禁用动效和卸载清�
         const rendersBeforeFrame = contentRenders;
         expect(rendersBeforeFrame).toBeGreaterThan(0);
         await act(async () => animations[0].update(0.5));
-        const display: CanvasNodeData = { ...node, width: 620, height: 462.5, position: { x: 50, y: 228.75 } };
+        const display: CanvasNodeData = { ...node, width: 540, height: 417.5, position: { x: 90, y: 251.25 } };
         expect(box().style.width).toBe(`${display.width}px`);
         expect(box().style.height).toBe(`${display.height}px`);
         expect(box().style.transform).toBe(`translate(${display.position.x}px, ${display.position.y}px)`);

@@ -32,9 +32,12 @@ describe("bounded image geometry", () => {
 
     test("portrait generation placeholder uses the same bounds as loaded image", () => {
         expect(imageNodeSizeFromRatio("9:16")).toEqual(fitImageNodeSize(900, 1600));
-        expect(imageNodeSizeFromRatio("1:100")).toEqual(fitImageNodeSize(100, 10000));
+        const narrow = imageNodeSizeFromRatio("1:100")!;
+        const loaded = fitImageNodeSize(100, 10000);
+        expect(narrow.width).toBeCloseTo(loaded.width, 8);
+        expect(narrow.height).toBe(loaded.height);
         expect(imageNodeSizeFromRatio("auto")).toBeNull();
-        expect(fitNodeSize(900, 1600).width).toBe(420); // Existing video policy stays separate.
+        expect(fitNodeSize(900, 1600)).toEqual({ width: 236.25, height: 420 }); // Existing video policy stays separate.
     });
 
     for (const property of ["manualSize", "locked", "freeResize"] as const) {
@@ -85,8 +88,8 @@ describe("bounded image geometry", () => {
             };
             const original = { ...imageNode(), width: 720, height: 405, metadata: { generationType: "edit" as const, size: "auto" } };
             const result = await buildGenerationTaskNodeResult(original, task);
-            expect(result.width).toBeCloseTo(292.5);
-            expect(result.height).toBe(520);
+            expect(result.width).toBeCloseTo(202.5);
+            expect(result.height).toBe(360);
             expect(result.metadata?.naturalWidth).toBe(900);
             expect(result.metadata?.naturalHeight).toBe(1600);
             expect(ensureMediaNodeMinimumSize(result)).toBe(result);
