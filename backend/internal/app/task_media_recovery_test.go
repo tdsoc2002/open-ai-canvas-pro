@@ -227,6 +227,7 @@ func TestProtocolVideoArchiveRetriesConfiguredStorageWithoutLocalFallback(t *tes
 		t.Fatal(err)
 	}
 	var available atomic.Bool
+	var videoWrites atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !available.Load() {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
@@ -234,11 +235,29 @@ func TestProtocolVideoArchiveRetriesConfiguredStorageWithoutLocalFallback(t *tes
 		}
 		switch r.Method {
 		case http.MethodPut:
-			if n, err := io.Copy(io.Discard, r.Body); err != nil || n != int64(len(video)) {
-				t.Errorf("stored video size=%d, error=%v", n, err)
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Error(err)
+				return
 			}
+			// 原件完成后可独立上传 JPEG 封面，分别校验两种对象。
+			if http.DetectContentType(body) == "image/jpeg" {
+				if _, format, err := image.Decode(bytes.NewReader(body)); err != nil || format != "jpeg" {
+					t.Errorf("invalid poster: %v", err)
+				}
+				w.Header().Set("ETag", `"poster"`)
+				return
+			}
+			if !bytes.Equal(body, video) {
+				t.Errorf("stored object differs from original video: %d bytes", len(body))
+			}
+			videoWrites.Add(1)
 			w.Header().Set("ETag", `"original-video"`)
 		case http.MethodGet:
+			if r.Header.Get("Range") == "" {
+				_, _ = w.Write(video)
+				return
+			}
 			if r.Header.Get("Range") != "bytes=0-0" {
 				t.Errorf("unexpected verification range: %q", r.Header.Get("Range"))
 			}
@@ -288,6 +307,9 @@ func TestProtocolVideoArchiveRetriesConfiguredStorageWithoutLocalFallback(t *tes
 	ready, err := s.resourceForUploadKey(task.UserID, mediaUploadKey(task.ID, 0))
 	if err != nil || ready == nil || ready.ID != resource.ID || ready.Status != model.ResourceStatusReady || ready.Provider != resource.Provider {
 		t.Fatalf("archive retry did not complete the original resource: %+v, %v", ready, err)
+	}
+	if videoWrites.Load() != 1 {
+		t.Fatalf("expected exactly one video upload, got %d", videoWrites.Load())
 	}
 	if _, err := os.Stat(s.mediaTempPath(staged)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("verified archive did not clear staging: %v", err)

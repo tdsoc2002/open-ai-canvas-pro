@@ -111,6 +111,27 @@ func TestTaskMediaPreviewUsesSafeMediaURLs(t *testing.T) {
 	}
 }
 
+func TestArchivedTaskOutputsRespectWorkspaceAndOriginalIndex(t *testing.T) {
+	task := model.Task{
+		UserID: model.TeamContentKey("studio"), Type: "canvas_image", Status: model.TaskStatusSucceeded,
+		ResultJSON: `{"images":[{"dataUrl":"/api/teams/studio/workspace/resources/first/file?download=1"},
+		{"url":"/api/teams/other/workspace/resources/wrong/file"},{"dataUrl":"https://provider.invalid/api/resources/external/file"},
+		{"metadata":{"resourceId":"input"}},{"resourceId":"wrong/id"},{"storageKey":"resource:last"}],"referenceImages":[{"resourceId":"reference"}]}`,
+	}
+	outputs := archivedTaskOutputs(task)
+	if len(outputs) != 2 || outputs[0].ResourceID != "first" || outputs[1].ResourceID != "last" || outputs[1].OutputIndex != 5 {
+		t.Fatalf("wrong task outputs: %+v", outputs)
+	}
+	task.ResultJSON = `{"images":[{"resourceId":"one"},{"dataUrl":"https://cdn.invalid/external"}]}`
+	if archived, total := archivedTaskOutputsWithCount(task); total != 2 || len(archived) != 1 {
+		t.Fatalf("partial task output must retain original count: %d/%d", len(archived), total)
+	}
+	task.Status = model.TaskStatusRunning
+	if len(archivedTaskOutputs(task)) != 0 {
+		t.Fatal("unfinished task must not supply outputs")
+	}
+}
+
 func TestTaskMediaPreviewUsesPersistedVideoStorageKey(t *testing.T) {
 	for _, tc := range []struct{ name, raw, want string }{
 		{"persisted video", `{"mode":"video","video":{"dataUrl":"","storageKey":"resource:clip-1","mimeType":"video/mp4"}}`, "/api/resources/clip-1/file"},
@@ -133,11 +154,11 @@ func TestTaskMediaPreviewUsesPersistedVideoStorageKey(t *testing.T) {
 }
 
 func TestTaskMediaPreviewSeparatesVideoPoster(t *testing.T) {
-	previewURL, previewKind, posterURL := taskMediaPreviewWithPoster(`{"video":{"url":"https://cdn.example.com/output.mp4","posterUrl":"https://cdn.example.com/poster.webp"}}`, "canvas_video")
+	previewURL, previewKind, posterURL := taskMediaPreviewWithPoster(`{"video":{"url":"https://cdn.example.com/output.mp4","posterUrl":"https://cdn.example.com/poster.webp"}}`, "canvas_video", "owner")
 	if previewURL != "https://cdn.example.com/output.mp4" || previewKind != "video" || posterURL != "https://cdn.example.com/poster.webp" {
 		t.Fatalf("unexpected video preview: url=%q kind=%q poster=%q", previewURL, previewKind, posterURL)
 	}
-	if _, _, posterURL := taskMediaPreviewWithPoster(`{"video":{"url":"https://cdn.example.com/output.mp4","posterUrl":"file:///tmp/poster.png"}}`, "canvas_video"); posterURL != "" {
+	if _, _, posterURL := taskMediaPreviewWithPoster(`{"video":{"url":"https://cdn.example.com/output.mp4","posterUrl":"file:///tmp/poster.png"}}`, "canvas_video", "owner"); posterURL != "" {
 		t.Fatalf("unsafe local poster was exposed: %q", posterURL)
 	}
 }

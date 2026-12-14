@@ -61,13 +61,36 @@ const mocks = {
             remoteAssets.set(asset.id, structuredClone(asset));
             return { asset };
         },
+        applyRemoteCanvasOperations: async (id, request) => {
+            assert.equal(id, remoteProject.id);
+            const project = structuredClone(remoteProject);
+            for (const op of request.operations) {
+                if (op.type === 'set_field') {
+                    project[op.field] = structuredClone(op.value);
+                    continue;
+                }
+                assert.equal(op.type, 'patch_node', 'unexpected canvas operation');
+                const node = project.nodes.find(item => item.id === op.id);
+                assert(node, 'missing remote node');
+                for (const [path, value] of Object.entries(op.patch)) {
+                    const keys = path.split('.');
+                    const key = keys.pop();
+                    const target = keys.reduce((obj, field) => obj[field] ??= {}, node);
+                    if (value === null) delete target[key];
+                    else target[key] = structuredClone(value);
+                }
+            }
+            project.revision++;
+            remoteProject = project;
+            return { project: structuredClone(project), mutationId: request.mutationId };
+        },
         upsertRemoteCanvasProject: async project => {
             remoteProject = { ...project, revision: (project.revision || 0) + 1 };
             return { project: remoteProject };
         },
     },
     '@/services/image-storage': { resolveImageUrl: async (key) => `https://display.example/${key}?signature=first` },
-    '@/services/file-storage': { resolveMediaUrl: async (_key, url) => url },
+    '@/services/file-storage': { resolveMediaUrl: async (_key, url) => url, resolveVideoMediaUrl: async (_key, url) => url },
     '@/services/resource-blob-cache': { getCachedResourceBlob: async () => new Blob(['fixture']) },
 };
 const modules = new Map();
@@ -75,7 +98,7 @@ function load(file) {
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} };
     modules.set(file, module);
-    let source = fs.readFileSync(file, 'utf8');
+    let source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '({})');
     const mutations = {
         adoption: ['/services/project-asset-sync.ts', 'if (!asset && options.node.metadata?.assetId)', 'if (false)'],
         managed: ['/services/project-asset-sync.ts', 'if ((options.taskId || options.node.metadata?.taskId) && options.node.metadata?.storageKey?.startsWith("resource:"))', 'if (false)'],
@@ -196,9 +219,20 @@ async function run() {
                 remoteBefore.data.storageKey = 'resource:remote-replacement';
             } else remoteBefore.title = '遠端改過的標題';
             remoteAssets.set(id, structuredClone(remoteBefore));
+            const beforeSync = structuredClone(assets.useAssetStore.getState().assets[0]);
+            const { syncRecoveryCopies } = src('lib/canvas/sync-recovery.ts');
+            const { getActiveUserScope } = src('lib/user-scope.ts');
+            const { localForageStorageForScope } = src('lib/localforage-storage.ts');
+            const scope = getActiveUserScope();
             for (let retry = 0; retry < 2; retry++) {
-                await assert.rejects(sync.saveRemoteUserDataNow(), /素材远端版本已变化/, 'both edited must surface the normal asset conflict');
-                assert.equal(assets.useAssetStore.getState().assets[0].title, localPatch.title, 'conflict must preserve local edits');
+                await sync.saveRemoteUserDataNow();
+                const copies = Object.entries(syncRecoveryCopies(scope)).filter(([key]) => key.startsWith(`yingce:canvas-recovery:asset:${id}:`));
+                assert.equal(copies.length, 1, 'both edited must surface the normal asset conflict');
+                const [[key, copy]] = copies;
+                assert.deepEqual(copy.asset, beforeSync, 'conflict must preserve local edits');
+                const stored = await localForageStorageForScope(scope).getItem(key);
+                assert.deepEqual(JSON.parse(stored).asset, JSON.parse(JSON.stringify(beforeSync)), 'conflict recovery must persist');
+                assert.deepEqual(assets.useAssetStore.getState().assets[0], remoteBefore, 'active asset must reflect the remote version');
                 assert.deepEqual(remoteAssets.get(id), remoteBefore, 'conflict must preserve remote edits');
                 assert.equal(uploadedAssets.length, 0, 'conflict must not PUT');
             }

@@ -35,6 +35,9 @@ func TestGeneratedAssetBrowserIdentity(t *testing.T) {
 			}
 			// 模拟存储已完成，保留真实 worker 的 checkpoint 恢复与完成登记。
 			resource := model.Resource{ID: newID(), UserID: task.UserID, Kind: mode, Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "generated", MimeType: mimeType, Size: 80, Width: 2, Height: 3, UploadKey: mediaUploadKey(task.ID, 0)}
+			if err := writeLocalResourceObject(s.resourceObjectPath(resource.ObjectKey), bytes.NewReader(make([]byte, resource.Size))); err != nil {
+				t.Fatal(err)
+			}
 			if err := db.Create(&resource).Error; err != nil {
 				t.Fatal(err)
 			}

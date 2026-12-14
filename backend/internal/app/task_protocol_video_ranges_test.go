@@ -75,7 +75,7 @@ func TestProtocolVideoArchiveParallelRangesAndFallback(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			path := s.mediaTempPath("result-video-test")
-			_, err := s.fetchProtocolVideoArchive(ctx, "media-user", providerConfig{BaseURL: server.URL}, protocol.RequestSpec{Method: http.MethodGet, Path: "/content"}, path)
+			_, err := s.fetchProtocolVideoArchive(ctx, "media-user", providerConfig{BaseURL: server.URL}, protocol.RequestSpec{Method: http.MethodGet, Path: "/content"}, path, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -112,7 +112,7 @@ func TestProtocolVideoArchiveRejectsOversizeBeforeReading(t *testing.T) {
 			}))
 			defer server.Close()
 			path := s.mediaTempPath("result-video-too-large")
-			_, err := s.fetchProtocolVideoArchive(context.Background(), "media-user", providerConfig{BaseURL: server.URL}, protocol.RequestSpec{Method: http.MethodGet, Path: "/content"}, path)
+			_, err := s.fetchProtocolVideoArchive(context.Background(), "media-user", providerConfig{BaseURL: server.URL}, protocol.RequestSpec{Method: http.MethodGet, Path: "/content"}, path, 0)
 			if !errors.Is(err, errProtocolVideoArchiveSize) {
 				t.Fatalf("expected the video archive limit error, got %v", err)
 			}

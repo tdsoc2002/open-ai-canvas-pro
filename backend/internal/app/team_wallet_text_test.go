@@ -158,11 +158,18 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 		mode, operation, billingMode string
 		protocol                     model.ChannelInterfaceType
 		charge                       int64
+		canvas                       bool
 	}{
-		{"image", "image", "fixed_request", model.ChannelInterfaceOpenAIImage, 50_000},
-		{"video", "text_to_video", "per_second", model.ChannelInterfaceVolcengineArkVideo, 250_000},
+		{"image", "image", "fixed_request", model.ChannelInterfaceOpenAIImage, 50_000, false},
+		{"video", "text_to_video", "per_second", model.ChannelInterfaceVolcengineArkVideo, 250_000, false},
+		{"image", "image", "fixed_request", model.ChannelInterfaceOpenAIImage, 50_000, true},
+		{"video", "text_to_video", "per_second", model.ChannelInterfaceVolcengineArkVideo, 250_000, true},
 	} {
-		t.Run(example.mode, func(t *testing.T) {
+		name := example.mode
+		if example.canvas {
+			name += "-canvas"
+		}
+		t.Run(name, func(t *testing.T) {
 			svc, db := newTeamGenerationTestService(t)
 			owner := model.TeamContentKey("team")
 			picture := base64.StdEncoding.EncodeToString(mediaTestPNG(t))
@@ -202,6 +209,14 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 			req := CreateTaskRequest{
 				Type: "canvas_" + example.mode, Operation: example.operation, Prompt: "团队作品", IdempotencyKey: "media-test",
 				Input: map[string]any{"mode": example.mode, "config": config, "metadata": map[string]any{"source": "create-page", "messageId": "message", "batchIndex": float64(1), "batchCount": float64(2)}},
+			}
+			if example.canvas {
+				req.ProjectID = "canvas"
+				req.Input["metadata"] = map[string]any{"nodeId": "original", "serverDelivery": true, "clientOperationId": "media-test"}
+				nodes := strings.ReplaceAll(strings.Replace(waitingCanvasNode, `"image"`, `"`+example.mode+`"`, 1), `"taskId":"$task"`, `"taskClientOperationId":"media-test","serverDelivery":true`)
+				if err := db.Create(&model.CanvasProject{ID: req.ProjectID, UserID: owner, Title: "board", Revision: 1, PayloadJSON: `{"id":"canvas","title":"board","nodes":` + nodes + `,"connections":[],"chatSessions":[]}`}).Error; err != nil {
+					t.Fatal(err)
+				}
 			}
 			if _, err := svc.TeamWorkspaceTask("outsider", "team", req, true); err == nil {
 				t.Fatal("非成员可报价")
@@ -245,6 +260,12 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 				t.Fatal(err)
 			}
 			task := result.(*model.Task)
+			if example.canvas {
+				bound, err := svc.repo.CanvasProjectForUser(owner, req.ProjectID)
+				if err != nil || bound.Revision != 2 || !strings.Contains(bound.PayloadJSON, task.ID) || !task.ServerDelivery {
+					t.Fatal("团队接单必须同时绑定节点", err)
+				}
+			}
 			replayed, err := svc.TeamWorkspaceTask("worker", "team", req, false)
 			if err != nil || replayed.(*model.Task).ID != task.ID {
 				t.Fatalf("重复提交未复用任务：%v", err)
@@ -263,6 +284,9 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 			if example.mode == "video" {
 				// 使用已存储的检查点模拟视频供应商已返回作品，继续走真实 Worker 登记和结算。
 				resource := model.Resource{ID: "generated-video", UserID: owner, Kind: "video", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "generated-video", MimeType: "video/mp4", Size: 80, DurationMs: 5000, UploadKey: mediaUploadKey(task.ID, 0)}
+				if err := writeLocalResourceObject(svc.resourceObjectPath(resource.ObjectKey), strings.NewReader(strings.Repeat("v", int(resource.Size)))); err != nil {
+					t.Fatal(err)
+				}
 				if err := db.Create(&resource).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -281,6 +305,15 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 			if err != nil || completed.Status != model.TaskStatusSucceeded || !strings.Contains(completed.ResultJSON, "/api/teams/team/workspace/resources/") {
 				t.Fatalf("团队结果路径错误：%+v，%v", completed, err)
 			}
+			if example.canvas {
+				if err := svc.scanCanvasTaskDeliveries(t.Context(), completed.CompletedAt.Add(time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+				var job model.CanvasTaskDelivery
+				if err := db.First(&job, "task_id = ?", task.ID).Error; err != nil || job.State != model.CanvasDeliveryConfirmed || job.Revision != 3 || job.UserID != owner {
+					t.Fatalf("团队画布交付错误：%+v，%v", job, err)
+				}
+			}
 			asset, err := svc.repo.AssetForUser(owner, generationMediaAssetID(task.ID, 0))
 			if err != nil || asset.CreatedBy != "worker" || asset.Kind != example.mode {
 				t.Fatalf("团队素材归属错误：%+v，%v", asset, err)
@@ -288,6 +321,22 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 			order, err := svc.repo.BillingOrder(claimed.BillingOrderID)
 			if err != nil || order.Status != model.BillingStatusSettled || order.ActualAmountMicrocredits != charge || order.BillingAccountID != accountID || order.TeamID != "team" {
 				t.Fatalf("团队订单结算错误：%+v，%v", order, err)
+			}
+			if example.canvas {
+				if _, err := svc.mediaRecoveryOrder(completed); err != nil {
+					t.Fatal("提交成员应能核对原团队订单", err)
+				}
+				foreign := *completed
+				foreign.ID = "different-task"
+				if _, err := svc.mediaRecoveryOrder(&foreign); err == nil {
+					t.Fatal("其他任务不能使用原订单")
+				}
+				if err := db.Model(&model.TeamMembership{}).Where("id = ?", order.MembershipID).Update("status", model.TeamLeft).Error; err != nil {
+					t.Fatal(err)
+				}
+				if _, err := svc.mediaRecoveryOrder(completed); err == nil {
+					t.Fatal("失效的成员身份不能恢复团队结果")
+				}
 			}
 			personal, err := svc.repo.CreditAccount("worker")
 			if err != nil || personal.AvailableMicrocredits != 1234 || personal.ReservedMicrocredits != 0 {

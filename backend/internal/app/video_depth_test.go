@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -125,6 +126,11 @@ func TestVideoDepthAdmissionUsesOwnedSourceAndServerMeasurements(t *testing.T) {
 }
 
 func TestVideoDepthStubPersistsTemporaryResultAndMeasuresDuration(t *testing.T) {
+	requireFFmpegTools(t)
+	video, err := os.ReadFile("testdata/rotation-90.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
 	allowLoopbackProviderTest(t)
 	s, db := newMediaRecoveryTestService(t)
 	s.coordinator = platform.NewCoordinatorWithRedis(nil, "video-depth-test")
@@ -160,7 +166,7 @@ func TestVideoDepthStubPersistsTemporaryResultAndMeasuresDuration(t *testing.T) 
 		case "/result.mp4":
 			downloads++
 			w.Header().Set("Content-Type", "video/mp4")
-			_, _ = w.Write([]byte("stub transport bytes"))
+			_, _ = w.Write(video)
 		default:
 			t.Errorf("unexpected request: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -194,6 +200,13 @@ func TestVideoDepthStubPersistsTemporaryResultAndMeasuresDuration(t *testing.T) 
 	}
 	if _, err := s.repo.ResourceForUser("other", id); err == nil {
 		t.Fatal("persisted result readable by another user")
+	}
+	if resource.DurationMs <= 0 {
+		t.Fatal("归档时未读取视频时长")
+	}
+	// 没有实测时长时才应使用上游返回值。
+	if err := db.Model(resource).Update("duration_ms", 0).Error; err != nil {
+		t.Fatal(err)
 	}
 	duration, handled, err := s.VideoProcessingOutputDurationMs(*task)
 	if err != nil || !handled || duration != 18_600 {

@@ -310,13 +310,14 @@ func TestEcommerceSelectedDirectionFlowsToPlanningAndImageTask(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(encoded)}}}})
 	}))
 	defer textUpstream.Close()
+	imageBytes := mediaTestPNG(t)
 	var imageRequest map[string]any
 	imageUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		_ = json.NewDecoder(r.Body).Decode(&imageRequest)
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/N3sAAAAASUVORK5CYII="}]}`))
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string][]byte{{"b64_json": imageBytes}}})
 	}))
 	defer imageUpstream.Close()
 	if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Updates(map[string]any{"base_url": textUpstream.URL + "/v1", "api_key": "fixture-key", "api_format": "openai"}).Error; err != nil {
