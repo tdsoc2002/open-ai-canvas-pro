@@ -192,7 +192,8 @@ test.each([false, true])("左侧竖栏保留添加节点，底部工具栏打开
         const create = host.querySelector('[role="dialog"]')!;
         expect(create.id).toBe(add.getAttribute("aria-controls")!);
         expect(create.contains(document.activeElement)).toBe(true);
-        expect([...create.querySelectorAll("button")].some((button) => button.textContent === "姿势库")).toBe(true);
+        expect([...create.querySelectorAll("button")].some((button) => button.textContent?.includes("世界引擎"))).toBe(true);
+        expect([...create.querySelectorAll("button")].some((button) => button.textContent === "姿势库")).toBe(false);
         await act(async () => document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         expect(add.getAttribute("aria-expanded")).toBe("false");
         expect(document.activeElement).toBe(add);

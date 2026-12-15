@@ -8,7 +8,7 @@ describe("text node selection (#429)", () => {
     test("opens the text generation panel on a node click", () => {
         const project = readFileSync(new URL("../src/pages/canvas/project.tsx", import.meta.url), "utf8");
         const clickHandler = project.slice(project.indexOf("const handleSelectedNodeClick ="), project.indexOf("const handleNodeBringToFront ="));
-        expect(clickHandler).toMatch(/node.type === CanvasNodeType.Text\)\s*\{\s*setDialogNodeId\(node.id\)/);
+        expect(clickHandler).toMatch(/node.type === CanvasNodeType.Text \|\| node.type === CanvasNodeType.Script\)\s*\{\s*setDialogNodeId\(node.id\)/);
     });
 
     test("allows plain and rich text previews to reach node selection", () => {

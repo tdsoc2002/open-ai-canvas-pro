@@ -129,7 +129,7 @@ test("运营分析只展示原概览数据，四项帮助/原生折叠/局部样
     }
     expect(journeys).toContain('aria-pressed={endpoint === "first"}');
     expect(journeys).toContain('aria-pressed={endpoint === "last"}');
-    expect((operations + journeys).match(/<details /g)).toHaveLength(5);
+    expect((operations + journeys).match(/<details /g)).toHaveLength(4);
     const definitions = new Set([...(tokens + pageCss).matchAll(/(--admin-[\w-]+)\s*:/g)].map((match) => match[1]));
     for (const match of (pageCss + css).matchAll(/var\((--admin-[\w-]+)\)/g)) expect(definitions.has(match[1]!)).toBe(true);
     expect(css).toContain("@media (max-width: 640px)");
