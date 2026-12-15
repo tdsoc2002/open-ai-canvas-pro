@@ -77,6 +77,8 @@ export function AssetPickerModal({ open, multiple = true, textOnly = false, onIn
         <AssetLibraryPickerModal
             remoteLibrary
             allowCharacters={!textOnly}
+            allowOfficialReferences={!textOnly}
+            remoteKind={textOnly ? "text" : undefined}
             acceptRemoteItems
             open={open}
             mediaKinds={textOnly ? ["text"] : ["image", "video", "audio", "text"]}
@@ -130,6 +132,9 @@ export function assetPickerItemsToInsertPayloads(ids: string[], items: AssetLibr
 export async function officialAssetToInsertPayload(asset: OfficialAsset): Promise<InsertAssetPayload> {
     const reference = await fetchOfficialAssetReference(asset.id);
     if (reference.mediaType === "entity") return officialCharacterToInsertPayload(asset, reference);
+    if (reference.mediaType === "audio") {
+        return { kind: "audio", url: "", title: reference.title || asset.title, storageKey: reference.storageKey, officialAssetId: reference.officialAssetId, durationMs: asset.durationMs, bytes: asset.size, mimeType: asset.mimeType };
+    }
     if (reference.mediaType === "video") {
         return {
             kind: "video",
@@ -141,10 +146,10 @@ export async function officialAssetToInsertPayload(asset: OfficialAsset): Promis
             height: asset.height,
             durationMs: asset.durationMs,
             bytes: asset.size,
-            mimeType: "video/mp4",
+            mimeType: asset.mimeType,
         };
     }
-    return { kind: "image", dataUrl: "", title: reference.title || asset.title, storageKey: reference.storageKey, officialAssetId: reference.officialAssetId, width: asset.width, height: asset.height, bytes: asset.size, mimeType: "image/png" };
+    return { kind: "image", dataUrl: "", title: reference.title || asset.title, storageKey: reference.storageKey, officialAssetId: reference.officialAssetId, width: asset.width, height: asset.height, bytes: asset.size, mimeType: asset.mimeType };
 }
 
 function officialCharacterToInsertPayload(asset: OfficialAsset, reference: OfficialAssetReference): InsertAssetPayload {

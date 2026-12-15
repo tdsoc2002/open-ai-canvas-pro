@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/canvas"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -371,7 +372,7 @@ func cloudAgentReference(repo *repository.Repository, userID string, node map[st
 	if !strings.HasPrefix(key, "resource:") {
 		return nil, "", BadAuthRequest("参考资产尚未保存到账号资源库，请先上传；不能用外部地址代替")
 	}
-	resource, err := repo.ResourceForUser(userID, strings.TrimPrefix(key, "resource:"))
+	resource, err := assets.ReferenceResource(repo, userID, strings.TrimPrefix(key, "resource:"))
 	if err != nil {
 		return nil, "", BadAuthRequest("参考资产不存在或不属于当前用户")
 	}

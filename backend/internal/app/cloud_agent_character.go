@@ -1,9 +1,11 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -25,6 +27,29 @@ func cloudAgentCharacterNode(node map[string]any) bool {
 func cloudAgentResolveCharacter(repo *repository.Repository, userID, projectID string, node map[string]any) (*cloudAgentCharacter, error) {
 	meta, _ := node["metadata"].(map[string]any)
 	assetID := stringValue(meta["characterAssetId"])
+	if officialID := stringValue(meta["officialAssetId"]); officialID != "" && assetID == "" {
+		// 只从已发布的服务端快照读取角色，画布里的副本仅供展示。
+		official, err := (&Service{repo: repo}).loadPublishedOfficialAsset(officialID)
+		if err != nil {
+			return nil, err
+		}
+		var card CharacterCardSummary
+		if official.MediaType != model.OfficialAssetMediaTypeEntity || json.Unmarshal([]byte(official.CharacterSnapshotJSON), &card) != nil || len(card.Definition) == 0 {
+			return nil, BadAuthRequest("官方角色卡资料不完整")
+		}
+		if card.VersionID == "" || card.VersionID != stringValue(meta["characterVersionId"]) {
+			return nil, BadAuthRequest("官方角色卡版本已变化，请重新引用")
+		}
+		// 官方角色共享展示信息与试听素材，不继承贡献者的个人声音配置。
+		if card.Voice != nil {
+			card.Voice.Profile.ID = ""
+			card.Voice.Profile.VoiceKey = ""
+		}
+		return &cloudAgentCharacter{
+			AssetID: official.ID, Name: official.Title, VersionPolicy: "pinned", Card: card,
+			SelectedOutfitID: stringValue(meta["selectedOutfitId"]),
+		}, nil
+	}
 	if assetID == "" {
 		return nil, BadAuthRequest("角色卡未关联角色资产")
 	}
@@ -211,7 +236,7 @@ func (character *cloudAgentCharacter) prompt() string {
 
 func cloudAgentCharacterImageReference(repo *repository.Repository, userID, nodeID string, character *cloudAgentCharacter) (map[string]any, error) {
 	if outfitResourceID, _ := character.selectedOutfit(); outfitResourceID != "" {
-		if resource, err := repo.ResourceForUser(userID, outfitResourceID); err == nil && resource.Status == model.ResourceStatusReady && strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
+		if resource, err := assets.ReferenceResource(repo, userID, outfitResourceID); err == nil && resource.Status == model.ResourceStatusReady && strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
 			return map[string]any{
 				"id": nodeID, "name": character.Name, "storageKey": "resource:" + resource.ID,
 				"canvasReferenceKind": "character",
@@ -225,7 +250,7 @@ func cloudAgentCharacterImageReference(repo *repository.Repository, userID, node
 			if representation.Role != role || !strings.HasPrefix(representation.MediaType, "image") || representation.ResourceID == "" {
 				continue
 			}
-			resource, err := repo.ResourceForUser(userID, representation.ResourceID)
+			resource, err := assets.ReferenceResource(repo, userID, representation.ResourceID)
 			if err != nil || resource.Status != model.ResourceStatusReady || !strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
 				return nil, BadAuthRequest("角色卡三视图资源不存在、未就绪或不可访问")
 			}

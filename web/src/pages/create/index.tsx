@@ -348,7 +348,7 @@ export default function CreatePage() {
     // 同名逻辑模型可能把文生视频、图生视频和全模态参考拆到不同路由。
     // 入口需要展示整个模型组的引用能力，添加素材后再由兼容路由选择具体模型。
     const videoReferenceLimits = useMemo(() => (mode === "video" ? modelGroupReferenceLimits(config, preferredModel || selectedModel, "video") || { maxImages: 0, maxVideos: 0, maxAudios: 0 } : undefined), [config, mode, preferredModel, selectedModel]);
-    const maxReferences = teamTextReferences ? 0 : mode === "video" ? (videoReferenceLimits?.maxImages || 0) + (videoReferenceLimits?.maxVideos || 0) + (videoReferenceLimits?.maxAudios || 0) : mode === "image" ? imageProfile.references.maxImages : 6;
+    const maxReferences = mode === "video" ? (videoReferenceLimits?.maxImages || 0) + (videoReferenceLimits?.maxVideos || 0) + (videoReferenceLimits?.maxAudios || 0) : mode === "image" ? imageProfile.references.maxImages : 6;
     const referenceContextRef = useRef({ mode, maxReferences, videoReferenceLimits });
     referenceContextRef.current = { mode, maxReferences, videoReferenceLimits };
     const referenceImageSize = useMemo(() => {
@@ -822,7 +822,7 @@ export default function CreatePage() {
     const libraryItems = useMemo<AssetLibraryPickerItem[]>(
         () => [
             ...assets
-                .filter((asset) => (teamTextReferences ? asset.kind === "text" : asset.kind === "image" || asset.kind === "video" || asset.kind === "audio"))
+                .filter((asset) => asset.kind === "image" || asset.kind === "video" || (teamTextReferences ? asset.kind === "text" : asset.kind === "audio"))
                 .map((asset) => ({
                     id: asset.id,
                     title: asset.title,
@@ -868,29 +868,36 @@ export default function CreatePage() {
             pendingRemoteUpload: uploaded.pendingRemoteUpload,
         };
     };
+    const acceptsReferenceFile = (file: File) => (teamTextReferences ? file.type.startsWith("image/") || file.type.startsWith("video/") : creationFileAccepted(mode, file));
     const uploadLibraryAssets = async (files: FileList | File[]) => {
         if (!requireCreationLogin()) return [];
-        const next = Array.from(files).filter((file) => creationFileAccepted(mode, file));
+        const next = Array.from(files).filter(acceptsReferenceFile);
         if (!next.length) return [];
         const scope = getActiveUserScope();
+        let localCount = 0;
         const settled = await Promise.allSettled(
             next.map(async (file) => {
-                const { asset } = await uploadCreationAsset(file);
-                return asset && scope === getActiveUserScope() ? addAsset({ ...asset, metadata: { ...asset.metadata, librarySaved: true } }) : "";
+                const { asset, pendingRemoteUpload } = await uploadCreationAsset(file);
+                if (!asset || scope !== getActiveUserScope()) return "";
+                const id = addAsset({ ...asset, metadata: { ...asset.metadata, librarySaved: true } });
+                if (!pendingRemoteUpload) return id;
+                localCount++;
+                return "";
             }),
         );
         if (scope !== getActiveUserScope()) return [];
         const assetIds = settled.flatMap((entry) => (entry.status === "fulfilled" && entry.value ? [entry.value] : []));
         const failed = settled.filter((entry) => entry.status === "rejected");
         if (assetIds.length) toast.success(t("create.page.uploadSucceeded", { count: assetIds.length }));
-        if (failed.length) toast.error(t("create.page.uploadFailed", { count: failed.length }));
+        if (localCount) toast.warning(`${localCount} 个素材仅缓存在本机，等待同步到素材库`);
+        if (failed.length) toast.error(failed[0].reason instanceof Error ? failed[0].reason.message : t("create.page.uploadFailed", { count: failed.length }));
         return assetIds;
     };
 
     const uploadLocalReferences = async (files: File[]) => {
-        if (teamTextReferences || busy || referenceReplacementBusy || referenceUploadBusy || referenceDropLock.current) return;
+        if (busy || referenceReplacementBusy || referenceUploadBusy || referenceDropLock.current) return;
         if (!requireCreationLogin()) return;
-        const accepted = files.filter((file) => creationFileAccepted(mode, file) && creationAttachmentKind(file) !== "file");
+        const accepted = files.filter((file) => acceptsReferenceFile(file) && creationAttachmentKind(file) !== "file");
         if (accepted.length < files.length) toast.warning("已跳过当前创作模式不支持的文件");
         const current = attachmentsRef.current;
         const remaining = videoReferenceLimits ? { image: videoReferenceLimits.maxImages, video: videoReferenceLimits.maxVideos, audio: videoReferenceLimits.maxAudios, file: 0 } : null;
@@ -940,24 +947,27 @@ export default function CreatePage() {
 
     const handleLibrarySelect = async (selectedIds: string[], pickedItems = libraryItems) => {
         if (!requireCreationLogin()) return;
-        if (teamTextReferences) {
-            await loadAssetsForUse(selectedIds, { refresh: true });
+        const textIds = new Set(teamTextReferences ? pickedItems.filter((item) => item.asset?.kind === "text").map((item) => item.id) : []);
+        const selectedText = selectedIds.filter((id) => textIds.has(id));
+        const mediaIds = selectedIds.filter((id) => !textIds.has(id));
+        const next = creationLibrarySelectionToAttachments(mediaIds, pickedItems, mode, videoReferenceLimits, teamTextReferences);
+        const cachedIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
+        const uncachedAssetIds = pickedItems.filter((item) => item.asset && mediaIds.includes(item.id) && !cachedIds.has(item.id)).map((item) => item.id);
+        if (uncachedAssetIds.length) await loadAssetsForUse(uncachedAssetIds);
+        if (selectedText.length) {
+            await loadAssetsForUse(selectedText, { refresh: true });
             const byId = new Map(useAssetStore.getState().assets.map((asset) => [asset.id, asset]));
-            const passages = selectedIds.map((id) => {
+            const passages = selectedText.map((id) => {
                 const asset = byId.get(id);
                 if (asset?.kind !== "text" || asset.status === "archived") throw new Error("请选择当前空间中未归档的文本素材");
                 return asset.data.content;
             });
             setPrompt((current) => [current, ...passages].filter(Boolean).join("\n\n"));
+        }
+        if (!next.length) {
             setLibraryOpen(false);
             return;
         }
-        const next = creationLibrarySelectionToAttachments(selectedIds, pickedItems, mode, videoReferenceLimits);
-        if (!next.length) return;
-        const selected = new Set(selectedIds);
-        const cachedIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
-        const uncachedAssetIds = pickedItems.filter((item) => item.asset && selected.has(item.id) && !cachedIds.has(item.id)).map((item) => item.id);
-        if (uncachedAssetIds.length) await loadAssetsForUse(uncachedAssetIds);
         setAttachments((current) => {
             const candidates = [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
             const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
@@ -968,7 +978,8 @@ export default function CreatePage() {
     };
 
     const addDroppedReferences = async (drop: CreationReferenceDrop) => {
-        if (teamTextReferences || busy || referenceReplacementBusy || referenceUploadBusy || referenceDropLock.current || !requireCreationLogin()) return;
+        if (busy || referenceReplacementBusy || referenceUploadBusy || referenceDropLock.current || !requireCreationLogin()) return;
+        if (teamTextReferences && drop.kind === "files") return uploadLocalReferences(drop.files);
         const maxImages = mode === "video" ? videoReferenceLimits?.maxImages || 0 : maxReferences;
         const maxAttachments = mode === "video" ? Infinity : maxReferences;
         if (maxImages <= 0) {
@@ -1083,7 +1094,6 @@ export default function CreatePage() {
 
     const replaceReferenceFromFiles = useCallback(
         async (targetAttachmentId: string, files: File[]) => {
-            if (teamTextReferences) return;
             if (!requireCreationLogin()) return;
             if (busy || referenceReplacementBusy || referenceUploadBusy || referenceDropLock.current) return;
             const file = files.find((item) => item.type.startsWith("image/"));
@@ -1111,7 +1121,7 @@ export default function CreatePage() {
                 setReferenceReplacementBusy(false);
             }
         },
-        [addAsset, busy, referenceReplacementBusy, referenceUploadBusy, replaceAttachmentReference, requireCreationLogin, teamTextReferences, toast],
+        [addAsset, busy, referenceReplacementBusy, referenceUploadBusy, replaceAttachmentReference, requireCreationLogin, toast],
     );
 
     const submit = async (retryContext?: CreationRetryContext, retryLockKey?: string) => {
@@ -1985,8 +1995,9 @@ export default function CreatePage() {
                 <Suspense fallback={null}>
                     <AssetLibraryPickerModal
                         remoteLibrary
-                        remoteKind={teamTextReferences ? "text" : undefined}
-                        confirmLabel={teamTextReferences ? (count) => `插入文本（${count}）` : undefined}
+                        allowOfficialReferences
+                        remoteKind={mode === "image" ? "image" : undefined}
+                        mediaKinds={teamTextReferences ? ["text", "image", "video"] : mode === "video" ? (["image", "video", "audio"] as const).filter((kind) => !creationLibraryDisabledReason(mode, kind, videoReferenceLimits)) : undefined}
                         acceptRemoteItems
                         remoteItemDisabledReason={(asset) => creationLibraryDisabledReason(mode, asset.kind, videoReferenceLimits, teamTextReferences)}
                         open={libraryOpen}
@@ -1994,23 +2005,21 @@ export default function CreatePage() {
                         categoryLabels={{ ...creationAssetCategoryLabels, ...externalAssetSources.categoryLabels }}
                         folders={externalAssetSources.folders}
                         initialSelectedIds={attachments.flatMap((item) => (item.id.startsWith("asset:") ? [item.id.slice(6)] : item.id.startsWith("external:") ? [item.id] : []))}
-                        upload={
-                            teamTextReferences
+                        upload={{
+                            accept: teamTextReferences ? "image/*,video/*" : creationUploadAccept(mode),
+                            description: teamTextReferences ? "图片或视频" : mode === "text" ? t("create.page.uploadHintText") : mode === "video" ? t("create.page.uploadHintVideo") : t("create.page.uploadHintImage"),
+                            onUpload: uploadLibraryAssets,
+                            external: workspaceTeamId
                                 ? undefined
                                 : {
-                                      accept: creationUploadAccept(mode),
-                                      description: mode === "text" ? t("create.page.uploadHintText") : mode === "video" ? t("create.page.uploadHintVideo") : t("create.page.uploadHintImage"),
-                                      onUpload: uploadLibraryAssets,
-                                      external: {
-                                          accept: "image/*",
-                                          description: t("create.page.uploadHintEagle"),
-                                          onUpload: (files, folderId) => {
-                                              if (!requireCreationLogin()) return Promise.resolve([]);
-                                              return externalAssetSources.uploadExternalFiles(files, folderId);
-                                          },
+                                      accept: "image/*",
+                                      description: t("create.page.uploadHintEagle"),
+                                      onUpload: (files, folderId) => {
+                                          if (!requireCreationLogin()) return Promise.resolve([]);
+                                          return externalAssetSources.uploadExternalFiles(files, folderId);
                                       },
-                                  }
-                        }
+                                  },
+                        }}
                         onClose={() => setLibraryOpen(false)}
                         onConfirm={handleLibrarySelect}
                     />

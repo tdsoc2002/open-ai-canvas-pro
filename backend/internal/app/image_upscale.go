@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 )
 
@@ -89,7 +90,7 @@ func (s *Service) prepareImageUpscaleTask(ownerID string, input map[string]any, 
 }
 
 func (s *Service) imageUpscaleSource(ownerID string, resourceID string) (*model.Resource, error) {
-	resource, err := s.resourceForUserOrOfficial(ownerID, resourceID)
+	resource, err := assets.ReferenceResource(s.repo, ownerID, resourceID)
 	if err != nil || resource.Status != model.ResourceStatusReady {
 		return nil, BadAuthRequest("源图片未上传完成或无权访问")
 	}

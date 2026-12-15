@@ -22,6 +22,10 @@ function disabledReason(asset: Asset, accept: readonly MediaKind[]) {
  * 没有真正落到服务端时报错，不把本机缓存当成可提交的参考素材。视频、音频必须已同步。
  */
 async function pickedResource(item: AssetLibraryPickerItem): Promise<PickedWorkbenchAsset> {
+    const official = item.officialAsset;
+    if (official && official.resourceId && official.mediaType !== "entity") {
+        return { resourceId: official.resourceId, kind: official.mediaType, name: official.title };
+    }
     const asset = item.asset;
     if (!asset || (asset.kind !== "image" && asset.kind !== "video" && asset.kind !== "audio")) throw new Error(`“${item.title}”不能作为参考素材`);
     const direct = resourceIdFromStorageKey(asset.data.storageKey);
@@ -54,12 +58,12 @@ export function WorkbenchAssetPicker({ open, accept, maxCount, slotName, onClose
                 })),
         [accept, assets],
     );
-    const onlyImages = accept.length === 1 && accept[0] === "image";
     return (
         <AssetLibraryPickerModal
             remoteLibrary
             acceptRemoteItems
-            remoteKind={onlyImages ? "image" : undefined}
+            allowOfficialReferences
+            remoteKind={accept.length === 1 ? accept[0] : undefined}
             remoteItemDisabledReason={(asset) => disabledReason(asset, accept)}
             mediaKinds={[...accept]}
             multiple={maxCount > 1}
@@ -80,6 +84,7 @@ export function WorkbenchAssetPicker({ open, accept, maxCount, slotName, onClose
                     .slice(0, Math.max(1, maxCount));
                 if (!chosen.length) throw new Error("请选择素材");
                 const resolved = await Promise.all(chosen.map(pickedResource));
+                if (resolved.some((item) => !accept.includes(item.kind))) throw new Error("所选素材类型不适用于当前参考位");
                 onPick(resolved);
                 onClose();
             }}

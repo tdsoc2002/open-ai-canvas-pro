@@ -979,13 +979,13 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const missing = missingWorkbenchInput(tool, references);
         if (missing) return `请上传“${missing.name || "必填素材"}”`;
         if (!selectedModel || !models.includes(selectedModel)) return `请选择可用的${kindLabel}模型`;
-        if (!isAiConfigReady(config, selectedModel)) return "当前模型配置不完整，请先完成模型设置";
+        if (!isAiConfigReady(config, selectedModel)) return "当前模型配置不完整，请选择其他系统模型";
         if (references.some((reference) => reference.uploading || reference.error || !reference.resourceId)) return "请等待素材上传完成，或移除上传失败的素材";
         if (videoInputIssue) return videoInputIssue;
         if (submittedPrompt.length > promptMaxChars) return "描述超过当前模型支持的长度";
         const logicalModelId = logicalModelIDForConfig({ ...composerConfig, model: selectedModel });
         const channel = resolveModelChannel(config, selectedModel);
-        if (workspaceTeamId && !logicalModelId && channel?.scope !== "system") return "请选择团队可用的系统模型";
+        if (!logicalModelId && channel?.scope !== "system") return "请选择可用的系统模型";
         const videoRequest = kind === "video" && videoProfile ? normalizeVideoValue(videoProfile, { seconds, ratio, resolution: videoQuality }, resolveModelRequestConfig(config, selectedModel).interfaceType) : null;
         const parameters: Record<string, unknown> = imageRequest
             ? {
@@ -1439,9 +1439,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     ? "正在计算积分"
                     : undefined
                 : estimate.tone === "usage"
-                  ? kind === "image"
-                      ? "费用由自定义渠道结算"
-                      : "按实际用量结算"
+                  ? "按实际用量结算"
                   : "报价暂不可用";
     const countHint =
         kind === "image"

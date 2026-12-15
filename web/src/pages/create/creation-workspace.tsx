@@ -508,7 +508,7 @@ export function CreationComposer(props: ComposerProps) {
                     return;
                 }
                 event.preventDefault();
-                const allowed = !teamTextReferences && !interactionBusy;
+                const allowed = !interactionBusy;
                 event.dataTransfer.dropEffect = allowed ? "copy" : "none";
                 setReferenceDragOver(allowed);
             }}
@@ -521,7 +521,7 @@ export function CreationComposer(props: ComposerProps) {
                 if (event.defaultPrevented || !hasCreationReferenceDrop(event.dataTransfer)) return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (teamTextReferences || interactionBusy) return;
+                if (interactionBusy) return;
                 const drop = readCreationReferenceDrop(event.dataTransfer);
                 if (drop) props.onReferenceDrop(drop);
             }}
@@ -682,21 +682,19 @@ export function CreationComposer(props: ComposerProps) {
                 <div className="creation-chat-controls">
                     {props.compact && referencesSupported ? (
                         <>
-                            {!teamTextReferences ? (
-                                <input
-                                    ref={localReferenceInputRef}
-                                    type="file"
-                                    hidden
-                                    multiple
-                                    accept={props.mode === "text" ? "image/*,video/*,audio/*" : creationUploadAccept(props.mode)}
-                                    disabled={interactionBusy || !canAddMoreReferences}
-                                    onChange={(event) => {
-                                        const files = Array.from(event.currentTarget.files || []);
-                                        event.currentTarget.value = "";
-                                        if (files.length) props.onUploadReferences(files);
-                                    }}
-                                />
-                            ) : null}
+                            <input
+                                ref={localReferenceInputRef}
+                                type="file"
+                                hidden
+                                multiple
+                                accept={teamTextReferences ? "image/*,video/*" : props.mode === "text" ? "image/*,video/*,audio/*" : creationUploadAccept(props.mode)}
+                                disabled={interactionBusy || !canAddMoreReferences}
+                                onChange={(event) => {
+                                    const files = Array.from(event.currentTarget.files || []);
+                                    event.currentTarget.value = "";
+                                    if (files.length) props.onUploadReferences(files);
+                                }}
+                            />
                             <Dropdown
                                 trigger={["click"]}
                                 placement="bottomLeft"
@@ -707,7 +705,7 @@ export function CreationComposer(props: ComposerProps) {
                                 classNames={{ root: "creation-mode-menu" }}
                                 menu={{
                                     items: [
-                                        ...(!teamTextReferences ? [{ key: "upload", label: "本地上传", icon: <Upload aria-hidden="true" />, onClick: () => localReferenceInputRef.current?.click() }] : []),
+                                        { key: "upload", label: "本地上传", icon: <Upload aria-hidden="true" />, disabled: props.attachments.length >= props.maxReferences, onClick: () => localReferenceInputRef.current?.click() },
                                         { key: "library", label: "素材库", icon: <FolderOpen aria-hidden="true" />, onClick: props.onOpenLibrary },
                                     ],
                                     onClick: () => setReferenceMenuOpen(false),

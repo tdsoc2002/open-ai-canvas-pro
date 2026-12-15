@@ -40,10 +40,10 @@ func TestPersonalCharacterRetainsOfficialResourcesAfterUnpublish(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"shared-image", "shared-audio"} {
-		if _, err := svc.resourceForUserOrOfficial("user", id); err != nil {
+		if _, err := assets.ReferenceResource(svc.repo, "user", id); err != nil {
 			t.Fatalf("owner %s: %v", id, err)
 		}
-		if _, err := svc.resourceForUserOrOfficial("other", id); !errors.Is(err, gorm.ErrRecordNotFound) {
+		if _, err := assets.ReferenceResource(svc.repo, "other", id); !errors.Is(err, gorm.ErrRecordNotFound) {
 			t.Fatalf("other %s: %v", id, err)
 		}
 	}

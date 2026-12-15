@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 )
 
@@ -56,10 +57,10 @@ func TestUnpublishedOfficialAccessRequiresSavedCanvas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := svc.resourceForUserOrOfficial("viewer", "shared"); err != nil {
+	if _, err := assets.ReferenceResource(svc.repo, "viewer", "shared"); err != nil {
 		t.Fatalf("existing viewer: %v", err)
 	}
-	if _, err := svc.resourceForUserOrOfficial("other", "shared"); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := assets.ReferenceResource(svc.repo, "other", "shared"); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("other user: %v", err)
 	}
 }

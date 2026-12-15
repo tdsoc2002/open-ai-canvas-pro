@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"yingce/backend/internal/assets"
 )
 
 // cloudAgentImageInspection 是"让模型真的看一眼画布上的图"的工具结果。
@@ -349,7 +351,7 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 				return nil, BadAuthRequest("看图记录不是账号资源引用，请重新发起本轮对话")
 			}
 			if !seen[key] {
-				resource, readErr := s.repo.ResourceForUser(canvasOwnerID, strings.TrimPrefix(key, "resource:"))
+				resource, readErr := assets.ReferenceResource(s.repo, canvasOwnerID, strings.TrimPrefix(key, "resource:"))
 				if readErr != nil || resource.Status != "ready" || !strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
 					return nil, BadAuthRequest("看图资源不可用、尚未就绪或不属于当前用户")
 				}

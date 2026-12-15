@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { remoteAssetToPickerItem, type AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
+import { officialAssetToPickerItem, remoteAssetToPickerItem, type AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
 import { creationLibraryDisabledReason, creationLibrarySelectionToAttachments } from "@/pages/create/creation-library";
 import type { Asset } from "@/stores/use-asset-store";
 
@@ -13,6 +13,36 @@ function remoteItem(asset: Asset, mode: "text" | "image" | "video" = "text") {
 }
 
 describe("creation remote library", () => {
+    test("团队图文引用直接使用官方原件，保留团队文本并拒绝音频", () => {
+        const official = officialAssetToPickerItem({
+            ...base,
+            id: "official-image",
+            resourceId: "original",
+            mediaType: "image",
+            mimeType: "image/webp",
+            coverStorageKey: "resource:cover",
+            category: "material",
+            status: "published",
+            description: "",
+            sourceName: "",
+            sourceUrl: "",
+            licenseNote: "",
+            usageNote: "",
+            sortOrder: 0,
+            width: 800,
+            height: 600,
+            size: 1024,
+            durationMs: 0,
+            publishedAt: null,
+            imported: false,
+        });
+        const attachments = creationLibrarySelectionToAttachments([video.id, official.id], [remoteItem(video), official], "text", undefined, true);
+        expect(attachments.map((item) => item.storageKey)).toEqual(["resource:video", "resource:original"]);
+        expect(attachments[1].type).toBe("image/webp");
+        expect(creationLibraryDisabledReason("text", "text", undefined, true)).toBeUndefined();
+        expect(() => creationLibrarySelectionToAttachments([audio.id], [remoteItem(audio)], "text", undefined, true)).toThrow("团队文本创作不支持参考音频");
+    });
+
     test("uncached remote media can be selected and converted without a local asset record", () => {
         const items = [remoteItem(image), remoteItem(video), remoteItem(audio)];
         expect(items.every((item) => !item.disabledReason)).toBe(true);

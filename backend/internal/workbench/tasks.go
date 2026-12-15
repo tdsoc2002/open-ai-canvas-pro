@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 )
@@ -154,7 +155,7 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 			}
 			frameRoles[role] = true
 		}
-		resource, err := s.repo.ResourceForUser(userID, strings.TrimSpace(ref.ResourceID))
+		resource, err := assets.ReferenceResource(s.repo, userID, strings.TrimSpace(ref.ResourceID))
 		if err != nil || resource.Status != model.ResourceStatusReady || resource.Kind != ref.Kind {
 			return nil, kernel.BadAuthRequest("参考素材不存在、未就绪或类型不匹配")
 		}

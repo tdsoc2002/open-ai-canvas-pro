@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -256,9 +257,9 @@ func (s *Service) ChangeCreationRun(userID, id, action string, req CreationReque
 				for _, op := range req.Ops {
 					if key := stringValue(op.Metadata["storageKey"]); key != "" {
 						if !strings.HasPrefix(key, "resource:") {
-							return BadAuthRequest("已有素材必须来自当前账号资源库")
+							return BadAuthRequest("已有素材必须来自当前空间或官方素材库")
 						}
-						resource, e := repo.ResourceForUser(userID, strings.TrimPrefix(key, "resource:"))
+						resource, e := assets.ReferenceResource(repo, userID, strings.TrimPrefix(key, "resource:"))
 						if e != nil {
 							return e
 						}
@@ -392,9 +393,9 @@ func (s *Service) prepareCreationTask(userID string, req CreateTaskRequest) (*mo
 				}
 				key := stringValue(media["storageKey"])
 				if !strings.HasPrefix(key, "resource:") {
-					return nil, nil, "", BadAuthRequest("请先将参考素材保存到当前账号资源库")
+					return nil, nil, "", BadAuthRequest("请选择当前空间或官方素材库中的参考素材")
 				}
-				resource, err := s.repo.ResourceForUser(userID, strings.TrimPrefix(key, "resource:"))
+				resource, err := assets.ReferenceResource(s.repo, userID, strings.TrimPrefix(key, "resource:"))
 				if err != nil {
 					return nil, nil, "", creationError(err)
 				}

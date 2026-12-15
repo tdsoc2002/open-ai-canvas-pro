@@ -2,7 +2,8 @@ import { useMemo } from "react";
 
 import { AssetLibraryPickerModal, type AssetLibraryPickerItem, type AssetPickerMediaKind } from "@/components/assets/asset-library-picker-modal";
 import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
-import { externalAssetToInsertPayload, type InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
+import { workspaceTeamId } from "@/lib/workspace-routes";
+import { assetPickerSelectionToInsertPayloads, externalAssetToInsertPayload, type InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { compileCharacterReferencePrompt } from "@/lib/canvas/canvas-character-reference";
 import { ASSET_CATEGORY_LABELS, normalizeAssetCategory } from "@/lib/asset-category";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
@@ -12,8 +13,8 @@ import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 
 const categoryLabels: Record<string, string> = { all: "全部资产", ...ASSET_CATEGORY_LABELS };
 
-/** 弹窗标题与底部说明：未关联项目的自由画布展示的是个人素材库，标题不能写成“项目资产”。 */
 export function projectAssetModalCopy(linkedToProject: boolean) {
+    if (!linkedToProject && workspaceTeamId) return { title: "团队素材", note: "" };
     return linkedToProject ? { title: "项目资产", note: "角色引用会在生成时解析当前角色版本" } : { title: "我的素材", note: "当前画布未关联项目，以下为你的全部素材" };
 }
 
@@ -47,7 +48,7 @@ export function CanvasProjectAssetModal({
             return asset.mediaType === "model" || asset.mediaType === "entity" ? [] : [{ id: asset.id, category: normalizeAssetCategory(asset.category || media?.category), folderId: asset.folderId, project: asset, media }];
         });
         if (detail) return projectItems;
-        // 自由画布未关联项目时回退到个人素材库。
+        // 自由画布未关联项目时使用当前空间素材库。
         return mediaAssets.filter((asset) => asset.kind !== "model" && asset.kind !== "entity" && asset.status !== "archived").map((media): ProjectPickerItem => ({ id: media.id, category: normalizeAssetCategory(media.category), media }));
     }, [detail?.assets, mediaAssets]);
     const localPickerItems = useMemo<AssetLibraryPickerItem[]>(
@@ -86,6 +87,8 @@ export function CanvasProjectAssetModal({
     return (
         <AssetLibraryPickerModal
             remoteLibrary={!detail}
+            allowOfficialReferences={!detail}
+            allowCharacters={!detail}
             // 自由画布读的是服务端分页素材，多数不在本地缓存里；确认时按 ID 读取完整记录再插入。
             acceptRemoteItems={!detail}
             open={open}
@@ -113,10 +116,15 @@ export function CanvasProjectAssetModal({
             onConfirm={async (ids, pickedItems) => {
                 const payloads = await Promise.all(
                     ids.map(async (id) => {
+                        const picked = pickedItems?.find((item) => item.id === id);
+                        if (picked && (picked.officialAsset || picked.asset?.kind === "entity")) {
+                            const [payload] = await assetPickerSelectionToInsertPayloads([id], [picked]);
+                            return payload;
+                        }
                         const external = externalAssetSources.items.find((item) => item.id === id)?.external;
                         if (external) return externalAssetToInsertPayload(external);
                         const item = items.find((candidate) => candidate.id === id);
-                        if (!item && !detail && pickedItems?.some((picked) => picked.id === id && picked.asset)) {
+                        if (!item && !detail && picked?.asset) {
                             const { asset } = await getRemoteAsset(id);
                             return toInsertPayload({ id, category: normalizeAssetCategory(asset.category), media: asset });
                         }

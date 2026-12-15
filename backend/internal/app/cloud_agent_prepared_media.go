@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/canvas/contract"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -139,7 +140,7 @@ func cloudAgentPreparedReferences(repo *repository.Repository, userID string, pr
 		items := []any{}
 		for _, ref := range creationMaps(prepared.Input[field]) {
 			id := strings.TrimPrefix(stringValue(ref["storageKey"]), "resource:")
-			resource, err := repo.ResourceForUser(userID, id)
+			resource, err := assets.ReferenceResource(repo, userID, id)
 			if err != nil || resource.Status != model.ResourceStatusReady || prepared.ResourceSignatures[id] != cloudAgentResourceSignature(resource) {
 				return nil, creationConflict("已批准的参考资源已失效或不再属于当前用户，请重新准备生成；未提交任务")
 			}
@@ -213,7 +214,7 @@ func prepareCloudAgentMediaApproval(repo *repository.Repository, userID string, 
 				return nil, BadAuthRequest("生成引用必须先保存到资源库")
 			}
 			id := strings.TrimPrefix(key, "resource:")
-			resource, err := repo.ResourceForUser(userID, id)
+			resource, err := assets.ReferenceResource(repo, userID, id)
 			if err != nil || resource.Status != model.ResourceStatusReady {
 				return nil, BadAuthRequest("参考资源已失效")
 			}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/outbound"
 	"yingce/backend/internal/protocol"
@@ -332,7 +333,7 @@ func (s *Service) ensureTencentVODResourceMaterial(
 	scope tencentVODMaterialScope,
 	config providerConfig,
 ) (assetID string, noFace bool, err error) {
-	resource, err := s.resourceForUserOrOfficial(userID, resourceID)
+	resource, err := assets.ReferenceResource(s.repo, userID, resourceID)
 	if err != nil {
 		return "", false, fmt.Errorf("读取腾讯 VOD 参考素材失败：%w", err)
 	}

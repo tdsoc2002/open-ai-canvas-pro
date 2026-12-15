@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) CopyOfficialCharacter(userID, id string, req CopyOfficialChara
 		if rep.ResourceID == "" || rep.Status == "partial" || !validCharacterRepresentationRole(rep.Role) {
 			return CharacterAssetSummary{}, BadAuthRequest("官方角色形象资料不完整")
 		}
-		resource, e := s.resourceForUserOrOfficial(userID, rep.ResourceID)
+		resource, e := assets.ReferenceResource(s.repo, userID, rep.ResourceID)
 		if e != nil || resource.Kind != "image" || resource.Status != model.ResourceStatusReady {
 			return CharacterAssetSummary{}, BadAuthRequest("官方角色形象资源不可用")
 		}
@@ -74,7 +75,7 @@ func (s *Service) CopyOfficialCharacter(userID, id string, req CopyOfficialChara
 			return CharacterAssetSummary{}, BadAuthRequest("官方角色声音身份不完整")
 		}
 		if original.SampleResourceID != "" {
-			resource, e := s.resourceForUserOrOfficial(userID, original.SampleResourceID)
+			resource, e := assets.ReferenceResource(s.repo, userID, original.SampleResourceID)
 			if e != nil || resource.Kind != "audio" || resource.Status != model.ResourceStatusReady {
 				return CharacterAssetSummary{}, BadAuthRequest("官方角色声音资源不可用")
 			}

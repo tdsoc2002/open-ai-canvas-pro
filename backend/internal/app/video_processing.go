@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 )
 
@@ -91,7 +92,7 @@ func (s *Service) prepareVideoProcessingInput(ctx context.Context, userID string
 	if !strings.HasPrefix(storageKey, "resource:") {
 		return nil, BadAuthRequest("源视频需先保存到资源库后再处理")
 	}
-	resource, err := s.repo.ResourceForUser(userID, strings.TrimPrefix(storageKey, "resource:"))
+	resource, err := assets.ReferenceResource(s.repo, userID, strings.TrimPrefix(storageKey, "resource:"))
 	if err != nil {
 		return nil, BadAuthRequest("源视频资源不存在或无权访问")
 	}

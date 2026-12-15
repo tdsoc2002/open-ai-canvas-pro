@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 )
 
@@ -88,7 +89,7 @@ func (s *Service) measureReferenceVideoMillis(userID string, raw any) (int64, er
 		if resourceID == "" {
 			return 0, BadAuthRequest(fmt.Sprintf("第 %d 个参考视频未保存到资源库，无法测量时长，暂不能按秒计费提交", index+1))
 		}
-		resource, err := s.repo.ResourceForUser(userID, resourceID)
+		resource, err := assets.ReferenceResource(s.repo, userID, resourceID)
 		if err != nil || resource == nil || resource.Status != model.ResourceStatusReady {
 			return 0, BadAuthRequest(fmt.Sprintf("第 %d 个参考视频不存在或尚未就绪，无法测量时长", index+1))
 		}
