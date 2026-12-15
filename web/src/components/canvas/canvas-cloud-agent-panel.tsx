@@ -2420,14 +2420,13 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         onDragEnter: (event: ReactDragEvent) => {
             if (!acceptsPanelDrop(event)) return;
             event.preventDefault();
-            if (teamWorkspace) return;
             dropDepthRef.current += 1;
             setDropActive(true);
         },
         onDragOver: (event: ReactDragEvent) => {
             if (!acceptsPanelDrop(event)) return;
             event.preventDefault();
-            event.dataTransfer.dropEffect = !teamWorkspace && insertAgentFiles ? "copy" : "none";
+            event.dataTransfer.dropEffect = insertAgentFiles ? "copy" : "none";
         },
         onDragLeave: (event: ReactDragEvent) => {
             if (!acceptsPanelDrop(event)) return;
@@ -2439,7 +2438,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             event.preventDefault();
             dropDepthRef.current = 0;
             setDropActive(false);
-            if (teamWorkspace || view !== "chat") return;
+            if (view !== "chat") return;
             const assetId = event.dataTransfer.getData(CANVAS_IMAGE_ASSET_DND_TYPE);
             if (assetId) {
                 void addDraggedAsset(assetId);
@@ -2655,7 +2654,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                         theme={theme}
                         disabled={busy || otherAgentRunning || approvalSubmitting || connectionStatus !== "connected"}
                         onAnswer={(label) => void submit(label)}
-                        onRecordDecision={!teamWorkspace && insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
+                        onRecordDecision={insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
                     />
                 ) : null}
             </>
@@ -2934,7 +2933,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         onEscape={handleComposerEscape}
                                         tray={outboxTray}
                                         attachments={composerAttachments}
-                                        onAddFiles={teamWorkspace ? undefined : addComposerFiles}
+                                        onAddFiles={addComposerFiles}
                                         onRemoveAttachment={removeDraftAttachment}
                                         onRetryAttachment={retryDraftAttachment}
                                         addMenu={{
@@ -2991,7 +2990,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             </AnimatePresence>
             {assetPickerOpen ? (
                 <Suspense fallback={null}>
-                    <AgentAssetPickerModal open multiple textOnly={teamWorkspace} onInsert={pickAssets} onClose={() => setAssetPickerOpen(false)} />
+                    <AgentAssetPickerModal open multiple onInsert={pickAssets} onClose={() => setAssetPickerOpen(false)} />
                 </Suspense>
             ) : null}
             {canUseSkills && (

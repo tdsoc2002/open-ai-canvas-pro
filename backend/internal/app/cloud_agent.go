@@ -429,8 +429,8 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	actorID, canvasOwnerID := userID, userID
 	_, req.TeamWorkspace = model.TeamAgentMembershipID(userID)
 	if req.TeamWorkspace {
-		if req.PageContext != nil || len(req.PinnedSkillIDs) != 0 {
-			return nil, BadAuthRequest("团队 Agent 暂不支持个人短剧上下文或固定个人技能")
+		if req.PageContext != nil {
+			return nil, BadAuthRequest("团队 Agent 不支持个人短剧上下文")
 		}
 		member, err := cloudAgentWorkspaceMember(s.repo, userID)
 		if err != nil {
@@ -585,13 +585,12 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	} else {
 		creativeAnchor = cloudAgentCreativeAnchor{Version: 2, UserPrompt: req.Prompt}
 	}
-	var skillPool cloudAgentSkillPool
+	skillPool, err := s.cloudAgentBuildSkillPool(userID, req.Prompt, req.PinnedSkillIDs)
+	if err != nil {
+		return nil, err
+	}
 	var memory cloudAgentMemorySnapshot
 	if !req.TeamWorkspace {
-		skillPool, err = s.cloudAgentBuildSkillPool(userID, req.Prompt, req.PinnedSkillIDs)
-		if err != nil {
-			return nil, err
-		}
 		memory, err = s.cloudAgentMemorySnapshotForRun(userID, req.Prompt, parentID)
 		if err != nil {
 			return nil, err
