@@ -83,6 +83,7 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	router := gin.New()
 	api := router.Group("/api")
 	RegisterTeamWorkspaceRoutes(api, svc)
+	RegisterCanvasShareRoutes(api, svc)
 	RegisterUserDataRoutes(api, svc)
 	RegisterFeatureAvailabilityRoutes(api, svc)
 	cookies := map[string]string{}
@@ -226,6 +227,23 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 		{"type": "create_connection", "connection": gin.H{"id": "link", "fromNodeId": "note", "toNodeId": "end"}},
 	}}
 	call(member, "PATCH", canvasPath+"/operations", save, 200, nil)
+	var link struct{ Share service.CanvasShareStatus }
+	call(member, "POST", canvasPath+"/share", gin.H{"expiresDays": 7}, 403, nil)
+	call(owner, "POST", canvasPath+"/share", gin.H{"expiresDays": 7}, 200, &link)
+	if !link.Share.Enabled || link.Share.Token == "" || link.Share.ExpiresAt == nil {
+		t.Fatal("团队分享链接未生效")
+	}
+	sharedPath := "/public/canvas-shares/" + link.Share.Token
+	call("", "GET", sharedPath, nil, 404, nil)
+	call(other, "GET", sharedPath, nil, 404, nil)
+	call(member, "GET", sharedPath, nil, 200, nil)
+	call(member, "DELETE", canvasPath+"/share", nil, 403, nil)
+	call(owner, "DELETE", canvasPath+"/share", nil, 200, nil)
+	call(member, "GET", sharedPath, nil, 404, nil)
+	call(owner, "POST", canvasPath+"/share", gin.H{"expiresDays": 30}, 200, &link)
+	call(member, "GET", sharedPath, nil, 404, nil)
+	sharedPath = "/public/canvas-shares/" + link.Share.Token
+	call(member, "GET", sharedPath, nil, 200, nil)
 	var folderResult struct{ Folder model.CanvasFolder }
 	call(member, "POST", workspace+"/canvas-folders", gin.H{"name": "团队分镜"}, 200, &folderResult)
 	move := gin.H{"folderId": folderResult.Folder.ID, "canvasIds": []string{"shared-story"}}
@@ -244,6 +262,7 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	call(owner, "DELETE", base+"/members/"+spaces[0].MembershipID, nil, 200, nil)
 	call(member, "PATCH", canvasPath+"/operations", save, 403, nil)
 	call(member, "GET", canvasPath, nil, 403, nil)
+	call(member, "GET", sharedPath, nil, 404, nil)
 	call(member, "GET", workspace+"/assets/"+shared.ID, nil, 403, nil)
 	call(member, "GET", workspace+"/tasks/foreign/text-events", nil, 403, nil)
 	call(member, "GET", base+"/consumption/export.xlsx", nil, 403, nil)

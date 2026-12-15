@@ -62,6 +62,7 @@ func RegisterTeamWorkspaceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	RegisterAgentRoutes(workspace, svc)
 	registerLibTVImportRoute(workspace, svc)
 	RegisterTapNowRoutes(workspace, svc)
+	registerCanvasShareManagementRoutes(workspace, svc)
 	registerTaskSubmissionRoutes(workspace, svc)
 	registerWorkbenchTaskRoutes(workspace, svc)
 	registerTaskReadRoutes(workspace, svc)

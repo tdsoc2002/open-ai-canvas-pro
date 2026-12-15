@@ -68,6 +68,18 @@ func (s *Service) CanvasShareStatus(userID string, projectID string) (CanvasShar
 		return CanvasShareStatus{}, err
 	}
 	share, err := s.repo.CanvasShareForProject(userID, projectID)
+	if _, team := model.TeamIDFromContentKey(userID); team {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return CanvasShareStatus{}, nil
+		}
+		if err != nil {
+			return CanvasShareStatus{}, err
+		}
+		if !share.Enabled || (share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now())) {
+			return CanvasShareStatus{}, nil
+		}
+		return s.canvasShareStatus(share)
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		share = &model.CanvasShare{ID: kernel.NewID(), UserID: userID, ProjectID: projectID, Enabled: false}
 		if err := s.assignCanvasShareToken(share); err != nil {
@@ -106,7 +118,9 @@ func (s *Service) CreateCanvasShare(userID string, projectID string, req CanvasS
 	} else if err != nil {
 		return CanvasShareStatus{}, err
 	}
-	if req.Rotate || strings.TrimSpace(share.TokenCipher) == "" {
+	_, team := model.TeamIDFromContentKey(userID)
+	reactivating := !share.Enabled || (share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now()))
+	if req.Rotate || strings.TrimSpace(share.TokenCipher) == "" || (team && reactivating) {
 		if err := s.assignCanvasShareToken(share); err != nil {
 			return CanvasShareStatus{}, err
 		}
@@ -236,10 +250,19 @@ func (s *Service) sharedCanvasProject(token string, viewerUserID string) (*model
 	if err != nil {
 		return nil, nil, err
 	}
-	isOwner := viewerUserID != "" && share.UserID == viewerUserID
+	teamID, team := model.TeamIDFromContentKey(share.UserID)
+	isOwner := !team && viewerUserID != "" && share.UserID == viewerUserID
 	expired := share.ExpiresAt != nil && !share.ExpiresAt.After(time.Now())
 	if (!share.Enabled || expired) && !isOwner {
 		return nil, nil, gorm.ErrRecordNotFound
+	}
+	if team {
+		if viewerUserID == "" {
+			return nil, nil, gorm.ErrRecordNotFound
+		}
+		if err := s.host.RequireTeamShareViewer(viewerUserID, teamID); err != nil {
+			return nil, nil, err
+		}
 	}
 	project, err := s.repo.CanvasProjectForUser(share.UserID, share.ProjectID)
 	return share, project, err

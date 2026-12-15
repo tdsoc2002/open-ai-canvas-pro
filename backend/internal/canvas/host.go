@@ -1,6 +1,8 @@
 package canvas
 
 import (
+	"errors"
+
 	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -8,6 +10,7 @@ import (
 
 // Host 由组合根注入，避免 canvas → service 回环。
 type Host interface {
+	RequireTeamShareViewer(actorID, teamID string) error
 	EncryptSecret(value string) (string, error)
 	DecryptSecret(value string) (string, error)
 	OpenResourceRange(userID string, resource *model.Resource, rangeHeader string) (*assets.ResourceStream, error)
@@ -22,6 +25,10 @@ type Host interface {
 }
 
 type nopHost struct{}
+
+func (nopHost) RequireTeamShareViewer(string, string) error {
+	return errors.New("未配置团队分享身份校验")
+}
 
 func (nopHost) EncryptSecret(value string) (string, error) { return value, nil }
 func (nopHost) DecryptSecret(value string) (string, error) { return value, nil }

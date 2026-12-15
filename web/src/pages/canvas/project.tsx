@@ -3142,7 +3142,13 @@ function CanvasViewportPage() {
                                     projectHeading={!showWorkspace || leftCanvasTools ? projectHeading : undefined}
                                     onOpenShots={showWorkspace ? undefined : () => setShotsOpen(true)}
                                     viewSwitch={leftCanvasTools ? undefined : viewSwitch}
-                                    onShare={workspaceTeamId ? undefined : () => setShareModalOpen(true)}
+                                    onShare={async () => {
+                                        if (workspaceTeamId && !(await saveCanvasProject())) {
+                                            message.error("画布尚未同步到团队，暂时无法分享");
+                                            return;
+                                        }
+                                        setShareModalOpen(true);
+                                    }}
                                     collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
                                     onOpenSearch={() => setNodeSearchOpen(true)}
                                 />
@@ -3197,7 +3203,7 @@ function CanvasViewportPage() {
                             ) : null}
 
                             {batchReferencePickerModal}
-                            {!workspaceTeamId && <CanvasShareModal projectId={projectId} open={shareModalOpen} onClose={() => setShareModalOpen(false)} beforeCreate={saveCanvasProject} />}
+                            <CanvasShareModal projectId={projectId} open={shareModalOpen} onClose={() => setShareModalOpen(false)} beforeCreate={saveCanvasProject} />
                             {libTVImportOpen ? (
                                 <Suspense fallback={null}>
                                     <LibTVImportDialog key={projectId} open projectId={projectId} viewport={viewport} viewportSize={size} onClose={() => setLibTVImportOpen(false)} onApply={applyImportedCanvas} />

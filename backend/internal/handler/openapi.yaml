@@ -231,6 +231,31 @@ paths:
         '200': { description: 返回 updatedAt }
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /teams/{teamId}/workspace/canvas-projects/{id}/share:
+    parameters:
+      - { $ref: '#/components/parameters/TeamID' }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [teams]
+      summary: 成员读取当前画布的团队只读分享状态
+      responses: { '200': { description: 返回 share，未开启或过期时不返回链接 } }
+    post:
+      tags: [teams]
+      summary: 公司所有者或组长开启、更新团队分享
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresDays: { type: integer, minimum: 0, maximum: 365, description: 0 表示长期有效 }
+                rotate: { type: boolean }
+      responses: { '200': { description: 返回 share，仅当前空间成员可读 }, '403': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [teams]
+      summary: 公司所有者或组长停用团队画布分享
+      responses: { '200': { description: 链接已停用 }, '403': { $ref: '#/components/responses/Error' } }
   /teams/{teamId}/workspace/tasks/quote:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     post:

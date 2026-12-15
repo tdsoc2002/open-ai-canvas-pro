@@ -4,6 +4,9 @@ import { Copy, X } from "@/components/ui/icons";
 
 import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { useOutletContext } from "react-router";
+import { workspaceTeamId } from "@/lib/workspace-routes";
+import { canManageTeamAssets, type TeamSummary } from "@/services/api/teams";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { createCanvasShare, deleteCanvasShare, getCanvasShare, type CanvasShareStatus } from "@/services/api/canvas-share";
 import { ApiError } from "@/services/api/request";
@@ -17,6 +20,13 @@ const SHARE_SCOPE_OPTIONS: Array<{ value: ShareScopeValue; label: string }> = [
     { value: "30", label: "所有人可查看（30 天有效）" },
 ];
 
+const TEAM_SHARE_OPTIONS: typeof SHARE_SCOPE_OPTIONS = [
+    { value: "private", label: "停用分享链接" },
+    { value: "0", label: "团队成员可查看（长期有效）" },
+    { value: "7", label: "团队成员可查看（7 天有效）" },
+    { value: "30", label: "团队成员可查看（30 天有效）" },
+];
+
 function resolveScopeValue(share: CanvasShareStatus): ShareScopeValue {
     if (!share.enabled) return "private";
     if (!share.expiresDays || share.expiresDays <= 0) return "0";
@@ -27,12 +37,13 @@ function resolveScopeValue(share: CanvasShareStatus): ShareScopeValue {
 export function CanvasShareModal({ projectId, open, onClose, beforeCreate }: { projectId: string; open: boolean; onClose: () => void; beforeCreate: () => Promise<boolean | void> }) {
     const { message } = App.useApp();
     const copyText = useCopyText();
+    const team = useOutletContext<TeamSummary | undefined>();
     const [share, setShare] = useState<CanvasShareStatus>({ enabled: false });
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [scopeOpen, setScopeOpen] = useState(false);
 
-    const shareUrl = useMemo(() => (share.token ? `${window.location.origin}/share/canvas/${share.token}` : ""), [share.token]);
+    const shareUrl = share.token && (!workspaceTeamId || share.enabled) ? `${window.location.origin}/share/canvas/${share.token}` : "";
     const scopeValue = useMemo(() => resolveScopeValue(share), [share]);
 
     useEffect(() => {
@@ -40,7 +51,10 @@ export function CanvasShareModal({ projectId, open, onClose, beforeCreate }: { p
     }, [projectId]);
 
     useEffect(() => {
-        if (!open) return;
+        if (!open) {
+            setShare({ enabled: false });
+            return;
+        }
         let active = true;
         const load = async () => {
             setLoading(true);
@@ -125,29 +139,35 @@ export function CanvasShareModal({ projectId, open, onClose, beforeCreate }: { p
                             onFocus={(event) => event.currentTarget.select()}
                             className="h-10 min-w-0 flex-1 truncate rounded-lg border-0 bg-foreground/[0.06] px-3.5 text-sm text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         />
-                        <Button type="primary" size="large" className="!h-10 shrink-0 !rounded-lg !px-4 !font-medium" icon={<Copy className="size-4" />} disabled={!shareUrl || loading} onClick={() => copyText(shareUrl, "分享链接已复制")}>
+                        <Button type="primary" size="large" className="!h-10 shrink-0 !rounded-lg !px-4 !font-medium" icon={<Copy className="size-4" />} disabled={!shareUrl || loading || submitting} onClick={() => copyText(shareUrl, "分享链接已复制")}>
                             复制链接
                         </Button>
                     </div>
                 </div>
 
                 <div className="px-6 py-5">
-                    <div className="mb-3.5 text-sm font-medium text-foreground">访问权限设置</div>
-                    <div className="flex items-center justify-between gap-4">
-                        <span className="text-sm text-muted-foreground">选择范围</span>
-                        <Select<ShareScopeValue>
-                            ariaLabel="选择范围"
-                            appearance="field"
-                            value={scopeValue}
-                            open={scopeOpen}
-                            onOpenChange={setScopeOpen}
-                            disabled={loading || submitting}
-                            loading={submitting}
-                            onSelect={(next) => void handleScopeChange(next)}
-                            className="w-56"
-                            options={SHARE_SCOPE_OPTIONS}
-                        />
-                    </div>
+                    {workspaceTeamId && !canManageTeamAssets(team) ? (
+                        <div className="text-sm font-medium text-foreground">{loading ? "正在读取分享状态…" : share.enabled ? "仅当前团队成员可查看" : "分享链接未开启，请联系空间所有者或组长"}</div>
+                    ) : (
+                        <>
+                            <div className="mb-3.5 text-sm font-medium text-foreground">访问权限设置</div>
+                            <div className="flex items-center justify-between gap-4">
+                                <span className="text-sm text-muted-foreground">选择范围</span>
+                                <Select<ShareScopeValue>
+                                    ariaLabel="选择范围"
+                                    appearance="field"
+                                    value={scopeValue}
+                                    open={scopeOpen}
+                                    onOpenChange={setScopeOpen}
+                                    disabled={loading || submitting}
+                                    loading={submitting}
+                                    onSelect={(next) => void handleScopeChange(next)}
+                                    className="w-56"
+                                    options={workspaceTeamId ? TEAM_SHARE_OPTIONS : SHARE_SCOPE_OPTIONS}
+                                />
+                            </div>
+                        </>
+                    )}
                 </div>
             </div>
         </AppModal>

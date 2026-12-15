@@ -32,6 +32,14 @@ type canvasHost struct {
 	lockedPolicy *RuntimePolicySetting
 }
 
+func (h canvasHost) RequireTeamShareViewer(actorID, teamID string) error {
+	if err := h.svc.RequireFeature(FeatureTeams); err != nil {
+		return err
+	}
+	_, err := h.svc.requireTeamMember(actorID, teamID, teamContent)
+	return err
+}
+
 func (h canvasHost) EncryptSecret(value string) (string, error) {
 	if h.svc == nil {
 		return value, nil
@@ -152,8 +160,22 @@ func (s *Service) canvasDomain() *canvas.Service {
 	return canvas.New(s.repo, canvasHost{svc: s})
 }
 
+func (s *Service) CanvasShareManagerKey(actorID, teamID string) (string, error) {
+	if teamID == "" {
+		return actorID, nil
+	}
+	if _, err := s.requireTeamMember(actorID, teamID, teamAssets); err != nil {
+		return "", err
+	}
+	return model.TeamContentKey(teamID), nil
+}
+
 func (s *Service) CanvasShareStatus(userID string, projectID string) (CanvasShareStatus, error) {
-	return s.canvasDomain().CanvasShareStatus(userID, projectID)
+	share, err := s.canvasDomain().CanvasShareStatus(userID, projectID)
+	if IsProjectNotFound(err) {
+		return CanvasShareStatus{}, NotFound("画布不存在")
+	}
+	return share, err
 }
 
 func (s *Service) CreateCanvasShare(userID string, projectID string, req CanvasShareRequest) (CanvasShareStatus, error) {
