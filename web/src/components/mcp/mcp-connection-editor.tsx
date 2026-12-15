@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
-import { App, Button, Checkbox, Input, Select } from "antd";
+import { App, Button, Checkbox, Input } from "antd";
 import { ChevronDown, Search } from "@/components/ui/icons";
 
+import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { saveMCPConnection, testMCPConnection, type MCPConnection, type MCPConnectionInput, type MCPManagementScope, type MCPServerTemplate, type MCPTransport } from "@/services/api/agent-mcp";
