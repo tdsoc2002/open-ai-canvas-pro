@@ -57,14 +57,13 @@ type AssetFormValues = {
     folderId?: string;
     title: string;
     coverUrl: string;
+    image: { data: ImageAsset["data"]; file?: File };
     tags: string[];
     source?: string;
     note?: string;
     content?: string;
     arkAssetId?: string;
 };
-
-type ImageDraft = ImageAsset["data"] | null;
 
 const kindOptions = [
     {
@@ -191,11 +190,13 @@ export default function AssetsPage() {
     const [recommendSaving, setRecommendSaving] = useState(false);
 
     const [formKind, setFormKind] = useState<AssetKind>("text");
-    const [imageDraft, setImageDraft] = useState<ImageDraft>(null);
-    const [imageFile, setImageFile] = useState<File | null>(null);
+    const image = Form.useWatch("image", form);
+    const imageDraft = image?.data;
+    const imageFile = image?.file;
     const [imageUploading, setImageUploading] = useState(false);
     const [imageUploadProgress, setImageUploadProgress] = useState<{ phase: "uploading" | "confirming"; percent?: number } | null>(null);
-    const coverUrl = Form.useWatch("coverUrl", form) || "";
+    const coverUrl = Form.useWatch("coverUrl", form)?.trim() || "";
+    const previewUrl = coverUrl || (formKind === "image" ? imageDraft?.dataUrl : undefined);
     const title = Form.useWatch("title", form) || "";
     const tags = Form.useWatch("tags", form) || [];
     const content = Form.useWatch("content", form) || "";
@@ -401,8 +402,7 @@ export default function AssetsPage() {
 
     const openCreate = () => {
         setEditingAsset(null);
-        setImageDraft(null);
-        setImageFile(null);
+        form.setFieldValue("image", undefined);
         setImageUploading(false);
         setImageUploadProgress(null);
         setFormKind("text");
@@ -429,17 +429,16 @@ export default function AssetsPage() {
             return;
         }
         setEditingAsset(editableAsset);
-        setImageFile(null);
         setImageUploading(false);
         setImageUploadProgress(null);
         setFormKind(editableAsset.kind);
-        setImageDraft(editableAsset.kind === "image" ? editableAsset.data : null);
+        form.setFieldValue("image", editableAsset.kind === "image" ? { data: editableAsset.data } : undefined);
         form.setFieldsValue({
             kind: editableAsset.kind,
             category: editableAsset.category || "other",
             folderId: editableAsset.folderId || "",
             title: editableAsset.title,
-            coverUrl: editableAsset.coverUrl,
+            coverUrl: editableAsset.kind === "image" && editableAsset.coverUrl === editableAsset.data.dataUrl ? "" : editableAsset.coverUrl,
             tags: editableAsset.tags || [],
             source: editableAsset.source,
             note: editableAsset.note,
@@ -454,21 +453,18 @@ export default function AssetsPage() {
         if (missingIds.length) await loadAssetsForUse(missingIds);
     };
 
-    const saveAsset = async () => {
+    const saveAsset = async (values: AssetFormValues) => {
         const scope = getActiveUserScope();
-        const values = await form.validateFields();
-        if (scope !== getActiveUserScope()) return;
-        let imageData = imageDraft;
-        if (values.kind === "image" && imageFile) {
+        let imageData = values.image?.data;
+        if (values.kind === "image" && values.image.file) {
             setImageUploading(true);
             setImageUploadProgress({ phase: "uploading", percent: 0 });
             try {
-                const image = await uploadImage(imageFile);
+                const image = await uploadImage(values.image.file);
                 if (scope !== getActiveUserScope()) return;
                 setImageUploadProgress({ phase: "confirming" });
                 imageData = { dataUrl: image.url, storageKey: image.storageKey, width: image.width, height: image.height, bytes: image.bytes, mimeType: image.mimeType };
-                setImageDraft(imageData);
-                setImageFile(null);
+                form.setFieldValue("image", { data: imageData });
                 void queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
             } catch (error) {
                 message.error(error instanceof Error ? error.message : t("library.assets.imageUploadFailed"));
@@ -491,7 +487,7 @@ export default function AssetsPage() {
             folderId: values.folderId || undefined,
             status: editingAsset?.status || ("confirmed" as const),
             primaryVersionId: editingAsset?.primaryVersionId,
-            coverUrl: values.kind === "image" && imageData && (!values.coverUrl?.trim() || values.coverUrl === imageDraft?.dataUrl) ? imageData.dataUrl : values.coverUrl?.trim() || "",
+            coverUrl: values.coverUrl?.trim() || (values.kind === "image" ? imageData.dataUrl : ""),
             tags: values.tags || [],
             source: values.source?.trim(),
             note: values.note?.trim(),
@@ -504,10 +500,6 @@ export default function AssetsPage() {
         if (values.kind === "text") {
             asset = { ...base, kind: "text", data: { content: (values.content || "").trim() } };
         } else {
-            if (!imageData) {
-                message.error(t("library.assets.batch.chooseImages"));
-                return;
-            }
             asset = { ...base, kind: "image", data: imageData, pendingLibraryUpload: Boolean(userId && (!editingAsset || editingAsset.pendingLibraryUpload)) };
         }
 
@@ -537,10 +529,8 @@ export default function AssetsPage() {
         try {
             const dataUrl = await readFileAsDataUrl(file);
             const meta = await readImageMeta(dataUrl);
-            setImageFile(file);
             const draft = { dataUrl, storageKey: "", width: meta.width, height: meta.height, bytes: file.size, mimeType: file.type || meta.mimeType };
-            setImageDraft(draft);
-            if (!form.getFieldValue("coverUrl")) form.setFieldValue("coverUrl", dataUrl);
+            form.setFieldValue("image", { data: draft, file });
             if (!form.getFieldValue("title")) form.setFieldValue("title", file.name);
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("library.assets.imageReadFailed"));
@@ -1075,13 +1065,13 @@ export default function AssetsPage() {
                 />
             ) : null}
             <AppModal
-                className="workspace-modal workspace-modal-wide library-modal"
+                className="workspace-modal workspace-modal-wide library-modal library-asset-editor"
                 title={editingAsset ? t("library.assets.form.editTitle") : t("library.assets.page.create")}
                 open={isAssetOpen}
                 onCancel={() => {
                     if (!imageUploading) setIsAssetOpen(false);
                 }}
-                onOk={() => void saveAsset()}
+                onOk={() => form.submit()}
                 okText={imageUploading ? t("library.assets.form.uploading") : t("common.save")}
                 cancelText={t("common.cancel")}
                 confirmLoading={imageUploading}
@@ -1091,7 +1081,7 @@ export default function AssetsPage() {
                 centered
             >
                 <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-                    <Form form={form} layout="vertical" requiredMark={false} initialValues={{ kind: "text", category: "other", tags: [] }}>
+                    <Form form={form} layout="vertical" initialValues={{ kind: "text", category: "other", tags: [] }} onFinish={saveAsset} scrollToFirstError={{ block: "center", focus: true }}>
                         <Form.Item name="kind" label={t("library.assets.form.kind")}>
                             <Select
                                 appearance="field"
@@ -1108,9 +1098,43 @@ export default function AssetsPage() {
                         <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, message: t("library.assets.form.titleRequired") }]}>
                             <Input placeholder={t("library.assets.form.titlePlaceholder")} />
                         </Form.Item>
-                        <Form.Item name="coverUrl" label={t("library.assets.form.coverUrl")}>
+                        {formKind === "image" && (
+                            <Form.Item
+                                name="image"
+                                label={t("library.assets.form.image")}
+                                rules={[{ required: true, message: t("library.assets.form.imageRequired") }]}
+                                getValueProps={(value?: AssetFormValues["image"]) => ({ title: value?.file?.name })}
+                                extra={
+                                    imageDraft ? (
+                                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                                            {imageFile ? (
+                                                <>
+                                                    <span className="min-w-0 truncate">{imageFile.name}</span>
+                                                    <Tag color="gold">{t("library.assets.form.pendingUpload")}</Tag>
+                                                </>
+                                            ) : (
+                                                <span title={resourceStorageTitle(imageDraft.storageKey)}>{resourceStorageLabel(imageDraft.storageKey)}</span>
+                                            )}
+                                            <span>
+                                                {imageDraft.width}×{imageDraft.height} · {formatBytes(imageDraft.bytes)}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        t("library.assets.form.noImage")
+                                    )
+                                }
+                            >
+                                <Button disabled={imageUploading} icon={<Upload className="size-4" />} onClick={() => imageInputRef.current?.click()}>
+                                    {imageUploading ? t("library.assets.form.imageUploading") : t("library.assets.form.chooseImage")}
+                                </Button>
+                            </Form.Item>
+                        )}
+                        <Form.Item label={t("library.assets.form.coverUrl")} htmlFor="coverUrl">
                             <Space.Compact className="w-full">
-                                <Input placeholder={t("library.assets.form.coverUrlPlaceholder")} />
+                                <Form.Item name="coverUrl" noStyle getValueProps={(value?: string) => ({ value: value?.startsWith("data:") ? "" : value })}>
+                                    <Input allowClear placeholder={coverUrl.startsWith("data:") ? t("library.assets.form.coverSelected") : t("library.assets.form.coverUrlPlaceholder")} />
+                                </Form.Item>
+                                {coverUrl.startsWith("data:") && <Button onClick={() => form.setFieldValue("coverUrl", "")}>{t("library.assets.batch.remove")}</Button>}
                                 <Button icon={<Upload className="size-3.5" />} onClick={() => coverInputRef.current?.click()}>
                                     {t("library.assets.form.upload")}
                                 </Button>
@@ -1135,42 +1159,20 @@ export default function AssetsPage() {
                                 <Input placeholder={t("library.assets.form.optional")} />
                             </Form.Item>
                         </div>
-                        {formKind === "text" ? (
+                        {formKind === "text" && (
                             <Form.Item name="content" label={t("library.assets.form.content")} rules={[{ required: true, message: t("library.assets.form.contentRequired") }]}>
                                 <Input.TextArea rows={8} placeholder={t("library.assets.form.contentPlaceholder")} />
-                            </Form.Item>
-                        ) : (
-                            <Form.Item label={t("library.assets.form.image")} required>
-                                <div className="rounded-lg border border-dashed border-stone-300 p-4 dark:border-stone-700">
-                                    <Button disabled={imageUploading} icon={<Upload className="size-4" />} onClick={() => imageInputRef.current?.click()}>
-                                        {imageUploading ? t("library.assets.form.imageUploading") : t("library.assets.form.chooseImage")}
-                                    </Button>
-                                    {imageFile ? (
-                                        <Tag color="gold" className="ml-3">
-                                            {t("library.assets.form.pendingUpload")}
-                                        </Tag>
-                                    ) : null}
-                                    {imageDraft ? (
-                                        <Typography.Text type="secondary" className="ml-3 text-xs" title={resourceStorageTitle(imageDraft.storageKey)}>
-                                            {imageDraft.width}x{imageDraft.height} · {formatBytes(imageDraft.bytes)} · {resourceStorageLabel(imageDraft.storageKey)}
-                                        </Typography.Text>
-                                    ) : (
-                                        <Typography.Text type="secondary" className="ml-3 text-xs">
-                                            {t("library.assets.form.noImage")}
-                                        </Typography.Text>
-                                    )}
-                                </div>
                             </Form.Item>
                         )}
                     </Form>
                     <div className="lg:pl-4">
                         <Typography.Text strong className="text-xs">
-                            {t("library.assets.form.preview")}
+                            {coverUrl ? t("library.assets.form.coverPreview") : formKind === "image" ? t("library.assets.form.image") : t("library.assets.form.preview")}
                         </Typography.Text>
                         <div className="mt-2 overflow-hidden rounded-md bg-stone-100 dark:bg-stone-900">
-                            {coverUrl || imageDraft?.dataUrl ? (
+                            {previewUrl ? (
                                 <div className={`asset-preview-uploading ${imageUploading ? "is-uploading" : ""}`}>
-                                    <img src={coverUrl || imageDraft?.dataUrl} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
+                                    <img src={previewUrl} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
                                     {imageUploading && imageUploadProgress ? (
                                         <div className="asset-preview-uploading-panel">
                                             <div className="asset-preview-uploading-copy">
@@ -1182,7 +1184,9 @@ export default function AssetsPage() {
                                     ) : null}
                                 </div>
                             ) : (
-                                <div className="flex aspect-[4/3] items-center justify-center bg-stone-100 p-5 text-center text-sm text-stone-500 dark:bg-stone-900">{content || t("library.assets.form.noCover")}</div>
+                                <div className="flex aspect-[4/3] items-center justify-center bg-stone-100 p-5 text-center text-sm text-stone-500 dark:bg-stone-900">
+                                    {formKind === "image" ? t("library.assets.form.noImage") : content || t("library.assets.form.noCover")}
+                                </div>
                             )}
                             <div className="bg-background p-3">
                                 <Typography.Text strong ellipsis className="block">

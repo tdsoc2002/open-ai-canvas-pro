@@ -144,7 +144,7 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
 
     return (
         <Modal className="library-modal library-batch-upload-modal" title={t("library.assets.batch.title")} open={open} onCancel={close} footer={null} destroyOnHidden centered>
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
                 <div className="grid gap-3 sm:grid-cols-3">
                     <label className="text-[var(--fs-ui)] text-muted-foreground">
                         {t("library.assets.batch.category")}
@@ -275,7 +275,7 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
                         </div>
                     </div>
                 ) : null}
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
                     <Button onClick={close} disabled={uploading}>
                         {t("common.cancel")}
                     </Button>

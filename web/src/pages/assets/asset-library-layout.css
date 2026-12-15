@@ -1,3 +1,20 @@
+.library-asset-editor .ant-modal-container {
+    display: flex;
+    max-height: calc(100dvh - 2 * var(--space-4));
+    flex-direction: column;
+}
+
+.library-asset-editor .ant-modal-header,
+.library-asset-editor .ant-modal-footer {
+    flex: none;
+}
+
+.library-asset-editor .ant-modal-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 .app-user-workspace .assets-library-page > div {
     display: flex;
     min-height: 100%;
