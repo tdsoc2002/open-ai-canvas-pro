@@ -1139,7 +1139,7 @@ export default function AssetsPage() {
                         event.target.value = "";
                     }}
                 />
-            </Modal>
+            </AppModal>
 
             <AssetPreviewModal
                 asset={previewAsset}
