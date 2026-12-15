@@ -183,7 +183,7 @@ const HoverTip = memo(({ title, description, useCase, children }: HoverTipProps)
     };
 
     return (
-        <div ref={anchorRef} className="relative" onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+        <div ref={anchorRef} className="relative w-full min-w-0" onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
             {children}
             {coords &&
                 createPortal(
@@ -226,33 +226,24 @@ interface CardColumnProps {
     tooltipDesc?: string;
     tooltipUseCase?: string;
     visual: React.ReactNode;
-    cornerBadge?: React.ReactNode;
     captionBelow: string;
     onPrev: () => void;
     onNext: () => void;
     theme: (typeof canvasThemes)[keyof typeof canvasThemes];
 }
 
-const CardColumn = memo(({ label, tooltipTitle, tooltipDesc, tooltipUseCase, visual, cornerBadge, captionBelow, onPrev, onNext, theme }: CardColumnProps) => {
+const CardColumn = memo(({ label, tooltipTitle, tooltipDesc, tooltipUseCase, visual, captionBelow, onPrev, onNext, theme }: CardColumnProps) => {
     return (
         <div className="flex min-w-0 flex-col items-center gap-2">
             <button type="button" onClick={onPrev} className="flex h-5 w-full items-center justify-center rounded-md transition-colors" style={{ color: theme.node.faint }} title="上一项">
                 <ChevronUp className="size-3.5" />
             </button>
             <HoverTip title={tooltipTitle} description={tooltipDesc} useCase={tooltipUseCase}>
-                <div
-                    className="relative flex h-[clamp(116px,14vw,140px)] w-full min-w-0 cursor-help flex-col items-center justify-between rounded-xl border px-2 pt-2 pb-2 transition-colors"
-                    style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover }}
-                >
+                <div className="flex min-h-[clamp(116px,14vw,140px)] w-full min-w-0 cursor-help flex-col items-center gap-2 rounded-xl border p-2 transition-colors" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover }}>
                     <span className="text-[var(--fs-label)] font-medium tracking-wide" style={{ color: theme.node.muted }}>
                         {label}
                     </span>
                     <div className="flex w-full flex-1 items-center justify-center">{visual}</div>
-                    {cornerBadge && (
-                        <div className="absolute right-1.5 top-1.5 rounded-md px-2 py-0.5 text-[var(--fs-label)] font-medium" style={{ background: "rgba(0,0,0,.5)", color: "rgba(255,255,255,.8)" }}>
-                            {cornerBadge}
-                        </div>
-                    )}
                 </div>
             </HoverTip>
             <button type="button" onClick={onNext} className="flex h-5 w-full items-center justify-center rounded-md transition-colors" style={{ color: theme.node.faint }} title="下一项">
@@ -388,7 +379,6 @@ export function CanvasNodeCameraPanel({ cameraControl, onClose, onConfirm }: { c
                             </div>
                         </div>
                     }
-                    cornerBadge={focalMeta?.zhName}
                     captionBelow={focalMeta?.zhName ?? ""}
                     onPrev={() => cycleFocal(-1)}
                     onNext={() => cycleFocal(1)}
@@ -412,7 +402,6 @@ export function CanvasNodeCameraPanel({ cameraControl, onClose, onConfirm }: { c
                             </div>
                         </div>
                     }
-                    cornerBadge={apertureMeta?.zhName}
                     captionBelow={apertureMeta?.zhName ?? ""}
                     onPrev={() => cycleAperture(-1)}
                     onNext={() => cycleAperture(1)}
