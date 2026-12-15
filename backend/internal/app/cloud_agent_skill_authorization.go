@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	agenttool "yingce/backend/internal/agent/tool"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -21,8 +22,17 @@ func (s *Service) RequireSkillAdministrator(userID string) error {
 
 // CloudAgentSkillCapabilities never derives skill access from client flags or cached roles.
 func (s *Service) CloudAgentSkillCapabilities(userID string) (bool, []string, error) {
-	if err := s.RequireSkillAccess(userID); err != nil {
+	if err := s.requireCloudAgentAccess(userID); err != nil {
 		return false, nil, err
+	}
+	if _, team := model.TeamAgentMembershipID(userID); team {
+		tools := []string{}
+		for _, name := range CloudAgentSupportedToolNames() {
+			if agenttool.Of(name).TeamAvailable {
+				tools = append(tools, name)
+			}
+		}
+		return false, tools, nil
 	}
 	return true, CloudAgentSupportedToolNames(), nil
 }
@@ -52,7 +62,7 @@ func (s *Service) cloudAgentDecodeForExecution(run *model.CloudAgentExecution) (
 	if err != nil {
 		return state, err
 	}
-	if err := s.RequireSkillAccess(run.UserID); err != nil {
+	if err := s.requireCloudAgentAccess(run.UserID); err != nil {
 		return state, err
 	}
 	return state, nil

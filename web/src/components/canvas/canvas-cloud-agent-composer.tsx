@@ -463,42 +463,43 @@ export function AgentChatComposer({
     const addItems = addMenu?.disabledReason
         ? [{ key: "reason", disabled: true, label: addMenu.disabledReason }]
         : [
-              { key: "upload", icon: <ImagePlus className="size-3.5" />, label: "上传图片", onClick: () => fileInputRef.current?.click() },
+              ...(onAddFiles ? [{ key: "upload", icon: <ImagePlus className="size-3.5" />, label: "上传图片", onClick: () => fileInputRef.current?.click() }] : []),
               ...(addMenu?.onPickAssets ? [{ key: "assets", icon: <FolderOpen className="size-3.5" />, label: "从素材库选择", onClick: addMenu.onPickAssets }] : []),
               ...(addMenu?.onReferenceSelection && addMenu.selectionCount ? [{ key: "selection", icon: <SquareDashedMousePointer className="size-3.5" />, label: `引用选中的 ${addMenu.selectionCount} 个节点`, onClick: addMenu.onReferenceSelection }] : []),
           ];
+    const showAddMenu = addItems.length > 0;
 
     return (
         <div className="agent-composer-wrap min-w-0 shrink-0" onWheelCapture={(event) => event.stopPropagation()}>
-            {onAddFiles || topActions || topRight ? (
+            {showAddMenu || topActions || topRight ? (
                 <div className="agent-composer-top-actions">
                     <div className="agent-composer-top-left">
                         {onAddFiles ? (
-                            <>
-                                <input
-                                    ref={fileInputRef}
-                                    hidden
-                                    type="file"
-                                    accept="image/png,image/jpeg,image/webp,image/gif"
-                                    multiple
-                                    onChange={(event) => {
-                                        void onAddFiles(event.target.files);
-                                        event.target.value = "";
-                                    }}
-                                />
-                                <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addItems }}>
-                                    <button
-                                        type="button"
-                                        className="agent-composer-top-chip agent-composer-add"
-                                        disabled={disabled}
-                                        aria-label="添加图片、素材或引用"
-                                        title={addMenu?.disabledReason || "添加：上传图片、从素材库选择、引用选中节点（也可以直接粘贴或拖入图片）"}
-                                    >
-                                        <Plus className="size-3.5 shrink-0" aria-hidden="true" />
-                                        <span>添加</span>
-                                    </button>
-                                </Dropdown>
-                            </>
+                            <input
+                                ref={fileInputRef}
+                                hidden
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                multiple
+                                onChange={(event) => {
+                                    void onAddFiles(event.target.files);
+                                    event.target.value = "";
+                                }}
+                            />
+                        ) : null}
+                        {showAddMenu ? (
+                            <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addItems }}>
+                                <button
+                                    type="button"
+                                    className="agent-composer-top-chip agent-composer-add"
+                                    disabled={disabled}
+                                    aria-label={onAddFiles ? "添加图片、素材或引用" : "添加素材或引用"}
+                                    title={addMenu?.disabledReason || (onAddFiles ? "添加：上传图片、从素材库选择、引用选中节点（也可以直接粘贴或拖入图片）" : "添加素材或引用")}
+                                >
+                                    <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                                    <span>添加</span>
+                                </button>
+                            </Dropdown>
                         ) : null}
                         {topActions}
                     </div>

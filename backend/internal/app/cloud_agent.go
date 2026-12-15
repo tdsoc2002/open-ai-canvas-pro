@@ -61,6 +61,7 @@ type CloudAgentRequest struct {
 	// 后者是冻结的长期记忆模式（auto/review/off），决定是否暴露技能读取与记忆写入工具。
 	SkillsEnabled bool   `json:"skillsEnabled,omitempty"`
 	MemoryMode    string `json:"memoryMode,omitempty"`
+	TeamWorkspace bool   `json:"teamWorkspace,omitempty"`
 }
 
 // CloudAgentPageContext 是页面提供给 Agent 的最小资源身份，不携带镜头正文。
@@ -355,6 +356,9 @@ func cloudAgentRunTerminal(status string) bool {
 }
 
 func (s *Service) CloudAgentRun(userID, id string, options ...CloudAgentRunViewOptions) (*CloudAgentRun, error) {
+	if _, err := cloudAgentWorkspaceMember(s.repo, userID); err != nil {
+		return nil, err
+	}
 	task, state, err := s.cloudAgentTask(userID, id)
 	if err != nil {
 		return nil, err
@@ -383,6 +387,11 @@ func (s *Service) CloudAgentRun(userID, id string, options ...CloudAgentRunViewO
 // The persisted revision, not a process-local notification, is authoritative
 // across instances and after missed/disconnected notifications.
 func (s *Service) CloudAgentRunIfChanged(userID, id string, revision int64, options ...CloudAgentRunViewOptions) (*CloudAgentRun, error) {
+	if _, team := model.TeamAgentMembershipID(userID); team {
+		if err := s.requireCloudAgentAccess(userID); err != nil {
+			return nil, err
+		}
+	}
 	current, err := s.repo.CloudAgentRevision(userID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, kernel.NotFound("Agent 运行不存在")
@@ -400,8 +409,23 @@ func (s *Service) CloudAgentRunIfChanged(userID, id string, revision int64, opti
 // is deterministic per user/key. Competing requests may race, but task creation
 // and credit reservation share a transaction: only one can commit.
 func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, parentID string) (*CloudAgentRun, error) {
-	if err := s.RequireSkillAccess(userID); err != nil {
+	if err := s.requireCloudAgentAccess(userID); err != nil {
 		return nil, err
+	}
+	actorID, canvasOwnerID := userID, userID
+	_, req.TeamWorkspace = model.TeamAgentMembershipID(userID)
+	if req.TeamWorkspace {
+		if req.PermissionMode != "read_only" {
+			return nil, BadAuthRequest("团队 Agent 仅支持只读对话")
+		}
+		if req.CanvasID == "" || req.PageContext != nil || len(req.PinnedSkillIDs) != 0 {
+			return nil, BadAuthRequest("团队 Agent 需要绑定当前团队画布")
+		}
+		member, err := cloudAgentWorkspaceMember(s.repo, userID)
+		if err != nil {
+			return nil, err
+		}
+		actorID, canvasOwnerID = member.UserID, model.TeamContentKey(member.TeamID)
 	}
 	if err := validateCloudAgentRequest(&req); err != nil {
 		return nil, err
@@ -425,7 +449,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	var canvas *model.CanvasProject
 	if req.CanvasID != "" {
 		var err error
-		canvas, err = s.repo.CanvasProjectForUser(userID, req.CanvasID)
+		canvas, err = s.repo.CanvasProjectForUser(canvasOwnerID, req.CanvasID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, kernel.NotFound("画布不存在或尚未保存到服务端，请先完成画布同步")
@@ -543,25 +567,29 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 		inheritedAnchor = &creativeAnchor
 	}
 	if canvas != nil {
-		creativeAnchor, err = cloudAgentCreativeAnchorForCanvas(s.repo, userID, canvas, req.Prompt, inheritedAnchor)
+		creativeAnchor, err = cloudAgentCreativeAnchorForCanvas(s.repo, canvasOwnerID, canvas, req.Prompt, inheritedAnchor)
 		if err != nil {
 			return nil, err
 		}
 	} else {
 		creativeAnchor = cloudAgentCreativeAnchor{Version: 2, UserPrompt: req.Prompt}
 	}
-	skillPool, err := s.cloudAgentBuildSkillPool(userID, req.Prompt, req.PinnedSkillIDs)
-	if err != nil {
-		return nil, err
-	}
-	memory, err := s.cloudAgentMemorySnapshotForRun(userID, req.Prompt, parentID)
-	if err != nil {
-		return nil, err
+	var skillPool cloudAgentSkillPool
+	var memory cloudAgentMemorySnapshot
+	if !req.TeamWorkspace {
+		skillPool, err = s.cloudAgentBuildSkillPool(userID, req.Prompt, req.PinnedSkillIDs)
+		if err != nil {
+			return nil, err
+		}
+		memory, err = s.cloudAgentMemorySnapshotForRun(userID, req.Prompt, parentID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	// 看图能力取决于本轮渠道模型自己的合同（text.references.maxImages），在建 run 时定格并
 	// 持久化：工具授权每步都从落库状态重建，运行期间不再变化，客户端传入值被忽略。
-	req.VisionEnabled = s.cloudAgentVisionEnabled(req)
-	req.DramaLinked = len(req.ContextScope) != 0 && dramaLinkedCanvas(s.repo, canvas)
+	req.VisionEnabled = !req.TeamWorkspace && s.cloudAgentVisionEnabled(req)
+	req.DramaLinked = !req.TeamWorkspace && len(req.ContextScope) != 0 && dramaLinkedCanvas(s.repo, canvas)
 	req.SkillsEnabled = len(skillPool.Versions) > 0
 	req.MemoryMode = memory.Mode
 	canvasSummary := ""
@@ -619,7 +647,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 			input["piSessionJSONL"] = inherited
 		}
 	}
-	task, err := s.CreateTask(userID, CreateTaskRequest{ProjectID: req.CanvasID, Type: "canvas_text", Operation: cloudAgentOperation, Prompt: req.Prompt, Model: req.Model, LogicalModelID: req.LogicalModelID, Input: input,
+	task, err := s.CreateTask(actorID, CreateTaskRequest{contentOwnerID: userID, ProjectID: req.CanvasID, Type: "canvas_text", Operation: cloudAgentOperation, Prompt: req.Prompt, Model: req.Model, LogicalModelID: req.LogicalModelID, Input: input,
 		admission: &taskAdmission{ID: id, MaxCharge: int64(math.Floor(req.Budget.MaxCredits * float64(CreditScale))), NonBillable: true}})
 	if err != nil {
 		// A concurrent identical request may have won the transaction. Never
@@ -661,7 +689,7 @@ func (s *Service) replayCloudAgentRequest(userID string, req CloudAgentRequest, 
 		}
 		return nil, false, err
 	}
-	if err := s.RequireSkillAccess(userID); err != nil {
+	if err := s.requireCloudAgentAccess(userID); err != nil {
 		return nil, true, err
 	}
 	if state.Fingerprint == "" || state.Fingerprint != cloudAgentFingerprint(req, parentID) {

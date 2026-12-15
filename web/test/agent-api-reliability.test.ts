@@ -18,6 +18,7 @@ writeFileSync(
         .replace('"@/services/api/request"', JSON.stringify(requestPath))
         .replace('"@/lib/skill-access"', JSON.stringify(fileURLToPath(new URL("lib/skill-access.ts", root))))
         .replace('"@/lib/user-scope"', JSON.stringify(fileURLToPath(new URL("lib/user-scope.ts", root))))
+        .replace('"@/lib/workspace-routes"', JSON.stringify(fileURLToPath(new URL("lib/workspace-routes.ts", root))))
         .replace('"@/services/api/task-text-stream"', JSON.stringify(fileURLToPath(new URL("services/api/task-text-stream.ts", root)))),
 );
 const api: typeof import("../src/services/api/agent") = await import(join(dir, "agent.ts"));

@@ -468,8 +468,8 @@ function CanvasViewportPage() {
         });
 
     const openAgent = useCallback(() => {
-        if (workspaceTeamId) {
-            void message.info("当前空间尚未开放 Agent");
+        if (workspaceTeamId && !useUserStore.getState().features.creditsEnabled) {
+            void message.info("当前空间尚未开放积分功能");
             return;
         }
         openAssistant();
@@ -3589,7 +3589,7 @@ function CanvasViewportPage() {
                                     setLightingNodeId((current) => (current === node.id ? null : node.id));
                                 }}
                                 onPanorama={openPanoramaConfig}
-                                onPrevis={sendImageToPrevisAgent}
+                                onPrevis={workspaceTeamId ? undefined : sendImageToPrevisAgent}
                                 onViewImage={(node) => setPreviewNodeId(node.id)}
                                 onExtractVideoFrames={openVideoFrameExtractor}
                                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}

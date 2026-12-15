@@ -284,6 +284,10 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 			if err := s.authorizeQueuedTeamTask(task, teamID); err != nil {
 				return terminal.markPreparationFailure(task, "团队授权不可用", err, task.Attempts > 1, "团队授权已失效")
 			}
+		} else if _, teamAgent := model.TeamAgentMembershipID(task.UserID); teamAgent {
+			if err := s.requireCloudAgentAccess(task.UserID); err != nil {
+				return terminal.markPreparationFailure(task, "团队授权不可用", err, task.Attempts > 1, "团队授权已失效")
+			}
 		}
 		if featureErr := s.requireTaskGenerationFeatures(task.UserID, task.ProjectID, task.Type, task.Operation, task.WorkbenchKind, admissionInput); featureErr != nil {
 			attempts, readErr := s.repo.RouteAttempts(task.ID, task.RouteRun)

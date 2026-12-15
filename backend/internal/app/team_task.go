@@ -326,6 +326,16 @@ func (s *Service) teamGenerationReference(owner, kind string, raw any) (map[stri
 }
 
 func (s *Service) taskModelActor(task *model.Task) (string, error) {
+	if membershipID, teamAgent := model.TeamAgentMembershipID(task.UserID); teamAgent {
+		order, err := s.repo.BillingOrder(task.BillingOrderID)
+		if err != nil {
+			return "", err
+		}
+		if order.TaskID != task.ID || order.TeamID == "" || order.MembershipID != membershipID || order.UserID == "" {
+			return "", repository.ErrTeamWalletForbidden
+		}
+		return order.UserID, nil
+	}
 	teamID, team := model.TeamIDFromContentKey(task.UserID)
 	if !team {
 		return task.UserID, nil

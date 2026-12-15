@@ -31,28 +31,41 @@ func decodeAgentJSON(c *gin.Context, dest any, maxBytes int64) error {
 
 // Agent orchestration is durable; the browser stream never drives execution.
 func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
-	r.GET("/agent/capabilities", func(c *gin.Context) {
+	agentUser := func(c *gin.Context) (actorID, ownerID string, err error) {
 		user, err := currentUser(c, svc)
+		if err != nil {
+			return "", "", err
+		}
+		ownerID, err = svc.CloudAgentWorkspaceKey(user.ID, c.Param("teamId"))
+		return user.ID, ownerID, err
+	}
+	r.GET("/agent/capabilities", func(c *gin.Context) {
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		skillsEnabled, tools, err := svc.CloudAgentSkillCapabilities(user.ID)
+		skillsEnabled, tools, err := svc.CloudAgentSkillCapabilities(ownerID)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		capabilities := service.CloudAgentCapabilitySetInfo()
-		ok(c, gin.H{"version": 2, "permissionModes": []string{"read_only", "request_approval", "auto"}, "contextScopes": []string{"canvas"}, "skills": skillsEnabled, "writeTools": true, "billing": "fixed_request", "maxHistoryPairs": 10, "maxHistoryBytes": 64000, "maxSteps": 0, "tools": tools, "capabilitySetVersion": capabilities.Version, "capabilitySetHash": capabilities.Hash, "nodeTypes": capabilities.Nodes})
+		permissionModes := []string{"read_only", "request_approval", "auto"}
+		teamWorkspace := c.Param("teamId") != ""
+		if teamWorkspace {
+			permissionModes = []string{"read_only"}
+		}
+		ok(c, gin.H{"version": 2, "permissionModes": permissionModes, "contextScopes": []string{"canvas"}, "skills": skillsEnabled, "writeTools": !teamWorkspace, "billing": "fixed_request", "maxHistoryPairs": 10, "maxHistoryBytes": 64000, "maxSteps": 0, "tools": tools, "capabilitySetVersion": capabilities.Version, "capabilitySetHash": capabilities.Hash, "nodeTypes": capabilities.Nodes})
 	})
 	// Usage is scoped to the authenticated user's own Agent runs.
 	r.GET("/agent/skills/usage", requireSkillAccess(svc), func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		view, err := svc.CloudAgentSkillUsage(user.ID)
+		view, err := svc.CloudAgentSkillUsage(ownerID)
 		if err != nil {
 			failService(c, err)
 			return
@@ -60,7 +73,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, view)
 	})
 	r.GET("/agent/conversations", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -70,7 +83,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		page, err := svc.CloudAgentConversations(user.ID, c.Query("canvasId"), c.Query("before"), limit)
+		page, err := svc.CloudAgentConversations(ownerID, c.Query("canvasId"), c.Query("before"), limit)
 		if err != nil {
 			failService(c, err)
 			return
@@ -78,12 +91,12 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, page)
 	})
 	r.GET("/agent/conversations/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		summary, err := svc.CloudAgentConversationSummaryByID(user.ID, c.Param("id"))
+		summary, err := svc.CloudAgentConversationSummaryByID(ownerID, c.Param("id"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -91,7 +104,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, summary)
 	})
 	r.GET("/agent/conversations/:id/runs", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -101,7 +114,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		page, err := svc.CloudAgentConversationRuns(user.ID, c.Param("id"), c.Query("after"), limit)
+		page, err := svc.CloudAgentConversationRuns(ownerID, c.Param("id"), c.Query("after"), limit)
 		if err != nil {
 			failService(c, err)
 			return
@@ -109,24 +122,24 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, page)
 	})
 	r.DELETE("/agent/conversations/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		if err := svc.DeleteCloudAgentConversation(user.ID, c.Param("id")); err != nil {
+		if err := svc.DeleteCloudAgentConversation(ownerID, c.Param("id")); err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"deleted": true})
 	})
 	r.POST("/agent/conversations/:id/compact", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		freed, err := svc.CompactCloudAgentConversation(user.ID, c.Param("id"))
+		freed, err := svc.CompactCloudAgentConversation(ownerID, c.Param("id"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -137,7 +150,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 	// service validates scope ownership and the compiler injects the effective
 	// layers only after the code-level policy has been fixed.
 	r.GET("/agent/profile", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -175,7 +188,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("无效的 Agent 偏好作用域"))
 			return
 		}
-		view, err := svc.CloudAgentProfileForScope(user.ID, projectID, canvasID)
+		view, err := svc.CloudAgentProfileForScope(ownerID, projectID, canvasID)
 		if err != nil {
 			failService(c, err)
 			return
@@ -183,7 +196,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, view)
 	})
 	r.PATCH("/agent/profile", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -200,7 +213,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
 			return
 		}
-		view, err := svc.UpdateCloudAgentProfile(user.ID, req)
+		view, err := svc.UpdateCloudAgentProfile(ownerID, req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -208,13 +221,13 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, view)
 	})
 	create := func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		actorID, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		policy, available := loadRuntimePolicy(c, svc)
-		if !available || !enforceRateLimit(c, "tasks:"+user.ID, policy.Request.TaskCreatePerMinute, time.Minute) {
+		if !available || !enforceRateLimit(c, "tasks:"+actorID, policy.Request.TaskCreatePerMinute, time.Minute) {
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 128<<10)
@@ -229,7 +242,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
 			return
 		}
-		run, err := svc.CreateCloudAgentRun(user.ID, req, c.Param("id"))
+		run, err := svc.CreateCloudAgentRun(ownerID, req, c.Param("id"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -240,16 +253,16 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 	// Each additional message starts a new immutable turn and returns its ID.
 	r.POST("/agent/runs/:id/messages", create)
 	r.POST("/agent/runs/:id/interjections", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		actorID, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		policy, available := loadRuntimePolicy(c, svc)
-		if !available || !enforceRateLimit(c, "tasks:"+user.ID, policy.Request.TaskCreatePerMinute, time.Minute) {
+		if !available || !enforceRateLimit(c, "tasks:"+actorID, policy.Request.TaskCreatePerMinute, time.Minute) {
 			return
 		}
-		if _, err = svc.CloudAgentRun(user.ID, c.Param("id")); err != nil {
+		if _, err = svc.CloudAgentRun(ownerID, c.Param("id")); err != nil {
 			failService(c, err)
 			return
 		}
@@ -276,7 +289,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
 			return
 		}
-		pending, err := svc.InterjectCloudAgent(user.ID, c.Param("id"), req.MessageID, req.Text)
+		pending, err := svc.InterjectCloudAgent(ownerID, c.Param("id"), req.MessageID, req.Text)
 		if err != nil {
 			failService(c, err)
 			return
@@ -285,19 +298,19 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 	})
 	// 撤回尚未送达的插话；只改待送队列，不停止本轮，也不取消已提交的生成任务。
 	r.DELETE("/agent/runs/:id/interjections/:messageId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		if err := svc.WithdrawCloudAgentInterjection(user.ID, c.Param("id"), c.Param("messageId")); err != nil {
+		if err := svc.WithdrawCloudAgentInterjection(ownerID, c.Param("id"), c.Param("messageId")); err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"withdrawn": true})
 	})
 	r.GET("/agent/runs/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -309,7 +322,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		run, err := svc.CloudAgentRun(user.ID, c.Param("id"), options)
+		run, err := svc.CloudAgentRun(ownerID, c.Param("id"), options)
 		if err != nil {
 			failService(c, err)
 			return
@@ -317,19 +330,19 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"run": run})
 	})
 	r.POST("/agent/runs/:id/cancel", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		if err = svc.CancelCloudAgent(c.Request.Context(), user.ID, c.Param("id")); err != nil {
+		if err = svc.CancelCloudAgent(c.Request.Context(), ownerID, c.Param("id")); err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"accepted": true})
 	})
 	r.POST("/agent/runs/:id/undo", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -358,7 +371,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
 			return
 		}
-		result, err := svc.UndoCloudAgentCanvas(user.ID, c.Param("id"), req.StepID, req.ExpectedSnapshotHash, req.Reason)
+		result, err := svc.UndoCloudAgentCanvas(ownerID, c.Param("id"), req.StepID, req.ExpectedSnapshotHash, req.Reason)
 		if err != nil {
 			failService(c, err)
 			return
@@ -366,12 +379,12 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, result)
 	})
 	r.POST("/agent/runs/:id/approvals/:approvalId/decision", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		if _, err = svc.CloudAgentRun(user.ID, c.Param("id")); err != nil {
+		if _, err = svc.CloudAgentRun(ownerID, c.Param("id")); err != nil {
 			failService(c, err)
 			return
 		}
@@ -399,14 +412,14 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
 			return
 		}
-		if err := svc.DecideCloudAgentApproval(user.ID, c.Param("id"), c.Param("approvalId"), req.Decision, req.Reason, req.MediaSettings); err != nil {
+		if err := svc.DecideCloudAgentApproval(ownerID, c.Param("id"), c.Param("approvalId"), req.Decision, req.Reason, req.MediaSettings); err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"accepted": true})
 	})
 	r.GET("/agent/runs/:id/events", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		_, ownerID, err := agentUser(c)
 		if err != nil {
 			failService(c, err)
 			return
@@ -419,7 +432,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		options := service.CloudAgentRunViewOptions{SinceSeq: int(after), EventStream: true, FromStart: c.GetHeader("Last-Event-ID") != ""}
-		run, err := svc.CloudAgentRun(user.ID, c.Param("id"), options)
+		run, err := svc.CloudAgentRun(ownerID, c.Param("id"), options)
 		if err != nil {
 			failService(c, err)
 			return
@@ -449,11 +462,11 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 				}
 				options.SinceSeq, options.FromStart = int(after), true
 				if after < int64(run.EventCount) {
-					run, err = svc.CloudAgentRun(user.ID, c.Param("id"), options)
+					run, err = svc.CloudAgentRun(ownerID, c.Param("id"), options)
 					continue
 				}
 				// A cleanup or new revision can commit while the page is in flight.
-				newer, readErr := svc.CloudAgentRunIfChanged(user.ID, c.Param("id"), run.Revision, options)
+				newer, readErr := svc.CloudAgentRunIfChanged(ownerID, c.Param("id"), run.Revision, options)
 				if readErr != nil || newer != nil {
 					run, err = newer, readErr
 					continue
@@ -479,7 +492,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			case <-c.Request.Context().Done():
 				return
 			case <-ticker.C:
-				run, err = svc.CloudAgentRunIfChanged(user.ID, c.Param("id"), revision, options)
+				run, err = svc.CloudAgentRunIfChanged(ownerID, c.Param("id"), revision, options)
 			}
 		}
 	})

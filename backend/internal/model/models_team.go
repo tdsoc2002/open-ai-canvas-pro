@@ -9,6 +9,11 @@ func TeamContentKey(teamID string) string { return "t:" + teamID }
 
 func TeamIDFromContentKey(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
 
+// Team Agent conversations and internal tasks belong to one membership, not the shared team content owner.
+func TeamAgentContentKey(membershipID string) string { return "ta:" + membershipID }
+
+func TeamAgentMembershipID(key string) (string, bool) { return strings.CutPrefix(key, "ta:") }
+
 const (
 	TeamActive         = "active"
 	TeamOwner          = "owner"

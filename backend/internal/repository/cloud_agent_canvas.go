@@ -65,10 +65,18 @@ func (r *Repository) requireExclusiveCanvasAgent(task *model.Task) error {
 	if task.Operation != "cloud_agent" || task.ProjectID == "" {
 		return nil
 	}
-	if err := r.LockCanvasMutation(task.UserID, task.ProjectID); err != nil {
+	canvasOwnerID := task.UserID
+	if membershipID, team := model.TeamAgentMembershipID(task.UserID); team {
+		member, err := r.ActiveTeamAgentMembership(membershipID)
+		if err != nil {
+			return err
+		}
+		canvasOwnerID = model.TeamContentKey(member.TeamID)
+	}
+	if err := r.LockCanvasMutation(canvasOwnerID, task.ProjectID); err != nil {
 		return err
 	}
-	if _, err := r.CanvasProjectMetadata(task.UserID, task.ProjectID); err != nil {
+	if _, err := r.CanvasProjectMetadata(canvasOwnerID, task.ProjectID); err != nil {
 		return err
 	}
 	activity, err := r.CanvasAgentActivity(task.UserID, task.ProjectID)

@@ -439,7 +439,7 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 	if state.CallIndex < 0 || state.CallIndex >= len(state.Calls) {
 		return s.failCloudAgent(run, state, "Agent 工具调用状态无效，本轮已停止")
 	}
-	if err := s.RequireSkillAccess(run.UserID); err != nil {
+	if err := s.requireCloudAgentAccess(run.UserID); err != nil {
 		return err
 	}
 	call := state.Calls[state.CallIndex]

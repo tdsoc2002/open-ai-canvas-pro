@@ -44,15 +44,16 @@ export type InsertAssetPayload = { originalFileName?: string } & (
 type Props = {
     open: boolean;
     multiple?: boolean;
+    textOnly?: boolean;
     onInsert: (payloads: InsertAssetPayload[]) => Promise<void> | void;
     onClose: () => void;
 };
 
-export function AssetPickerModal({ open, multiple = true, onInsert, onClose }: Props) {
+export function AssetPickerModal({ open, multiple = true, textOnly = false, onInsert, onClose }: Props) {
     const { t } = useTranslation();
     const assets = useAssetStore((state) => state.assets);
-    const externalAssetSources = useExternalAssetSources(open);
-    const insertableAssets = useMemo(() => assets.filter((asset): asset is InsertableAsset => asset.kind === "text" || asset.kind === "image" || asset.kind === "video" || asset.kind === "audio"), [assets]);
+    const externalAssetSources = useExternalAssetSources(open && !textOnly);
+    const insertableAssets = useMemo(() => assets.filter((asset): asset is InsertableAsset => asset.kind === "text" || (!textOnly && (asset.kind === "image" || asset.kind === "video" || asset.kind === "audio"))), [assets, textOnly]);
     const items = useMemo<AssetLibraryPickerItem[]>(
         () => [
             ...insertableAssets.map((asset) => ({
@@ -75,10 +76,10 @@ export function AssetPickerModal({ open, multiple = true, onInsert, onClose }: P
     return (
         <AssetLibraryPickerModal
             remoteLibrary
-            allowCharacters
+            allowCharacters={!textOnly}
             acceptRemoteItems
             open={open}
-            mediaKinds={["image", "video", "audio", "text"]}
+            mediaKinds={textOnly ? ["text"] : ["image", "video", "audio", "text"]}
             items={items}
             categoryLabels={{ ...categoryLabels, ...externalAssetSources.categoryLabels }}
             folders={externalAssetSources.folders}

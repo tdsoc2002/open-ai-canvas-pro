@@ -71,7 +71,11 @@ func (s *Service) CloudAgentConversations(userID, canvasID, before string, limit
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.repo.CanvasProjectMetadataForUser(userID, canvasID); err != nil {
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, userID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.repo.CanvasProjectMetadataForUser(canvasOwnerID, canvasID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, kernel.NotFound("画布不存在")
 		}

@@ -83,7 +83,16 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 	prepare := &creationTaskPreparation{}
 	req.admission = &taskAdmission{ID: cloudAgentID(run.UserID, fmt.Sprintf("%s:task:%d", run.ID, len(state.TaskIDs))), MaxCharge: remaining, AgentRunID: run.ID, GenerationID: generationID, ApprovalID: approvalID}
 	req.creationPrepare = prepare
-	task, err := s.CreateTask(run.UserID, req)
+	member, err := cloudAgentWorkspaceMember(s.repo, run.UserID)
+	if err != nil {
+		return err
+	}
+	actorID := run.UserID
+	if member != nil {
+		actorID = member.UserID
+		req.contentOwnerID = run.UserID
+	}
+	task, err := s.CreateTask(actorID, req)
 	if err != nil {
 		if media != nil {
 			return s.cloudAgentMediaError(run, state, "admission", false, false, err)
@@ -123,6 +132,22 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		return err
 	}
 	task.InputJSON = string(raw)
+	if member != nil {
+		order := prepare.Order
+		if order == nil || order.Capability != "text" || !repository.SupportsTeamGenerationBilling(order.Capability, order.BillingMode) {
+			return s.failCloudAgent(run, state, "模型不支持团队积分封顶")
+		}
+		canvas, err := s.repo.CanvasProjectMetadataForUser(model.TeamContentKey(member.TeamID), state.Request.CanvasID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return s.failCloudAgent(run, state, "当前团队画布不可访问")
+		}
+		if err != nil {
+			return err
+		}
+		order.TeamID, order.MembershipID = member.TeamID, member.ID
+		order.Scene, order.BillingAccountID = "team_text", model.TeamMemberCreditAccountID(member.ID)
+		order.TeamCostAttribution = model.TeamOrderAttribution(canvas.ID, canvas.Title, nil)
+	}
 	if prepare.Order != nil {
 		task.BillingOrderID = prepare.Order.ID
 	}
@@ -200,6 +225,9 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		}
 		return cloudAgentSave(current, state)
 	})
+	if member != nil && errors.Is(err, repository.ErrInsufficientCredits) {
+		return s.failCloudAgent(run, state, "当前团队可用额度不足")
+	}
 	if err != nil && media != nil {
 		// Rollback may have happened after checkpoint edits. Reload before recording
 		// a tool failure; never turn a stale worker revision into a second result.

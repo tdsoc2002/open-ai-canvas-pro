@@ -26,7 +26,7 @@ type EnhancedPiRequestParams struct {
 
 // buildEnhancedPiRequest 构建增强的 Pi 请求（核心方法）
 func (s *Service) buildEnhancedPiRequest(_ context.Context, params EnhancedPiRequestParams) (cloudAgentPiProcessRequest, error) {
-	if err := s.RequireSkillAccess(params.UserID); err != nil {
+	if err := s.requireCloudAgentAccess(params.UserID); err != nil {
 		return cloudAgentPiProcessRequest{}, err
 	}
 	slog.Debug("agent building request", "canvas", params.CanvasID)
@@ -123,8 +123,10 @@ func (s *Service) buildFeaturesConfig(state *cloudAgentRuntime) map[string]any {
 func (s *Service) buildPermissionsConfig(userID string, req CloudAgentRequest) map[string]any {
 	allowed := false
 	if req.CanvasID != "" && len(req.ContextScope) > 0 {
-		_, err := s.repo.CanvasProjectForUser(userID, req.CanvasID)
-		allowed = err == nil
+		if canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, userID); err == nil {
+			_, err := s.repo.CanvasProjectMetadataForUser(canvasOwnerID, req.CanvasID)
+			allowed = err == nil
+		}
 	}
 	writable := allowed && req.PermissionMode != "read_only"
 	budget := s.cloudAgentContextBudgetForRequest(req)

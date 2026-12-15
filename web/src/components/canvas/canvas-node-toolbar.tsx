@@ -56,7 +56,7 @@ type CanvasNodeToolbarProps = {
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
-    onPrevis: (node: CanvasNodeData) => void;
+    onPrevis?: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
     onExtractVideoFrames: (node: CanvasNodeData) => void;
     onExtractAudioFromVideo: (node: CanvasNodeData) => void;
@@ -464,9 +464,7 @@ export function CanvasNodeToolbar({
                 {utilityTools.map((tool) => (
                     <NodeDockToolButton key={tool.id} tool={tool} iconOnly={compact || !isVideo || tool.id !== "download"} />
                 ))}
-                {moreTools.length ? (
-                    <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} iconOnly />
-                ) : null}
+                {moreTools.length ? <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} iconOnly /> : null}
             </div>
         </div>
     );

@@ -170,7 +170,7 @@ describe("canvas node toolbar model", () => {
 
     test("image-only tools carry presentation metadata instead of relying on component ID lists", () => {
         const node: CanvasNodeData = { id: "image", type: CanvasNodeType.Image, title: "图片", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { content: "image.png" } };
-        const tools = buildImageToolbarTools(node, {} as never);
+        const tools = buildImageToolbarTools(node, { onPrevis: () => {} } as never);
 
         expect(tools.find((tool) => tool.id === "angle")?.group).toBe("camera");
         expect(tools.find((tool) => tool.id === "regionEdit")?.group).toBe("primary");
@@ -186,6 +186,7 @@ describe("canvas node toolbar model", () => {
         expect(tools.find((tool) => tool.id === "copyPrompt")?.group).toBe("more");
         expect(tools.find((tool) => tool.id === "previs")?.group).toBe("camera");
         expect(tools.find((tool) => tool.id === "previs")?.description).toContain("Agent");
+        expect(buildImageToolbarTools(node, {} as never).some((tool) => tool.id === "previs")).toBe(false);
     });
 
     test("AI upscale opens for the original image when the processing action is available", () => {

@@ -125,7 +125,13 @@ func (r *Repository) BillingOrdersByTaskIDs(userID string, taskIDs []string) (ma
 		return result, nil
 	}
 	var orders []model.BillingOrder
-	if err := r.db.Where("user_id = ? AND task_id IN ?", userID, taskIDs).Find(&orders).Error; err != nil {
+	query := r.db.Where("task_id IN ?", taskIDs)
+	if membershipID, team := model.TeamAgentMembershipID(userID); team {
+		query = query.Where("membership_id = ?", membershipID)
+	} else {
+		query = query.Where("user_id = ?", userID)
+	}
+	if err := query.Find(&orders).Error; err != nil {
 		return nil, err
 	}
 	for _, order := range orders {

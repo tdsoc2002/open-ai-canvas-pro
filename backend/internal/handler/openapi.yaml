@@ -2594,7 +2594,10 @@ paths:
     get:
       tags: [agent]
       summary: 读取云端 Agent 能力
-      description: 有效登录用户的 skills 为 true，tools 包含技能读取、检索与推荐工具；实际运行仍按当前用户的技能库、偏好与权限裁剪，技能管理不属于 Agent 工具权限。
+      description: >-
+        个人空间的 skills 为 true，实际工具按当前用户的技能库、偏好与权限裁剪。
+        公司和小组画布使用 `/teams/{teamId}/workspace/agent` 前缀，复用对话、轮次、偏好和事件流合同。
+        团队轮次须指定当前空间画布，使用只读模式，模型调用从发起成员的团队额度扣费。
       responses:
         "200":
           description: 信封 data 包含 version、permissionModes、contextScopes、skills、writeTools、billing、maxHistoryPairs、maxSteps、maxHistoryBytes、capabilitySetVersion、capabilitySetHash、nodeTypes、tools；maxHistoryPairs 为跨轮保留的用户对话轮数，maxSteps 为 0 表示无固定模型调用上限，历史仍受 maxHistoryBytes 限制

@@ -19,6 +19,8 @@ description: 信封、错误码与 OpenAPI
 
 ## 团队空间
 
+公司和小组画布的 Agent 在 `/api/teams/:teamId/workspace/agent` 下复用能力、偏好、对话、轮次和事件流接口。每轮绑定当前空间画布，使用只读模式，可读取画布节点、分镜、批量表和画布引用的就绪文本资源。对话在当前空间内仅发起成员可见。模型请求使用该成员的团队额度，计入当前画布的团队消费。
+
 以下接口均在 `/api` 下，使用登录 Cookie。`teamId`、`membershipId`、素材 ID 只用于定位；操作权限由服务端根据当前账号及其有效成员关系决定。成员不能访问其他团队或冒用所有者，待处理邀请不授予读取权限。
 
 `GET /features` 返回 `data.features.teamsEnabled`，默认 `false`。平台管理员通过 `PATCH /admin/settings/features` 提交 `{ "teamsEnabled": true }` 开启。关闭时所有团队接口（含邀请、媒体、划转和生成）对已登录账号返回 403 `team_feature_disabled`，存量数据保留。团队开启且 `creditsEnabled` 关闭时仍可邀请、共享和编辑画布，积分接口与收费生成暂停。

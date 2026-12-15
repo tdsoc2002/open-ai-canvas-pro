@@ -2,6 +2,7 @@ import { hasSkillLibraryAccess } from "@/lib/skill-access";
 import { http, apiBaseURL } from "@/services/api/request";
 import { consumeTaskTextStream, createTaskTextStreamParser } from "@/services/api/task-text-stream";
 import { assertCurrentUserSession, captureUserSession, isUserSessionInvalidated } from "@/lib/user-scope";
+import { workspaceApiPath } from "@/lib/workspace-routes";
 
 export type AgentPermissionMode = "read_only" | "auto" | "request_approval";
 export type AgentReasoningMode = import("@/lib/text-thinking").ThinkingRequest;
@@ -298,10 +299,11 @@ export function subscribeAgentEvents(
             options.onConnectionChange?.(failures ? "reconnecting" : "connecting");
             try {
                 assertCurrentUserSession(session);
-                const response = await fetch(`${String(apiBaseURL).replace(/\/+$/, "")}/agent/runs/${encodeURIComponent(runId)}/events?after=${cursor}`, {
+                const path = workspaceApiPath(`/agent/runs/${encodeURIComponent(runId)}/events?after=${cursor}`);
+                const response = await fetch(`${String(apiBaseURL).replace(/\/+$/, "")}${path}`, {
                     credentials: "include",
                     signal: attempt.signal,
-                    headers: { Accept: "text/event-stream", ...(cursor || failures ? { "Last-Event-ID": String(cursor) } : {}), "X-Canvas-Expected-User": session.scope },
+                    headers: { Accept: "text/event-stream", ...(cursor || failures ? { "Last-Event-ID": String(cursor) } : {}), "X-Canvas-Expected-User": session.userId },
                 });
                 assertCurrentUserSession(session);
                 if (!response.ok) {

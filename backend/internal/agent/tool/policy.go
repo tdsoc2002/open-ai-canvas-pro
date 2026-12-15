@@ -54,6 +54,7 @@ type Policy struct {
 	RequiresCanvas    bool
 	RequiresSkills    bool
 	RequiresWriteMode bool
+	TeamAvailable     bool
 	// RequiresMemory 只在用户没有关闭长期记忆时暴露。
 	RequiresMemory bool
 	// RequiresDrama 只在画布关联了当前用户的短剧作品时暴露。
@@ -73,6 +74,7 @@ type Scope struct {
 	Vision         bool
 	ReadOnly       bool
 	IncludeProfile bool
+	TeamWorkspace  bool
 	// Drama 表示本轮画布关联了当前用户的短剧作品，由服务端建 run 时推导。
 	Drama bool
 	// DramaPageContext 表示本轮请求带有服务端校验所需的短剧页面身份。
@@ -83,6 +85,7 @@ type Scope struct {
 
 func (p Policy) Allowed(scope Scope) bool {
 	return p.Name != "" &&
+		(!scope.TeamWorkspace || p.TeamAvailable) &&
 		(!p.RequiresCanvas || scope.Canvas) &&
 		(!p.RequiresSkills || scope.Skills) &&
 		(!p.RequiresMemory || scope.Memory) &&
@@ -170,21 +173,21 @@ func init() {
 
 func policies() []Policy {
 	return []Policy{
-		{Name: AgentProfileRead, Kind: KindRead, Cacheable: true},
+		{Name: AgentProfileRead, Kind: KindRead, Cacheable: true, TeamAvailable: true},
 		{Name: MemorySearch, Kind: KindRead, RequiresMemory: true, OutsideTransaction: true},
 		{Name: MCPListTools, Kind: KindRead, OutsideTransaction: true},
 		{Name: MCPCallTool, Kind: KindWrite, AlwaysApprove: true, OutsideTransaction: true},
-		{Name: PlanUpdate, Kind: KindControl},
-		{Name: AskUser, Kind: KindControl},
-		{Name: PrevisSceneRead, Kind: KindRead, Cacheable: true, CacheScope: CacheCanvasRevision, RequiresCanvas: true},
+		{Name: PlanUpdate, Kind: KindControl, TeamAvailable: true},
+		{Name: AskUser, Kind: KindControl, TeamAvailable: true},
+		{Name: PrevisSceneRead, Kind: KindRead, Cacheable: true, CacheScope: CacheCanvasRevision, RequiresCanvas: true, TeamAvailable: true},
 		{Name: PrevisPreview, Kind: KindPrepare, RequiresCanvas: true, RequiresWriteMode: true},
 		{Name: PrevisSceneCreate, Kind: KindWrite, RequiresCanvas: true},
 		{Name: PrevisApplyPatch, Kind: KindWrite, RequiresCanvas: true},
-		{Name: CanvasListNodeTypes, Kind: KindRead, RequiresCanvas: true},
-		{Name: CanvasGetState, Kind: KindRead, Cacheable: true, CacheScope: CacheCanvasRevision, OffsetDefaults: offsets, RequiresCanvas: true},
-		{Name: CanvasReadText, Kind: KindRead, CacheScope: CacheCanvasRevision, OffsetDefaults: offsets, RequiresCanvas: true, OutsideTransaction: true},
-		{Name: CanvasReadBatchTable, Kind: KindRead, OffsetDefaults: offsets, RequiresCanvas: true},
-		{Name: CanvasReadStoryboard, Kind: KindRead, Cacheable: true, CacheScope: CacheCanvasRevision, OffsetDefaults: offsets, RequiresCanvas: true},
+		{Name: CanvasListNodeTypes, Kind: KindRead, RequiresCanvas: true, TeamAvailable: true},
+		{Name: CanvasGetState, Kind: KindRead, Cacheable: true, CacheScope: CacheCanvasRevision, OffsetDefaults: offsets, RequiresCanvas: true, TeamAvailable: true},
+		{Name: CanvasReadText, Kind: KindRead, CacheScope: CacheCanvasRevision, OffsetDefaults: offsets, RequiresCanvas: true, OutsideTransaction: true, TeamAvailable: true},
+		{Name: CanvasReadBatchTable, Kind: KindRead, OffsetDefaults: offsets, RequiresCanvas: true, TeamAvailable: true},
+		{Name: CanvasReadStoryboard, Kind: KindRead, Cacheable: true, CacheScope: CacheCanvasRevision, OffsetDefaults: offsets, RequiresCanvas: true, TeamAvailable: true},
 		{Name: ImageTextDetect, Kind: KindPrepare, RequiresCanvas: true},
 		{Name: ImageAnnotationRender, Kind: KindPrepare, RequiresCanvas: true, OutsideTransaction: true},
 		{Name: SkillReadFile, Kind: KindRead, Cacheable: true, CacheScope: CacheSkillVersion, OffsetDefaults: offsets, RequiresSkills: true, OutsideTransaction: true},

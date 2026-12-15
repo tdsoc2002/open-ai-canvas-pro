@@ -141,6 +141,7 @@ import "./canvas-cloud-agent.css";
 import { appendAgentError, appendUniqueMessage, applyAgentEvent, positiveNumber, type ApprovalState } from "./canvas-cloud-agent-events";
 import { AgentContextRing, AgentConversation, AgentHeader, AgentHistory, AgentLauncher, AgentPermissionControl, ComposerModelPicker, ComposerTopSkillActions } from "./canvas-cloud-agent-panel-parts";
 import { useGlobalAgentStore, type AgentInsertedNode } from "@/stores/use-global-agent-store";
+import { workspaceTeamId } from "@/lib/workspace-routes";
 
 type AgentPanelView = "chat" | "history" | "settings";
 // 素材库弹窗只在用户点「从素材库选择」时加载，不进面板首包。
@@ -200,6 +201,7 @@ function agentSkillMarketOptions(scope: readonly unknown[], access: ReturnType<t
  * 页面通过 useGlobalAgentStore 发布画布或短剧上下文，发送时冻结当前目标。
  */
 export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidden = false }: { hidden?: boolean }) {
+    const teamWorkspace = Boolean(workspaceTeamId);
     const appearance = useAppearanceStore(selectCanvasAppearance);
     const joysee = useThemePack()?.workspaceStyle === "joysee";
     // 只订阅渲染要用的字段。画布每次选中、拖动或编辑都会重发上下文；订阅整份会让面板和全部消息跟着重渲染。
@@ -291,12 +293,13 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const approvalDetail = approval?.detail;
     // 选择器返回节点对象本身：没有审批或目标节点没变时引用不变，不会触发重渲染。
     const approvalTargetGenerating = useGlobalAgentStore((state) => (approvalDetail ? agentApprovalTargetGenerating(approvalDetail, state.canvas?.canvasNodes, state.canvas?.runningNodeId) : undefined));
-    const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
+    const [preferredPermissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
+    const permissionMode = teamWorkspace ? "read_only" : preferredPermissionMode;
     const [contextScope, setContextScope] = useState<AgentContextKey[]>(["canvas"]);
     const budgetSaveError = () => void appMessage.error("预算未能保存到当前浏览器");
-    const [maxCredits, setMaxCredits] = useAgentBudgetPreference(userId, "maxCredits", budgetSaveError);
-    const [maxGenerationTasks, setMaxGenerationTasks] = useAgentBudgetPreference(userId, "maxGenerationTasks", budgetSaveError);
-    const [maxVideoSeconds, setMaxVideoSeconds] = useAgentBudgetPreference(userId, "maxVideoSeconds", budgetSaveError);
+    const [maxCredits, setMaxCredits] = useAgentBudgetPreference(userId ? accountScope : undefined, "maxCredits", budgetSaveError);
+    const [maxGenerationTasks, setMaxGenerationTasks] = useAgentBudgetPreference(userId ? accountScope : undefined, "maxGenerationTasks", budgetSaveError);
+    const [maxVideoSeconds, setMaxVideoSeconds] = useAgentBudgetPreference(userId ? accountScope : undefined, "maxVideoSeconds", budgetSaveError);
     const [conversations, setConversations] = useState<CloudAgentConversation[]>([]);
     const conversationSnapshots = useRef(conversations);
     conversationSnapshots.current = conversations;
@@ -2366,13 +2369,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         onDragEnter: (event: ReactDragEvent) => {
             if (!acceptsPanelDrop(event)) return;
             event.preventDefault();
+            if (teamWorkspace) return;
             dropDepthRef.current += 1;
             setDropActive(true);
         },
         onDragOver: (event: ReactDragEvent) => {
             if (!acceptsPanelDrop(event)) return;
             event.preventDefault();
-            event.dataTransfer.dropEffect = insertAgentFiles ? "copy" : "none";
+            event.dataTransfer.dropEffect = !teamWorkspace && insertAgentFiles ? "copy" : "none";
         },
         onDragLeave: (event: ReactDragEvent) => {
             if (!acceptsPanelDrop(event)) return;
@@ -2384,7 +2388,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             event.preventDefault();
             dropDepthRef.current = 0;
             setDropActive(false);
-            if (view !== "chat") return;
+            if (teamWorkspace || view !== "chat") return;
             const assetId = event.dataTransfer.getData(CANVAS_IMAGE_ASSET_DND_TYPE);
             if (assetId) {
                 void addDraggedAsset(assetId);
@@ -2599,7 +2603,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                         theme={theme}
                         disabled={busy || otherAgentRunning || approvalSubmitting || connectionStatus !== "connected"}
                         onAnswer={(label) => void submit(label)}
-                        onRecordDecision={insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
+                        onRecordDecision={!teamWorkspace && insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
                     />
                 ) : null}
             </>
@@ -2664,6 +2668,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                             {view === "settings" ? (
                                 <motion.div key="settings" className="flex min-h-0 flex-1" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 18 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
                                     <CanvasCloudAgentSettings
+                                        teamWorkspace={teamWorkspace}
                                         initialSection={settingsSection}
                                         initialMcpTab={settingsMcpTab}
                                         theme={theme}
@@ -2880,7 +2885,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         onEscape={handleComposerEscape}
                                         tray={outboxTray}
                                         attachments={composerAttachments}
-                                        onAddFiles={addComposerFiles}
+                                        onAddFiles={teamWorkspace ? undefined : addComposerFiles}
                                         onRemoveAttachment={removeDraftAttachment}
                                         onRetryAttachment={retryDraftAttachment}
                                         addMenu={{
@@ -2900,27 +2905,31 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         slashSkills={installedSkills}
                                         includeAssetLibrary={false}
                                         topActions={
-                                            <ComposerTopSkillActions
-                                                skillsOpen={skillsOpen}
-                                                onSkillsOpenChange={openSkillLibrary}
-                                                onSkillIntent={prefetchSkillMarket}
-                                                selectedSkills={selectedSkills}
-                                                onRemoveSkill={(skillId) => setSelectedSkillIds((current) => current.filter((item) => item !== skillId))}
-                                            />
+                                            canUseSkills ? (
+                                                <ComposerTopSkillActions
+                                                    skillsOpen={skillsOpen}
+                                                    onSkillsOpenChange={openSkillLibrary}
+                                                    onSkillIntent={prefetchSkillMarket}
+                                                    selectedSkills={selectedSkills}
+                                                    onRemoveSkill={(skillId) => setSelectedSkillIds((current) => current.filter((item) => item !== skillId))}
+                                                />
+                                            ) : undefined
                                         }
                                         topRight={
-                                            <AgentConnectorsChip
-                                                onOpenMCP={(destination) => {
-                                                    setSettingsSection("mcp");
-                                                    setSettingsMcpTab(destination);
-                                                    setView("settings");
-                                                }}
-                                            />
+                                            teamWorkspace ? undefined : (
+                                                <AgentConnectorsChip
+                                                    onOpenMCP={(destination) => {
+                                                        setSettingsSection("mcp");
+                                                        setSettingsMcpTab(destination);
+                                                        setView("settings");
+                                                    }}
+                                                />
+                                            )
                                         }
                                         left={<ComposerModelPicker config={config} selectedModel={selectedModel} onModelChange={setModel} thinking={thinking} reasoningMode={reasoningMode} onReasoningModeChange={setReasoningMode} />}
                                         submitAccessory={
                                             <>
-                                                <AgentPermissionControl permissionMode={permissionMode} onPermissionChange={setPermissionMode} />
+                                                {teamWorkspace ? <span className="agent-permission-label">只读</span> : <AgentPermissionControl permissionMode={permissionMode} onPermissionChange={setPermissionMode} />}
                                                 <AgentContextRing view={contextUsageView} theme={theme} />
                                             </>
                                         }
@@ -2933,7 +2942,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             </AnimatePresence>
             {assetPickerOpen ? (
                 <Suspense fallback={null}>
-                    <AgentAssetPickerModal open multiple onInsert={pickAssets} onClose={() => setAssetPickerOpen(false)} />
+                    <AgentAssetPickerModal open multiple textOnly={teamWorkspace} onInsert={pickAssets} onClose={() => setAssetPickerOpen(false)} />
                 </Suspense>
             ) : null}
             {canUseSkills && (

@@ -88,8 +88,10 @@ func cloudAgentReadCacheKeyForState(repo *repository.Repository, userID string, 
 	switch agenttool.Of(call.Function.Name).CacheScope {
 	case agenttool.CacheCanvasRevision:
 		if repo != nil {
-			if canvas, err := repo.CanvasProjectForUser(userID, state.Request.CanvasID); err == nil && canvas != nil {
-				return fmt.Sprintf("%s:canvas-revision:%d", key, canvas.Revision)
+			if canvasOwnerID, err := cloudAgentCanvasOwner(repo, userID); err == nil {
+				if canvas, err := repo.CanvasProjectForUser(canvasOwnerID, state.Request.CanvasID); err == nil {
+					return fmt.Sprintf("%s:canvas-revision:%d", key, canvas.Revision)
+				}
 			}
 		}
 	case agenttool.CacheSkillVersion:
@@ -108,6 +110,13 @@ func cloudAgentReadCacheKeyForState(repo *repository.Repository, userID string, 
 func cloudAgentReadToolCached(repo *repository.Repository, userID string, state *cloudAgentRuntime, call cloudAgentCall, services ...*Service) (any, error) {
 	if err := cloudAgentRequireSkillToolAccess(repo, userID, call.Function.Name, services...); err != nil {
 		return nil, err
+	}
+	if agenttool.Of(call.Function.Name).RequiresCanvas && call.Function.Name != agenttool.ModelList {
+		canvasOwnerID, err := cloudAgentCanvasOwner(repo, userID)
+		if err != nil {
+			return nil, err
+		}
+		userID = canvasOwnerID
 	}
 	if !cloudAgentReadToolReadOnly(call.Function.Name) {
 		return cloudAgentReadTool(repo, userID, state, call, services...)

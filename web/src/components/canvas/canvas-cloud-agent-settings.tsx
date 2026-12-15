@@ -25,6 +25,7 @@ export type SettingsSection = "home" | "profile" | "memories" | "skills" | "mcp"
 export type AgentMCPSettingsTab = "connections" | "market";
 
 type AgentSettingsProps = {
+    teamWorkspace?: boolean;
     theme: CanvasTheme;
     resizeCorner?: ReactNode;
     config: AiConfig;
@@ -175,7 +176,7 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
             <section>
                 <SettingLabel label="执行权限" />
                 <div className="canvas-agent-permissions">
-                    {permissionOptions.map((option) => {
+                    {(props.teamWorkspace ? permissionOptions.slice(0, 1) : permissionOptions).map((option) => {
                         const Icon = option.icon;
                         const active = option.value === props.permissionMode;
                         return (
@@ -184,7 +185,8 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                                 type="button"
                                 className="flex min-w-0 items-center gap-2 rounded-xl p-3 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/30"
                                 style={{ background: theme.node.fill, color: theme.node.text, boxShadow: active ? `inset 0 0 0 1px ${theme.node.muted}` : "none" }}
-                                onClick={() => props.onPermissionChange(option.value)}
+                                onClick={props.teamWorkspace ? undefined : () => props.onPermissionChange(option.value)}
+                                disabled={props.teamWorkspace}
                                 aria-pressed={active}
                             >
                                 <Icon className="size-3.5 shrink-0" style={{ color: option.color }} />
@@ -200,11 +202,11 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                 <div className="space-y-1">
                     <SettingRow theme={theme} icon={<Cpu className="size-4" />} title="上下文" status={props.nodeCount === null ? "未绑定画布" : `${props.nodeCount} 个节点 · ${props.contextScope.length} 个范围`} onClick={() => onOpen("context")} />
                     <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="长期偏好" onClick={() => onOpen("profile")} />
-                    <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="个人记忆" onClick={() => onOpen("memories")} />
+                    {!props.teamWorkspace ? <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="个人记忆" onClick={() => onOpen("memories")} /> : null}
                     {canUseSkills && (
                         <SettingRow theme={theme} icon={<Blocks className="size-4" />} title="Skills · 用户技能库" status={props.installedSkills.length ? `已安装 ${props.installedSkills.length} 个` : "未安装"} onClick={() => onOpen("skills")} />
                     )}
-                    <SettingRow theme={theme} icon={<Wrench className="size-4" />} title="工具与连接" onClick={() => onOpen("mcp")} />
+                    {!props.teamWorkspace ? <SettingRow theme={theme} icon={<Wrench className="size-4" />} title="工具与连接" onClick={() => onOpen("mcp")} /> : null}
                     <SettingRow theme={theme} icon={<Gauge className="size-4" />} title="预算" status={props.maxCredits ? `${props.maxCredits} 积分 / 轮` : "未设置"} onClick={() => onOpen("budget")} />
                 </div>
             </section>
@@ -534,9 +536,13 @@ function ContextWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
 function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: CanvasTheme }) {
     return (
         <div className="thin-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-            <BudgetInput label="积分上限" hint="必填且大于 0" value={props.maxCredits} onChange={props.onMaxCreditsChange} theme={theme} />
-            <BudgetInput label="生成任务上限" hint="0 表示不限；只读模式不执行生成" value={props.maxGenerationTasks} onChange={props.onMaxGenerationTasksChange} theme={theme} />
-            <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />
+            <BudgetInput label={props.teamWorkspace ? "团队积分上限" : "积分上限"} hint="必填且大于 0" value={props.maxCredits} onChange={props.onMaxCreditsChange} theme={theme} />
+            {!props.teamWorkspace ? (
+                <>
+                    <BudgetInput label="生成任务上限" hint="0 表示不限；只读模式不执行生成" value={props.maxGenerationTasks} onChange={props.onMaxGenerationTasksChange} theme={theme} />
+                    <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />
+                </>
+            ) : null}
         </div>
     );
 }

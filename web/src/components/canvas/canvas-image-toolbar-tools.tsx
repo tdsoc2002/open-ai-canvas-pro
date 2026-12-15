@@ -46,7 +46,7 @@ type ImageToolHandlers = {
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
-    onPrevis: (node: CanvasNodeData) => void;
+    onPrevis?: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
     onCopyPrompt: (node: CanvasNodeData) => void;
     onReversePrompt: (node: CanvasNodeData) => void;
@@ -163,9 +163,10 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         section: "canvasB.imageTools.sectionPrevis",
         description: "canvasB.imageTools.previsDesc",
         icon: () => <Layers3 className="size-3.5" />,
+        available: (_node, handlers) => Boolean(handlers.onPrevis),
         group: "camera",
         order: 50,
-        run: (node, handlers) => handlers.onPrevis(node),
+        run: (node, handlers) => handlers.onPrevis?.(node),
     },
     // 图片工具：不调用模型的裁剪、尺寸和标记
     {

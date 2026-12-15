@@ -295,7 +295,7 @@ func (s *Service) runCloudAgentPiSession(ctx context.Context, userID, runID stri
 		return fmt.Errorf("decode state: %w", err)
 	}
 
-	if err := s.RequireSkillAccess(userID); err != nil {
+	if err := s.requireCloudAgentAccess(userID); err != nil {
 		return err
 	}
 
@@ -335,7 +335,7 @@ func (s *Service) runCloudAgentPiSession(ctx context.Context, userID, runID stri
 		return fmt.Errorf("load session: %w", sessionErr)
 	}
 
-	if err := s.RequireSkillAccess(userID); err != nil {
+	if err := s.requireCloudAgentAccess(userID); err != nil {
 		return err
 	}
 

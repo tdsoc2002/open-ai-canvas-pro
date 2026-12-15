@@ -64,13 +64,23 @@ func (r *Repository) LockTeam(teamID string) (*model.Team, error) {
 	return &team, err
 }
 
-func (r *Repository) activeTeamMemberships(userID string) *gorm.DB {
+func (r *Repository) activeTeamMembershipScope() *gorm.DB {
 	return r.db.Model(&model.TeamMembership{}).
 		Joins("JOIN teams ON teams.id = team_memberships.team_id AND teams.status = ?", model.TeamActive).
 		Joins("LEFT JOIN teams AS company ON company.id = teams.parent_id").
 		Where("teams.parent_id = '' OR (company.status = ? AND EXISTS (SELECT 1 FROM team_memberships pm WHERE pm.team_id = company.id AND pm.user_id = team_memberships.user_id AND pm.status = ?))", model.TeamActive, model.TeamActive).
 		Joins("JOIN users AS actor ON actor.id = team_memberships.user_id AND actor.status = ?", model.UserStatusActive).
-		Where("team_memberships.user_id = ? AND team_memberships.status = ?", userID, model.TeamActive)
+		Where("team_memberships.status = ?", model.TeamActive)
+}
+
+func (r *Repository) activeTeamMemberships(userID string) *gorm.DB {
+	return r.activeTeamMembershipScope().Where("team_memberships.user_id = ?", userID)
+}
+
+func (r *Repository) ActiveTeamAgentMembership(id string) (*model.TeamMembership, error) {
+	var member model.TeamMembership
+	err := r.activeTeamMembershipScope().Select("team_memberships.*").Where("team_memberships.id = ?", id).Take(&member).Error
+	return &member, err
 }
 
 func (r *Repository) TeamMembershipForUser(teamID, userID string) (*model.TeamMembership, error) {
