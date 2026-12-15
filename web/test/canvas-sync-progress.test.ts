@@ -141,7 +141,7 @@ export async function upsertRemoteAsset(asset) { fixture.assetWrites.push(struct
 export const assetForRemoteSync = asset => asset;
 export const getRemoteAssetsByIds = async ids => ({ assets: ids.map(id => fixture.remoteAssetsById.get(id)).filter(Boolean) });
 export const parseAssetRecordList = records => records;
-export const deleteRemoteAssets = unexpected, deleteRemoteCanvasProject = unexpected, getRemoteUserDataSnapshot = unexpected, listRemoteAssetsPage = unexpected;
+export const changeTeamAssetStatus = unexpected, deleteRemoteAssets = unexpected, deleteRemoteCanvasProject = unexpected, getRemoteUserDataSnapshot = unexpected, listRemoteAssetsPage = unexpected;
 export const getImageBlob = async key => fixture.missingBlobs?.has(key) ? null : unexpected(), getMediaBlob = getImageBlob, rebaseAssetSnapshot = unexpected, canvasNodeToAsset = unexpected;
 const defaultLeases = { reset() {}, session: () => "test-session", versions: () => ({}), proofs: async () => { if (fixture.proofError) throw fixture.proofError; return []; }, acknowledged() {}, invalidate() {}, async yield() {} };
 export let canvasEditLeases = defaultLeases;

@@ -108,7 +108,8 @@ describe("Agent submission sync preflight contract", () => {
 
         const sync = readFileSync(resolve(import.meta.dir, "../src/services/user-data-sync.ts"), "utf8");
         expect(sync.includes("await waitForCanvasSync(performRemoteUserDataSave([], assetId));")).toBe(true);
-        expect(sync.includes("if (assetId) await saveRemoteUserDataBatch(new Map(), { projectId, assetId });")).toBe(true);
+        expect(sync).toMatch(/if \(assetId\) \{\s*await saveRemoteUserDataBatch\(new Map\(\), \{ projectId, assetId \}\);/);
+        expect(sync).toContain("sameEntitySnapshot(acknowledgedAssets.get(assetId), current)");
         expect(sync.includes("if (options.assetId && asset.id !== options.assetId) return false;")).toBe(true);
     });
 });
