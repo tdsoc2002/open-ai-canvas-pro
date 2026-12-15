@@ -235,7 +235,7 @@ func (s *Service) copyPublishedResource(ctx context.Context, ownerKey string, so
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	resource, _, err := s.storeResource(ownerKey, source.Kind, "", source.MimeType, source.Size, source.Width, source.Height, source.DurationMs, &publicationReader{io.LimitedReader{R: body, N: source.Size}}, nil, true)
+	resource, _, err := s.storeResource(ownerKey, source.Kind, "", source.MimeType, source.Size, source.Width, source.Height, source.DurationMs, &publicationReader{io.LimitedReader{R: body, N: source.Size}}, nil, false)
 	return resource, err
 }
 

@@ -470,7 +470,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 
 | 字段 | 说明 |
 | --- | --- |
-| `resource_id`（唯一）、`user_id`、`task_id` | 兜底的资源及来源任务；同一资源只保留一条记录，再次兜底时覆盖并重新排队 |
+| `resource_id`（唯一）、`user_id`、`task_id` | 资源、归属空间及来源任务。管理员手工迁移团队本地原件时任务 ID 为空，已有补传记录不会被手工迁移覆盖 |
 | `local_object_key`、`size` | 本地兜底文件，相对数据目录 `resources/` |
 | `target_provider`、`target_endpoint`、`target_bucket`、`target_storage_setting_id`、`target_object_key` | 首次直传时的存储位置与对象键；补传始终写同一对象，不产生孤儿对象 |
 | `status` | `pending`、`processing`、`done`、`cancelled`、`failed`（本地文件丢失，需人工处理） |

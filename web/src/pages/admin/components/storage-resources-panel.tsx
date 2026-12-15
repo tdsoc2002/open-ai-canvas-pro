@@ -8,7 +8,7 @@ import { useSearchParams } from "react-router";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { adminResourceFileUrl, deleteAdminResources, downloadAdminResource, getAdminStorageStats, listAdminResources, type AdminStorageResource, type AdminStorageStats } from "@/services/api/admin-storage";
+import { adminResourceFileUrl, deleteAdminResources, downloadAdminResource, getAdminStorageStats, listAdminResources, queueTeamResourceOffloads, type AdminStorageResource, type AdminStorageStats } from "@/services/api/admin-storage";
 import { AdminBatchBar, AdminDataTable, AdminFilterChip, AdminStatTile, AdminStatusBadge, AdminTableEmpty } from "./admin-ui";
 import { Select } from "@/components/ui/base/select";
 import { AdminSearchInput } from "./admin-search-input";
@@ -35,6 +35,7 @@ export default function StorageResourcesPanel() {
     const [downloadingId, setDownloadingId] = useState("");
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [deleting, setDeleting] = useState(false);
+    const [migrating, setMigrating] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const requestSequence = useRef(0);
     const hasFilters = Boolean(keyword || userQuery || kind !== "all" || status !== "all" || provider !== "all");
@@ -148,6 +149,29 @@ export default function StorageResourcesPanel() {
         [downloadingId, deleting],
     );
 
+    const confirmMigration = () => {
+        modal.confirm({
+            title: `将选中的 ${selectedIds.length} 个团队原件迁移至平台对象存储？`,
+            content: "仅支持已就绪的团队本地资源。后台回读校验通过后切换存储并按保留策略清理本地副本。",
+            okText: "加入迁移队列",
+            cancelText: "取消",
+            onOk: async () => {
+                setMigrating(true);
+                try {
+                    const { queued } = await queueTeamResourceOffloads(selectedIds);
+                    message.info(`新增 ${queued} 个迁移任务，已有记录跳过 ${selectedIds.length - queued} 个`);
+                    setSelectedIds([]);
+                    setRefreshKey((value) => value + 1);
+                } catch (error) {
+                    message.error(error instanceof Error ? error.message : "团队资源迁移请求失败");
+                    throw error;
+                } finally {
+                    setMigrating(false);
+                }
+            },
+        });
+    };
+
     const download = async (resource: AdminStorageResource) => {
         setDownloadingId(resource.id);
         try {
@@ -241,7 +265,10 @@ export default function StorageResourcesPanel() {
                 onReset={() => updateUrl({ filter: "", user: "", userId: "", kind: "all", status: "all", provider: "all", page: 1 })}
                 batchActions={
                     <AdminBatchBar count={selectedIds.length} onClear={() => setSelectedIds([])}>
-                        <Button danger size="small" icon={<Trash2 className="size-3.5" />} loading={deleting} onClick={() => confirmDelete(selectedIds)}>
+                        <Button size="small" loading={migrating} disabled={deleting} onClick={confirmMigration}>
+                            迁移团队原件
+                        </Button>
+                        <Button danger size="small" icon={<Trash2 className="size-3.5" />} loading={deleting} disabled={migrating} onClick={() => confirmDelete(selectedIds)}>
                             批量删除
                         </Button>
                     </AdminBatchBar>
@@ -403,9 +430,9 @@ function formatDuration(durationMs: number) {
 }
 
 function OffloadAlert({ offload }: { offload: AdminStorageStats["offload"] }) {
-    const parts = [`${offload.pending.toLocaleString()} 个作品（${formatBytes(offload.pendingBytes)}）等待同步到对象存储`];
+    const parts = [`${offload.pending.toLocaleString()} 个资源（${formatBytes(offload.pendingBytes)}）等待同步到对象存储`];
     if (offload.oldestPending) parts.push(`最早一条保存于 ${new Date(offload.oldestPending).toLocaleString("zh-CN", { hour12: false })}`);
     if (offload.lastErrorCode) parts.push(`最近错误 ${offload.lastErrorCode}`);
-    const failed = offload.failed > 0 ? `另有 ${offload.failed.toLocaleString()} 个作品的本地文件丢失，无法自动同步，请在请求日志中按任务排查。` : undefined;
-    return <Alert type={offload.failed > 0 ? "error" : "warning"} showIcon message="对象存储写入失败，部分作品暂存在服务器" description={[parts.join("；") + "。用户访问不受影响，存储恢复后会自动同步。", failed].filter(Boolean).join(" ")} />;
+    const failed = offload.failed > 0 ? `另有 ${offload.failed.toLocaleString()} 个资源的本地文件丢失，无法自动同步。` : undefined;
+    return <Alert type={offload.failed > 0 ? "error" : offload.lastErrorCode ? "warning" : "info"} showIcon message="对象存储同步队列" description={[parts.join("，") + "。", failed].filter(Boolean).join(" ")} />;
 }

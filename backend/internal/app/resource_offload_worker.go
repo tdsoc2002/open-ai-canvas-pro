@@ -207,6 +207,10 @@ func (s *Service) cleanupOffloadCopy(job *model.ResourceOffloadJob) error {
 		return err
 	}
 	if err = s.verifyArchivedBytes(resource, digest); err != nil {
+		if job.TaskID == "" {
+			// 手工迁移没有生成任务检查点，保留本地副本等待再次核验。
+			return err
+		}
 		return s.restoreOffloadCopy(resource, job, digest)
 	}
 	return s.repo.CleanupVerifiedCopy(job, func() error {

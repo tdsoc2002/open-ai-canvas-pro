@@ -323,15 +323,9 @@ func (s *Service) storeResourceWithWriter(userID string, kind string, fileName s
 	var useOSS bool
 	var err error
 	if !forceLocal {
-		setting, storageSettingID, useOSS, err = s.activeResourceOSSSetting()
+		setting, storageSettingID, useOSS, err = s.resourceWriteStorage()
 		if err != nil {
 			return nil, false, err
-		}
-		if useOSS && storageSettingID == "" {
-			storageSettingID, err = s.platformResourceStorageBinding(setting)
-			if err != nil {
-				return nil, false, err
-			}
 		}
 	}
 	provider := "local"

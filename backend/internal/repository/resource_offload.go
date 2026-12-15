@@ -22,6 +22,15 @@ func (r *Repository) UpsertResourceOffloadJob(job *model.ResourceOffloadJob) err
 	}).Create(job).Error
 }
 
+// 手工迁移不得覆盖已有补传的租约、任务检查点或待清理的原件记录。
+func (r *Repository) QueueResourceOffloads(jobs []model.ResourceOffloadJob) (int64, error) {
+	result := r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "resource_id"}},
+		DoNothing: true,
+	}).Create(&jobs)
+	return result.RowsAffected, result.Error
+}
+
 func (r *Repository) ClaimNextResourceOffloadJob(owner string, leaseDuration time.Duration) (*model.ResourceOffloadJob, error) {
 	var job model.ResourceOffloadJob
 	now := time.Now()

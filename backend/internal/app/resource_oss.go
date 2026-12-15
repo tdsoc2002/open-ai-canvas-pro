@@ -30,6 +30,14 @@ func (s *Service) activeResourceOSSSetting() (ossSettingValue, string, bool, err
 	return systemValue, systemValue.StorageLocationID, true, err
 }
 
+func (s *Service) resourceWriteStorage() (ossSettingValue, string, bool, error) {
+	setting, id, enabled, err := s.activeResourceOSSSetting()
+	if err == nil && enabled && id == "" {
+		id, err = s.platformResourceStorageBinding(setting)
+	}
+	return setting, id, enabled, err
+}
+
 func (s *Service) ossSettingForResource(userID string, resource *model.Resource) (ossSettingValue, error) {
 	return s.resolveResourceOSSSetting(userID, resource, false)
 }

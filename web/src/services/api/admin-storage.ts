@@ -42,7 +42,7 @@ export type AdminStorageStats = {
     remoteBytes: number;
     byKind: Array<AdminStorageDimensionStat & { kind: string }>;
     byProvider: Array<AdminStorageDimensionStat & { provider: string }>;
-    /** 对象存储写入失败后先保存到服务器、等待补传的生成作品。 */
+    /** 生成作品补传和团队原件迁移。 */
     offload: AdminStorageOffloadSummary;
 };
 export type AdminStorageOffloadSummary = {
@@ -92,6 +92,10 @@ export async function getAdminStorageStats(signal?: AbortSignal) {
 
 export function deleteAdminResources(resourceIds: string[]) {
     return http.post<AdminResourceDeleteResult>("/admin/resources/delete", { resourceIds });
+}
+
+export function queueTeamResourceOffloads(resourceIds: string[]) {
+    return http.post<{ queued: number }>("/admin/resources/team-offload", { resourceIds });
 }
 
 export function adminResourceFileUrl(id: string, download = false) {

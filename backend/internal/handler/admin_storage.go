@@ -9,6 +9,27 @@ import (
 )
 
 func RegisterAdminStorageRoutes(r *gin.RouterGroup, svc *service.Service) {
+	r.POST("/admin/resources/team-offload", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var req struct {
+			ResourceIDs []string `json:"resourceIds"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			failService(c, service.BadAuthRequest("迁移资源请求无效"))
+			return
+		}
+		queued, err := svc.QueueTeamResourceOffloads(user, req.ResourceIDs)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"queued": queued})
+	})
+
 	r.POST("/admin/resources/delete", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

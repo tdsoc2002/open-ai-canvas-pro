@@ -885,6 +885,42 @@ func TestHydrateNewAPIChannel1ResourceUsesSignedLocalURL(t *testing.T) {
 	}
 }
 
+func TestQueueTeamResourceOffloadsKeepsExistingJobAndOriginal(t *testing.T) {
+	svc := newResourceTestService(t)
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	owner := model.TeamContentKey("team")
+	for _, id := range []string{owner, "personal"} {
+		resource := &model.Resource{ID: id, UserID: id, Kind: "image", MimeType: "image/png", Provider: "local", ObjectKey: id + ".png", Size: 7, Status: model.ResourceStatusReady}
+		if err := svc.repo.CreateResource(resource); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.QueueTeamResourceOffloads(admin, []string{owner}); err == nil {
+		t.Fatal("未启用对象存储仍可迁移")
+	}
+	settingJSON, _ := json.Marshal(ossSettingValue{
+		Enabled: true, Provider: aliyunOSSProvider, Endpoint: "https://oss-cn-test.aliyuncs.com",
+		Bucket: "private-bucket", AccessKeyID: "access-id", AccessKeySecret: "secret-value",
+	})
+	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: string(settingJSON)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.QueueTeamResourceOffloads(&model.User{Role: model.UserRoleUser}, []string{owner}); err == nil {
+		t.Fatal("普通用户不能迁移团队原件")
+	}
+	if _, err := svc.QueueTeamResourceOffloads(admin, []string{owner, "personal"}); err == nil {
+		t.Fatal("混入个人资源必须整批拒绝")
+	}
+	for _, want := range []int64{1, 0} {
+		if count, err := svc.QueueTeamResourceOffloads(admin, []string{owner}); err != nil || count != want {
+			t.Fatalf("迁移入队数量 %d，期望 %d: %v", count, want, err)
+		}
+	}
+	if current, err := svc.repo.ResourceForUser(owner, owner); err != nil || current.Provider != "local" {
+		t.Fatal("校验远端前不能切换原件")
+	}
+}
+
 func TestHydratePreferredURLUsesObjectStorageAndFallsBackLocal(t *testing.T) {
 	svc := newResourceTestService(t)
 	settingJSON, _ := json.Marshal(ossSettingValue{

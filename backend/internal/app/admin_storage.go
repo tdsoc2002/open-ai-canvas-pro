@@ -53,7 +53,7 @@ type AdminStorageStats struct {
 	repository.ResourceStorageSummary
 	ByKind     []repository.ResourceKindStat     `json:"byKind"`
 	ByProvider []repository.ResourceProviderStat `json:"byProvider"`
-	// Offload 是对象存储写入失败后先保存在本地、等待补传的生成作品。
+	// 包括生成作品补传和管理员选择的历史团队原件迁移。
 	Offload repository.ResourceOffloadSummary `json:"offload"`
 }
 
@@ -94,6 +94,47 @@ func (s *Service) AdminResourcePage(actor *model.User, query AdminResourceQuery)
 		})
 	}
 	return &AdminResourcePage{Items: items, Total: total, Page: page, Limit: limit}, nil
+}
+
+func (s *Service) QueueTeamResourceOffloads(actor *model.User, ids []string) (int64, error) {
+	if err := s.RequireAdmin(actor); err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 || len(ids) > 100 {
+		return 0, BadAuthRequest("每次请选择 1–100 个团队资源")
+	}
+	resources, err := s.repo.AdminResourcesByIDs(ids)
+	if err != nil {
+		return 0, err
+	}
+	if len(resources) != len(ids) {
+		return 0, BadAuthRequest("资源不存在或重复，请刷新后重新选择")
+	}
+	for _, resource := range resources {
+		teamID, team := model.TeamIDFromContentKey(resource.UserID)
+		if !team || teamID == "" || resource.Status != model.ResourceStatusReady || resource.Provider != "local" || resource.ObjectKey == "" || resource.Size <= 0 {
+			return 0, BadAuthRequest("仅可迁移已就绪的团队服务器本地资源")
+		}
+	}
+	setting, locationID, enabled, err := s.resourceWriteStorage()
+	if err != nil {
+		return 0, err
+	}
+	if !enabled {
+		return 0, BadAuthRequest("请先启用平台对象存储")
+	}
+	now := time.Now()
+	jobs := make([]model.ResourceOffloadJob, 0, len(resources))
+	for _, resource := range resources {
+		jobs = append(jobs, model.ResourceOffloadJob{
+			ID: newID(), UserID: resource.UserID, ResourceID: resource.ID, Size: resource.Size,
+			LocalObjectKey: resource.ObjectKey, TargetStorageSettingID: locationID,
+			TargetProvider: setting.Provider, TargetEndpoint: setting.Endpoint, TargetBucket: setting.Bucket,
+			TargetObjectKey: ossObjectKey(setting, resource.UserID, resource.Kind, resource.ObjectKey, resource.MimeType, now),
+			Status:          model.ResourceOffloadStatusPending, NextAttemptAt: now,
+		})
+	}
+	return s.repo.QueueResourceOffloads(jobs)
 }
 
 func (s *Service) AdminStorageStats(actor *model.User) (*AdminStorageStats, error) {
