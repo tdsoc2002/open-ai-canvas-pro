@@ -386,17 +386,18 @@ func (s *Service) runCloudAgentPiSession(ctx context.Context, userID, runID stri
 				pausedForApproval.Store(true)
 				return map[string]any{"pause": true, "reason": "awaiting_approval"}, nil
 			}
-			return result, err
+			return result, s.cloudAgentPiConflict(userID, runID, "Agent 模型步骤", err)
 		},
 		Tool: func(callCtx context.Context, payload map[string]json.RawMessage) (any, error) {
 			result, err := s.cloudAgentPiTool(callCtx, userID, runID, payload)
 			if paused, ok := result.(map[string]any); ok && paused["pause"] == true {
 				pausedForApproval.Store(true)
 			}
-			return result, err
+			return result, s.cloudAgentPiConflict(userID, runID, "Agent 工具执行", err)
 		},
 		Event: func(callCtx context.Context, payload map[string]json.RawMessage) (any, error) {
-			return s.cloudAgentPiEvent(callCtx, userID, runID, payload)
+			result, err := s.cloudAgentPiEvent(callCtx, userID, runID, payload)
+			return result, s.cloudAgentPiConflict(userID, runID, "Agent 会话状态", err)
 		},
 	})
 	if err != nil {
@@ -426,7 +427,27 @@ func (s *Service) runCloudAgentPiSession(ctx context.Context, userID, runID stri
 	}
 
 	// 9. 完成运行
-	return s.completeCloudAgentPiRun(userID, runID)
+	return s.cloudAgentPiConflict(userID, runID, "Agent 运行状态", s.completeCloudAgentPiRun(userID, runID))
+}
+
+// 桥接只传递错误文本，在这里识别已耗尽重试的冲突，按已提交的画布回执提示用户。
+func (s *Service) cloudAgentPiConflict(userID, runID, phase string, err error) error {
+	if !errors.Is(err, repository.ErrCreationConflict) {
+		return err
+	}
+	log.Printf("[Agent] %s conflict run=%s: %v", phase, runID, err)
+	mutation, readErr := s.repo.LatestCloudAgentCanvasMutation(userID, runID)
+	switch {
+	case errors.Is(readErr, gorm.ErrRecordNotFound):
+		return fmt.Errorf("%s发生版本冲突。本轮尚无画布写入记录，请核对工具执行结果后重试本轮。", phase)
+	case readErr != nil:
+		log.Printf("[Agent] cannot read canvas receipt run=%s: %v", runID, readErr)
+		return fmt.Errorf("%s发生版本冲突。暂时无法确认画布写入结果，请先核对画布，避免重复操作。", phase)
+	case mutation.Operation == "canvas_apply_ops" && mutation.Status != "undone":
+		return fmt.Errorf("%s发生版本冲突。本轮已写入画布，请先检查节点，只补充未完成的操作。", phase)
+	default:
+		return fmt.Errorf("%s发生版本冲突。本轮有画布变更记录，请先检查画布，只补充未完成的操作。", phase)
+	}
 }
 
 func (s *Service) cloudAgentRunPausedForInput(userID, runID string) bool {

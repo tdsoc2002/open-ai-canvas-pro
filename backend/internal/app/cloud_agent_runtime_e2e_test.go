@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
 	agentruntime "yingce/backend/internal/agent/runtime"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 // 端到端：生产入口 CreateCloudAgentRun → 真实 Node 运行时 → /model 桥接 → 任务 worker →
@@ -162,6 +164,15 @@ func agentRuntimeDirForTest() (string, error) {
 
 // 端到端：审批模式下写画布 → 等待审批 → 用户批准 → Go 执行一次写入 → 运行时恢复 → 完成。
 func TestCloudAgentRuntimeApprovalWriteRoundTrip(t *testing.T) {
+	testCloudAgentApprovalWrite(t, false)
+}
+
+func TestTeamAgentRuntimeCorrectsInvalidCanvasWrite(t *testing.T) {
+	testCloudAgentApprovalWrite(t, true)
+}
+
+func testCloudAgentApprovalWrite(t *testing.T, team bool) {
+	t.Helper()
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
@@ -172,17 +183,30 @@ func TestCloudAgentRuntimeApprovalWriteRoundTrip(t *testing.T) {
 	t.Setenv("REDIS_URL", "")
 
 	canvas := model.CanvasProject{ID: "agent-canvas", UserID: "user", Title: "test", PayloadJSON: `{"nodes":[]}`}
+	owner := "user"
+	if team {
+		canvas.UserID = model.TeamContentKey("team")
+		owner = model.TeamAgentContentKey("worker-member")
+	}
 	doc, err := creationDocument(canvas.PayloadJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeArgs, _ := json.Marshal(map[string]any{
-		"snapshotHash": cloudAgentCanvasHash(doc),
-		"ops":          []map[string]any{{"type": "add_node", "id": "agent-note", "nodeType": "text", "title": "Agent note", "content": "由 Agent 写入", "x": 24, "y": 48}},
-	})
-	writeCall, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]any{
-		"content": "", "tool_calls": []any{map[string]any{"id": "write-1", "type": "function", "function": map[string]any{"name": "canvas_apply_ops", "arguments": string(writeArgs)}}},
-	}}}})
+	op := map[string]any{"type": "add_node", "id": "agent-note", "nodeType": "text", "title": "Agent note", "content": "由 Agent 写入", "x": 24, "y": 48}
+	args := map[string]any{"snapshotHash": cloudAgentCanvasHash(doc), "ops": []map[string]any{op}}
+	writeArgs, _ := json.Marshal(args)
+	toolCall := func(id, name, args string) []byte {
+		response, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]any{
+			"content": "", "tool_calls": []any{map[string]any{"id": id, "type": "function", "function": map[string]any{"name": name, "arguments": args}}},
+		}}}})
+		return response
+	}
+	steps := [][]byte{toolCall("write-1", "canvas_apply_ops", string(writeArgs))}
+	if team {
+		delete(op, "type")
+		invalid, _ := json.Marshal(args)
+		steps = append([][]byte{toolCall("read-1", "canvas_get_state", "{}"), toolCall("invalid-1", "canvas_apply_ops", string(invalid))}, steps...)
+	}
 
 	var mu sync.Mutex
 	calls := 0
@@ -193,15 +217,21 @@ func TestCloudAgentRuntimeApprovalWriteRoundTrip(t *testing.T) {
 		call := calls
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		if call == 1 {
-			_, _ = w.Write(writeCall)
+		if call <= len(steps) {
+			_, _ = w.Write(steps[call-1])
 			return
 		}
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"已写入画布"}}]}`))
 	}))
 	defer upstream.Close()
 
-	s, db, _, _ := creationTestService(t)
+	var s *Service
+	var db *gorm.DB
+	if team {
+		s, db = newTeamGenerationTestService(t)
+	} else {
+		s, db, _, _ = creationTestService(t)
+	}
 	s = New(s.repo, s.dataDir)
 	t.Cleanup(func() { _ = s.Close() })
 	if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Updates(map[string]any{"base_url": upstream.URL, "api_key": "test-only"}).Error; err != nil {
@@ -226,24 +256,38 @@ func TestCloudAgentRuntimeApprovalWriteRoundTrip(t *testing.T) {
 
 	req := agentTestRequest()
 	req.PermissionMode = "request_approval"
-	run, err := s.CreateCloudAgentRun("user", req, "")
+	run, err := s.CreateCloudAgentRun(owner, req, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting := waitCloudAgentStatus(t, s, run.ID, "waiting_approval")
+	waiting := waitCloudAgentStatus(t, s, owner, run.ID, "waiting_approval")
 	if waiting.Approval == nil {
 		t.Fatalf("approval missing: status=%s", waiting.Status)
 	}
-	if err := s.DecideCloudAgentApproval("user", run.ID, waiting.Approval.ID, "approve", "确认写入"); err != nil {
+	if team {
+		raw, _ := json.Marshal(waiting.Events)
+		if strings.Count(string(raw), `"tool_failed"`) != 1 || !strings.Contains(string(raw), "schema_error") {
+			t.Fatal("missing or duplicated validation failure")
+		}
+		if err := s.cloudAgentPiConflict(owner, run.ID, "Agent 会话状态", repository.ErrCreationConflict); !strings.Contains(err.Error(), "尚无画布写入记录") {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DecideCloudAgentApproval(owner, run.ID, waiting.Approval.ID, "approve", "确认写入"); err != nil {
 		t.Fatal(err)
 	}
-	final := waitCloudAgentStatus(t, s, run.ID, "completed")
+	final := waitCloudAgentStatus(t, s, owner, run.ID, "completed")
 	var stored model.CanvasProject
-	if err := db.First(&stored, "id = ? AND user_id = ?", canvas.ID, "user").Error; err != nil {
+	if err := db.First(&stored, "id = ? AND user_id = ?", canvas.ID, canvas.UserID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(stored.PayloadJSON, "由 Agent 写入") != 1 {
 		t.Fatalf("approved write must be applied exactly once: %s", stored.PayloadJSON)
+	}
+	if team {
+		if err := s.cloudAgentPiConflict(owner, run.ID, "Agent 会话状态", repository.ErrCreationConflict); !strings.Contains(err.Error(), "已写入画布") {
+			t.Fatal(err)
+		}
 	}
 	raw, _ := json.Marshal(final.Events)
 	if !strings.Contains(string(raw), "已写入画布") {
@@ -251,16 +295,16 @@ func TestCloudAgentRuntimeApprovalWriteRoundTrip(t *testing.T) {
 	}
 }
 
-func waitCloudAgentStatus(t *testing.T, s *Service, runID, want string) *CloudAgentRun {
+func waitCloudAgentStatus(t *testing.T, s *Service, owner, runID, want string) *CloudAgentRun {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
-		execution, err := s.repo.CloudAgent("user", runID)
+		execution, err := s.repo.CloudAgent(owner, runID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if execution.Status == want {
-			run, err := s.CloudAgentRun("user", runID)
+			run, err := s.CloudAgentRun(owner, runID)
 			if err != nil {
 				t.Fatal(err)
 			}

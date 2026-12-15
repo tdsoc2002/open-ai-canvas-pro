@@ -398,6 +398,18 @@ func (r *Repository) RecentCloudAgentEventsForUser(userID string, runLimit int) 
 
 // Lock before reading: checkpoints, canvas writes and task reservations commit together.
 func (r *Repository) MutateCloudAgent(userID, id string, revision int64, fn func(*model.CloudAgentExecution, *Repository) error) error {
+	return r.mutateCloudAgent(userID, id, &revision, fn)
+}
+
+// MutateCloudAgentEvent applies a relative runtime event to the locked checkpoint.
+// Decisions based on a prior snapshot must use MutateCloudAgent with its revision.
+func (r *Repository) MutateCloudAgentEvent(userID, id string, apply func(*model.CloudAgentExecution) error) error {
+	return r.mutateCloudAgent(userID, id, nil, func(run *model.CloudAgentExecution, _ *Repository) error {
+		return apply(run)
+	})
+}
+
+func (r *Repository) mutateCloudAgent(userID, id string, revision *int64, fn func(*model.CloudAgentExecution, *Repository) error) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		repo := New(tx)
 		// Keep storage -> execution as the common lock order, including nested
@@ -405,11 +417,18 @@ func (r *Repository) MutateCloudAgent(userID, id string, revision int64, fn func
 		if err := repo.beginAgentStorageWrite(userID); err != nil {
 			return err
 		}
-		q := tx.Model(&model.CloudAgentExecution{}).Where("id = ? AND user_id = ? AND revision = ?", id, userID, revision).UpdateColumn("revision", gorm.Expr("revision + 1"))
+		q := tx.Model(&model.CloudAgentExecution{}).Where("id = ? AND user_id = ?", id, userID)
+		if revision != nil {
+			q = q.Where("revision = ?", *revision)
+		}
+		q = q.UpdateColumn("revision", gorm.Expr("revision + 1"))
 		if q.Error != nil {
 			return q.Error
 		}
 		if q.RowsAffected != 1 {
+			if revision == nil {
+				return gorm.ErrRecordNotFound
+			}
 			return ErrCreationConflict
 		}
 		run, err := New(tx).CloudAgent(userID, id)

@@ -1,43 +1,38 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 
 	"yingce/backend/internal/model"
-	"yingce/backend/internal/repository"
 )
 
-// Canvas Event Handlers - 事件处理器
-
-// handleMessageStart 处理消息开始事件
-func (s *Service) handleMessageStart(userID, runID string, data map[string]any) (any, error) {
-	// 记录消息开始
-	slog.Debug("agent message_start", "run", runID)
-
-	// 更新运行状态
-	run, err := s.repo.CloudAgent(userID, runID)
-	if err != nil {
-		return nil, err
-	}
-
-	state, err := cloudAgentDecode(run)
-	if err != nil {
-		return nil, err
-	}
-
-	// 标记正在生成响应
-	state.IsGenerating = true
-
-	if err := s.saveCloudAgentRuntimeState(userID, runID, &state); err != nil {
-		return nil, err
-	}
-
-	return map[string]any{"ok": true}, nil
+// 运行时事件与模型调度并发到达。先锁定运行，再在最新检查点上应用本次增量，
+// 避免旧状态覆盖其他事件的计数、工具回执和已追加的日志。
+func (s *Service) mutateCloudAgentPiEvent(userID, runID string, apply func(*model.CloudAgentExecution, *cloudAgentRuntime) error) error {
+	return s.repo.MutateCloudAgentEvent(userID, runID, func(current *model.CloudAgentExecution) error {
+		if cloudAgentRunTerminal(current.Status) {
+			return nil
+		}
+		state, err := cloudAgentDecode(current)
+		if err != nil {
+			return err
+		}
+		if err := apply(current, &state); err != nil {
+			return err
+		}
+		return cloudAgentSave(current, &state)
+	})
 }
 
-// handleMessageDelta 处理消息增量事件
+func (s *Service) handleMessageStart(userID, runID string, data map[string]any) (any, error) {
+	err := s.mutateCloudAgentPiEvent(userID, runID, func(_ *model.CloudAgentExecution, state *cloudAgentRuntime) error {
+		state.IsGenerating = true
+		return nil
+	})
+	return map[string]any{"ok": err == nil}, err
+}
+
 func (s *Service) handleMessageDelta(userID, runID string, data map[string]any) (any, error) {
 	delta, _ := data["delta"].(string)
 	messageID, _ := data["messageId"].(string)
@@ -48,13 +43,12 @@ func (s *Service) handleMessageDelta(userID, runID string, data map[string]any) 
 		"delta":     delta,
 		"messageId": messageID,
 	}); err != nil {
-		slog.Warn("agent message_delta broadcast failed", "run", runID, "error", err)
+		return nil, err
 	}
 
 	return map[string]any{"ok": true}, nil
 }
 
-// handleMessageEnd 处理消息结束事件（关键修复点）
 func (s *Service) handleMessageEnd(userID, runID string, data map[string]any) (any, error) {
 	slog.Debug("agent message_end", "run", runID, "role", data["role"])
 
@@ -72,103 +66,33 @@ func (s *Service) handleMessageEnd(userID, runID string, data map[string]any) (a
 		return map[string]any{"ok": true, "ignored": true, "reason": fmt.Sprintf("non-assistant role: %s", role)}, nil
 	}
 
-	// 更新运行状态
-	run, err := s.repo.CloudAgent(userID, runID)
+	var count int
+	err := s.mutateCloudAgentPiEvent(userID, runID, func(_ *model.CloudAgentExecution, state *cloudAgentRuntime) error {
+		state.IsGenerating = false
+		state.PiAssistantResponses++
+		count = state.PiAssistantResponses
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	state, err := cloudAgentDecode(run)
-	if err != nil {
-		return nil, err
-	}
-
-	// 标记生成完成
-	state.IsGenerating = false
-
-	// 计数真实的助手响应
-	state.PiAssistantResponses++
-
-	slog.Debug("agent assistant response completed", "run", runID, "count", state.PiAssistantResponses)
-
-	if err := s.saveCloudAgentRuntimeState(userID, runID, &state); err != nil {
-		return nil, err
-	}
-
-	return map[string]any{"ok": true, "assistantResponses": state.PiAssistantResponses}, nil
+	return map[string]any{"ok": true, "assistantResponses": count}, nil
 }
 
-// handleError 处理错误事件
 func (s *Service) handleError(userID, runID string, data map[string]any) (any, error) {
 	errorMsg, _ := data["error"].(string)
 	slog.Warn("agent runtime error", "run", runID, "error", errorMsg)
-
-	// 更新运行状态为失败
-	run, err := s.repo.CloudAgent(userID, runID)
-	if err != nil {
-		return nil, err
-	}
-
-	state, err := cloudAgentDecode(run)
-	if err != nil {
-		return nil, err
-	}
-
-	state.IsGenerating = false
-	state.LastError = errorMsg
-
-	if err := s.saveCloudAgentRuntimeState(userID, runID, &state); err != nil {
-		return nil, err
-	}
-
-	return map[string]any{"ok": true}, nil
-}
-
-// saveCloudAgentRuntimeState persists only the Pi control fields changed by an
-// event handler, merging them into the latest revision before checkpointing.
-func (s *Service) saveCloudAgentRuntimeState(userID, runID string, state *cloudAgentRuntime) error {
-	if state == nil {
-		return fmt.Errorf("missing Agent runtime state")
-	}
-	for attempt := 0; attempt < 4; attempt++ {
-		run, err := s.repo.CloudAgent(userID, runID)
-		if err != nil {
-			return err
-		}
-		err = s.repo.MutateCloudAgent(userID, runID, run.Revision, func(current *model.CloudAgentExecution, _ *repository.Repository) error {
-			fresh, err := cloudAgentDecode(current)
-			if err != nil {
-				return err
-			}
-			fresh.IsGenerating = state.IsGenerating
-			fresh.LastError = state.LastError
-			fresh.PiAssistantResponses = state.PiAssistantResponses
-			return cloudAgentSave(current, &fresh)
-		})
-		if !errors.Is(err, repository.ErrCreationConflict) {
-			return err
-		}
-	}
-	return repository.ErrCreationConflict
+	err := s.mutateCloudAgentPiEvent(userID, runID, func(_ *model.CloudAgentExecution, state *cloudAgentRuntime) error {
+		state.IsGenerating = false
+		state.LastError = errorMsg
+		return nil
+	})
+	return map[string]any{"ok": err == nil}, err
 }
 
 func (s *Service) broadcastAgentEvent(userID, runID, kind string, payload map[string]any) error {
-	for attempt := 0; attempt < 4; attempt++ {
-		run, err := s.repo.CloudAgent(userID, runID)
-		if err != nil {
-			return err
-		}
-		err = s.repo.MutateCloudAgent(userID, runID, run.Revision, func(current *model.CloudAgentExecution, _ *repository.Repository) error {
-			state, err := cloudAgentDecode(current)
-			if err != nil {
-				return err
-			}
-			state.event(runID, kind, payload)
-			return cloudAgentSave(current, &state)
-		})
-		if !errors.Is(err, repository.ErrCreationConflict) {
-			return err
-		}
-	}
-	return repository.ErrCreationConflict
+	return s.mutateCloudAgentPiEvent(userID, runID, func(_ *model.CloudAgentExecution, state *cloudAgentRuntime) error {
+		state.event(runID, kind, payload)
+		return nil
+	})
 }

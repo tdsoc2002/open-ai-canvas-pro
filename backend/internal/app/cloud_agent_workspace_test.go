@@ -1,11 +1,77 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
+
+func TestTeamAgentConcurrentRuntimeEvents(t *testing.T) {
+	svc, db := newTeamGenerationTestService(t)
+	svc.legacyCloudAgentRootTask = false
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	owner, err := svc.CloudAgentWorkspaceKey("worker", "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := agentTestRequest()
+	if err := db.Create(&model.CanvasProject{ID: req.CanvasID, UserID: model.TeamContentKey("team"), PayloadJSON: `{"nodes":[]}`}).Error; err != nil {
+		t.Fatal(err)
+	}
+	view, err := svc.CreateCloudAgentRun(owner, req, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := svc.repo.CloudAgent(owner, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const n = 10
+	start := make(chan struct{})
+	done := make(chan error, 2*n)
+	for i := range n {
+		go func() {
+			<-start
+			_, err := svc.handleMessageEnd(owner, view.ID, map[string]any{"role": "assistant"})
+			done <- err
+		}()
+		go func() {
+			<-start
+			done <- svc.broadcastAgentEvent(owner, view.ID, "context_pressure", map[string]any{"estimatedInputTokens": i + 1})
+		}()
+	}
+	close(start)
+	for range 2 * n {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	run, err := svc.repo.CloudAgent(owner, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := cloudAgentDecode(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.PiAssistantResponses != n || run.EventCount-initial.EventCount != n {
+		t.Fatalf("lost concurrent events: responses=%d events=%d", state.PiAssistantResponses, run.EventCount-initial.EventCount)
+	}
+	err = svc.repo.MutateCloudAgent(owner, view.ID, initial.Revision, func(*model.CloudAgentExecution, *repository.Repository) error {
+		t.Fatal("stale business write was accepted")
+		return nil
+	})
+	if !errors.Is(err, repository.ErrCreationConflict) {
+		t.Fatalf("stale revision: %v", err)
+	}
+}
 
 func TestTeamAgentSkillLibraryIsPrivateToMembership(t *testing.T) {
 	svc, db := newTeamGenerationTestService(t)
