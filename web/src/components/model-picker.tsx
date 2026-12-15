@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Check, ChevronDown, ChevronLeft, ImageIcon, Music2, Video } from "@/components/ui/icons";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { Popover } from "antd";
@@ -11,7 +11,7 @@ import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, type ModelPriceTier } from "@/lib/model-pricing";
 import { compatibleModelInGroup, configuredModelDisplayName, modelCompatibilityError, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
-import { groupAgentModelsByBrand, groupModelsForPicker, isDirectSystemModel, modelChannelLabel } from "@/lib/model-picker-groups";
+import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel } from "@/lib/model-picker-groups";
 import { cn } from "@/lib/utils";
 import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/use-theme-store";
@@ -36,7 +36,6 @@ type ModelPickerProps = {
     showOptionPrices?: boolean;
     variant?: "default" | "creation";
     layout?: "agent-compact";
-    groupWorkbenchImages?: boolean;
     requirements?: ModelRequirements;
     /** 该入口允许选中模型后修改创作模式，选项可用性由 modelDisabledReason 提供。 */
     matchCurrentRequirements?: boolean;
@@ -75,7 +74,6 @@ export function ModelPicker({
     showSelectedPrice = true,
     variant = "creation",
     layout,
-    groupWorkbenchImages = false,
     requirements,
     matchCurrentRequirements = true,
     showConfiguredModelName = false,
@@ -116,10 +114,8 @@ export function ModelPicker({
         // 按需加载，避免静态模型展示也初始化整个用户会话模块。
         void import("@/lib/user-session").then(({ refreshSystemChannels }) => refreshSystemChannels()).catch(() => {});
     };
-    const workbenchImage = groupWorkbenchImages && capability === "image";
-    const optionGroups = useMemo(() => groupModelsForPicker(config, options, workbenchImage ? "workbench-image" : undefined), [config, options, workbenchImage]);
+    const optionGroups = useMemo(() => groupModelsForPicker(config, options), [config, options]);
     const compact = layout === "agent-compact";
-    const menuGroups = useMemo(() => (compact ? groupAgentModelsByBrand(config, optionGroups) : optionGroups), [compact, config, optionGroups]);
     const storedCurrent = value?.trim() || "";
     // 参数档位会在选中模型后由调用方归一到其能力配置，不能因为旧模型留下的参数而禁止切换。
     const selectionRequirements = matchCurrentRequirements && requirements ? { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined } : undefined;
@@ -130,13 +126,14 @@ export function ModelPicker({
     const quoteRequest = useMemo(() => modelQuoteRequest(config, current, capability, requirements), [capability, config, current, requirements]);
     const [routeQuote, setRouteQuote] = useState<LogicalModelQuote | undefined>();
     const creationVariant = variant === "creation";
-    const compactGroup = compact ? menuGroups.find((group) => group.key === activeGroupKey) : undefined;
-    const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.models.includes(current))) : undefined;
-    const selectedProductLabel = selectedProduct?.models.find((item) => item.models.includes(current))?.label;
+    const compactGroup = compact ? optionGroups.find((group) => group.key === activeGroupKey) : undefined;
+    const currentChannel = current ? resolveModelChannel(config, current) : undefined;
+    const currentName = current ? pickerModelDisplayName(config, current, showConfiguredModelName) : placeholder;
     const selectedVideoDraft = videoDraftMode && current && videoDraftCapabilityFor(config, current);
-    const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedProductLabel ?? pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedProductLabel;
-    const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
-    const triggerLabel = selectedOptionName ?? (current && (compact || creationVariant) ? pickerModelDisplayName(config, current, showConfiguredModelName) : currentOptionLabel);
+    const optionName = selectedVideoDraft ? videoDraftOptionLabel(currentName) : currentName;
+    const personalChannel = currentChannel && currentChannel.scope !== "system" && !selectedVideoDraft ? currentChannel.name : "";
+    const currentOptionLabel = personalChannel ? `${optionName}（${personalChannel}）` : optionName;
+    const triggerLabel = compact || creationVariant ? optionName : currentOptionLabel;
 
     const updateAvailableSpace = useCallback(() => {
         const trigger = triggerRef.current;
@@ -158,10 +155,6 @@ export function ModelPicker({
         setAvailableHeight(Math.max(120, Math.floor(nextPreferBelow ? spaceBelow : spaceAbove)));
         if (compact) setAvailableWidth(Math.max(0, Math.min(bounds?.right ?? window.innerWidth, window.innerWidth) - left - 12));
     }, [compact]);
-    // 触发器文案拆两段：primary 是模型显示名，secondary 是「· 渠道标签 /（渠道名）」。
-    // 仅 adaptiveTrigger 入口使用（其余入口仍走原来的 pickerModelDisplayName/pickerModelOptionLabel 整串）。
-    // 收纳本身由 canvas-cloud-agent.css 的容器查询完成，与同排「自动/技能/默认」控件同一套写法。
-    const currentLabelParts = adaptiveTrigger && current && !selectedOptionName ? triggerLabelParts(config, current, creationVariant, showConfiguredModelName) : null;
 
     useLayoutEffect(() => {
         if (!open) return;
@@ -293,17 +286,11 @@ export function ModelPicker({
         const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : event.key === "ArrowUp" ? Math.max(0, activeIndex - 1) : Math.min(buttons.length - 1, activeIndex + 1);
         focusPickerOption(buttons[nextIndex]);
     };
-    const renderModelOption = (modelGroup: DisplayModelGroup, label = modelGroup.label, hasDuplicateName = false) => {
+    const renderModelOption = (modelGroup: DisplayModelGroup) => {
         const selected = modelGroup.models.includes(current);
         const usable = modelDisabledReason ? modelGroup.models.filter((item) => !modelDisabledReason(item)) : modelGroup.models;
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
         const displayModel = model || (selected ? current : modelGroup.models[0]);
-        const channel = resolveModelChannel(config, displayModel);
-        const modelKey = modelOptionName(displayModel);
-        const cost = channel.modelCosts?.find((item) => item.model === modelKey);
-        const channelLabel = cost?.channelLabel?.trim();
-        const upstreamName = channelLabel?.toLowerCase() === modelKey.toLowerCase() ? channelLabel : modelKey;
-        const optionLabel = channel.scope === "system" && cost?.protocol?.startsWith("tack2ai-") ? upstreamName : label;
         const disabledReason = model ? "" : usable.length ? modelCompatibilityError(config, usable[0], selectionRequirements) || "当前输入不符合该模型能力" : modelDisabledReason?.(modelGroup.models[0]) || "该模型不可用";
         const regularOption = (
             <ModelPickerOption
@@ -312,8 +299,7 @@ export function ModelPicker({
                 model={displayModel}
                 capability={capability}
                 showConfiguredModelName={showConfiguredModelName}
-                label={optionLabel}
-                hasDuplicateName={hasDuplicateName && optionLabel === label}
+                label={modelGroup.label}
                 showTags={!compact}
                 disabledReason={disabledReason}
                 selected={selected && !selectedVideoDraft}
@@ -334,8 +320,7 @@ export function ModelPicker({
                     model={displayModel}
                     capability={capability}
                     showConfiguredModelName={showConfiguredModelName}
-                    label={videoDraftOptionLabel(optionLabel)}
-                    hasDuplicateName={hasDuplicateName && optionLabel === label}
+                    label={videoDraftOptionLabel(modelGroup.label)}
                     showTags={!compact}
                     disabledReason={disabledReason}
                     selected={selected && videoDraftMode}
@@ -373,7 +358,7 @@ export function ModelPicker({
                     ) : null}
                 </div>
             ) : null}
-            {menuGroups.length ? (
+            {optionGroups.length ? (
                 compactGroup ? (
                     <>
                         <button type="button" data-model-picker-item className="canvas-model-picker-brand canvas-model-picker-compact-back" aria-label={`返回模型分类，当前分类：${compactGroup.label}`} onClick={returnToGroups}>
@@ -383,12 +368,12 @@ export function ModelPicker({
                             </span>
                         </button>
                         <section aria-label={`${compactGroup.label}模型列表`} className="canvas-model-picker-compact-list">
-                            {renderModelOptionList(compactGroup.models, renderModelOption)}
+                            {compactGroup.models.map(renderModelOption)}
                         </section>
                     </>
                 ) : compact || activeGroupKey === null ? (
                     <div className={cn("canvas-model-picker-brands", compact && "canvas-model-picker-compact-list")} role={compact ? "group" : undefined} aria-label={compact ? "模型分类" : "选择产品模型"}>
-                        {menuGroups.map((group) => {
+                        {optionGroups.map((group) => {
                             const groupCurrent = group.models.some((item) => item.models.includes(current));
                             return (
                                 <button
@@ -454,7 +439,7 @@ export function ModelPicker({
                             .filter((group) => group.key === activeGroupKey)
                             .map((group) => (
                                 <section key={group.key} aria-label={group.label} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
-                                    <div className="canvas-model-picker-options">{renderModelOptionList(group.models, renderModelOption)}</div>
+                                    <div className="canvas-model-picker-options">{group.models.map(renderModelOption)}</div>
                                 </section>
                             ))}
                     </div>
@@ -519,10 +504,10 @@ export function ModelPicker({
                             <ModelLogo icon={current ? modelIcon(config, current) : undefined} size={20} />
                         </span>
                         <span className="canvas-model-picker-trigger-text min-w-0 flex-1 truncate">
-                            {currentLabelParts ? (
+                            {adaptiveTrigger && personalChannel ? (
                                 <>
-                                    <span className="canvas-model-picker-trigger-primary">{currentLabelParts.primary}</span>
-                                    {currentLabelParts.secondary ? <span className="canvas-model-picker-trigger-secondary">{` · ${currentLabelParts.secondary}`}</span> : null}
+                                    <span className="canvas-model-picker-trigger-primary">{optionName}</span>
+                                    {!creationVariant ? <span className="canvas-model-picker-trigger-secondary">{` · （${personalChannel}）`}</span> : null}
                                 </>
                             ) : (
                                 triggerLabel
@@ -556,21 +541,12 @@ function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
     return config.models.length ? `暂无匹配的${label}模型` : "当前没有可用模型，请联系管理员或检查模型配置";
 }
 
-function renderModelOptionList(models: DisplayModelGroup[], renderItem: (modelGroup: DisplayModelGroup, label?: string, hasDuplicateName?: boolean) => ReactNode) {
-    const labelCounts = new Map<string, number>();
-    for (const item of models) {
-        labelCounts.set(item.label, (labelCounts.get(item.label) ?? 0) + 1);
-    }
-    return models.map((modelGroup) => renderItem(modelGroup, modelGroup.label, (labelCounts.get(modelGroup.label) ?? 0) > 1));
-}
-
 export function ModelPickerOption({
     config,
     model,
     capability,
     showConfiguredModelName = false,
     label,
-    hasDuplicateName = false,
     showTags = true,
     disabledReason,
     selected = false,
@@ -581,7 +557,6 @@ export function ModelPickerOption({
     capability?: ModelCapability;
     showConfiguredModelName?: boolean;
     label?: string;
-    hasDuplicateName?: boolean;
     showTags?: boolean;
     disabledReason?: string;
     selected?: boolean;
@@ -601,10 +576,7 @@ export function ModelPickerOption({
     ].filter((item): item is { key: string; label: string; count: number; Icon: typeof ImageIcon } => typeof item.count === "number" && Number.isFinite(item.count) && item.count > 0);
     const name = label || pickerModelDisplayName(config, model, showConfiguredModelName);
     const reason = disabledReason || (cost?.available === false ? "当前不可用" : "");
-    const rawChannelLabel = cost?.channelLabel?.trim() || "";
-    const routeFallback =
-        hasDuplicateName && !cost?.tags?.length && rawChannelLabel && rawChannelLabel.toLowerCase() !== modelKey.toLowerCase() && rawChannelLabel.toLowerCase() !== name.toLowerCase() && !/^[a-z0-9._:/-]+$/i.test(rawChannelLabel) ? rawChannelLabel : "";
-    const subtitle = reason || cost?.description?.trim() || routeFallback;
+    const subtitle = reason || cost?.description?.trim();
     const etaLabel = formatEstimatedGenerationTime(cost?.availability?.estimatedDurationMs);
     const hasCapability = Boolean(capabilityTag && capabilityItems.length);
 
@@ -731,25 +703,8 @@ function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapab
 }
 
 function pickerModelDisplayName(config: AiConfig, model: string, showConfiguredModelName: boolean) {
-    const name = showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
-    return isDirectSystemModel(config, model) ? `${name} · ${modelChannelLabel(config, model)}` : name;
-}
-
-function pickerModelOptionLabel(config: AiConfig, model: string, showConfiguredModelName: boolean) {
-    const displayName = showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
-    const channel = resolveModelChannel(config, model);
-    return channel.scope === "system" ? pickerModelDisplayName(config, model, showConfiguredModelName) : `${displayName}（${channel.name}）`;
-}
-
-// 非直连模型在窄面板中可收起次要渠道名称。
-function triggerLabelParts(config: AiConfig, model: string, creationVariant: boolean, showConfiguredModelName: boolean): { primary: string; secondary: string } {
-    const displayName = showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
-    let secondary = "";
-    if (!creationVariant) {
-        const channel = resolveModelChannel(config, model);
-        if (channel.scope !== "system") secondary = `（${channel.name}）`;
-    }
-    return { primary: displayName, secondary: secondary && secondary !== displayName ? secondary : "" };
+    if (resolveModelChannel(config, model).scope === "system") return modelChannelLabel(config, model);
+    return showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
 }
 
 function channelTierPriceSummary(label: string, allTiers: ModelPriceTier[], capability?: ModelCapability, priceAt?: Date): Extract<ModelMenuPrice, { kind: "tiers" }> {

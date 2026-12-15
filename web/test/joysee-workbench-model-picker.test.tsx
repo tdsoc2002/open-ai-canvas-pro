@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
 
-test("默认、小源与工作台复用按系列排列的模型卡，卡内不显示成功率与积分", async () => {
+test("默认、小源与工作台按一级展示名分类，选项和按钮显示相同的二级名称", async () => {
     const dom = new Window({ url: "http://fixture.invalid/" });
     const globals = {
         window: dom,
@@ -56,8 +56,8 @@ test("默认、小源与工作台复用按系列排列的模型卡，卡内不�
                 modelCosts: [
                     {
                         model: "gpt-image-2",
-                        displayName: "腾讯 Image 2",
-                        channelLabel: "渠道 A",
+                        displayName: "Image",
+                        channelLabel: "T-image-2",
                         capability: "image" as const,
                         billingMode: "fixed_request" as const,
                         unitPriceMicrocredits: 50_000,
@@ -77,7 +77,7 @@ test("默认、小源与工作台复用按系列排列的模型卡，卡内不�
                         ],
                         availability: { dataState: "ready" as const, recentResults: [true], sampleCount24h: 1, trend7d: [], rate24h: 1, computedAt: "" },
                     },
-                    { model: "gpt-image-2.5-flare", displayName: "GPT Image 2.5 Flare", capability: "image" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 50_000 },
+                    { model: "gpt-image-2.5-flare", displayName: "Image", channelLabel: "T-image-2.5-flare", protocol: "tack2ai-image" as const, capability: "image" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 50_000 },
                 ],
             },
         ],
@@ -93,7 +93,7 @@ test("默认、小源与工作台复用按系列排列的模型卡，卡内不�
                     value={value}
                     capability="image"
                     layout={mode === "agent" ? "agent-compact" : undefined}
-                    groupWorkbenchImages={mode === "workbench"}
+                    variant={mode === "default" ? "default" : "creation"}
                     showSelectedPrice={false}
                     onChange={(next) => changes.push(next)}
                 />,
@@ -106,16 +106,17 @@ test("默认、小源与工作台复用按系列排列的模型卡，卡内不�
         useUserStore.setState({ features: { ...initialFeatures, creditsEnabled: true } });
         for (const mode of ["default", "agent", "workbench"] as const) {
             await render(mode);
-            expect(host.querySelector("button")?.textContent).toBe(mode === "workbench" ? "GPT Image 2" : "腾讯 Image 2");
+            expect(host.querySelector("button")?.textContent).toBe("T-image-2");
             const menu = dom.document.querySelector(".canvas-model-picker-menu")!;
+            expect(menu.querySelector(".canvas-model-picker-brand strong")?.textContent).toBe("Image");
+            expect([...menu.querySelectorAll(".canvas-model-picker-option-name")].map((node) => node.textContent)).toEqual(["T-image-2", "T-image-2.5-flare"]);
             expect(menu.querySelectorAll(".model-picker-availability, .model-picker-availability-track, .model-picker-tariff, .model-picker-tariff-help")).toHaveLength(0);
             const selected = menu.querySelector<HTMLButtonElement>('.canvas-model-picker-option[aria-pressed="true"]');
-            expect(selected?.querySelector(".canvas-model-picker-option-name")?.textContent).toBe(mode === "workbench" ? "GPT Image 2" : "腾讯 Image 2");
+            expect(selected?.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("T-image-2");
             expect(changes).toEqual([]);
         }
         const menu = dom.document.querySelector(".canvas-model-picker-menu")!;
-        expect(menu.querySelector(".canvas-model-picker-brand-rail .canvas-model-picker-brand strong")?.textContent).toBe("GPT Image");
-        const nextOption = [...menu.querySelectorAll<HTMLButtonElement>(".canvas-model-picker-option")].find((button) => button.textContent?.includes("GPT Image 2.5 Flare"));
+        const nextOption = [...menu.querySelectorAll<HTMLButtonElement>(".canvas-model-picker-option")].find((button) => button.textContent?.includes("T-image-2.5-flare"));
         expect(nextOption).toBeDefined();
         await act(() => nextOption!.click());
         expect(changes).toEqual([encodeChannelModel("image-test", "gpt-image-2.5-flare")]);

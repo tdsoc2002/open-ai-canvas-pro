@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupAgentModelsByBrand, groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
+import { groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
 import { groupModelsByDisplayName, modelCompatibilityError, modelGroupReferenceLimits, resolveCompatibleModel } from "../src/lib/model-selection";
 import { modelQuoteRequest, priceTiersForCurrentSelection, priceTierSummaryLabel, systemModelQuoteRequest } from "../src/lib/model-pricing";
 import { systemChannelModelChannels } from "../src/lib/user-session";
@@ -58,7 +58,7 @@ test("Seedance 和 Wan 视频组使用供应商品牌图标，后台设置的图
     expect(groupModelsForPicker(config, [config.model])[0].icon).toBe("Jimeng");
 });
 
-test("Wan 3.0 和 Prime 共用 Wan 一级分组，二级保留完整型号", () => {
+test("同一品牌的不同一级展示名独立分组，未配置二级时沿用模型 ID", () => {
     const channels = systemChannelModelChannels([
         {
             id: "wan",
@@ -69,8 +69,8 @@ test("Wan 3.0 和 Prime 共用 Wan 一级分组，二级保留完整型号", () 
     ]);
     const config = { ...defaultConfig, channels };
     const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
-    expect(groups.map((group) => group.label)).toEqual(["Wan"]);
-    expect(groups[0].models.map((option) => option.label)).toEqual(["Wan 3.0", "Wan 3.0 Prime"]);
+    expect(groups.map((group) => group.label)).toEqual(["Wan 3.0", "Wan 3.0 Prime"]);
+    expect(groups.map((group) => group.models[0].label)).toEqual(["wan3.0-video", "wan3.0-video-prime"]);
 });
 
 test("same model display name groups all channels and preserves their prices", () => {
@@ -80,12 +80,12 @@ test("same model display name groups all channels and preserves their prices", (
     expect(config.channels.map((channel) => channel.modelCosts![0].description)).toEqual(["", "优惠渠道-993的使用说明", "特惠渠道-730的使用说明"]);
     expect(groups.map((group) => [group.label, group.kind, group.models.map((item) => [item.label, item.models])])).toEqual([
         [
-            "Seedance",
+            "Seedance 2.0",
             "product",
             [
-                ["Seedance 2.0", ["a::seedance-2.0"]],
-                ["Seedance 2.0", ["b::seedance-2.0"]],
-                ["Seedance 2.0", ["c::seedance-2.0"]],
+                ["seedance-2.0", ["a::seedance-2.0"]],
+                ["优惠渠道-993", ["b::seedance-2.0"]],
+                ["特惠渠道-730", ["c::seedance-2.0"]],
             ],
         ],
     ]);
@@ -100,12 +100,12 @@ test("grouping uses display name even when model keys differ, without merging ch
     const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels } }).config;
     const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
     expect(groups).toHaveLength(1);
-    expect(groups[0].label).toBe("MiniMax");
+    expect(groups[0].label).toBe("MiniMax H3");
     expect(groups[0].models.map((item) => item.models)).toEqual([["mita::MiniMax H3"], ["other::minimax-h3-alt"]]);
-    expect(groups[0].models.map((item) => item.label)).toEqual(["MiniMax H3", "MiniMax H3"]);
+    expect(groups[0].models.map((item) => item.label)).toEqual(["秘塔（满血渠道）", "秘塔（满血渠道）"]);
 });
 
-test("Agent 按品牌归类，二级保留各模型的最终名称和调用 ID", () => {
+test("文本模型保留后台两级名称，品牌和图标不改写分类", () => {
     const textModel = (key: string, name: string, label: string, icon = "") => ({ ...model(label, 100_000, key, name), capability: "text", protocol: "openai-text", icon });
     const config = {
         ...defaultConfig,
@@ -120,29 +120,17 @@ test("Agent 按品牌归类，二级保留各模型的最终名称和调用 ID",
         ]),
     };
     const options = selectableModelsByCapability(config, "text");
-    const categories = groupAgentModelsByBrand(config, groupModelsForPicker(config, options));
-
-    expect(categories.map(({ label, models }) => [label, models.map(({ label: name, models: values }) => [name, values])])).toEqual([
-        [
-            "MiniMax",
-            [
-                ["MiniMax M2.5", ["direct::MiniMax-M2.5"]],
-                ["MiniMax M2.5", ["backup::minimax-m2.5"]],
-                ["MiniMax M2.7 高速版", ["direct::MiniMax-M2.7"]],
-            ],
-        ],
-        [
-            "Kimi",
-            [
-                ["月之暗面实验版", ["direct::relay-a"]],
-                ["长文版", ["backup::relay-kimi"]],
-            ],
-        ],
-        ["其他模型", [["实验模型", ["direct::other-01"]]]],
+    const categories = groupModelsForPicker(config, options);
+    expect(categories.map(({ label, models }) => [label, models.map((item) => item.label)])).toEqual([
+        ["实验模型", ["other-01"]],
+        ["MiniMax M2.5", ["官方线路", "官方线路"]],
+        ["MiniMax", ["M2.7 高速版"]],
+        ["月之暗面实验版", ["Kimi 实验版"]],
+        ["长文版", ["Kimi 长文版"]],
     ]);
 });
 
-test("Seedance 2.5 和 Flash 共用系列分组，版本与渠道选择保持独立", () => {
+test("Seedance 2.5 跨渠道按一级名称归组，Flash 保留独立分组", () => {
     const channels = systemChannelModelChannels([
         { id: "ark", name: "火山方舟", displayName: "火山方舟", models: [model("火山方舟", 560_000, "doubao-seedance-2-5-260628", "Seedance 2.5")] },
         {
@@ -154,11 +142,11 @@ test("Seedance 2.5 和 Flash 共用系列分组，版本与渠道选择保持独
     ]);
     const config = { ...defaultConfig, channels };
     const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
-    expect(groups.map(({ label }) => label)).toEqual(["Seedance"]);
-    expect(groups[0].models.map(({ label, key }) => [label, key])).toEqual([
-        ["Seedance 2.5", "ark::doubao-seedance-2-5-260628"],
-        ["Seedance 2.5", "vod::vs-seedance-2.5"],
-        ["Seedance 2.5 Flash", "vod::vs-seedance-2.5-flash"],
+    expect(groups.map(({ label }) => label)).toEqual(["Seedance 2.5", "Seedance 2.5 Flash"]);
+    expect(groups.flatMap((group) => group.models.map(({ label, key }) => [label, key]))).toEqual([
+        ["火山方舟", "ark::doubao-seedance-2-5-260628"],
+        ["腾讯直连", "vod::vs-seedance-2.5"],
+        ["腾讯直连", "vod::vs-seedance-2.5-flash"],
     ]);
 });
 
@@ -225,23 +213,23 @@ test("same-channel system variants do not borrow capabilities or reroute incompa
     expect(resolveCompatibleModel(config, "comfy::h3-multi", requirements)).toBe("comfy::h3-multi");
 });
 
-test("versions in a series share one first-level group and keep distinct model options", () => {
+test("同组的重名选项保留后台顺序和独立调用 ID", () => {
     const config = fixture();
     const extra = systemChannelModelChannels([
         {
             id: "volc",
             name: "火山引擎",
             displayName: "火山引擎",
-            models: [model("Seedance 2 Mini", 300000, "seedance-2-mini", "Seedance 2 Mini"), model("Seedance 2.0 Fast", 300000, "seedance-2-fast", "Seedance 2.0 Fast"), model("Seedance 2.0", 300000, "seedance-2", "Seedance 2.0")],
+            models: [model("标准", 300000, "seedance-2-mini", "Seedance"), model("快速", 300000, "seedance-2-fast", "Seedance"), model("标准", 300000, "seedance-2", "Seedance")],
         },
     ]);
     const groups = groupModelsForPicker({ ...config, channels: extra }, selectableModelsByCapability({ ...config, channels: extra }, "video"));
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ label: "Seedance", kind: "product" });
     expect(groups[0].models.map(({ label, key }) => [label, key])).toEqual([
-        ["Seedance 2 Mini", "volc::seedance-2-mini"],
-        ["Seedance 2.0 Fast", "volc::seedance-2-fast"],
-        ["Seedance 2.0", "volc::seedance-2"],
+        ["标准", "volc::seedance-2-mini"],
+        ["快速", "volc::seedance-2-fast"],
+        ["标准", "volc::seedance-2"],
     ]);
 });
 
@@ -251,9 +239,9 @@ test("group metadata is stable across channel reorder and current selection", ()
     config.channels[1].modelCosts![0].icon = "Jimeng";
     const options = selectableModelsByCapability(config, "video");
     const first = groupModelsForPicker(config, options)[0];
-    const reordered = groupModelsForPicker({ ...config, channels: [...config.channels].reverse(), model: "c::seedance-2.0" }, options)[0];
-    expect([reordered.key, reordered.label, reordered.icon]).toEqual([first.key, first.label, first.icon]);
-    expect(reordered.models.find(({ key }) => key === "b::seedance-2.0")).toEqual({ key: "b::seedance-2.0", label: "不同展示名", models: ["b::seedance-2.0"] });
+    const reordered = groupModelsForPicker({ ...config, channels: [...config.channels].reverse(), model: "c::seedance-2.0" }, options);
+    expect(reordered[0]).toMatchObject({ key: first.key, label: first.label, icon: first.icon });
+    expect(reordered[1]).toMatchObject({ label: "不同展示名", icon: "Jimeng", models: [{ key: "b::seedance-2.0", label: "优惠渠道-993", models: ["b::seedance-2.0"] }] });
 });
 
 test("each channel keeps its own capability restrictions", () => {
@@ -275,6 +263,7 @@ test("managed models retain their logical quote route and personal channels stay
     const groups = groupModelsForPicker(config, ["a::seedance-2.0", "managed::seedance-2.0", "c::seedance-2.0"]);
     expect(groups.map((item) => item.kind)).toEqual(["product", "channel"]);
     expect(groups[0].models.flatMap((item) => item.models)).toEqual(["a::seedance-2.0", "managed::seedance-2.0"]);
+    expect(groups[0].models[1].label).toBe("优惠渠道-993");
     expect(groups[1].models.flatMap((item) => item.models)).toEqual(["c::seedance-2.0"]);
     expect(modelQuoteRequest(config, "managed::seedance-2.0", "video")).toMatchObject({ logicalModelID: "logical-test" });
     expect(groupModelsForPicker(config, [])).toEqual([]);
@@ -288,14 +277,14 @@ test("new models share 未分类 while explicit groups equal to model IDs remain
     const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
     expect(groups.map((group) => group.label)).toEqual(["未分类", "c"]);
     expect(groups[0].models.map((item) => [item.label, item.models])).toEqual([
-        ["未分类", ["upstream::a"]],
-        ["未分类", ["upstream::b"]],
+        ["upstream-a", ["upstream::a"]],
+        ["upstream-b", ["upstream::b"]],
     ]);
     expect(groups[1].models[0].models).toEqual(["upstream::c"]);
 });
 
-test("乐见图片菜单按系列归类并保留不同型号与渠道", () => {
-    const image = (key: string, name: string, channelLabel: string) => ({ ...model(channelLabel, 50_000, key, name), capability: "image" as const, protocol: "openai-image", icon: "" });
+test("乐见 Image 分类使用各自的二级型号，保留报价所需的原始 ID", () => {
+    const image = (key: string, label: string) => ({ ...model(label, 50_000, key, "Image"), capability: "image" as const, protocol: "tencent-vod-og", icon: "OpenAI" });
     const config = {
         ...defaultConfig,
         channels: systemChannelModelChannels([
@@ -303,39 +292,17 @@ test("乐见图片菜单按系列归类并保留不同型号与渠道", () => {
                 id: "vod",
                 name: "VOD",
                 displayName: "腾讯 VOD 直连",
-                models: [image("gpt-image-2", "腾讯 Image 2", "腾讯 VOD 直连"), image("gpt-image-2.5-flare", "腾讯 Image 2.5 Flare", "腾讯 VOD 直连"), image("gpt-image-2.5-sunburst", "腾讯 Image 2.5 Sunburst", "腾讯 VOD 直连")],
-            },
-            {
-                id: "relay",
-                name: "relay",
-                displayName: "Tack2AI",
-                models: [
-                    image("Tencent-image-2", "未分类", "Tencent-image-2"),
-                    image("Tencent-image-flare", "未分类", "Tencent-image-flare"),
-                    image("Tencent-image-sunburst", "未分类", "Tencent-image-sunburst"),
-                    image("originx-image-2", "未分类", ""),
-                    image("seedream-5.5", "", "低价渠道"),
-                ],
+                models: [image("Tencent-image-2", "T-image-2"), image("Tencent-image-flare", "T-image-2.5-flare"), image("Tencent-image-sunburst", "T-image-2.5-sunburst")],
             },
         ]),
     };
-    const options = selectableModelsByCapability(config, "image");
-    const groups = groupModelsForPicker(config, options, "workbench-image");
-    expect(groups.map(({ label, models }) => [label, models.map(({ label: channel, key }) => [channel, key])])).toEqual([
-        [
-            "GPT Image",
-            [
-                ["GPT Image 2", "vod::gpt-image-2"],
-                ["GPT Image 2", "relay::Tencent-image-2"],
-                ["GPT Image 2.5 Flare", "vod::gpt-image-2.5-flare"],
-                ["GPT Image 2.5 Flare", "relay::Tencent-image-flare"],
-                ["GPT Image 2.5 Sunburst", "vod::gpt-image-2.5-sunburst"],
-                ["GPT Image 2.5 Sunburst", "relay::Tencent-image-sunburst"],
-            ],
-        ],
-        ["originx-image-2", [["originx-image-2", "relay::originx-image-2"]]],
-        ["Seedream", [["seedream-5.5", "relay::seedream-5.5"]]],
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "image"));
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ label: "Image", icon: "OpenAI" });
+    expect(groups[0].models.map(({ label, key }) => [label, key])).toEqual([
+        ["T-image-2", "vod::Tencent-image-2"],
+        ["T-image-2.5-flare", "vod::Tencent-image-flare"],
+        ["T-image-2.5-sunburst", "vod::Tencent-image-sunburst"],
     ]);
-    expect(groupModelsForPicker(config, options).map(({ label }) => label)).toContain("未分类");
-    expect(systemModelQuoteRequest(config, groups[0].models[1].key, "image")).toMatchObject({ channelId: "relay", modelKey: "Tencent-image-2" });
+    expect(systemModelQuoteRequest(config, groups[0].models[1].key, "image")).toMatchObject({ channelId: "vod", modelKey: "Tencent-image-flare" });
 });

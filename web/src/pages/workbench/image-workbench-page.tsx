@@ -1622,7 +1622,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     capability={capability}
                     requirements={pickerRequirements}
                     variant="creation"
-                    groupWorkbenchImages={studioLayout}
                     fullWidth
                     className="creation-model-picker wb-model-picker"
                     showSelectedPrice={false}

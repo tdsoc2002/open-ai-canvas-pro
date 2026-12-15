@@ -37,7 +37,7 @@ test("仅 Agent 对话使用先选分类再进入的单列模型菜单", async (
     expect(settings).not.toContain('layout="agent-compact"');
     expect(creation).not.toContain('layout="agent-compact"');
     expect(picker).toContain('placement={preferBelow ? "bottomLeft" : "topLeft"}');
-    expect(picker).toContain("renderModelOptionList(compactGroup.models, renderModelOption)");
+    expect(picker).toContain("compactGroup.models.map(renderModelOption)");
     expect(picker).toContain("返回模型分类");
     expect(picker).toContain("onClick={returnToGroups}");
     expect(picker).not.toContain("canvas-model-picker-compact-channels");

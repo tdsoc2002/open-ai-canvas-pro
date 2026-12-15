@@ -2,7 +2,7 @@ import { AudioLines, Check, Film, Image, MessageSquareText } from "@/components/
 import { useTranslation } from "react-i18next";
 
 import { ModelIcon } from "@/components/model-picker";
-import { isDirectSystemModel, modelChannelLabel } from "@/lib/model-picker-groups";
+import { modelChannelLabel } from "@/lib/model-picker-groups";
 import { configuredModelDisplayName } from "@/lib/model-selection";
 import { currentLocale } from "@/i18n";
 import { formatMicrocreditQuote } from "@/lib/credit-format";
@@ -49,9 +49,8 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
                                     const channel = resolveModelChannel(config, model);
                                     const selected = config[group.modelKey] === model;
                                     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
-                                    const directSystemModel = isDirectSystemModel(config, model);
-                                    const modelName = directSystemModel ? modelChannelLabel(config, model) : configuredModelDisplayName(config, model);
-                                    const groupName = directSystemModel ? cost?.displayName?.trim() || t("account.settings.models.uncategorized") : "";
+                                    const modelName = channel.scope === "system" ? modelChannelLabel(config, model) : configuredModelDisplayName(config, model);
+                                    const groupName = channel.scope === "system" ? cost?.displayName?.trim() || t("account.settings.models.uncategorized") : "";
                                     return (
                                         <button
                                             key={model}

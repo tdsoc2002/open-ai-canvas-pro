@@ -58,7 +58,8 @@ const channel = createModelChannel({
     modelCosts: models.map((model) => ({
         model,
         channelModelId: `image-system-${model}`,
-        displayName: model === "limited-image" ? "limited-image" : model,
+        displayName: model === "limited-image" ? "limited-image" : "Image",
+        channelLabel: model,
         capability: "image",
         protocol: "openai-image",
         capabilityConfig: { version: 1, image: model === "limited-image" ? limitedProfile : profile },
@@ -160,7 +161,7 @@ for (const toolName of ["generate_media", "generate_media_batch"])
             const limitedGroup = [...document.querySelectorAll<HTMLButtonElement>("button.canvas-model-picker-brand")].find((item) => item.textContent?.includes("limited-image"));
             expect(limitedGroup).toBeDefined();
             await act(async () => limitedGroup!.click());
-            const limited = [...document.querySelectorAll<HTMLButtonElement>("button[data-model-picker-item]")].find((item) => item.textContent?.includes("limited-image"));
+            const limited = [...document.querySelectorAll<HTMLButtonElement>("button.canvas-model-picker-option")].find((item) => item.textContent?.includes("limited-image"));
             expect(limited).toBeDefined();
             await act(async () => limited!.click());
             await press("同意执行");

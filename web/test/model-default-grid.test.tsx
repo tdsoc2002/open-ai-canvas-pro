@@ -44,11 +44,11 @@ test("system variants in the same product retain distinct second-level labels an
     expect(options.every((option) => option.includes('title="MiniMax H3"'))).toBe(true);
 });
 
-test("managed logical models use their configured model label rather than a route label", () => {
+test("托管模型的默认选项也展示一级分类和二级名称", () => {
     const modelCosts = [{ ...cost("logical-text", "text", "GPT-4.1", "自动路由"), logicalModelId: "logical-1" }];
     const options = cards(fixture([createModelChannel({ id: "managed", scope: "system", models: ["logical-text"], modelCosts })]));
     expect(options[0]).toContain('title="GPT-4.1"');
-    expect(options[0]).not.toContain("自动路由");
+    expect(options[0]).toContain('title="自动路由"');
     expect(options[0]).not.toContain("logical-text");
 });
 

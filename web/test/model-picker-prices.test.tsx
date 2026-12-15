@@ -43,7 +43,7 @@ function selectedPrice(config: AiConfig, capability: ModelCapability = "video") 
     return renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability={capability} onChange={() => {}} />);
 }
 
-test("各生成类型的模型按钮显示选中模型名称，Logo 使用 20px", () => {
+test("各生成类型的模型按钮显示二级展示名，Logo 使用 20px", () => {
     const triggerText = (markup: string) => markup.match(/class="canvas-model-picker-trigger-text[^"]*">([^<]*)</)?.[1];
 
     for (const capability of ["video", "image", "text", "audio"] as const) {
@@ -55,13 +55,13 @@ test("各生成类型的模型按钮显示选中模型名称，Logo 使用 20px"
         cost.channelLabel = "腾讯 VOD 直连";
         const selected = render();
         expect(selected).toMatch(/class="canvas-model-picker-trigger-icon"><(?:img|svg)[^>]* width="20" height="20"/);
-        expect(selected).toContain('title="Seedance 2.5 Flash"');
-        expect(triggerText(selected)).toBe("Seedance 2.5 Flash");
+        expect(selected).toContain('title="腾讯 VOD 直连"');
+        expect(triggerText(selected)).toBe("腾讯 VOD 直连");
 
         cost.displayName = "Wan 3.0 Prime";
         cost.channelLabel = "";
         const fallback = render();
-        expect(triggerText(fallback)).toBe("Wan 3.0 Prime");
+        expect(triggerText(fallback)).toBe("h3-multi");
     }
 });
 
