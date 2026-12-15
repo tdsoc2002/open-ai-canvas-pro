@@ -1,10 +1,12 @@
-import { App, Button, Form, InputNumber, Skeleton } from "antd";
+import { App, Button, Form, InputNumber, Select, Skeleton } from "antd";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Database, Gauge, Infinity as InfinityIcon, Network, RefreshCw, RotateCcw, Save, ShieldCheck, TimerReset, Orbit } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 
 import { cn } from "@/lib/utils";
 import { getAdminRuntimePolicySetting, getAdminSelfUseRuntimePolicy, resetAdminRuntimePolicySetting, updateAdminRuntimePolicySetting, type RuntimePolicySetting } from "@/services/api/auth";
+import { listAdminAllChannelModels } from "@/services/api/wallet";
 import { useAdminContext } from "../admin-context";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminStatTile, AdminStatusBadge, SettingsSectionCard } from "../components/admin-ui";
@@ -226,7 +228,9 @@ export default function RuntimePolicySettingsPage() {
         if (!savedSetting || !draft) return [];
         return allPolicyFields.filter((field) => readPolicyValue(savedSetting, field) !== readPolicyValue(draft, field));
     }, [draft, savedSetting]);
-    const dirty = dirtyFields.length > 0;
+    const modelLimitsChanged = Boolean(savedSetting && draft && !sameModelConcurrencyLimits(savedSetting, draft));
+    const pendingChangeCount = dirtyFields.length + Number(modelLimitsChanged);
+    const dirty = pendingChangeCount > 0;
     const busy = loading || refreshing || saving || resetting || presetLoading;
     const blocker = useBlocker(dirty && !saving && !resetting);
 
@@ -245,7 +249,7 @@ export default function RuntimePolicySettingsPage() {
         navigationTriggerRef.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
         modal.confirm({
             title: "放弃资源与策略调整？",
-            content: `当前有 ${dirtyFields.length} 项调整尚未保存，离开后暂存内容会丢失。`,
+            content: `当前有 ${pendingChangeCount} 项调整尚未保存，离开后暂存内容会丢失。`,
             okText: "放弃并离开",
             cancelText: "继续编辑",
             okButtonProps: { danger: true },
@@ -265,7 +269,7 @@ export default function RuntimePolicySettingsPage() {
                 });
             },
         });
-    }, [blocker, dirtyFields.length, modal]);
+    }, [blocker, pendingChangeCount, modal]);
 
     const resetDraft = () => {
         if (!savedSetting || busy) return;
@@ -283,7 +287,7 @@ export default function RuntimePolicySettingsPage() {
         }
         modal.confirm({
             title: "放弃调整并重新读取？",
-            content: `当前有 ${dirtyFields.length} 项调整尚未保存。重新读取会丢弃暂存内容，并以服务端当前配置为准。`,
+            content: `当前有 ${pendingChangeCount} 项调整尚未保存。重新读取会丢弃暂存内容，并以服务端当前配置为准。`,
             okText: "放弃并刷新",
             cancelText: "继续编辑",
             okButtonProps: { danger: true },
@@ -300,7 +304,7 @@ export default function RuntimePolicySettingsPage() {
             content: (
                 <div className="admin-runtime-policy-confirm-copy">
                     <p>这会把全部 {allPolicyFields.length} 项配额、并发、频控和超时填到允许范围的高值，并把熔断等待缩短到 1 秒。</p>
-                    <p>{dirty ? `当前 ${dirtyFields.length} 项暂存调整会被覆盖。` : "只会改动本页草稿，点击保存修改后生效。"}</p>
+                    <p>{dirty ? `当前 ${pendingChangeCount} 项暂存调整会被覆盖。` : "只会改动本页草稿，点击保存修改后生效。"}</p>
                 </div>
             ),
             okText: "填入草稿",
@@ -336,7 +340,7 @@ export default function RuntimePolicySettingsPage() {
             content: (
                 <div className="admin-runtime-policy-confirm-copy">
                     <p>确认后会删除管理员保存的自定义策略，全部 {allPolicyFields.length} 项立即恢复系统默认值。</p>
-                    {dirty ? <p>当前 {dirtyFields.length} 项未保存调整也会一并丢弃。</p> : null}
+                    {dirty ? <p>当前 {pendingChangeCount} 项未保存调整也会一并丢弃。</p> : null}
                 </div>
             ),
             okText: "恢复系统默认",
@@ -368,8 +372,9 @@ export default function RuntimePolicySettingsPage() {
 
     const save = async () => {
         if (!draft || !dirty || saving) return;
-        const values = await form.validateFields();
-        const expected = toPolicyDraft(values);
+        await form.validateFields();
+        // 策略接口要求完整对象，表单校验只返回已注册的可编辑字段。
+        const expected = toPolicyDraft(form.getFieldsValue(true));
         const relationshipError = validatePolicyRelationships(expected);
         if (relationshipError) {
             setSaveError(relationshipError);
@@ -473,7 +478,7 @@ export default function RuntimePolicySettingsPage() {
                             <span className="admin-runtime-policy-command-icon">
                                 <ShieldCheck className="size-4" aria-hidden="true" />
                             </span>
-                            <strong>{dirty ? `${dirtyFields.length} 项调整待保存` : "资源与策略状态已同步"}</strong>
+                            <strong>{dirty ? `${pendingChangeCount} 项调整待保存` : "资源与策略状态已同步"}</strong>
                         </div>
                         <div className="admin-runtime-policy-command-actions">
                             {dirty ? (
@@ -515,7 +520,7 @@ export default function RuntimePolicySettingsPage() {
 
                     {policySections.map((section) => (
                         <div key={section.id} id={section.id} className="admin-settings-anchor admin-runtime-policy-anchor">
-                            <PolicySection {...section} />
+                            <PolicySection {...section}>{section.id === "policy-concurrency" ? <ModelConcurrencyLimits /> : null}</PolicySection>
                         </div>
                     ))}
                 </div>
@@ -524,7 +529,7 @@ export default function RuntimePolicySettingsPage() {
     );
 }
 
-function PolicySection({ icon, title, fields, status }: PolicySectionDefinition) {
+function PolicySection({ icon, title, fields, status, children }: PolicySectionDefinition & { children?: ReactNode }) {
     return (
         <SettingsSectionCard icon={icon} title={title} status={status}>
             <div className="admin-runtime-policy-field-grid">
@@ -552,12 +557,50 @@ function PolicySection({ icon, title, fields, status }: PolicySectionDefinition)
                     );
                 })}
             </div>
+            {children}
         </SettingsSectionCard>
     );
 }
 
+function ModelConcurrencyLimits() {
+    const models = useQuery({ queryKey: ["admin", "concurrency-models"], queryFn: listAdminAllChannelModels });
+    const options = (models.data?.models ?? []).map((model) => ({ value: model.id, label: `${model.displayName} · ${model.channelName} · ${model.modelKey}` }));
+    return (
+        <div className="mt-4">
+            <h3 className="mb-2 font-medium">渠道模型并发</h3>
+            <Form.List name={["task", "modelConcurrencyLimits"]}>
+                {(fields, { add, remove }) => (
+                    <>
+                        {fields.map((field) => (
+                            <div key={field.key} className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-start gap-3">
+                                <Form.Item name={[field.name, "channelModelId"]} label="渠道模型" rules={[{ required: true, message: "请选择渠道模型" }]}>
+                                    <Select options={options} showSearch optionFilterProp="label" loading={models.isPending} placeholder="选择渠道模型" />
+                                </Form.Item>
+                                <Form.Item name={[field.name, "concurrency"]} label="并发上限" rules={[{ required: true, type: "integer", min: 1, max: 999, message: "请输入 1–999 的整数" }]}>
+                                    <InputNumber min={1} max={999} precision={0} className="w-full" />
+                                </Form.Item>
+                                <Button className="mt-7" onClick={() => remove(field.name)}>
+                                    移除
+                                </Button>
+                            </div>
+                        ))}
+                        {models.error ? (
+                            <p role="alert" className="text-destructive">
+                                {models.error.message}
+                            </p>
+                        ) : null}
+                        <Button disabled={!options.length} onClick={() => add({ concurrency: 1 })}>
+                            添加模型限额
+                        </Button>
+                    </>
+                )}
+            </Form.List>
+        </div>
+    );
+}
+
 function toPolicyDraft(value: RuntimePolicyDraft): RuntimePolicyDraft {
-    return { resource: { ...value.resource }, storage: { ...value.storage }, task: { ...value.task }, request: { ...value.request } };
+    return { resource: { ...value.resource }, storage: { ...value.storage }, task: { ...value.task, modelConcurrencyLimits: value.task.modelConcurrencyLimits ?? [] }, request: { ...value.request } };
 }
 
 function readPolicyValue(value: RuntimePolicyDraft, field: PolicyField) {
@@ -569,7 +612,13 @@ function readDraftNumber(value: RuntimePolicyDraft, group: PolicyGroup, name: st
 }
 
 function samePolicy(left: RuntimePolicyDraft, right: RuntimePolicyDraft) {
-    return allPolicyFields.every((field) => readPolicyValue(left, field) === readPolicyValue(right, field));
+    return allPolicyFields.every((field) => readPolicyValue(left, field) === readPolicyValue(right, field)) && sameModelConcurrencyLimits(left, right);
+}
+
+function sameModelConcurrencyLimits(left: RuntimePolicyDraft, right: RuntimePolicyDraft) {
+    const previous = left.task.modelConcurrencyLimits ?? [];
+    const current = right.task.modelConcurrencyLimits ?? [];
+    return previous.length === current.length && previous.every((limit, index) => limit.channelModelId === current[index].channelModelId && limit.concurrency === current[index].concurrency);
 }
 
 function parseRuntimePolicySetting(value: RuntimePolicySetting): RuntimePolicySetting {

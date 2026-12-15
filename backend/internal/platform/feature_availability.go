@@ -57,7 +57,7 @@ func DefaultFeatureAvailability() FeatureAvailability {
 	return FeatureAvailability{
 		WelcomeEnabled:               true,
 		MultilingualEnabled:          false,
-		ShortDramaEnabled:            true,
+		ShortDramaEnabled:            false,
 		TaskCenterEnabled:            true,
 		CreditsEnabled:               true,
 		TeamsEnabled:                 false,

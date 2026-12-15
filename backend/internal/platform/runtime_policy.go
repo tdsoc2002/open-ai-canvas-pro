@@ -82,19 +82,20 @@ type RuntimeStoragePolicy struct {
 }
 
 type RuntimeTaskPolicy struct {
-	WorkerConcurrency           int `json:"workerConcurrency"`
-	ChannelConcurrency          int `json:"channelConcurrency"`
-	ActiveTaskLimit             int `json:"activeTaskLimit"`
-	ImageSaveConcurrency        int `json:"imageSaveConcurrency"`
-	VideoSaveConcurrency        int `json:"videoSaveConcurrency"`
-	VideoSaveChannelConcurrency int `json:"videoSaveChannelConcurrency"`
-	AudioSaveConcurrency        int `json:"audioSaveConcurrency"`
-	ImageTimeoutMinutes         int `json:"imageTimeoutMinutes"`
-	TextTimeoutMinutes          int `json:"textTimeoutMinutes"`
-	AudioTimeoutMinutes         int `json:"audioTimeoutMinutes"`
-	VideoTimeoutMinutes         int `json:"videoTimeoutMinutes"`
-	StoryboardTimeoutMinutes    int `json:"storyboardTimeoutMinutes"`
-	DefaultTimeoutMinutes       int `json:"defaultTimeoutMinutes"`
+	WorkerConcurrency           int                           `json:"workerConcurrency"`
+	ChannelConcurrency          int                           `json:"channelConcurrency"`
+	ActiveTaskLimit             int                           `json:"activeTaskLimit"`
+	ModelConcurrencyLimits      []model.ModelConcurrencyLimit `json:"modelConcurrencyLimits"`
+	ImageSaveConcurrency        int                           `json:"imageSaveConcurrency"`
+	VideoSaveConcurrency        int                           `json:"videoSaveConcurrency"`
+	VideoSaveChannelConcurrency int                           `json:"videoSaveChannelConcurrency"`
+	AudioSaveConcurrency        int                           `json:"audioSaveConcurrency"`
+	ImageTimeoutMinutes         int                           `json:"imageTimeoutMinutes"`
+	TextTimeoutMinutes          int                           `json:"textTimeoutMinutes"`
+	AudioTimeoutMinutes         int                           `json:"audioTimeoutMinutes"`
+	VideoTimeoutMinutes         int                           `json:"videoTimeoutMinutes"`
+	StoryboardTimeoutMinutes    int                           `json:"storyboardTimeoutMinutes"`
+	DefaultTimeoutMinutes       int                           `json:"defaultTimeoutMinutes"`
 	// AgentStepMaxOutputTokens 是画布 Agent 单步模型调用的输出上限（思考 + 正文 + 工具调用参数）。
 	// 0 表示不限制输出，此时单步最坏耗时只由 AgentStepTimeoutSeconds 兜底。
 	AgentStepMaxOutputTokens int `json:"agentStepMaxOutputTokens"`
@@ -181,6 +182,7 @@ func DefaultRuntimePolicy() RuntimePolicySetting {
 			WorkerConcurrency:           defaultWorkerConcurrencyLimit(),
 			ChannelConcurrency:          defaultChannelConcurrencyLimit(),
 			ActiveTaskLimit:             16,
+			ModelConcurrencyLimits:      []model.ModelConcurrencyLimit{},
 			ImageSaveConcurrency:        8,
 			VideoSaveConcurrency:        min(envInt("VIDEO_ARCHIVE_CONCURRENCY", 48), MaxVideoArchiveConcurrency),
 			VideoSaveChannelConcurrency: min(envInt("VIDEO_ARCHIVE_CHANNEL_CONCURRENCY", 32), MaxVideoArchiveConcurrency),
@@ -232,7 +234,8 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 	}
 	value.Task = RuntimeTaskPolicy{
 		WorkerConcurrency: maxRuntimeConcurrency, ChannelConcurrency: maxRuntimeConcurrency, ActiveTaskLimit: maxRuntimeConcurrency,
-		ImageSaveConcurrency: maxRuntimeConcurrency, VideoSaveConcurrency: MaxVideoArchiveConcurrency, AudioSaveConcurrency: maxRuntimeConcurrency,
+		ModelConcurrencyLimits: []model.ModelConcurrencyLimit{},
+		ImageSaveConcurrency:   maxRuntimeConcurrency, VideoSaveConcurrency: MaxVideoArchiveConcurrency, AudioSaveConcurrency: maxRuntimeConcurrency,
 		VideoSaveChannelConcurrency: MaxVideoArchiveConcurrency,
 		ImageTimeoutMinutes:         maxRuntimeTimeoutMinutes, TextTimeoutMinutes: maxRuntimeTimeoutMinutes,
 		AudioTimeoutMinutes: maxRuntimeTimeoutMinutes, VideoTimeoutMinutes: maxRuntimeTimeoutMinutes,
@@ -475,6 +478,24 @@ func validateRuntimePolicy(value RuntimePolicySetting) error {
 	} {
 		if item < 1 || item > maxRuntimeConcurrency {
 			return kernel.BadAuthRequest(fmt.Sprintf("%s必须是 1-%d 的整数", label, maxRuntimeConcurrency))
+		}
+	}
+	seenModels := make(map[string]bool, len(task.ModelConcurrencyLimits))
+	for _, limit := range task.ModelConcurrencyLimits {
+		id := limit.ChannelModelID
+		if id == "" || id != strings.TrimSpace(id) || len(id) > 36 || seenModels[id] {
+			return kernel.BadAuthRequest("模型并发必须指定不同的渠道模型")
+		}
+		if limit.Concurrency < 1 || limit.Concurrency > maxRuntimeConcurrency {
+			return kernel.BadAuthRequest(fmt.Sprintf("渠道模型并发必须是 1-%d 的整数", maxRuntimeConcurrency))
+		}
+		seenModels[id] = true
+	}
+	for label, item := range map[string]int{
+		"视频归档并发": task.VideoSaveConcurrency, "单渠道视频归档并发": task.VideoSaveChannelConcurrency,
+	} {
+		if item < 1 || item > MaxVideoArchiveConcurrency {
+			return kernel.BadAuthRequest(fmt.Sprintf("%s必须是 1-%d 的整数", label, MaxVideoArchiveConcurrency))
 		}
 	}
 	for label, item := range map[string]int{
