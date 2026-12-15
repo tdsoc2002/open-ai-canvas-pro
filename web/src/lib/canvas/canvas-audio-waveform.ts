@@ -1,10 +1,13 @@
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { getCachedResourceBlob } from "@/services/resource-blob-cache";
 import { resolveAudioSource, type CanvasAudioSource } from "@/services/canvas-audio-playback";
 
-const waveformMemoryCache = new Map<string, number[]>();
-const waveformInFlight = new Map<string, Promise<number[]>>();
+let decoder: OfflineAudioContext | undefined;
+let decoding = Promise.resolve();
+const waveformCache = new Map<string, Promise<number[]>>();
 
 export const AUDIO_WAVEFORM_BARS = 64;
+export const AUDIO_WAVEFORM_VERSION = 2;
 
 /**
  * 从已解码的 AudioBuffer 中提取指定柱数的归一化波形峰值（静音为 0，有声范围 0.12 ~ 1.0）。
@@ -56,54 +59,56 @@ export function computeWaveformPeaks(buffer: AudioBuffer, barCount = AUDIO_WAVEF
     });
 }
 
-/**
- * 优先从本地 IndexedDB 缓存或网络拉取音频，并通过 Web Audio API 解码得到真实声波轮廓。
- */
+// 仅需 PCM 峰值，不打开播放设备。串行解码避免同时保留多段完整的 AudioBuffer。
+export function decodeAudioWaveform(blob: Blob, barCount = AUDIO_WAVEFORM_BARS) {
+    const result = decoding.then(async () => {
+        decoder ??= new OfflineAudioContext(1, 1, 24000);
+        const buffer = await decoder.decodeAudioData(await blob.arrayBuffer());
+        return computeWaveformPeaks(buffer, barCount);
+    });
+    decoding = result.then(
+        () => undefined,
+        () => undefined,
+    );
+    return result;
+}
+
 export async function loadAudioWaveform(source: CanvasAudioSource, barCount = AUDIO_WAVEFORM_BARS): Promise<number[]> {
-    const key = source.storageKey || source.content;
-    if (!key) return [];
-    if (waveformMemoryCache.has(key)) return waveformMemoryCache.get(key)!;
-    const inFlight = waveformInFlight.get(key);
-    if (inFlight) return inFlight;
+    const id = source.storageKey || source.content;
+    if (!id) return [];
+    const session = captureUserSession();
+    const key = `${session.version}:${session.scope}:${barCount}:${id}`;
+    const cached = waveformCache.get(key);
+    if (cached) return cached;
 
     const promise = (async () => {
-        let arrayBuffer: ArrayBuffer | null = null;
+        let blob: Blob | null = null;
         if (source.storageKey) {
             try {
-                const blob = await getCachedResourceBlob(source.storageKey);
-                if (blob) arrayBuffer = await blob.arrayBuffer();
+                blob = await getCachedResourceBlob(source.storageKey);
             } catch {
-                // fall back to network fetch
+                // 缓存不可用时沿用播放器的访问地址。
             }
         }
-        if (!arrayBuffer) {
+        assertCurrentUserSession(session);
+        if (!blob) {
             const url = await resolveAudioSource(source);
             if (!url) throw new Error("缺少音频播放地址");
-            const response = await fetch(url, { credentials: "include" });
+            const response = await fetch(url, { credentials: "include", signal: session.signal });
             if (!response.ok) throw new Error(`音频读取失败 (${response.status})`);
-            arrayBuffer = await response.arrayBuffer();
+            blob = await response.blob();
         }
-
-        const AudioContextClass = typeof window !== "undefined"
-            ? (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)
-            : undefined;
-        if (!AudioContextClass) throw new Error("当前环境不支持 Web Audio API");
-        const ctx = new AudioContextClass();
-        let buffer: AudioBuffer;
-        try {
-            buffer = await new Promise<AudioBuffer>((resolve, reject) => {
-                ctx.decodeAudioData(arrayBuffer!.slice(0), resolve, reject);
-            });
-        } finally {
-            void ctx.close?.();
-        }
-        const peaks = computeWaveformPeaks(buffer, barCount);
-        waveformMemoryCache.set(key, peaks);
+        const peaks = await decodeAudioWaveform(blob, barCount);
+        assertCurrentUserSession(session);
         return peaks;
-    })().finally(() => {
-        waveformInFlight.delete(key);
-    });
-
-    waveformInFlight.set(key, promise);
+    })();
+    // 内联媒体不留在 Map 的键中，常驻缓存只保留少量资源的峰值。
+    if (!id.startsWith("data:")) {
+        if (waveformCache.size >= 256) waveformCache.delete(waveformCache.keys().next().value!);
+        waveformCache.set(key, promise);
+        void promise.catch(() => {
+            if (waveformCache.get(key) === promise) waveformCache.delete(key);
+        });
+    }
     return promise;
 }

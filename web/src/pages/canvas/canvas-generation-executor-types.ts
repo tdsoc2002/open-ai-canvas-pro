@@ -34,7 +34,7 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     editingTextNode: boolean;
     styleMetadata: { styleProfileJson?: string; styleExecutionPlan?: StyleExecutionPlan };
     skillMetadata: SkillRuntimeMetadata;
-    taskContext?: { conversationId?: string; messageId?: string };
+    taskContext?: { conversationId?: string; messageId?: string; billingShotId?: string; billingShotTitle?: string; creationRootId?: string; creationTitle?: string; creationParentRootId?: string; creationRowKey?: string; creationEpisodeId?: string };
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     prepareMediaDelivery: (nodeIds: readonly string[]) => Promise<string[]>;
     registerPendingNodeIds: (nodeIds: string[]) => void;

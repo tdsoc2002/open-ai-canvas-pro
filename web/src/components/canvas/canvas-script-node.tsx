@@ -25,13 +25,12 @@ import type { CanvasGenerationBatch, CanvasNodeData, CanvasWorkspaceMode, Storyb
 import type { TaskStatus } from "@/services/api/task-center";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { CanvasComposerSelect } from "./canvas-composer-select";
+import { clampPromptHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { GenerationBatchDetails, StoryboardMiniPipeline, batchItemTone, generationBatchItemLabel, generationBatchSummary } from "./canvas-script-node-parts";
 import "./canvas-script-editor.css";
 export { CanvasScriptEditor } from "./canvas-script-editor";
 
-const STORYBOARD_PROMPT_MIN_HEIGHT = 40;
-const STORYBOARD_PROMPT_MAX_HEIGHT = 116;
 const SCRIPT_GRID_TEMPLATE = "64px 76px minmax(300px, 1.55fr) minmax(220px, 1fr) 180px";
 export function CanvasScriptNodeContent({
     node,
@@ -343,7 +342,7 @@ export function CanvasStoryboardPromptPanel({
     const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const promptActions = useRef<CanvasResourceMentionTextareaActions | null>(null);
     const [promptContentHeight, setPromptContentHeight] = useState(0);
-    const promptHeight = Math.min(STORYBOARD_PROMPT_MAX_HEIGHT, Math.max(STORYBOARD_PROMPT_MIN_HEIGHT, promptContentHeight));
+    const promptHeight = clampPromptHeight(promptContentHeight, promptEditorBounds(false, 0, fontSize));
     const shotDuration = node.metadata?.storyboardShotDuration || "auto";
     const shotCount = node.metadata?.storyboardShotCount || "auto";
     const submitPrompt = () => {
@@ -373,7 +372,6 @@ export function CanvasStoryboardPromptPanel({
             </div>
             <div className="canvas-node-composer-editor" style={{ height: promptHeight }}>
                 <CanvasResourceMentionTextarea
-                    rows={1}
                     references={mentionReferences}
                     aria-label="分镜剧情与项目设定"
                     containerClassName="min-h-0 flex-1"
@@ -384,6 +382,12 @@ export function CanvasStoryboardPromptPanel({
                     actionsRef={promptActions}
                     placeholder="输入剧本或剧情，以及总时长等要求，自动拆分为镜头"
                     onContentSizeChange={setPromptContentHeight}
+                    onPointerDown={(event) => {
+                        event.currentTarget.dataset.inputModality = "pointer";
+                    }}
+                    onBlurCapture={(event) => {
+                        delete event.currentTarget.dataset.inputModality;
+                    }}
                     onChange={(value) => {
                         if (node.metadata?.locked || onPromptChange(value) === false) return false;
                         return true;
@@ -392,7 +396,7 @@ export function CanvasStoryboardPromptPanel({
                     onSubmit={submitPrompt}
                 />
             </div>
-            <div className="canvas-node-composer-footer">
+            <div className="canvas-node-composer-footer mt-[var(--space-2)]">
                 <div className="canvas-node-composer-model">
                     <ModelPicker
                         className="canvas-node-composer-model-trigger"

@@ -6,7 +6,7 @@ import { useActiveTheme } from "@/stores/use-theme-store";
 
 import { canvasConnectionPath, CanvasConnectionBeam, ConnectionPath } from "@/components/canvas/canvas-connections";
 import { CanvasFrameNode } from "@/components/canvas/canvas-frame-node";
-import { CanvasNode } from "@/components/canvas/canvas-node";
+import { CanvasNode, CanvasNodeScaleContext } from "@/components/canvas/canvas-node";
 import type { VideoPlaybackRequest } from "@/components/video-player";
 import { useCanvasVisualNode } from "@/components/canvas/canvas-node-resize-motion";
 import type { CanvasConnectionApproach } from "@/lib/canvas/canvas-connection-tilt";
@@ -15,12 +15,12 @@ import { batchCellAnchor, BATCH_COLUMN_HEADER_HEIGHT, BATCH_TABLE_HEADER_HEIGHT,
 import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
-import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
-import { canvasNodeBounds, type CanvasSpatialBounds } from "@/lib/canvas/canvas-spatial-index";
-import { observeCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
+import { canvasOverviewMode, type CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
+import { isCanvasGestureActive, observeCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 import { intersectsCanvasBounds } from "@/lib/canvas/canvas-node-visibility";
-import { useCanvasProgressiveNodeMount } from "./use-canvas-progressive-node-mount";
-import type { CanvasDisplayConnection, CanvasFolderStyle, CanvasFolderTheme, CanvasNodeData, Position, SelectionBox } from "@/types/canvas";
+import { canvasNodeBounds, type CanvasSpatialBounds } from "@/lib/canvas/canvas-spatial-index";
+import { MOUNT_BATCH_SIZE, useCanvasProgressiveNodeMount, type CanvasNodeMountQueue } from "./use-canvas-progressive-node-mount";
+import { CanvasNodeType, type CanvasDisplayConnection, type CanvasFolderStyle, type CanvasFolderTheme, type CanvasNodeData, type Position, type SelectionBox } from "@/types/canvas";
 
 type DragPreview = { x: number; y: number; nodeIds: Set<string> } | null;
 type NodeBounds = { left: number; top: number; width: number; height: number; count: number } | null;
@@ -39,13 +39,13 @@ type CanvasProjectWorldLayersProps = {
     isConnecting: boolean;
     connectionApproach: CanvasConnectionApproach;
     nodeById: Map<string, CanvasNodeData>;
-    /** 视口内与缓冲区候选节点；屏外部分由本层分帧挂载。 */
+    /** 视口与缓冲区内的节点保留几何位置，内容按优先级分帧挂载。 */
     candidateNodes: CanvasNodeData[];
     gestureNodes: CanvasNodeData[];
     immediateRenderNodeIds: Set<string>;
-    renderViewBounds: CanvasSpatialBounds;
-    mediaBounds: CanvasSpatialBounds;
+    renderNodeOrder: string[];
     nodeRenderLODById: Map<string, CanvasNodeRenderLOD>;
+    mediaBounds: CanvasSpatialBounds;
     nodeStackOrder: CanvasNodeStackOrder;
     frameChildrenById: Map<string, CanvasNodeData[]>;
     linkedFolderPreviewNodesById: Map<string, CanvasNodeData[]>;
@@ -100,6 +100,7 @@ const EMPTY_CANVAS_NODES: CanvasNodeData[] = [];
 
 export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(props: CanvasProjectWorldLayersProps) {
     const { viewportScale } = props;
+    const overview = canvasOverviewMode(viewportScale, false);
     const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(null);
     const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const pauseMedia = useCallback((nodeId?: string) => {
@@ -156,13 +157,12 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
     useEffect(() => {
         if (activeMediaNodeId && !retainPlayer) setActiveMedia(null);
     }, [activeMediaNodeId, retainPlayer]);
-    const mountedNodes = useCanvasProgressiveNodeMount(props.candidateNodes, props.immediateRenderNodeIds, props.renderViewBounds);
-    const gestureIds = useMemo(() => new Set(props.gestureNodes.map((node) => node.id)), [props.gestureNodes]);
+    const pending = useCanvasProgressiveNodeMount(props.renderNodeOrder, props.isNodeDragging || Boolean(props.selectionBox), props.nodeRenderLODById);
+    const gestureIds = useMemo(() => new Map(props.gestureNodes.map((node, index) => [node.id, index])), [props.gestureNodes]);
     const visibleNodes = useMemo(() => {
-        if (!props.gestureNodes.length) return mountedNodes;
-        const mountedIds = new Set(mountedNodes.map((node) => node.id));
-        return [...mountedNodes, ...props.gestureNodes.filter((node) => !mountedIds.has(node.id))];
-    }, [mountedNodes, props.gestureNodes]);
+        if (!props.gestureNodes.length) return props.candidateNodes;
+        return [...props.candidateNodes, ...props.gestureNodes.filter((node) => !props.nodeRenderLODById.has(node.id))];
+    }, [props.candidateNodes, props.gestureNodes, props.nodeRenderLODById]);
     const orderedVisibleNodes = useMemo(
         () => [
             ...visibleNodes.filter(isFrameNode),
@@ -249,77 +249,98 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                 ))}
             </svg>
 
-            {orderedVisibleNodes.map((node) =>
-                isFrameNode(node) ? (
-                    <CanvasFrameNode
+            <CanvasNodeScaleContext value={viewportScale}>
+                {orderedVisibleNodes.map((node) => (
+                    <CanvasNodeMount
                         key={node.id}
-                        data={node}
-                        renderLOD={gestureIds.has(node.id) ? "preview" : props.nodeRenderLODById.get(node.id) || "full"}
-                        dragOffset={props.dragPreview?.nodeIds.has(node.id) ? props.dragPreview : undefined}
-                        childNodes={framePreviewNodes(node)}
-                        scale={viewportScale}
-                        isSelected={props.selectedNodeIds.has(node.id)}
-                        isDropTarget={props.frameDropTargetId === node.id}
+                        node={node}
+                        pending={pending}
+                        immediate={
+                            props.immediateRenderNodeIds.has(node.id) ||
+                            (gestureIds.get(node.id) ?? Infinity) < MOUNT_BATCH_SIZE ||
+                            (overview && gestureIds.has(node.id) && node.type === CanvasNodeType.Image && Boolean(node.metadata?.content || node.metadata?.storageKey)) ||
+                            node.id === activeMediaNodeId ||
+                            node.id === props.frameDropTargetId ||
+                            node.id === props.connectionTargetNodeId ||
+                            node.id === props.batchConnectionPreview?.targetNodeId ||
+                            props.openingBatchIds.has(node.metadata?.batchRootId || node.id) ||
+                            props.collapsingBatchIds.has(node.metadata?.batchRootId || node.id)
+                        }
+                        selected={props.selectedNodeIds.has(node.id)}
                         onMouseDown={props.onNodeMouseDown}
-                        onResize={props.onNodeResize}
-                        onToggleCollapsed={props.onToggleFrame}
-                        onFolderStyleChange={props.onFolderStyleChange}
-                        onFolderThemeChange={props.onFolderThemeChange}
-                        onTitleChange={props.onNodeTitleChange}
                         onContextMenu={props.onNodeContextMenu}
-                    />
-                ) : (
-                    <CanvasNode
-                        key={node.id}
-                        data={node}
-                        renderLOD={gestureIds.has(node.id) ? "preview" : props.nodeRenderLODById.get(node.id) || "full"}
-                        dragOffset={props.dragPreview?.nodeIds.has(node.id) ? props.dragPreview : undefined}
-                        scale={viewportScale}
-                        isSelected={props.selectedNodeIds.has(node.id)}
-                        mediaPlayback={activeMedia?.nodeId === node.id ? activeMedia : undefined}
-                        onMediaPlayRequest={handleMediaPlayRequest}
-                        onMediaHoverChange={handleMediaHoverChange}
-                        isRelated={props.relatedNodeIds.has(node.id)}
-                        isFocusRelated={props.activeNodeId === node.id}
-                        isConnectionTarget={props.connectionTargetNodeId === node.id || props.batchConnectionPreview?.targetNodeId === node.id}
-                        isConnecting={props.isConnecting}
-                        connectionApproach={props.connectionApproach?.nodeId === node.id ? props.connectionApproach.point : undefined}
-                        forceInputMounted={Boolean(props.batchConnectionPreview)}
-                        batchCount={props.batchChildCountById.get(node.id) || 0}
-                        batchExpanded={Boolean(node.metadata?.imageBatchExpanded)}
-                        batchPreviewNodes={batchPreviews.get(node.id)}
-                        batchClosing={Boolean(node.metadata?.batchRootId && props.collapsingBatchIds.has(node.metadata.batchRootId))}
-                        batchOpening={props.openingBatchIds.has(node.metadata?.batchRootId || node.id)}
-                        batchRecovering={props.collapsingBatchIds.has(node.id)}
-                        batchPrimary={Boolean(node.metadata?.batchRootId && props.nodeById.get(node.metadata.batchRootId)?.metadata?.primaryImageId === node.id)}
-                        batchMotion={props.batchMotionById.get(node.id)}
-                        showImageInfo={props.showImageInfo}
-                        disableMediaEffects={props.mediaEffectsDisabledNodeId === node.id}
-                        resourceLabel={props.resourceReferenceByNodeId.get(node.id)}
-                        mentionReferences={props.mentionReferencesByNodeId.get(node.id) || EMPTY_RESOURCE_REFERENCES}
-                        renderNodeContent={props.renderCanvasNodeContent}
-                        drawingProjectId={props.projectId}
-                        onMouseDown={props.onNodeMouseDown}
-                        onHoverStart={props.onNodeHoverStart}
-                        onHoverEnd={props.onNodeHoverEnd}
-                        onConnectStart={props.onConnectStart}
-                        onResize={props.onNodeResize}
-                        onTitleChange={props.onNodeTitleChange}
-                        onContentChange={props.onNodeContentChange}
-                        onToggleBatch={props.onToggleBatch}
-                        onSetBatchPrimary={props.onSetBatchPrimary}
-                        onRetry={props.onRetry}
-                        onReloadResource={props.onReloadResource}
-                        onOpenTaskDetails={props.onOpenTaskDetails}
-                        onViewImage={props.onViewImage}
-                        onReplaceMedia={props.onReplaceMedia}
-                        onOpenTextEditor={props.onOpenTextEditor}
-                        onOpenPrevis={props.onOpenPrevis}
-                        onOpenDrawing={props.onOpenDrawing}
-                        onContextMenu={props.onNodeContextMenu}
-                    />
-                ),
-            )}
+                    >
+                        {() =>
+                            isFrameNode(node) ? (
+                                <CanvasFrameNode
+                                    data={node}
+                                    renderLOD={gestureIds.has(node.id) ? "preview" : props.nodeRenderLODById.get(node.id) || "full"}
+                                    dragOffset={props.dragPreview?.nodeIds.has(node.id) ? props.dragPreview : undefined}
+                                    childNodes={framePreviewNodes(node)}
+                                    scale={viewportScale}
+                                    isSelected={props.selectedNodeIds.has(node.id)}
+                                    isDropTarget={props.frameDropTargetId === node.id}
+                                    onMouseDown={props.onNodeMouseDown}
+                                    onResize={props.onNodeResize}
+                                    onToggleCollapsed={props.onToggleFrame}
+                                    onFolderStyleChange={props.onFolderStyleChange}
+                                    onFolderThemeChange={props.onFolderThemeChange}
+                                    onTitleChange={props.onNodeTitleChange}
+                                    onContextMenu={props.onNodeContextMenu}
+                                />
+                            ) : (
+                                <CanvasNode
+                                    data={node}
+                                    renderLOD={gestureIds.has(node.id) ? "preview" : props.nodeRenderLODById.get(node.id) || "full"}
+                                    dragOffset={props.dragPreview?.nodeIds.has(node.id) ? props.dragPreview : undefined}
+                                    isSelected={props.selectedNodeIds.has(node.id)}
+                                    mediaPlayback={activeMedia?.nodeId === node.id ? activeMedia : undefined}
+                                    onMediaPlayRequest={handleMediaPlayRequest}
+                                    onMediaHoverChange={handleMediaHoverChange}
+                                    isRelated={props.relatedNodeIds.has(node.id)}
+                                    isFocusRelated={props.activeNodeId === node.id}
+                                    isConnectionTarget={props.connectionTargetNodeId === node.id || props.batchConnectionPreview?.targetNodeId === node.id}
+                                    isConnecting={props.isConnecting}
+                                    connectionApproach={props.connectionApproach?.nodeId === node.id ? props.connectionApproach.point : undefined}
+                                    forceInputMounted={Boolean(props.batchConnectionPreview)}
+                                    batchCount={props.batchChildCountById.get(node.id) || 0}
+                                    batchExpanded={Boolean(node.metadata?.imageBatchExpanded)}
+                                    batchPreviewNodes={batchPreviews.get(node.id)}
+                                    batchClosing={Boolean(node.metadata?.batchRootId && props.collapsingBatchIds.has(node.metadata.batchRootId))}
+                                    batchOpening={props.openingBatchIds.has(node.metadata?.batchRootId || node.id)}
+                                    batchRecovering={props.collapsingBatchIds.has(node.id)}
+                                    batchPrimary={Boolean(node.metadata?.batchRootId && props.nodeById.get(node.metadata.batchRootId)?.metadata?.primaryImageId === node.id)}
+                                    batchMotion={props.batchMotionById.get(node.id)}
+                                    showImageInfo={props.showImageInfo}
+                                    disableMediaEffects={props.mediaEffectsDisabledNodeId === node.id}
+                                    resourceLabel={props.resourceReferenceByNodeId.get(node.id)}
+                                    mentionReferences={props.mentionReferencesByNodeId.get(node.id) || EMPTY_RESOURCE_REFERENCES}
+                                    renderNodeContent={props.renderCanvasNodeContent}
+                                    drawingProjectId={props.projectId}
+                                    onMouseDown={props.onNodeMouseDown}
+                                    onHoverStart={props.onNodeHoverStart}
+                                    onHoverEnd={props.onNodeHoverEnd}
+                                    onConnectStart={props.onConnectStart}
+                                    onResize={props.onNodeResize}
+                                    onTitleChange={props.onNodeTitleChange}
+                                    onContentChange={props.onNodeContentChange}
+                                    onToggleBatch={props.onToggleBatch}
+                                    onSetBatchPrimary={props.onSetBatchPrimary}
+                                    onRetry={props.onRetry}
+                                    onReloadResource={props.onReloadResource}
+                                    onOpenTaskDetails={props.onOpenTaskDetails}
+                                    onViewImage={props.onViewImage}
+                                    onReplaceMedia={props.onReplaceMedia}
+                                    onOpenTextEditor={props.onOpenTextEditor}
+                                    onOpenPrevis={props.onOpenPrevis}
+                                    onOpenDrawing={props.onOpenDrawing}
+                                    onContextMenu={props.onNodeContextMenu}
+                                />
+                            )
+                        }
+                    </CanvasNodeMount>
+                ))}
+            </CanvasNodeScaleContext>
 
             {!props.isNodeDragging ? <BatchConnectionTails {...props} /> : null}
 
@@ -343,6 +364,59 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
         </>
     );
 });
+
+function CanvasNodeMount({
+    node,
+    pending,
+    immediate,
+    selected,
+    onMouseDown,
+    onContextMenu,
+    children,
+}: {
+    node: CanvasNodeData;
+    pending: CanvasNodeMountQueue;
+    immediate: boolean;
+    selected: boolean;
+    onMouseDown: CanvasProjectWorldLayersProps["onNodeMouseDown"];
+    onContextMenu: CanvasProjectWorldLayersProps["onNodeContextMenu"];
+    children: () => ReactNode;
+}) {
+    const [mounted, setMounted] = useState(immediate);
+    useLayoutEffect(() => {
+        if (mounted) return;
+        if (immediate) {
+            setMounted(true);
+            return;
+        }
+        pending.set(node.id, () => setMounted(true));
+        return () => {
+            pending.delete(node.id);
+        };
+    }, [immediate, mounted, node.id, pending]);
+
+    // 已挂载节点移出首批范围时继续复用原组件，保留图片、播放器和编辑状态。
+    if (mounted || immediate) return children();
+    return (
+        <div
+            data-node-id={node.id}
+            data-node-lod="shell"
+            data-node-selected={selected || undefined}
+            className={`canvas-node-shell absolute grid select-none place-items-center overflow-hidden rounded-[var(--node-radius)] border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--text-secondary)] ${isFrameNode(node) ? "z-0" : "node-element z-[var(--z-node)]"}`}
+            style={{ transform: `translate(${node.position.x}px, ${node.position.y}px)`, width: node.width, height: node.height, contain: "strict" }}
+            onPointerEnter={(event) => {
+                if (event.pointerType === "mouse" && !event.buttons && !isCanvasGestureActive(event.currentTarget)) setMounted(true);
+            }}
+            onMouseDown={(event) => {
+                setMounted(true);
+                onMouseDown(event, node.id);
+            }}
+            onContextMenu={(event) => onContextMenu(event, node.id)}
+        >
+            <span className="max-w-full truncate px-2">{node.title}</span>
+        </div>
+    );
+}
 
 /** 表内终段覆盖节点底色，但不接收鼠标，避免细线阻挡格子与提示词。 */
 const BatchConnectionTails = memo(function BatchConnectionTails(props: CanvasProjectWorldLayersProps) {

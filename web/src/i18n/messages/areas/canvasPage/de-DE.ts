@@ -335,8 +335,6 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         connected: "{{count}} Knoten verbunden{{suffix}}",
         configToConfig: "Konfigurationsknoten können nicht miteinander verbunden werden",
         tldrawLicenseMissing: "Dieser Produktions-Build hat keinen tldraw-Lizenzschlüssel, tldraw-Zeichnungen können nicht erstellt werden",
-        runningHubDisabled: "Das RunningHub-Workflow-Plugin ist nicht aktiviert",
-        runningHubWorkflow: "RunningHub-Workflow",
         batchNoDrawing: "Stapelverbindungen können noch keine Zeichnungen erstellen. Verbinden Sie zuerst mit einem normalen Knoten",
         createdConnectedWithReason: "Knoten erstellt und {{count}} Quellen verbunden{{suffix}}: {{reason}}",
         createdConnected: "Knoten erstellt und {{count}} Quellen verbunden{{suffix}}",

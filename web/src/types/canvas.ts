@@ -30,7 +30,6 @@ export enum CanvasNodeType {
     Drawing = "drawing",
     Script = "script",
     Skill = "skill",
-    Config = "config",
     Video = "video",
     Audio = "audio",
     Frame = "frame",
@@ -286,6 +285,8 @@ export type CanvasDramaRef = {
     /** 投送或最近一次同步时短剧侧的当前资源；短剧现状与它不同且与节点媒体也不同，说明短剧侧已更新。 */
     baseResourceId?: string;
 };
+
+export type VideoSubtitleEraseRegion = { left: number; top: number; right: number; bottom: number };
 
 export type CanvasNodeMetadata = {
     /** Credential-free editable generation contract; submitted recipes live with tasks. */
@@ -563,7 +564,6 @@ export type CanvasNodeMetadata = {
     };
     sessionId?: string;
     /** 视频画质增强任务参数；重试按这里重建请求，而不是沿用源节点的生成配置。 */
-    imageUpscale?: { sourceNodeId: string; model: string; multiple: number };
     videoEnhance?: {
         sourceNodeId: string;
         model: string;
@@ -574,6 +574,8 @@ export type CanvasNodeMetadata = {
     };
     /** 相对深度视频任务参数，供结果节点重试使用。 */
     videoDepth?: { sourceNodeId: string; model: string };
+    videoSubtitleErase?: { sourceNodeId: string; model: string; region?: VideoSubtitleEraseRegion };
+    imageUpscale?: { sourceNodeId: string; model: string } & ({ multiple: number; targetResolution?: never } | { targetResolution: string; multiple?: never });
     videoEditOperation?: CanvasVideoEditOperation;
     videoReferenceMode?: CanvasVideoReferenceMode;
     videoRemake?: boolean;
@@ -582,9 +584,13 @@ export type CanvasNodeMetadata = {
     videoCameraMovePrompt?: string;
     videoStartFrameNodeId?: string;
     videoEndFrameNodeId?: string;
+    videoMiddleFrameNodeIds?: string[];
     videoFrameSourceNodeId?: string;
     videoFrameTimeMs?: number;
     versionOfNodeId?: string;
+    /** 版本和批量候选共享的创作目标，复制为独立节点时重置。 */
+    creationRootId?: string;
+    independentCreation?: boolean;
     versionLabel?: string;
     versionPrimary?: boolean;
     /** 节点内媒体版本历史；切换版本只替换媒体字段，节点 ID 与连线保持不变。 */

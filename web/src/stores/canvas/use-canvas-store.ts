@@ -7,8 +7,9 @@ import { sameCanvasContent } from "@/lib/canvas/canvas-content";
 import { deliveredMedia } from "@/lib/canvas/canvas-persistent-nodes";
 import { canvasAppearanceForPreset, DEFAULT_CANVAS_BACKGROUND_MODE, NEW_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, readCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { parseCanvasStorageDocument, rebaseCanvasProjects, serializeCanvasStorageDocument, type CanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
+import { removeCanvasViewportPreference, writeCanvasViewportPreference } from "@/lib/canvas/canvas-viewport-preference";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
-import { getActiveUserScope } from "@/lib/user-scope";
+import { getActiveUserScope, isUserScopedPersistenceSuppressed, isUserSessionInvalidated } from "@/lib/user-scope";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import type { CanvasStarterMode } from "@/lib/canvas/canvas-starter";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
@@ -34,6 +35,7 @@ export type CanvasProject = {
     appearance?: CanvasAppearance;
     backgroundMode: CanvasBackgroundMode;
     showImageInfo: boolean;
+    /** 新建或导入时的初始视口。当前浏览位置由用户偏好单独保存。 */
     viewport: ViewportTransform;
     previsScenes: PrevisScene[];
     timeline?: TimelineProject;
@@ -52,10 +54,8 @@ type CanvasStore = {
     renameProject: (id: string, title: string) => void;
     deleteProjects: (ids: string[]) => void;
     replaceProjects: (projects: CanvasProject[]) => void;
-    updateProject: (
-        id: string,
-        patch: Partial<Pick<CanvasProject, "projectId" | "nodes" | "connections" | "chatSessions" | "activeChatId" | "starterMode" | "appearance" | "backgroundMode" | "showImageInfo" | "viewport" | "previsScenes" | "timeline">>,
-    ) => void;
+    saveViewport: (id: string, viewport: ViewportTransform) => boolean;
+    updateProject: (id: string, patch: Partial<Pick<CanvasProject, "projectId" | "nodes" | "connections" | "chatSessions" | "activeChatId" | "starterMode" | "appearance" | "backgroundMode" | "showImageInfo" | "previsScenes" | "timeline">>) => void;
 };
 
 const initialViewport: ViewportTransform = { x: 0, y: 0, k: 1 };
@@ -826,14 +826,21 @@ export const useCanvasStore = create<CanvasStore>()(
                     if (!current || current.title === nextTitle) return state;
                     return { projects: state.projects.map((project) => (project === current ? { ...project, title: nextTitle!, updatedAt: new Date().toISOString() } : project)) };
                 }),
-            deleteProjects: (ids) =>
+            deleteProjects: (ids) => {
                 set((state) => {
                     const drafts = { ...state.drafts };
                     for (const id of ids) delete drafts[id];
                     const projects = state.projects.filter((project) => !ids.includes(project.id));
                     return { drafts, projects: projects.length === state.projects.length ? state.projects : projects };
-                }),
+                });
+                ids.forEach(removeCanvasViewportPreference);
+            },
             replaceProjects: (projects) => set({ projects }),
+            saveViewport: (id, viewport) => {
+                // 不调用 set，避免触发正文日志与 IndexedDB 快照。空草稿和已删除的画布不保存偏好。
+                if (isUserSessionInvalidated() || isUserScopedPersistenceSuppressed() || !get().projects.some((project) => project.id === id)) return false;
+                return writeCanvasViewportPreference(id, viewport);
+            },
             updateProject: (id, patch) =>
                 set((state) => {
                     const draft = get().getDraftProject(id);
@@ -848,13 +855,8 @@ export const useCanvasStore = create<CanvasStore>()(
                     const current = state.projects.find((project) => project.id === id);
                     if (!current) return state;
                     const next = { ...current, ...patch };
-                    if (Object.keys(patch).every((key) => key === "viewport")) {
-                        if (samePersistenceValue(current.viewport, next.viewport)) return state;
-                        return { projects: state.projects.map((project) => (project === current ? next : project)) };
-                    }
-                    const contentChanged = !sameCanvasContent(current, next);
-                    if (!contentChanged && samePersistenceValue(current.viewport, next.viewport)) return state;
-                    if (contentChanged) next.updatedAt = new Date().toISOString();
+                    if (sameCanvasContent(current, next)) return state;
+                    next.updatedAt = new Date().toISOString();
                     return { projects: state.projects.map((project) => (project === current ? next : project)) };
                 }),
         }),

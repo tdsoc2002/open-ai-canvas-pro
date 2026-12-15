@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
 import { useTranslation } from "react-i18next";
-import { FileAudio, FileText, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Video, Blocks } from "@/components/ui/icons";
+import { FileAudio, FileText, MoreHorizontal, Pencil, Plus, Video, Blocks } from "@/components/ui/icons";
 
 import { CanvasVideoPreviewImage } from "@/components/canvas/canvas-video-preview-image";
 import { CANVAS_FOLDER_THEME_OPTIONS, resolveCanvasFolderTheme, resolveCanvasFolderThemeCover } from "@/lib/canvas/canvas-folder-theme";
@@ -206,7 +206,6 @@ function FolderNodeMedia({ node }: { node?: CanvasNodeData }) {
     }
     if (node?.type === CanvasNodeType.Audio) return <FileAudio className="canvas-folder-file-icon" />;
     if (node?.type === CanvasNodeType.Skill) return <Blocks className="canvas-folder-file-icon" />;
-    if (node?.type === CanvasNodeType.Config) return <SlidersHorizontal className="canvas-folder-file-icon" />;
     if (node?.type === CanvasNodeType.Text || node?.type === CanvasNodeType.Script) {
         return <span className="canvas-folder-text-preview">{node.metadata?.content || node.title}</span>;
     }

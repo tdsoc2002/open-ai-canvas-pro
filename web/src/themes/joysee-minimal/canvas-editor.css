@@ -1,8 +1,8 @@
 /* LJCanvas 当前编辑器：合并底部工具、收缩侧轨和低干扰创作面板。 */
 :root[data-skin="joysee-minimal"] .joysee-canvas-editor {
-    --button-height: 40px;
-    --button-height-sm: 32px;
-    --fs-ui: 14px;
+    --button-height: 32px;
+    --button-height-sm: 28px;
+    --fs-ui: 13px;
     --canvas-topbar-h: 64px;
     --canvas-composer-radius: var(--r-lg);
     --joysee-editor-shadow: var(--elevation-overlay);

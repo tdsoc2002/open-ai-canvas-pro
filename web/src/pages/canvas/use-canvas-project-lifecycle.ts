@@ -12,10 +12,12 @@ import { useLocation, useNavigate } from "react-router";
 import { DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
+import { sameCanvasViewport } from "@/lib/canvas/canvas-leafer-viewport";
 import { normalizeCanvasNodeTimestamps } from "@/lib/canvas/canvas-node-timestamps";
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { hydrateAssistantImages, resetInterruptedGeneration } from "@/lib/canvas/canvas-project-generation";
 import { retainActiveCanvasUploads } from "@/lib/canvas/canvas-file-upload";
+import { readCanvasViewportPreference } from "@/lib/canvas/canvas-viewport-preference";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, saveRemoteUserDataNow, prepareCanvasForCloudAction, subscribeAgentCanvasRefresh, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { getCanvasSyncStatus } from "@/services/api/user-data";
@@ -48,6 +50,7 @@ type UseCanvasProjectLifecycleOptions = {
     chatSessionsRef: MutableRefObject<CanvasAssistantSession[]>;
     activeChatIdRef: MutableRefObject<string | null>;
     viewportRef: MutableRefObject<ViewportTransform>;
+    didInitialCenterRef: MutableRefObject<boolean>;
     historyPausedRef: MutableRefObject<boolean>;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
@@ -79,6 +82,7 @@ export function useCanvasProjectLifecycle({
     chatSessionsRef,
     activeChatIdRef,
     viewportRef,
+    didInitialCenterRef,
     historyPausedRef,
     setNodes,
     setConnections,
@@ -111,7 +115,7 @@ export function useCanvasProjectLifecycle({
     const [loadAttempt, setLoadAttempt] = useState(0);
     const [recoveryProjectId, setRecoveryProjectId] = useState("");
     const [agentFocus, setAgentFocus] = useState<{ projectId: string; focus: AgentCanvasFocus } | null>(null);
-    const viewportSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const savedViewportRef = useRef<{ scope: string; viewport: ViewportTransform } | null>(null);
 
     const observedContentRef = useRef<CanvasHistorySnapshot | null>(null);
     const persistentNodesRef = useRef<CanvasNodeData[]>([]);
@@ -155,7 +159,16 @@ export function useCanvasProjectLifecycle({
             activeChatIdRef.current = snapshot.activeChatId;
             nodesRef.current = snapshot.nodes;
             connectionsRef.current = snapshot.connections;
-            viewportRef.current = targetProject.viewport;
+            // 缓存先打开，云端内容可能稍后才到。只在首次打开时恢复镜头，保留期间的平移和缩放。
+            if (!editorReadyRef.current) {
+                const preference = readCanvasViewportPreference(projectId);
+                const initialViewport = preference ?? targetProject.viewport;
+                // 用户也可能主动回到 (0, 0, 1)，此时不应再按新画布自动居中。
+                didInitialCenterRef.current = Boolean(preference);
+                savedViewportRef.current = { scope: getActiveUserScope(), viewport: initialViewport };
+                viewportRef.current = initialViewport;
+                setViewport(initialViewport);
+            }
             setNodes(snapshot.nodes);
             setConnections(snapshot.connections);
             setChatSessions(snapshot.chatSessions);
@@ -163,7 +176,6 @@ export function useCanvasProjectLifecycle({
             setCanvasAppearance(snapshot.canvasAppearance);
             setBackgroundMode(snapshot.backgroundMode);
             setShowImageInfo(snapshot.showImageInfo);
-            setViewport(targetProject.viewport);
             resetHistory(snapshot);
             editorReadyRef.current = true;
             setProjectLoaded(true);
@@ -411,26 +423,27 @@ export function useCanvasProjectLifecycle({
         updateProject(projectId, patch);
     }, [activeChatId, backgroundMode, canvasAppearance, chatSessions, connections, historyPausedRef, persistentNodes, projectId, projectLoaded, showImageInfo, updateProject]);
 
+    const saveViewport = useCallback(() => {
+        const saved = savedViewportRef.current;
+        const next = viewportRef.current;
+        if (!saved || sameCanvasViewport(saved.viewport, next) || saved.scope !== getActiveUserScope()) return;
+        if (useCanvasStore.getState().saveViewport(projectId, next)) saved.viewport = next;
+    }, [projectId, viewportRef]);
+
+    useEffect(() => {
+        if (!projectLoaded || isDraft) return;
+        const timer = setTimeout(saveViewport, 500);
+        return () => clearTimeout(timer);
+    }, [isDraft, projectLoaded, saveViewport, viewport]);
+
     useEffect(() => {
         if (!projectLoaded) return;
-        if (viewportSaveTimerRef.current) clearTimeout(viewportSaveTimerRef.current);
-        viewportSaveTimerRef.current = setTimeout(() => {
-            updateProject(projectId, { viewport: viewportRef.current });
-            viewportSaveTimerRef.current = null;
-        }, 500);
+        window.addEventListener("pagehide", saveViewport);
         return () => {
-            if (viewportSaveTimerRef.current) clearTimeout(viewportSaveTimerRef.current);
+            window.removeEventListener("pagehide", saveViewport);
+            saveViewport();
         };
-    }, [projectId, projectLoaded, updateProject, viewport, viewportRef]);
-
-    useEffect(
-        () => () => {
-            if (!projectLoaded) return;
-            if (viewportSaveTimerRef.current) clearTimeout(viewportSaveTimerRef.current);
-            updateProject(projectId, { viewport: viewportRef.current });
-        },
-        [projectId, projectLoaded, updateProject, viewportRef],
-    );
+    }, [projectLoaded, saveViewport]);
 
     const createAndOpenProject = useCallback(() => {
         trackSiteTrafficAction("new_canvas");
@@ -479,14 +492,13 @@ export function useCanvasProjectLifecycle({
                     appearance: canvasAppearance,
                     backgroundMode,
                     showImageInfo,
-                    viewport: viewportRef.current,
                 });
                 observedContentRef.current = snapshot;
             }
-            updateProject(projectId, { viewport: viewportRef.current });
+            saveViewport();
             if (options.flush !== false) await waitForCanvasSync(flushCanvasStorePersistence());
         },
-        [activeChatId, backgroundMode, canvasAppearance, chatSessions, connectionsRef, nodesRef, projectId, showImageInfo, updateProject, viewportRef],
+        [activeChatId, backgroundMode, canvasAppearance, chatSessions, connectionsRef, nodesRef, projectId, saveViewport, showImageInfo, updateProject],
     );
 
     const saveCanvasProject = useCallback(
@@ -494,9 +506,9 @@ export function useCanvasProjectLifecycle({
             try {
                 await persistLocalEdits({ flush: false });
                 useCanvasStore.getState().materializeDraft(projectId);
-                await waitForCanvasSync(flushCanvasStorePersistence());
             } catch (error) {
-                console.warn("画布本地持久化暂未完成", error);
+                message.error(error instanceof Error ? error.message : "画布编辑尚未提交");
+                return false;
             }
             try {
                 if (options.requireRemote === false) {

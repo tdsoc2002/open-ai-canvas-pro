@@ -57,6 +57,7 @@ export async function executeVideoGeneration({
     const reuseSourceNode = !createDraftSibling && canGenerateMediaInPlace(sourceNode, CanvasNodeType.Video);
     const isExistingVideoNode = sourceHasVideo && !reuseSourceNode;
     const videoId = reuseSourceNode ? nodeId : nanoid();
+    const creationRootId = sourceNode?.type === CanvasNodeType.Video ? taskContext?.creationRootId || nodeId : videoId;
     const extraIds = Array.from({ length: Math.max(0, videoBatchCount - 1) }, () => nanoid());
     const targetIds = [videoId, ...extraIds];
     const versionRootId = isExistingVideoNode && sourceNode ? sourceNode.metadata?.versionOfNodeId || sourceNode.id : undefined;
@@ -96,6 +97,7 @@ export async function executeVideoGeneration({
         metadata: {
             // 就地重生成不能继承旧任务的计时字段；媒体内容与提示词不在清理范围内。
             ...resetGenerationTaskMetadata(inPlace ? sourceNode?.metadata : undefined, NODE_STATUS_LOADING),
+            creationRootId,
             manualTitle: Boolean(keptVideoTitle),
             ...(inPlace ? mediaVersionFieldsBeforeReplace(sourceNode) : {}),
             taskCreatedAt: new Date().toISOString(),
@@ -195,6 +197,9 @@ export async function executeVideoGeneration({
                         assetTitle: target.title,
                         sourceNodeId: nodeId,
                         ...taskContext,
+                        creationRootId,
+                        creationTitle: sourceNode?.type === CanvasNodeType.Video ? sourceNode.title : videoNode.title,
+                        creationParentRootId: sourceNode?.type === CanvasNodeType.Image ? taskContext?.creationRootId : taskContext?.creationParentRootId,
                         resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
                         resolvedCharacterVoices: generationContext.resolvedCharacterVoices,
                         promptTemplateOperation: sourceNode?.metadata?.promptTemplateOperation,

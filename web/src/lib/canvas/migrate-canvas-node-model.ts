@@ -1,7 +1,7 @@
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 
 type CanvasDocument = { nodes: CanvasNodeData[]; connections: CanvasConnection[] };
-const retiredTypes = new Set(["markdown", "html", "svg", "chart", "compare"]);
+const retiredTypes = new Set(["markdown", "html", "svg", "chart", "compare", "config"]);
 
 /** 仅用于本地文档恢复和工程导入边界；运行时只有统一后的节点模型。 */
 export function migrateCanvasNodeModel<T extends CanvasDocument>(document: T): T {
@@ -9,6 +9,16 @@ export function migrateCanvasNodeModel<T extends CanvasDocument>(document: T): T
     const byId = new Map(document.nodes.map((node) => [node.id, node]));
     const nodes = document.nodes.map((node) => {
         if (!retiredTypes.has(node.type)) return node;
+        if (node.type === "config") {
+            const metadata = { ...node.metadata };
+            const mode = metadata.generationMode;
+            const type = mode === "text" || metadata.workflowKind === "styleboard" ? CanvasNodeType.Text : mode === "video" ? CanvasNodeType.Video : mode === "audio" ? CanvasNodeType.Audio : CanvasNodeType.Image;
+            delete metadata.workflowProvider;
+            delete metadata.runningHubWorkflowId;
+            delete metadata.runningHubWorkflowKind;
+            delete metadata.workflowParameters;
+            return { ...node, type, metadata };
+        }
         const metadata = { ...node.metadata, textFormat: node.type === "markdown" ? ("markdown" as const) : ("plain" as const) };
         if (node.type === "compare" && !metadata.content) {
             const sources = document.connections.filter((edge) => edge.toNodeId === node.id).map((edge) => ({ id: edge.fromNodeId, title: byId.get(edge.fromNodeId)?.title || edge.fromNodeId }));

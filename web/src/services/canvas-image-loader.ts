@@ -13,7 +13,7 @@ let preparedPixels = 0;
 let preparationScope = "";
 
 /** Share work across nodes and LOD remounts without letting one consumer cancel the others. */
-export function prepareCanvasImage(src: string, signal: AbortSignal, timeoutMs = IMAGE_PREPARATION_TIMEOUT_MS): Promise<HTMLImageElement> {
+export function prepareCanvasImage(src: string, signal: AbortSignal, timeoutMs = IMAGE_PREPARATION_TIMEOUT_MS, priority = false): Promise<HTMLImageElement> {
     if (signal.aborted) return Promise.reject(abortError());
     const scope = getActiveUserScope();
     if (scope !== preparationScope) {
@@ -38,12 +38,13 @@ export function prepareCanvasImage(src: string, signal: AbortSignal, timeoutMs =
     let pending = preparations.get(src);
     if (!pending) {
         const controller = new AbortController();
-        const entry: SharedPreparation = { controller, consumers: 0, promise: enqueueCanvasImage(src, controller.signal, timeoutMs) };
+        const entry: SharedPreparation = { controller, consumers: 0, promise: enqueueCanvasImage(src, controller.signal, timeoutMs, priority) };
         entry.promise = entry.promise
             .then((image) => {
                 if (controller.signal.aborted || scope !== getActiveUserScope() || preparations.get(src) !== entry) throw abortError();
                 const pixels = image.naturalWidth * image.naturalHeight;
-                if (pixels > 0 && pixels <= MAX_CACHED_PIXELS && !src.startsWith("blob:")) {
+                // 放大查看的原件只由显示中的节点持有，预解码缓存只留预览尺寸的图片。
+                if (pixels > 0 && Math.max(image.naturalWidth, image.naturalHeight) <= 512 && !src.startsWith("blob:")) {
                     while (preparedImages.size >= MAX_CACHED_IMAGES || preparedPixels + pixels > MAX_CACHED_PIXELS) {
                         const oldest = preparedImages.keys().next().value;
                         if (oldest === undefined) break;
@@ -60,6 +61,11 @@ export function prepareCanvasImage(src: string, signal: AbortSignal, timeoutMs =
             });
         pending = entry;
         preparations.set(src, pending);
+    } else if (priority) {
+        // 同一资源可能已由另一个节点排队，提到队首即可，不重复下载。
+        const { controller } = pending;
+        const position = queue.findIndex((job) => job.signal === controller.signal);
+        if (position > 0) queue.unshift(queue.splice(position, 1)[0]);
     }
     const shared = pending;
     shared.consumers += 1;
@@ -130,7 +136,7 @@ export function isCanvasImageActive(src: string) {
 }
 
 /** Load and decode one image under a shared concurrency budget. Queued work is cancellable. */
-function enqueueCanvasImage(src: string, signal: AbortSignal, timeoutMs: number): Promise<HTMLImageElement> {
+function enqueueCanvasImage(src: string, signal: AbortSignal, timeoutMs: number, priority: boolean): Promise<HTMLImageElement> {
     if (signal.aborted) return Promise.reject(abortError());
     return new Promise((resolve, reject) => {
         const job: ImagePreparationJob = { src, signal, resolve, reject, started: false, settled: false, timeoutMs, onAbort: () => {} };
@@ -146,7 +152,8 @@ function enqueueCanvasImage(src: string, signal: AbortSignal, timeoutMs: number)
             settle(job, undefined, abortError());
         };
         signal.addEventListener("abort", job.onAbort, { once: true });
-        queue.push(job);
+        if (priority) queue.unshift(job);
+        else queue.push(job);
         pump();
     });
 }

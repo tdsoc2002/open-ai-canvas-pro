@@ -153,7 +153,7 @@ export type MediaVersionAdoptBlock = "locked" | "loading" | "missing";
 export function mediaVersionAdoptBlock(node: CanvasNodeData | null | undefined): MediaVersionAdoptBlock | null {
     if (!node) return "missing";
     if (node.metadata?.locked) return "locked";
-    if (node.metadata?.status === "loading" || node.metadata?.fileUpload === "uploading") return "loading";
+    if (node.metadata?.status === "loading" || node.metadata?.fileUpload === "uploading" || node.metadata?.fileUpload === "queued") return "loading";
     return null;
 }
 

@@ -5,7 +5,7 @@ import type { InsertAssetPayload } from "./asset-picker-modal";
 import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Button } from "antd";
 import { useTranslation } from "react-i18next";
-import { ClipboardCheck, Images, Folder, History, Layers3, X } from "@/components/ui/icons";
+import { Clapperboard, ClipboardCheck, Folder, History, Images, Layers3, X } from "@/components/ui/icons";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { searchCanvasNodes } from "@/lib/canvas/canvas-node-search";
 import { useEffectiveConfig } from "@/stores/use-config-store";
@@ -25,6 +25,8 @@ export function CanvasWorkspacePanel({
     railMenu,
     railFooter,
     railToolsRef,
+    shotsOpen,
+    onOpenShots,
     projectId,
     discoverMedia,
     nodes,
@@ -43,6 +45,8 @@ export function CanvasWorkspacePanel({
     railMenu?: ReactNode;
     railFooter?: ReactNode;
     railToolsRef?: Ref<HTMLDivElement>;
+    shotsOpen?: boolean;
+    onOpenShots?: () => void;
     projectId: string;
     discoverMedia: boolean;
     nodes: CanvasNodeData[];
@@ -186,7 +190,27 @@ export function CanvasWorkspacePanel({
                             ))}
                         </div>
                     </LayoutGroup>
-                    {railToolsRef ? <div ref={railToolsRef} className="canvas-workspace-rail-items canvas-workspace-rail-tools" /> : null}
+                    {onOpenShots ? (
+                        <div className="canvas-workspace-rail-items canvas-workspace-rail-tools">
+                            {railToolsRef ? <div ref={railToolsRef} className="contents" /> : null}
+                            <button
+                                type="button"
+                                className="canvas-workspace-rail-button"
+                                aria-label="镜头抽卡"
+                                title="镜头抽卡"
+                                aria-haspopup="dialog"
+                                aria-expanded={Boolean(shotsOpen)}
+                                onPointerDown={markPointer}
+                                onKeyDown={markKeyboard}
+                                onClick={onOpenShots}
+                            >
+                                <Clapperboard aria-hidden="true" />
+                                <span>镜头抽卡</span>
+                            </button>
+                        </div>
+                    ) : railToolsRef ? (
+                        <div ref={railToolsRef} className="canvas-workspace-rail-items canvas-workspace-rail-tools" />
+                    ) : null}
                     {railFooter ? <div className="canvas-workspace-rail-footer">{railFooter}</div> : null}
                 </nav>
                 <AnimatePresence initial={false}>

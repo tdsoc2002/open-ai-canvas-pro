@@ -320,7 +320,7 @@ export function applyNodeConfigPatch(node: CanvasNodeData, patch: Partial<Canvas
 }
 
 function adaptNodeModelSettings(node: CanvasNodeData, config: AiConfig, model: string): CanvasNodeData {
-    const requestedMode = node.type === CanvasNodeType.Config ? node.metadata?.generationMode || "image" : node.type;
+    const requestedMode = node.type;
     const mode = requestedMode === "image" ? "image" : requestedMode === "video" ? "video" : undefined;
     if (!mode) return node;
     const fields = GENERATION_OPTION_FIELDS.filter((field) => (field.modes as readonly string[]).includes(mode));
@@ -349,7 +349,7 @@ function adaptNodeModelSettings(node: CanvasNodeData, config: AiConfig, model: s
 // 媒体节点保留设置供目标能力适配；没有模型目录的纯结构编辑不猜测能力。
 // 音频/文本节点继续使用既有重置规则。
 function resetGenerationParamsOnModelSwitch(node: CanvasNodeData, patch: Partial<CanvasNodeMetadata>): Partial<CanvasNodeMetadata> {
-    if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || (node.type === CanvasNodeType.Config && node.metadata?.generationMode !== "audio" && node.metadata?.generationMode !== "text")) return patch;
+    if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) return patch;
     if (typeof patch.model !== "string" || patch.model === node.metadata?.model) {
         return patch;
     }
@@ -378,10 +378,6 @@ export function normalizeConnection(firstNodeId: string, secondNodeId: string, n
     const second = nodes.find((node) => node.id === secondNodeId);
     if (!first || !second || first.id === second.id) return null;
     if (isFrameNode(first) || isFrameNode(second)) return null;
-    if (first.type === CanvasNodeType.Config && second.type === CanvasNodeType.Config) return null;
-    if (second.type === CanvasNodeType.Config) return { fromNodeId: first.id, toNodeId: second.id };
-    if (first.type === CanvasNodeType.Config && firstHandleType === "target") return { fromNodeId: second.id, toNodeId: first.id };
-    if (first.type === CanvasNodeType.Config) return { fromNodeId: first.id, toNodeId: second.id };
     if (firstHandleType === "target") return { fromNodeId: second.id, toNodeId: first.id };
     return { fromNodeId: first.id, toNodeId: second.id };
 }

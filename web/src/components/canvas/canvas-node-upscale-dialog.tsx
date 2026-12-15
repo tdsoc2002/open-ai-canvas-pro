@@ -22,7 +22,7 @@ export function CanvasNodeUpscaleDialog(props: UpscaleDialogProps) {
 function ResizeEditor({ dataUrl, onClose, onConfirm }: UpscaleDialogProps) {
     const { size, error } = useImageToolSource(dataUrl);
     const [preferredAlgorithm, setAlgorithm] = useCanvasToolPreference("image-resize-algorithm");
-    const algorithm: ImageUpscaleAlgorithm = preferredAlgorithm === "bilinear" || preferredAlgorithm === "nearest" ? preferredAlgorithm : "high";
+    const algorithm = algorithmOptions.find((item) => item.value === preferredAlgorithm)?.value ?? "high";
     const [preferredEdge, setChosen] = useCanvasToolPreference("image-resize-edge", algorithm);
     const edge = size ? Math.max(size.width, size.height) : 0;
     const chosen = pixelTargets.find((pixels) => pixels > edge && String(pixels) === preferredEdge);

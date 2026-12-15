@@ -85,7 +85,7 @@ describe("large canvas media rendering", () => {
         expect(canvasNodeContentSource).toMatch(/mediaPlayback \?\s*\(?\s*<CanvasVideoPlayback\s+key=\{source\}/);
         expect(canvasNodeContentSource).toContain("useVideoPlaybackUrl(node, true)");
         expect(inactivePreviewSource).not.toContain("useVideoPlaybackUrl");
-        expect(inactivePreviewSource).toContain("useVideoNearViewport(previewRef, inPreviewWindow)");
+        expect(inactivePreviewSource).toContain("useNearViewport(previewRef, inPreviewWindow)");
         expect(canvasNodeContentSource).toContain("getResourceHDVideoPoster(resourceId, controller.signal)");
         expect(canvasNodeContentSource).toContain("if (url || hasPlayer) return;");
         const world = moduleGroupSource("pages/canvas/canvas-project-world-layers.tsx");
@@ -93,8 +93,7 @@ describe("large canvas media rendering", () => {
         expect(world).toContain("if (activeMediaNodeId && !retainPlayer) setActiveMedia(null)");
         expect(resourceApiSource).toContain("/video-poster/hd");
         expect(resourceApiSource).toContain("hdVideoPosters.clear()");
-        expect(canvasNodeContentSource).toMatch(/playbackRequest=\{mediaPlayback\}\s+preload=\{subtitleResult \? "auto" : "metadata"\}/);
-        expect(canvasNodeContentSource).toContain("prepareResourceVideoPlayback(resourceId, controller.signal)");
+        expect(canvasNodeContentSource).toMatch(/playbackRequest=\{mediaPlayback\}\s+preload="metadata"/);
         expect(canvasNodeContentSource).toContain("resolveVideoMediaUrl(storageKey, fallback)");
         expect(canvasNodeContentSource).toContain("refreshResource(resourceId)");
         expect(canvasNodeContentSource).toContain('getResourceAccess(storageKey, "display", "playback", "", { forceRefresh: true })');

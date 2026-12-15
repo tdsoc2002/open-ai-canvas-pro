@@ -335,8 +335,6 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         connected: "Connected {{count}} nodes{{suffix}}",
         configToConfig: "Config nodes can't be connected to each other",
         tldrawLicenseMissing: "This production build has no tldraw license key, so tldraw drawings can't be created",
-        runningHubDisabled: "The RunningHub workflow plugin isn't enabled",
-        runningHubWorkflow: "RunningHub workflow",
         batchNoDrawing: "Batch connections can't create drawings yet. Connect to a regular node first",
         createdConnectedWithReason: "Created a node and connected {{count}} sources{{suffix}}: {{reason}}",
         createdConnected: "Created a node and connected {{count}} sources{{suffix}}",

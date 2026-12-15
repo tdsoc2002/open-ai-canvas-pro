@@ -6,9 +6,10 @@ import { Image as ImageIcon, ImageOff, Music2, Notes, RotateCw, Video } from "@/
 import "./canvas-image-state.css";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
-import { CANVAS_ZOOM_IDLE_MS, useCanvasVideoHDPoster } from "./use-canvas-video-focus";
-import { canvasNodeRenderPadding } from "@/lib/canvas/canvas-render-budget";
+import { CANVAS_ZOOM_IDLE_MS, useCanvasImageOriginal } from "./use-canvas-image-focus";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
+import { canvasImageVariant } from "@/lib/canvas/canvas-node-lod";
+import { canvasNodeRenderPadding } from "@/lib/canvas/canvas-render-budget";
 import { createDefaultSubtitleStyle } from "@/types/timeline";
 import { CanvasVideoPreviewImage } from "./canvas-video-preview-image";
 import { VideoPlayer } from "@/components/video-player";
@@ -24,9 +25,10 @@ import { fitImageMaterialNodeSize, fitImageNodeSize, fitVideoNodeToSource } from
 import { getActiveUserScope } from "@/lib/user-scope";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { isCanvasImageActive, prepareCanvasImage, subscribeCanvasImageActivity } from "@/services/canvas-image-loader";
-import { acquireFinishedUploadPreview } from "@/services/canvas-upload-preview";
+import { acquireFinishedUploadPreview, hasFinishedUploadPreview } from "@/services/canvas-upload-preview";
 import { useCachedResourceUrl } from "@/hooks/use-cached-resource-url";
-import { forgetResourceVideoPoster, getResourceAccess, getResourceHDVideoPoster, prepareResourceVideoPlayback, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
+import { acquireCachedResourceObjectUrl } from "@/services/resource-blob-cache";
+import { forgetResourceVideoPoster, getDisplayImageAccess, getResourceAccess, getResourceHDVideoPoster, prepareResourceVideoPlayback, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
 import type { CanvasNodeContentProps } from "./canvas-node-content";
 import { ErrorContent, LoadingContent } from "./canvas-node-status-content";
 
@@ -59,6 +61,7 @@ export function ImageNodeContent(props: CanvasNodeContentProps) {
     return (
         <ImageContent
             renderLOD={props.renderLOD}
+            disableMediaEffects={props.disableMediaEffects}
             batchPreviewNodes={props.batchPreviewNodes}
             node={props.node}
             theme={props.theme}
@@ -102,7 +105,7 @@ export function VideoNodeContent({ node, theme, mediaPlayback, renderLOD, disabl
 function CanvasVideoPlayback({ node, theme, mediaPlayback, disableMediaEffects }: Pick<CanvasNodeContentProps, "node" | "theme" | "disableMediaEffects"> & { mediaPlayback: NonNullable<CanvasNodeContentProps["mediaPlayback"]> }) {
     const playerBoxRef = useRef<HTMLDivElement>(null);
     const { updateMediaNode } = useCanvasNodeActions();
-    const { url, loading, onError, retry, subtitleResult } = useVideoPlaybackUrl(node, true);
+    const { url, loading, onError, retry } = useVideoPlaybackUrl(node, true);
     const subtitleEntries = node.metadata?.subtitleEntries || [];
     const subtitleStyle = node.metadata?.subtitleStyle || createDefaultSubtitleStyle();
     const [currentTimeMs, setCurrentTimeMs] = useState(0);
@@ -201,7 +204,7 @@ function CanvasVideoPlayback({ node, theme, mediaPlayback, disableMediaEffects }
                     title={node.title || "视频"}
                     hasAudio={inferVideoHasAudio(node.metadata)}
                     playbackRequest={mediaPlayback}
-                    preload={subtitleResult ? "auto" : "metadata"}
+                    preload="auto"
                     brandColor={theme.accent.primary}
                     className="h-full w-full rounded-[var(--node-radius)] bg-black"
                     dataCanvasNoZoom
@@ -235,8 +238,8 @@ function InactiveVideoPreview({ node, theme, renderLOD, hasPlayer, disableMediaE
     const previewRef = useRef<HTMLDivElement>(null);
     const resourceId = resourceIdFromStorageKey(node.metadata?.storageKey);
     const inPreviewWindow = renderLOD === "preview" && Boolean(resourceId);
-    const nearViewport = useVideoNearViewport(previewRef, inPreviewWindow);
-    const focused = useCanvasVideoHDPoster(node.id);
+    const nearViewport = useNearViewport(previewRef, inPreviewWindow);
+    const focused = useCanvasImageOriginal(node.id);
     const sourceKey = node.metadata?.storageKey || node.metadata?.content;
     const assetId = node.metadata?.assetId;
     const persistedPreview = canvasNodeVideoPreviewReference(node);
@@ -325,8 +328,7 @@ function InactiveVideoPreview({ node, theme, renderLOD, hasPlayer, disableMediaE
         };
     }, [canHydrate, node.id, node.metadata?.importSource?.provider, sourceKey, persistedPreviewSource, persistedPreviewStorageKey]);
 
-    const showDirectPoster = showPersistedPreview && !resourceId;
-    if (showDirectPoster || (nearViewport && (showPersistedPreview || pendingPoster || localPreviewUrl))) {
+    if (nearViewport && (showPersistedPreview || pendingPoster || localPreviewUrl)) {
         return (
             <div ref={previewRef} className="relative size-full overflow-hidden rounded-[var(--node-radius)] bg-black">
                 {showPersistedPreview || pendingPoster ? (
@@ -432,7 +434,7 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
     const rawContent = node.metadata?.content || "";
     const fallback = node.metadata?.importSource?.provider === "libtv" ? buildLibTVVideoSourceUrl(rawContent) : rawContent;
     const storageKey = node.metadata?.storageKey || "";
-    const subtitleResult = node.metadata?.videoEditOperation === "erase_subtitles";
+    const subtitleResult = node.metadata?.videoEditOperation === "erase_subtitles" || Boolean(node.metadata?.videoSubtitleErase);
     const [url, setUrl] = useState("");
     const [loading, setLoading] = useState(active);
     const [attempt, setAttempt] = useState(0);
@@ -535,7 +537,7 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
         });
     };
 
-    return { url, loading, onError, retry: () => setAttempt((value) => value + 1), subtitleResult };
+    return { url, loading, onError, retry: () => setAttempt((value) => value + 1) };
 }
 
 export function InactiveMediaCard({ icon, title, hint, theme }: { icon: ReactNode; title: string; hint: string; theme: CanvasTheme }) {
@@ -577,6 +579,7 @@ const EmptyMediaContent = EmptyMediaIcon;
 
 export function ImageContent({
     renderLOD = "full",
+    disableMediaEffects,
     node,
     theme,
     isBatchRoot,
@@ -586,11 +589,15 @@ export function ImageContent({
     batchOpening,
     batchRecovering,
     onToggleBatch,
-}: Pick<CanvasNodeContentProps, "renderLOD" | "node" | "theme" | "isBatchRoot" | "batchCount" | "batchPreviewNodes" | "batchExpanded" | "batchOpening" | "batchRecovering" | "onToggleBatch">) {
+}: Pick<CanvasNodeContentProps, "renderLOD" | "disableMediaEffects" | "node" | "theme" | "isBatchRoot" | "batchCount" | "batchPreviewNodes" | "batchExpanded" | "batchOpening" | "batchRecovering" | "onToggleBatch">) {
     const imageContainerRef = useRef<HTMLDivElement>(null);
-    const nearViewport = useNearViewport(imageContainerRef, renderLOD !== "shell");
-    const resourceVariant = renderLOD === "full" && (node.metadata?.imageLayer || node.metadata?.imageLayerGroup) ? "original" : "thumbnail";
-    const { url, loading, failed: accessFailed, originalWidth, originalHeight, reloadLocalImage } = useNodeResourceUrl(node, nearViewport, resourceVariant);
+    // 预览节点已通过渲染窗口筛选，可直接显示缩略图。平移时按预览窗口边距回收，原图仍用较小的边距。
+    const focused = useCanvasImageOriginal(node.id);
+    const resourceVariant = canvasImageVariant(renderLOD, focused, Boolean(node.metadata?.imageLayer || node.metadata?.imageLayerGroup));
+    const inPreviewWindow = resourceVariant === "thumbnail" && renderLOD === "preview" && Boolean(resourceIdFromStorageKey(node.metadata?.storageKey));
+    const nearViewport = useNearViewport(imageContainerRef, inPreviewWindow);
+    const showImage = nearViewport || hasFinishedUploadPreview(node.id, node.metadata?.storageKey);
+    const { url, loading, failed: accessFailed, originalWidth, originalHeight, reloadLocalImage } = useNodeResourceUrl(node, showImage, resourceVariant);
     const importedFromLibTV = node.metadata?.importSource?.provider === "libtv";
     const { updateMediaNode } = useCanvasNodeActions();
     const measuredSizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -608,8 +615,11 @@ export function ImageContent({
     const fitToImage = (element: HTMLImageElement, sourceSize?: { width?: number; height?: number }) => {
         // LibTV 已提供原图尺寸和节点尺寸；960px 缩略图不能反向覆盖这些数据。
         if (importedFromLibTV) return;
-        const naturalWidth = sourceSize?.width || element.naturalWidth;
-        const naturalHeight = sourceSize?.height || element.naturalHeight;
+        const saved = node.metadata;
+        // 上传节点的初始布局按本地原图尺寸计算。缩略图的舍入尺寸不能再次改变布局。
+        const uploadSize = saved?.originalFileName && saved.naturalWidth && saved.naturalHeight ? { width: saved.naturalWidth, height: saved.naturalHeight } : undefined;
+        const naturalWidth = uploadSize?.width || sourceSize?.width || element.naturalWidth;
+        const naturalHeight = uploadSize?.height || sourceSize?.height || element.naturalHeight;
         if (!naturalWidth || !naturalHeight) return;
         if (measuredSizeRef.current?.width === naturalWidth && measuredSizeRef.current.height === naturalHeight) return;
         measuredSizeRef.current = { width: naturalWidth, height: naturalHeight };
@@ -643,21 +653,25 @@ export function ImageContent({
             onToggleBatch={onToggleBatch}
         >
             <div ref={imageContainerRef} className="relative h-full w-full overflow-hidden rounded-[var(--node-radius)]">
-                <RetainedCanvasImage
-                    nodeId={node.id}
-                    identity={`${getActiveUserScope()}:${node.id}:${node.metadata?.storageKey || node.metadata?.content || "empty"}`}
-                    src={url}
-                    storageKey={node.metadata?.storageKey}
-                    fallbackSrc={node.metadata?.content || ""}
-                    originalSize={{ width: originalWidth, height: originalHeight }}
-                    alt={node.title}
-                    fitToImage={fitToImage}
-                    className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`}
-                    loading={loading}
-                    accessFailed={accessFailed}
-                    onReload={reloadLocalImage}
-                    theme={theme}
-                />
+                {showImage && (
+                    <RetainedCanvasImage
+                        identity={`${getActiveUserScope()}:${node.id}:${node.metadata?.storageKey || node.metadata?.content || "empty"}`}
+                        nodeId={node.id}
+                        priority={focused}
+                        disableMediaEffects={disableMediaEffects}
+                        src={url}
+                        storageKey={node.metadata?.storageKey}
+                        fallbackSrc={node.metadata?.content || ""}
+                        originalSize={{ width: originalWidth, height: originalHeight }}
+                        alt={node.title}
+                        fitToImage={fitToImage}
+                        className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`}
+                        loading={loading}
+                        accessFailed={accessFailed}
+                        onReload={reloadLocalImage}
+                        theme={theme}
+                    />
+                )}
                 {node.metadata?.imageLayerGroup?.incomplete ? (
                     <div role="status" className="absolute bottom-2 left-2 right-2 rounded bg-black/75 px-2 py-1 text-xs text-amber-300">
                         部分合成：{node.metadata.imageLayerGroup.incomplete.completed}/{node.metadata.imageLayerGroup.incomplete.total} 层已通过{node.metadata.imageLayerGroup.incomplete.missingBackground ? "，缺少完整背景" : ""}，展开可查看并重试失败层
@@ -675,10 +689,12 @@ export function ImageContent({
 
 const IMAGE_SLOW_HINT_MS = 8000;
 
-/** A stable visible img is updated only after a queued candidate has loaded and decoded. */
+/** 新图解码完成才切换。同一张图切换清晰度时，复用旧 img 短暂覆盖在新图上。 */
 export function RetainedCanvasImage({
     nodeId,
     identity,
+    priority = false,
+    disableMediaEffects = false,
     src,
     storageKey,
     fallbackSrc,
@@ -693,6 +709,8 @@ export function RetainedCanvasImage({
 }: {
     nodeId?: string;
     identity: string;
+    priority?: boolean;
+    disableMediaEffects?: boolean;
     src: string;
     storageKey?: string;
     fallbackSrc: string;
@@ -706,11 +724,30 @@ export function RetainedCanvasImage({
     onReload?: () => void;
     theme: CanvasTheme;
 }) {
-    const [displayed, setDisplayed] = useState<{ identity: string; src: string } | null>(null);
+    const [displayed, setDisplayed] = useState<{ identity: string; src: string; previousSrc?: string; replaced?: boolean } | null>(null);
+    const [incoming, setIncoming] = useState<{ identity: string; requestSrc: string; url: string; size: { width?: number; height?: number } } | null>(null);
+    const fadePrevious = useCallback(
+        (image: HTMLImageElement | null) => {
+            if (!image) return;
+            const release = () => setDisplayed((current) => (current?.previousSrc ? { ...current, previousSrc: undefined } : current));
+            if (disableMediaEffects || !image.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches || image.closest(".no-motion, [data-generation-reveal='true']")) {
+                release();
+                return;
+            }
+            const fade = image.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" });
+            fade.onfinish = release;
+            return () => {
+                fade.onfinish = null;
+                fade.cancel();
+            };
+        },
+        [disableMediaEffects],
+    );
     const [preparing, setPreparing] = useState(false);
     const [slowIdentity, setSlowIdentity] = useState("");
     const [failedIdentity, setFailedIdentity] = useState("");
-    const [retry, setRetry] = useState({ identity: "", count: 0 });
+    const [retry, setRetry] = useState(0);
+    const lastRetry = useRef(0);
     // 当前这次加载实际请求的地址；只有它占用了下载并发位时骨架才播放微光。
     const [attemptSrc, setAttemptSrc] = useState("");
     const activeSnapshot = useCallback(() => isCanvasImageActive(attemptSrc), [attemptSrc]);
@@ -722,15 +759,15 @@ export function RetainedCanvasImage({
     const currentRef = useRef({ identity, src, storageKey, fallbackSrc, originalSize, fitToImage });
     currentRef.current = { identity, src, storageKey, fallbackSrc, originalSize, fitToImage };
     const currentDisplayedSrc = displayed?.identity === identity ? displayed.src : "";
-    const retryCount = retry.identity === identity ? retry.count : 0;
+    const replacement = incoming?.identity === identity && incoming.requestSrc === src ? incoming : null;
+    const previousSrc = currentDisplayedSrc ? displayed?.previousSrc : undefined;
     const uploadPreviewRef = useRef<ReturnType<typeof acquireFinishedUploadPreview>>(undefined);
-
     useLayoutEffect(() => {
         if (!nodeId) return;
         const preview = acquireFinishedUploadPreview(nodeId, storageKey);
         if (!preview) return;
         uploadPreviewRef.current = preview;
-        setDisplayed((current) => (current?.identity === identity ? current : { identity, src: preview.url }));
+        setDisplayed((current) => (current?.identity === identity ? current : { identity, src: preview.url, replaced: true }));
         return () => {
             uploadPreviewRef.current = undefined;
             preview.release();
@@ -739,19 +776,58 @@ export function RetainedCanvasImage({
 
     useEffect(() => {
         const preview = uploadPreviewRef.current;
-        if (!preview || !currentDisplayedSrc || currentDisplayedSrc === preview.url) return;
+        if (!preview || !currentDisplayedSrc || currentDisplayedSrc === preview.url || previousSrc === preview.url) return;
         uploadPreviewRef.current = undefined;
         preview.release();
-    }, [currentDisplayedSrc]);
+    }, [currentDisplayedSrc, previousSrc]);
+
+    const showingBlob = currentDisplayedSrc.startsWith("blob:") || previousSrc?.startsWith("blob:");
+    // 从原图降级时，上游已改为请求缩略图，仍在显示或淡出的 Blob 需要继续持有。
+    useLayoutEffect(() => {
+        if (!showingBlob || !storageKey?.startsWith("resource:")) return;
+        const lease = acquireCachedResourceObjectUrl(storageKey);
+        return () => lease?.release();
+    }, [showingBlob, storageKey, identity]);
+
+    // 预加载队列解码的是独立 Image。等实际挂载的 img 也可绘制后再交换，两层沿用各自的 DOM。
+    const decodeReplacement = useCallback(
+        (element: HTMLImageElement | null) => {
+            if (!element || !replacement) return;
+            let active = true;
+            void element.decode().then(
+                () => {
+                    if (!active) return;
+                    currentRef.current.fitToImage(element, replacement.size);
+                    setDisplayed({ identity, src: replacement.url, previousSrc: currentDisplayedSrc, replaced: true });
+                    setIncoming(null);
+                },
+                () => {
+                    if (!active) return;
+                    setIncoming(null);
+                    setFailedIdentity(identity);
+                },
+            );
+            return () => {
+                active = false;
+            };
+        },
+        [replacement, identity, currentDisplayedSrc],
+    );
 
     useEffect(() => {
         const controller = new AbortController();
         const target = currentRef.current;
+        setIncoming(null);
+        // 只有点击重试的那次请求需要重签，后续缩回缩略图仍按当前地址加载。
+        const manualRetry = retry !== lastRetry.current;
+        lastRetry.current = retry;
         const resourceKey = target.storageKey?.startsWith("resource:") ? target.storageKey : "";
         const alreadyShown = displayedRef.current?.identity === identity && displayedRef.current.src === target.src;
         // 手动重试时即使没有地址也要重新换取访问地址；其他情况下没有地址就等待上游给出。
-        if (alreadyShown || (!target.src && !(retryCount > 0 && resourceKey))) {
+        if (alreadyShown || (!target.src && !(manualRetry && resourceKey))) {
             setPreparing(false);
+            setSlowIdentity("");
+            setFailedIdentity("");
             return () => controller.abort();
         }
         setPreparing(true);
@@ -761,16 +837,22 @@ export function RetainedCanvasImage({
         const isCurrent = () => !controller.signal.aborted && currentRef.current.identity === identity && currentRef.current.src === target.src;
         const isAbort = (error: unknown) => controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
         const show = (image: HTMLImageElement, url: string, size: { width?: number; height?: number }) => {
+            const current = displayedRef.current;
+            if (current?.identity === identity && current.src !== url) {
+                if (current.previousSrc) setDisplayed({ ...current, previousSrc: undefined });
+                setIncoming({ identity, requestSrc: target.src, url, size });
+                return;
+            }
             currentRef.current.fitToImage(image, size);
             setDisplayed({ identity, src: url });
         };
         const attempt = (url: string) => {
             if (!controller.signal.aborted) setAttemptSrc(url);
-            return prepareCanvasImage(url, controller.signal);
+            return prepareCanvasImage(url, controller.signal, undefined, priority);
         };
         const prepare = async () => {
             try {
-                if (target.src && retryCount === 0) {
+                if (target.src && !manualRetry) {
                     try {
                         const candidate = await attempt(target.src);
                         if (isCurrent()) show(candidate, target.src, target.originalSize);
@@ -794,8 +876,7 @@ export function RetainedCanvasImage({
                 if (isCurrent()) show(original, originalURL, { width: access.originalWidth, height: access.originalHeight });
             } catch (error) {
                 if (isAbort(error) || !isCurrent()) return;
-                // 已显示过同一资源时保留旧画面；首次加载失败才进入可重试的失败态。
-                if (displayedRef.current?.identity !== identity) setFailedIdentity(identity);
+                setFailedIdentity(identity);
             } finally {
                 window.clearTimeout(slowTimer);
                 if (isCurrent()) {
@@ -809,19 +890,37 @@ export function RetainedCanvasImage({
             window.clearTimeout(slowTimer);
             controller.abort();
         };
-    }, [identity, originalHeight, originalWidth, retryCount, src, storageKey]);
+    }, [identity, originalHeight, originalWidth, priority, retry, src, storageKey]);
 
-    const failed = !currentDisplayedSrc && !preparing && (failedIdentity === identity || (accessFailed && !loading));
+    const failed = !preparing && (failedIdentity === identity || (accessFailed && !loading));
     const surfaceStyle = { "--canvas-gen-ink": theme.node.text, "--canvas-gen-surface": theme.node.fill, "--canvas-image-muted": theme.node.muted } as CSSProperties;
     const reload = () => {
         setFailedIdentity("");
-        setRetry((current) => ({ identity, count: (current.identity === identity ? current.count : 0) + 1 }));
+        setRetry((count) => count + 1);
         onReload?.();
     };
+
+    const retryButton = (label: string) => (
+        <button
+            type="button"
+            data-canvas-no-zoom
+            className="canvas-image-state-retry"
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={(event) => {
+                event.stopPropagation();
+                reload();
+            }}
+        >
+            <RotateCw aria-hidden="true" />
+            {label}
+        </button>
+    );
 
     return (
         <>
             <img
+                key={currentDisplayedSrc}
                 src={currentDisplayedSrc || undefined}
                 alt={alt || ""}
                 // 世界层每次缩放提交都会按新倍率重新栅格化；async 解码会让 Chromium 先画出
@@ -830,12 +929,39 @@ export function RetainedCanvasImage({
                 draggable={false}
                 onDragStart={(event) => event.preventDefault()}
                 className={`absolute inset-0 ${className}`}
-                // 刚生成完成的节点只在图片真正解码可见时播放出现动画（见 globals.css 的 data-generation-reveal）。
+                // 新作品的出现动画只播放一次，换清晰度时不能再从模糊或透明开始。
                 data-canvas-image-ready={currentDisplayedSrc ? "true" : "false"}
-                style={{ visibility: currentDisplayedSrc ? "visible" : "hidden" }}
+                style={{ visibility: currentDisplayedSrc ? "visible" : "hidden", animation: displayed?.replaced ? "none" : undefined }}
             />
+            {replacement ? (
+                <img
+                    key={replacement.url}
+                    ref={decodeReplacement}
+                    src={replacement.url}
+                    alt=""
+                    aria-hidden="true"
+                    data-canvas-image-ready="false"
+                    draggable={false}
+                    decoding="sync"
+                    style={{ visibility: "hidden" }}
+                    className={`pointer-events-none absolute inset-0 ${className}`}
+                />
+            ) : previousSrc ? (
+                <img key={previousSrc} ref={fadePrevious} src={previousSrc} alt="" aria-hidden="true" data-canvas-image-ready="false" draggable={false} decoding="sync" className={`pointer-events-none absolute inset-0 ${className}`} />
+            ) : null}
             {currentDisplayedSrc ? (
-                <span className="canvas-image-reveal-sweep" aria-hidden="true" style={{ "--canvas-gen-surface": theme.node.fill } as CSSProperties} />
+                <>
+                    <span className="canvas-image-reveal-sweep" aria-hidden="true" style={{ "--canvas-gen-surface": theme.node.fill } as CSSProperties} />
+                    {priority && failed ? (
+                        <div className="canvas-image-state-hint" role="alert" style={surfaceStyle}>
+                            {retryButton("原图加载失败 · 重试")}
+                        </div>
+                    ) : priority && preparing && slowIdentity === identity ? (
+                        <span className="canvas-image-state-hint" role="status" style={surfaceStyle}>
+                            原图加载中
+                        </span>
+                    ) : null}
+                </>
             ) : loading || preparing ? (
                 <span className="canvas-image-skeleton" data-active={downloading ? "true" : undefined} role="status" aria-label="正在载入图片" style={surfaceStyle}>
                     {slowIdentity === identity ? <span className="canvas-image-state-hint">图片较大，仍在加载</span> : null}
@@ -844,20 +970,7 @@ export function RetainedCanvasImage({
                 <div className="canvas-image-state" data-state="error" role="alert" style={surfaceStyle}>
                     <ImageOff className="canvas-image-state-icon" aria-hidden="true" />
                     <span className="canvas-image-state-label">图片暂时无法显示</span>
-                    <button
-                        type="button"
-                        data-canvas-no-zoom
-                        className="canvas-image-state-retry"
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onDoubleClick={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            reload();
-                        }}
-                    >
-                        <RotateCw aria-hidden="true" />
-                        重新加载
-                    </button>
+                    {retryButton("重新加载")}
                 </div>
             ) : (
                 // 尚未进入视口或还没有地址：用静态底板占住节点，不再露出画布网格。
@@ -877,7 +990,7 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
     // activated, VideoPlayer/Audio must receive the playable asset, never the
     // LibTV OSS snapshot URL stored for the thumbnail.
     const fallback =
-        node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio
+        node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio || (variant === "original" && content)
             ? content
             : node.metadata?.previewContent || (node.type === CanvasNodeType.Image && node.metadata?.importSource?.provider === "libtv" ? buildLibTVImagePreviewUrl(content) : content);
     const isRemoteResource = storageKey.startsWith("resource:");
@@ -888,12 +1001,11 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
     const isLocalImage = isLazyVisual && /^(image|generation-image):/.test(storageKey);
     const needsAccess = isRemoteResource || isLocalImage;
     const isHttpUrl = Boolean(fallback && !fallback.startsWith("data:"));
-    // 上传后的有界缓存可直接借用；节点卸载再释放租约，不会被磁盘/LRU 淘汰撤销正在显示的地址。
-    // 只用于图片：音视频播放仍走播放副本合同。
-    const sessionBlobUrl = useCachedResourceUrl(isRemoteResource && isLazyVisual ? storageKey : undefined, eager);
+    // 本地 Blob 按原件缓存，不能作为缩略图命中。
+    const sessionBlobUrl = useCachedResourceUrl(isRemoteResource && isLazyVisual && eager && variant === "original" ? storageKey : undefined);
     const initialUrl = sessionBlobUrl || (eager && !needsAccess && isLazyVisual && isHttpUrl ? fallback : needsAccess || isLazyVisual ? "" : fallback);
     const scope = getActiveUserScope();
-    const identity = `${scope}:${node.id}:${storageKey || fallback}`;
+    const identity = `${scope}:${node.id}:${storageKey || fallback}:${variant}`;
     const [localReload, setLocalReload] = useState(0);
     const initialResource = { identity, url: initialUrl, loading: !initialUrl && needsAccess && eager };
     const [resolved, setResolved] = useState<{ identity: string; url: string; loading: boolean; failed?: boolean; originalWidth?: number; originalHeight?: number }>(initialResource);
@@ -913,24 +1025,22 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
             setResolved({ identity, url: localUrl, loading: false });
             return;
         }
-        let cancelled = false;
+        const controller = new AbortController();
         setResolved({ identity, url: "", loading: true });
         // IndexedDB 原件跨刷新保存，节点快照里的 blob 地址只在旧页面会话有效。
         const fallbackUrl = isLocalImage && fallback.startsWith("blob:") ? "" : fallback;
         const resolve = isLocalImage
             ? resolveImageUrl(storageKey, fallbackUrl).then((url) => ({ url }))
-            : getResourceAccess(storageKey, "display", variant).then((access) => ({ url: resolveResourceAccessURL(access.url), originalWidth: access.originalWidth, originalHeight: access.originalHeight }));
+            : getDisplayImageAccess(storageKey, variant, controller.signal).then((access) => ({ url: resolveResourceAccessURL(access.url), originalWidth: access.originalWidth, originalHeight: access.originalHeight }));
         void resolve
             .then((result) => {
-                if (!cancelled) setResolved({ identity, ...result, loading: false, failed: !result.url });
+                if (!controller.signal.aborted) setResolved({ identity, ...result, loading: false, failed: !result.url });
             })
             .catch(() => {
-                if (!cancelled) setResolved({ identity, url: fallbackUrl, loading: false, failed: !fallbackUrl });
+                if (!controller.signal.aborted && getActiveUserScope() === scope) setResolved({ identity, url: fallbackUrl, loading: false, failed: !fallbackUrl });
             });
-        return () => {
-            cancelled = true;
-        };
-    }, [eager, fallback, identity, isLazyVisual, isLocalImage, localReload, needsAccess, storageKey, variant, sessionBlobUrl]);
+        return () => controller.abort();
+    }, [eager, fallback, identity, isLazyVisual, isLocalImage, localReload, needsAccess, scope, storageKey, variant, sessionBlobUrl]);
 
     const isThumbnail = variant === "thumbnail";
     return {
@@ -944,13 +1054,13 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
 }
 
 type MediaObserver = { observer: IntersectionObserver; listeners: Map<Element, (visible: boolean) => void> };
-const videoObservers = new WeakMap<Element | Document, MediaObserver>();
-const previewVideoObservers = new WeakMap<Element | Document, MediaObserver>();
+const imageObservers = new WeakMap<Element | Document, MediaObserver>();
+const thumbnailObservers = new WeakMap<Element | Document, MediaObserver>();
 
 function observeMediaVisibility(element: Element, inPreviewWindow: boolean, notify: (visible: boolean) => void) {
     const root = element.closest("[data-canvas-viewport]");
     const key = root ?? element.ownerDocument;
-    const observers = inPreviewWindow ? previewVideoObservers : videoObservers;
+    const observers = inPreviewWindow ? thumbnailObservers : imageObservers;
     let group = observers.get(key);
     if (!group) {
         const listeners = new Map<Element, (visible: boolean) => void>();
@@ -985,7 +1095,7 @@ function observeMediaVisibility(element: Element, inPreviewWindow: boolean, noti
     return stop;
 }
 
-function useVideoNearViewport(ref: RefObject<Element | null>, inPreviewWindow = false) {
+function useNearViewport(ref: RefObject<Element | null>, inPreviewWindow = false) {
     const [nearViewport, setNearViewport] = useState(inPreviewWindow);
     useEffect(() => {
         const element = ref.current;
@@ -998,34 +1108,10 @@ function useVideoNearViewport(ref: RefObject<Element | null>, inPreviewWindow = 
     return nearViewport;
 }
 
-export function useNearViewport(ref: RefObject<Element | null>, enabled = true) {
-    const [nearViewport, setNearViewport] = useState(false);
-    useEffect(() => {
-        if (!enabled || nearViewport) return;
-        const element = ref.current;
-        if (!element || typeof IntersectionObserver === "undefined") {
-            setNearViewport(true);
-            return;
-        }
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) {
-                    setNearViewport(true);
-                    observer.disconnect();
-                }
-            },
-            { rootMargin: "600px" },
-        );
-        observer.observe(element);
-        return () => observer.disconnect();
-    }, [enabled, nearViewport, ref]);
-    return nearViewport;
-}
-
 export function BatchPreviewImage({ node }: { node: CanvasNodeData }) {
     const ref = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(ref);
-    const { url } = useNodeResourceUrl(node, nearViewport);
+    const { url } = useNodeResourceUrl(node, nearViewport, "thumbnail");
     return (
         <div ref={ref} className="h-full w-full overflow-hidden rounded-[inherit]">
             {url ? <img src={url} alt={`子图预览：${node.title}`} className="h-full w-full object-contain" draggable={false} /> : null}

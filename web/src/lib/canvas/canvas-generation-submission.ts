@@ -12,12 +12,6 @@ export type CanvasGenerationRequestFingerprintInput = {
     prompt: string;
     model: string;
     options: Record<string, unknown>;
-    workflow?: {
-        provider?: string;
-        workflowId?: string;
-        workflowKind?: string;
-        parameters?: Record<string, unknown>;
-    };
     operation?: string;
     videoStartFrameNodeId?: string;
     videoEndFrameNodeId?: string;
@@ -56,7 +50,6 @@ export function canvasGenerationRequestFingerprint(input: CanvasGenerationReques
         prompt: input.prompt.trim(),
         model: input.model,
         options: input.options,
-        workflow: input.workflow,
         operation: input.operation,
         videoStartFrameNodeId: input.videoStartFrameNodeId,
         videoEndFrameNodeId: input.videoEndFrameNodeId,

@@ -10,13 +10,13 @@ import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { applyCanvasLiveViewport, CANVAS_GRID_BLEED, canvasGridMetrics, canvasWorldTransform, setCanvasGestureActive, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
-import { CANVAS_ZOOM_IDLE_MS, CanvasVideoFocusContext, useCanvasVideoFocus } from "./use-canvas-video-focus";
+import { CANVAS_ZOOM_IDLE_MS, CanvasImageFocusContext, useCanvasImageFocus } from "./use-canvas-image-focus";
 
 type CanvasViewportProps = {
     interactive?: boolean;
     containerRef: React.RefObject<HTMLDivElement | null>;
     viewport: ViewportTransform;
-    videoFocusNodes?: readonly CanvasNodeData[];
+    imageFocusNodes?: readonly CanvasNodeData[];
     selectedNodeId?: string | null;
     appearance?: CanvasAppearance;
     backgroundMode?: CanvasBackgroundMode;
@@ -57,7 +57,7 @@ export function CanvasViewport({
     interactive = true,
     containerRef,
     viewport,
-    videoFocusNodes,
+    imageFocusNodes,
     selectedNodeId = null,
     appearance,
     backgroundMode = "dots",
@@ -93,7 +93,7 @@ export function CanvasViewport({
     const scaleRef = useRef(viewport.k);
     const containerRectRef = useRef<DOMRect | null>(null);
     const [focusSize, setFocusSize] = useState({ width: 0, height: 0 });
-    const { store: videoFocus, pendingZoom, commitZoom } = useCanvasVideoFocus(viewport, focusSize, videoFocusNodes, selectedNodeId, interactive);
+    const { store: imageFocus, pendingZoom, commitZoom } = useCanvasImageFocus(viewport, focusSize, imageFocusNodes, selectedNodeId, interactive);
     const frameRef = useRef<number | null>(null);
     const nextViewportRef = useRef<ViewportTransform | null>(null);
     const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -470,7 +470,7 @@ export function CanvasViewport({
         };
     }, [interactive, containerRef, onCanvasDeselect, pendingZoom, scheduleViewportChange, syncViewport]);
 
-    // 首次渲染已选中视频时，清晰度判断也需要视口尺寸。
+    // 首次渲染已选中图片时，清晰度判断也需要视口尺寸。
     useLayoutEffect(() => {
         const container = containerRef.current;
         if (!container || !interactive) return;
@@ -577,7 +577,7 @@ export function CanvasViewport({
                 style={{ transform: canvasWorldTransform(viewport, viewport.k) }}
             >
                 <div data-canvas-world-raster-layer data-popover-anchor-container className="canvas-world-raster-layer absolute origin-top-left">
-                    <CanvasVideoFocusContext value={videoFocus}>{children}</CanvasVideoFocusContext>
+                    <CanvasImageFocusContext value={imageFocus}>{children}</CanvasImageFocusContext>
                 </div>
             </div>
             {isPanning ? <div aria-hidden className="absolute inset-0 z-[var(--z-canvas-overlay)] cursor-grabbing" /> : null}

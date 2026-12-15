@@ -22,6 +22,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, isCanvasFolderNode, isFrameNode, isNodeHiddenByCollapsedFrame, resolveFrameConnection } from "@/lib/canvas/canvas-frame";
 import { ensureMediaNodeMinimumSize } from "@/lib/canvas/canvas-node-size";
 import { getContextResourceNodes } from "@/lib/canvas/canvas-resource-references";
+import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { getPublicCanvasShare } from "@/services/api/canvas-share";
 import { useActiveTheme, useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type Position, type ViewportTransform } from "@/types/canvas";
@@ -96,8 +97,9 @@ export default function SharedCanvasPage() {
             .then(({ project }) => {
                 if (!active) return;
                 setTitle(project.title || "共享画布");
-                setNodes((project.nodes || []).map(ensureMediaNodeMinimumSize));
-                setConnections(project.connections || []);
+                const document = migrateCanvasNodeModel({ nodes: project.nodes || [], connections: project.connections || [] });
+                setNodes(document.nodes.map(ensureMediaNodeMinimumSize));
+                setConnections(document.connections);
                 setLoadedAppearance(project.appearance ? { token, appearance: normalizeCanvasAppearance(project.appearance, useThemeStore.getState().theme) } : undefined);
                 setBackgroundMode(project.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE);
                 const initial = project.viewport || { x: 0, y: 0, k: 1 };
@@ -329,6 +331,8 @@ export default function SharedCanvasPage() {
             <CanvasViewport
                 containerRef={containerRef}
                 viewport={viewport}
+                imageFocusNodes={visibleNodes}
+                selectedNodeId={selectedNodeId}
                 appearance={appearance}
                 backgroundMode={backgroundMode}
                 onViewportChange={onViewportChange}

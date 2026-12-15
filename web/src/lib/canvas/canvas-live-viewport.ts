@@ -131,6 +131,16 @@ export function subscribeCanvasViewportPreview(container: HTMLDivElement, listen
     return () => container.removeEventListener(CANVAS_VIEWPORT_PREVIEW_EVENT, handlePreview);
 }
 
+// 渐进挂载可能在按下后用真实节点替换占位元素。只刷新被替换的缓存，避免每帧扫描整张画布。
+function previewNodeElement(container: HTMLDivElement, elementsById: Map<string, HTMLElement>, id: string) {
+    const element = elementsById.get(id);
+    if (!element || element.isConnected) return element;
+    const current = container.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+    if (current) elementsById.set(id, current);
+    else elementsById.delete(id);
+    return current;
+}
+
 /**
  * Applies transient node movement without changing React state. Only nodes
  * currently mounted in the virtualized world are touched; the committed
@@ -163,8 +173,8 @@ export function applyCanvasNodeDragPreview(container: HTMLDivElement | null, pre
             });
         }
         for (const nodeId of preview.nodeIds) {
-            const element = state.elementsById.get(nodeId);
-            if (!element || !element.isConnected) continue;
+            const element = previewNodeElement(container, state.elementsById, nodeId);
+            if (!element) continue;
             element.style.setProperty("translate", `${preview.x}px ${preview.y}px`);
             state.previousIds.add(nodeId);
         }
@@ -214,9 +224,9 @@ export function applyCanvasNodeSelectionPreview(container: HTMLDivElement | null
         state.elementsById.get(nodeId)?.removeAttribute("data-canvas-selection-preview");
     }
     for (const [nodeId, nextState] of nextStates) {
-        if (state.previousStates.get(nodeId) === nextState) continue;
-        const element = state.elementsById.get(nodeId);
-        if (!element || !element.isConnected) continue;
+        if (state.previousStates.get(nodeId) === nextState && state.elementsById.get(nodeId)?.isConnected) continue;
+        const element = previewNodeElement(container, state.elementsById, nodeId);
+        if (!element) continue;
         element.dataset.canvasSelectionPreview = nextState;
     }
 

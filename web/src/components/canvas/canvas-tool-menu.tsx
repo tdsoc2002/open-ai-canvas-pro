@@ -3,10 +3,10 @@ import { Check } from "@/components/ui/icons";
 
 import "./canvas-tool-menu.css";
 
-export function CanvasToolMenuOption({ icon, label, featured, checked, endIcon }: { icon: ReactNode; label: string; featured?: boolean; checked?: boolean; endIcon?: ReactNode }) {
+export function CanvasToolMenuOption({ icon, label, checked, endIcon }: { icon: ReactNode; label: string; checked?: boolean; endIcon?: ReactNode }) {
     return (
         <span className="canvas-tool-menu-option">
-            <span aria-hidden className={`canvas-tool-menu-icon${featured ? " is-featured" : ""}`}>
+            <span aria-hidden className="canvas-tool-menu-icon">
                 {icon}
             </span>
             <span>{label}</span>

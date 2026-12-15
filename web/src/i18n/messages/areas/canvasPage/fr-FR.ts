@@ -335,8 +335,6 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         connected: "{{count}} nœuds connectés{{suffix}}",
         configToConfig: "Les nœuds de configuration ne peuvent pas être reliés entre eux",
         tldrawLicenseMissing: "Cette version de production n’a pas de clé de licence tldraw, impossible de créer un dessin tldraw",
-        runningHubDisabled: "Le plugin de workflow RunningHub n’est pas activé",
-        runningHubWorkflow: "Workflow RunningHub",
         batchNoDrawing: "Les connexions par lot ne peuvent pas encore créer de dessin, connectez d’abord à un nœud ordinaire",
         createdConnectedWithReason: "Nœud créé et {{count}} sources connectées{{suffix}} : {{reason}}",
         createdConnected: "Nœud créé et {{count}} sources connectées{{suffix}}",

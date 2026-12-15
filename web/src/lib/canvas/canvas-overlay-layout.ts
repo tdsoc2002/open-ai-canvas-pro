@@ -34,8 +34,36 @@ export function canvasOverlayBounds(size: Size, insets: Partial<CanvasOverlayBou
     return { left: Math.min(Math.max(12, insets.left ?? 12), right), top: Math.min(Math.max(12, insets.top ?? 12), bottom), right, bottom };
 }
 
-/** Measure screen-space chrome only when its size changes, never on canvas pan frames. */
-export function observeCanvasOverlayBounds(container: HTMLElement, onChange: (bounds: CanvasOverlayBounds) => void) {
+type BoundsListener = (bounds: CanvasOverlayBounds) => void;
+const overlayObservers = new WeakMap<HTMLElement, { listeners: Set<BoundsListener>; bounds?: CanvasOverlayBounds; disconnect: () => void }>();
+
+/** 同一画布的工具栏和面板共享一次测量，视口提交和切换选中节点时直接沿用已经测好的边界。 */
+export function observeCanvasOverlayBounds(container: HTMLElement, onChange: BoundsListener) {
+    let group = overlayObservers.get(container);
+    if (!group) {
+        const listeners = new Set<BoundsListener>();
+        const disconnect = watchOverlayBounds(container, (bounds) => {
+            group!.bounds = bounds;
+            for (const listener of listeners) listener(bounds);
+        });
+        group = { listeners, disconnect };
+        overlayObservers.set(container, group);
+    }
+    group.listeners.add(onChange);
+    if (group.bounds) onChange(group.bounds);
+    return () => {
+        group.listeners.delete(onChange);
+        if (group.listeners.size) return;
+        // 同一次 React 提交会先销毁旧订阅，再建立新订阅。
+        queueMicrotask(() => {
+            if (group.listeners.size || overlayObservers.get(container) !== group) return;
+            group.disconnect();
+            overlayObservers.delete(container);
+        });
+    };
+}
+
+function watchOverlayBounds(container: HTMLElement, onChange: BoundsListener) {
     const root = container.closest("main") || container;
     const left = [...root.querySelectorAll<HTMLElement>(".canvas-workspace-shell, .canvas-project-sidebar, .canvas-focus-rail-dock")];
     const top = [...root.querySelectorAll<HTMLElement>(".canvas-topbar")];
@@ -54,14 +82,16 @@ export function observeCanvasOverlayBounds(container: HTMLElement, onChange: (bo
     };
     const resizeObserver = new ResizeObserver(measure);
     for (const element of new Set([container, root, ...left, ...top, ...bottom])) resizeObserver.observe(element);
-    const stateObserver = new MutationObserver(measure);
+    let frame = 0;
+    const stateObserver = new MutationObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(measure);
+    });
     stateObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
-    window.addEventListener("resize", measure);
-    measure();
     return () => {
         resizeObserver.disconnect();
         stateObserver.disconnect();
-        window.removeEventListener("resize", measure);
+        cancelAnimationFrame(frame);
     };
 }
 

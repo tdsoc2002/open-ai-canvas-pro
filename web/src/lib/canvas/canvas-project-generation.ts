@@ -1,35 +1,23 @@
 import { resolvedMediaConfig } from "@/lib/media-settings";
 import { type GenerationTask } from "@/services/api/task-center";
 import { backendProviderConfig, logicalModelIDForConfig, runBackendGenerationTask, type GenerationTaskDependencies } from "@/services/api/generation-task";
-import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionValue, normalizeRunningHubCapability, type AiConfig, type WorkflowFieldMapping } from "@/stores/use-config-store";
+import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionValue, type AiConfig } from "@/stores/use-config-store";
 import { resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { resolveMediaUrl, resolveVideoMediaUrl } from "@/services/file-storage";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
-import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { STORYBOARD_MIN_NODE_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { tack2aiAudioNodeParameters } from "@/lib/audio-generation";
-import {
-    modelCapabilityConfigFor,
-    videoDraftCapabilityFor,
-    workflowFieldCurrentValue,
-    workflowFieldHasStoredValue,
-    workflowFieldKey,
-    workflowFieldRandomKey,
-    workflowFieldSubmissionValue,
-    workflowOutputSizeValue,
-    workflowVideoFieldsFromJson,
-} from "@/lib/model-capabilities";
-import { modelRequestOptions, resolveCompatibleModel, resolveModelGenerationDefaults, resolveVideoOperation, type ModelGenerationDefaults, type ModelRequirements } from "@/lib/model-selection";
+import { modelCapabilityConfigFor, videoDraftCapabilityFor } from "@/lib/model-capabilities";
+import { modelRequestOptions, resolveCompatibleModel, resolveModelGenerationDefaults, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
 import { currentGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
 import { ensureMediaNodeMinimumSize } from "@/lib/canvas/canvas-node-size";
-import { isCanvasWorkflowProvider, resolveCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
 import { canvasVideoOperation, canvasVideoReferenceMode, isVideoFrameReferenceMode, usesProjectedVideoReferences } from "./canvas-video-reference-mode";
 import { defaultCanvasVideoEditModel, videoRemakeInputIssue } from "./canvas-video-regeneration";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
-import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, type CanvasImageGenerationType, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoEditOperation } from "@/types/canvas";
+import { CanvasNodeType, type CanvasAssistantSession, type CanvasImageGenerationType, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoEditOperation } from "@/types/canvas";
 import type { ReferenceImage } from "@/types/image";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
 import { generationSpecMetadata, readNodeGenerationSpec, resolveGenerationSelection } from "@/lib/canvas/generation-contract";
@@ -227,7 +215,6 @@ export function audioExtension(mimeType?: string) {
 
 export function buildImageGenerationMetadata(type: CanvasImageGenerationType, config: AiConfig, count: number, references: ReferenceImage[]): CanvasNodeMetadata {
     return {
-        ...generationWorkflowMetadata(config),
         generationType: type,
         model: config.model,
         producedModelCandidate: producedModelCandidateForGeneration(config),
@@ -266,7 +253,6 @@ export function nodeReferenceImage(node: CanvasNodeData): ReferenceImage | null 
 
 export function buildAudioGenerationMetadata(config: AiConfig): CanvasNodeMetadata {
     return {
-        ...generationWorkflowMetadata(config),
         model: config.model,
         producedModelCandidate: producedModelCandidateForGeneration(config),
         audioMode: config.audioMode,
@@ -366,20 +352,20 @@ export function buildVideoGenerationMetadata(
         config,
     );
     if (remakeIssue) throw new Error(remakeIssue);
-    const workflowVideo = node?.type === CanvasNodeType.Config && (config?.taskWorkflowProvider === "runninghub" || isCanvasWorkflowProvider(metadata));
     const hasContextMedia = Boolean(context && (context.referenceImages.length || context.referenceVideos.length || context.referenceAudios.length));
     const videoMode = canvasVideoReferenceMode(node, hasContextMedia, Boolean(context?.referenceVideos.length));
-    const useFrames = !workflowVideo && (videoMode === undefined || isVideoFrameReferenceMode(videoMode) || usesProjectedVideoReferences(node));
+    const useFrames = videoMode === undefined || isVideoFrameReferenceMode(videoMode) || usesProjectedVideoReferences(node);
     const startFrame = useFrames ? requireConnectedVideoFrame(metadata?.videoStartFrameNodeId, "首帧", referenceImageIds) : undefined;
     const endFrame = useFrames && videoMode !== "image" ? requireConnectedVideoFrame(metadata?.videoEndFrameNodeId, "尾帧", referenceImageIds) : undefined;
+    const middleFrames = videoMode === "frames" ? metadata?.videoMiddleFrameNodeIds?.map((id) => requireConnectedVideoFrame(id, "中间帧", referenceImageIds)!) : undefined;
     return {
-        ...(config ? generationWorkflowMetadata(config) : {}),
         ...(config?.videoDraftMode ? { videoDraftMode: true } : {}),
         videoEditOperation: resolveVideoEditOperation(node, context),
         videoCameraMoveId: metadata?.videoCameraMoveId,
         videoCameraMovePrompt: metadata?.videoCameraMovePrompt,
         videoStartFrameNodeId: startFrame,
         videoEndFrameNodeId: endFrame,
+        videoMiddleFrameNodeIds: middleFrames,
     };
 }
 
@@ -441,61 +427,32 @@ export function getGenerationCount(count: string) {
     return Math.max(1, Math.min(15, currentGenerationBatchLimit(), Math.floor(Math.abs(Number(count)) || 1)));
 }
 
-export function generationWorkflowMetadata(config: AiConfig): Pick<CanvasNodeMetadata, "workflowProvider" | "runningHubWorkflowId" | "runningHubWorkflowKind"> {
-    const provider = config.taskWorkflowProvider || "model";
-    return {
-        workflowProvider: provider,
-        runningHubWorkflowId: provider === "runninghub" ? config.runningHub.workflowId : undefined,
-        runningHubWorkflowKind: provider === "runninghub" ? config.runningHub.selectedKind : undefined,
-    };
-}
-
 export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | undefined, mode: CanvasNodeGenerationMode, requirements?: ModelRequirements, displayOnly = false, referenceImage?: ImageDimensions): AiConfig {
     const generationSpec = node ? readNodeGenerationSpec(node) : undefined;
     const selection = generationSpec?.mode === mode ? generationSpec.modelSelection : undefined;
     const selectedModel = resolveGenerationSelection(config, selection);
     if (node && generationSpec?.mode === mode) node = { ...node, metadata: { ...node.metadata, ...generationSpecMetadata(generationSpec) } };
-    // 只有独立 Config 节点读取工作流元数据；普通图片/视频/音频节点始终按基础模型生成。
-    const workflowProvider = mode !== "text" && node?.type === CanvasNodeType.Config && resolveCanvasWorkflowProvider(node.metadata) === "runninghub" ? "runninghub" : "model";
     const defaultModel = mode === "image" ? config.imageModel : mode === "video" ? config.videoModel : mode === "audio" ? config.audioModel : config.textModel;
     const fallbackModel = mode === "image" ? defaultConfig.imageModel : mode === "video" ? defaultConfig.videoModel : mode === "audio" ? defaultConfig.audioModel : defaultConfig.textModel;
     const storedModel = resolveCanvasGenerationModel(config, selectedModel || node?.metadata?.model, mode);
-    const editModel = mode === "video" && workflowProvider === "model" ? defaultCanvasVideoEditModel(config, node) : undefined;
+    const editModel = mode === "video" ? defaultCanvasVideoEditModel(config, node) : undefined;
     if (selection && !displayOnly && !editModel) {
         if (!selectedModel) throw new Error("节点选择的模型或渠道已不可用，请重新选择模型后生成");
         if (!storedModel) throw new Error("节点选择的模型不支持当前生成模式，请重新选择");
     }
     const preferredModel = editModel || storedModel || resolveCanvasGenerationModel(config, defaultModel, mode) || fallbackModel;
     // 图生图未明确选择尺寸时按参考图比例生成；随后的路由与默认值都把它当作节点选择。
-    if (mode === "image" && workflowProvider === "model" && node) node = withReferenceImageSize(config, node, preferredModel, referenceImage);
+    if (mode === "image" && node) node = withReferenceImageSize(config, node, preferredModel, referenceImage);
     // 先合并节点上的实时选择，再做兼容性匹配。否则路由只看到全局默认值，节点改过的时长、分辨率或布尔能力无法参与分流。
-    const workflowParameters = node?.metadata?.workflowParameters || {};
-    const runningHubWorkflowId = node?.metadata?.runningHubWorkflowId?.trim() || config.runningHub.workflowId.trim();
-    const selectedRunningHubWorkflow =
-        workflowProvider === "runninghub"
-            ? config.runningHub.workflows.find((item) => item.workflowId.trim() === runningHubWorkflowId && (!node?.metadata?.runningHubWorkflowKind || (item.kind === "app" ? "app" : "workflow") === node.metadata.runningHubWorkflowKind))
-            : undefined;
-    const selectedWorkflowFields = workflowProvider === "runninghub" ? (selectedRunningHubWorkflow?.fields?.length ? selectedRunningHubWorkflow.fields : workflowVideoFieldsFromJson(selectedRunningHubWorkflow?.workflowJson)) : [];
-    const workflowOutputSize = workflowProvider === "model" ? "" : workflowOutputSizeValue(selectedWorkflowFields, workflowParameters);
-    const workflowParameterValue = (source: string) => {
-        const value = workflowParameters[`source:${source}`];
-        return value === undefined || value === null ? undefined : String(value);
-    };
     const requestedConfig: AiConfig = {
         ...config,
-        quality: node?.metadata?.quality ?? workflowParameterValue("quality") ?? config.quality ?? defaultConfig.quality,
-        imageResolution: node?.metadata?.imageResolution ?? workflowParameterValue("imageResolution") ?? config.imageResolution ?? defaultConfig.imageResolution,
-        imageParameters: node?.metadata?.imageParameters ?? workflowParameterValue("imageParameters") ?? config.imageParameters ?? "{}",
-        size: workflowProvider === "model" ? (node?.metadata?.size ?? config.size ?? defaultConfig.size) : workflowOutputSize || node?.metadata?.size || config.size || defaultConfig.size,
+        quality: node?.metadata?.quality ?? config.quality ?? defaultConfig.quality,
+        imageResolution: node?.metadata?.imageResolution ?? config.imageResolution ?? defaultConfig.imageResolution,
+        imageParameters: node?.metadata?.imageParameters ?? config.imageParameters ?? "{}",
+        size: node?.metadata?.size ?? config.size ?? defaultConfig.size,
         transparentBackground: node?.metadata?.transparentBackground ?? config.transparentBackground ?? defaultConfig.transparentBackground,
-        videoSeconds:
-            workflowProvider === "model"
-                ? normalizeVideoDuration(node?.metadata?.seconds ?? workflowParameterValue("videoSeconds") ?? config.videoSeconds ?? defaultConfig.videoSeconds)
-                : String(node?.metadata?.seconds ?? workflowParameterValue("videoSeconds") ?? config.videoSeconds ?? defaultConfig.videoSeconds),
-        vquality:
-            workflowProvider === "model"
-                ? normalizeVideoResolution(node?.metadata?.vquality ?? workflowParameterValue("vquality") ?? config.vquality ?? defaultConfig.vquality)
-                : String(node?.metadata?.vquality ?? workflowParameterValue("vquality") ?? config.vquality ?? defaultConfig.vquality),
+        videoSeconds: normalizeVideoDuration(node?.metadata?.seconds ?? config.videoSeconds ?? defaultConfig.videoSeconds),
+        vquality: normalizeVideoResolution(node?.metadata?.vquality ?? config.vquality ?? defaultConfig.vquality),
         videoGenerateAudio: node?.metadata?.generateAudio ?? config.videoGenerateAudio ?? defaultConfig.videoGenerateAudio,
         videoWatermark: node?.metadata?.watermark ?? config.videoWatermark ?? defaultConfig.videoWatermark,
         videoArkPrivateAssetUpload: node?.metadata?.arkPrivateAssetUpload ?? config.videoArkPrivateAssetUpload ?? defaultConfig.videoArkPrivateAssetUpload,
@@ -512,68 +469,47 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
     // 当前模型保持用户选择；图片/视频旧参数在共同配置层按目标能力适配。
     const liveOptions = modelRequestOptions(requestedConfig, mode);
     const baseRequirements = requirements?.capability ? { ...requirements, options: { ...liveOptions, ...(requirements.options || {}) } } : { capability: mode, options: liveOptions };
-    const model = workflowProvider === "model" ? resolveCompatibleModel(config, preferredModel, imageSize ? { ...baseRequirements, imageSize } : baseRequirements) || preferredModel : preferredModel;
-    const generationDefaults: Partial<ModelGenerationDefaults> =
-        workflowProvider === "model"
-            ? resolveModelGenerationDefaults(
-                  config,
-                  model,
-                  mode === "image" ? "image" : mode === "video" ? "video" : undefined,
-                  mode === "image"
-                      ? {
-                            size: node?.metadata?.size,
-                            imageResolution: node?.metadata?.imageResolution,
-                            imageParameters: node?.metadata?.imageParameters,
-                            quality: node?.metadata?.quality,
-                            transparentBackground: node?.metadata?.transparentBackground,
-                            count: requestedConfig.count,
-                        }
-                      : {
-                            size: node?.metadata?.size,
-                            videoSeconds: node?.metadata?.seconds,
-                            vquality: node?.metadata?.vquality,
-                            videoGenerateAudio: node?.metadata?.generateAudio,
-                            videoWatermark: node?.metadata?.watermark,
-                        },
-                  {
-                      size: requestedConfig.size,
-                      imageResolution: requestedConfig.imageResolution,
-                      imageParameters: requestedConfig.imageParameters,
-                      quality: requestedConfig.quality,
-                      transparentBackground: requestedConfig.transparentBackground,
-                      count: requestedConfig.count,
-                      videoSeconds: requestedConfig.videoSeconds,
-                      vquality: requestedConfig.vquality,
-                      videoGenerateAudio: requestedConfig.videoGenerateAudio,
-                      videoWatermark: requestedConfig.videoWatermark,
-                  },
-                  requirements?.videoOperation,
-              )
-            : {};
-    const modeCapability = mode === "video" || mode === "audio" ? mode : "image";
-    const runningHubCapability = normalizeRunningHubCapability(selectedRunningHubWorkflow?.capability, normalizeRunningHubCapability(config.runningHub.capability));
-    const runningHub = {
-        ...config.runningHub,
-        enabled: workflowProvider === "runninghub" && config.runningHub.enabled,
-        selectedKind: selectedRunningHubWorkflow?.kind === "app" ? ("app" as const) : ("workflow" as const),
-        workflowId: runningHubWorkflowId,
-        capability: runningHubCapability,
-        workflows:
-            workflowProvider === "runninghub"
-                ? config.runningHub.workflows.map((item) =>
-                      item.workflowId.trim() === runningHubWorkflowId && (!node?.metadata?.runningHubWorkflowKind || (item.kind === "app" ? "app" : "workflow") === node.metadata.runningHubWorkflowKind)
-                          ? { ...item, fields: applyWorkflowParameterValues(item.fields?.length ? item.fields : (workflowVideoFieldsFromJson(item.workflowJson) as WorkflowFieldMapping[]), workflowParameters) }
-                          : item,
-                  )
-                : config.runningHub.workflows,
-    };
-    const draft = mode === "video" && workflowProvider === "model" && node?.metadata?.videoDraftMode ? videoDraftCapabilityFor(config, model) : undefined;
+    const model = resolveCompatibleModel(config, preferredModel, imageSize ? { ...baseRequirements, imageSize } : baseRequirements) || preferredModel;
+    const generationDefaults = resolveModelGenerationDefaults(
+        config,
+        model,
+        mode === "image" ? "image" : mode === "video" ? "video" : undefined,
+        mode === "image"
+            ? {
+                  size: node?.metadata?.size,
+                  imageResolution: node?.metadata?.imageResolution,
+                  imageParameters: node?.metadata?.imageParameters,
+                  quality: node?.metadata?.quality,
+                  transparentBackground: node?.metadata?.transparentBackground,
+                  count: requestedConfig.count,
+              }
+            : {
+                  size: node?.metadata?.size,
+                  videoSeconds: node?.metadata?.seconds,
+                  vquality: node?.metadata?.vquality,
+                  videoGenerateAudio: node?.metadata?.generateAudio,
+                  videoWatermark: node?.metadata?.watermark,
+              },
+        {
+            size: requestedConfig.size,
+            imageResolution: requestedConfig.imageResolution,
+            imageParameters: requestedConfig.imageParameters,
+            quality: requestedConfig.quality,
+            transparentBackground: requestedConfig.transparentBackground,
+            count: requestedConfig.count,
+            videoSeconds: requestedConfig.videoSeconds,
+            vquality: requestedConfig.vquality,
+            videoGenerateAudio: requestedConfig.videoGenerateAudio,
+            videoWatermark: requestedConfig.videoWatermark,
+        },
+        requirements?.videoOperation,
+    );
+    const draft = mode === "video" && node?.metadata?.videoDraftMode ? videoDraftCapabilityFor(config, model) : undefined;
     const result: AiConfig = {
         ...requestedConfig,
-        taskWorkflowProvider: workflowProvider,
-        runningHub,
+        taskWorkflowProvider: "model",
         model,
-        ...(mode === "audio" && workflowProvider === "model" ? tack2aiAudioNodeParameters(config, model, node?.metadata) : {}),
+        ...(mode === "audio" ? tack2aiAudioNodeParameters(config, model, node?.metadata) : {}),
         quality: generationDefaults.quality ?? requestedConfig.quality,
         imageResolution: generationDefaults.imageResolution ?? requestedConfig.imageResolution,
         imageParameters: generationDefaults.imageParameters ?? requestedConfig.imageParameters,
@@ -587,7 +523,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         videoArkPrivateAssetUpload: requestedConfig.videoArkPrivateAssetUpload,
         count: generationDefaults.count || requestedConfig.count,
     };
-    return workflowProvider === "model" ? resolvedMediaConfig(result, mode) : result;
+    return resolvedMediaConfig(result, mode);
 }
 
 export function resolveCanvasGenerationModel(config: AiConfig, model: string | undefined, mode: CanvasNodeGenerationMode): string {
@@ -597,45 +533,16 @@ export function resolveCanvasGenerationModel(config: AiConfig, model: string | u
     return configuredModelMatchesCapability(config, normalized, mode) ? normalized : "";
 }
 
-function applyWorkflowParameterValues(fields: WorkflowFieldMapping[] | undefined, values: Record<string, unknown>) {
-    if (!fields?.length || !Object.keys(values).length) return fields;
-    return fields.map((field) => {
-        const key = workflowFieldKey(field);
-        const randomKey = workflowFieldRandomKey(field);
-        const hasValue = workflowFieldHasStoredValue(field, values);
-        const hasRandom = Object.prototype.hasOwnProperty.call(values, randomKey);
-        if (!hasValue && !hasRandom) return field;
-        const value = workflowFieldSubmissionValue(field, workflowFieldCurrentValue(field, values));
-        // 画布动态参数按具体字段覆盖，不能继续走 aspectRatio/quality 等全局来源，
-        // 否则同一工作流中的两个同类参数会被折叠成同一个值。
-        return {
-            ...field,
-            ...(hasValue ? { fieldValue: value, value } : {}),
-            source: "",
-            sourceAutomatic: false,
-            sourceFromUpstream: false,
-            randomEnabled: hasRandom ? values[randomKey] === true : hasValue ? false : field.randomEnabled,
-        };
-    });
-}
-
 // 与首次生成同一来源：模型能力声明了参考音频上限才带参考音频，不按协议 ID 或模型名判断。
 export function supportsVideoReferenceAudio(config: AiConfig) {
     return (modelCapabilityConfigFor(config, config.model).video?.references.maxAudios ?? 0) > 0;
 }
 
 export function resetInterruptedGeneration(nodes: CanvasNodeData[]) {
-    const configWidth = NODE_DEFAULT_SIZE[CanvasNodeType.Config].width;
-    const configHeight = NODE_DEFAULT_SIZE[CanvasNodeType.Config].height;
     let changed = false;
     const reset = nodes.map((node) => {
         const mediaNode = ensureMediaNodeMinimumSize(node);
-        const resizedNode =
-            mediaNode.type === CanvasNodeType.Config && (mediaNode.width < configWidth || mediaNode.height < configHeight)
-                ? { ...mediaNode, width: Math.max(mediaNode.width, configWidth), height: Math.max(mediaNode.height, configHeight) }
-                : mediaNode.type === CanvasNodeType.Script && mediaNode.height < STORYBOARD_MIN_NODE_HEIGHT
-                  ? { ...mediaNode, height: STORYBOARD_MIN_NODE_HEIGHT }
-                  : mediaNode;
+        const resizedNode = mediaNode.type === CanvasNodeType.Script && mediaNode.height < STORYBOARD_MIN_NODE_HEIGHT ? { ...mediaNode, height: STORYBOARD_MIN_NODE_HEIGHT } : mediaNode;
         const restoredNode = resizedNode.metadata?.status === "loading" ? { ...resizedNode, metadata: { ...resizedNode.metadata, errorDetails: "正在从任务中心恢复生成状态..." } } : resizedNode;
         if (restoredNode !== node) changed = true;
         return restoredNode;
@@ -645,20 +552,6 @@ export function resetInterruptedGeneration(nodes: CanvasNodeData[]) {
 
 export function isGenerationCanceled(error: unknown) {
     return error instanceof Error && (error.message === "请求已取消" || error.name === "AbortError");
-}
-
-export function findRetrySourceNode(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]) {
-    const queue = connections.filter((connection) => connection.toNodeId === nodeId).map((connection) => connection.fromNodeId);
-    const visited = new Set<string>();
-    while (queue.length) {
-        const id = queue.shift()!;
-        if (visited.has(id)) continue;
-        visited.add(id);
-        const node = nodes.find((item) => item.id === id);
-        if (node?.type === CanvasNodeType.Config) return node;
-        connections.filter((connection) => connection.toNodeId === id).forEach((connection) => queue.push(connection.fromNodeId));
-    }
-    return null;
 }
 
 export function sourceNodeReferenceImages(node: CanvasNodeData | null) {

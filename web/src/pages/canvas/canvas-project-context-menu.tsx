@@ -26,6 +26,7 @@ type CanvasProjectContextMenuProps = {
     onPaste: (position: Position) => void;
     onCopyNode: (nodeId: string) => void;
     onCreateGenerationCopy: (nodeId: string) => void;
+    onOpenShots?: () => void;
     onDuplicate: (nodeId: string) => void;
     onDeleteNode: (nodeId: string) => void;
     onDeleteConnection: (connectionId: string) => void;
@@ -85,6 +86,7 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             onCopyNode={() => {
                 if (menu.type === "node") props.onCopyNode(menu.nodeId);
             }}
+            onOpenShots={props.onOpenShots}
             onCreateGenerationCopy={() => {
                 if (menu.type === "node") props.onCreateGenerationCopy(menu.nodeId);
             }}

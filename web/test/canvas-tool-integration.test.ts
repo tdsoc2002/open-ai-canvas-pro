@@ -112,7 +112,7 @@ test("the image preset creates a linked draft or replaces only the composer pres
 test("node style overrides project style and removing it restores inheritance", async () => {
     const { resolveCanvasStyleExecution } = await import("../src/lib/canvas/canvas-style-execution");
     const { defaultConfig } = await import("../src/stores/use-config-store");
-    const styleNode = { id: "style", type: CanvasNodeType.Config, title: "画风", position: { x: 0, y: 0 }, width: 300, height: 200, metadata: { workflowKind: "styleboard" as const, stylePresetId: "test", prompt: "project style" } };
+    const styleNode = { id: "style", type: CanvasNodeType.Text, title: "画风", position: { x: 0, y: 0 }, width: 300, height: 200, metadata: { workflowKind: "styleboard" as const, stylePresetId: "test", prompt: "project style" } };
     const prompt = applyToolMention("scene", { id: 1, type: "style", label: "custom" });
     expect(resolveCanvasStyleExecution([styleNode], undefined, prompt, defaultConfig, "image")).toBeNull();
     expect(resolveCanvasStyleExecution([styleNode], undefined, removeToolMentions(prompt, "style"), defaultConfig, "image")).not.toBeNull();

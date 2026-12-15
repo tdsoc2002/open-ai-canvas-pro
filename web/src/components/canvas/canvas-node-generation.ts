@@ -14,7 +14,6 @@ import { resolveCanvasDrawingReference } from "@/lib/canvas/canvas-drawing-refer
 import { compileCharacterReferencePrompt, normalizeCharacterImageMentions } from "@/lib/canvas/canvas-character-reference";
 import { createCanvasReferenceLabeler } from "@/lib/canvas/canvas-reference-slots";
 import { nodeReferenceImage } from "@/lib/canvas/canvas-project-generation";
-import { isCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
 import {
     VIDEO_ALL_EMPTY_ISSUE,
     VIDEO_EDIT_EMPTY_ISSUE,
@@ -125,7 +124,6 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     const storyboardInputs = getConnectedStoryboardRows(nodeId, nodes, connections);
     const mentionedInputs = resolveGenerationMentions(prompt, mentionInputs);
     const hasExplicitResourceMention = mentionedInputs.length > 0;
-    const isWorkflowSource = sourceNode?.type === CanvasNodeType.Config && isCanvasWorkflowProvider(sourceNode.metadata);
     const hasConnectedMedia = connectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
     const hasMentionedMedia = mentionedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
     const videoMode = canvasVideoReferenceMode(
@@ -165,13 +163,8 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     };
     // 豆包音频按连线决定纯文本、参考音频或参考图片，不能因为提示词里没有逐个 @ 就丢掉已连接素材。
     const includeConnectedAudioMedia = Boolean(sourceNode && getNodeGenerationMode(sourceNode) === "audio");
-    if (
-        (onlyMediaIds && (videoMode !== "text" || hasConnectedMedia)) ||
-        (promptOnly && hasConnectedMedia) ||
-        (sourceNode ? Boolean(nodeGenerationPrompt(sourceNode).trim()) && (sourceNode.type === CanvasNodeType.Config || isWorkflowSource) : false) ||
-        hasExplicitResourceMention
-    ) {
-        const includeConnectedMedia = isWorkflowSource || includeConnectedAudioMedia || (promptOnly && hasConnectedMedia);
+    if (onlyMediaIds || (promptOnly && hasConnectedMedia) || hasExplicitResourceMention) {
+        const includeConnectedMedia = includeConnectedAudioMedia || (promptOnly && hasConnectedMedia);
         const autoMediaIds =
             videoMode === "text" || useFrameSlots
                 ? (onlyMediaIds ?? frameIds)
@@ -515,15 +508,9 @@ function withArkAssetReferenceInputs(inputs: NodeGenerationInput[], nodes: Canva
 }
 
 function getConnectedStoryboardRows(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]): NodeGenerationInput[] {
-    const targetNodeIds = new Set([nodeId]);
-    connections.forEach((connection) => {
-        if (connection.fromNodeId === nodeId && nodes.find((node) => node.id === connection.toNodeId)?.type === CanvasNodeType.Config) {
-            targetNodeIds.add(connection.toNodeId);
-        }
-    });
     const seen = new Set<string>();
     return connections.flatMap((connection): NodeGenerationInput[] => {
-        if (!targetNodeIds.has(connection.toNodeId) || !connection.fromHandleId?.startsWith("row:")) return [];
+        if (connection.toNodeId !== nodeId || !connection.fromHandleId?.startsWith("row:")) return [];
         const scriptNode = nodes.find((node) => node.id === connection.fromNodeId && node.type === CanvasNodeType.Script);
         const row = scriptNode?.metadata?.storyboard?.rows.find((item) => `row:${item.id}` === connection.fromHandleId);
         if (!scriptNode || !row) return [];

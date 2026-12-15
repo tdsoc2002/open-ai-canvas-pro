@@ -80,7 +80,7 @@ export function videoRemakeInputIssue(metadata: CanvasNodeMetadata | undefined, 
         const references = modelCapabilityConfigFor(config, config.model).video?.references;
         if (references && !logicalModelIDForConfig(config)) {
             const issue = referenceMediaLimitError("video", references, videoDurationsMs);
-            if (issue) return videoDurationsMs.length > references.maxVideos ? issue : `${issue}，请用「使用视频」缩短参考视频`;
+            if (issue) return videoDurationsMs.length > references.maxVideos ? issue : `${issue}，请换用更短的参考视频`;
         }
         if (isSeedanceVideoConfig(config) && videoDurationsMs.some((duration) => duration > 0 && duration < 2000)) return "Seedance 参考视频单段至少 2 秒，请扩大截取范围";
     }

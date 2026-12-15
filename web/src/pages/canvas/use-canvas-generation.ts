@@ -6,7 +6,7 @@ import { App } from "antd";
 import { applyGenerationTaskResultToNodes, generationTaskCanReloadResource, generationTaskInput, generationTaskNodeId, generationTaskOutputsApplied, shouldRecoverCanvasImageOutputs } from "@/lib/canvas/canvas-generation-task-sync";
 import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-result";
 import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
-import { canvasTaskBindingStatus, canvasTaskRecoveryMatches, markCanvasTaskRecoveryUnconfirmed, markCanvasDeliveryFailure, ownsCanvasTaskUpdate, restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
+import { canvasNodeCanResyncTask, canvasTaskBindingStatus, canvasTaskRecoveryMatches, markCanvasTaskRecoveryUnconfirmed, markCanvasDeliveryFailure, ownsCanvasTaskUpdate, restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { applyCanvasGenerationTaskNodeEffect, canRecoverArchivedCanvasMedia, CanvasGenerationDurableAckError, isCanvasGenerationDurableAckError, recoverArchivedCanvasMedia } from "@/services/canvas-generation-consumer";
 import { consumeGenerationTaskNode, ensureCanvasNodeAsset, isGenerationOutputAssetDeletedError, retryCanvasAssetSyncAfterRateLimit, subscribeCanvasProjectAssetLinkFailures } from "@/services/project-asset-sync";
 import { listGenerationTasks, listTaskLogs, queryGenerationTask, subscribeGenerationTasks, type GenerationTask, type TaskLog } from "@/services/api/task-center";
@@ -199,7 +199,11 @@ export async function recoverCanvasGenerationTaskNode(input: {
         input.setNodes((current) =>
             current.map((item) => {
                 if (!ownsRecovery(item)) return item;
-                if (input.completed.serverDelivery && input.completed.clientOperationId) return markCanvasDeliveryFailure(item, input.completed.clientOperationId, failure, false);
+                if (input.completed.serverDelivery && input.completed.clientOperationId) {
+                    if (!ownsCanvasTaskUpdate(item, input.completed)) return item;
+                    const observed = { ...item, metadata: { ...item.metadata, ...generationTaskMetadata(input.completed) } };
+                    return markCanvasDeliveryFailure(observed, input.completed.clientOperationId, failure, false);
+                }
                 const continuation = item.metadata?.agentGenerationContinuation;
                 const pending = continuation?.status === "pending" && continuation.taskId === input.completed.id;
                 const keepResult = input.continuationOnly || item.metadata?.status === NODE_STATUS_SUCCESS;
@@ -590,7 +594,7 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
                             taskId,
                             signal,
                             (task) => {
-                                if (isCurrentProject() && !continuationOnly && (!task.projectId || task.projectId === startedProjectId)) {
+                                if (isCurrentProject() && !continuationOnly && (!task.projectId || task.projectId === startedProjectId) && !(task.serverDelivery && task.status === "succeeded")) {
                                     bindGenerationTask(node.id, task, node);
                                 }
                             },
@@ -660,35 +664,71 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
      * 用于页面轮询中断（任务其实仍在后台跑）或结果回写失败；任务未结束时继续观察到终态。
      */
     const resyncGenerationTaskNode = useCallback(
-        async (node: CanvasNodeData) => {
+        async (node: CanvasNodeData, automatic = false) => {
             const taskId = node.metadata?.taskId;
             const signal = consumerControllerRef.current.signal;
             if (!taskId || signal.aborted) return;
             const binding = taskRecoveryKey(node.id, taskId);
             const recoveringBindings = recoveringBindingsRef.current;
             if (recoveringBindings.has(binding)) return;
+            const ownsTask = (item: CanvasNodeData) => item.id === node.id && item.metadata?.taskId === taskId && item.metadata.status !== NODE_STATUS_SUCCESS;
+            if (!nodesRef.current.some(ownsTask)) return;
             recoveringBindings.add(binding);
-            const ownsTask = (item: CanvasNodeData) => item.id === node.id && item.metadata?.taskId === taskId;
-            setNodes((current) => current.map((item) => (ownsTask(item) ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined, resourceReloadAvailable: undefined } } : item)));
-            try {
-                const completed = await observeSubscribedGenerationTask(
-                    taskId,
-                    signal,
-                    (task) => {
-                        if ((!task.projectId || task.projectId === projectId) && nodesRef.current.some(ownsTask)) bindGenerationTask(node.id, task, node);
-                    },
-                    () => setNodes((current) => current.map((item) => (ownsTask(item) ? markCanvasTaskRecoveryUnconfirmed(item, taskId, translate("canvasPage.taskRecovery.recoveryUnavailable")) : item))),
+            const markLoading = (completed?: GenerationTask) => {
+                setNodes((current) =>
+                    current.map((item) => {
+                        if (!ownsTask(item)) return item;
+                        return {
+                            ...item,
+                            metadata: {
+                                ...item.metadata,
+                                ...(completed && generationTaskMetadata(completed)),
+                                status: NODE_STATUS_LOADING,
+                                errorDetails: undefined,
+                                resourceReloadAvailable: undefined,
+                            },
+                        };
+                    }),
                 );
-                if (completed.projectId && completed.projectId !== projectId) throw new Error(translate("canvasPage.taskRecovery.notThisCanvas"));
-                if (signal.aborted || !nodesRef.current.some(ownsTask)) return;
-                if (completed.status === "succeeded") await applyGenerationTaskResult(node.id, completed);
+            };
+            let completedTask: GenerationTask | undefined;
+            try {
+                await runGenerationConsumer(signal, async (signal) => {
+                    if (!automatic && !node.metadata?.serverDelivery) markLoading();
+                    const completed = await observeSubscribedGenerationTask(
+                        taskId,
+                        signal,
+                        (task) => {
+                            if (task.status !== "succeeded" && (!task.projectId || task.projectId === projectId) && nodesRef.current.some(ownsTask)) bindGenerationTask(node.id, task, node);
+                        },
+                        () =>
+                            setNodes((current) => current.map((item) => (ownsTask(item) && item.metadata?.status === NODE_STATUS_LOADING ? markCanvasTaskRecoveryUnconfirmed(item, taskId, translate("canvasPage.taskRecovery.recoveryUnavailable")) : item))),
+                    );
+                    if (signal.aborted || completed.status !== "succeeded") return;
+                    if (completed.projectId && completed.projectId !== projectId) throw new Error(translate("canvasPage.taskRecovery.notThisCanvas"));
+                    const currentNode = nodesRef.current.find(ownsTask);
+                    if (!currentNode || !ownsCanvasTaskUpdate(currentNode, completed)) return;
+                    completedTask = completed;
+                    // 云端已经拥有结果。先写入 loading 可能排入保存队列，阻塞云端结果合并。
+                    if (!completed.serverDelivery) markLoading(completed);
+                    await applyGenerationTaskResult(node.id, completed);
+                });
             } catch (error) {
                 if (signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
                 // applyGenerationTaskResult 已写入“可重新获取”的失败态时不覆盖，其余情况保留重新获取入口。
                 setNodes((current) =>
                     current.map((item) =>
-                        ownsTask(item) && item.metadata?.status === NODE_STATUS_LOADING
-                            ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: generationFailureMetadata(error, nodeGenerationPrompt(item)).errorDetails, resourceReloadAvailable: true } }
+                        ownsTask(item) && (item.metadata?.status === NODE_STATUS_LOADING || (completedTask?.serverDelivery && canvasNodeCanResyncTask(item.metadata) && !item.metadata?.resourceReloadAvailable))
+                            ? {
+                                  ...item,
+                                  metadata: {
+                                      ...item.metadata,
+                                      ...(completedTask && generationTaskMetadata(completedTask)),
+                                      status: NODE_STATUS_ERROR,
+                                      errorDetails: generationFailureMetadata(error, nodeGenerationPrompt(item)).errorDetails,
+                                      resourceReloadAvailable: true,
+                                  },
+                              }
                             : item,
                     ),
                 );
@@ -732,6 +772,15 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
             message.warning({ key: `canvas-task-recovery:${projectId}`, content: translate("canvasPage.taskRecovery.recoveryUnavailableCanvas"), duration: 6 });
         });
     }, [loadingBindings, message, projectId, projectLoaded, recoverInterruptedGenerationTasks]);
+
+    useEffect(() => {
+        if (!projectLoaded || recoveryProjectIdRef.current !== projectId || consumerControllerRef.current.signal.aborted) return;
+        for (const node of nodes) {
+            if (!node.metadata?.resourceReloadAvailable && canvasNodeCanResyncTask(node.metadata)) {
+                void resyncGenerationTaskNode(node, true);
+            }
+        }
+    }, [nodes, projectId, projectLoaded, resyncGenerationTaskNode]);
 
     useEffect(
         () => () => {

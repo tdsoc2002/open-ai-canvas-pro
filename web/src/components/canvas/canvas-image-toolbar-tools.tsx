@@ -168,7 +168,7 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         order: 50,
         run: (node, handlers) => handlers.onPrevis?.(node),
     },
-    // 图片工具：不调用模型的裁剪、尺寸和标记
+    // 图片工具
     {
         id: "crop",
         label: "canvasB.imageTools.cropLabel",
@@ -195,7 +195,6 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         icon: () => <ImageUpscale className="size-3.5" />,
         group: "primary",
         order: 7,
-        available: (node, handlers) => Boolean(handlers.onSuperResolve && (node.metadata?.storageKey || node.metadata?.content)),
         run: (node, handlers) => handlers.onSuperResolve?.(node),
     },
     {
@@ -281,19 +280,18 @@ const imageToolDefinitions: ImageToolDefinition[] = [
 ];
 
 export function buildImageToolbarTools(node: CanvasNodeData, handlers: ImageToolHandlers) {
-    return imageToolDefinitions
-        .filter((tool) => tool.available?.(node, handlers) ?? true)
-        .map((tool) => ({
-            id: tool.id,
-            label: translate(tool.label),
-            icon: tool.icon(node),
-            group: tool.group,
-            order: tool.order,
-            section: tool.section ? translate(tool.section) : undefined,
-            description: tool.description ? translate(tool.description) : undefined,
-            active: tool.active?.(node),
-            onClick: () => tool.run(node, handlers),
-        }));
+    const availableTools = imageToolDefinitions.filter((tool) => (tool.id !== "superResolve" || handlers.onSuperResolve) && (tool.id !== "previs" || handlers.onPrevis));
+    return availableTools.map((tool) => ({
+        id: tool.id,
+        label: translate(tool.label),
+        icon: tool.icon(node),
+        group: tool.group,
+        order: tool.order,
+        section: tool.section ? translate(tool.section) : undefined,
+        description: tool.description ? translate(tool.description) : undefined,
+        active: tool.active?.(node),
+        onClick: () => tool.run(node, handlers),
+    }));
 }
 
 export type NineGridMenuItem = {

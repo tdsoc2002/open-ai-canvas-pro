@@ -53,7 +53,7 @@ const nodes: CanvasNodeData[] = [
             },
         },
     },
-    { id: "config", type: CanvasNodeType.Config, title: "图片配置", position: { x: 520, y: 560 }, width: 360, height: 420, metadata: { generationMode: "image" } },
+    { id: "config", type: CanvasNodeType.Image, title: "图片", position: { x: 520, y: 560 }, width: 360, height: 420 },
     { id: "frame", type: CanvasNodeType.Frame, title: "背板", position: { x: 0, y: 680 }, width: 500, height: 500 },
     { id: "batch-table", type: CanvasNodeType.BatchTable, title: "批量创作表", position: { x: 1000, y: 0 }, width: 900, height: 520 },
 ];
@@ -213,7 +213,7 @@ describe("buildBatchConnectionCreateRequest", () => {
     });
 
     it("returns null when no selected node can be used as a batch source", () => {
-        expect(buildBatchConnectionCreateRequest(["frame", "script", "config"], nodes, { x: 0, y: 0 })).toBeNull();
+        expect(buildBatchConnectionCreateRequest(["frame", "script"], nodes, { x: 0, y: 0 })).toBeNull();
     });
 });
 

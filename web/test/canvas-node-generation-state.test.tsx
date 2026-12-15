@@ -64,6 +64,14 @@ test("视频节点缩小时沿用未生成空态，并保留已有视频封面",
 });
 
 describe("画布节点生成中", () => {
+    test("云端占位节点收到任务 ID 前显示等待提交，接单后显示排队", () => {
+        const pending = { status: "loading" as const, serverDelivery: true, taskClientOperationId: "op" };
+        expect(renderNode(pending)).toContain("等待提交");
+        const queued = renderNode({ ...pending, taskId: "task", taskStatus: "queued" });
+        expect(queued).toContain("排队中");
+        expect(queued).not.toContain("等待提交");
+    });
+
     test("视频节点准备生成时显示提交阶段，耗时留到保存阶段", () => {
         const markup = renderNode({ status: "loading", taskId: "task", taskStatus: "running", taskStage: "正在准备参考素材", taskCreatedAt: createdAt() }, CanvasNodeType.Video);
         expect(markup).toContain('data-phase="submitting"');

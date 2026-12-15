@@ -15,7 +15,9 @@ Object.assign(globalThis, {
     Event: dom.Event,
     CustomEvent: dom.CustomEvent,
     MouseEvent: dom.MouseEvent,
+    CSS: dom.CSS,
     ResizeObserver: dom.ResizeObserver,
+    MutationObserver: dom.MutationObserver,
     requestAnimationFrame: (callback: FrameRequestCallback) => {
         frames.set(++frameId, callback);
         return frameId;
@@ -27,8 +29,10 @@ const { act, useLayoutEffect, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CanvasViewport } = await import("@/components/canvas/canvas-viewport");
 const { useCanvasSelectionController } = await import("@/pages/canvas/use-canvas-selection-controller");
-const { subscribeCanvasNodeDragPreview, observeCanvasGestureActive, setCanvasGestureActive, applyCanvasLiveViewport } = await import("@/lib/canvas/canvas-live-viewport");
+const { subscribeCanvasNodeDragPreview, observeCanvasGestureActive, setCanvasGestureActive, applyCanvasLiveViewport, applyCanvasNodeDragPreview, applyCanvasNodeSelectionPreview } = await import("@/lib/canvas/canvas-live-viewport");
+const { MOUNT_BATCH_SIZE, useCanvasProgressiveNodeMount } = await import("@/pages/canvas/use-canvas-progressive-node-mount");
 const { CanvasGestureRenderWindow } = await import("@/pages/canvas/canvas-gesture-render-window");
+const { observeCanvasOverlayBounds } = await import("@/lib/canvas/canvas-overlay-layout");
 const { buildCanvasSpatialIndex, canvasNodeBounds } = await import("@/lib/canvas/canvas-spatial-index");
 const { CanvasNodeType } = await import("@/types/canvas");
 const noop = () => {};
@@ -38,6 +42,124 @@ function wheelAt(point: { x: number; y: number }, deltaY: number) {
     Object.defineProperties(event, { clientX: { value: point.x }, clientY: { value: point.y }, ctrlKey: { value: true } });
     return event;
 }
+
+test("面板和工具栏共用一次测量，在相同提交中切换订阅不强制读取布局", async () => {
+    const host = document.createElement("div");
+    let reads = 0;
+    let released = 0;
+    let notify!: () => void;
+    host.getBoundingClientRect = () => {
+        reads++;
+        return new dom.DOMRect(0, 0, 1440, 900) as DOMRect;
+    };
+    class Observer {
+        constructor(measure: () => void) {
+            notify = measure;
+        }
+        observe() {}
+        disconnect() {
+            released++;
+        }
+    }
+    const previous = globalThis.ResizeObserver;
+    Object.assign(globalThis, { ResizeObserver: Observer });
+    const widths: number[] = [];
+    const subscribe = () => observeCanvasOverlayBounds(host, ({ right }) => widths.push(right));
+    try {
+        const panel = subscribe();
+        const toolbar = subscribe();
+        expect(reads).toBe(0);
+        notify();
+        panel();
+        toolbar();
+        const next = subscribe();
+        await Promise.resolve();
+        expect(widths).toEqual([1428, 1428, 1428]);
+        expect(reads).toBe(1);
+        expect(released).toBe(0);
+        next();
+        await Promise.resolve();
+        expect(released).toBe(1);
+    } finally {
+        globalThis.ResizeObserver = previous;
+    }
+});
+
+test.each([
+    ["full", MOUNT_BATCH_SIZE],
+    ["preview", MOUNT_BATCH_SIZE * 3],
+] as const)("%s 分批挂载等待前一批提交，慢帧减量，手势暂停，卸载取消后续帧", async (level, batchSize) => {
+    const order = Array.from({ length: batchSize * 4 }, (_, index) => String(index));
+    const levels = new Map(order.map((id) => [id, level] as const));
+    const submitted: string[] = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    let pending: Map<string, () => void>;
+    function Harness() {
+        const queue = useCanvasProgressiveNodeMount(order, false, levels);
+        useLayoutEffect(() => {
+            pending = queue;
+            for (const id of order) queue.set(id, () => submitted.push(id));
+            return () => queue.clear();
+        }, [queue]);
+        return null;
+    }
+    const tick = (now: number) => {
+        const callbacks = [...frames.values()];
+        frames.clear();
+        callbacks.forEach((run) => run(now));
+    };
+    try {
+        await act(async () => root.render(<Harness />));
+        tick(100);
+        expect(submitted).toEqual(order.slice(0, batchSize));
+        tick(116);
+        expect(submitted).toHaveLength(batchSize);
+        submitted.forEach((id) => pending.delete(id));
+        tick(140);
+        const count = batchSize + Math.floor(batchSize / 2);
+        expect(submitted).toEqual(order.slice(0, count));
+        submitted.forEach((id) => pending.delete(id));
+        setCanvasGestureActive(host, "canvasViewportInteracting", true);
+        tick(156);
+        expect(submitted).toHaveLength(count);
+        setCanvasGestureActive(host, "canvasViewportInteracting", false);
+        tick(210);
+        expect(submitted.length).toBeGreaterThan(count);
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+    expect(frames.size).toBe(0);
+});
+
+test("占位节点被实际内容替换后拖拽和框选继续命中新元素", () => {
+    const host = document.createElement("div");
+    const shell = document.createElement("div");
+    shell.dataset.nodeId = "node";
+    host.append(shell);
+    document.body.append(host);
+    const nodeIds = new Set(["node"]);
+    const selection = { includeNodeIds: nodeIds, removeNodeIds: new Set<string>() };
+    try {
+        applyCanvasNodeDragPreview(host, { x: 0, y: 0, nodeIds });
+        applyCanvasNodeSelectionPreview(host, selection);
+        const node = document.createElement("div");
+        node.dataset.nodeId = "node";
+        shell.replaceWith(node);
+        applyCanvasNodeDragPreview(host, { x: 12, y: -24, nodeIds });
+        applyCanvasNodeSelectionPreview(host, selection);
+        expect(node.style.translate).toBe("12px -24px");
+        expect(node.dataset.canvasSelectionPreview).toBe("include");
+        applyCanvasNodeDragPreview(host, null);
+        applyCanvasNodeSelectionPreview(host, null);
+        expect(node.style.translate).toBe("");
+        expect(node.dataset.canvasSelectionPreview).toBeUndefined();
+    } finally {
+        host.remove();
+    }
+});
 
 test("跨吸附线时只刷新绘制预览，松手提交最后的位置并清理手势", async () => {
     const nodes: CanvasNodeData[] = [100, 400].map((left) => ({ id: `node-${left}`, type: CanvasNodeType.Text, title: "镜头", position: { x: left, y: 100 }, width: 100, height: 80, metadata: {} }));

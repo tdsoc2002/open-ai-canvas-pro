@@ -120,6 +120,44 @@ func TestCanonicalizeRejectsMalformedDocumentsWithoutDataLoss(t *testing.T) {
 	}
 }
 
+func TestCanonicalizeRetiredGenerationConfig(t *testing.T) {
+	raw := []byte(`{"nodes":[
+		{"id":"video","type":"config","metadata":{"generationMode":"video","composerContent":"缓慢推镜","storageKey":"kept","workflowProvider":"runninghub","runningHubWorkflowId":"old","workflowParameters":{"seed":1}}},
+		{"id":"image","type":"config"},
+		{"id":"audio","type":"config","metadata":{"generationMode":"audio"}}
+	],"connections":[{"id":"edge","fromNodeId":"image","toNodeId":"video"}]}`)
+	got, changed, err := Canonicalize(raw)
+	if err != nil || !changed {
+		t.Fatalf("canonicalize changed=%v err=%v", changed, err)
+	}
+	var doc struct {
+		Nodes []struct {
+			ID, Type string
+			Metadata map[string]any
+		}
+		Connections []map[string]string
+	}
+	if err := json.Unmarshal(got, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"video", "image", "audio"} {
+		if doc.Nodes[i].ID != want || doc.Nodes[i].Type != want {
+			t.Fatalf("node %d = %+v", i, doc.Nodes[i])
+		}
+	}
+	wantMetadata := map[string]any{"generationMode": "video", "composerContent": "缓慢推镜", "storageKey": "kept"}
+	if !reflect.DeepEqual(doc.Nodes[0].Metadata, wantMetadata) {
+		t.Fatalf("metadata = %#v", doc.Nodes[0].Metadata)
+	}
+	if !reflect.DeepEqual(doc.Connections, []map[string]string{{"id": "edge", "fromNodeId": "image", "toNodeId": "video"}}) {
+		t.Fatalf("connections = %#v", doc.Connections)
+	}
+	_, changed, err = Canonicalize(got)
+	if err != nil || changed {
+		t.Fatalf("second canonicalize changed=%v err=%v", changed, err)
+	}
+}
+
 func TestSnapshotHashKeepsExistingAgentContract(t *testing.T) {
 	base := map[string]any{"nodes": []any{map[string]any{"id": "n", "type": "text", "metadata": map[string]any{"content": "原文"}}}, "connections": []any{}}
 	before, _ := json.Marshal(base)

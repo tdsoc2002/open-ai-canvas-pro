@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { applyGeneratedMediaResultMetadata, applyGenerationTaskResultToNodes, buildGenerationTaskNodeResult, generationTaskOutputsApplied, shouldRecoverCanvasImageOutputs, videoMetadata } from "@/lib/canvas/canvas-generation-task-sync";
+import { applyGeneratedMediaResultMetadata, applyGenerationTaskResultToNodes, audioMetadata, buildGenerationTaskNodeResult, generationTaskOutputsApplied, shouldRecoverCanvasImageOutputs, videoMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-result";
 import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -26,6 +26,24 @@ function videoNode(assetId: string, storageKey: string): CanvasNodeData {
 }
 
 describe("applyGeneratedMediaResultMetadata", () => {
+    test("上传后的波形与封面随原件写入，替换原件时不沿用前一版预览", () => {
+        const audio = { storageKey: "resource:audio", url: "/audio", mimeType: "audio/mpeg", bytes: 500 };
+        const peaks = Array.from({ length: 64 }, (_, i) => i / 64);
+        const first = audioMetadata({ ...audio, waveform: peaks });
+        expect(first.waveformVersion).toBe(2);
+        expect(first.waveform).toEqual(peaks);
+        const replaced = { ...first, ...audioMetadata({ ...audio, storageKey: "resource:second" }) };
+        expect(replaced.waveform).toBeUndefined();
+        expect(replaced.waveformVersion).toBeUndefined();
+
+        const video = { storageKey: "resource:video", url: "/video", mimeType: "video/mp4", bytes: 5000 };
+        const preview = { storageKey: "resource:poster", url: "/poster", mimeType: "image/jpeg", width: 400, height: 225, bytes: 200 };
+        const withPoster = videoMetadata({ ...video, preview });
+        expect(withPoster.videoPreview?.storageKey).toBe("resource:poster");
+        expect(withPoster.videoPreview?.content).toBe("/poster");
+        expect({ ...withPoster, ...videoMetadata({ ...video, storageKey: "resource:next" }) }.videoPreview).toBeUndefined();
+    });
+
     test("text output uses the asset already persisted by the task", async () => {
         const node = { ...videoNode("old", ""), type: CanvasNodeType.Text, metadata: { assetId: "old", assetVersionId: "old-version" } };
         const task = { id: "task", type: "canvas_text", status: "succeeded" as const, prompt: "改稿", attempts: 1, createdAt: "", updatedAt: "", resultJson: JSON.stringify({ text: "正文", assetId: "registered" }) };

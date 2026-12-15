@@ -37,8 +37,7 @@ export function CanvasNineGridPicker({
         onOpenChange?.(next);
     };
     const presets = getNineGridMenuItems();
-    const featured = presets.find((preset) => preset.id === "character_four_view")!;
-    const inspected = presets.find((preset) => preset.toolId === (inspectedId ?? selectedToolId)) ?? featured;
+    const inspected = presets.find((preset) => preset.toolId === (inspectedId ?? selectedToolId)) ?? presets[0];
     const sections = new Map<string, typeof presets>();
     for (const preset of presets) {
         const group = sections.get(preset.sectionKey);
@@ -61,7 +60,7 @@ export function CanvasNineGridPicker({
                 "aria-description": preset.description,
                 onMouseEnter: () => setInspectedId(preset.toolId),
                 onFocus: () => setInspectedId(preset.toolId),
-                label: <CanvasToolMenuOption icon={<Icon />} label={preset.label} featured={preset === featured} checked={selected} />,
+                label: <CanvasToolMenuOption icon={<Icon />} label={preset.label} checked={selected} />,
                 onClick: () => {
                     onSelect(preset.toolId, preset.label, preset.toolIconName);
                 },

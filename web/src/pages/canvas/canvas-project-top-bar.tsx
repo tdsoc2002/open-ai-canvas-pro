@@ -1,10 +1,11 @@
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { workspacePath } from "@/lib/workspace-routes";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Link, useParams } from "react-router";
+import { useTeamCanvasCosts } from "./use-team-canvas-costs";
 import { AnimatedIconSwap } from "@/components/ui/animated-icon-swap";
-import { aceternityMotion } from "@/lib/aceternity-motion";
-import { Link } from "react-router";
 import { BrandMark, Clapperboard, CloudDownload, CopyPlus, Eraser, Focus, FolderKanban, Home, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "@/components/ui/icons";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 import { Button, Dropdown } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 
@@ -66,6 +67,7 @@ type CanvasTopBarProps = Pick<CanvasProjectHeadingProps, "onOpenSearch"> &
     CanvasAuxiliaryCommands & {
         projectHeading?: ReactNode;
         viewSwitch?: ReactNode;
+        onOpenShots?: () => void;
         onShare?: () => void;
         collaborationControlRef?: Ref<HTMLDivElement>;
     };
@@ -217,7 +219,7 @@ export function CanvasProjectHeading({ menu, title, titleDraft, isTitleEditing, 
     );
 }
 
-export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImportLibTV, onImportTapNow, onShare, onEnterFocusMode, shortDramaGuide, collaborationControlRef }: CanvasTopBarProps) {
+export function CanvasTopBar({ projectHeading, viewSwitch, onOpenShots, onOpenSearch, onImportLibTV, onImportTapNow, onShare, onEnterFocusMode, shortDramaGuide, collaborationControlRef }: CanvasTopBarProps) {
     const joysee = useThemePack()?.workspaceStyle === "joysee";
     const colorTheme = useActiveTheme();
     const theme = canvasThemes[colorTheme];
@@ -226,6 +228,8 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImpor
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const { availableMicrocredits, refreshing } = useWalletBalance(user?.id, creditsEnabled);
     const [importMenuOpen, setImportMenuOpen] = useState(false);
+    const { id = "" } = useParams();
+    const cost = useTeamCanvasCosts(id ? [id] : []).get(id);
 
     return (
         <>
@@ -236,6 +240,34 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenSearch, onImpor
 
                 <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto col-start-3 row-start-1 flex items-center gap-2 justify-self-end" style={dockStyle}>
                     {collaborationControlRef ? <div ref={collaborationControlRef} className="canvas-topbar-presence shrink-0 empty:hidden" /> : null}
+                    {onOpenShots && (
+                        <CanvasTopBarTooltip label="镜头抽卡">
+                            <Button
+                                type="text"
+                                className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0 !font-medium xl:!w-auto xl:!px-2.5"
+                                style={{ color: theme.node.text }}
+                                aria-label="镜头抽卡"
+                                icon={<Clapperboard className="size-4" />}
+                                onClick={onOpenShots}
+                            >
+                                <span className="hidden xl:inline">镜头抽卡</span>
+                            </Button>
+                        </CanvasTopBarTooltip>
+                    )}
+                    {cost && (
+                        <CanvasTopBarTooltip label="打开画布消费分析">
+                            <Link
+                                className="canvas-topbar-action hidden h-9 items-center rounded-lg px-2.5 text-xs font-medium tabular-nums whitespace-nowrap no-underline xl:inline-flex"
+                                style={{ color: theme.node.text }}
+                                target="_blank"
+                                rel="noopener"
+                                to={cost.to}
+                                aria-label="打开画布消费分析"
+                            >
+                                {cost.label}
+                            </Link>
+                        </CanvasTopBarTooltip>
+                    )}
                     {!joysee ? (
                         <>
                             <CanvasTopBarTooltip label="搜索画布节点">

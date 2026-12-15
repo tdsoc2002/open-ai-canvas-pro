@@ -59,7 +59,6 @@ export async function executeImageGeneration(
         return;
     }
     const count = getGenerationCount(generationConfig.count);
-    const isConfigNode = sourceNode?.type === CanvasNodeType.Config;
     const isImageNode = sourceNode?.type === CanvasNodeType.Image;
     const isExistingImageNode = isImageNode && hasImageBatchResult(sourceNode);
     const reuseSourceNode = canGenerateImageInPlace(sourceNode, count);
@@ -73,7 +72,7 @@ export async function executeImageGeneration(
     const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages);
     // 生成会把实际尺寸写回节点；来源尺寸不是用户所选时保留跟随标记，换参考图后重新生成仍取新参考图比例。
     const sizeSourceMetadata = followsReferenceImageSize(sourceNode) ? { imageSizeSource: "reference" as const } : {};
-    const parentConfig = NODE_DEFAULT_SIZE[isConfigNode ? CanvasNodeType.Config : isImageNode ? CanvasNodeType.Image : CanvasNodeType.Text];
+    const parentConfig = NODE_DEFAULT_SIZE[isImageNode ? CanvasNodeType.Image : CanvasNodeType.Text];
     const imageDefaults = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
     // 生成中占位框按设置比例显示，避免 16:9 任务显示成默认 340x240。
     const requestedImageSize = imageNodeSizeFromRatio(generationConfig.size || "auto");
@@ -94,6 +93,7 @@ export async function executeImageGeneration(
     const parentWidth = sourceNode?.width || parentConfig.width;
     const parentHeight = sourceNode?.height || parentConfig.height;
     const rootId = reuseSourceNode ? nodeId : nanoid();
+    const creationRootId = isImageNode ? taskContext?.creationRootId || nodeId : rootId;
     const childIds = count > 1 ? Array.from({ length: count }, () => nanoid()) : [];
     const targetIds = count > 1 ? childIds : [rootId];
     registerPendingNodeIds([rootId, ...childIds]);
@@ -117,6 +117,7 @@ export async function executeImageGeneration(
         height: rootHeight,
         metadata: {
             ...resetGenerationTaskMetadata(reuseSourceNode ? sourceNode?.metadata : undefined, NODE_STATUS_LOADING),
+            creationRootId,
             manualTitle: Boolean(keptTitle),
             // 原位生成会清空旧图，先把它登记进版本历史，失败时也能从版本面板恢复。
             ...(reuseSourceNode ? mediaVersionFieldsBeforeReplace(sourceNode) : {}),
@@ -160,6 +161,7 @@ export async function executeImageGeneration(
             size: generationConfig.size,
             ...sizeSourceMetadata,
             batchRootId: rootId,
+            creationRootId,
             ...generationMetadata,
             ...styleMetadata,
             ...skillMetadata,
@@ -178,7 +180,6 @@ export async function executeImageGeneration(
     const nextNodes: CanvasNodeData[] = [
         ...workingNodes.map((node) => {
             if (node.id !== nodeId) return node;
-            if (isConfigNode) return { ...node, metadata: { ...node.metadata, ...canvasGenerationPromptMetadata(prompt, effectivePrompt), status: NODE_STATUS_LOADING, errorDetails: undefined } };
             if (reuseSourceNode) return { ...node, position: rootNode.position, width: rootNode.width, height: rootNode.height, title: rootNode.title, metadata: rootNode.metadata };
             if (isImageNode) return node;
             const sourceTitle = manualNodeTitle(node);
@@ -229,6 +230,8 @@ export async function executeImageGeneration(
                             assetTitle: childNodes.find((node) => node.id === targetId)?.title || rootNode.title,
                             sourceNodeId: nodeId,
                             ...taskContext,
+                            creationRootId,
+                            creationTitle: isImageNode ? sourceNode.title : rootNode.title,
                             resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
                             promptTemplateOperation: sourceNode?.metadata?.promptTemplateOperation,
                             promptTemplateVariables: sourceNode?.metadata?.promptTemplateVariables,
@@ -258,20 +261,7 @@ export async function executeImageGeneration(
     );
     if (count > 1) finishGenerationRequest(rootId, controller);
     // 离开页面只结束观察，已提交的子节点由后台接管，不能按未完成批次移除。
-    if (controller.signal.aborted) return;
-    if (isConfigNode) {
-        setNodes((current) =>
-            current.map((node) =>
-                node.id === nodeId && node.metadata?.status === NODE_STATUS_LOADING
-                    ? {
-                          ...node,
-                          metadata: { ...node.metadata, status: hasSuccess ? NODE_STATUS_SUCCESS : firstError ? "error" : "idle", errorDetails: hasSuccess ? undefined : firstError, generationErrorCode: undefined, failedPromptFingerprint: undefined },
-                      }
-                    : node,
-            ),
-        );
-    }
-    if (!interrupted) return;
+    if (controller.signal.aborted || !interrupted) return;
     if (firstError) showError(hasSuccess ? translate("canvasPage.generation.someImagesFailed") : firstError);
     if (count > 1) setNodes((current) => current.map((node) => (node.id === rootId && node.metadata?.batchChildIds?.every((id) => childIds.includes(id)) ? reconcileImageBatchRoot(node, current) : node)));
 }

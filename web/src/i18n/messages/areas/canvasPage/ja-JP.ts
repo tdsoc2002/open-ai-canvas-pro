@@ -335,8 +335,6 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         connected: "{{count}} 個のノードを接続しました{{suffix}}",
         configToConfig: "設定ノード同士は接続できません",
         tldrawLicenseMissing: "この本番ビルドには tldraw のライセンスキーが設定されていないため、tldraw 描画を作成できません",
-        runningHubDisabled: "RunningHub ワークフロープラグインが有効になっていません",
-        runningHubWorkflow: "RunningHub ワークフロー",
         batchNoDrawing: "一括接続ではまだ描画を作成できません。先に通常のノードに接続してください",
         createdConnectedWithReason: "ノードを作成し、{{count}} 個のソースノードを接続しました{{suffix}}：{{reason}}",
         createdConnected: "ノードを作成し、{{count}} 個のソースノードを接続しました{{suffix}}",

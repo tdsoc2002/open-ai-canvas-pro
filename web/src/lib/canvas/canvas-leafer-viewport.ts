@@ -1,4 +1,6 @@
 import type { ViewportTransform } from "@/types/canvas";
+import { canvasNodeRenderPadding } from "./canvas-render-budget";
+import type { CanvasViewportSize } from "./canvas-viewport";
 
 const MIN_VIEWPORT_SCALE = 0.05;
 const MIN_PREVIEW_RATIO = 0.85;
@@ -14,9 +16,13 @@ export function calculateCanvasPreviewTransform(viewport: ViewportTransform, ras
     };
 }
 
-export function shouldRebaseCanvasRaster(viewport: ViewportTransform, rasterViewport: ViewportTransform) {
-    const { ratio } = calculateCanvasPreviewTransform(viewport, rasterViewport);
-    return ratio < MIN_PREVIEW_RATIO || ratio > MAX_PREVIEW_RATIO;
+export function shouldRebaseCanvasRaster(viewport: ViewportTransform, rasterViewport: ViewportTransform, size?: CanvasViewportSize) {
+    const { ratio, x, y } = calculateCanvasPreviewTransform(viewport, rasterViewport);
+    if (ratio < MIN_PREVIEW_RATIO || ratio > MAX_PREVIEW_RATIO) return true;
+    if (!size) return false;
+    // 大幅平移时，旧画面的边缘也会露出。与节点预加载窗口同步补上新进入视野的连线。
+    const padding = canvasNodeRenderPadding(false);
+    return x > padding || y > padding || x + size.width * ratio < size.width - padding || y + size.height * ratio < size.height - padding;
 }
 
 export function sameCanvasViewport(left: ViewportTransform, right: ViewportTransform) {

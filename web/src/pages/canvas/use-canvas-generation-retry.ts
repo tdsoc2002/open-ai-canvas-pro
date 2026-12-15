@@ -1,4 +1,6 @@
 import { translate } from "@/i18n";
+
+import { canvasOrderMetadata } from "@/lib/canvas/team-shot";
 import { hasSkillLibraryAccess } from "@/lib/skill-access";
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { App } from "antd";
@@ -27,9 +29,7 @@ import {
     buildImageGenerationMetadata,
     buildVideoGenerationMetadata,
     createGenerationRetryContext,
-    findRetrySourceNode,
     generationReferenceUrls,
-    generationWorkflowMetadata,
     isGenerationCanceled,
     canvasImageReferenceLimitError,
     resetGenerationTaskMetadata,
@@ -40,14 +40,12 @@ import {
     sourceNodeReferenceImages,
     supportsVideoReferenceAudio,
 } from "@/lib/canvas/canvas-project-generation";
-import { isCanvasWorkflowProvider } from "@/lib/canvas/canvas-workflow";
 import { canvasGenerationInputPrompt } from "@/lib/canvas/canvas-generation-input-prompt";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { generationFailureMetadata, unchangedModeratedPrompt } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { videoEnhanceTaskInput } from "@/lib/canvas/canvas-video-enhance";
-import { videoDepthTaskInput } from "@/lib/canvas/canvas-video-depth";
-import { videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
+import { fixedVideoProcessingTaskInput, videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import type { Skill } from "@/services/api/skills";
 import { skillRuntime, type SkillRuntimeMetadata } from "@/services/skill-runtime";
@@ -67,11 +65,11 @@ type UseCanvasGenerationRetryOptions = {
     connectionsRef: { current: CanvasConnection[] };
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setRunningNodeId: Dispatch<SetStateAction<string | null>>;
-    processImageUpscale: (source: CanvasNodeData, params: NonNullable<CanvasNodeMetadata["imageUpscale"]>, retryNode: CanvasNodeData) => Promise<void>;
     startGenerationRequest: (targetNodeId: string, originNodeId: string, runningId?: string, controller?: AbortController) => AbortController;
     finishGenerationRequest: (targetNodeId: string, controller: AbortController) => void;
     bindGenerationTask: (targetNodeId: string, task: GenerationTask) => void;
     applyGenerationTaskResult: (targetNodeId: string, task: GenerationTask) => Promise<void>;
+    processImageUpscale: (source: CanvasNodeData, params: NonNullable<CanvasNodeMetadata["imageUpscale"]>, retryNode: CanvasNodeData) => Promise<void>;
 };
 
 const NODE_STATUS_LOADING = "loading" as const;
@@ -87,11 +85,11 @@ export function useCanvasGenerationRetry({
     connectionsRef,
     setNodes,
     setRunningNodeId,
-    processImageUpscale,
     startGenerationRequest,
     finishGenerationRequest,
     bindGenerationTask,
     applyGenerationTaskResult,
+    processImageUpscale,
 }: UseCanvasGenerationRetryOptions) {
     const { message } = App.useApp();
     const effectiveConfig = useEffectiveConfig();
@@ -320,11 +318,19 @@ export function useCanvasGenerationRetry({
             // 处理节点按保存的参数重建请求，不能落入普通视频生成。
             const videoEnhance = node.metadata?.videoEnhance;
             const videoDepth = node.metadata?.videoDepth;
-            const videoProcessing = videoDepth || videoEnhance;
+            const videoSubtitleErase = node.metadata?.videoSubtitleErase;
+            const videoProcessing = videoSubtitleErase
+                ? ({ operation: "erase_subtitles", params: videoSubtitleErase } as const)
+                : videoDepth
+                  ? ({ operation: "depth", params: videoDepth } as const)
+                  : videoEnhance
+                    ? ({ operation: "enhance", params: videoEnhance } as const)
+                    : null;
             if (videoProcessing) {
-                const sourceVideoNode = nodesRef.current.find((item) => item.id === videoProcessing.sourceNodeId);
+                const { operation, params } = videoProcessing;
+                const sourceVideoNode = nodesRef.current.find((item) => item.id === params.sourceNodeId);
                 if (!sourceVideoNode || (!sourceVideoNode.metadata?.storageKey && !sourceVideoNode.metadata?.content)) {
-                    message.error(translate(videoDepth ? "canvasPage.retry.depthSourceMissing" : "canvasPage.retry.enhanceSourceMissing"));
+                    message.error(translate(operation === "enhance" ? "canvasPage.retry.enhanceSourceMissing" : "canvasPage.retry.depthSourceMissing"));
                     return;
                 }
                 const retryContext = node.metadata?.taskId ? await createGenerationRetryContext(node.metadata.taskId, node.metadata.attemptGroupId) : {};
@@ -352,7 +358,7 @@ export function useCanvasGenerationRetry({
                 let retryTaskId: string | undefined;
                 try {
                     const inputOptions = { config: effectiveConfig, source, sourceNodeId: sourceVideoNode.id, projectId, nodeId: node.id, signal: controller.signal };
-                    const input = videoDepth ? videoDepthTaskInput({ ...inputOptions, params: videoDepth }) : videoEnhanceTaskInput({ ...inputOptions, params: videoEnhance! });
+                    const input = operation === "enhance" ? videoEnhanceTaskInput({ ...inputOptions, params }) : fixedVideoProcessingTaskInput({ ...inputOptions, operation, params });
                     await runBoundCanvasTask(
                         { projectId, nodesRef, connectionsRef, setNodes },
                         { ...input, ...retryContext },
@@ -366,7 +372,8 @@ export function useCanvasGenerationRetry({
                     );
                 } catch (error) {
                     if (controller.signal.aborted || isGenerationCanceled(error)) return;
-                    const details = error instanceof Error ? error.message : translate(videoDepth ? "canvasPage.retry.depthFailed" : "canvasPage.retry.enhanceFailed");
+                    const failure = { enhance: "canvasPage.retry.enhanceFailed", depth: "canvasPage.retry.depthFailed", erase_subtitles: "canvasPage.retry.subtitleEraseFailed" } as const;
+                    const details = error instanceof Error ? error.message : translate(failure[operation]);
                     message.error(details);
                     if (!isCanvasGenerationDurableAckError(error))
                         setNodes((current) => current.map((item) => (item.id === node.id && (!retryTaskId || item.metadata?.taskId === retryTaskId) ? { ...item, metadata: { ...item.metadata, status: "error", errorDetails: details } } : item)));
@@ -381,12 +388,11 @@ export function useCanvasGenerationRetry({
                 message.warning(translate("canvasPage.retry.notRetryable"));
                 return;
             }
-            const sourceNode = node.type === CanvasNodeType.Video && node.metadata?.videoReferenceMode ? node : findRetrySourceNode(node.id, nodesRef.current, connectionsRef.current) || node;
+            const sourceNode = node;
             const batchRoot = node.metadata?.batchRootId ? nodesRef.current.find((item) => item.id === node.metadata?.batchRootId) : null;
             const savedImageMetadata = node.type === CanvasNodeType.Image ? { ...batchRoot?.metadata, ...node.metadata } : undefined;
             const hasSavedImageMetadata = Boolean(savedImageMetadata?.generationType);
-            const generationSourceNode = (node.type === CanvasNodeType.Config && isCanvasWorkflowProvider(node.metadata)) || node.metadata?.workflowProvider === "model" ? node : sourceNode;
-            const sourceGenerationConfig = buildGenerationConfig(effectiveConfig, generationSourceNode, retryMode);
+            const sourceGenerationConfig = buildGenerationConfig(effectiveConfig, sourceNode, retryMode);
             let generationConfig =
                 hasSavedImageMetadata && savedImageMetadata
                     ? {
@@ -408,7 +414,7 @@ export function useCanvasGenerationRetry({
                 return;
             }
 
-            const retryPromptSource = node.metadata?.layerDecomposition || node.metadata?.layerExtraction ? nodeGenerationPrompt(node) : nodeGenerationPrompt(sourceNode) || nodeGenerationPrompt(node);
+            const retryPromptSource = nodeGenerationPrompt(node);
             const retryContextPrompt = canvasGenerationInputPrompt(sourceNode, retryMode, retryPromptSource);
             if (unchangedModeratedPrompt(node.metadata, retryPromptSource)) {
                 message.warning(translate("canvasPage.retry.promptRejected"));
@@ -564,7 +570,7 @@ export function useCanvasGenerationRetry({
                         ...input,
                         ...retryContext,
                         ...(operationId ? { clientOperationId: operationId } : {}),
-                        metadata: { ...input.metadata, ...(serverDelivery ? { serverDelivery: true } : {}) },
+                        metadata: { ...input.metadata, ...canvasOrderMetadata(sourceNode, nodesRef.current, connectionsRef.current), ...(serverDelivery ? { serverDelivery: true } : {}) },
                     },
                     {
                         bindTask: (task) => bindGenerationTask(node.id, task),
@@ -725,7 +731,6 @@ export function useCanvasGenerationRetry({
                           transparentBackground: generationConfig.transparentBackground,
                           count: savedImageMetadata.count || 1,
                           references: savedImageMetadata.references,
-                          ...generationWorkflowMetadata(generationConfig),
                       }
                     : buildImageGenerationMetadata(useReferenceImages ? "edit" : "generation", generationConfig, 1, retryImages);
                 setNodes((current) =>

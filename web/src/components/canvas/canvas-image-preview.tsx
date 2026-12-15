@@ -31,6 +31,17 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, onClose
     const dragRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
     const [dragging, setDragging] = useState(false);
 
+    const centerImage = (actualPixels: boolean) => {
+        const image = imageRef.current;
+        if (!image) return;
+        // 当前画面可能已被滚轮放大，先还原未变换的 CSS 宽度，再换算成设备像素。
+        const width = image.getBoundingClientRect().width / zoomRef.current.scale;
+        if (actualPixels && !width) return;
+        const scale = actualPixels ? image.naturalWidth / (width * window.devicePixelRatio) : 1;
+        zoomRef.current = { scale, x: 0, y: 0 };
+        setZoom(zoomRef.current);
+    };
+
     const bindWheel = useCallback(
         (element: HTMLDivElement | null) => {
             if (!element) return;
@@ -42,7 +53,10 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, onClose
                 const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1;
                 const delta = Math.max(-100, Math.min(100, event.deltaY * unit));
                 const previous = zoomRef.current;
-                const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, previous.scale * Math.exp(-delta * 0.002)));
+                // 超大原图在原始像素下可能超过滚轮上限，第一次滚动也要连续。
+                const min = Math.min(MIN_ZOOM, previous.scale);
+                const max = Math.max(MAX_ZOOM, previous.scale);
+                const scale = Math.max(min, Math.min(max, previous.scale * Math.exp(-delta * 0.002)));
                 if (scale === previous.scale) return;
                 const ratio = scale / previous.scale;
                 const pointerX = event.clientX - rect.left - rect.width / 2;
@@ -187,6 +201,16 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, onClose
                         />
                     ) : null}
                 </div>
+                {resolvedSrc && !loading && !error ? (
+                    <div className="absolute top-full left-1/2 mt-2 flex -translate-x-1/2 gap-1 whitespace-nowrap rounded-[var(--r-full)] border border-border bg-background p-1 text-xs text-foreground shadow-md">
+                        <button type="button" className="rounded-[var(--r-full)] px-3 py-1.5 hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-primary" onClick={() => centerImage(false)}>
+                            {t("canvasB.imagePreview.fitWindow")}
+                        </button>
+                        <button type="button" className="rounded-[var(--r-full)] px-3 py-1.5 hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-primary" onClick={() => centerImage(true)}>
+                            {t("canvasB.imagePreview.actualPixels")}
+                        </button>
+                    </div>
+                ) : null}
             </div>
         </AppModal>
     );

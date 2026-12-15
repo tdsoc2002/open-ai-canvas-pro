@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/assets"
+	canvasdoc "yingce/backend/internal/canvas/document"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -283,5 +284,9 @@ func canvasProjectPayload(project model.CanvasProject) (json.RawMessage, error) 
 		}
 	}
 	result = append(result, '}')
+	if bytes.Contains(result, []byte(`"config"`)) {
+		canonical, _, err := canvasdoc.Canonicalize(result)
+		return canonical, err
+	}
 	return json.RawMessage(result), nil
 }

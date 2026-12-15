@@ -7,6 +7,7 @@ import { Checkbox, CheckboxGroup } from "@/components/ui/base/checkbox";
 import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { createStoryboardRow } from "@/lib/canvas/canvas-project-domain";
+import { selectAgentName, useAppearanceStore } from "@/stores/use-appearance-store";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import type { CanvasConnection, CanvasGenerationBatch, CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoInputMode } from "@/types/canvas";
@@ -15,7 +16,6 @@ import { generationBatchSummary } from "./canvas-script-node-parts";
 import { STORYBOARD_COLUMN_OPTIONS, STORYBOARD_READING_COLUMNS, storyboardGenerationTargets, storyboardReadingColumns } from "./canvas-script-editor-model";
 import { StoryboardShotProduction } from "./canvas-script-editor-production";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
-import { CanvasToolComposer } from "./canvas-tool-composer";
 import "./canvas-script-editor.css";
 
 const EMPTY_ROWS: StoryboardRow[] = [];
@@ -23,9 +23,22 @@ const EMPTY_CONNECTIONS: CanvasConnection[] = [];
 type DetailTab = "story" | "prompts" | "production";
 type TextField = Exclude<StoryboardColumn, "shotNumber" | "durationSeconds" | "assets" | "shotSize">;
 const ADVANCED_FIELDS: TextField[] = ["narrativeIntent", "viewerPOV", "performanceBlocking", "emotion", "lightingAndAtmosphere", "timeBeats", "continuityOut"];
+const FIELD_PLACEHOLDERS: Partial<Record<TextField, string>> = {
+    plotDescription: "描述画面构图、人物动作与环境细节…",
+    dialogue: "填写角色台词或旁白…",
+    camera: "例如：平视、低机位…",
+    motion: "例如：缓慢推进、跟拍…",
+    audioEffects: "环境音、动作音效或配乐…",
+    videoMotionPrompt: "用于生成镜头视频的完整运动与画面描述…",
+    imageGenerationPrompt: "用于生成分镜图或视频首帧的画面提示词…",
+    negativePrompt: "需要排除的元素或瑕疵…",
+};
 
 /** 连续读稿与单镜编辑工作区；消费工作台表面、文字及选中态 token。 */
 export function CanvasScriptEditor({
+    rowCodes,
+    shotReadError,
+    onNumberShots,
     node,
     nodes,
     connections = EMPTY_CONNECTIONS,
@@ -42,6 +55,9 @@ export function CanvasScriptEditor({
     onRetryBatchItem,
     onStopBatch,
 }: {
+    rowCodes?: Map<string, string>;
+    shotReadError?: boolean;
+    onNumberShots?: () => void;
     node: CanvasNodeData | null;
     nodes: CanvasNodeData[];
     connections?: CanvasConnection[];
@@ -59,6 +75,7 @@ export function CanvasScriptEditor({
     onStopBatch?: (batchId: string) => void;
 }) {
     const [query, setQuery] = useState("");
+    const agentName = useAppearanceStore(selectAgentName);
     const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [onlySelected, setOnlySelected] = useState(false);
@@ -216,21 +233,24 @@ export function CanvasScriptEditor({
         });
     };
     const toggleSelected = (rowId: string) => setSelectedIds((current) => (current.includes(rowId) ? current.filter((id) => id !== rowId) : [...current, rowId]));
-    const textField = (field: TextField, minRows = 2) => (
-        <label className="canvas-script-editor-field" data-editor-field={field} key={field}>
-            <span>{STORYBOARD_COLUMN_OPTIONS.find((option) => option.value === field)?.label}</span>
-            <Input.TextArea
-                aria-label={`镜头 ${activeRow?.shotNumber} ${STORYBOARD_COLUMN_OPTIONS.find((option) => option.value === field)?.label}`}
-                value={activeRow?.[field] || ""}
-                variant="borderless"
-                className="canvas-node-composer-input thin-scrollbar"
-                style={{ fontSize }}
-                autoSize={{ minRows, maxRows: 14 }}
-                disabled={writeDisabled}
-                onChange={(event) => updateRow({ [field]: event.target.value })}
-            />
-        </label>
-    );
+    const textField = (field: TextField, minRows = 2) => {
+        const label = STORYBOARD_COLUMN_OPTIONS.find((option) => option.value === field)?.label;
+        return (
+            <label className="canvas-script-editor-field" data-editor-field={field} key={field}>
+                <span>{label}</span>
+                <Input.TextArea
+                    aria-label={`镜头 ${activeRow?.shotNumber} ${label}`}
+                    value={activeRow?.[field] || ""}
+                    placeholder={FIELD_PLACEHOLDERS[field]}
+                    className="canvas-script-editor-textarea thin-scrollbar"
+                    style={{ fontSize }}
+                    autoSize={{ minRows, maxRows: 14 }}
+                    disabled={writeDisabled}
+                    onChange={(event) => updateRow({ [field]: event.target.value })}
+                />
+            </label>
+        );
+    };
     const assetSummary = (row: StoryboardRow) => (
         <span className="canvas-script-editor-asset-summary">
             {(row.assetBindings || []).slice(0, 3).map((binding) => (
@@ -249,31 +269,33 @@ export function CanvasScriptEditor({
             key,
             title: key === "plotDescription" && compact ? "画面与台词" : label,
             dataIndex: key,
-            width: key === "shotNumber" ? 88 : key === "durationSeconds" ? 72 : key === "assets" ? 156 : undefined,
+            width: key === "shotNumber" ? (rowCodes?.size ? 135 : 88) : key === "durationSeconds" ? 72 : key === "assets" ? 156 : undefined,
             fixed: key === "shotNumber" ? "left" : undefined,
             render: (_: unknown, row: StoryboardRow) => {
                 const field = key === "plotDescription" && !row.plotDescription && row.videoMotionPrompt ? "videoMotionPrompt" : key;
                 const value = field === "assets" ? "" : String(row[field as Exclude<StoryboardColumn, "assets">] || "");
                 return key === "shotNumber" ? (
                     <button className="canvas-script-editor-shot" aria-label={`编辑镜头 ${row.shotNumber}`} onClick={() => selectRow(row, "plotDescription")}>
-                        <span>
-                            <strong>{String(row.shotNumber).padStart(2, "0")}</strong>
+                        <span className="canvas-script-editor-shot-head">
+                            <strong>{rowCodes?.get("row:" + JSON.stringify([node?.id, row.id])) ?? String(row.shotNumber).padStart(2, "0")}</strong>
                             <Pencil size={12} />
                         </span>
-                        <small>
-                            {row.durationSeconds}s{row.shotSize ? ` · ${row.shotSize}` : ""}
-                        </small>
-                        <small>
-                            {row.videoNodeId && nodeById.get(row.videoNodeId)?.metadata?.status === "loading"
-                                ? "视频生成中"
-                                : row.videoNodeId && nodeById.get(row.videoNodeId)?.metadata?.status === "error"
-                                  ? "视频失败"
-                                  : row.videoNodeId && nodeById.get(row.videoNodeId)?.metadata?.content
-                                    ? "已有视频"
-                                    : row.imageNodeId && nodeById.get(row.imageNodeId)?.metadata?.content
-                                      ? "已有分镜图"
-                                      : "待制作"}
-                        </small>
+                        <span className="canvas-script-editor-shot-meta">
+                            <small>
+                                {row.durationSeconds}s{row.shotSize ? ` · ${row.shotSize}` : ""}
+                            </small>
+                            <small className="canvas-script-editor-shot-status">
+                                {row.videoNodeId && nodeById.get(row.videoNodeId)?.metadata?.status === "loading"
+                                    ? "视频生成中"
+                                    : row.videoNodeId && nodeById.get(row.videoNodeId)?.metadata?.status === "error"
+                                      ? "视频失败"
+                                      : row.videoNodeId && nodeById.get(row.videoNodeId)?.metadata?.content
+                                        ? "已有视频"
+                                        : row.imageNodeId && nodeById.get(row.imageNodeId)?.metadata?.content
+                                          ? "已有分镜图"
+                                          : "待制作"}
+                            </small>
+                        </span>
                     </button>
                 ) : key === "assets" ? (
                     <button className="canvas-script-editor-cell-button" aria-label={`核对镜头 ${row.shotNumber} 资产`} onClick={() => selectRow(row, "assets")}>
@@ -370,14 +392,22 @@ export function CanvasScriptEditor({
                                     显示列
                                 </Button>
                             </Popover>
-                            <Button icon={<Plus size={16} />} onClick={() => insertRow()} disabled={writeDisabled}>
+                            {onNumberShots && (
+                                <Button type="text" className={shotReadError ? "canvas-script-editor-shot-code-btn is-error" : "canvas-script-editor-shot-code-btn"} onClick={onNumberShots} disabled={writeDisabled || !rows.length}>
+                                    {shotReadError ? "镜号读取失败，重新打开" : "镜头编号"}
+                                </Button>
+                            )}
+                            <Button type="primary" icon={<Plus size={16} />} onClick={() => insertRow()} disabled={writeDisabled}>
                                 新增镜头
                             </Button>
                         </div>
-                        <div className="canvas-script-editor-overview-meta">
-                            <span>{query || onlySelected ? `显示 ${filteredRows.length}/${rows.length} 个镜头` : "分镜顺序"}</span>
-                            <span>选择一镜，连续修改</span>
-                        </div>
+                        {query || onlySelected ? (
+                            <div className="canvas-script-editor-overview-meta">
+                                <span>
+                                    显示 {filteredRows.length} / {rows.length} 个镜头
+                                </span>
+                            </div>
+                        ) : null}
                         <div className="canvas-script-editor-table-area" ref={setTableArea}>
                             <Table<StoryboardRow>
                                 className="canvas-script-editor-table"
@@ -503,16 +533,14 @@ export function CanvasScriptEditor({
                                     <Button className="canvas-script-editor-back" type="text" icon={<ArrowLeft size={16} />} onClick={() => setMobileDetail(false)}>
                                         分镜表
                                     </Button>
-                                    <div>
-                                        <span>当前镜头</span>
-                                        <h3>
-                                            镜头 {String(activeRow.shotNumber).padStart(2, "0")}
-                                            <small>
-                                                {activeIndex + 1} / {rows.length}
-                                            </small>
-                                        </h3>
-                                    </div>
+                                    <h3>
+                                        镜头 {String(activeRow.shotNumber).padStart(2, "0")}
+                                        <small>
+                                            {activeIndex + 1} / {rows.length}
+                                        </small>
+                                    </h3>
                                     <nav aria-label="连续切换镜头">
+                                        {detailTab !== "production" ? <CanvasPromptFontSizeControl compact /> : null}
                                         <Button type="text" aria-label="上一镜" title="上一镜" icon={<ChevronLeft size={18} />} disabled={activeIndex <= 0} onClick={() => selectRow(rows[activeIndex - 1])} />
                                         <Button type="text" aria-label="下一镜" title="下一镜" icon={<ChevronRight size={18} />} disabled={activeIndex >= rows.length - 1} onClick={() => selectRow(rows[activeIndex + 1])} />
                                     </nav>
@@ -531,7 +559,7 @@ export function CanvasScriptEditor({
                                         setFocusField(undefined);
                                     }}
                                 />
-                                <div className="canvas-script-editor-detail-scroll">
+                                <div className="canvas-script-editor-detail-scroll thin-scrollbar">
                                     {!filteredRows.some((row) => row.id === activeRow.id) ? (
                                         <div className="canvas-script-editor-filter-notice">
                                             当前镜头不在筛选结果中
@@ -576,36 +604,24 @@ export function CanvasScriptEditor({
                                                     />
                                                 </label>
                                             </div>
-                                            <CanvasToolComposer>
-                                                <div className="canvas-node-composer-header justify-end">
-                                                    <div className="canvas-node-composer-window-tools">
-                                                        <CanvasPromptFontSizeControl compact />
-                                                    </div>
-                                                </div>
-                                                {textField("plotDescription", 4)}
-                                                {textField("dialogue", 3)}
-                                                <div className="canvas-script-editor-field-pair">
-                                                    {textField("camera")}
-                                                    {textField("motion")}
-                                                </div>
-                                                {textField("audioEffects")}
-                                                <details className="canvas-script-editor-advanced">
-                                                    <summary>表演、氛围与衔接</summary>
-                                                    {ADVANCED_FIELDS.map((field) => textField(field))}
-                                                </details>
-                                            </CanvasToolComposer>
+                                            {textField("plotDescription", 4)}
+                                            {textField("dialogue", 3)}
+                                            <div className="canvas-script-editor-field-pair">
+                                                {textField("camera")}
+                                                {textField("motion")}
+                                            </div>
+                                            {textField("audioEffects")}
+                                            <details className="canvas-script-editor-advanced">
+                                                <summary>表演、氛围与衔接</summary>
+                                                <div className="canvas-script-editor-advanced-body">{ADVANCED_FIELDS.map((field) => textField(field))}</div>
+                                            </details>
                                         </>
                                     ) : detailTab === "prompts" ? (
-                                        <CanvasToolComposer>
-                                            <div className="canvas-node-composer-header justify-end">
-                                                <div className="canvas-node-composer-window-tools">
-                                                    <CanvasPromptFontSizeControl compact />
-                                                </div>
-                                            </div>
+                                        <>
                                             {textField("videoMotionPrompt", 8)}
                                             {textField("imageGenerationPrompt", 5)}
                                             {textField("negativePrompt", 2)}
-                                        </CanvasToolComposer>
+                                        </>
                                     ) : (
                                         <>
                                             <label className="canvas-script-editor-field">
@@ -646,8 +662,8 @@ export function CanvasScriptEditor({
                                     )}
                                 </div>
                                 <div className="canvas-script-editor-detail-footer">
-                                    <Button type="text" icon={<MessageSquare size={16} />} disabled={writeDisabled} onClick={discussRow} aria-label={`与小影讨论镜头 ${activeRow.shotNumber}`}>
-                                        与小影讨论
+                                    <Button type="text" className="canvas-script-editor-discuss-btn" icon={<MessageSquare size={15} />} disabled={writeDisabled} onClick={discussRow} aria-label={`与${agentName}讨论镜头 ${activeRow.shotNumber}`}>
+                                        与{agentName}讨论
                                     </Button>
                                     <Dropdown
                                         trigger={["click"]}
@@ -677,7 +693,7 @@ export function CanvasScriptEditor({
                                         cancelText="保留"
                                         disabled={writeDisabled}
                                     >
-                                        <Button type="text" icon={<Trash2 size={15} />} aria-label={`删除镜头 ${activeRow.shotNumber}`} disabled={writeDisabled} />
+                                        <Button type="text" className="canvas-script-editor-delete-btn" icon={<Trash2 size={15} />} aria-label={`删除镜头 ${activeRow.shotNumber}`} disabled={writeDisabled} />
                                     </Popconfirm>
                                 </div>
                             </>
@@ -689,23 +705,24 @@ export function CanvasScriptEditor({
                         )}
                     </aside>
                 </div>
-                <footer className="canvas-script-editor-footer">
-                    <span>{batch ? generationBatchSummary(batch) : readOnly ? "脚本已锁定，可浏览分镜与画面。" : busy ? "正在生成分镜，完成后可继续编辑。" : "修改即时写入当前画布"}</span>
-                    {batch && canStop && onStopBatch ? (
-                        <Button
-                            size="small"
-                            type="text"
-                            icon={<Square size={12} />}
-                            disabled={writeDisabled}
-                            onClick={() => {
-                                if (!writeDisabled) onStopBatch(batch.id);
-                            }}
-                        >
-                            停止剩余任务
-                        </Button>
-                    ) : null}
-                    <span className="canvas-script-editor-escape-hint">Esc {fullscreen ? "退出全屏" : "关闭"}</span>
-                </footer>
+                {batch || readOnly || busy ? (
+                    <footer className="canvas-script-editor-footer">
+                        <span>{batch ? generationBatchSummary(batch) : readOnly ? "脚本已锁定，可浏览分镜与画面。" : "正在生成分镜，完成后可继续编辑。"}</span>
+                        {batch && canStop && onStopBatch ? (
+                            <Button
+                                size="small"
+                                type="text"
+                                icon={<Square size={12} />}
+                                disabled={writeDisabled}
+                                onClick={() => {
+                                    if (!writeDisabled) onStopBatch(batch.id);
+                                }}
+                            >
+                                停止剩余任务
+                            </Button>
+                        ) : null}
+                    </footer>
+                ) : null}
             </div>
         </AppModal>
     );

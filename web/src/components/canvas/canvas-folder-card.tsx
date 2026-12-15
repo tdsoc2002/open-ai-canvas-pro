@@ -1,4 +1,5 @@
 import { App, Input } from "antd";
+import { Link } from "react-router";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
 import { Download, FolderInput, Layers3, LoaderCircle, MoreHorizontal, Pencil, Trash2 } from "@/components/ui/icons";
 import type { DragEventHandler, KeyboardEvent } from "react";
@@ -14,6 +15,7 @@ import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { cn } from "@/lib/utils";
 
 type CanvasFolderCardProps = {
+    cost?: { label: string; to: string };
     project: CanvasLibrarySummary;
     projectName?: string;
     onClick: () => void;
@@ -27,7 +29,7 @@ type CanvasFolderCardProps = {
  * 画布库卡片：独立封面负责打开，名称和铅笔负责重命名。
  * 多选框在封面上，时间、归属和更多菜单在封面下方。
  */
-export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, onMove, onDragStart, opening = false }: CanvasFolderCardProps) {
+export function CanvasFolderCard({ project, projectName, cost, onClick, onPrefetch, onMove, onDragStart, opening = false }: CanvasFolderCardProps) {
     const { message } = App.useApp();
     const { t } = useTranslation();
     const renameProject = useCanvasStore((state) => state.renameProject);
@@ -156,9 +158,15 @@ export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, on
                     <time className="canvas-collection-updated" dateTime={project.updatedAt} title={updatedTitle}>
                         {formatRelativeTime(project.updatedAt)}
                     </time>
-                    <span className="canvas-collection-project" title={projectName ? t("canvasB.folderCard.belongsToProject", { name: projectName }) : t("canvasB.folderCard.freeCanvasHint")}>
-                        {projectName || t("canvasB.folderCard.freeCanvas")}
-                    </span>
+                    {cost ? (
+                        <Link to={cost.to} title={cost.label + " · 查看画布消费"} className="canvas-collection-project hover:underline">
+                            {cost.label}
+                        </Link>
+                    ) : (
+                        <span className="canvas-collection-project" title={projectName ? t("canvasB.folderCard.belongsToProject", { name: projectName }) : t("canvasB.folderCard.freeCanvasHint")}>
+                            {projectName || t("canvasB.folderCard.freeCanvas")}
+                        </span>
+                    )}
                     <div className="canvas-collection-actions">
                         <Dropdown
                             trigger={["click"]}

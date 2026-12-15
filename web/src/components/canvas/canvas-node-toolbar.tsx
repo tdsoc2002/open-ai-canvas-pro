@@ -3,10 +3,10 @@ import { App } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
 import type { MenuProps } from "antd";
-import { Camera, Check, ChevronDown, ChevronRight, Ellipsis, Palette, SlidersHorizontal, Wrench } from "@/components/ui/icons";
+import { Camera, Check, ChevronDown, ChevronRight, Ellipsis, Palette, SlidersHorizontal, SquareDashed, Wrench } from "@/components/ui/icons";
 
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
-import { avoidCanvasNodePanels, canvasNodePanelBounds, canvasOverlayBounds, canvasToolbarLayoutLevel, observeCanvasOverlayBounds, subscribeCanvasNodePanelBounds } from "@/lib/canvas/canvas-overlay-layout";
+import { avoidCanvasNodePanels, canvasNodePanelBounds, canvasToolbarLayoutLevel, observeCanvasOverlayBounds, subscribeCanvasNodePanelBounds, type CanvasOverlayBounds } from "@/lib/canvas/canvas-overlay-layout";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { resolveNodeToolbarPlacement, resolveToolbarTools, type NodeToolbarGroup, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
@@ -18,7 +18,6 @@ import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode, type Pos
 import { buildImageToolbarTools } from "./canvas-image-toolbar-tools";
 import { CanvasGridSplitPicker } from "./canvas-grid-split-picker";
 import { CanvasNineGridPicker } from "./canvas-nine-grid-picker";
-import { CanvasToolMenuOption, CanvasToolMenuSurface } from "./canvas-tool-menu";
 import { useCanvasNodeResizeMotion } from "./canvas-node-resize-motion";
 
 type CanvasNodeToolbarProps = {
@@ -58,6 +57,8 @@ type CanvasNodeToolbarProps = {
     onPanorama: (node: CanvasNodeData) => void;
     onPrevis?: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
+    onViewVideo?: (node: CanvasNodeData) => void;
+    onSendVideoToAgent?: (node: CanvasNodeData) => void;
     onExtractVideoFrames: (node: CanvasNodeData) => void;
     onExtractAudioFromVideo: (node: CanvasNodeData) => void;
     onUpgradeVideoDraft?: (node: CanvasNodeData) => void;
@@ -65,6 +66,8 @@ type CanvasNodeToolbarProps = {
     onTrimVideoSegments: (node: CanvasNodeData) => void;
     onEnhanceVideo?: (node: CanvasNodeData) => void;
     onDepthVideo?: (node: CanvasNodeData) => void;
+    onEraseVideoSubtitles?: (node: CanvasNodeData) => void;
+    onEraseVideoSubtitleRegion?: (node: CanvasNodeData) => void;
     onVersions?: (node: CanvasNodeData) => void;
     onAdoptToDrama?: (node: CanvasNodeData) => void;
     onRefreshFromDrama?: (node: CanvasNodeData) => void;
@@ -131,6 +134,8 @@ export function CanvasNodeToolbar({
     onPanorama,
     onPrevis,
     onViewImage,
+    onViewVideo,
+    onSendVideoToAgent,
     onExtractVideoFrames,
     onExtractAudioFromVideo,
     onUpgradeVideoDraft,
@@ -138,6 +143,8 @@ export function CanvasNodeToolbar({
     onTrimVideoSegments,
     onEnhanceVideo,
     onDepthVideo,
+    onEraseVideoSubtitles,
+    onEraseVideoSubtitleRegion,
     onVersions,
     onAdoptToDrama,
     onRefreshFromDrama,
@@ -156,6 +163,7 @@ export function CanvasNodeToolbar({
     const [containerWidth, setContainerWidth] = useState(1000);
     const [layoutLevel, setLayoutLevel] = useState(0);
     const measuredToolbarWidths = useRef<number[]>([0, 0, 0]);
+    const toolbarSize = useRef({ width: 0, height: 44 });
     const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null);
     const toolbarRef = useRef<HTMLDivElement>(null);
     const { message } = App.useApp();
@@ -189,11 +197,10 @@ export function CanvasNodeToolbar({
         let queued = false;
         let liveViewport = viewport;
         let liveDragOffset: Position | null = null;
-        let containerRect = container.getBoundingClientRect();
-        let availableBounds = canvasOverlayBounds(containerRect);
-        let toolbarWidth = toolbarRef.current?.offsetWidth || 0;
-        let toolbarHeight = toolbarRef.current?.offsetHeight || 44;
+        let availableBounds: CanvasOverlayBounds | undefined;
         const update = () => {
+            if (!availableBounds) return;
+            const { width: toolbarWidth, height: toolbarHeight } = toolbarSize.current;
             // 视口预览帧已经修改了世界层 transform；直接用节点世界坐标计算，
             // 避免随后读取 getBoundingClientRect() 强制同步布局。
             const scale = Math.max(liveViewport.k, 0.05);
@@ -226,27 +233,24 @@ export function CanvasNodeToolbar({
                 if (!disposed) update();
             });
         };
-        const measure = () => {
-            containerRect = container.getBoundingClientRect();
-            toolbarWidth = toolbarRef.current?.offsetWidth || 0;
-            toolbarHeight = toolbarRef.current?.offsetHeight || 44;
+        const layout = () => {
+            if (!availableBounds) return;
             const availableWidth = Math.max(0, availableBounds.right - availableBounds.left);
-            const dock = toolbarRef.current?.firstElementChild as HTMLElement | null;
-            if (dock) {
-                measuredToolbarWidths.current[layoutLevel] = dock.scrollWidth;
-                setLayoutLevel(canvasToolbarLayoutLevel(availableWidth, measuredToolbarWidths.current, layoutLevel));
-            }
+            setLayoutLevel(canvasToolbarLayoutLevel(availableWidth, measuredToolbarWidths.current, layoutLevel));
             setContainerWidth(availableWidth);
             scheduleUpdate();
         };
-        measure();
-        const resizeObserver = new ResizeObserver(measure);
-        resizeObserver.observe(element);
-        resizeObserver.observe(container);
+        const resizeObserver = new ResizeObserver(([entry]) => {
+            const box = entry.borderBoxSize[0];
+            toolbarSize.current = { width: box.inlineSize, height: box.blockSize };
+            const dock = entry.target.firstElementChild;
+            if (dock) measuredToolbarWidths.current[layoutLevel] = dock.scrollWidth;
+            layout();
+        });
         if (toolbarRef.current) resizeObserver.observe(toolbarRef.current);
         const stopBounds = observeCanvasOverlayBounds(container, (bounds) => {
             availableBounds = bounds;
-            measure();
+            layout();
         });
         const unsubscribePanels = subscribeCanvasNodePanelBounds(container, () => scheduleUpdate());
         const unsubscribeViewport = subscribeCanvasGraphicsViewportPreview(container, scheduleUpdate);
@@ -255,7 +259,6 @@ export function CanvasNodeToolbar({
             liveDragOffset = preview?.nodeIds.has(node.id) ? { x: preview.x, y: preview.y } : null;
             scheduleUpdate();
         });
-        window.addEventListener("resize", measure);
         return () => {
             disposed = true;
             resizeObserver.disconnect();
@@ -264,7 +267,6 @@ export function CanvasNodeToolbar({
             unsubscribeViewport();
             unsubscribeResize?.();
             unsubscribeDrag();
-            window.removeEventListener("resize", measure);
         };
     }, [anchor === null, containerRef, layoutLevel, node, resizeMotion, viewport.k, viewport.x, viewport.y]);
 
@@ -332,6 +334,8 @@ export function CanvasNodeToolbar({
         onNodeSuperResolve: onSuperResolve,
         onNodeAngle: onAngle,
         onNodeViewImage: onViewImage,
+        onNodeViewVideo: onViewVideo,
+        onNodeSendVideoToAgent: onSendVideoToAgent,
         onNodeExtractVideoFrames: onExtractVideoFrames,
         onNodeExtractAudioFromVideo: onExtractAudioFromVideo,
         onNodeUpgradeVideoDraft: onUpgradeVideoDraft,
@@ -339,6 +343,8 @@ export function CanvasNodeToolbar({
         onNodeTrimVideoSegments: onTrimVideoSegments,
         onNodeEnhanceVideo: onEnhanceVideo,
         onNodeDepthVideo: onDepthVideo,
+        onNodeEraseVideoSubtitles: onEraseVideoSubtitles,
+        onNodeEraseVideoSubtitleRegion: onEraseVideoSubtitleRegion,
         onNodeReversePrompt: onReversePrompt,
         onNodeToggleFreeResize: onToggleFreeResize,
         onNodeDownloadSubtitles: onDownloadSubtitles,
@@ -389,27 +395,34 @@ export function CanvasNodeToolbar({
             onClick: () => tool.run(nodeHoverCtx),
         };
     });
-    const allTools: ToolbarTool[] = hasImage && !simpleMode ? [...registryToolbarTools, ...imageTools] : registryToolbarTools;
+    const availableImageTools = !hasImage && isImage && node.metadata?.storageKey ? imageTools.filter((tool) => tool.id === "view") : hasImage ? imageTools : [];
+    const allTools: ToolbarTool[] = simpleMode ? registryToolbarTools : [...registryToolbarTools, ...availableImageTools];
     const compact = layoutLevel >= 1;
     const narrow = layoutLevel >= 2;
     const inGroup = (group: NodeToolbarGroup) => allTools.filter((tool) => tool.group === group).sort(compareToolbarTools);
     const primary = inGroup("primary");
-    const primaryTools = narrow ? primary.filter((tool, index) => index === 0 || tool.id === "rotateClockwise" || tool.id === "rotateCounterclockwise" || tool.id === "remakeVideo" || tool.id === "trimRegenerate") : primary;
+    const primaryTools = narrow
+        ? primary.filter((tool, index) => index === 0 || tool.id === "superResolve" || tool.id === "enhanceVideo" || tool.id === "rotateClockwise" || tool.id === "rotateCounterclockwise" || tool.id === "eraseVideoSubtitles" || tool.id === "remakeVideo")
+        : primary;
     const adjustTools = compact ? [] : inGroup("adjust");
     const cameraTools = compact ? [] : inGroup("camera");
     const showImagePresets = hasImage && !simpleMode;
-    const processTools = compact ? [...inGroup("adjust"), ...inGroup("camera"), ...inGroup("process")] : inGroup("process");
+    const processing = compact ? [...inGroup("adjust"), ...inGroup("camera"), ...inGroup("process")] : inGroup("process");
+    const processTools = isVideo ? [] : processing;
     const workspaceTools = narrow ? [] : inGroup("workspace");
     const utilityTools = narrow ? [] : inGroup("utility");
-    const moreTools = [...(narrow ? [...primary.filter((tool) => !primaryTools.includes(tool)), ...inGroup("workspace"), ...inGroup("utility")] : []), ...inGroup("more")];
+    const moreTools = [...(isVideo ? processing : []), ...(narrow ? [...primary.filter((tool) => !primaryTools.includes(tool)), ...inGroup("workspace"), ...inGroup("utility")] : []), ...inGroup("more")];
     const hasEditingTools = Boolean(primaryTools.length || adjustTools.length || cameraTools.length || showImagePresets || processTools.length);
-    const processMenuLabel = compact ? "工具" : isVideo ? "视频工具" : isImage ? "图片工具" : isAudio ? "音频工具" : "文本调整";
+    const processMenuLabel = compact ? "工具" : isImage ? "图片工具" : isAudio ? "音频工具" : "文本调整";
     const handleMenuOpenChange = (menuId: string, open: boolean) => {
         setOpenMenuId((current) => (open ? menuId : current === menuId ? null : current));
         if (open) onKeep(node.id);
         else if (!toolbarRef.current?.contains(document.activeElement)) onLeave();
     };
     const dockStyle = canvasDockStyle(theme, theme.node.text);
+    const moreMenu = moreTools.length > 0 && <NodeDockMenuButton menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} iconOnly={!isVideo || narrow} />;
+    const hasLeadingTools = hasEditingTools || workspaceTools.length > 0 || (isVideo && Boolean(moreMenu));
+    const hasTrailingTools = utilityTools.length > 0 || (!isVideo && Boolean(moreMenu));
 
     return (
         <div
@@ -436,18 +449,42 @@ export function CanvasNodeToolbar({
                 className="canvas-node-toolbar-dock flex h-11 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] border px-2 backdrop-blur-2xl"
                 style={{ ...dockStyle, borderColor: "color-mix(in srgb, currentColor 8%, transparent)" }}
             >
-                {primaryTools.map((tool) => (
-                    <NodeDockToolButton key={tool.id} tool={tool} iconOnly={narrow} />
-                ))}
+                {primaryTools.map((tool) => {
+                    const iconOnly = narrow || (isVideo && compact);
+                    if (tool.id !== "eraseVideoSubtitles") return <NodeDockToolButton key={tool.id} tool={tool} iconOnly={iconOnly} />;
+                    return (
+                        <NodeDockMenuButton
+                            key={tool.id}
+                            menuId={tool.id}
+                            label={tool.label}
+                            icon={tool.icon}
+                            iconOnly={iconOnly}
+                            disabled={tool.disabled}
+                            openMenuId={openMenuId}
+                            onOpenChange={handleMenuOpenChange}
+                            tools={[
+                                { ...tool, id: "smartEraseSubtitles", label: "智能去字幕", disabled: !onEraseVideoSubtitles, description: onEraseVideoSubtitles ? undefined : "管理员尚未启用智能去字幕模型" },
+                                {
+                                    ...tool,
+                                    id: "regionEraseSubtitles",
+                                    label: "框选去字幕",
+                                    icon: <SquareDashed className="size-3.5" />,
+                                    disabled: !onEraseVideoSubtitleRegion,
+                                    description: onEraseVideoSubtitleRegion ? undefined : "管理员尚未启用框选去字幕模型",
+                                    onClick: () => onEraseVideoSubtitleRegion?.(node),
+                                },
+                            ]}
+                        />
+                    );
+                })}
                 {/* 直接编辑类（primary）与生成/调整菜单分组，长工具条更易扫读。 */}
                 {primaryTools.length > 0 && (adjustTools.length || cameraTools.length || showImagePresets || processTools.length) ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
-                {adjustTools.length ? <NodeDockMenuButton mediaMenu menuId="adjust" label="画面调整" icon={<Palette className="size-3.5" />} tools={adjustTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} /> : null}
-                {cameraTools.length ? <NodeDockMenuButton mediaMenu menuId="camera" label="镜头" icon={<Camera className="size-3.5" />} tools={cameraTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} /> : null}
+                {adjustTools.length ? <NodeDockMenuButton menuId="adjust" label="画面调整" icon={<Palette className="size-3.5" />} tools={adjustTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} /> : null}
+                {cameraTools.length ? <NodeDockMenuButton menuId="camera" label="镜头" icon={<Camera className="size-3.5" />} tools={cameraTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} /> : null}
                 {showImagePresets ? <CanvasNineGridPicker toolbar iconOnly={compact} open={openMenuId === "sheet"} onOpenChange={(open) => handleMenuOpenChange("sheet", open)} onSelect={(id, label, icon) => onNineGrid(node, id, label, icon)} /> : null}
                 {processTools.length ? (
                     <NodeDockMenuButton
                         menuId="process"
-                        mediaMenu={isMedia}
                         label={processMenuLabel}
                         icon={isMedia ? <Wrench className="size-3.5" /> : <SlidersHorizontal className="size-3.5" />}
                         tools={processTools}
@@ -460,23 +497,25 @@ export function CanvasNodeToolbar({
                 {workspaceTools.map((tool) => (
                     <NodeDockToolButton key={tool.id} tool={tool} />
                 ))}
-                {(hasEditingTools || workspaceTools.length > 0) && (utilityTools.length > 0 || moreTools.length > 0) ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
+                {isVideo ? moreMenu : null}
+                {hasLeadingTools && hasTrailingTools ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                 {utilityTools.map((tool) => (
-                    <NodeDockToolButton key={tool.id} tool={tool} iconOnly={compact || !isVideo || tool.id !== "download"} />
+                    <NodeDockToolButton key={tool.id} tool={tool} iconOnly />
                 ))}
-                {moreTools.length ? <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} iconOnly /> : null}
+                {!isVideo ? moreMenu : null}
             </div>
         </div>
     );
 }
 
 function NodeDockToolButton({ tool, iconOnly = false }: { tool: ToolbarTool; iconOnly?: boolean }) {
+    const showActiveStyle = tool.active && !(tool.id === "edit" && tool.group === "workspace");
     return (
         // 默认 250px 宽度会把“名称：说明”折成两行，放宽到 360px 让常见说明单行显示。
         <Tooltip title={tool.description ? `${tool.label}：${tool.description}` : tool.label} styles={{ root: { maxWidth: 360 } }}>
             <button
                 type="button"
-                className={`aceternity-dock-command is-labeled pointer-events-auto inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-[var(--dock-item-radius)] outline-none ${iconOnly ? "w-8 px-0" : "px-2"} ${tool.active ? "is-active" : ""} ${tool.danger ? "is-danger" : ""}`}
+                className={`aceternity-dock-command is-labeled pointer-events-auto inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-[var(--dock-item-radius)] outline-none ${iconOnly ? "w-8 px-0" : "px-2"} ${showActiveStyle ? "is-active" : ""} ${tool.danger ? "is-danger" : ""}`}
                 aria-label={tool.label}
                 aria-pressed={tool.active}
                 disabled={tool.disabled}
@@ -503,9 +542,9 @@ function NodeDockMenuButton({
     tools,
     openMenuId,
     onOpenChange,
-    mediaMenu,
     placement = "bottomLeft",
     iconOnly = false,
+    disabled,
     split,
 }: {
     menuId: string;
@@ -514,21 +553,19 @@ function NodeDockMenuButton({
     tools: ToolbarTool[];
     openMenuId: string | null;
     onOpenChange: (menuId: string, open: boolean) => void;
-    mediaMenu: boolean;
     placement?: "bottomLeft" | "bottom" | "bottomRight" | "topLeft" | "top" | "topRight";
     iconOnly?: boolean;
+    disabled?: boolean;
     split?: { node: CanvasNodeData; onSplit: (node: CanvasNodeData, params: ImageSplitParams) => void };
 }) {
-    const open = openMenuId === menuId;
+    const open = !disabled && openMenuId === menuId;
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const keyboardOpen = useRef(false);
-    const [inspectedId, setInspectedId] = useState<string>();
     const [splitPanelOpen, setSplitPanelOpen] = useState(false);
     useEffect(() => {
         if (!open) {
             setSplitPanelOpen(false);
-            setInspectedId(undefined);
             return;
         }
         const frame = requestAnimationFrame(() => {
@@ -578,7 +615,6 @@ function NodeDockMenuButton({
             window.removeEventListener("scroll", schedule, true);
         };
     }, [open, splitPanelOpen]);
-    const inspected = tools.find((tool) => tool.id === inspectedId) ?? tools.find((tool) => !tool.disabled) ?? tools[0];
     const sections = new Map<string, ToolbarTool[]>();
     for (const tool of tools) {
         const section = tool.danger ? "危险操作" : tool.section || "常用操作";
@@ -586,58 +622,51 @@ function NodeDockMenuButton({
         if (group) group.push(tool);
         else sections.set(section, [tool]);
     }
-    const spreadGroup = sections.size === 1 && tools.length > 1;
-    const columns = spreadGroup || sections.size === 4 ? 2 : Math.min(sections.size, 3);
-    const items: MenuProps["items"] = [...sections]
-        .sort(([left], [right]) => Number(left === "危险操作") - Number(right === "危险操作"))
-        .map(([section, entries]) => ({
-            type: "group",
-            key: section,
-            label: section,
-            children: entries.map((tool) => {
-                const isSplit = Boolean(split && tool.id === "split");
-                const inspect = mediaMenu ? () => setInspectedId(tool.id) : undefined;
-                const accessibility: AriaAttributes & { role: AriaRole } = {
-                    role: tool.active === undefined ? "menuitem" : "menuitemcheckbox",
-                    "aria-checked": tool.active,
-                    "aria-description": tool.description,
-                    "aria-haspopup": isSplit ? "dialog" : undefined,
-                    "aria-expanded": isSplit ? splitPanelOpen : undefined,
-                };
-                return {
-                    key: tool.id,
-                    icon: mediaMenu ? undefined : tool.icon,
-                    ...accessibility,
-                    onPointerEnter: inspect,
-                    onFocus: inspect,
-                    label: mediaMenu ? (
-                        <CanvasToolMenuOption icon={tool.icon} label={tool.label} checked={tool.active} endIcon={isSplit ? <ChevronRight aria-hidden className="canvas-grid-split-chevron" /> : undefined} />
-                    ) : (
-                        <div className="canvas-node-toolbar-menu-label" title={tool.description ? `${tool.label}：${tool.description}` : tool.label}>
-                            <span className="canvas-node-toolbar-menu-name">
-                                {tool.label}
-                                {tool.active ? <Check className="size-3.5 shrink-0" /> : null}
-                            </span>
-                            {tool.description ? <div className="canvas-node-toolbar-menu-description">{tool.description}</div> : null}
-                        </div>
-                    ),
-                    disabled: tool.disabled,
-                    danger: tool.danger,
-                    onClick: (info) => {
-                        if (isSplit) {
-                            info.domEvent.preventDefault();
-                            info.domEvent.stopPropagation();
-                            setSplitPanelOpen((current) => !current);
-                            return;
-                        }
-                        onOpenChange(menuId, false);
-                        tool.onClick();
-                    },
-                };
-            }),
-        }));
+    const orderedSections = [...sections].sort(([left], [right]) => Number(left === "危险操作") - Number(right === "危险操作"));
+    const items: MenuProps["items"] = [];
+    orderedSections.forEach(([section, entries], sectionIndex) => {
+        if (sectionIndex > 0) {
+            items.push({ type: "divider", key: `divider-${section}` });
+        }
+        for (const tool of entries) {
+            const isSplit = Boolean(split && tool.id === "split");
+            const accessibility: AriaAttributes & { role: AriaRole } = {
+                role: tool.active === undefined ? "menuitem" : "menuitemcheckbox",
+                "aria-checked": tool.active,
+                "aria-description": tool.description,
+                "aria-haspopup": isSplit ? "dialog" : undefined,
+                "aria-expanded": isSplit ? splitPanelOpen : undefined,
+            };
+            items.push({
+                key: tool.id,
+                ...accessibility,
+                label: (
+                    <span className="canvas-node-action-menu-row">
+                        <span aria-hidden className="canvas-node-action-menu-icon">
+                            {tool.icon}
+                        </span>
+                        <span className="canvas-node-action-menu-text">{tool.label}</span>
+                        {tool.active ? <Check aria-hidden className="canvas-node-action-menu-end" /> : isSplit ? <ChevronRight aria-hidden className="canvas-node-action-menu-end is-chevron" /> : null}
+                    </span>
+                ),
+                disabled: tool.disabled,
+                danger: tool.danger,
+                onClick: (info) => {
+                    if (isSplit) {
+                        info.domEvent.preventDefault();
+                        info.domEvent.stopPropagation();
+                        setSplitPanelOpen((current) => !current);
+                        return;
+                    }
+                    onOpenChange(menuId, false);
+                    tool.onClick();
+                },
+            });
+        }
+    });
     return (
         <Dropdown
+            disabled={disabled}
             open={open}
             trigger={["click"]}
             placement={placement}
@@ -645,7 +674,7 @@ function NodeDockMenuButton({
             // rc-trigger preserves the placement offset while shifting. Use measured
             // padding for the gap so either flipped placement stays inside the viewport.
             align={{ offset: [0, 0], overflow: { adjustX: true, adjustY: true, shiftX: 68, shiftY: 12 } }}
-            styles={{ root: { paddingBlock: 12 } }}
+            styles={{ root: { paddingBlock: 8 } }}
             onOpenChange={(nextOpen, info) => {
                 if (info.source === "trigger") onOpenChange(menuId, nextOpen);
             }}
@@ -654,7 +683,7 @@ function NodeDockMenuButton({
             popupRender={(menu) => (
                 <div
                     ref={menuRef}
-                    className={`canvas-node-toolbar-menu${mediaMenu ? "" : " canvas-node-toolbar-menu-actions"}${split ? " canvas-node-toolbar-menu-split" : ""}`}
+                    className={`canvas-node-toolbar-menu canvas-node-toolbar-menu-actions${split ? " canvas-node-toolbar-menu-split" : ""}`}
                     data-canvas-no-zoom
                     data-canvas-wheel-scroll
                     onPointerDown={(event) => event.stopPropagation()}
@@ -675,13 +704,7 @@ function NodeDockMenuButton({
                     }}
                     onKeyDown={(event) => event.stopPropagation()}
                 >
-                    {mediaMenu ? (
-                        <CanvasToolMenuSurface columns={columns} spreadGroup={spreadGroup} description={inspected.description ?? inspected.label}>
-                            {menu}
-                        </CanvasToolMenuSurface>
-                    ) : (
-                        <div className="canvas-node-toolbar-menu-stack">{menu}</div>
-                    )}
+                    <div className="canvas-node-toolbar-menu-stack">{menu}</div>
                     {splitPanelOpen && split ? (
                         <CanvasGridSplitPicker
                             onPick={(params) => {
@@ -701,6 +724,7 @@ function NodeDockMenuButton({
                 aria-label={label}
                 aria-expanded={open}
                 aria-haspopup="menu"
+                disabled={disabled}
                 title={label}
                 onKeyDown={(event) => {
                     if (event.key === "ArrowDown") {

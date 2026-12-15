@@ -1,57 +1,63 @@
-import { useEffect, useMemo, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 
-import { canvasNodeBounds, type CanvasSpatialBounds } from "@/lib/canvas/canvas-spatial-index";
-import type { CanvasNodeData } from "@/types/canvas";
+import { observeCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
+import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
 
-const MOUNT_BATCH_SIZE = 12;
-const MOUNT_FRAME_BUDGET_MS = 4;
+export const MOUNT_BATCH_SIZE = 12;
+const SLOW_FRAME_MS = 24;
 
-/**
- * 屏内节点立即挂载；屏外缓冲节点按离视口距离分帧补齐。
- * 状态只存在于世界层，补齐进度不会重渲染画布页面和它的派生数据。
- */
-export function useCanvasProgressiveNodeMount(candidateNodes: CanvasNodeData[], immediateNodeIds: ReadonlySet<string>, view: CanvasSpatialBounds) {
-    const [mountedNodeIds, setMountedNodeIds] = useState<Set<string>>(() => new Set());
+export type CanvasNodeMountQueue = Map<string, () => void>;
+
+/** 节点自己订阅挂载机会，补一批内容无需再遍历整个世界层和所有连线。 */
+export function useCanvasProgressiveNodeMount(order: string[], paused: boolean, levels?: ReadonlyMap<string, CanvasNodeRenderLOD>) {
+    const [pending] = useState<CanvasNodeMountQueue>(() => new Map());
     useEffect(() => {
-        const candidateIds = new Set(candidateNodes.map((node) => node.id));
-        setMountedNodeIds((current) => {
-            const next = new Set<string>();
-            current.forEach((id) => {
-                if (candidateIds.has(id)) next.add(id);
-            });
-            immediateNodeIds.forEach((id) => next.add(id));
-            return next.size === current.size && [...next].every((id) => current.has(id)) ? current : next;
-        });
-        const queue = candidateNodes
-            .filter((node) => !immediateNodeIds.has(node.id))
-            .map((node) => ({ id: node.id, distance: distanceToBounds(canvasNodeBounds(node), view) }))
-            .sort((left, right) => left.distance - right.distance);
+        if (paused || !pending.size) return;
+        const queue = order.filter((id) => pending.has(id));
+        if (!queue.length) return;
         let cursor = 0;
-        let frameId = 0;
-        const schedule = () => {
-            frameId = requestAnimationFrame(() => {
-                const startedAt = performance.now();
-                const additions: string[] = [];
-                while (cursor < queue.length && additions.length < MOUNT_BATCH_SIZE && performance.now() - startedAt < MOUNT_FRAME_BUDGET_MS) additions.push(queue[cursor++].id);
-                if (additions.length) {
-                    setMountedNodeIds((current) => {
-                        if (additions.every((id) => current.has(id))) return current;
-                        const next = new Set(current);
-                        additions.forEach((id) => next.add(id));
-                        return next;
-                    });
+        let frame = 0;
+        let previousFrame = 0;
+        // 全景只挂预览或占位，按完整编辑器的批量调度会多等数十帧。
+        const previewOnly = levels && queue.every((id) => levels.get(id) !== "full");
+        const limit = previewOnly ? MOUNT_BATCH_SIZE * 3 : MOUNT_BATCH_SIZE;
+        let batchSize = limit;
+        let lastSubmitted: string | undefined;
+        const advance = (now: number) => {
+            // React 可中断低优先级更新，上一批尚未提交时不要继续堆积新节点。
+            if (lastSubmitted && pending.has(lastSubmitted)) {
+                frame = requestAnimationFrame(advance);
+                return;
+            }
+            // 帧间隔包含上一批实际的 React 渲染与浏览器绘制时间，不能只计入队列出队耗时。
+            if (previousFrame) batchSize = now - previousFrame > SLOW_FRAME_MS ? Math.max(1, Math.floor(batchSize / 2)) : Math.min(limit, batchSize + (previewOnly ? 4 : 1));
+            previousFrame = now;
+            startTransition(() => {
+                let count = 0;
+                while (cursor < queue.length && count < batchSize) {
+                    const id = queue[cursor++];
+                    const mount = pending.get(id);
+                    if (!mount) continue;
+                    lastSubmitted = id;
+                    mount();
+                    count++;
                 }
-                if (cursor < queue.length) schedule();
             });
+            frame = cursor < queue.length ? requestAnimationFrame(advance) : 0;
         };
-        if (queue.length && typeof window !== "undefined") schedule();
-        return () => cancelAnimationFrame(frameId);
-    }, [candidateNodes, immediateNodeIds, view]);
-    return useMemo(() => candidateNodes.filter((node) => immediateNodeIds.has(node.id) || mountedNodeIds.has(node.id)), [candidateNodes, immediateNodeIds, mountedNodeIds]);
-}
-
-function distanceToBounds(node: CanvasSpatialBounds, bounds: CanvasSpatialBounds) {
-    const dx = node.right < bounds.left ? bounds.left - node.right : node.left > bounds.right ? node.left - bounds.right : 0;
-    const dy = node.bottom < bounds.top ? bounds.top - node.bottom : node.top > bounds.bottom ? node.top - bounds.bottom : 0;
-    return Math.hypot(dx, dy);
+        const stop = observeCanvasGestureActive(document, (active) => {
+            if (active) {
+                cancelAnimationFrame(frame);
+                frame = 0;
+                previousFrame = 0;
+            } else if (!frame && cursor < queue.length) {
+                frame = requestAnimationFrame(advance);
+            }
+        });
+        return () => {
+            stop();
+            cancelAnimationFrame(frame);
+        };
+    }, [order, paused, pending, levels]);
+    return pending;
 }

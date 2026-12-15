@@ -91,7 +91,7 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
     );
 
     const blocker = !resourceId
-        ? node.metadata?.fileUpload === "uploading" || node.metadata?.status === "loading"
+        ? node.metadata?.fileUpload === "uploading" || node.metadata?.fileUpload === "queued" || node.metadata?.status === "loading"
             ? t("canvasA.dramaAdopt.mediaPending")
             : t("canvasA.dramaAdopt.mediaNotStored")
         : isVideo

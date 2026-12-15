@@ -74,6 +74,7 @@ type CanvasNodeContextMenuProps = {
     onPaste: () => void;
     onCopyNode: () => void;
     onCreateGenerationCopy: () => void;
+    onOpenShots?: () => void;
     onDuplicate: () => void;
     onDelete: () => void;
     onSaveAsset: () => void;
@@ -123,6 +124,7 @@ export function CanvasNodeContextMenu({
     onPaste,
     onCopyNode,
     onCreateGenerationCopy,
+    onOpenShots,
     onDuplicate,
     onDelete,
     onSaveAsset,
@@ -317,6 +319,7 @@ export function CanvasNodeContextMenu({
                                 <>
                                     <MenuHeader title={node?.title || nodeTypeLabel(node)} />
                                     <MenuSection label="查看与归档" />
+                                    {onOpenShots && <MenuButton icon={<Clapperboard />} label="镜头与抽卡明细" onClick={() => runAction(onOpenShots)} />}
                                     <MenuButton icon={<Maximize2 />} label="进入全景预览" disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
                                     {onAdoptToDrama ? <MenuButton icon={<CircleCheckBig />} label="采用到短剧" disabled={!hasNodeContent} onClick={() => runAction(onAdoptToDrama)} /> : null}
                                     {versionMenuButton}
@@ -610,5 +613,5 @@ function nodeTypeLabel(node?: CanvasNodeData | null) {
     if (node.type === CanvasNodeType.Audio) return "音频节点";
     if (node.type === CanvasNodeType.Drawing) return "绘图节点";
     if (node.type === CanvasNodeType.Frame) return isCanvasFolderNode(node) ? "文件夹" : "背板";
-    return "生成配置节点";
+    return "节点";
 }

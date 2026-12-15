@@ -475,7 +475,6 @@ export function buildCanvasNodeMentionReferenceMap(nodes: CanvasNodeData[], conn
 function buildCanvasResourceInputResolver(nodes: CanvasNodeData[], connections: CanvasConnection[]) {
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     const resourceInputsByTargetId = new Map<string, CanvasNodeData[]>();
-    const configTargetBySourceId = new Map<string, string>();
     for (const connection of connections) {
         const source = nodeById.get(connection.fromNodeId);
         const target = nodeById.get(connection.toNodeId);
@@ -485,9 +484,6 @@ function buildCanvasResourceInputResolver(nodes: CanvasNodeData[], connections: 
             inputs.push(source);
             resourceInputsByTargetId.set(target.id, inputs);
         }
-        if (target.type === CanvasNodeType.Config && !configTargetBySourceId.has(source.id)) {
-            configTargetBySourceId.set(source.id, target.id);
-        }
     }
 
     return function resolve(nodeId: string, includeSelf = false, visited = new Set<string>()): CanvasNodeData[] {
@@ -495,10 +491,7 @@ function buildCanvasResourceInputResolver(nodes: CanvasNodeData[], connections: 
         visited.add(nodeId);
         const node = nodeById.get(nodeId);
         if (!node) return [];
-        const configTargetId = configTargetBySourceId.get(nodeId);
-        const configInputs = configTargetId ? (resourceInputsByTargetId.get(configTargetId) || []).filter((input) => input.id !== nodeId) : [];
         const ownInputs = (resourceInputsByTargetId.get(nodeId) || []).filter((input) => input.id !== nodeId);
-        if (configInputs.length) return uniqueCanvasNodes(configInputs);
         if (ownInputs.length) return uniqueCanvasNodes(ownInputs);
         const batchRoot = node.metadata?.batchRootId ? nodeById.get(node.metadata.batchRootId) : undefined;
         if (batchRoot?.metadata?.isBatchRoot) return resolve(batchRoot.id, false, visited);
@@ -559,14 +552,11 @@ export function getContextResourceNodes(nodeId: string, nodes: CanvasNodeData[],
  * 调整目标节点的素材输入边顺序。连接数组是引用编号的唯一顺序源；只替换相关
  * 输入边所在槽位，避免改变主链和其他节点的连线顺序。
  */
-export function reorderCanvasResourceConnections(targetNodeId: string, orderedNodeIds: string[], nodes: CanvasNodeData[], connections: CanvasConnection[]) {
+export function reorderCanvasResourceConnections(targetNodeId: string, orderedNodeIds: string[], connections: CanvasConnection[]) {
     const uniqueOrder = [...new Set(orderedNodeIds.filter(Boolean))];
     if (uniqueOrder.length < 2) return connections;
-    const configNodeId = connections.find((connection) => connection.fromNodeId === targetNodeId && nodes.find((node) => node.id === connection.toNodeId)?.type === CanvasNodeType.Config)?.toNodeId;
-    const configInputs = configNodeId ? getContextResourceNodes(configNodeId, nodes, connections).filter((node) => node.id !== targetNodeId) : [];
-    const receiverId = configInputs.length ? configNodeId! : targetNodeId;
     const orderSet = new Set(uniqueOrder);
-    const slots = connections.map((connection, index) => ({ connection, index })).filter(({ connection }) => connection.toNodeId === receiverId && orderSet.has(connection.fromNodeId));
+    const slots = connections.map((connection, index) => ({ connection, index })).filter(({ connection }) => connection.toNodeId === targetNodeId && orderSet.has(connection.fromNodeId));
     if (slots.length !== uniqueOrder.length) return connections;
     const connectionBySource = new Map(slots.map(({ connection }) => [connection.fromNodeId, connection]));
     if (uniqueOrder.some((nodeId) => !connectionBySource.has(nodeId))) return connections;

@@ -528,14 +528,14 @@ describe("逻辑模型选择", () => {
 describe("画布连线能力", () => {
     test("超过所有视频模型的参考图上限时拒绝连线", () => {
         const config = policyConfig();
-        const nodes = [node("image-a", CanvasNodeType.Image), node("image-b", CanvasNodeType.Image), node("target", CanvasNodeType.Config, "video")];
+        const nodes = [node("image-a", CanvasNodeType.Image), node("image-b", CanvasNodeType.Image), node("target", CanvasNodeType.Video)];
         const connections: CanvasConnection[] = [{ id: "existing", fromNodeId: "image-a", toNodeId: "target" }];
         expect(canvasConnectionError(config, nodes, connections, { fromNodeId: "image-b", toNodeId: "target" })).toContain("最多支持 1");
     });
 
     test("存在音频细分模型时允许音频连接视频生成节点", () => {
         const config = policyConfig();
-        const nodes = [node("audio", CanvasNodeType.Audio), node("target", CanvasNodeType.Config, "video")];
+        const nodes = [node("audio", CanvasNodeType.Audio), node("target", CanvasNodeType.Video)];
         expect(canvasConnectionError(config, nodes, [], { fromNodeId: "audio", toNodeId: "target" })).toBe("");
     });
 

@@ -14,8 +14,6 @@ export const NODE_DEFAULT_SIZE = {
     [CanvasNodeType.Drawing]: { width: 440, height: 300, title: "绘图" },
     [CanvasNodeType.Script]: { width: 920, height: 360, title: "分镜脚本" },
     [CanvasNodeType.Skill]: { width: 360, height: 220, title: "技能" },
-    // 配置节点同时承载模式、渠道、工作流和参数；预留稳定空间，避免控件和错误状态互相挤压。
-    [CanvasNodeType.Config]: { width: 480, height: 390, title: "生成配置" },
     [CanvasNodeType.Video]: { width: 560, height: 315, title: "视频" },
     [CanvasNodeType.Audio]: { width: 380, height: 160, title: "Audio" },
     [CanvasNodeType.Frame]: { width: 760, height: 520, title: "未命名背板" },
@@ -53,10 +51,6 @@ export const NODE_SPECS = {
     [CanvasNodeType.Skill]: {
         ...NODE_DEFAULT_SIZE[CanvasNodeType.Skill],
         metadata: { status: "success" },
-    },
-    [CanvasNodeType.Config]: {
-        ...NODE_DEFAULT_SIZE[CanvasNodeType.Config],
-        metadata: { content: "", status: "idle", generationMode: "image" },
     },
     [CanvasNodeType.Video]: {
         ...NODE_DEFAULT_SIZE[CanvasNodeType.Video],

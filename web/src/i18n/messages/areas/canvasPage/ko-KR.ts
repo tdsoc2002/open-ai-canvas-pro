@@ -335,8 +335,6 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         connected: "노드 {{count}}개를 연결했습니다{{suffix}}",
         configToConfig: "설정 노드끼리는 연결할 수 없습니다",
         tldrawLicenseMissing: "현재 프로덕션 빌드에 tldraw 라이선스 키가 설정되지 않아 tldraw 그림을 만들 수 없습니다",
-        runningHubDisabled: "RunningHub 워크플로 플러그인이 활성화되지 않았습니다",
-        runningHubWorkflow: "RunningHub 워크플로",
         batchNoDrawing: "일괄 연결로는 아직 그림을 만들 수 없습니다. 먼저 일반 노드에 연결하세요",
         createdConnectedWithReason: "노드를 만들고 소스 노드 {{count}}개를 연결했습니다{{suffix}}: {{reason}}",
         createdConnected: "노드를 만들고 소스 노드 {{count}}개를 연결했습니다{{suffix}}",

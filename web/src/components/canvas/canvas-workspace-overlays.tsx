@@ -1,12 +1,12 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { ArrowRightLeft, Brush, Image as ImageIcon, Music2, Notes, ScrollText, Table2, Video, Workflow as WorkflowIcon } from "@/components/ui/icons";
+import { ArrowRightLeft, Brush, Image as ImageIcon, Music2, Notes, ScrollText, Table2, Video } from "@/components/ui/icons";
 
 import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { aceternityMotion } from "@/lib/aceternity-motion";
-import { canvasOverlayBounds, observeCanvasOverlayBounds, placeCanvasNodePanel, updateCanvasNodePanelBounds } from "@/lib/canvas/canvas-overlay-layout";
+import { observeCanvasOverlayBounds, placeCanvasNodePanel, updateCanvasNodePanelBounds, type CanvasOverlayBounds } from "@/lib/canvas/canvas-overlay-layout";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { useActiveTheme } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type ConnectionHandle, type Position, type ViewportTransform } from "@/types/canvas";
@@ -19,80 +19,74 @@ export type PendingConnectionCreate = {
     batchSourceNodeIds?: string[];
 };
 
-export function CanvasSelectionToolbar({ anchorRef, containerRef, count, children }: { anchorRef: RefObject<HTMLDivElement | null>; containerRef: RefObject<HTMLDivElement | null>; count: number; children: ReactNode }) {
+export type CanvasSelectionToolbarAnchor = {
+    bounds: { left: number; top: number; width: number; height: number; count: number };
+    containerRef: RefObject<HTMLDivElement | null>;
+    viewport: ViewportTransform;
+    viewportSize: { width: number; height: number };
+};
+
+function selectionToolbarFitsAbove(top: number, height: number) {
+    return top - height - 8 >= 68;
+}
+
+export function CanvasSelectionToolbar({ bounds, containerRef, viewport, viewportSize, children }: CanvasSelectionToolbarAnchor & { children: ReactNode }) {
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const toolbarRef = useRef<HTMLDivElement>(null);
-    const [anchor, setAnchor] = useState<{ left: number; top: number; placement: "above" | "below" } | null>(null);
+    const toolbarSize = useRef({ width: 320, height: 38 });
+    const initiallyAbove = selectionToolbarFitsAbove(viewport.y + bounds.top * viewport.k - 12, 38);
 
     useLayoutEffect(() => {
-        const element = anchorRef.current;
+        const toolbar = toolbarRef.current;
         const container = containerRef.current;
-        if (!element || !container) {
-            setAnchor(null);
-            return;
-        }
-
-        const update = () => {
-            const bounds = element.getBoundingClientRect();
-            const containerBounds = container.getBoundingClientRect();
-            const toolbarWidth = toolbarRef.current?.offsetWidth || 320;
-            const toolbarHeight = toolbarRef.current?.offsetHeight || 38;
-            const halfWidth = Math.min(toolbarWidth / 2, Math.max(0, containerBounds.width / 2 - 12));
-            const center = bounds.left - containerBounds.left + bounds.width / 2;
-            const left = Math.min(Math.max(center, 12 + halfWidth), Math.max(12 + halfWidth, containerBounds.width - 12 - halfWidth));
-            const boundsTop = bounds.top - containerBounds.top;
-            const boundsBottom = bounds.bottom - containerBounds.top;
-            const placement = boundsTop - toolbarHeight - 8 >= 68 ? "above" : "below";
-            const top = placement === "above" ? boundsTop - 8 : Math.min(boundsBottom + 8, containerBounds.height - toolbarHeight - 12);
-            if (toolbarRef.current) {
-                toolbarRef.current.style.left = `${left}px`;
-                toolbarRef.current.style.top = `${top}px`;
-                toolbarRef.current.classList.toggle("-translate-y-full", placement === "above");
-                return;
-            }
-            setAnchor((current) => (current?.left === left && current.top === top && current.placement === placement ? current : { left, top, placement }));
+        if (!toolbar || !container) return;
+        let live = viewport;
+        const update = (next: ViewportTransform) => {
+            live = next;
+            const { width, height } = toolbarSize.current;
+            const halfWidth = Math.min(width / 2, Math.max(0, viewportSize.width / 2 - 12));
+            const center = next.x + (bounds.left + bounds.width / 2) * next.k;
+            const left = clamp(center, 12 + halfWidth, Math.max(12 + halfWidth, viewportSize.width - 12 - halfWidth));
+            // 框选外沿的 12px 与世界层使用相同的已提交比例，预览时跟随世界层缩放。
+            const margin = (12 * next.k) / viewport.k;
+            const boundsTop = next.y + bounds.top * next.k - margin;
+            const boundsBottom = next.y + (bounds.top + bounds.height) * next.k + margin;
+            const above = selectionToolbarFitsAbove(boundsTop, height);
+            const top = above ? boundsTop - 8 : Math.min(boundsBottom + 8, viewportSize.height - height - 12);
+            toolbar.style.left = `${left}px`;
+            toolbar.style.top = `${top}px`;
+            toolbar.style.transformOrigin = above ? "bottom center" : "top center";
+            toolbar.classList.toggle("-translate-y-full", above);
         };
-
-        update();
-        const resizeObserver = new ResizeObserver(update);
-        resizeObserver.observe(element);
-        resizeObserver.observe(container);
-        if (toolbarRef.current) resizeObserver.observe(toolbarRef.current);
-        const viewportLayer = element.parentElement;
-        const mutationObserver = new MutationObserver(update);
-        if (viewportLayer) mutationObserver.observe(viewportLayer, { attributes: true, attributeFilter: ["style"] });
-        const unsubscribeViewport = subscribeCanvasViewportPreview(container, update);
-        window.addEventListener("resize", update);
+        const observer = new ResizeObserver(([entry]) => {
+            const box = entry.borderBoxSize[0];
+            toolbarSize.current = { width: box.inlineSize, height: box.blockSize };
+            update(live);
+        });
+        observer.observe(toolbar);
+        update(viewport);
+        const unsubscribe = subscribeCanvasGraphicsViewportPreview(container, update);
         return () => {
-            resizeObserver.disconnect();
-            mutationObserver.disconnect();
-            unsubscribeViewport();
-            window.removeEventListener("resize", update);
+            observer.disconnect();
+            unsubscribe();
         };
-    }, [anchorRef, containerRef, count]);
-
-    if (!anchor) return null;
+    }, [bounds, containerRef, viewport, viewportSize]);
     return (
         <div
             ref={toolbarRef}
             data-canvas-no-zoom
-            className={`absolute z-[var(--z-panel-floating)] max-w-[calc(100%_-_24px)] -translate-x-1/2 ${anchor.placement === "above" ? "-translate-y-full" : ""}`}
-            style={{ left: anchor.left, top: anchor.top, color: theme.node.text, transformOrigin: anchor.placement === "above" ? "bottom center" : "top center" }}
+            className="absolute z-[var(--z-panel-floating)] max-w-[calc(100%_-_24px)] -translate-x-1/2"
+            style={{ color: theme.node.text }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            <motion.div
-                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: anchor.placement === "above" ? 8 : -8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={aceternityMotion.spring.panel}
-                className="flex items-center gap-2"
-            >
+            <motion.div initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: initiallyAbove ? 8 : -8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={aceternityMotion.spring.panel} className="flex items-center gap-2">
                 <span
                     className="aceternity-floating-panel shrink-0 rounded-full border px-2 py-2 text-[var(--fs-tiny)] font-semibold tabular-nums backdrop-blur-2xl"
                     style={{ background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.accent.primary }}
                 >
-                    已选 {count}
+                    已选 {bounds.count}
                 </span>
                 <div className="max-w-[min(560px,calc(100vw-90px))]">{children}</div>
             </motion.div>
@@ -122,10 +116,10 @@ export function CanvasNodePanelOverlay({
     children: ReactNode;
 }) {
     const panelRef = useRef<HTMLDivElement>(null);
+    const heightRef = useRef<number | null>(null);
     const resizeMotion = useCanvasNodeResizeMotion();
     const { bringToFront, zIndex } = useCanvasOverlayLayer(`node-panel:${node.id}`, "var(--z-modal-overlay)");
     const initialWidth = resolveNodePanelWidth(node, viewport, panelWidth);
-    const initialPosition = getNodePanelPosition(node, viewport, { width: containerRef.current?.clientWidth || 0, height: containerRef.current?.clientHeight || 0 }, initialWidth, panelHeight, dragOffset);
 
     useLayoutEffect(() => {
         bringToFront();
@@ -137,10 +131,11 @@ export function CanvasNodePanelOverlay({
         if (!container || !panel) return;
         let liveViewport = viewport;
         let liveDragOffset = dragOffset;
-        let availableBounds = canvasOverlayBounds({ width: container.clientWidth, height: container.clientHeight });
-        let measuredHeight = panel.scrollHeight || panelHeight;
+        let availableBounds: CanvasOverlayBounds | undefined;
         const update = (nextViewport: ViewportTransform) => {
             liveViewport = nextViewport;
+            if (!availableBounds) return;
+            const measuredHeight = heightRef.current ?? panelHeight;
             const visualNode = resizeMotion?.resolveNode(node) || node;
             const nextWidth = Math.min(resolveNodePanelWidth(visualNode, nextViewport, panelWidth), Math.max(0, availableBounds.right - availableBounds.left));
             const availableHeight = Math.max(0, availableBounds.bottom - availableBounds.top);
@@ -151,11 +146,11 @@ export function CanvasNodePanelOverlay({
             // layout。节点位置和拖拽偏移已经在这里可用，直接用世界坐标计算浮层位置。
             const position = placeCanvasNodePanel(visualNode, nextViewport, availableBounds, { width: nextWidth, height: measuredHeight }, liveDragOffset);
             panel.style.transform = `translate3d(${position.left}px, ${position.top}px, 0)`;
+            panel.style.visibility = "visible";
             updateCanvasNodePanelBounds(container, panel, { left: position.left, top: position.top, right: position.left + nextWidth, bottom: position.top + Math.min(measuredHeight, availableHeight) });
         };
-        update(viewport);
         const resizeObserver = new ResizeObserver(() => {
-            measuredHeight = panel.scrollHeight || panelHeight;
+            heightRef.current = panel.scrollHeight || panelHeight;
             update(liveViewport);
         });
         resizeObserver.observe(panel);
@@ -188,7 +183,7 @@ export function CanvasNodePanelOverlay({
             data-popover-anchor-container
             data-canvas-wheel-scroll
             className={`thin-scrollbar absolute max-w-[calc(100%_-_24px)] ${allowOverflow ? "overflow-visible" : "overflow-y-auto"}`}
-            style={{ left: 0, top: 0, transform: `translate3d(${initialPosition.left}px, ${initialPosition.top}px, 0)`, width: initialWidth, maxHeight: allowOverflow ? "none" : "calc(100% - 84px)", zIndex }}
+            style={{ left: 0, top: 0, visibility: "hidden", width: initialWidth, maxHeight: allowOverflow ? "none" : "calc(100% - 84px)", zIndex }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDownCapture={bringToFront}
             onFocusCapture={bringToFront}
@@ -205,14 +200,13 @@ function resolveNodePanelWidth(node: CanvasNodeData, viewport: ViewportTransform
     return clamp(Math.round(node.width * viewport.k * 1.5), 720, 920);
 }
 
-type ConnectionCreateNodeType = CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.Config | CanvasNodeType.MediaConversion;
+export type ConnectionCreateNodeType = CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.MediaConversion;
 
 const CONNECTION_CREATE_OPTIONS: Array<{ type: ConnectionCreateNodeType; title: string; description: string; icon: ReactNode }> = [
     { type: CanvasNodeType.Text, title: "文本生成", description: "引用当前内容，生成或改写文本", icon: <Notes /> },
     { type: CanvasNodeType.Script, title: "分镜脚本", description: "根据剧情拆解镜头，编排分镜脚本", icon: <ScrollText /> },
     { type: CanvasNodeType.BatchTable, title: "批量创作表", description: "汇总多张图片，批量执行换装或创意生图", icon: <Table2 /> },
     { type: CanvasNodeType.Image, title: "图片生成", description: "结合提示词和参考图，生成新的画面", icon: <ImageIcon /> },
-    { type: CanvasNodeType.Config, title: "生成配置", description: "选择模型，或使用已启用的工作流插件", icon: <WorkflowIcon /> },
     { type: CanvasNodeType.Drawing, title: "绘图", description: "以参考图片为底图，自由绘制和标注", icon: <Brush /> },
     { type: CanvasNodeType.Video, title: "视频生成", description: "结合提示词与参考素材，生成动态视频", icon: <Video /> },
     { type: CanvasNodeType.Audio, title: "音频参考", description: "连接文本或角色卡，创建音频生成节点", icon: <Music2 /> },
@@ -234,14 +228,8 @@ export function CanvasConnectionCreateMenu({
     viewportSize: { width: number; height: number };
     containerRef: RefObject<HTMLDivElement | null>;
     canCreateDrawing: boolean;
-    getDisabledReason: (
-        type: CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.Config | CanvasNodeType.MediaConversion,
-        provider?: "runninghub",
-    ) => string;
-    onCreate: (
-        type: CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.Config | CanvasNodeType.MediaConversion,
-        provider?: "runninghub",
-    ) => void;
+    getDisabledReason: (type: ConnectionCreateNodeType) => string;
+    onCreate: (type: ConnectionCreateNodeType) => void;
     onClose: () => void;
 }) {
     const theme = canvasThemes[useActiveTheme()];
@@ -263,14 +251,29 @@ export function CanvasConnectionCreateMenu({
         const container = containerRef.current;
         const menu = menuRef.current;
         if (!container || !menu) return;
+        let live = viewport;
+        let width = menuWidth;
+        let height = menuHeight;
         const update = (nextViewport: ViewportTransform) => {
-            const position = getConnectionMenuPosition(pending.position, nextViewport, { width: container.clientWidth, height: container.clientHeight }, menu.offsetWidth || menuWidth, menu.offsetHeight || menuHeight, gap);
+            live = nextViewport;
+            const position = getConnectionMenuPosition(pending.position, nextViewport, viewportSize, width, height, gap);
             menu.style.left = `${position.left}px`;
             menu.style.top = `${position.top}px`;
         };
+        const observer = new ResizeObserver(([entry]) => {
+            const box = entry.borderBoxSize[0];
+            width = box.inlineSize;
+            height = box.blockSize;
+            update(live);
+        });
+        observer.observe(menu);
         update(viewport);
-        return subscribeCanvasViewportPreview(container, update);
-    }, [containerRef, pending.position, viewport, viewportSize.height, viewportSize.width]);
+        const unsubscribe = subscribeCanvasViewportPreview(container, update);
+        return () => {
+            observer.disconnect();
+            unsubscribe();
+        };
+    }, [containerRef, pending.position, viewport, viewportSize, menuHeight, menuWidth]);
 
     return (
         <motion.div
@@ -374,8 +377,4 @@ function getConnectionMenuPosition(position: Position, viewport: ViewportTransfo
         left: clamp(screenX, gap, Math.max(gap, viewportSize.width - menuWidth - gap)),
         top: clamp(screenY, 72, Math.max(72, viewportSize.height - menuHeight - gap)),
     };
-}
-
-export function getNodePanelPosition(node: CanvasNodeData, viewport: ViewportTransform, viewportSize: { width: number; height: number }, panelWidth: number, panelHeight: number, dragOffset?: Position | null) {
-    return placeCanvasNodePanel(node, viewport, canvasOverlayBounds(viewportSize), { width: panelWidth, height: panelHeight }, dragOffset);
 }

@@ -10,7 +10,9 @@
 }
 
 .canvas-node-toolbar-menu-actions {
-    width: min(16.5rem, calc(100vw - 24px));
+    min-width: 11.5rem;
+    max-width: min(15.5rem, calc(100vw - 24px));
+    width: max-content;
 }
 
 .canvas-node-toolbar-menu-actions .canvas-node-toolbar-menu-stack {
@@ -18,6 +20,9 @@
 }
 
 .canvas-node-toolbar-menu-actions .ant-dropdown-menu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-half);
     width: 100%;
     /* Include the split menu border and the dropdown's measured vertical padding. */
     max-height: min(calc(25rem - 2px), calc(100dvh - 26px));
@@ -27,41 +32,124 @@
 }
 
 .canvas-node-toolbar-menu-actions .ant-dropdown-menu-title-content {
+    display: flex;
+    flex: 1 1 auto;
     min-width: 0;
-}
-
-.canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-group-title {
-    padding: 4px 8px 4px;
-    font-size: var(--fs-tiny);
-    line-height: 16px;
+    align-items: center;
 }
 
 .canvas-node-toolbar-menu-actions .ant-dropdown-menu-item {
-    padding: 4px 8px;
+    min-height: 32px;
+    transition:
+        background-color var(--motion-dur-instant) var(--motion-ease-out),
+        color var(--motion-dur-instant) var(--motion-ease-out);
 }
 
-.canvas-node-toolbar-menu-label {
-    min-width: 0;
-    max-width: 100%;
+.canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-disabled {
+    opacity: var(--opa-muted);
 }
 
-.canvas-node-toolbar-menu-name {
+.canvas-node-toolbar-menu-actions .ant-dropdown-menu-item:focus-visible {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: -2px;
+}
+
+.canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-divider {
+    height: var(--stroke-1);
+    min-height: 0;
+}
+
+@layer utilities {
+    .canvas-node-toolbar-menu-actions .ant-dropdown-menu {
+        padding: calc(var(--space-1) + var(--space-half)) !important;
+        border: var(--stroke-1) solid color-mix(in srgb, var(--popover-foreground) 10%, transparent) !important;
+        border-radius: var(--r-lg) !important;
+        background: var(--popover) !important;
+        color: var(--popover-foreground) !important;
+        box-shadow: var(--elevation-overlay) !important;
+    }
+
+    .canvas-node-toolbar-menu-actions .ant-dropdown-menu-item {
+        margin: 0 !important;
+        padding: var(--space-1) calc(var(--space-2) + var(--space-half)) !important;
+        border-radius: var(--r-md) !important;
+        color: var(--popover-foreground) !important;
+    }
+
+    .canvas-node-toolbar-menu-actions .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-disabled):not(.ant-dropdown-menu-item-danger):is(:hover, .ant-dropdown-menu-item-active, [aria-expanded="true"]) {
+        background: color-mix(in srgb, var(--popover-foreground) 8%, transparent) !important;
+    }
+
+    .canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-danger {
+        color: var(--destructive) !important;
+    }
+
+    .canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled):is(:hover, .ant-dropdown-menu-item-active) {
+        background: color-mix(in srgb, var(--destructive) 12%, transparent) !important;
+        color: var(--destructive) !important;
+    }
+
+    .canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-divider {
+        margin: var(--space-1) var(--space-1) !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background-color: color-mix(in srgb, var(--popover-foreground) 9%, transparent) !important;
+    }
+}
+
+.canvas-node-action-menu-row {
     display: flex;
+    width: 100%;
     align-items: center;
-    gap: var(--space-2);
-    white-space: normal;
-    overflow-wrap: anywhere;
-    font-size: var(--fs-caption);
-    line-height: 18px;
+    gap: calc(var(--space-2) + var(--space-half));
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
 }
 
-.canvas-node-toolbar-menu-description {
+.canvas-node-action-menu-icon {
+    display: inline-flex;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    transition: color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.canvas-node-action-menu-icon svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+    stroke-width: 1.75;
+}
+
+.canvas-node-toolbar-menu-actions .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-disabled):is(:hover, .ant-dropdown-menu-item-active, [aria-checked="true"], [aria-expanded="true"]) .canvas-node-action-menu-icon,
+.canvas-node-toolbar-menu-actions .ant-dropdown-menu-item-danger .canvas-node-action-menu-icon {
+    color: currentColor;
+}
+
+.canvas-node-action-menu-text {
+    min-width: 0;
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-tiny);
-    line-height: 16px;
-    opacity: 0.6;
+}
+
+.canvas-node-action-menu-end {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    margin-inline-start: var(--space-3);
+    color: currentColor;
+}
+
+.canvas-node-action-menu-end.is-chevron {
+    width: 13px;
+    height: 13px;
+    color: var(--text-tertiary);
 }
 
 /* 子面板脱离父菜单的布局流，避免打开二/三级菜单时 rc-trigger 重新测量
@@ -86,7 +174,7 @@
 
     .canvas-node-toolbar-menu-split .canvas-grid-split-custom {
         width: 100%;
-        border-top: var(--stroke-1) solid var(--dock-border);
+        border-top: var(--stroke-1) solid color-mix(in srgb, var(--popover-foreground) 9%, transparent);
         border-left: 0;
     }
 }
@@ -164,39 +252,43 @@
     display: flex;
     align-items: stretch;
     overflow: visible;
-    border: var(--stroke-1) solid var(--dock-border);
-    border-radius: var(--dock-radius);
-    background: var(--dock-surface);
-    color: var(--fg);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--popover-foreground) 10%, transparent);
+    border-radius: var(--r-lg);
+    background: var(--popover);
+    color: var(--popover-foreground);
     box-shadow: var(--elevation-overlay);
 }
 
 .canvas-grid-split-presets {
     display: flex;
-    width: 11.25rem;
+    width: 11rem;
     flex-direction: column;
-    padding: var(--space-1) 0;
+    gap: var(--space-half);
+    padding: calc(var(--space-1) + var(--space-half));
 }
 
 .canvas-grid-split-item {
     display: flex;
     width: 100%;
+    min-height: 32px;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
+    gap: calc(var(--space-2) + var(--space-half));
+    padding: var(--space-1) calc(var(--space-2) + var(--space-half));
     border: 0;
+    border-radius: var(--r-md);
     background: transparent;
     color: inherit;
-    font-size: var(--fs-caption);
+    font-size: var(--fs-ui);
     font-weight: 500;
-    line-height: 1.2;
+    line-height: 1.4;
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--motion-dur-instant) var(--motion-ease-out);
 }
 
 .canvas-grid-split-item:hover,
 .canvas-grid-split-item.is-active {
-    background: color-mix(in srgb, var(--fg) 12%, transparent);
+    background: color-mix(in srgb, var(--popover-foreground) 8%, transparent);
 }
 
 .canvas-grid-split-item-label {
@@ -222,9 +314,9 @@
     width: 9.75rem;
     flex-direction: column;
     gap: var(--space-2);
-    border-left: var(--stroke-1) solid var(--dock-border);
+    border-left: var(--stroke-1) solid color-mix(in srgb, var(--popover-foreground) 9%, transparent);
     padding: var(--space-3);
-    background: color-mix(in srgb, var(--fg) 4%, transparent);
+    background: color-mix(in srgb, var(--popover-foreground) 3%, transparent);
 }
 
 .canvas-grid-split-custom-head {
@@ -249,12 +341,12 @@
 .canvas-grid-split-cell {
     aspect-ratio: 1;
     border: 0;
-    border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--fg) 14%, var(--bg));
-    box-shadow: inset 0 0 0 var(--stroke-1) color-mix(in srgb, var(--fg) 22%, transparent);
+    border-radius: var(--r-xs);
+    background: color-mix(in srgb, var(--popover-foreground) 10%, transparent);
+    box-shadow: inset 0 0 0 var(--stroke-1) color-mix(in srgb, var(--popover-foreground) 16%, transparent);
 }
 
 .canvas-grid-split-cell.is-active {
-    background: var(--fg);
+    background: var(--popover-foreground);
     box-shadow: none;
 }

@@ -16,9 +16,9 @@ describe("节点注册表——覆盖完整性", () => {
         for (const type of ALL_TYPES) expect(getNodeMinSize(type)).toBeDefined();
     });
 
-    test("仅技能与生成配置不进创建菜单", () => {
+    test("技能不进入创建菜单", () => {
         const hidden = ALL_TYPES.filter((type) => !listCreatableNodeDefinitions().some((def) => def.type === type));
-        expect(hidden.sort()).toEqual([CanvasNodeType.Config, CanvasNodeType.Skill].sort());
+        expect(hidden).toEqual([CanvasNodeType.Skill]);
     });
 });
 
@@ -35,7 +35,7 @@ describe("节点注册表——几何", () => {
         expect(shouldKeepAspectRatio(node(CanvasNodeType.Image, { freeResize: true }))).toBe(false);
         expect(shouldKeepAspectRatio(node(CanvasNodeType.Video))).toBe(true);
         expect(shouldKeepAspectRatio(node(CanvasNodeType.Video, { freeResize: true }))).toBe(true);
-        for (const type of [CanvasNodeType.Text, CanvasNodeType.Drawing, CanvasNodeType.Script, CanvasNodeType.Skill, CanvasNodeType.Config, CanvasNodeType.Audio, CanvasNodeType.Frame]) {
+        for (const type of [CanvasNodeType.Text, CanvasNodeType.Drawing, CanvasNodeType.Script, CanvasNodeType.Skill, CanvasNodeType.Audio, CanvasNodeType.Frame]) {
             expect(shouldKeepAspectRatio(node(type))).toBe(false);
         }
     });
@@ -67,8 +67,8 @@ describe("节点注册表——素材类型（resourceKind）", () => {
         expect(getNodeResourceKind(node(CanvasNodeType.Skill))).toBeNull();
     });
 
-    test("分镜脚本、生成配置、背板都不是素材", () => {
-        for (const type of [CanvasNodeType.Script, CanvasNodeType.Config, CanvasNodeType.Frame]) {
+    test("分镜脚本与背板都不是素材", () => {
+        for (const type of [CanvasNodeType.Script, CanvasNodeType.Frame]) {
             expect(getNodeResourceKind(node(type, { content: "x" }))).toBeNull();
         }
     });
@@ -83,11 +83,6 @@ describe("节点注册表——生成模式（generationMode）", () => {
         expect(getNodeGenerationMode(node(CanvasNodeType.Script))).toBe("text");
     });
 
-    test("生成配置由 metadata 决定，缺省按图片", () => {
-        expect(getNodeGenerationMode(node(CanvasNodeType.Config, { generationMode: "video" }))).toBe("video");
-        expect(getNodeGenerationMode(node(CanvasNodeType.Config))).toBe("image");
-    });
-
     test("绘图、技能、背板不产生生成行为", () => {
         for (const type of [CanvasNodeType.Drawing, CanvasNodeType.Skill, CanvasNodeType.Frame]) {
             expect(getNodeGenerationMode(node(type))).toBeNull();
@@ -96,8 +91,7 @@ describe("节点注册表——生成模式（generationMode）", () => {
 });
 
 describe("节点注册表——输入计数类别（inputKind）", () => {
-    test("生成配置与背板不参与计数，其余各归其类", () => {
-        expect(getNodeInputKind(CanvasNodeType.Config)).toBeUndefined();
+    test("背板不参与计数，其余各归其类", () => {
         expect(getNodeInputKind(CanvasNodeType.Frame)).toBeUndefined();
         expect(getNodeInputKind(CanvasNodeType.Image)).toBe("image");
         expect(getNodeInputKind(CanvasNodeType.Drawing)).toBe("image");
@@ -124,9 +118,9 @@ describe("connectionInputSummary——计数与跨类型覆盖", () => {
         expect(summary.textCount).toBe(2);
     });
 
-    test("生成配置与背板作为上游一律不计数", () => {
-        const nodes = [node(CanvasNodeType.Config, undefined, "config"), node(CanvasNodeType.Frame, undefined, "frame"), node(CanvasNodeType.Text, undefined, "target")];
-        const summary = connectionInputSummary("target", nodes, [conn("config", "target"), conn("frame", "target")]);
+    test("背板作为上游不计数", () => {
+        const nodes = [node(CanvasNodeType.Frame, undefined, "frame"), node(CanvasNodeType.Text, undefined, "target")];
+        const summary = connectionInputSummary("target", nodes, [conn("frame", "target")]);
         expect(summary).toEqual({ textCount: 0, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 });
     });
 
@@ -150,7 +144,6 @@ describe("节点注册表——列表标签", () => {
         expect(getNodeListLabel(CanvasNodeType.Drawing)).toBe("绘图节点");
         expect(getNodeListLabel(CanvasNodeType.Script)).toBe("分镜脚本节点");
         expect(getNodeListLabel(CanvasNodeType.Skill)).toBe("技能节点");
-        expect(getNodeListLabel(CanvasNodeType.Config)).toBe("生成配置节点");
         expect(getNodeListLabel(CanvasNodeType.Video)).toBe("视频节点");
         expect(getNodeListLabel(CanvasNodeType.Audio)).toBe("音频节点");
         expect(getNodeListLabel(CanvasNodeType.Frame)).toBe("背板");

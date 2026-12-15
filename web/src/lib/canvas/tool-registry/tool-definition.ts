@@ -85,6 +85,8 @@ export type ToolbarHandlers = {
     onNodeSuperResolve?: (node: CanvasNodeData) => void;
     onNodeAngle: (node: CanvasNodeData) => void;
     onNodeViewImage: (node: CanvasNodeData) => void;
+    onNodeViewVideo?: (node: CanvasNodeData) => void;
+    onNodeSendVideoToAgent?: (node: CanvasNodeData) => void;
     onNodeExtractVideoFrames: (node: CanvasNodeData) => void;
     onNodeExtractAudioFromVideo: (node: CanvasNodeData) => void;
     onNodeUpgradeVideoDraft?: (node: CanvasNodeData) => void;
@@ -93,6 +95,8 @@ export type ToolbarHandlers = {
     /** 视频画质增强；只在存在 processing 视频模型时由项目页提供。 */
     onNodeEnhanceVideo?: (node: CanvasNodeData) => void;
     onNodeDepthVideo?: (node: CanvasNodeData) => void;
+    onNodeEraseVideoSubtitles?: (node: CanvasNodeData) => void;
+    onNodeEraseVideoSubtitleRegion?: (node: CanvasNodeData) => void;
     onNodeDownloadSubtitles?: (node: CanvasNodeData) => void;
     /** 打开媒体版本面板；只读分享页不提供。 */
     onNodeVersions?: (node: CanvasNodeData) => void;

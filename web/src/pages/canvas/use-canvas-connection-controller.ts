@@ -4,7 +4,7 @@ import { App } from "antd";
 import { nanoid } from "nanoid";
 import { latchCanvasConnectionApproach, type CanvasConnectionApproach } from "@/lib/canvas/canvas-connection-tilt";
 
-import type { PendingConnectionCreate } from "@/components/canvas/canvas-workspace-overlays";
+import type { ConnectionCreateNodeType, PendingConnectionCreate } from "@/components/canvas/canvas-workspace-overlays";
 import { getNodeSpec } from "@/constant/canvas";
 import { batchCellSourcesError, batchConnectionRejectReason, batchSourceRestriction, buildBatchConnectionCreateRequest, hasBatchConnectionCandidate, planBatchConnections, type CanvasBatchConnectionPreview } from "@/lib/canvas/canvas-batch-connection";
 import { batchCellConnectionError, batchCellHandle, parseBatchCellHandle, type BatchScroll } from "@/lib/canvas/canvas-batch-references";
@@ -19,11 +19,9 @@ import { canvasImageNodeDimensions, followsReferenceImageSize } from "@/lib/canv
 import { VIDEO_NODE_MAX_SIZE, canvasVideoReferenceSize, fitImageNodeSize, imageNodeSizeFromRatio, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { createCanvasDrawingFromImage } from "@/lib/canvas/canvas-drawing-storage";
 import { isDrawingEngineAvailable, type CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
-import { normalizeRunningHubCapability, type AiConfig } from "@/stores/use-config-store";
+import type { AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type ConnectionHandle, type ContextMenuState, type Position, type ViewportTransform } from "@/types/canvas";
-import { workflowProviderPluginEnabled } from "@/lib/plugins/builtin/workflows";
-import { usePluginStore } from "@/stores/use-plugin-store";
 
 type UseCanvasConnectionControllerOptions = {
     projectId: string;
@@ -63,15 +61,6 @@ const CONNECTION_SNAP_RADIUS = 56;
 const BATCH_PRESS_GUARD_MS = 500;
 const NODE_STATUS_IDLE = "idle" as const;
 
-function selectRunningHubWorkflow(config: AiConfig) {
-    const capability = normalizeRunningHubCapability(config.runningHub.capability);
-    return (
-        config.runningHub.workflows.find((item) => item.workflowId.trim() === config.runningHub.workflowId.trim() && (item.kind === "app" ? "app" : "workflow") === config.runningHub.selectedKind) ||
-        config.runningHub.workflows.find((item) => normalizeRunningHubCapability(item.capability, capability) === capability) ||
-        config.runningHub.workflows[0]
-    );
-}
-
 export function useCanvasConnectionController({
     projectId,
     config,
@@ -94,7 +83,6 @@ export function useCanvasConnectionController({
 }: UseCanvasConnectionControllerOptions) {
     const { message } = App.useApp();
     const tldrawLicenseKey = useUserStore((state) => state.drawingEngine.tldrawLicenseKey);
-    const runtimeStatuses = usePluginStore((state) => state.runtimeStatuses);
     const [connectingParams, setConnectingParams] = useState<ConnectionHandle | null>(null);
     const [connectionTargetNodeId, setConnectionTargetNodeId] = useState<string | null>(null);
     const [connectionApproach, setConnectionApproach] = useState<CanvasConnectionApproach>(null);
@@ -282,12 +270,7 @@ export function useCanvasConnectionController({
     );
 
     const createConnectedNode = useCallback(
-        async (
-            type: CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.Config | CanvasNodeType.MediaConversion,
-            pending: PendingConnectionCreate,
-            workflowProvider?: "runninghub",
-        ) => {
-            const nodeType = type;
+        async (nodeType: ConnectionCreateNodeType, pending: PendingConnectionCreate) => {
             if (nodeType === CanvasNodeType.Drawing && !isDrawingEngineAvailable(defaultDrawingEngine, tldrawLicenseKey)) {
                 message.error(translate("canvasPage.connection.tldrawLicenseMissing"));
                 closeConnectionCreateMenu();
@@ -305,46 +288,25 @@ export function useCanvasConnectionController({
                 .filter(Boolean)
                 .join("\n\n");
             const scriptPrompt = nodeType === CanvasNodeType.Script ? (batchSourceNodeIds.length ? batchScriptPrompt : sourceNode?.type === CanvasNodeType.Text ? (sourceNode.metadata?.content || sourceNode.metadata?.prompt || "").trim() : "") : "";
-            const selectedWorkflowProvider = nodeType === CanvasNodeType.Config ? workflowProvider || (workflowProviderPluginEnabled(runtimeStatuses, "runninghub") ? "runninghub" : undefined) : undefined;
-            if (selectedWorkflowProvider && !workflowProviderPluginEnabled(runtimeStatuses, selectedWorkflowProvider)) {
-                message.error(translate("canvasPage.connection.runningHubDisabled"));
-                closeConnectionCreateMenu();
-                setConnecting(null);
-                return;
-            }
-            const runningHubWorkflow = selectedWorkflowProvider === "runninghub" ? selectRunningHubWorkflow(config) : undefined;
-            const workflowCapability = normalizeRunningHubCapability(runningHubWorkflow?.capability, normalizeRunningHubCapability(config.runningHub.capability));
             const metadata: CanvasNodeMetadata | undefined =
-                nodeType === CanvasNodeType.Config
-                    ? {
-                          generationMode: selectedWorkflowProvider ? (workflowCapability === "video" ? ("video" as const) : workflowCapability === "audio" ? ("audio" as const) : ("image" as const)) : ("image" as const),
-                          workflowProvider: selectedWorkflowProvider || "model",
-                          status: NODE_STATUS_IDLE,
-                          ...(selectedWorkflowProvider === "runninghub"
-                              ? {
-                                    workflowTitle: translate("canvasPage.connection.runningHubWorkflow"),
-                                    ...(runningHubWorkflow ? { runningHubWorkflowId: runningHubWorkflow.workflowId, runningHubWorkflowKind: runningHubWorkflow.kind === "app" ? ("app" as const) : ("workflow" as const) } : {}),
-                                }
-                              : {}),
-                      }
-                    : nodeType === CanvasNodeType.Drawing
-                      ? { drawingEngine: defaultDrawingEngine }
-                      : nodeType === CanvasNodeType.Script && scriptPrompt
-                        ? { prompt: scriptPrompt, composerContent: scriptPrompt }
-                        : nodeType === CanvasNodeType.Video && storyboardRow
-                          ? {
-                                prompt: videoPrompt,
-                                composerContent: videoPrompt,
-                                ...storyboardPromptTemplateMetadata(storyboardRow, "video"),
-                                generationMode: "video" as const,
-                                videoEditOperation: "text_to_video" as const,
-                                workflowKind: "shot" as const,
-                                workflowTitle: translate("canvasPage.storyboard.shotVideoWorkflow", { shot: storyboardRow.shotNumber }),
-                                shotIndex: storyboardRow.shotNumber,
-                                seconds: String(storyboardRow.durationSeconds),
-                                status: NODE_STATUS_IDLE,
-                            }
-                          : undefined;
+                nodeType === CanvasNodeType.Drawing
+                    ? { drawingEngine: defaultDrawingEngine }
+                    : nodeType === CanvasNodeType.Script && scriptPrompt
+                      ? { prompt: scriptPrompt, composerContent: scriptPrompt }
+                      : nodeType === CanvasNodeType.Video && storyboardRow
+                        ? {
+                              prompt: videoPrompt,
+                              composerContent: videoPrompt,
+                              ...storyboardPromptTemplateMetadata(storyboardRow, "video"),
+                              generationMode: "video" as const,
+                              videoEditOperation: "text_to_video" as const,
+                              workflowKind: "shot" as const,
+                              workflowTitle: translate("canvasPage.storyboard.shotVideoWorkflow", { shot: storyboardRow.shotNumber }),
+                              shotIndex: storyboardRow.shotNumber,
+                              seconds: String(storyboardRow.durationSeconds),
+                              status: NODE_STATUS_IDLE,
+                          }
+                        : undefined;
             const sourceNodeForQuickCreate = pending.quick ? nodesRef.current.find((node) => node.id === pending.connection.nodeId) : undefined;
             const spec = getNodeSpec(nodeType);
             const anchorY = sourceNodeForQuickCreate ? sourceNodeForQuickCreate.position.y + sourceNodeForQuickCreate.height * (pending.connection.anchorRatio ?? 0.5) : pending.position.y;
@@ -378,7 +340,6 @@ export function useCanvasConnectionController({
                 newNode.width = referenceNodeSize.width;
                 newNode.height = referenceNodeSize.height;
             }
-            if (nodeType === CanvasNodeType.Config && selectedWorkflowProvider) newNode.title = translate("canvasPage.connection.runningHubWorkflow");
             if (storyboardRow) newNode.title = translate("canvasPage.storyboard.shotVideoTitle", { shot: storyboardRow.shotNumber });
             if (batchSourceNodeIds.length && nodeType === CanvasNodeType.Drawing) {
                 message.error(translate("canvasPage.connection.batchNoDrawing"));
@@ -481,38 +442,13 @@ export function useCanvasConnectionController({
             closeConnectionCreateMenu();
             setConnecting(null);
         },
-        [
-            closeConnectionCreateMenu,
-            config,
-            connectionsRef,
-            defaultDrawingEngine,
-            message,
-            nodesRef,
-            projectId,
-            runtimeStatuses,
-            setConnecting,
-            setConnections,
-            setDialogNodeId,
-            setDrawingNodeId,
-            setNodes,
-            setSelectedConnectionId,
-            setSelectedNodeIds,
-            tldrawLicenseKey,
-        ],
+        [closeConnectionCreateMenu, config, connectionsRef, defaultDrawingEngine, message, nodesRef, projectId, setConnecting, setConnections, setDialogNodeId, setDrawingNodeId, setNodes, setSelectedConnectionId, setSelectedNodeIds, tldrawLicenseKey],
     );
 
     const getConnectionCreateDisabledReason = useCallback(
-        (
-            type: CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.Config | CanvasNodeType.MediaConversion,
-            pending: PendingConnectionCreate,
-            workflowProvider?: "runninghub",
-        ) => {
-            const nodeType = type;
-            if (nodeType === CanvasNodeType.Config) {
-                if (workflowProvider && !workflowProviderPluginEnabled(runtimeStatuses, workflowProvider)) return translate("canvasPage.connection.runningHubDisabled");
-            }
+        (nodeType: ConnectionCreateNodeType, pending: PendingConnectionCreate) => {
             if (pending.batchSourceNodeIds?.length) {
-                if (nodeType === CanvasNodeType.Drawing || nodeType === CanvasNodeType.Config) return translate("canvasPage.connection.batchTypeUnsupported");
+                if (nodeType === CanvasNodeType.Drawing) return translate("canvasPage.connection.batchTypeUnsupported");
                 const pendingNode: CanvasNodeData = { id: "__pending-connection-node__", type: nodeType, title: "", position: pending.position, width: getNodeSpec(nodeType).width, height: getNodeSpec(nodeType).height };
                 const plan = planBatchConnections({ sourceNodeIds: pending.batchSourceNodeIds, targetNodeId: pendingNode.id, nodes: [...nodesRef.current, pendingNode], connections: connectionsRef.current, config, allowCapacityOverflow: true });
                 return plan.connections.length ? "" : plan.skipped[0]?.reason || translate("canvasPage.connection.selectionIncompatible");
@@ -527,7 +463,7 @@ export function useCanvasConnectionController({
             const pendingNodes = [...nodesRef.current, pendingNode];
             return canvasConnectionError(config, pendingNodes, connectionsRef.current, connection);
         },
-        [config, connectionsRef, nodesRef, runtimeStatuses],
+        [config, connectionsRef, nodesRef],
     );
 
     const getConnectionDropTarget = useCallback(

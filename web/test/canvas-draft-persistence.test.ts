@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import localforage from "localforage";
+import { readCanvasViewportPreference } from "@/lib/canvas/canvas-viewport-preference";
 import { setActiveUserScope } from "@/lib/user-scope";
 import { apiClient } from "@/services/api/request";
 import { buildCanvasOperations, deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, prepareCanvasForCloudAction, resetRemoteUserDataSync, syncRemoteUserData } from "@/services/user-data-sync";
@@ -82,12 +83,41 @@ test("opening, panning, zooming and empty assistant sessions never write a draft
     const store = useCanvasStore.getState();
     const id = store.createDraftProject("Untitled");
     expect((await loadCanvasProjectForEditing(id))?.id).toBe(id);
-    store.updateProject(id, { viewport: { x: 100, y: -50, k: 2 }, backgroundMode: "dots", chatSessions: [{ id: "chat", title: "Chat", messages: [], createdAt: "2026-01-01", updatedAt: "2026-01-01" }] });
+    expect(store.saveViewport(id, { x: 100, y: -50, k: 2 })).toBe(false);
+    expect(readCanvasViewportPreference(id)).toBeUndefined();
+    store.updateProject(id, { backgroundMode: "dots", chatSessions: [{ id: "chat", title: "Chat", messages: [], createdAt: "2026-01-01", updatedAt: "2026-01-01" }] });
     await flushCanvasStorePersistence();
     expect(useCanvasStore.getState().projects).toHaveLength(0);
     expect(writes).toBe(0);
     expect(requests).toEqual([]);
     expect([...local.keys()].some((key) => key.includes("canvas_store_journal"))).toBe(false);
+});
+
+test("view changes are scoped preferences and never update the canvas snapshot or journal", async () => {
+    const store = useCanvasStore.getState();
+    const initial = { x: 5, y: 10, k: 0.75 };
+    const id = store.importProject({ nodes: [node("text")], viewport: initial });
+    await flushCanvasStorePersistence();
+    const before = useCanvasStore.getState().projects;
+    const previousWrites = writes;
+    const viewport = { x: -555, y: 180, k: 1.25 };
+    expect(store.saveViewport(id, viewport)).toBe(true);
+    expect(readCanvasViewportPreference(id)).toEqual(viewport);
+    expect(readCanvasViewportPreference("another-canvas")).toBeUndefined();
+    expect(store.openProject(id)?.viewport).toEqual(initial);
+    expect(useCanvasStore.getState().projects).toBe(before);
+    expect([...local.keys()].some((key) => key.includes("canvas_store_journal"))).toBe(false);
+    await flushCanvasStorePersistence();
+    expect(writes).toBe(previousWrites);
+    expect(requests).toEqual([]);
+
+    setActiveUserScope(`${scope}:team:other`);
+    expect(readCanvasViewportPreference(id)).toBeUndefined();
+    setActiveUserScope(scope);
+    expect(readCanvasViewportPreference(id)).toEqual(viewport);
+    store.deleteProjects([id]);
+    expect(store.saveViewport(id, viewport)).toBe(false);
+    expect(readCanvasViewportPreference(id)).toBeUndefined();
 });
 
 test("failed, cancelled and still-pending uploads do not materialize an empty canvas", async () => {

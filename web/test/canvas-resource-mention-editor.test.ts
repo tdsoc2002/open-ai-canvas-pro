@@ -60,16 +60,12 @@ describe("canvas resource mention editor", () => {
     test("resolves storage-backed previews and renders a visible loading spinner", () => {
         const editor = moduleGroupSource("components/canvas/canvas-resource-mention-textarea.tsx");
         const panel = moduleGroupSource("components/canvas/canvas-node-prompt-panel.tsx");
-        const configComposer = source("../src/components/canvas/canvas-config-composer.tsx");
         const project = moduleGroupSource("pages/canvas/project.tsx");
 
         expect(editor).toContain("useResolvedCanvasResourceReferences");
         expect(panel).toContain("<LoaderCircle className=");
         expect(panel).toContain("motion-safe:animate-spin");
         expect(panel).not.toContain("isRunning ? theme.accent.danger");
-        expect(configComposer).toContain("CanvasResourceMentionTextarea");
-        expect(configComposer).toContain("composerReferences(inputs, skillReferences)");
-        expect(configComposer).not.toContain("contentEditable");
         expect(project).not.toContain("removeCanvasResourceMention");
     });
 
@@ -86,7 +82,7 @@ describe("canvas resource mention editor", () => {
         expect(mediaExecutors.match(/canvasGenerationPromptMetadata\(prompt, effectivePrompt\)/g)?.length).toBe(2);
         expect(textExecutor.match(/canvasGenerationPromptMetadata\(prompt, effectivePrompt\)/g)?.length).toBe(2);
         expect(generationExecutor).toContain("composerContent: prompt");
-        expect(generationExecutor).toContain("canvasGenerationPromptMetadata(prompt, statusPrompt)");
+        expect(generationExecutor).toContain("canvasGenerationPromptMetadata(prompt, prompt)");
     });
 
     test("anchors the mention menu to the caret instead of the textarea edge", () => {

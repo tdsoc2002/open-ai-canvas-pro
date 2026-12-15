@@ -81,12 +81,12 @@ describe("canvas folders", () => {
         const ready = image("ready");
         const empty = image("empty", "");
         const existing = { ...image("existing", ""), metadata: { content: "", assetId: "asset-existing" } };
-        const config: CanvasNodeData = { id: "config", type: CanvasNodeType.Config, title: "配置", position: { x: 150, y: 150 }, width: 180, height: 120 };
+        const script: CanvasNodeData = { id: "script", type: CanvasNodeType.Script, title: "分镜脚本", position: { x: 150, y: 150 }, width: 180, height: 120 };
 
         expect(canLinkedFolderArchive(ready)).toBe(true);
         expect(canLinkedFolderArchive(empty)).toBe(false);
         expect(canLinkedFolderArchive(existing)).toBe(true);
-        expect(canLinkedFolderArchive(config)).toBe(false);
+        expect(canLinkedFolderArchive(script)).toBe(false);
         expect(findFrameDropTarget([target, ready], new Set([ready.id]))).toBe(target.id);
         expect(findFrameDropTarget([target, empty], new Set([empty.id]))).toBeNull();
     });

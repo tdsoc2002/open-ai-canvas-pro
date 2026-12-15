@@ -1,4 +1,5 @@
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { AUDIO_WAVEFORM_BARS, AUDIO_WAVEFORM_VERSION } from "@/lib/canvas/canvas-audio-waveform";
 import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-result";
 import { batchOutputResultPending } from "@/lib/canvas/canvas-batch-references";
 import { findCanvasNodeAsset } from "@/lib/canvas/canvas-node-asset";
@@ -29,7 +30,11 @@ import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData, type Ca
 export function generationTaskInput(task: GenerationTask) {
     if (!task.inputJson) return null;
     try {
-        return JSON.parse(task.inputJson) as { mode?: CanvasGenerationMode; metadata?: { nodeId?: string; sourceNodeId?: string; domainProjectId?: string; layerDecomposition?: boolean; edit?: string }; prompt?: string };
+        return JSON.parse(task.inputJson) as {
+            mode?: CanvasGenerationMode;
+            metadata?: { nodeId?: string; sourceNodeId?: string; domainProjectId?: string; layerDecomposition?: boolean; edit?: string; imageUpscale?: CanvasNodeMetadata["imageUpscale"] };
+            prompt?: string;
+        };
     } catch {
         return null;
     }
@@ -107,6 +112,8 @@ export function audioMetadata(audio: UploadedFile): CanvasNodeMetadata {
         bytes: audio.bytes,
         mimeType: audio.mimeType || "audio/mpeg",
         durationMs: audio.durationMs,
+        waveform: audio.waveform,
+        waveformVersion: audio.waveform ? AUDIO_WAVEFORM_VERSION : undefined,
         errorDetails: undefined,
         generationErrorCode: undefined,
         resourceReloadAvailable: undefined,
@@ -218,7 +225,8 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
                   : await uploadImage(resultDataUrl);
         const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
         if (extraction) extraction = { ...extraction, sourceResultStorageKey: uploaded.storageKey !== sourceResultStorageKey ? sourceResultStorageKey : undefined };
-        const directEdit = ["mask", "region", "annotation", "text"].includes(generationTaskInput(task)?.metadata?.edit || "");
+        const taskInput = generationTaskInput(task);
+        const directEdit = ["mask", "region", "annotation", "text"].includes(taskInput?.metadata?.edit || "") || Boolean(node.metadata?.imageUpscale || taskInput?.metadata?.imageUpscale);
         const requestedImageSize = directEdit ? null : imageNodeSizeFromRatio(node.metadata?.size || "auto");
         // 未报告文件像素时只用请求比例安排预览；不能把预览宽高冒充原图像素。
         const displaySize = uploaded.width > 0 && uploaded.height > 0 ? fitImageNodeSize(uploaded.width, uploaded.height) : requestedImageSize || fitImageNodeSize(node.width || imageConfig.width, node.height || imageConfig.height);
@@ -274,8 +282,16 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
 
     if (mode === "audio") {
         if (!result.audio?.dataUrl) throw new Error("后端任务没有返回音频");
+        const { waveform, waveformVersion } = result.audio;
         const audio = result.audio.storageKey
-            ? { url: await resolveMediaUrl(result.audio.storageKey, result.audio.dataUrl), storageKey: result.audio.storageKey, durationMs: result.audio.durationMs, bytes: result.audio.bytes || 0, mimeType: result.audio.mimeType || "audio/mpeg" }
+            ? {
+                  url: await resolveMediaUrl(result.audio.storageKey, result.audio.dataUrl),
+                  storageKey: result.audio.storageKey,
+                  durationMs: result.audio.durationMs,
+                  bytes: result.audio.bytes || 0,
+                  mimeType: result.audio.mimeType || "audio/mpeg",
+                  waveform: waveformVersion === AUDIO_WAVEFORM_VERSION && Array.isArray(waveform) && waveform.length === AUDIO_WAVEFORM_BARS && waveform.every((value) => Number.isFinite(value) && value >= 0 && value <= 1) ? waveform : undefined,
+              }
             : await storeGeneratedAudio(await (await fetch(result.audio.dataUrl)).blob(), result.audio.format || "mp3");
         return { ...node, type: CanvasNodeType.Audio, metadata: applyGeneratedMediaResultMetadata(node, audioMetadata(audio), { prompt, ...completedTaskMetadata(task) }, task.model) };
     }
@@ -365,7 +381,8 @@ export async function applyMaterializedGenerationTaskResultToNodes(nodes: Canvas
         result.video = { dataUrl: asset.data.url, ...asset.data, videoPreview };
         previewPosterUrl = (asset.coverUrl !== asset.data.url ? asset.coverUrl : "") || (output.outputIndex === 0 ? task.previewPosterUrl : undefined);
     } else if (asset.kind === "audio") {
-        result.audio = { dataUrl: asset.data.url, ...asset.data };
+        const source = asset.data.storageKey && asset.data.storageKey === result.audio?.storageKey ? result.audio : undefined;
+        result.audio = { dataUrl: asset.data.url, ...asset.data, waveform: source?.waveform, waveformVersion: source?.waveformVersion };
     } else {
         throw new Error("生成任务输出素材类型不支持画布节点");
     }

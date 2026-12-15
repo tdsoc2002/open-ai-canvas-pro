@@ -22,7 +22,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-3) var(--space-6);
     border-bottom: var(--stroke-1) solid var(--workspace-border);
 }
 .canvas-script-editor-title,
@@ -83,18 +83,27 @@
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-4) var(--space-6) var(--space-3);
+    padding: var(--space-3) var(--space-6);
 }
 .canvas-script-editor-search {
     width: 280px;
     min-width: 100px;
     margin-right: auto;
 }
+.canvas-script-editor-shot-code-btn.ant-btn.is-error:not(:disabled) {
+    color: var(--status-warning);
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+.canvas-script-editor-shot-code-btn.ant-btn.is-error:not(:disabled):hover {
+    color: var(--status-warning);
+    background: color-mix(in srgb, var(--status-warning) 16%, transparent);
+}
 .canvas-script-editor-overview-meta {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-1) var(--space-6) var(--space-3);
+    padding: 0 var(--space-6) var(--space-2);
     color: var(--text-secondary);
     font-size: var(--fs-caption);
 }
@@ -122,30 +131,30 @@
     min-width: 0;
     flex: 1;
     overflow: hidden;
-    padding: 0 var(--space-4);
+    padding: 0 var(--space-6);
 }
 .canvas-script-editor-table .ant-table {
     background: transparent;
 }
 .canvas-script-editor-table .ant-table-thead > tr > th {
-    height: 44px;
-    padding: var(--space-3) var(--space-2);
-    color: var(--text-secondary);
+    height: 40px;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--stroke-1) solid var(--workspace-border);
+    color: var(--text-tertiary);
     background: var(--workspace-page);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-label);
     font-weight: 500;
 }
 .canvas-script-editor-table .ant-table-thead > tr > th::before {
     display: none;
 }
 .canvas-script-editor-table .ant-table-tbody > tr > td {
-    padding: var(--space-4) var(--space-2);
+    padding: var(--space-3);
     vertical-align: top;
-    border-color: var(--workspace-border);
+    border-color: color-mix(in srgb, var(--workspace-border) 72%, transparent);
 }
 .canvas-script-editor-table .ant-table-body {
     overscroll-behavior: contain;
-    scrollbar-gutter: stable;
 }
 .canvas-script-editor-table .canvas-script-editor-row > td {
     background: var(--workspace-page);
@@ -172,7 +181,7 @@
     width: 100%;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-2);
+    gap: var(--space-1);
     padding: 0;
     border: 0;
     background: transparent;
@@ -185,24 +194,43 @@
     outline: var(--focus-ring-width) solid var(--control-selected-border);
     outline-offset: var(--space-1);
 }
-.canvas-script-editor-shot > span {
+.canvas-script-editor-shot-head {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: 6px;
 }
 .canvas-script-editor-shot strong {
-    font-size: var(--fs-heading);
+    font-size: var(--fs-ui);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 .canvas-script-editor-shot svg {
     color: var(--text-tertiary);
+    opacity: 0.45;
+    transition: opacity 150ms ease;
+}
+.canvas-script-editor-row:hover .canvas-script-editor-shot svg,
+.canvas-script-editor-row.is-editing .canvas-script-editor-shot svg {
+    opacity: 0.9;
+}
+.canvas-script-editor-shot-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
 }
 .canvas-script-editor-shot small,
 .canvas-script-editor-cell-audio {
     color: var(--text-secondary);
     font-size: var(--fs-label);
-    line-height: 1.5;
+    line-height: 1.45;
+}
+.canvas-script-editor-shot-status {
+    padding: 1px 6px;
+    border-radius: var(--r-xs, 4px);
+    background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro, 11px);
 }
 .canvas-script-editor-cell-copy {
     display: -webkit-box;
@@ -269,17 +297,13 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-5) var(--space-6) var(--space-4);
-}
-.canvas-script-editor-detail-header > div > span {
-    color: var(--text-secondary);
-    font-size: var(--fs-caption);
+    padding: var(--space-3) var(--space-5);
 }
 .canvas-script-editor-detail-header h3 {
     display: flex;
     align-items: baseline;
-    gap: var(--space-3);
-    margin: var(--space-1) 0 0;
+    gap: var(--space-2);
+    margin: 0;
     font-size: var(--fs-heading);
     font-weight: 600;
 }
@@ -292,59 +316,133 @@
 .canvas-script-editor-detail-header nav {
     display: flex;
     flex-shrink: 0;
+    align-items: center;
     gap: var(--space-1);
+}
+.canvas-script-editor-detail-header .canvas-node-composer-header-action {
+    color: var(--text-secondary);
+}
+.canvas-script-editor-detail-header .canvas-node-composer-header-action:hover,
+.canvas-script-editor-detail-header .canvas-node-composer-header-action[aria-expanded="true"] {
+    background: var(--library-surface-hover) !important;
+    color: var(--text-primary);
+}
+.canvas-script-editor-detail-header .canvas-node-composer-header-action:focus-visible {
+    outline-color: var(--control-selected-border);
 }
 .canvas-script-editor-back.ant-btn {
     display: none;
 }
 .canvas-script-editor-tabs {
     flex-shrink: 0;
-    margin: 0 var(--space-6) var(--space-4);
+    margin: 0 var(--space-5) var(--space-3);
 }
 .canvas-script-editor-detail-scroll {
     min-height: 0;
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 var(--space-6) var(--space-6);
-    scrollbar-gutter: stable;
+    padding: var(--space-1) var(--space-5) var(--space-5);
 }
 .canvas-script-editor-shot-settings,
 .canvas-script-editor-field-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
+    gap: var(--space-3);
 }
 .canvas-script-editor-field {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: var(--space-2);
-    margin-bottom: var(--space-5);
+    gap: 6px;
+    margin-bottom: 14px;
 }
 .canvas-script-editor-field > span:first-child {
     color: var(--text-secondary);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-label);
     font-weight: 500;
 }
-.canvas-script-editor-field .canvas-node-composer-input {
-    line-height: 1.6;
+.canvas-script-editor-field textarea.canvas-script-editor-textarea.ant-input {
+    padding: var(--space-2) var(--space-3);
+    border: var(--stroke-1) solid var(--workspace-border);
+    border-radius: var(--r-md);
+    background: var(--workspace-page);
+    color: var(--text-primary);
+    line-height: 1.65;
+    box-shadow: none;
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease,
+        background-color 150ms ease;
+}
+.canvas-script-editor-field textarea.canvas-script-editor-textarea.ant-input::placeholder {
+    color: var(--text-tertiary);
+    opacity: 0.72;
+}
+.canvas-script-editor-field textarea.canvas-script-editor-textarea.ant-input:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--text-primary) 22%, var(--workspace-border));
+}
+.canvas-script-editor-field textarea.canvas-script-editor-textarea.ant-input:focus {
+    border-color: var(--control-selected-border);
+    background: var(--workspace-page);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--control-selected-border) 16%, transparent);
+}
+.canvas-script-editor-field .ant-input-number,
+.canvas-script-editor-field .ant-select-selector {
+    background: var(--workspace-page) !important;
+    border-color: var(--workspace-border) !important;
 }
 .canvas-script-editor-field .ant-input-number {
     width: 100%;
 }
 .canvas-script-editor-advanced {
-    padding-top: var(--space-4);
-    border-top: var(--stroke-1) solid var(--workspace-border);
+    margin-top: var(--space-1);
+    overflow: hidden;
+    border: var(--stroke-1) solid var(--workspace-border);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--workspace-page) 52%, transparent);
 }
 .canvas-script-editor-advanced summary {
-    margin-bottom: var(--space-4);
-    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    color: var(--text-secondary);
+    font-size: var(--fs-caption);
     font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition:
+        color 150ms ease,
+        background-color 150ms ease;
+}
+.canvas-script-editor-advanced summary::-webkit-details-marker {
+    display: none;
+}
+.canvas-script-editor-advanced summary:hover {
+    color: var(--text-primary);
+    background: var(--library-surface-hover);
+}
+.canvas-script-editor-advanced summary::after {
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 150ms ease;
+    content: "";
+}
+.canvas-script-editor-advanced[open] summary::after {
+    transform: rotate(45deg);
+}
+.canvas-script-editor-advanced-body {
+    padding: var(--space-3) 14px 2px;
+    border-top: var(--stroke-1) solid var(--workspace-border);
 }
 .canvas-script-editor-detail-note,
 .canvas-script-editor-filter-notice {
-    margin: 0 0 var(--space-5);
+    margin: 0 0 var(--space-4);
     color: var(--text-secondary);
     font-size: var(--fs-caption);
     line-height: var(--lh-body);
@@ -358,6 +456,18 @@
 }
 .canvas-script-editor-detail-footer > .ant-btn:first-child {
     margin-right: auto;
+}
+.canvas-script-editor-discuss-btn.ant-btn {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+.canvas-script-editor-discuss-btn.ant-btn:hover:not(:disabled) {
+    color: var(--text-primary);
+    background: var(--library-surface-hover);
+}
+.canvas-script-editor-delete-btn.ant-btn:hover:not(:disabled) {
+    color: var(--status-error);
+    background: color-mix(in srgb, var(--status-error) 12%, transparent);
 }
 .canvas-script-editor-bulk {
     display: flex;
@@ -402,10 +512,6 @@
     color: var(--text-secondary);
     font-size: var(--fs-label);
 }
-.canvas-script-editor-escape-hint {
-    margin-left: auto;
-    white-space: nowrap;
-}
 .canvas-script-editor-empty {
     display: flex;
     align-items: center;
@@ -439,9 +545,6 @@
         display: inline-flex;
         margin-right: auto;
     }
-    .canvas-script-editor-detail-header > div > span {
-        display: none;
-    }
     .canvas-script-editor-detail-header {
         justify-content: flex-end;
     }
@@ -460,8 +563,7 @@
         gap: var(--space-2);
     }
     .canvas-script-editor-title > svg,
-    .canvas-script-editor-columns-trigger.ant-btn,
-    .canvas-script-editor-escape-hint {
+    .canvas-script-editor-columns-trigger.ant-btn {
         display: none;
     }
     .canvas-script-editor-toolbar > .ant-btn {

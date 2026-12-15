@@ -131,9 +131,9 @@ function sceneNodes(): CanvasNodeData[] {
         node("srcB", CanvasNodeType.Text, 0, 200, 100, 100),
         node("imgA", CanvasNodeType.Image, 0, 400, 100, 100, { content: IMAGE }),
         node("imgB", CanvasNodeType.Image, 0, 600, 100, 100, { content: IMAGE }),
-        node("cfgSrc", CanvasNodeType.Config, 0, 800, 100, 100, { generationMode: "image" }),
+        node("cfgSrc", CanvasNodeType.Frame, 0, 800, 100, 100),
         node("video", CanvasNodeType.Video, 1000, 0, 400, 225),
-        node("config", CanvasNodeType.Config, 2000, 0, 360, 420, { generationMode: "image" }),
+        node("config", CanvasNodeType.Image, 2000, 0, 360, 420, { previsSceneId: "test-preview" }),
         node("script", CanvasNodeType.Script, 3000, 0, 400, storyboardNodeHeight(ROWS.length), { storyboard: { rows: ROWS.map(storyboardRow) } } as CanvasNodeData["metadata"]),
         node("table", CanvasNodeType.BatchTable, 4000, 0, 1280, 560, { batchTable: { operation: "try_on", concurrency: 10, rows: [{ ...createBatchRow("try_on"), id: CELL_ROW }] } }),
         node("frame", CanvasNodeType.Frame, 5000, 0, 500, 500),
@@ -142,7 +142,7 @@ function sceneNodes(): CanvasNodeData[] {
 
 type Variant = "texts" | "dup" | "images" | "mixed" | "single";
 const SOURCES: Record<Variant, string[]> = { texts: ["srcA", "srcB"], dup: ["srcA", "srcB"], images: ["imgA", "imgB"], mixed: ["srcA", "imgA"], single: ["imgA", "cfgSrc"] };
-// 生成配置不能作为聚合连接源，两个入口都会先滤掉。
+// 背板不能作为聚合连接源，两个入口都会先滤掉。
 const eligibleSources = (variant: Variant) => SOURCES[variant].filter((id) => id !== "cfgSrc");
 const DUP_EDGES: CanvasConnection[] = [
     { id: "dup-a", fromNodeId: "srcA", toNodeId: "video" },
@@ -445,10 +445,10 @@ const ACTION_KEYS = ["configButton", "inputDown", "badge", "cellDrag", "cellPick
 const zeroCounters = (): Counters => ({ resize: 0, configButton: 0, inputDown: 0, badge: 0, cellDrag: 0, cellPick: 0, edge: 0, panel: 0, overlay: 0, viewport: 0, contextMenuClosed: 0 });
 
 function StubContent({ node, controllerRef, counters }: { node: CanvasNodeData; controllerRef: { current: Controller }; counters: Counters }) {
-    if (node.type === CanvasNodeType.Config) {
+    if (node.id === "config") {
         return (
             <div>
-                <span data-probe="config-body">图片配置</span>
+                <span data-probe="config-body">图片</span>
                 <button
                     type="button"
                     data-probe="config-button"

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Blocks, Brush, Globe, Image as ImageIcon, Music2, Notes, Palette, PanelTop, ScrollText, Settings2, Table2, Video } from "@/components/ui/icons";
+import { ArrowRightLeft, Blocks, Brush, Globe, Image as ImageIcon, Music2, Notes, Palette, PanelTop, ScrollText, Table2, Video } from "@/components/ui/icons";
 
 import { NODE_SPECS } from "@/constant/canvas";
 import { MEDIA_NODE_MIN_SIZE } from "@/lib/canvas/canvas-node-size";
@@ -65,16 +65,6 @@ const BUILTIN_NODE_TRAITS = {
         // 技能注入的是提示词文本，故按文本素材计。
         resourceKind: (node: CanvasNodeData) => (node.metadata?.skillSnapshot || node.metadata?.content ? "text" : null),
         inputKind: "text",
-    },
-    [CanvasNodeType.Config]: {
-        label: "生成配置",
-        icon: <Settings2 />,
-        minSize: DEFAULT_MIN_SIZE,
-        // 生成配置由连线时自动创建。
-        showInCreateMenu: false,
-        // 生成模式由用户在配置节点上选择，缺省按图片。
-        generationMode: (node: CanvasNodeData) => node.metadata?.generationMode || "image",
-        // 不设 inputKind：配置节点本身不是参考素材，不参与容量计数。
     },
     [CanvasNodeType.Video]: {
         label: "视频",

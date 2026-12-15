@@ -65,7 +65,7 @@ func migrateCanvasNodeScope(tx *gorm.DB, userID, canvasID string) error {
 	changedBefore := map[string]bool{}
 	changedScope := false
 	normalize := func(raw string) (string, bool, error) {
-		next, changed, err := canvasdoc.Canonicalize([]byte(raw))
+		next, changed, err := canvasdoc.CanonicalizePresentationNodes([]byte(raw))
 		if err != nil {
 			return "", false, err
 		}
@@ -256,7 +256,7 @@ func migrateCreationCanvasBaselines(tx *gorm.DB) error {
 	var rows []model.CreationRun
 	return tx.Where("approved_canvas_json IS NOT NULL AND approved_canvas_json <> ?", "").FindInBatches(&rows, canvasMigrationBatch, func(batch *gorm.DB, _ int) error {
 		for _, row := range rows {
-			next, changed, err := canvasdoc.Canonicalize([]byte(row.ApprovedCanvasJSON))
+			next, changed, err := canvasdoc.CanonicalizePresentationNodes([]byte(row.ApprovedCanvasJSON))
 			if err != nil {
 				return fmt.Errorf("creation_runs %q 的画布批准基线无效：%w", row.ID, err)
 			}

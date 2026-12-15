@@ -334,8 +334,6 @@ export const zhCN = {
         connected: "已连接 {{count}} 个节点{{suffix}}",
         configToConfig: "配置节点之间不能连接",
         tldrawLicenseMissing: "当前生产构建未配置 tldraw License Key，不能创建 tldraw 绘图",
-        runningHubDisabled: "RunningHub 工作流插件未启用",
-        runningHubWorkflow: "RunningHub 工作流",
         batchNoDrawing: "批量连接暂不支持创建绘图，请先连接到普通节点",
         createdConnectedWithReason: "已创建并连接 {{count}} 个源节点{{suffix}}：{{reason}}",
         createdConnected: "已创建节点并连接 {{count}} 个源节点{{suffix}}",

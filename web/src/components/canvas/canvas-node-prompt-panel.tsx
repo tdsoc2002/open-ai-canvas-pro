@@ -296,6 +296,7 @@ export function CanvasNodePromptPanel({
     const frameIds = canvasVideoFrameNodeIds(node.metadata, videoMode);
     const startFrameId = node.metadata?.videoStartFrameNodeId;
     const endFrameId = videoMode === "frames" ? node.metadata?.videoEndFrameNodeId : undefined;
+    const middleFrameIds = videoMode === "frames" ? (node.metadata?.videoMiddleFrameNodeIds ?? []) : [];
     const canMentionFrameReference = useCallback((item: CanvasResourceReference) => item.kind === "text" || item.kind === "skill" || (item.kind === "image" && (item.nodeId === startFrameId || item.nodeId === endFrameId)), [startFrameId, endFrameId]);
     const shelfReferences =
         videoMode === "text"
@@ -314,7 +315,9 @@ export function CanvasNodePromptPanel({
     const inputSummary = {
         ...summarizeReferences(usedReferences, Boolean(prompt.trim())),
         videoImageRoles: videoMode
-            ? usedReferences.filter((item) => item.kind === "image").map((item) => (showFrameSlots && item.nodeId === startFrameId ? "first_frame" : showFrameSlots && item.nodeId === endFrameId ? "last_frame" : "reference_image"))
+            ? usedReferences
+                  .filter((item) => item.kind === "image")
+                  .map((item) => (showFrameSlots && item.nodeId === startFrameId ? "first_frame" : showFrameSlots && item.nodeId === endFrameId ? "last_frame" : middleFrameIds.includes(item.nodeId) ? "middle_frame" : "reference_image"))
             : undefined,
     };
     const availableInputSummary = usedReferences === inputReferences ? inputSummary : summarizeReferences(inputReferences, Boolean(prompt.trim()));
@@ -578,17 +581,17 @@ export function CanvasNodePromptPanel({
             ...(next !== "edit" && nextProfile?.ratios.length && !nextProfile.ratios.includes(config.size) ? { size: nextProfile.defaultRatio } : {}),
             videoStartFrameNodeId: isVideoFrameReferenceMode(next) ? keptStartFrame : undefined,
             videoEndFrameNodeId: next === "frames" ? keptEndFrame : undefined,
+            videoMiddleFrameNodeIds: next === "frames" && profile?.references.middleFrames ? middleFrameIds.filter((id) => id !== keptStartFrame && id !== keptEndFrame) : undefined,
         };
     };
 
-    const editVideoRequired = t("canvasC.videoPromptTools.editVideoRequired");
     const videoModeDisabledReason = (next: CanvasVideoReferenceMode) => {
         if (!supportedVideoModes.includes(next)) return "当前模型不支持此模式。";
         if (isRunning && next !== videoMode) return "生成中无法切换模式。";
         if (next === "text") return textModeInputIssue;
         if (next === "image") return imageModeInputIssue;
         if (next === "frames") return frameMediaIssue;
-        if (next === "edit") return hasVideoInput ? editSourceIssue : editVideoRequired;
+        if (next === "edit") return hasVideoInput ? editSourceIssue : t("canvasC.videoPromptTools.editVideoRequired");
         if (next === "all" && hasMedia) {
             return canvasVideoModelModeIssue(config, config.model, {
                 mode: next,
@@ -634,8 +637,7 @@ export function CanvasNodePromptPanel({
         const options = menuModes
             .map((value) => {
                 const disabledReason = videoModeDisabledReason(value);
-                const showTooltip = value === "edit" && disabledReason === editVideoRequired;
-                return { value, label: labels[value], disabled: Boolean(disabledReason), disabledReason, showTooltip, title: showTooltip ? "" : undefined };
+                return { value, label: labels[value], disabled: Boolean(disabledReason), disabledReason, title: disabledReason ? "" : undefined };
             })
             .sort((left, right) => Number(right.disabled) - Number(left.disabled));
         return (
@@ -658,13 +660,10 @@ export function CanvasNodePromptPanel({
                     const content = (
                         <span className="canvas-video-reference-mode-option">
                             <OptionIcon className="canvas-video-reference-mode-option-icon" aria-hidden />
-                            <span>
-                                {option.data.label}
-                                {option.data.disabledReason && !option.data.showTooltip ? <span className="canvas-video-reference-mode-option-reason">{option.data.disabledReason}</span> : null}
-                            </span>
+                            <span>{option.data.label}</span>
                         </span>
                     );
-                    return option.data.showTooltip ? (
+                    return option.data.disabledReason ? (
                         <AntTooltip title={option.data.disabledReason} placement="right" mouseEnterDelay={0} styles={{ container: { minHeight: 0, paddingBlock: "var(--space-1)", paddingInlineEnd: "var(--space-1)" } }}>
                             {content}
                         </AntTooltip>
@@ -942,6 +941,7 @@ export function CanvasNodePromptPanel({
                                     metadata={videoMode === "image" ? { ...node.metadata, videoEndFrameNodeId: undefined } : node.metadata}
                                     frameOptions={videoFrameOptions}
                                     singleFrame={videoMode === "image" || !supportedVideoModes.includes("frames")}
+                                    middleFrameLimit={videoMode === "frames" && videoProfile?.references.middleFrames ? Math.max(0, videoProfile.references.maxImages - 2) : 0}
                                     disabled={referenceUploadDisabled}
                                     onMetadataChange={(patch) => onConfigChange(node.id, patch)}
                                     onUploadFrame={uploadReference ? chooseReferenceFile : undefined}

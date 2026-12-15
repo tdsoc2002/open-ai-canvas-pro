@@ -167,7 +167,7 @@ export function CanvasZoomControls({
         const close = (event: PointerEvent) => {
             if (event.target instanceof Node && !panelRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) setPrecisionOpen(false);
         };
-        const closeOnEscape = (event: KeyboardEvent) => {
+        const closeOnEscape = (event: globalThis.KeyboardEvent) => {
             if (event.key !== "Escape") return;
             event.stopPropagation();
             setPrecisionOpen(false);

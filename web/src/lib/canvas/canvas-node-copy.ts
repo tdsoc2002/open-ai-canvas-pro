@@ -151,6 +151,8 @@ export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyM
         metadata.imageLayer = { ...node.metadata.imageLayer, groupId };
         metadata.batchRootId = groupId;
     }
+    delete metadata.creationRootId;
+    if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) metadata.independentCreation = true;
     delete metadata.versionOfNodeId;
     delete metadata.versionLabel;
     delete metadata.versionPrimary;

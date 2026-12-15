@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
-import type { RefObject } from "react";
 
-import { CanvasSelectionToolbar } from "@/components/canvas/canvas-workspace-overlays";
+import { CanvasSelectionToolbar, type CanvasSelectionToolbarAnchor } from "@/components/canvas/canvas-workspace-overlays";
 import { FloatingDock } from "@/components/ui/aceternity/floating-dock";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
@@ -9,10 +8,7 @@ import { resolveToolbarEntries, type ToolContext, type ToolbarHandlers } from "@
 import type { CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { useActiveTheme } from "@/stores/use-theme-store";
 
-type CanvasProjectSelectionToolbarProps = {
-    anchorRef: RefObject<HTMLDivElement | null>;
-    containerRef: RefObject<HTMLDivElement | null>;
-    count: number;
+type CanvasProjectSelectionToolbarProps = CanvasSelectionToolbarAnchor & {
     selectedVideoCount: number;
     mergingVideos: boolean;
     onAlign: (mode: CanvasAlignmentMode) => void;
@@ -26,9 +22,10 @@ type CanvasProjectSelectionToolbarProps = {
 };
 
 export function CanvasProjectSelectionToolbar({
-    anchorRef,
+    bounds,
     containerRef,
-    count,
+    viewport,
+    viewportSize,
     selectedVideoCount,
     mergingVideos,
     onAlign,
@@ -55,7 +52,7 @@ export function CanvasProjectSelectionToolbar({
     } as Partial<ToolbarHandlers> as ToolbarHandlers;
 
     const ctx: ToolContext = {
-        selectedCount: count,
+        selectedCount: bounds.count,
         selectedNodeTypes: new Set(),
         selectedVideoCount,
         canvasTool: "move",
@@ -75,7 +72,7 @@ export function CanvasProjectSelectionToolbar({
     const items = resolveToolbarEntries("selection", ctx);
 
     return (
-        <CanvasSelectionToolbar anchorRef={anchorRef} containerRef={containerRef} count={count}>
+        <CanvasSelectionToolbar bounds={bounds} containerRef={containerRef} viewport={viewport} viewportSize={viewportSize}>
             <FloatingDock items={items} size="compact" className="canvas-floating-dock" style={canvasDockStyle(theme)} ariaLabel={t("canvasPage.selectionToolbar.ariaLabel")} />
         </CanvasSelectionToolbar>
     );

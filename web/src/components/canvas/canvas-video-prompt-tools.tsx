@@ -27,6 +27,7 @@ type CanvasVideoPromptToolsProps = {
     metadata?: CanvasNodeMetadata;
     frameOptions: VideoFrameOption[];
     singleFrame?: boolean;
+    middleFrameLimit?: number;
     onMetadataChange: (patch: Partial<CanvasNodeMetadata>) => void;
     referenceMode?: "frames" | "all";
     referenceSummary?: { imageCount: number; videoCount: number; audioCount: number };
@@ -48,11 +49,12 @@ function frameSlotAt(target: EventTarget): FrameSlot | undefined {
     if (slot === "start" || slot === "end") return slot;
 }
 
-export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChange, referenceMode = "frames", referenceSummary, singleFrame, disabled, thumbnailSlots, onUploadFrame }: CanvasVideoPromptToolsProps) {
+export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChange, referenceMode = "frames", referenceSummary, singleFrame, middleFrameLimit = 0, disabled, thumbnailSlots, onUploadFrame }: CanvasVideoPromptToolsProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const startFrame = metadata?.videoStartFrameNodeId || EMPTY_FRAME_VALUE;
     const endFrame = metadata?.videoEndFrameNodeId || EMPTY_FRAME_VALUE;
+    const middleFrames = middleFrameLimit ? (metadata?.videoMiddleFrameNodeIds ?? []) : [];
     const hasStartFrame = frameOptions.some((item) => item.nodeId === startFrame);
     const hasEndFrame = frameOptions.some((item) => item.nodeId === endFrame);
     const canDragFrames = Boolean(thumbnailSlots && !singleFrame && !disabled);
@@ -135,7 +137,7 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
             <FrameMenu
                 label={t("canvasC.videoPromptTools.startFrame")}
                 value={startFrame}
-                options={frameOptions.filter((item) => item.nodeId !== endFrame)}
+                options={frameOptions.filter((item) => item.nodeId !== endFrame && !middleFrames.includes(item.nodeId))}
                 theme={theme}
                 disabled={disabled}
                 thumbnail={thumbnailSlots}
@@ -143,6 +145,24 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
                 onUpload={onUploadFrame ? () => onUploadFrame("videoStartFrameNodeId") : undefined}
                 onChange={(value) => setFrame("videoStartFrameNodeId", value)}
             />
+            {middleFrameLimit > 0 &&
+                [...middleFrames, ...(middleFrames.length < middleFrameLimit && frameOptions.some((item) => item.nodeId !== startFrame && item.nodeId !== endFrame && !middleFrames.includes(item.nodeId)) ? [EMPTY_FRAME_VALUE] : [])].map((frame, index) => (
+                    <FrameMenu
+                        key={index}
+                        label={`中间帧 ${index + 1}`}
+                        value={frame}
+                        options={frameOptions.filter((item) => item.nodeId !== startFrame && item.nodeId !== endFrame && (item.nodeId === frame || !middleFrames.includes(item.nodeId)))}
+                        theme={theme}
+                        disabled={disabled}
+                        thumbnail={thumbnailSlots}
+                        onChange={(value) => {
+                            const next = [...middleFrames];
+                            if (value === EMPTY_FRAME_VALUE) next.splice(index, 1);
+                            else next[index] = value;
+                            onMetadataChange({ videoMiddleFrameNodeIds: next });
+                        }}
+                    />
+                ))}
             {!singleFrame && (
                 <button
                     type="button"
@@ -159,7 +179,7 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
                 <FrameMenu
                     label={t("canvasC.videoPromptTools.endFrame")}
                     value={endFrame}
-                    options={singleFrame ? [] : frameOptions.filter((item) => item.nodeId !== startFrame)}
+                    options={singleFrame ? [] : frameOptions.filter((item) => item.nodeId !== startFrame && !middleFrames.includes(item.nodeId))}
                     theme={theme}
                     disabled={disabled}
                     thumbnail={thumbnailSlots}

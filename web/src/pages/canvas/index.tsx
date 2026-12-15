@@ -1,4 +1,5 @@
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { useTeamCanvasCosts } from "./use-team-canvas-costs";
 import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -159,6 +160,7 @@ export default function CanvasPage() {
     }, [keyword, projectFilter, projects, sort, userId]);
     const projectNames = useMemo(() => new Map((projectQuery.data?.projects || []).map(({ project }) => [project.id, project.name])), [projectQuery.data]);
     const visibleProjects = userId ? filteredProjects : filteredProjects.slice(0, loadedProjectCount);
+    const canvasCosts = useTeamCanvasCosts(visibleProjects.map((project) => project.id));
     const hasRenderableProjects = visibleProjects.length > 0;
     const folders = foldersQuery.data?.folders ?? [];
     const activeFolder = folders.find((folder) => folder.id === folderId);
@@ -634,6 +636,7 @@ export default function CanvasPage() {
                             ))}
                             {visibleProjects.map((project) => (
                                 <CanvasFolderCard
+                                    cost={canvasCosts.get(project.id)}
                                     key={project.id}
                                     project={project}
                                     projectName={project.projectId ? projectNames.get(project.projectId) || "未同步项目" : undefined}

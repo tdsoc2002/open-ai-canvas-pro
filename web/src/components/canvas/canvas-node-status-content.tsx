@@ -100,6 +100,7 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
     const taskPhase = taskId ? generationTaskPhase(displayTask) : "submitting";
     const statusUnconfirmed = Boolean(diagnostic && (taskPhase === "queued" || taskPhase === "generating"));
     const phase: GenerationPhase = statusUnconfirmed ? "uncertain" : taskPhase;
+    const waitingForSubmission = !taskId && metadata?.serverDelivery && metadata.taskClientOperationId && !metadata.errorDetails;
     const waitingForStatus = Boolean(taskId && !metadata?.taskStatus);
     const kind = canvasNodeGenerationKind(node.type);
     const uncertain = phase === "uncertain";
@@ -116,7 +117,7 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
                 ? workflow.stage === "planning"
                     ? "正在规划拆层"
                     : `正在拆层 · 共 ${workflow.total} 张`
-                : metadata?.experimentalLayerPlan?.progress || (waitingForStatus ? "正在同步任务状态" : generationPhaseLabel(phase, kind, metadata?.taskStage)));
+                : metadata?.experimentalLayerPlan?.progress || (waitingForSubmission ? "等待提交" : waitingForStatus ? "正在同步任务状态" : generationPhaseLabel(phase, kind, metadata?.taskStage)));
     const saving = !attention && phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined;
     const startedAt = saving && !diagnostic ? metadata?.taskCreatedAt : undefined;
     const elapsed = useTaskElapsed(startedAt);

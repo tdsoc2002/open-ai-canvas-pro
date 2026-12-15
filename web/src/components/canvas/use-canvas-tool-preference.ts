@@ -13,9 +13,3 @@ export function useCanvasToolPreference(name: string, model?: string) {
     }
     return [choices[key] ?? stored, select] as const;
 }
-
-export function useVideoProcessingModel(operation: string, models: readonly string[], selectRegion = false) {
-    const [preferred, select] = useCanvasToolPreference(`video-${operation}${selectRegion ? "-region" : ""}-model`);
-    const model = models.find((item) => item === preferred) ?? models[0] ?? "";
-    return [model, select] as const;
-}

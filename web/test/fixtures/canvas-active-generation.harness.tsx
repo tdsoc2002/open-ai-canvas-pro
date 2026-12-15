@@ -61,10 +61,7 @@ async function waitForText(read: () => string | null | undefined, value: string)
 }
 
 test("浮层显示 7 个进行中和 5 行，已展示任务结束后降为 6 个并补位", async () => {
-    const tasks = Array.from({ length: 7 }, (_, i) => {
-        const id = `Task ${i + 1}`;
-        return { ...queuedTask(id), stage: id };
-    });
+    const tasks = Array.from({ length: 7 }, (_, i) => queuedTask(`Task ${i + 1}`));
     const first = tasks[0];
     const finished = Promise.withResolvers<void>();
     let firstTaskReads = 0;
@@ -89,14 +86,14 @@ test("浮层显示 7 个进行中和 5 行，已展示任务结束后降为 6 �
                 </QueryClientProvider>,
             ),
         );
-        await waitForText(() => header()?.textContent, "7 个进行中");
-        await act(async () => header()?.dispatchEvent(new Event("click", { bubbles: true })));
+        await waitForText(() => header()?.textContent, "· 7");
+        expect(header()?.getAttribute("title")).toContain("7 个进行中");
         expect(list()?.querySelectorAll("article")).toHaveLength(5);
         expect(list()?.textContent).not.toContain("Task 6");
 
         first.status = "succeeded";
         finished.resolve();
-        await waitForText(() => header()?.textContent, "6 个进行中");
+        await waitForText(() => header()?.textContent, "· 6");
         expect(list()?.querySelectorAll("article")).toHaveLength(5);
         expect(list()?.textContent).toContain("Task 6");
         expect(list()?.textContent).not.toContain("Task 1");
@@ -119,11 +116,9 @@ test("打开画布后同步进来的超分节点从排队过渡到状态待确�
     const delivered: CanvasNodeData = { ...pending, metadata: { ...pending.metadata, status: "success", taskStatus: "succeeded", storageKey: "resource:upscaled" } };
     const failInitialRead = Promise.withResolvers<void>();
     const finishTask = Promise.withResolvers<void>();
-    const deliverResult = Promise.withResolvers<void>();
     let reads = 0;
     const editor: { replaceNodes?: (nodes: CanvasNodeData[]) => void } = {};
     const refresh = spyOn(userDataSync, "refreshCanvasAfterAgent").mockImplementation(async () => {
-        await deliverResult.promise;
         editor.replaceNodes!([delivered]);
         return undefined;
     });
@@ -172,15 +167,12 @@ test("打开画布后同步进来的超分节点从排队过渡到状态待确�
 
         Object.assign(task, { status: "succeeded", canvasDelivery: { state: "confirmed", revision: 1 } });
         finishTask.resolve();
-        await waitForText(() => host.textContent, "原件已保存，正在同步画布");
-        deliverResult.resolve();
         await waitForText(() => host.querySelector("output")?.textContent, "success");
         expect(host.textContent).not.toContain("排队中");
         expect(refresh).toHaveBeenCalledWith("board", "sync");
     } finally {
         failInitialRead.resolve();
         finishTask.resolve();
-        deliverResult.resolve();
         refresh.mockRestore();
     }
 });

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode, type 
 import { BookOpenCheck, Brush, FileText, Image as ImageIcon, Music2, Video } from "@/components/ui/icons";
 
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
-import { CachedResourceImage } from "@/components/cached-resource-image";
 import type { VideoPlaybackRequest } from "@/components/video-player";
 import { canvasRichTextHTML } from "@/lib/canvas/canvas-rich-text";
 import { isMarkdownText } from "@/lib/canvas/canvas-text-format";
@@ -62,7 +61,6 @@ export type CanvasNodeContentProps = {
 /** 由页面 renderNodeContent 渲染的节点；CanvasNode 的 memo 只对这些节点比较该回调。 */
 export function canvasNodeUsesCustomContent(node: CanvasNodeData, isEditingContent = false) {
     return (
-        node.type === CanvasNodeType.Config ||
         node.type === CanvasNodeType.Script ||
         node.type === CanvasNodeType.BatchTable ||
         Boolean(node.metadata?.previsSceneId) ||
@@ -89,17 +87,16 @@ export function canvasNodeRendersStatusContent(node: CanvasNodeData, options: { 
 
 export function CanvasNodeContent(props: CanvasNodeContentProps) {
     if (props.node.metadata?.fileUpload) return <CanvasFileUploadContent node={props.node} theme={props.theme} reduceMotion={props.disableMediaEffects} />;
-    // Preserve the decoded image across LOD changes; only its surrounding
-    // controls and batch previews become lighter in overview mode.
+    if (props.renderLOD === "shell") return <CanvasNodeShellContent node={props.node} theme={props.theme} />;
+    // 预览与完整节点直接返回同一媒体组件，缩放时不重挂图片、视频封面或播放器。
     if (props.node.type === CanvasNodeType.Image && props.renderLOD !== "full" && (props.node.metadata?.content || props.node.metadata?.storageKey)) {
         return <ImageNodeContent {...props} />;
     }
-    if (props.renderLOD === "shell") return <CanvasNodeShellContent node={props.node} theme={props.theme} />;
     if (props.renderLOD === "preview") {
-        const { node } = props;
-        // 与完整节点返回同一组件，缩放时保留已加载的封面。
-        if (node.type === CanvasNodeType.Video && (node.metadata?.content || node.metadata?.storageKey) && node.metadata?.status !== "loading" && node.metadata?.status !== "error") return <VideoNodeContent {...props} />;
-        return <CanvasNodePreviewContent node={node} theme={props.theme} />;
+        const { node, theme } = props;
+        if (node.type === CanvasNodeType.Video && node.metadata?.status === "loading") return <LoadingContent node={node} theme={theme} />;
+        if (node.type === CanvasNodeType.Video && (node.metadata?.content || node.metadata?.storageKey) && node.metadata?.status !== "error") return <VideoNodeContent {...props} />;
+        return <CanvasNodeShellContent node={node} theme={theme} />;
     }
     const hasCustomContent = canvasNodeUsesCustomContent(props.node, props.isEditingContent);
     if (hasCustomContent && props.renderNodeContent) return props.renderNodeContent(props.node);
@@ -134,26 +131,6 @@ function CanvasNodeShellContent({ node, theme }: { node: CanvasNodeData; theme: 
             </span>
         </div>
     );
-}
-
-function CanvasNodePreviewContent({ node, theme }: { node: CanvasNodeData; theme: CanvasTheme }) {
-    if (node.type === CanvasNodeType.Video && node.metadata?.status === "loading") return <LoadingContent node={node} theme={theme} />;
-    if (node.type === CanvasNodeType.Image && (node.metadata?.content || node.metadata?.storageKey)) {
-        return (
-            <CachedResourceImage
-                storageKey={node.metadata?.storageKey}
-                src={node.metadata?.previewContent || node.metadata?.content}
-                variant="thumbnail"
-                alt={node.title}
-                loading="lazy"
-                decoding="async"
-                draggable={false}
-                className="pointer-events-none block size-full select-none object-contain"
-                fallback={<CanvasNodeShellContent node={node} theme={theme} />}
-            />
-        );
-    }
-    return <CanvasNodeShellContent node={node} theme={theme} />;
 }
 
 function PluginCanvasNodeContent({ node, theme, renderer, schema }: CanvasNodeContentProps & { renderer: "declarative" | "sandbox"; schema: Record<string, unknown> }) {
@@ -192,7 +169,6 @@ const nodeContentRenderers: Partial<Record<string, (props: CanvasNodeContentProp
     [CanvasNodeType.Script]: UnknownNodeContent,
     [CanvasNodeType.Skill]: SkillContent,
     [CanvasNodeType.Image]: ImageNodeContent,
-    [CanvasNodeType.Config]: EmptyImageContent,
     [CanvasNodeType.Video]: VideoNodeContent,
     [CanvasNodeType.Audio]: AudioNodeContent,
     [CanvasNodeType.Drawing]: DrawingContent,

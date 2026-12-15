@@ -171,6 +171,25 @@ test("预览只保留照片浮层，标题仅用于可访问名称，不显示�
     }
 });
 
+test("原始像素按设备像素比换算，适应窗口重置预览且不改变画布", async () => {
+    const f = await fixture();
+    try {
+        await f.load();
+        const image = f.image();
+        Object.defineProperty(image, "naturalWidth", { value: 3200 });
+        image.getBoundingClientRect = () => new dom.DOMRect(0, 0, 800 * transform(image).scale, 600) as unknown as DOMRect;
+        await wheel(image, -100, { clientX: 650, clientY: 300 });
+        const [fit, pixels] = f.surface().querySelectorAll("button");
+        await act(async () => pixels.click());
+        expect(transform(image).scale).toBeCloseTo(4 / window.devicePixelRatio);
+        await act(async () => fit.click());
+        expect(transform(image)).toEqual({ x: 0, y: 0, scale: 1 });
+        expect(f.viewportChanges).toEqual([]);
+    } finally {
+        await f.dispose();
+    }
+});
+
 test("滚轮围绕鼠标放大和缩小，阻止默认操作及底层画布/文档事件", async () => {
     const f = await fixture();
     try {

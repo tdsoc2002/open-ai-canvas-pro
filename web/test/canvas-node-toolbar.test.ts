@@ -104,21 +104,32 @@ describe("canvas node toolbar model", () => {
         expect(tools.find((tool) => tool.id === "resize")?.active).toBe(false);
     });
 
-    test("keeps video primary actions compact and moves secondary processing into a menu", () => {
+    test("orders video shortcuts by purpose and keeps secondary processing in the menu", () => {
         const ctx = createNodeContext({ id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { content: "video.mp4" } });
-        const received: CanvasNodeData[] = [];
-        ctx.handlers.onNodeRemakeVideo = (node) => received.push(node);
+        const received: Array<[string, CanvasNodeData]> = [];
+        ctx.handlers.onNodeSendVideoToAgent = (node) => received.push(["agent", node]);
+        ctx.handlers.onNodeDepthVideo = () => {};
+        ctx.handlers.onNodeEnhanceVideo = () => {};
+        ctx.handlers.onNodeRemakeVideo = (node) => received.push(["remake", node]);
+        ctx.handlers.onNodeViewVideo = (node) => received.push(["preview", node]);
         const tools = resolveToolbarTools("node-hover", ctx);
         const groups = new Map(tools.map((tool) => [tool.id, resolveNodeToolbarPlacement(tool, ctx).group]));
 
         const primary = tools.filter((tool) => groups.get(tool.id) === "primary").sort((left, right) => resolveNodeToolbarPlacement(left, ctx).order - resolveNodeToolbarPlacement(right, ctx).order);
-        expect(primary.map((tool) => tool.id)).toEqual(["remakeVideo", "trimRegenerate"]);
-        expect(primary[0].displayLabel).toBe("视频复刻");
+        expect(primary.map((tool) => tool.id)).toEqual(["sendVideoToAgent", "depthVideo", "enhanceVideo", "remakeVideo"]);
+        expect(groups.has("trimRegenerate")).toBe(false);
+        expect(primary[3].displayLabel).toBe("视频复刻");
         expect(received).toEqual([]);
         primary[0].run(ctx);
-        expect(received).toEqual([ctx.node!]);
-        expect([...groups].filter(([, group]) => group === "process").map(([id]) => id)).toEqual(["extractFrames", "extractAudio"]);
-        expect(groups.get("download")).toBe("utility");
+        primary[3].run(ctx);
+        tools.find((tool) => tool.id === "viewVideo")!.run(ctx);
+        expect(received).toEqual([
+            ["agent", ctx.node!],
+            ["remake", ctx.node!],
+            ["preview", ctx.node!],
+        ]);
+        expect([...groups].filter(([, group]) => group === "process").map(([id]) => id)).toEqual(["extractAudio", "extractFrames"]);
+        expect([...groups].filter(([, group]) => group === "utility").map(([id]) => id)).toEqual(["download", "viewVideo"]);
         expect(groups.has("timeline")).toBe(false);
         expect(groups.has("subtitles")).toBe(false);
         expect(groups.get("uploadVideo")).toBe("more");

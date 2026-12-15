@@ -1,4 +1,6 @@
 import { nanoid } from "nanoid";
+import { teamShotMetadata } from "@/lib/canvas/team-shot";
+import { workspaceTeamId } from "@/lib/workspace-routes";
 import { message } from "antd";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasBatchTableData, type CanvasBatchRow, type StoryboardRow } from "@/types/canvas";
 import { parseBackendGenerationResult, runBackendGenerationTask } from "@/services/api/generation-task";
@@ -408,7 +410,7 @@ export async function handleListGenerate(options: HandleListGenerateOptions) {
         await runBackendGenerationTask({
             projectId,
             clientOperationId,
-            metadata: { nodeId: batchNodeId, sourceNodeId, edit: "list", serverDelivery: true },
+            metadata: { nodeId: batchNodeId, sourceNodeId, edit: "list", serverDelivery: true, ...(workspaceTeamId ? teamShotMetadata(sourceNode, nodes, connections) : {}) },
             mode: "text",
             prompt: fullPrompt,
             config: listConfig,

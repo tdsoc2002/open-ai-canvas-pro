@@ -19,7 +19,6 @@ import {
     RotateCcw,
     ScanSearch,
     ScrollText,
-    Settings2,
     ShieldAlert,
     ShieldCheck,
     Star,
@@ -34,10 +33,10 @@ import { useAssetStore } from "@/stores/use-asset-store";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { CanvasImageLayerControls } from "./canvas-image-layer-controls";
 import type { VideoPlaybackRequest } from "@/components/video-player";
-import { isCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
+import { isCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
 import { STORYBOARD_MIN_NODE_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
 import { currentMediaVersion, hasMediaVersionHistory } from "@/lib/canvas/canvas-media-versions";
@@ -56,12 +55,13 @@ import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 const NODE_EXTERNAL_HEADER_MIN_SCALE = 0.35;
+export const CanvasNodeScaleContext = React.createContext(1);
 
 type CanvasNodeProps = {
     data: CanvasNodeData;
     renderLOD?: CanvasNodeRenderLOD;
     dragOffset?: Position;
-    scale: number;
+    scale?: number;
     isSelected: boolean;
     mediaPlayback?: VideoPlaybackRequest;
     isRelated: boolean;
@@ -111,7 +111,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     data,
     renderLOD = "full",
     dragOffset,
-    scale,
+    scale: explicitScale,
     isSelected,
     mediaPlayback,
     isRelated,
@@ -166,7 +166,6 @@ export const CanvasNode = React.memo(function CanvasNode({
     const hasVideoContent = isVideoNode && Boolean(data.metadata?.content);
     const hasAudioContent = data.type === CanvasNodeType.Audio && Boolean(data.metadata?.content || data.metadata?.storageKey);
     const mediaDimensionLabel = formatMediaDimensionLabel(data, hasImageContent || hasVideoContent);
-    const isComposerNode = data.type === CanvasNodeType.Config;
     const hasMediaContent = hasImageContent || hasVideoContent || hasAudioContent;
     const producedModelStored = data.metadata?.producedModel;
     const showProducedModel = showImageInfo && hasMediaContent && Boolean(producedModelStored);
@@ -183,7 +182,9 @@ export const CanvasNode = React.memo(function CanvasNode({
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const showConnectionRails = !isConnecting && (hovered || isSelected || isFocusRelated);
     const mediaActive = Boolean(mediaPlayback);
-    const effectiveRenderLOD: CanvasNodeRenderLOD = renderLOD === "full" || hovered || isEditingContent || isEditingTitle || mediaActive ? "full" : renderLOD;
+    const effectiveRenderLOD: CanvasNodeRenderLOD = renderLOD === "full" || hovered || isEditingContent || isEditingTitle || mediaActive || isConnectionTarget ? "full" : renderLOD;
+    // 远景节点由世界层整体缩放，只有显示控件时才订阅精确比例。
+    const scale = explicitScale ?? (effectiveRenderLOD === "full" || forceInputMounted ? React.use(CanvasNodeScaleContext) : 1);
     const showChrome = effectiveRenderLOD === "full" && !(isBatchChild && batchClosing);
     const showOverviewOutline = renderLOD !== "full" && !isSelected;
     const overviewOutlineWidth = "calc(var(--stroke-1) * var(--canvas-live-inverse-scale, 1))";
@@ -254,6 +255,11 @@ export const CanvasNode = React.memo(function CanvasNode({
     useCanvasConnectionTilt(nodeRef, shellRef, connectionTilt);
     // 只在挂载时读一次：Agent 刚建的节点带着错开的延迟入场，之后的重渲染不再重放。
     const [entranceDelay] = useState(() => agentNodeEntranceDelay(data.id));
+    const enterNode = (event: React.MouseEvent<HTMLDivElement>) => {
+        if (hovered || isCanvasGestureActive(event.currentTarget)) return;
+        setHovered(true);
+        onHoverStart(data.id);
+    };
 
     return (
         <div
@@ -272,11 +278,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                     ...(entranceDelay === null ? {} : { "--agent-enter-delay": `${entranceDelay}ms` }),
                 } as CSSProperties
             }
-            onMouseEnter={() => {
-                setHovered(true);
-                onHoverStart(data.id);
-            }}
+            onMouseEnter={enterNode}
+            onMouseMove={hovered ? undefined : enterNode}
             onMouseLeave={() => {
+                if (!hovered) return;
                 setHovered(false);
                 onHoverEnd(data.id);
             }}
@@ -326,8 +331,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                     {
                         background: hasImageContent || hasVideoContent ? "transparent" : theme.node.fill,
                         // 固定占位但不绘制描边，避免聚焦切换时边框宽度变化造成白边跳动。
-                        border: isComposerNode ? "0" : "1px solid transparent",
-                        boxShadow: isComposerNode || !showChrome || isSelected ? "none" : isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
+                        border: "1px solid transparent",
+                        boxShadow: !showChrome || isSelected ? "none" : isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
                         outline: showOverviewOutline ? `${overviewOutlineWidth} solid ${isActive ? theme.node.activeStroke : theme.node.placeholder}` : undefined,
                         outlineOffset: showOverviewOutline ? `calc(-1 * ${overviewOutlineWidth})` : undefined,
                     } as React.CSSProperties
@@ -360,7 +365,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         onToggleBatch?.(data.id);
                         return;
                     }
-                    if (data.type === CanvasNodeType.Image && hasImageContent) {
+                    if (data.type === CanvasNodeType.Image && (hasImageContent || data.metadata?.storageKey)) {
                         event.stopPropagation();
                         onViewImage?.(data);
                         return;
@@ -386,7 +391,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                 }}
             >
                 <div
-                    className={`relative flex h-full w-full items-center justify-center rounded-[inherit] ${isBatchRoot || data.type === CanvasNodeType.Script || data.type === CanvasNodeType.BatchTable || isComposerNode ? "overflow-visible" : "overflow-hidden"}`}
+                    className={`relative flex h-full w-full items-center justify-center rounded-[inherit] ${isBatchRoot || data.type === CanvasNodeType.Script || data.type === CanvasNodeType.BatchTable ? "overflow-visible" : "overflow-hidden"}`}
                     tabIndex={canPlayVideo ? -1 : undefined}
                     onMouseDown={mediaActive && canPlayVideo && !isConnecting && onMediaPlayRequest ? (event) => onMouseDown(event, data.id, onMediaPlayRequest) : undefined}
                     style={
@@ -479,7 +484,6 @@ export const CanvasNode = React.memo(function CanvasNode({
                         {data.type === CanvasNodeType.Image && hasImageContent && data.metadata?.assetId ? <ArkCertificationBadge assetId={data.metadata.assetId} storageKey={data.metadata.storageKey} /> : null}
                         {showStorageBadge ? <ResourceStorageBadge storageKey={data.metadata?.storageKey} active={isActive} /> : null}
                         {data.metadata?.imageLayerGroup && !readOnly ? <CanvasImageLayerControls node={data} /> : null}
-                        {data.metadata?.imageLayerGroup && !readOnly ? <CanvasImageLayerControls node={data} /> : null}
                         {isBatchChild && !data.metadata?.imageLayer && !data.metadata?.layerExtraction && !readOnly ? (
                             <BatchPrimaryBadge visible={batchPrimary || hovered || isSelected} selected={batchPrimary} theme={theme} onSelect={() => onSetBatchPrimary?.(data)} />
                         ) : null}
@@ -539,7 +543,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             {(showChrome || forceInputMounted) && !readOnly && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.BatchTable ? (
                 <ConnectionSideRail side="left" scale={scale} theme={theme} visible={showConnectionRails} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "target", undefined, anchorRatio)} />
             ) : null}
-            {showChrome && !readOnly && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.Config && showOutputConnection ? (
+            {showChrome && !readOnly && data.type !== CanvasNodeType.Script && showOutputConnection ? (
                 <ConnectionSideRail side="right" scale={scale} theme={theme} visible={showConnectionRails} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "source", undefined, anchorRatio)} />
             ) : null}
         </div>
@@ -926,7 +930,6 @@ function nodeTypeIcon(node: CanvasNodeData) {
     if (type === CanvasNodeType.Audio) return Music2;
     if (type === CanvasNodeType.Drawing) return Brush;
     if (type === CanvasNodeType.Script) return ScrollText;
-    if (type === CanvasNodeType.Config) return Settings2;
     if (type === CanvasNodeType.Skill) return BookOpenCheck;
     if (type === ART_CRITIQUE_NODE_TYPE) return ScanSearch;
     return Notes;

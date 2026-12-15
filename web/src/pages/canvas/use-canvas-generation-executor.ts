@@ -1,4 +1,6 @@
 import { translate } from "@/i18n";
+
+import { canvasOrderMetadata } from "@/lib/canvas/team-shot";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import { App } from "antd";
@@ -111,6 +113,7 @@ export function useCanvasGenerationExecutor({
                 nodeId,
                 async () => {
                     const sourceNode = nodesRef.current.find((node) => node.id === nodeId);
+                    const taskContext = { ...options?.context, ...canvasOrderMetadata(sourceNode, nodesRef.current, connectionsRef.current) };
                     if (isCanvasNodeGenerating(sourceNode)) {
                         message.info(translate("canvasPage.generation.stillRunning"));
                         return;
@@ -160,7 +163,7 @@ export function useCanvasGenerationExecutor({
                                     sourceNode,
                                     controller,
                                     projectId,
-                                    taskContext: options?.context,
+                                    taskContext,
                                     setNodes,
                                     bindGenerationTask,
                                     applyGenerationTaskResult,
@@ -219,11 +222,7 @@ export function useCanvasGenerationExecutor({
                     };
 
                     let rawGenerationContext: Awaited<ReturnType<typeof hydrateNodeGenerationContext>>;
-                    // AutoDL/其他声明式视频协议需要结构化参考素材；只有普通
-                    // 模型视频接口才把提示词视为纯文本输入。
-                    const usesWorkflowProvider = Boolean(mode !== "text" && generationConfig.taskWorkflowProvider && generationConfig.taskWorkflowProvider !== "model");
-                    // 普通视频协议只保留输入框文本（显式 @文本 引用仍会展开为真实内容）；声明式工作流还要保留连接媒体。
-                    const promptOnly = mode === "video" && !usesWorkflowProvider;
+                    const promptOnly = mode === "video";
                     try {
                         const contextPrompt = editingTextNode ? buildTextRewritePrompt(sourceTextContent, prompt) : generationPrompt;
                         // 批量快照已在入队时解析过引用；其余路径先补齐提示词引用的素材，再用最新列表解析。
@@ -231,13 +230,13 @@ export function useCanvasGenerationExecutor({
                         const baseContext = resolveCanvasBatchInputContext(options?.inputSnapshot, () => buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, contextPrompt, contextAssets, promptOnly));
                         const requirements = generationModelRequirements(mode, baseContext, sourceNode, generationConfig, true);
                         generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode, requirements, false, referenceImageSize);
-                        const compatibilityError = usesWorkflowProvider ? "" : modelCompatibilityError(generationConfig, generationConfig.model, requirements);
+                        const compatibilityError = modelCompatibilityError(generationConfig, generationConfig.model, requirements);
                         if (compatibilityError) throw new Error(translate("canvasPage.generation.modelIncompatible", { error: compatibilityError }));
-                        const referenceLimits = usesWorkflowProvider ? undefined : modelGroupReferenceLimits(effectiveConfig, generationConfig.model, mode, requirements);
+                        const referenceLimits = modelGroupReferenceLimits(effectiveConfig, generationConfig.model, mode, requirements);
                         rawGenerationContext = await hydrateNodeGenerationContext(baseContext, projectId, domainProjectId, mode, mode === "video" && Boolean(referenceLimits?.maxAudios), !promptOnly, referenceLimits, false);
                         const hydratedRequirements = generationModelRequirements(mode, rawGenerationContext, sourceNode, generationConfig);
                         generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode, hydratedRequirements, false, referenceImageSize);
-                        const hydratedCompatibilityError = usesWorkflowProvider ? "" : modelCompatibilityError(generationConfig, generationConfig.model, hydratedRequirements);
+                        const hydratedCompatibilityError = modelCompatibilityError(generationConfig, generationConfig.model, hydratedRequirements);
                         if (hydratedCompatibilityError) throw new Error(translate("canvasPage.generation.modelIncompatible", { error: hydratedCompatibilityError }));
                     } catch (error) {
                         const errorDetails = generationErrorMessage(error);
@@ -333,15 +332,6 @@ export function useCanvasGenerationExecutor({
                             ...(generationConfig.videoDraftMode ? { draft: true } : {}),
                             ...(mode === "video" && !generationConfig.videoDraftMode ? { videoCount: Math.max(1, Math.min(4, Math.floor(Number(sourceNode?.metadata?.videoCount) || 1))) } : {}),
                         },
-                        workflow:
-                            generationConfig.taskWorkflowProvider && generationConfig.taskWorkflowProvider !== "model"
-                                ? {
-                                      provider: generationConfig.taskWorkflowProvider,
-                                      workflowId: generationConfig.runningHub.workflowId,
-                                      workflowKind: generationConfig.runningHub.selectedKind,
-                                      parameters: sourceNode?.metadata?.workflowParameters,
-                                  }
-                                : undefined,
                         operation: mode === "video" ? canvasVideoOperation(sourceNode, { ...generationContext, characterCount: generationContext.characterReferences.length }) : undefined,
                         videoStartFrameNodeId: mode === "video" ? sourceNode?.metadata?.videoStartFrameNodeId : undefined,
                         videoEndFrameNodeId: mode === "video" && sourceNode?.metadata?.videoReferenceMode !== "image" ? sourceNode?.metadata?.videoEndFrameNodeId : undefined,
@@ -408,7 +398,6 @@ export function useCanvasGenerationExecutor({
                     }
 
                     // 已有内容节点只是本次生成的来源；任务状态归新目标所有，不能覆盖已成功结果。
-                    const statusPrompt = sourceNode?.type === CanvasNodeType.Config ? effectivePrompt : prompt;
                     if (markSourceStatus)
                         setNodes((current) =>
                             current.map((node) =>
@@ -417,7 +406,7 @@ export function useCanvasGenerationExecutor({
                                           ...node,
                                           metadata: {
                                               ...node.metadata,
-                                              ...canvasGenerationPromptMetadata(prompt, statusPrompt),
+                                              ...canvasGenerationPromptMetadata(prompt, prompt),
                                               status: NODE_STATUS_LOADING,
                                               errorDetails: undefined,
                                               generationErrorCode: undefined,
@@ -444,7 +433,7 @@ export function useCanvasGenerationExecutor({
                         editingTextNode,
                         styleMetadata,
                         skillMetadata: skillExecution.metadata,
-                        taskContext: options?.context,
+                        taskContext,
                         retryContext: options?.retryContext,
                         prepareMediaDelivery: (ids: readonly string[]) => {
                             const unresolved = ids[0] === nodeId && sourceNode?.metadata?.serverDelivery && !sourceNode.metadata.taskId ? sourceNode.metadata.taskClientOperationId : undefined;
@@ -548,6 +537,6 @@ function generationModelRequirements(
         input: summary,
         videoOperation: mode === "video" ? canvasVideoOperation(sourceNode, summary) : undefined,
         videoSeconds: config.videoSeconds,
-        options: config.taskWorkflowProvider === "model" ? modelRequestOptions(config, mode) : undefined,
+        options: modelRequestOptions(config, mode),
     };
 }

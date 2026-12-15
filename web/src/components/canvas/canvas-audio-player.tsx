@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { getCanvasAudioCurrentTimeMs, getCanvasAudioPlaybackSnapshot, seekCanvasAudio, stopCanvasAudio, subscribeCanvasAudioNode, toggleCanvasAudio } from "@/services/canvas-audio-playback";
-import { AUDIO_WAVEFORM_BARS, loadAudioWaveform } from "@/lib/canvas/canvas-audio-waveform";
+import { AUDIO_WAVEFORM_BARS, AUDIO_WAVEFORM_VERSION, loadAudioWaveform } from "@/lib/canvas/canvas-audio-waveform";
+import { getActiveUserScope } from "@/lib/user-scope";
 import type { CanvasNodeData } from "@/types/canvas";
 
 type CanvasAudioPlayerProps = {
@@ -15,7 +16,7 @@ type CanvasAudioPlayerProps = {
 
 export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
     const { t } = useTranslation();
-    const { updateMetadata } = useCanvasNodeActions();
+    const { updateMetadata, updateMediaNode } = useCanvasNodeActions();
     const subscribe = useCallback((listener: () => void) => subscribeCanvasAudioNode(node.id, listener), [node.id]);
     const getSnapshot = useCallback(() => getCanvasAudioPlaybackSnapshot(node.id), [node.id]);
     const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
@@ -30,25 +31,26 @@ export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
         [node.id, node.metadata?.content, node.metadata?.durationMs, node.metadata?.mimeType, node.metadata?.storageKey],
     );
     const fallbackWaveform = useMemo(() => createStableWaveform(node.id), [node.id]);
-    const [realWaveform, setRealWaveform] = useState<number[] | null>(() => {
-        if (node.metadata?.waveformVersion === 2 && node.metadata?.waveform && node.metadata.waveform.length === AUDIO_WAVEFORM_BARS) {
-            return node.metadata.waveform;
-        }
-        return null;
-    });
+    const sourceKey = source.storageKey || source.content;
+    const stored = node.metadata?.waveformVersion === AUDIO_WAVEFORM_VERSION && node.metadata.waveform?.length === AUDIO_WAVEFORM_BARS ? node.metadata.waveform : undefined;
+    const [decoded, setDecoded] = useState<{ key: string; peaks: number[] }>();
+    const waveform = stored ?? (decoded?.key === sourceKey ? decoded.peaks : fallbackWaveform);
 
     useEffect(() => {
-        if (!source.content && !source.storageKey) return;
-        if (node.metadata?.waveformVersion === 2 && node.metadata?.waveform && node.metadata.waveform.length === AUDIO_WAVEFORM_BARS) {
-            setRealWaveform(node.metadata.waveform);
-            return;
-        }
+        if (!sourceKey || stored) return;
+        const scope = getActiveUserScope();
         let cancelled = false;
-        void loadAudioWaveform(source, AUDIO_WAVEFORM_BARS)
+        void loadAudioWaveform(source)
             .then((peaks) => {
-                if (cancelled || !peaks.length) return;
-                setRealWaveform(peaks);
-                updateMetadata?.(node.id, { waveform: peaks, waveformVersion: 2 });
+                if (cancelled || !peaks.length || getActiveUserScope() !== scope) return;
+                if (!updateMediaNode) {
+                    setDecoded({ key: sourceKey, peaks });
+                    return;
+                }
+                updateMediaNode(node.id, (current) => {
+                    if ((current.metadata?.storageKey || current.metadata?.content) !== sourceKey || getActiveUserScope() !== scope) return current;
+                    return { ...current, metadata: { ...current.metadata, waveform: peaks, waveformVersion: AUDIO_WAVEFORM_VERSION } };
+                });
             })
             .catch(() => {
                 // 解码失败或非浏览器环境时保留回退波形
@@ -56,9 +58,7 @@ export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
         return () => {
             cancelled = true;
         };
-    }, [node.id, node.metadata?.waveform, node.metadata?.waveformVersion, source, updateMetadata]);
-
-    const waveform = realWaveform || fallbackWaveform;
+    }, [node.id, source, sourceKey, stored, updateMediaNode]);
     const syncedDurationRef = useRef(0);
     const durationMs = snapshot.durationMs || node.metadata?.durationMs || 0;
     const progress = durationMs > 0 ? Math.min(1, Math.max(0, snapshot.currentTimeMs / durationMs)) : 0;

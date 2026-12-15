@@ -14,14 +14,13 @@ import { createCanvasImageEditCopy } from "@/lib/canvas/canvas-image-edit-copy";
 import { copyImageLayerSources } from "@/lib/canvas/canvas-image-layers";
 import { adoptMediaVersion, createNodeFromMediaVersion, mediaVersionAdoptBlock, removeMediaVersion } from "@/lib/canvas/canvas-media-versions";
 import { canvasEditLeases } from "@/services/canvas-edit-leases";
-import { CanvasNodeType, type CanvasConnection, type CanvasFolderStyle, type CanvasFolderTheme, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId, type ContextMenuState, type Position } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasFolderStyle, type CanvasFolderTheme, type CanvasNodeData, type CanvasNodeTypeId, type ContextMenuState, type Position } from "@/types/canvas";
 import { cloneCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { isDrawingEngineAvailable, type CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
+import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { useUserStore } from "@/stores/use-user-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { withNewNodePreferences } from "@/lib/canvas/canvas-generation-preferences";
-import { workflowProviderPluginEnabled } from "@/lib/plugins/builtin/workflows";
-import { usePluginStore } from "@/stores/use-plugin-store";
 
 type CanvasClipboard = {
     nodes: CanvasNodeData[];
@@ -64,9 +63,8 @@ export function useCanvasNodeOperations({
     onNodesDeleted,
 }: UseCanvasNodeOperationsOptions) {
     const { message } = App.useApp();
-    const effectiveConfig = useEffectiveConfig();
+    const config = useEffectiveConfig();
     const tldrawLicenseKey = useUserStore((state) => state.drawingEngine.tldrawLicenseKey);
-    const runtimeStatuses = usePluginStore((state) => state.runtimeStatuses);
     const clipboardRef = useRef<CanvasClipboard | null>(null);
     const preferCopiedNodesRef = useRef(false);
     const markerWritePendingRef = useRef(false);
@@ -157,21 +155,13 @@ export function useCanvasNodeOperations({
     );
 
     const createNode = useCallback(
-        (type: CanvasNodeTypeId, position?: Position, workflowProvider?: "runninghub") => {
+        (type: CanvasNodeTypeId, position?: Position) => {
             if (type === CanvasNodeType.Drawing && !isDrawingEngineAvailable(defaultDrawingEngine, tldrawLicenseKey)) {
                 message.error(translate("canvasPage.connection.tldrawLicenseMissing"));
                 return;
             }
-            const selectedWorkflowProvider = type === CanvasNodeType.Config ? workflowProvider || (workflowProviderPluginEnabled(runtimeStatuses, "runninghub") ? "runninghub" : undefined) : undefined;
-            if (selectedWorkflowProvider && !workflowProviderPluginEnabled(runtimeStatuses, selectedWorkflowProvider)) {
-                message.error(translate("canvasPage.connection.runningHubDisabled"));
-                return;
-            }
-            const workflowTitle = type === CanvasNodeType.Config && selectedWorkflowProvider === "runninghub" ? translate("canvasPage.connection.runningHubWorkflow") : undefined;
-            const metadata: CanvasNodeMetadata | undefined =
-                type === CanvasNodeType.Drawing ? { drawingEngine: defaultDrawingEngine } : type === CanvasNodeType.Config ? { generationMode: "image", workflowProvider: selectedWorkflowProvider || "model" } : undefined;
-            const node = withNewNodePreferences(createCanvasNode(type, position || getCanvasCenter(), metadata), effectiveConfig);
-            if (workflowTitle) node.title = workflowTitle;
+            const metadata = type === CanvasNodeType.Drawing ? { drawingEngine: defaultDrawingEngine } : undefined;
+            const node = withNewNodePreferences(createCanvasNode(type, position || getCanvasCenter(), metadata), config);
             commitNodes([...nodesRef.current, node]);
             selectNodes(new Set([node.id]));
             if (type === CanvasNodeType.Script) setDialogNodeId(null);
@@ -186,7 +176,7 @@ export function useCanvasNodeOperations({
             )
                 setDialogNodeId(node.id);
         },
-        [commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, message, nodesRef, runtimeStatuses, selectNodes, setDialogNodeId, tldrawLicenseKey],
+        [commitNodes, config, defaultDrawingEngine, getCanvasCenter, message, nodesRef, selectNodes, setDialogNodeId, tldrawLicenseKey],
     );
 
     const createFolder = useCallback(
@@ -495,6 +485,10 @@ export function useCanvasNodeOperations({
                     metadata.drawingId = `${idMap.get(node.id)}-document`;
                     if (!metadata.drawingDocument) Object.assign(metadata, { drawingRevision: 0, drawingUpdatedAt: undefined, drawingShapeCount: 0, drawingPageCount: 1 });
                 }
+                if (node.id === source.id && duplicateMode === "variant" && (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video)) {
+                    metadata.creationRootId = source.metadata?.creationRootId || source.metadata?.versionOfNodeId || source.metadata?.batchRootId || source.id;
+                    metadata.independentCreation = source.metadata?.independentCreation;
+                }
                 if (node.id === source.id && versionRootId) {
                     metadata.versionOfNodeId = versionRootId;
                     metadata.versionLabel = versionLabel;
@@ -509,12 +503,16 @@ export function useCanvasNodeOperations({
                     metadata,
                 };
             });
-            const copiedIds = new Set(sources.map((node) => node.id));
+            const copiedIds = new Set(idMap.keys());
             const copiedConnections = connectionsRef.current
                 .filter((connection) => copiedIds.has(connection.fromNodeId) && copiedIds.has(connection.toNodeId))
                 .map((connection) => ({ ...connection, id: nanoid(), fromNodeId: idMap.get(connection.fromNodeId)!, toNodeId: idMap.get(connection.toNodeId)! }));
             if (!isFrameNode(source)) {
-                connectionsRef.current.filter((connection) => connection.toNodeId === source.id && !copiedIds.has(connection.fromNodeId)).forEach((connection) => copiedConnections.push({ ...connection, id: nanoid(), toNodeId: idMap.get(source.id)! }));
+                for (const connection of connectionsRef.current) {
+                    if (connection.toNodeId === source.id && !copiedIds.has(connection.fromNodeId)) {
+                        copiedConnections.push({ ...connection, id: nanoid(), toNodeId: idMap.get(source.id)! });
+                    }
+                }
             }
             const id = idMap.get(source.id)!;
             const nextNodes = [
@@ -751,7 +749,7 @@ export function useCanvasNodeOperations({
             if (!serialized) return false;
             const parsed = JSON.parse(serialized) as Partial<CanvasClipboard>;
             if (!parsed.nodes?.length) return false;
-            clipboardRef.current = { nodes: parsed.nodes, connections: parsed.connections || [] };
+            clipboardRef.current = migrateCanvasNodeModel({ nodes: parsed.nodes, connections: parsed.connections || [] });
             setHasCopiedNodes(true);
             preferCopiedNodesRef.current = true;
             markerWritePendingRef.current = false;

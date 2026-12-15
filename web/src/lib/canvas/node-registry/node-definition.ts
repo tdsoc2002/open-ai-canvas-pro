@@ -29,7 +29,7 @@ export type CanvasNodeDefinition = {
     minSize: { width: number; height: number };
     /** 拉伸时是否锁定宽高比，缺省不锁 */
     keepAspectRatio?: (node: CanvasNodeData) => boolean;
-    /** 是否出现在添加节点菜单（技能、生成配置由其他入口创建） */
+    /** 是否出现在添加节点菜单 */
     showInCreateMenu: boolean;
     /**
      * 作为 @ 引用素材时归入的类型；不设或返回 null 表示该节点不是可引用素材。
@@ -49,7 +49,7 @@ export type CanvasNodeDefinition = {
     maxInputCount?: number;
     /**
      * 作为上游输入被参考素材容量校验计数时的类别；
-     * 不设表示不参与计数（生成配置、背板）。与 resourceKind 不同，计数不看内容。
+     * 不设表示不参与计数。与 resourceKind 不同，计数不看内容。
      */
     inputKind?: CanvasNodeInputKind;
     plugin?: {

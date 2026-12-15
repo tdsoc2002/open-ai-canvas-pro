@@ -12,10 +12,19 @@ import (
 
 const EmptyComparisonText = "图片对比已移到预览：选中两张图片后使用“对比图片”。"
 
-// Canonicalize replaces retired presentation node types in the document's own
+// Canonicalize replaces retired node types in the document's own
 // nodes array. Nested tool payloads, media metadata and unknown plugin nodes are
 // opaque; they must not be recursively interpreted as canvas nodes.
 func Canonicalize(raw []byte) ([]byte, bool, error) {
+	return canonicalize(raw, true)
+}
+
+// CanonicalizePresentationNodes preserves the scope of schema migration 96.
+func CanonicalizePresentationNodes(raw []byte) ([]byte, bool, error) {
+	return canonicalize(raw, false)
+}
+
+func canonicalize(raw []byte, replaceGenerationConfig bool) ([]byte, bool, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return raw, false, nil
 	}
@@ -49,6 +58,10 @@ func Canonicalize(raw []byte) ([]byte, bool, error) {
 		case "markdown":
 			format = "markdown"
 		case "html", "svg", "chart", "compare":
+		case "config":
+			if !replaceGenerationConfig {
+				continue
+			}
 		default:
 			continue
 		}
@@ -57,6 +70,24 @@ func Canonicalize(raw []byte) ([]byte, bool, error) {
 			if err := json.Unmarshal(value, &metadata); err != nil || metadata == nil {
 				return nil, false, fmt.Errorf("待迁移节点 %q 的 metadata 格式无效", stringField(node["id"]))
 			}
+		}
+		if kind == "config" {
+			replacement := stringField(metadata["generationMode"])
+			switch replacement {
+			case "video", "audio", "text":
+			default:
+				replacement = "image"
+			}
+			if stringField(metadata["workflowKind"]) == "styleboard" {
+				replacement = "text"
+			}
+			for _, key := range []string{"workflowProvider", "runningHubWorkflowId", "runningHubWorkflowKind", "workflowParameters"} {
+				delete(metadata, key)
+			}
+			node["type"], _ = json.Marshal(replacement)
+			node["metadata"], _ = json.Marshal(metadata)
+			changed = true
+			continue
 		}
 		if value := bytes.TrimSpace(metadata["content"]); len(value) != 0 && !bytes.Equal(value, []byte("null")) {
 			var content string
