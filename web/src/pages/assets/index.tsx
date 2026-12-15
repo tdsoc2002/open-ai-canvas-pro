@@ -242,7 +242,7 @@ export default function AssetsPage() {
             }),
         enabled: Boolean(userId),
         // 回收站与正常库的卡片操作不同，切换视图时不能拿旧视图的素材占位。
-        placeholderData: (previous, query) => (previous?.assets.length && query?.queryKey[1].userId === userId && query.queryKey[1].workspaceTeamId === workspaceTeamId && query.queryKey[1].viewMode === viewMode ? previous : undefined),
+        placeholderData: (previous, query) => (query?.queryKey[1].userId === userId && query.queryKey[1].workspaceTeamId === workspaceTeamId && query.queryKey[1].viewMode === viewMode ? previous : undefined),
     });
 
     const localVisibleAssets = useMemo(() => {
@@ -272,27 +272,31 @@ export default function AssetsPage() {
         if (workspaceTeamId) setSelectedArchivable(new Set(ids.filter(canArchive)));
     };
     const canArchiveSelection = selectedIds.every(canArchive);
-    const pendingIds = new Set(pendingUploads.map((asset) => asset.id));
+    const pendingIds = useMemo(() => new Set(validAssets.filter((asset) => asset.pendingLibraryUpload).map((asset) => asset.id)), [validAssets]);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const selectionMode = selecting || selectedIds.length > 0;
     const totalAssets = useRemotePage ? remoteTotal : filteredAssets.length;
-    const kindCounts = useMemo(
-        () => assetCountMap(kindOptions, useRemotePage ? assetPageQuery.data?.kindCounts : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.kind),
-        [activeAssets, assetPageQuery.data?.kindCounts, trashAssets, useRemotePage, viewMode],
-    );
-    const categoryCounts = useMemo(
-        () => assetCountMap(categoryOptions, useRemotePage ? assetPageQuery.data?.categoryCounts : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.category || "other"),
-        [activeAssets, assetPageQuery.data?.categoryCounts, trashAssets, useRemotePage, viewMode],
-    );
-    const folderCounts = useMemo(() => {
-        if (useRemotePage && assetPageQuery.data?.folderCounts) return assetPageQuery.data.folderCounts;
-        const counts: Record<string, number> = Object.create(null);
-        for (const asset of validAssets) {
-            const key = asset.folderId ?? "";
-            counts[key] = (counts[key] ?? 0) + 1;
+    // 分面统计属于整个库，不随当前页是否有匹配项切换口径。待同步图片尚未计入服务端统计。
+    const { kindCounts, categoryCounts, folderCounts } = useMemo(() => {
+        const facets = assetPageQuery.data;
+        const remoteIds = new Set(facets?.assets.map((asset) => asset.id));
+        const local = facets ? validAssets.filter((asset) => asset.pendingLibraryUpload && !remoteIds.has(asset.id)) : validAssets;
+        const kinds = { ...facets?.kindCounts };
+        const categories = { ...facets?.categoryCounts };
+        const folderCounts = { ...facets?.folderCounts };
+        for (const asset of local) {
+            const category = asset.category || "other";
+            const folder = asset.folderId ?? "";
+            kinds[asset.kind] = (kinds[asset.kind] ?? 0) + 1;
+            categories[category] = (categories[category] ?? 0) + 1;
+            folderCounts[folder] = (folderCounts[folder] ?? 0) + 1;
         }
-        return counts;
-    }, [useRemotePage, assetPageQuery.data?.folderCounts, validAssets]);
+        return {
+            kindCounts: assetCountMap(kindOptions, kinds),
+            categoryCounts: assetCountMap(categoryOptions, categories),
+            folderCounts,
+        };
+    }, [assetPageQuery.data, validAssets]);
 
     function resetFilters() {
         setKeyword("");

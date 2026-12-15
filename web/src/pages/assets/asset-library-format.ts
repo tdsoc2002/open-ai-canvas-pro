@@ -89,13 +89,16 @@ export function readAssetGridDensity(): AssetGridDensity {
     return parseAssetGridDensity(window.localStorage.getItem(ASSET_GRID_DENSITY_KEY));
 }
 
-export function assetCountMap<T extends { label: string; value: string }>(options: T[], remote: Record<string, number> | undefined, fallback: LibraryAsset[], valueOf: (asset: LibraryAsset) => string) {
+export function assetCountMap(options: { value: string }[], counts: Record<string, number>) {
     const result = new Map<string, number>();
-    options.forEach((option) => {
-        // “全部”只累计筛选条上声明的类型，避免未展示的分类把计数和列表对不上。
-        if (remote) result.set(option.value, option.value === "all" ? options.reduce((sum, item) => (item.value === "all" ? sum : sum + (remote[item.value] || 0)), 0) : remote[option.value] || 0);
-        else result.set(option.value, option.value === "all" ? fallback.length : fallback.filter((asset) => valueOf(asset) === option.value).length);
-    });
+    for (const { value } of options) {
+        if (value !== "all") result.set(value, counts[value] ?? 0);
+    }
+    // “全部”只累计筛选条上声明的类型，避免未展示的分类把计数和列表对不上。
+    result.set(
+        "all",
+        [...result.values()].reduce((sum, count) => sum + count, 0),
+    );
     return result;
 }
 
