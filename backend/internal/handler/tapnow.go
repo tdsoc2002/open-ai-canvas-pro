@@ -11,13 +11,9 @@ import (
 
 func RegisterTapNowRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/canvas-projects/:id/import/tapnow", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
-			return
-		}
-		if user == nil {
-			failService(c, service.Unauthorized("请先登录"))
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
@@ -26,7 +22,7 @@ func RegisterTapNowRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		result, err := svc.ImportTapNow(user.ID, c.Param("id"), strings.TrimSpace(req.ShareID))
+		result, err := svc.ImportTapNow(ownerKey, c.Param("id"), strings.TrimSpace(req.ShareID))
 		if err != nil {
 			failService(c, err)
 			return

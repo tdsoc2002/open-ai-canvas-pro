@@ -233,5 +233,5 @@ func inferMediaMime(kind, rawURL string) string {
 	if kind == "video" {
 		return "video/mp4"
 	}
-	return "image/*"
+	return ""
 }

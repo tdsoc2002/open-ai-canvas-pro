@@ -1,6 +1,32 @@
 package auth
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestTapNowShareShortIDs(t *testing.T) {
+	var detail tapNowDetail
+	if err := json.Unmarshal([]byte(`{
+		"nodes":[
+			{"id":"source","short_id":"A0bZ","type":"image","data":{"title":"源图","src":"https://files.tapnow.media/source"}},
+			{"short_id":9007199254740993,"type":"image","data":{"title":"目标图"}}
+		],
+		"connections":[{"id":"edge","source":"A0bZ","target":"9007199254740993"}]
+	}`), &detail); err != nil {
+		t.Fatal(err)
+	}
+	result, err := adaptTapNowDetail(&detail, "share_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Nodes) != 2 || len(result.Connections) != 1 || result.Connections[0].FromNodeID != result.Nodes[0].ID || result.Connections[0].ToNodeID != result.Nodes[1].ID {
+		t.Fatal("短 ID 未正确映射到导入节点")
+	}
+	if result.Nodes[0].Content == "" || result.Nodes[0].MimeType != "" {
+		t.Fatal("没有扩展名的图片应保留地址，省略无法确定的 MIME 类型")
+	}
+}
 
 func TestAdaptTapNowDetailSupportsMediaAndTextNodes(t *testing.T) {
 	detail := &tapNowDetail{

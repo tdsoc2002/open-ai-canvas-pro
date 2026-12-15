@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"yingce/backend/internal/kernel"
@@ -108,9 +109,32 @@ type tapNowDetail struct {
 	Connections []tapNowRawConnection `json:"connections"`
 }
 
+// TapNow 的短 ID 既可能是字母数字串，也可能是 JSON 整数，连线会直接引用它。
+type tapNowShortID string
+
+func (id *tapNowShortID) UnmarshalJSON(raw []byte) error {
+	if len(raw) > 0 && raw[0] == '"' {
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return err
+		}
+		*id = tapNowShortID(strings.TrimSpace(value))
+		return nil
+	}
+	var value int64
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return err
+	}
+	*id = ""
+	if value != 0 {
+		*id = tapNowShortID(strconv.FormatInt(value, 10))
+	}
+	return nil
+}
+
 type tapNowRawNode struct {
 	ID        string          `json:"id"`
-	ShortID   int64           `json:"short_id"`
+	ShortID   tapNowShortID   `json:"short_id"`
 	Type      string          `json:"type"`
 	Data      json.RawMessage `json:"data"`
 	DeletedAt string          `json:"deleted_at"`

@@ -2477,6 +2477,22 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /canvas-projects/{id}/import/libtv:
+    servers: *workspaceContentServers
+    parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+    post:
+      tags: [canvas]
+      summary: 导入 LibTV 画布
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [uuid], properties: { uuid: { type: string } } } } } }
+      responses: { '200': { description: 可写入当前空间画布的节点和连线 } }
+  /canvas-projects/{id}/import/tapnow:
+    servers: *workspaceContentServers
+    parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+    post:
+      tags: [canvas]
+      summary: 导入 TapNow 画布
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [shareId], properties: { shareId: { type: string } } } } } }
+      responses: { '200': { description: 可写入当前空间画布的节点和连线 } }
   /canvas-projects/{id}/upload-recovery:
     servers: *workspaceContentServers
     parameters:

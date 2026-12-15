@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+func TestLibTVImageWithoutExtensionOmitsMimeType(t *testing.T) {
+	if got := inferMediaMime("image", "https://example.com/image/123"); got != "" {
+		t.Fatalf("没有扩展名的图片不应声明 MIME 类型，实际为 %q", got)
+	}
+}
+
 func TestAdaptLibTVDetailSelectsFirstMediaAndReportsPartialImport(t *testing.T) {
 	detail := &libTVDetail{}
 	detail.ProjectMeta.UUID = "project-uuid"

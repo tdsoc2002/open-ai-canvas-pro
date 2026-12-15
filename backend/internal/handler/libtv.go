@@ -10,6 +10,7 @@ import (
 )
 
 func RegisterLibTVRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerLibTVImportRoute(r, svc)
 	r.GET("/admin/settings/libtv", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -121,14 +122,13 @@ func RegisterLibTVRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"setting": setting})
 	})
+}
+
+func registerLibTVImportRoute(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/canvas-projects/:id/import/libtv", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
-			return
-		}
-		if user == nil {
-			failService(c, service.Unauthorized("请先登录"))
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
@@ -137,7 +137,7 @@ func RegisterLibTVRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		result, err := svc.ImportLibTV(user.ID, c.Param("id"), strings.TrimSpace(req.UUID))
+		result, err := svc.ImportLibTV(ownerKey, c.Param("id"), strings.TrimSpace(req.UUID))
 		if err != nil {
 			failService(c, err)
 			return

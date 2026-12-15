@@ -50,8 +50,8 @@ func adaptTapNowDetail(detail *tapNowDetail, shareID string) (*TapNowImportResul
 			continue
 		}
 		nodeID := strings.TrimSpace(raw.ID)
-		if nodeID == "" && raw.ShortID != 0 {
-			nodeID = strconv.FormatInt(raw.ShortID, 10)
+		if nodeID == "" {
+			nodeID = string(raw.ShortID)
 		}
 		if nodeID == "" {
 			result.SkippedNodes = append(result.SkippedNodes, TapNowImportIssue{Reason: "节点缺少 ID"})
@@ -152,8 +152,8 @@ func adaptTapNowDetail(detail *tapNowDetail, shareID string) (*TapNowImportResul
 			result.PlaceholderNodeCount++
 		}
 		mapping[nodeID] = item.ID
-		if raw.ShortID != 0 {
-			mapping[strconv.FormatInt(raw.ShortID, 10)] = item.ID
+		if raw.ShortID != "" {
+			mapping[string(raw.ShortID)] = item.ID
 		}
 		result.Nodes = append(result.Nodes, item)
 		if !positiveFiniteNumber(raw.Measured.Width) || !positiveFiniteNumber(raw.Measured.Height) {
@@ -266,7 +266,7 @@ func inferTapNowMime(kind, rawURL, hint string) string {
 		case strings.Contains(lower, ".gif"):
 			return "image/gif"
 		default:
-			return "image/*"
+			return ""
 		}
 	case "video":
 		switch {
