@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
+	"yingce/backend/internal/protocol"
 )
 
 const newAPIChannel2TaskSyncMaxAge = 5 * time.Minute
@@ -277,6 +279,9 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 	if task.MediaRecoveryJSON != "" {
 		result, recoveryErr := s.resumeTaskMedia(ctx, task)
 		return s.finishTaskMediaRecovery(task, result, recoveryErr)
+	}
+	if waiting, err := w.deferPollWithoutBoundRelease(task); waiting {
+		return err
 	}
 
 	// Creation and manual retry admission can precede execution by a long time.
@@ -554,6 +559,33 @@ func taskExecutionTimeoutWithPolicy(taskType string, policy RuntimeTaskPolicy) t
 	default:
 		return time.Duration(policy.DefaultTimeoutMinutes) * time.Minute
 	}
+}
+
+func (w *taskWorkerCoordinator) deferPollWithoutBoundRelease(task *model.Task) (bool, error) {
+	if task.ProviderRequestID == "" || (task.PollStage != "accepted" && task.PollStage != "poll") || task.ProtocolBindingJSON == "" || providerTaskWaitExpired(*task, time.Now()) {
+		return false, nil
+	}
+	binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON)
+	if err != nil {
+		return false, nil
+	}
+	s := w.service
+	releases := s.protocolRegistry().Releases(binding.ProviderID)
+	if slices.ContainsFunc(releases, func(release protocol.ProviderRelease) bool {
+		return release.SHA256 == binding.Digest
+	}) {
+		return false, nil
+	}
+	const stage = "等待原发行包回查"
+	if task.Stage != stage {
+		var loaded []string
+		for _, release := range releases {
+			loaded = append(loaded, release.Version+"@"+release.SHA256)
+		}
+		log.Printf("provider poll deferred worker_id=%s task_id=%s protocol=%s required=%s@%s loaded=%v", s.workerID, task.ID, binding.ProviderID, binding.Version, binding.Digest, loaded)
+	}
+	// 释放租约让持有原包的 worker 接手，沿用上游任务 ID 和现有等待上限。
+	return true, s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, stage, detachedProviderPollDelay)
 }
 
 func (s *Service) shouldDeferProviderTask(task model.Task, decryptedInput string, err error) bool {
