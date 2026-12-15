@@ -2593,6 +2593,7 @@ func TestProtocolRequestRestoresDeclaredVideoResolutionEnum(t *testing.T) {
 	}{
 		{name: "lowercase suffix", quality: "480", resolutions: []string{"480p", "720p"}, want: "480p"},
 		{name: "provider casing", quality: "1080", resolutions: []string{"720P", "1080P"}, want: "1080P"},
+		{name: "priced 2K resolution", quality: "1440p", resolutions: []string{"1080P", "2K", "4K"}, want: "2K"},
 		{name: "opaque enum", quality: "768p竖", resolutions: []string{"768p竖", "768p横"}, want: "768p竖"},
 		{name: "unmatched custom value", quality: "native", resolutions: []string{"720p"}, want: "native"},
 	}

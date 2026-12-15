@@ -146,6 +146,18 @@ func normalizeChannelModelPriceTiersWithIDs(req ChannelModelRequest, capability 
 			return nil, err
 		}
 		providerModel := channelProviderModelKey(firstNonEmpty(input.ProviderModelKey, fallbackProviderModelKey), protocol)
+		if isTencentMPSVideoProtocol(string(protocol)) {
+			if _, err := tencentMPSTemplateID(providerModel); err != nil {
+				return nil, err
+			}
+			if usesTencentMPSResolutionTiers(string(protocol), req.CapabilityConfig) {
+				if resolution == "*" || selector["fpsBand"] == "" || selector["fpsBand"] == "*" || strings.TrimSpace(input.ProviderModelKey) == "" || billingMode != "per_second" {
+					return nil, BadAuthRequest("腾讯云 MPS 多分辨率增强需要按分辨率和帧率档配置模板 ID 与每秒价格")
+				}
+			} else if selector["vquality"] != "" || selector["fpsBand"] != "" {
+				return nil, BadAuthRequest("腾讯云 MPS 的输出分辨率和帧率由模板决定，请按模板配置价格")
+			}
+		}
 		if err := validateMinimaxH3PriceTier(protocol, billingMode, providerModel, resolution); err != nil {
 			return nil, err
 		}

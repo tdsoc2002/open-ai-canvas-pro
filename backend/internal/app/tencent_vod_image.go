@@ -12,6 +12,22 @@ import (
 )
 
 const tencentVODImageProtocol = "tencent-vod-og"
+const tencentVODBanana3Model = "gemini-nano-banana-3"
+
+var tencentVODBanana3Ratios = []string{"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
+var tencentVODBanana3Resolutions = []string{"1K", "2K", "4K", "8K"}
+
+func tencentVODBanana3ImageParameters() []protocol.ImageParameter {
+	return []protocol.ImageParameter{
+		{Name: "thinkingLevel", Label: "思考深度", Type: "string", Values: []any{"minimal", "medium", "high"}, Default: "medium"},
+		{Name: "background", Label: "背景", Type: "string", Values: []any{"auto", "opaque", "transparent"}, Default: "auto"},
+		{Name: "outputFormat", Label: "输出格式", Type: "string", Values: []any{"auto", "png", "jpeg", "webp"}, Default: "auto"},
+	}
+}
+
+func isTencentVODBanana3(model string) bool {
+	return strings.EqualFold(strings.TrimSpace(model), tencentVODBanana3Model)
+}
 
 func tencentVODImageFamily(model string) string {
 	switch strings.ToLower(strings.TrimSpace(model)) {
@@ -66,6 +82,9 @@ func tencentVODImageSize(raw string) (int, int, string, error) {
 func prepareTencentVODImageRequest(config *providerConfig, request *protocol.GenerationRequest, profile *ImageCapabilityConfig) error {
 	if err := setTencentVODRequestScope(config, request); err != nil {
 		return err
+	}
+	if isTencentVODBanana3(request.Model) {
+		return prepareTencentVODBanana3Request(config, request)
 	}
 	version, err := tencentVODImageVersion(request.Model, request.Quality)
 	if err != nil {
@@ -156,6 +175,90 @@ func prepareTencentVODImageRequest(config *providerConfig, request *protocol.Gen
 	return nil
 }
 
+func prepareTencentVODBanana3Request(config *providerConfig, request *protocol.GenerationRequest) error {
+	if request.ImageCount > 1 || len(request.Images) > 14 {
+		return InvalidModelSelection("腾讯 VOD Nano Banana 3 每个任务仅生成一张图片，最多使用 14 张参考图")
+	}
+	resolution := strings.ToUpper(firstNonEmpty(request.Resolution, "1K"))
+	if !slices.Contains(tencentVODBanana3Resolutions, resolution) {
+		return InvalidModelSelection("腾讯 VOD Nano Banana 3 仅支持 1K、2K、4K 和 8K")
+	}
+	output := map[string]any{"StorageMode": "Temporary", "OutputImageCount": 1, "Resolution": resolution}
+	if ratio := strings.TrimSpace(request.AspectRatio); ratio != "" && ratio != "auto" {
+		if !slices.Contains(tencentVODBanana3Ratios, ratio) {
+			return InvalidModelSelection("腾讯 VOD Nano Banana 3 不支持所选画幅")
+		}
+		output["AspectRatio"] = ratio
+	}
+	prompt := strings.TrimSpace(request.Prompt)
+	if len(prompt) > 5*1024*1024 || (prompt == "" && len(request.Images) == 0) {
+		return InvalidModelSelection("请填写不超过 5 MiB 的图片提示词或添加参考图")
+	}
+	body := map[string]any{
+		"SubAppId": config.tencentVODAppID, "ModelName": "GG", "ModelVersion": "4.0",
+		"OutputConfig": output,
+	}
+	if prompt != "" {
+		body["Prompt"] = prompt
+	}
+	if len(request.Images) > 0 {
+		files := make([]map[string]string, 0, len(request.Images))
+		for _, item := range request.Images {
+			if item.Role == "mask" {
+				return InvalidModelSelection("腾讯 VOD Nano Banana 3 使用提示词和参考图进行局部编辑")
+			}
+			file, err := tencentVODImageFile(item)
+			if err != nil {
+				return err
+			}
+			file["Category"] = "Image"
+			files = append(files, file)
+		}
+		body["FileInfos"] = files
+	}
+	additional := map[string]string{}
+	parameters := request.ImageParameters
+	background, _ := parameters["background"].(string)
+	format, _ := parameters["outputFormat"].(string)
+	if background == "transparent" || ((background == "" || background == "auto") && config.TransparentBackground == "true") {
+		if format != "" && format != "auto" && format != "png" {
+			return InvalidModelSelection("腾讯 VOD 透明背景须使用 PNG")
+		}
+		background, format = "transparent", "png"
+	}
+	if background != "" && background != "auto" {
+		if !slices.Contains([]string{"opaque", "transparent"}, background) {
+			return InvalidModelSelection("腾讯 VOD Nano Banana 3 背景参数无效")
+		}
+		additional["background"] = background
+	}
+	if format != "" && format != "auto" {
+		if !slices.Contains([]string{"png", "jpeg", "webp"}, format) {
+			return InvalidModelSelection("腾讯 VOD Nano Banana 3 输出格式仅支持 PNG、JPEG 和 WebP")
+		}
+		output["OutputFormat"] = format
+	}
+	thinking, present := parameters["thinkingLevel"]
+	if !present {
+		thinking, present = request.ProviderOptions[tencentVODImageProtocol]["thinkingLevel"]
+	}
+	if present {
+		level, _ := thinking.(string)
+		if !slices.Contains([]string{"minimal", "medium", "high"}, level) {
+			return InvalidModelSelection("腾讯 VOD Nano Banana 3 思考档位仅支持 minimal、medium 或 high")
+		}
+		additional["thinkingLevel"] = level
+	}
+	if len(additional) > 0 {
+		params, _ := json.Marshal(additional)
+		ext, _ := json.Marshal(map[string]string{"AdditionalParameters": string(params)})
+		body["ExtInfo"] = string(ext)
+	}
+	request.ImageParameters = nil
+	request.Extra["tencentVod"] = body
+	return nil
+}
+
 // The source catalog's integer pixel presets define the sale tier. The VOD
 // Resolution field above instead uses Tencent's native area boundaries.
 var tencentVODImagePriceSizes = map[string][]string{
@@ -180,7 +283,7 @@ func tencentVODImageFile(item protocol.MediaReference) (map[string]string, error
 		if err == nil && parsed.Fragment == "" {
 			return map[string]string{"Type": "Url", "Url": parsed.String()}, nil
 		}
-		return nil, InvalidModelSelection("腾讯 VOD OG 参考素材须为可公网访问的图片链接")
+		return nil, InvalidModelSelection("腾讯 VOD 参考素材须为可公网访问的图片链接")
 	}
 	prefix, data, ok := strings.Cut(item.DataURL, ",")
 	maxBytes := 7 * 1024 * 1024
@@ -191,5 +294,5 @@ func tencentVODImageFile(item protocol.MediaReference) (map[string]string, error
 			return map[string]string{"Type": "Base64", "Base64": data}, nil
 		}
 	}
-	return nil, InvalidModelSelection("腾讯 VOD OG 内嵌图片须为不超过 7 MiB 的 PNG、JPEG 或 WebP")
+	return nil, InvalidModelSelection("腾讯 VOD 内嵌图片须为不超过 7 MiB 的 PNG、JPEG 或 WebP")
 }

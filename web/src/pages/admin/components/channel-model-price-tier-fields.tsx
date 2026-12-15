@@ -1,6 +1,6 @@
 import { Alert, Button, Form, Input, InputNumber, Segmented, Switch, type FormInstance } from "antd";
 import { Trash2 } from "@/components/ui/icons";
-import { isMediaKitImageUpscaleProtocol, type ModelCapabilityConfig } from "@/lib/model-capabilities";
+import { isMediaKitImageUpscaleProtocol, isTencentMpsProtocol, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { modelProtocolSupportsTokenBilling, type ModelProtocol } from "@/lib/model-protocols";
 import type { ModelCapabilityChoice as EditableCapability } from "@/components/model-protocol-picker";
 import type { ChannelModelFormValues as FormValues } from "./channel-model-editor-form";
@@ -48,6 +48,7 @@ export function PriceTierFields({
     const staleTierUpstream = matchMode === "default" && tierUpstream && modelUpstream && tierUpstream !== modelUpstream ? tierUpstream : "";
     const video = capabilityConfig?.video;
     const image = capabilityConfig?.image;
+    const fixedTencentMpsOutput = isTencentMpsProtocol(protocol) && !video?.resolutions.length;
     const resolutionOptions = Array.from(new Set([...(video?.resolutions || []), ...(protocol === "autodl-comfyui" ? video?.fixedScreenSpec?.resolutions || [] : [])])).sort(compareVideoResolutions);
     const tokenEnabled = modelProtocolSupportsTokenBilling(capability, protocol);
     const isVideo = capability === "video";
@@ -125,15 +126,15 @@ export function PriceTierFields({
                             </div>
                             <div className="admin-price-tier-match-grid">
                                 <Form.Item className="mb-0" name={[index, "operation"]} label="生成方式" rules={[{ required: true, message: "请选择生成方式" }]}>
-                                    <Select options={operationOptions(capability)} />
+                                    <Select options={operationOptions(capability, image?.processing === "image_upscale")} />
                                 </Form.Item>
-                                {isVideo ? (
+                                {isVideo && !fixedTencentMpsOutput ? (
                                     <Form.Item className="mb-0" name={[index, "resolution"]} label="分辨率" rules={[{ required: true, message: "请选择分辨率" }]}>
                                         <Select options={[{ label: "任意分辨率", value: "*" }, ...resolutionOptions.map((value) => ({ label: formatVideoResolutionLabel(value), value: normalizeTierResolution(value) }))]} />
                                     </Form.Item>
                                 ) : null}
-                                {isVideo && video?.processing && video.defaultOperation !== "depth" ? (
-                                    <Form.Item className="mb-0" name={[index, "fpsBand"]} label="输出帧率档" tooltip="视频处理按输出帧率分档计价；保持原帧率时按 ≤30fps 档预扣">
+                                {isVideo && video?.processing && video.defaultOperation !== "depth" && video.defaultOperation !== "erase_subtitles" && !fixedTencentMpsOutput ? (
+                                    <Form.Item className="mb-0" name={[index, "fpsBand"]} label="输出帧率档" tooltip="保持原帧率时，按读取到的源视频帧率预估">
                                         <Select options={fpsBandOptions} />
                                     </Form.Item>
                                 ) : null}
@@ -336,11 +337,20 @@ const fpsBandOptions = [
     { label: "60–120fps", value: "le120" },
 ];
 
-function operationOptions(capability: EditableCapability | undefined) {
+function operationOptions(capability: EditableCapability | undefined, imageUpscale: boolean) {
     const options = [{ label: "任意生成方式", value: "*" }];
+    if (capability === "image" && imageUpscale) return [...options, { label: "AI 超分", value: "image_upscale" }];
     if (capability === "image") return [...options, { label: "文生图", value: "text_to_image" }, { label: "图生图", value: "image_to_image" }];
     if (capability === "video")
-        return [...options, { label: "文生视频", value: "text_to_video" }, { label: "图生视频", value: "image_to_video" }, { label: "视频生视频", value: "video_to_video" }, { label: "画质增强", value: "enhance" }, { label: "相对深度", value: "depth" }];
+        return [
+            ...options,
+            { label: "文生视频", value: "text_to_video" },
+            { label: "图生视频", value: "image_to_video" },
+            { label: "视频生视频", value: "video_to_video" },
+            { label: "画质增强", value: "enhance" },
+            { label: "相对深度", value: "depth" },
+            { label: "去字幕", value: "erase_subtitles" },
+        ];
     if (capability === "text") return [...options, { label: "文本生成", value: "text_generation" }];
     return options;
 }

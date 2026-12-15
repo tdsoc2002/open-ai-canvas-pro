@@ -81,13 +81,6 @@ type Config struct {
 	AudioInstructions     string                    `json:"audioInstructions"`
 	SystemPrompt          string                    `json:"systemPrompt"`
 	CapabilityConfig      *ModelCapabilityConfig    `json:"capabilityConfig"`
-	WorkflowID            string                    `json:"workflowId"`
-	WebappID              string                    `json:"webappId"`
-	WorkflowJSON          map[string]interface{}    `json:"workflowJson"`
-	WorkflowFields        []WorkflowField           `json:"workflowFields"`
-	RunningHubUseWallet   bool                      `json:"runningHubUseWallet"`
-	RunningHubWalletKey   string                    `json:"runningHubWalletApiKey"`
-	RunningHubUploadKey   string                    `json:"runningHubUploadApiKey"`
 }
 
 type Media struct {
@@ -103,41 +96,6 @@ type Media struct {
 	Height     int    `json:"height"`
 	DurationMs int64  `json:"durationMs"`
 }
-
-// WorkflowField 是云端工作流字段描述。完整工作流执行仍在 service。
-type WorkflowField struct {
-	ID                 string        `json:"id"`
-	NodeID             string        `json:"nodeId"`
-	ClassType          string        `json:"classType,omitempty"`
-	FieldName          string        `json:"fieldName"`
-	Value              interface{}   `json:"value,omitempty"`
-	FieldValue         interface{}   `json:"fieldValue,omitempty"`
-	FieldType          string        `json:"fieldType,omitempty"`
-	Label              string        `json:"label,omitempty"`
-	Role               string        `json:"role,omitempty"`
-	SafeToOverride     *bool         `json:"safeToOverride,omitempty"`
-	OptionsSource      string        `json:"optionsSource,omitempty"`
-	Options            []interface{} `json:"options,omitempty"`
-	Min                interface{}   `json:"min,omitempty"`
-	Max                interface{}   `json:"max,omitempty"`
-	Step               interface{}   `json:"step,omitempty"`
-	RandomEnabled      bool          `json:"randomEnabled,omitempty"`
-	BindPrompt         bool          `json:"bindPrompt,omitempty"`
-	Enabled            *bool         `json:"enabled,omitempty"`
-	Source             string        `json:"source,omitempty"`
-	SourceIndex        int           `json:"sourceIndex,omitempty"`
-	ImageOrder         int           `json:"imageOrder,omitempty"`
-	SourceFromUpstream bool          `json:"sourceFromUpstream,omitempty"`
-	Required           bool          `json:"required,omitempty"`
-	SourceAutomatic    *bool         `json:"sourceAutomatic,omitempty"`
-	sourceConfigured   bool
-}
-
-// SourceConfigured 暴露反序列化期间的来源配置标记，供 service 工作流逻辑使用。
-func (f WorkflowField) SourceConfigured() bool { return f.sourceConfigured }
-
-// SetSourceConfigured 供 service 在归一化路径写入来源配置标记。
-func (f *WorkflowField) SetSourceConfigured(v bool) { f.sourceConfigured = v }
 
 type MediaHydrationPolicy struct {
 	RequireURL bool

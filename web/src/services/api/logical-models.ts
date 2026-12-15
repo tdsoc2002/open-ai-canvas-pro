@@ -137,8 +137,9 @@ export type RouteSimulationResult = {
 };
 
 export type LogicalModelQuote = {
-    imageUpscale?: { sourceWidth: number; sourceHeight: number; outputWidth: number; outputHeight: number; reservedAmountMicrocredits: number };
+    videoEnhancement?: { sourceFps: number; outputFps: number; sourceDurationMs: number };
     imageUsage?: { inputImages: number; maxOutputImages: number };
+    imageUpscale?: { sourceWidth: number; sourceHeight: number; outputWidth?: number; outputHeight?: number; reservedAmountMicrocredits: number };
     videoInputImages?: { count: number; billable: number };
     minimaxH3IRChargeMicrocredits?: number;
     logicalModelId: string;
@@ -178,6 +179,8 @@ export type ModelQuoteRequest = {
     channelId?: string;
     modelKey?: string;
     sourceImageResourceId?: string;
+    sourceVideoResourceId?: string;
+    outputFps?: number;
     intent: ModelRequestIntent;
 };
 
@@ -269,11 +272,8 @@ export function quoteLogicalModel(id: string, intent: ModelRequestIntent, signal
 export function quoteModel(request: ModelQuoteRequest, signal?: AbortSignal) {
     if (request.logicalModelID) return quoteLogicalModel(request.logicalModelID, request.intent, signal);
     if (!request.channelId || !request.modelKey) return Promise.reject(new Error("请选择需要报价的系统模型"));
-    return http.post<{ quote: LogicalModelQuote }>(
-        "/model-catalog/quote",
-        { channelId: request.channelId, modelKey: request.modelKey, intent: request.intent, sourceImageResourceId: request.sourceImageResourceId },
-        { signal, ...(request.sourceImageResourceId ? { timeout: 90_000 } : {}) },
-    );
+    const { logicalModelID: _logicalModelID, ...channelRequest } = request;
+    return http.post<{ quote: LogicalModelQuote }>("/model-catalog/quote", channelRequest, { signal, ...(request.sourceVideoResourceId || request.sourceImageResourceId ? { timeout: 90_000 } : {}) });
 }
 
 export function listAdminLogicalModels() {

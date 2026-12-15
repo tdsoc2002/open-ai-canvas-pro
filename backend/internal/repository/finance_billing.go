@@ -8,6 +8,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -326,7 +327,7 @@ func (r *Repository) MarkBillingUncertain(id string, errorText string) error {
 }
 
 func (r *Repository) SettleBillingOrder(id string, providerRequestID string) error {
-	return r.settleBillingOrder(id, providerRequestID, nil)
+	return r.settleBillingOrder(id, providerRequestID, nil, nil)
 }
 
 // Lock the task before its order, as in retry. Measurement happened outside
@@ -371,10 +372,14 @@ func (r *Repository) SettleReviewedAudio(order *model.BillingOrder, task *model.
 }
 
 func (r *Repository) SettleBillingOrderWithAudioDuration(id string, providerRequestID string, durationMs int64) error {
-	return r.settleBillingOrder(id, providerRequestID, &durationMs)
+	return r.settleBillingOrder(id, providerRequestID, &durationMs, nil)
 }
 
-func (r *Repository) settleBillingOrder(id string, providerRequestID string, audioDurationMs *int64) error {
+func (r *Repository) SettleVideoEnhancementOrder(id string, providerRequestID string, durationMs int64, rate model.VideoEnhancementRate) error {
+	return r.settleBillingOrder(id, providerRequestID, &durationMs, &rate)
+}
+
+func (r *Repository) settleBillingOrder(id string, providerRequestID string, durationMs *int64, videoRate *model.VideoEnhancementRate) error {
 	var observedUsage *BillingUsage
 	var observedUsageSource string
 	var observedActual int64
@@ -393,6 +398,9 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 		}
 		if order.Status == model.BillingStatusRefunded {
 			return errors.New("billing order already refunded")
+		}
+		if videoRate != nil && (order.Capability != "video" || order.BillingMode != "per_second") {
+			return errors.New("画质增强结算需要按秒计费的视频订单")
 		}
 		defer func() {
 			if settleErr == nil {
@@ -492,28 +500,53 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 		supplement := int64(0)
 		// 音频始终按实测时长结算；视频处理任务（画质增强等）由调用方显式传入输出时长，
 		// 普通视频生成仍传 nil，保持按请求时长一次扣定。
-		if order.BillingMode == "per_second" && (order.Capability == "audio" || (order.Capability == "video" && audioDurationMs != nil)) {
+		if order.BillingMode == "per_second" && (order.Capability == "audio" || (order.Capability == "video" && durationMs != nil)) {
 			mediaLabel := "音频"
 			if order.Capability == "video" {
 				mediaLabel = "视频"
 			}
-			if audioDurationMs == nil || *audioDurationMs <= 0 {
+			if durationMs == nil || *durationMs <= 0 {
 				return errors.New(mediaLabel + "实际时长不可用，无法按秒结算")
 			}
-			quantity = (*audioDurationMs + 999) / 1000
+			quantity = (*durationMs-1)/1000 + 1
+			pricedQuantity := quantity
+			var fixedReferenceAmount int64
 			if order.Capability == "video" && order.ReferenceVideoBilled {
 				// 与预留一致：开启参考视频计费的按秒订单 = 输出秒数 + 后端实测的参考视频秒数。
-				quantity += (order.ReferenceVideoMillis + 999) / 1000
+				referenceSeconds := (order.ReferenceVideoMillis + 999) / 1000
+				quantity += referenceSeconds
+				if order.Model == "happywan-1.0-prime" {
+					// The input fee is locked at reservation; only generated seconds vary.
+					calculate := audioBillingAmount
+					if order.RoundChargeToCent {
+						calculate = kernel.UnitBillingAmountRounded
+					}
+					outputHold, err := calculate(order.UnitPriceMicrocredits, order.Quantity-referenceSeconds, order.MultiplierBasisPoints)
+					if err != nil || outputHold > order.AmountMicrocredits {
+						return errors.New("视频参考输入的费用预留异常，需人工核对")
+					}
+					fixedReferenceAmount = order.AmountMicrocredits - outputHold
+				} else {
+					pricedQuantity = quantity
+				}
 			}
 			var err error
 			calculate := audioBillingAmount
 			if order.RoundChargeToCent {
 				calculate = kernel.UnitBillingAmountRounded
 			}
-			actual, err = calculate(order.UnitPriceMicrocredits, quantity, order.MultiplierBasisPoints)
+			if videoRate != nil {
+				actual, err = kernel.MillisecondBillingAmount(videoRate.UnitPriceMicrocredits, *durationMs, videoRate.MultiplierBasisPoints, order.RoundChargeToCent)
+			} else {
+				actual, err = calculate(order.UnitPriceMicrocredits, pricedQuantity, order.MultiplierBasisPoints)
+			}
 			if err != nil {
 				return err
 			}
+			if fixedReferenceAmount > math.MaxInt64-actual {
+				return kernel.ErrTokenBillingOverflow
+			}
+			actual += fixedReferenceAmount
 			if billingChargeLimitApplies(order) && actual > order.ChargeLimitMicrocredits {
 				if order.Capability == "audio" {
 					return ErrBillingChargeLimit
@@ -540,13 +573,33 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 				costQuantity = quantity
 			}
 			orderUpdates := map[string]any{"status": model.BillingStatusSettled, "quantity": quantity, "actual_amount_microcredits": actual, "uncapped_amount_microcredits": actual, "refunded_amount_microcredits": refund, "image_actual_microcredits": settlement.Actual.Image, "video_actual_microcredits": settlement.Actual.Video, "cost_quantity": costQuantity, "settled_at": &now, "updated_at": now}
+			note := mediaLabel + "按实际输出时长结算"
+			refundNote := mediaLabel + "实际时长短于预授权，差额退回"
+			if videoRate != nil {
+				_, selectorJSON, err := model.CanonicalSKUSelector(videoRate.Selector)
+				if err != nil {
+					return err
+				}
+				orderUpdates["price_tier_id"] = videoRate.TierID
+				orderUpdates["price_tier_version"] = videoRate.TierVersion
+				orderUpdates["price_selector_json"] = selectorJSON
+				orderUpdates["unit_price_microcredits"] = videoRate.UnitPriceMicrocredits
+				orderUpdates["multiplier_basis_points"] = videoRate.MultiplierBasisPoints
+				orderUpdates["price_currency"] = videoRate.Currency
+				orderUpdates["currency_rate_microcredits"] = videoRate.CurrencyRateMicrocredits
+				orderUpdates["cost_configured"] = videoRate.CostConfigured
+				orderUpdates["cost_unit_price_microcredits"] = videoRate.CostPerSecond
+				orderUpdates["cost_billing_mode"] = "per_millisecond"
+				orderUpdates["cost_quantity"] = *durationMs
+				note = "画质增强按实际输出规格和时长结算"
+				refundNote = "画质增强实际费用低于预授权，差额退回"
+			}
 			if providerRequestID != "" {
 				orderUpdates["provider_request_id"] = providerRequestID
 			}
 			if err := updateBillingOrderState(tx, order, orderUpdates); err != nil {
 				return err
 			}
-			note := mediaLabel + "按实际输出时长结算"
 			if supplement > 0 {
 				note += "，已补扣差额"
 			}
@@ -561,7 +614,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 				if err := tx.Create(&model.CreditLedgerEntry{ID: newRepositoryID(), UserID: order.UserID, AccountID: order.BillingAccountID, TeamID: order.TeamID, MembershipID: order.MembershipID, Type: model.CreditLedgerRefund,
 					AmountMicrocredits: refund, AvailableDeltaMicrocredits: settlement.Refund.General,
 					AvailableAfterMicrocredits: account.AvailableMicrocredits, ReservedAfterMicrocredits: account.ReservedMicrocredits,
-					BillingOrderID: order.ID, Model: order.Model, ChannelID: order.ChannelID, Scene: order.Scene, Note: mediaLabel + "实际时长短于预授权，差额退回"}).Error; err != nil {
+					BillingOrderID: order.ID, Model: order.Model, ChannelID: order.ChannelID, Scene: order.Scene, Note: refundNote}).Error; err != nil {
 					return err
 				}
 			}

@@ -75,6 +75,8 @@ func billingCreditCost(order model.BillingOrder) (*int64, error) {
 		amount = order.CostMinimaxH3Microcredits
 	case "fixed_request", "per_second":
 		amount, err = creditAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000)
+	case "per_millisecond":
+		amount, err = kernel.MillisecondBillingAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000, false)
 	case "token":
 		input, output, cached, cacheWrite := order.InputTokens, order.OutputTokens, order.CachedTokens, order.CacheWriteTokens
 		if !order.UsageAvailable {

@@ -21,7 +21,7 @@ func registerChannelModelQuoteRoute(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("模型报价请求格式错误"))
 			return
 		}
-		quote, err := svc.QuoteWorkspaceChannelModel(user.ID, c.Param("teamId"), req)
+		quote, err := svc.QuoteWorkspaceChannelModel(c.Request.Context(), user.ID, c.Param("teamId"), req)
 		if err != nil {
 			failService(c, err)
 			return

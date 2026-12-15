@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
@@ -14,7 +15,6 @@ import (
 	"yingce/backend/internal/model"
 )
 
-const tencentVODQuotaEndpoint = "vod.tencentcloudapi.com"
 const aigcQuotaRefreshInterval = 5 * time.Minute
 
 type AigcQuota struct {
@@ -202,7 +202,7 @@ func channelTencentVODAppID(channel model.ModelChannel) int64 {
 func queryTencentVODQuotas(ctx context.Context, channel model.ModelChannel, appID int64) ([]model.AigcQuotaSnapshot, error) {
 	cred := common.NewCredential(channel.APIKey, channel.SecretKey)
 	profile := profile.NewClientProfile()
-	profile.HttpProfile.Endpoint = tencentVODQuotaEndpoint
+	profile.HttpProfile.Endpoint = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(channel.BaseURL), "https://"), "/")
 	client, err := vod.NewClient(cred, "ap-guangzhou", profile)
 	if err != nil {
 		return nil, err

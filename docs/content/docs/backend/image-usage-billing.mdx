@@ -46,11 +46,13 @@ description: 图片输入张数、输出像素档位与 Seedream 5.5 官方接�
 
 在模型计价货币为 CNY 时，配置中的整数为百万分之一元；进入订单前按用户分组兑换为微积分。`maxPixels` 为含边界上限，必须递增；0 仅可用于最后一个不限像素档。字段必须明确提交，空价格不等于免费。
 
+腾讯 MPS 超分的输出档位使用递增的 `maxShortEdge`，`maxPixels` 填 0。当前 PNG 输出按腾讯公开价合并超分与图像压缩费用，720P、1080P、2K、4K、8K 分别为 0.021、0.041、0.081、0.161、0.321 元/张。画布按原图尺寸和所选倍数计算预计输出短边，报价和提交预留均使用该短边对应的价格档，成片回存后按实际短边结算。 [腾讯云按量计费](https://cloud.tencent.com/document/product/862/36180)
+
 成本配置为 `costPricing.imagePricing`，使用内部微积分单位；它与售价独立，不叠加销售倍率，不能从用户报价或目录响应读取。按成本批量加价的标量接口不处理图片用量档，需在模型编辑中调整输入价与各输出档价。保存和复用价格模板保留图片售价、成本配置。
 
 ## 报价、预留与结算
 
-直连系统图片模型、逻辑模型和 Agent 共用后端订单计算。报价返回 `billingMode=image_usage`、`estimated=true` 和 `imageUsage={inputImages,maxOutputImages}`。`amountMicrocredits` 表示按最大输出数量及最高适用单价计算的预留上限，界面显示“最多冻结”。该预留策略由项目实现。
+直连系统图片模型、逻辑模型和 Agent 共用后端订单计算。报价返回 `billingMode=image_usage`、`estimated=true` 和 `imageUsage={inputImages,maxOutputImages}`。`amountMicrocredits` 表示预留上限。腾讯 MPS 超分使用所选倍率对应的预计输出档，其余图片用量场景按最大输出数量及最高适用单价计算，界面显示“最多冻结”。
 
 订单保存图片规则、输入数量和最大输出数量快照。响应中优先读取 `usage.input_images`、`usage.generated_images` 和 `data[].size`，与实际输入和成功输出清单核对；没有输入计数时使用后端提交的图片数量，没有像素尺寸时尝试读取原始图片文件。无法确定用量或存在冲突时进入待核对。
 

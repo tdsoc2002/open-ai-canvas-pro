@@ -188,6 +188,12 @@ func normalizeVideoResolution(value string) string {
 	if strings.EqualFold(value, "2k") {
 		return "1440p"
 	}
+	if strings.EqualFold(value, "6k") {
+		return "3456p"
+	}
+	if strings.EqualFold(value, "8k") {
+		return "4320p"
+	}
 	if strings.HasSuffix(value, "p") {
 		return value
 	}
@@ -206,11 +212,20 @@ func videoResolutionNameRequest(profile *VideoCapabilityConfig, value string) st
 		return ""
 	}
 	candidates := []string{requested, strings.ToLower(normalizeVideoResolution(requested))}
+	if requested == "1440" || requested == "1440p" {
+		candidates = append(candidates, "2k")
+	}
 	if requested == "4k" {
 		candidates = append(candidates, "2160p")
 	}
 	if requested == "2160" || requested == "2160p" {
 		candidates = append(candidates, "4k")
+	}
+	if requested == "3456" || requested == "3456p" {
+		candidates = append(candidates, "6k")
+	}
+	if requested == "4320" || requested == "4320p" {
+		candidates = append(candidates, "8k")
 	}
 	for _, supported := range profile.Resolutions {
 		for _, candidate := range candidates {

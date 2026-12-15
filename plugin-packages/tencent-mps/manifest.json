@@ -1,0 +1,443 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "tencent-mps",
+  "name": "腾讯云 MPS 媒体处理",
+  "version": "1.1.0",
+  "author": "乐见画布",
+  "description": "腾讯云 MPS 图片超分、视频画质增强和硬字幕擦除。",
+  "enabled": false,
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "runtime": {
+    "backend": "declarative"
+  },
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "SecretId",
+        "required": true
+      },
+      {
+        "name": "secretKey",
+        "type": "secret",
+        "label": "SecretKey",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "tencent-mps-image-upscale",
+        "label": "腾讯云 MPS 图片超分",
+        "kind": "processing",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://mps.tencentcloudapi.com",
+        "auth": {
+          "type": "tc3",
+          "field": "apiKey",
+          "secretField": "secretKey",
+          "service": "mps"
+        },
+        "requiresPublicMediaUrls": true,
+        "detachedPolling": true,
+        "imageParameters": [
+          {
+            "name": "multiple",
+            "label": "放大倍数",
+            "type": "number",
+            "values": [
+              1.5,
+              2
+            ],
+            "required": true,
+            "pricing": true,
+            "binding": "providerOptions.tencent-mps-image-upscale.multiple"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "腾讯云 MPS 图片超分需要一张源图片"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "ProcessImage",
+            "X-TC-Version": "2019-06-12"
+          },
+          "body": {
+            "InputInfo": {
+              "Type": "URL",
+              "UrlInputInfo": {
+                "Url": {
+                  "$ref": "request.images.0.url"
+                }
+              }
+            },
+            "OutputStorage": {
+              "Type": "COS",
+              "CosOutputStorage": {
+                "Bucket": {
+                  "$ref": "request.extra.tencentMPS.bucket"
+                },
+                "Region": {
+                  "$ref": "request.extra.tencentMPS.region"
+                }
+              }
+            },
+            "OutputDir": {
+              "$ref": "request.extra.tencentMPS.outputDir"
+            },
+            "OutputPath": "result.{format}",
+            "ImageTask": {
+              "EncodeConfig": {
+                "Format": "PNG"
+              },
+              "EnhanceConfig": {
+                "AdvancedSuperResolutionConfig": {
+                  "Switch": "ON",
+                  "Type": "ultra",
+                  "Mode": "percent",
+                  "Percent": {
+                    "$ref": "request.providerOptions.tencent-mps-image-upscale.multiple"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DescribeImageTaskDetail",
+            "X-TC-Version": "2019-06-12"
+          },
+          "body": {
+            "TaskId": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "Response.TaskId"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.Response.Status"
+                  },
+                  "FINISH"
+                ]
+              },
+              "then": "succeeded",
+              "else": {
+                "$ref": "response.Response.Status"
+              }
+            }
+          },
+          "errorPaths": [
+            "Response.Error",
+            "Response.ErrCode",
+            "Response.ErrMsg"
+          ],
+          "messagePaths": [
+            "Response.Error.Message",
+            "Response.Message",
+            "Response.ErrMsg"
+          ]
+        }
+      },
+      {
+        "id": "tencent-mps-enhance-video",
+        "label": "腾讯云 MPS 画质增强",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://mps.tencentcloudapi.com",
+        "auth": {
+          "type": "tc3",
+          "field": "apiKey",
+          "secretField": "secretKey",
+          "service": "mps"
+        },
+        "requiresPublicMediaUrls": true,
+        "detachedPolling": true,
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "Definition",
+            "description": "音视频增强模板 ID。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "InputInfo",
+            "description": "一个源视频。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "ProcessMedia",
+            "X-TC-Version": "2019-06-12"
+          },
+          "body": {
+            "InputInfo": {
+              "Type": "URL",
+              "UrlInputInfo": {
+                "Url": {
+                  "$ref": "request.videos.0.value"
+                }
+              }
+            },
+            "OutputStorage": {
+              "Type": "COS",
+              "CosOutputStorage": {
+                "Bucket": {
+                  "$ref": "request.extra.tencentMPS.bucket"
+                },
+                "Region": {
+                  "$ref": "request.extra.tencentMPS.region"
+                }
+              }
+            },
+            "OutputDir": {
+              "$ref": "request.extra.tencentMPS.outputDir"
+            },
+            "SessionId": {
+              "$ref": "request.extra.idempotencyKey"
+            },
+            "MediaProcessTask": {
+              "TranscodeTaskSet": [
+                {
+                  "Definition": {
+                    "$ref": "request.extra.tencentMPS.definition"
+                  },
+                  "OutputObjectPath": "result.{format}"
+                }
+              ]
+            }
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DescribeTaskDetail",
+            "X-TC-Version": "2019-06-12"
+          },
+          "body": {
+            "TaskId": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "Response.TaskId",
+            "Response.WorkflowTask.TaskId",
+            "Response.ScheduleTask.TaskId"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.Response.Status"
+                  },
+                  "FINISH"
+                ]
+              },
+              "then": "succeeded",
+              "else": {
+                "$ref": "response.Response.Status"
+              }
+            }
+          },
+          "errorPaths": [
+            "Response.Error",
+            "Response.WorkflowTask.ErrCode",
+            "Response.ScheduleTask.ErrCode"
+          ],
+          "messagePaths": [
+            "Response.Error.Message",
+            "Response.WorkflowTask.Message",
+            "Response.ScheduleTask.Message"
+          ]
+        }
+      },
+      {
+        "id": "tencent-mps-erase-subtitles",
+        "label": "腾讯云 MPS 去字幕",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://mps.tencentcloudapi.com",
+        "auth": {
+          "type": "tc3",
+          "field": "apiKey",
+          "secretField": "secretKey",
+          "service": "mps"
+        },
+        "requiresPublicMediaUrls": true,
+        "detachedPolling": true,
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "Definition",
+            "description": "字幕擦除模板 ID。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "InputInfo",
+            "description": "一个源视频。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "ProcessMedia",
+            "X-TC-Version": "2019-06-12"
+          },
+          "body": {
+            "InputInfo": {
+              "Type": "URL",
+              "UrlInputInfo": {
+                "Url": {
+                  "$ref": "request.videos.0.value"
+                }
+              }
+            },
+            "OutputStorage": {
+              "Type": "COS",
+              "CosOutputStorage": {
+                "Bucket": {
+                  "$ref": "request.extra.tencentMPS.bucket"
+                },
+                "Region": {
+                  "$ref": "request.extra.tencentMPS.region"
+                }
+              }
+            },
+            "OutputDir": {
+              "$ref": "request.extra.tencentMPS.outputDir"
+            },
+            "SessionId": {
+              "$ref": "request.extra.idempotencyKey"
+            },
+            "SmartEraseTask": {
+              "Definition": {
+                "$ref": "request.extra.tencentMPS.definition"
+              },
+              "OutputObjectPath": "result.{format}"
+            }
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DescribeTaskDetail",
+            "X-TC-Version": "2019-06-12"
+          },
+          "body": {
+            "TaskId": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "Response.TaskId",
+            "Response.WorkflowTask.TaskId",
+            "Response.ScheduleTask.TaskId"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.Response.Status"
+                  },
+                  "FINISH"
+                ]
+              },
+              "then": "succeeded",
+              "else": {
+                "$ref": "response.Response.Status"
+              }
+            }
+          },
+          "errorPaths": [
+            "Response.Error",
+            "Response.WorkflowTask.ErrCode",
+            "Response.ScheduleTask.ErrCode"
+          ],
+          "messagePaths": [
+            "Response.Error.Message",
+            "Response.WorkflowTask.Message",
+            "Response.ScheduleTask.Message"
+          ]
+        }
+      }
+    ]
+  },
+  "documentation": "# 腾讯云 MPS 媒体处理\n\n1. 在插件中心启用「腾讯云 MPS 媒体处理」。\n2. 在「渠道与模型」新建系统渠道，选择「使用腾讯云 MPS」，填写 SecretId、SecretKey、输出 COS 存储桶完整名称（含 APPID）和地域。腾讯云 MPS 服务角色需要写入输出桶，渠道凭据需要提交和查询相应的图片或视频任务，以及读取输出桶的 `yingce-mps/` 路径。输出桶可使用私有权限。\n3. 图片选择「腾讯云 MPS 图片超分」协议，设置模型展示名、价格和可用范围并启用。画布图片节点的「AI 超分」可选择腾讯和 1.5×、2× 倍率。图片超分使用即时处理参数，输出为 PNG。\n4. 视频可添加「腾讯云 MPS 画质增强」或「腾讯云 MPS 去字幕」模型，填入对应的腾讯云模板 ID，并设置价格和可用范围。增强模板使用 MP4 输出。需要提供多个增强规格时，为每个模板添加一个模型，再从画布对应的视频工具选择。\n\nMPS 结果写入输出桶的 `yingce-mps/`，平台读取后按当前素材存储配置归档。输出桶可通过 COS 生命周期规则清理该前缀下已归档的中间文件。\n\n---\n\n# 腾讯云 MPS 接口\n\n服务端使用 TC3 签名，调用固定域名 `mps.tencentcloudapi.com` 和 API 版本 `2019-06-12`。源素材通过厂商可访问的 URL 交付，每次提交使用独立的 COS 输出目录。\n\n图片超分用 `ProcessImage` 提交 `AdvancedSuperResolutionConfig`，采用 `ultra` 和倍率模式，将所选倍率写入 `Percent`。通过 `DescribeImageTaskDetail` 回查，读取成功子任务的 COS 对象并归档 PNG。 [图片增强](https://cloud.tencent.com/document/product/862/132592) · [查询图片处理任务](https://cloud.tencent.com/document/api/862/118509)\n\n视频用 `ProcessMedia` 提交 `SessionId` 和处理模板 ID。画质增强传入 `MediaProcessTask.TranscodeTaskSet[].Definition`，去字幕传入 `SmartEraseTask.Definition`。通过 `DescribeTaskDetail` 轮询同一个任务，按子任务状态和返回的 COS 对象定位主 MP4。按秒计费时以源视频时长预扣，实际输出时长用于结算。 [发起媒体处理](https://cloud.tencent.com/document/api/862/37578) · [查询任务详情](https://cloud.tencent.com/document/api/862/37614)\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"tencent-mps\",\n  \"name\": \"腾讯云 MPS 媒体处理\",\n  \"version\": \"1.1.0\",\n  \"author\": \"乐见画布\",\n  \"description\": \"腾讯云 MPS 图片超分、视频画质增强和硬字幕擦除。\",\n  \"enabled\": false,\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"runtime\": {\n    \"backend\": \"declarative\"\n  },\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"SecretId\",\n        \"required\": true\n      },\n      {\n        \"name\": \"secretKey\",\n        \"type\": \"secret\",\n        \"label\": \"SecretKey\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"tencent-mps-image-upscale\",\n        \"label\": \"腾讯云 MPS 图片超分\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://mps.tencentcloudapi.com\",\n        \"auth\": {\n          \"type\": \"tc3\",\n          \"field\": \"apiKey\",\n          \"secretField\": \"secretKey\",\n          \"service\": \"mps\"\n        },\n        \"requiresPublicMediaUrls\": true,\n        \"detachedPolling\": true,\n        \"imageParameters\": [\n          {\n            \"name\": \"multiple\",\n            \"label\": \"放大倍数\",\n            \"type\": \"number\",\n            \"values\": [\n              1.5,\n              2\n            ],\n            \"required\": true,\n            \"pricing\": true,\n            \"binding\": \"providerOptions.tencent-mps-image-upscale.multiple\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"腾讯云 MPS 图片超分需要一张源图片\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"ProcessImage\",\n            \"X-TC-Version\": \"2019-06-12\"\n          },\n          \"body\": {\n            \"InputInfo\": {\n              \"Type\": \"URL\",\n              \"UrlInputInfo\": {\n                \"Url\": {\n                  \"$ref\": \"request.images.0.url\"\n                }\n              }\n            },\n            \"OutputStorage\": {\n              \"Type\": \"COS\",\n              \"CosOutputStorage\": {\n                \"Bucket\": {\n                  \"$ref\": \"request.extra.tencentMPS.bucket\"\n                },\n                \"Region\": {\n                  \"$ref\": \"request.extra.tencentMPS.region\"\n                }\n              }\n            },\n            \"OutputDir\": {\n              \"$ref\": \"request.extra.tencentMPS.outputDir\"\n            },\n            \"OutputPath\": \"result.{format}\",\n            \"ImageTask\": {\n              \"EncodeConfig\": {\n                \"Format\": \"PNG\"\n              },\n              \"EnhanceConfig\": {\n                \"AdvancedSuperResolutionConfig\": {\n                  \"Switch\": \"ON\",\n                  \"Type\": \"ultra\",\n                  \"Mode\": \"percent\",\n                  \"Percent\": {\n                    \"$ref\": \"request.providerOptions.tencent-mps-image-upscale.multiple\"\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"DescribeImageTaskDetail\",\n            \"X-TC-Version\": \"2019-06-12\"\n          },\n          \"body\": {\n            \"TaskId\": {\n              \"$ref\": \"taskId\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"Response.TaskId\"\n          ],\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$ref\": \"response.Response.Status\"\n                  },\n                  \"FINISH\"\n                ]\n              },\n              \"then\": \"succeeded\",\n              \"else\": {\n                \"$ref\": \"response.Response.Status\"\n              }\n            }\n          },\n          \"errorPaths\": [\n            \"Response.Error\",\n            \"Response.ErrCode\",\n            \"Response.ErrMsg\"\n          ],\n          \"messagePaths\": [\n            \"Response.Error.Message\",\n            \"Response.Message\",\n            \"Response.ErrMsg\"\n          ]\n        }\n      },\n      {\n        \"id\": \"tencent-mps-enhance-video\",\n        \"label\": \"腾讯云 MPS 画质增强\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://mps.tencentcloudapi.com\",\n        \"auth\": {\n          \"type\": \"tc3\",\n          \"field\": \"apiKey\",\n          \"secretField\": \"secretKey\",\n          \"service\": \"mps\"\n        },\n        \"requiresPublicMediaUrls\": true,\n        \"detachedPolling\": true,\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"Definition\",\n            \"description\": \"音视频增强模板 ID。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": true,\n            \"mapping\": \"InputInfo\",\n            \"description\": \"一个源视频。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"ProcessMedia\",\n            \"X-TC-Version\": \"2019-06-12\"\n          },\n          \"body\": {\n            \"InputInfo\": {\n              \"Type\": \"URL\",\n              \"UrlInputInfo\": {\n                \"Url\": {\n                  \"$ref\": \"request.videos.0.value\"\n                }\n              }\n            },\n            \"OutputStorage\": {\n              \"Type\": \"COS\",\n              \"CosOutputStorage\": {\n                \"Bucket\": {\n                  \"$ref\": \"request.extra.tencentMPS.bucket\"\n                },\n                \"Region\": {\n                  \"$ref\": \"request.extra.tencentMPS.region\"\n                }\n              }\n            },\n            \"OutputDir\": {\n              \"$ref\": \"request.extra.tencentMPS.outputDir\"\n            },\n            \"SessionId\": {\n              \"$ref\": \"request.extra.idempotencyKey\"\n            },\n            \"MediaProcessTask\": {\n              \"TranscodeTaskSet\": [\n                {\n                  \"Definition\": {\n                    \"$ref\": \"request.extra.tencentMPS.definition\"\n                  },\n                  \"OutputObjectPath\": \"result.{format}\"\n                }\n              ]\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"DescribeTaskDetail\",\n            \"X-TC-Version\": \"2019-06-12\"\n          },\n          \"body\": {\n            \"TaskId\": {\n              \"$ref\": \"taskId\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"Response.TaskId\",\n            \"Response.WorkflowTask.TaskId\",\n            \"Response.ScheduleTask.TaskId\"\n          ],\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$ref\": \"response.Response.Status\"\n                  },\n                  \"FINISH\"\n                ]\n              },\n              \"then\": \"succeeded\",\n              \"else\": {\n                \"$ref\": \"response.Response.Status\"\n              }\n            }\n          },\n          \"errorPaths\": [\n            \"Response.Error\",\n            \"Response.WorkflowTask.ErrCode\",\n            \"Response.ScheduleTask.ErrCode\"\n          ],\n          \"messagePaths\": [\n            \"Response.Error.Message\",\n            \"Response.WorkflowTask.Message\",\n            \"Response.ScheduleTask.Message\"\n          ]\n        }\n      },\n      {\n        \"id\": \"tencent-mps-erase-subtitles\",\n        \"label\": \"腾讯云 MPS 去字幕\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://mps.tencentcloudapi.com\",\n        \"auth\": {\n          \"type\": \"tc3\",\n          \"field\": \"apiKey\",\n          \"secretField\": \"secretKey\",\n          \"service\": \"mps\"\n        },\n        \"requiresPublicMediaUrls\": true,\n        \"detachedPolling\": true,\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"Definition\",\n            \"description\": \"字幕擦除模板 ID。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": true,\n            \"mapping\": \"InputInfo\",\n            \"description\": \"一个源视频。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"ProcessMedia\",\n            \"X-TC-Version\": \"2019-06-12\"\n          },\n          \"body\": {\n            \"InputInfo\": {\n              \"Type\": \"URL\",\n              \"UrlInputInfo\": {\n                \"Url\": {\n                  \"$ref\": \"request.videos.0.value\"\n                }\n              }\n            },\n            \"OutputStorage\": {\n              \"Type\": \"COS\",\n              \"CosOutputStorage\": {\n                \"Bucket\": {\n                  \"$ref\": \"request.extra.tencentMPS.bucket\"\n                },\n                \"Region\": {\n                  \"$ref\": \"request.extra.tencentMPS.region\"\n                }\n              }\n            },\n            \"OutputDir\": {\n              \"$ref\": \"request.extra.tencentMPS.outputDir\"\n            },\n            \"SessionId\": {\n              \"$ref\": \"request.extra.idempotencyKey\"\n            },\n            \"SmartEraseTask\": {\n              \"Definition\": {\n                \"$ref\": \"request.extra.tencentMPS.definition\"\n              },\n              \"OutputObjectPath\": \"result.{format}\"\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"DescribeTaskDetail\",\n            \"X-TC-Version\": \"2019-06-12\"\n          },\n          \"body\": {\n            \"TaskId\": {\n              \"$ref\": \"taskId\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"Response.TaskId\",\n            \"Response.WorkflowTask.TaskId\",\n            \"Response.ScheduleTask.TaskId\"\n          ],\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$ref\": \"response.Response.Status\"\n                  },\n                  \"FINISH\"\n                ]\n              },\n              \"then\": \"succeeded\",\n              \"else\": {\n                \"$ref\": \"response.Response.Status\"\n              }\n            }\n          },\n          \"errorPaths\": [\n            \"Response.Error\",\n            \"Response.WorkflowTask.ErrCode\",\n            \"Response.ScheduleTask.ErrCode\"\n          ],\n          \"messagePaths\": [\n            \"Response.Error.Message\",\n            \"Response.WorkflowTask.Message\",\n            \"Response.ScheduleTask.Message\"\n          ]\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

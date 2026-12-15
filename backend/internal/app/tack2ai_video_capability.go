@@ -153,6 +153,18 @@ func validateTack2AIVideoRequest(profile *VideoCapabilityConfig, input canvasGen
 	if contract == nil {
 		return nil
 	}
+	// 该型号的目录只声明音频段数，上游按 30.2 秒限制总时长，不能舍入为整秒。
+	if strings.EqualFold(strings.TrimSpace(firstNonEmpty(profile.providerModel, input.Config.Model)), "seedance-2.5 stable") {
+		var remainingMs int64 = 30_200
+		for _, audio := range input.ReferenceAudios {
+			if audio.DurationMs > remainingMs {
+				return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest("参考音频总时长不能超过 30.2 秒，请缩短参考音频后重新生成"))
+			}
+			if audio.DurationMs > 0 {
+				remainingMs -= audio.DurationMs
+			}
+		}
+	}
 	mode, kinds := tack2aiVideoMode(contract, input)
 	if !slices.Contains(contract.Modes, mode) {
 		return BadAuthRequest("源点动力模型不支持当前素材对应的生成模式")

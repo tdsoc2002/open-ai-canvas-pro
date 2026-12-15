@@ -131,10 +131,7 @@ func (s *Service) persistImageUsage(ctx context.Context, order *model.BillingOrd
 		return nil
 	}
 	usage := &model.ImageBillingUsage{InputImages: int64(inputs), Source: "provider_and_request"}
-	needsPixels := func(pricing *model.ImagePricing) bool {
-		return pricing != nil && !(len(pricing.OutputTiers) == 1 && pricing.OutputTiers[0].MaxPixels == 0)
-	}
-	measurePixels := needsPixels(order.ImagePricing) || order.CostPricing.Configured && needsPixels(order.CostPricing.ImagePricing)
+	measurePixels := imagebilling.NeedsOutputDimensions(order.ImagePricing) || order.CostPricing.Configured && imagebilling.NeedsOutputDimensions(order.CostPricing.ImagePricing)
 	if value, exists := result.Usage["input_images"]; exists {
 		count, parseErr := strconv.ParseInt(fmt.Sprint(value), 10, 64)
 		if parseErr != nil || count != usage.InputImages {

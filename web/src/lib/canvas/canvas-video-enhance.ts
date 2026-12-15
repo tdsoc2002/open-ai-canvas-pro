@@ -1,4 +1,5 @@
-import { DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS, modelCapabilityConfigFor, type VideoProcessingConfig } from "@/lib/model-capabilities";
+import { DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS, TENCENT_MPS_ENHANCE_PROTOCOL, modelCapabilityConfigFor, supportsMediaKit2KSource, type VideoProcessingConfig } from "@/lib/model-capabilities";
+import { normalizeVideoResolution } from "@/lib/video-generation-options";
 import type { ModelQuoteRequest } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -21,42 +22,41 @@ export type VideoEnhanceParams = {
 export function videoEnhanceProfile(config: AiConfig, model: string) {
     const video = modelCapabilityConfigFor(config, model).video;
     const processing: VideoProcessingConfig = video?.processing || { fpsPolicy: "keep_source" };
+    const protocol = resolveModelRequestConfig(config, model).interfaceType;
+    const tencentMps = protocol === TENCENT_MPS_ENHANCE_PROTOCOL;
+    const templateOutput = tencentMps && !video?.resolutions?.length;
     return {
-        resolutions: video?.resolutions?.length ? video.resolutions : ["720p", "1080p", "2k", "4k"],
-        defaultResolution: video?.defaultResolution || "1080p",
+        templateOutput,
+        supportsBitrate: !tencentMps,
+        resolutions: templateOutput ? [] : video?.resolutions?.length ? video.resolutions : ["720p", "1080p", "2k", "4k"],
+        defaultResolution: templateOutput ? "" : video?.defaultResolution || "1080p",
         processing,
         maxSourceSeconds: processing.maxSourceSeconds || DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS,
+        sourceSize: tencentMps ? null : supportsMediaKit2KSource(protocol) ? { maxShort: 1440, maxLong: 2560 } : { maxShort: 1080, maxLong: 1920 },
     };
 }
 
 /** 目标分辨率档对应的短边像素，用于置灰低于源视频的档位。 */
 export function videoEnhanceResolutionShortEdge(resolution: string) {
-    const value = resolution.trim().toLowerCase();
-    if (value === "2k") return 1440;
-    if (value === "4k") return 2160;
-    const numeric = Number.parseInt(value, 10);
+    const numeric = Number.parseInt(normalizeVideoResolution(resolution), 10);
     return Number.isFinite(numeric) ? numeric : 0;
 }
 
-/** MediaKit 视频画质增强工具输入规格：短边 [360,1080]、长边 [360,1920]、时长不超过后台上限。 */
-export function videoEnhanceSourceError(node: CanvasNodeData, maxSourceSeconds: number) {
+export function videoEnhanceSourceError(node: CanvasNodeData, maxSourceSeconds: number, sourceSize: { maxShort: number; maxLong: number } | null = { maxShort: 1080, maxLong: 1920 }) {
     const metadata = node.metadata;
     if (!metadata?.storageKey && !metadata?.content) return "视频节点为空，无法画质增强";
     const durationMs = metadata.durationMs || 0;
     if (durationMs > maxSourceSeconds * 1000) return `源视频时长超过 ${maxSourceSeconds} 秒上限，请先截取片段后再增强`;
     const width = metadata.naturalWidth || 0;
     const height = metadata.naturalHeight || 0;
-    if (width > 0 && height > 0) {
+    if (sourceSize && width > 0 && height > 0) {
         const short = Math.min(width, height);
         const long = Math.max(width, height);
-        if (short < 360 || short > 1080 || long > 1920) return `源视频分辨率 ${width}×${height} 不受支持：短边需在 360–1080、长边不超过 1920`;
+        if (short < 360 || short > sourceSize.maxShort || long > sourceSize.maxLong) {
+            return `当前模型不支持此尺寸，请调整源视频尺寸或更换视频。\n短边需为 360–${sourceSize.maxShort} 像素，长边最多 ${sourceSize.maxLong} 像素。`;
+        }
     }
     return "";
-}
-
-export function videoEnhanceFpsBand(fps?: number) {
-    if (!fps || fps <= 30) return "le30";
-    return fps <= 60 ? "le60" : "le120";
 }
 
 /** 生成任务配置：只覆盖模型与分辨率；时长和帧率档由后端按源资源重算。 */
@@ -81,7 +81,7 @@ export function videoEnhanceTaskInput(options: { config: AiConfig; params: Video
         projectId,
         nodeId,
         mode: "video" as const,
-        prompt: `画质增强（${params.resolution}）`,
+        prompt: params.resolution ? `画质增强（${params.resolution}）` : "画质增强",
         config: videoEnhanceGenerationConfig(config, params, source.durationMs),
         referenceVideos: [source],
         signal,
@@ -89,19 +89,19 @@ export function videoEnhanceTaskInput(options: { config: AiConfig; params: Video
     };
 }
 
-/** 报价按源时长预扣口径；实际结算以输出时长为准。 */
-export function videoEnhanceQuoteRequest(config: AiConfig, params: VideoEnhanceParams, sourceDurationMs?: number): ModelQuoteRequest | undefined {
+export function videoEnhanceQuoteRequest(config: AiConfig, params: VideoEnhanceParams, source: { resourceId?: string; durationMs?: number }): ModelQuoteRequest | undefined {
     const channel = resolveModelChannel(config, params.model);
     if (channel.scope !== "system" || !params.model) return undefined;
-    const seconds = Math.max(1, Math.ceil((sourceDurationMs || 1000) / 1000));
+    if (params.resolution && !source.resourceId) return undefined;
     return {
         channelId: channel.id,
         modelKey: modelOptionName(params.model),
+        ...(params.resolution ? { sourceVideoResourceId: source.resourceId, outputFps: params.fps } : {}),
         intent: {
             capability: "video",
             operation: VIDEO_ENHANCE_OPERATION,
             inputs: { video: 1 },
-            options: { vquality: params.resolution, videoSeconds: seconds, fpsBand: videoEnhanceFpsBand(params.fps) },
+            options: params.resolution ? { vquality: params.resolution } : { videoSeconds: Math.max(1, Math.ceil((source.durationMs || 1000) / 1000)) },
         },
     };
 }

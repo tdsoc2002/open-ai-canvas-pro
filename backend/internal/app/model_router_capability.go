@@ -56,7 +56,9 @@ type ModelRequestIntent struct {
 	Options    map[string]any `json:"options,omitempty"`
 	// ReferenceVideoDurationsMs 仅用于报价：按顺序给出参考视频时长，长度须等于 inputs.video。
 	// 真实任务不读取它，按秒计费的参考视频时长始终由后端实测。
-	ReferenceVideoDurationsMs []int64 `json:"referenceVideoDurationsMs,omitempty"`
+	ReferenceVideoDurationsMs  []int64 `json:"referenceVideoDurationsMs,omitempty"`
+	videoEnhancementDurationMs int64
+	imageUpscale               *ImageUpscaleQuote
 }
 
 // ModelRequestIntentFromTaskInput 从统一任务输入推导路由意图；它只统计实际输入和显式参数，不假设任何固定图片数或视频时长。
@@ -69,6 +71,15 @@ func ModelRequestIntentFromTaskInput(input map[string]any, taskType string, oper
 	for inputType, key := range map[string]string{"image": "referenceImages", "video": "referenceVideos", "audio": "referenceAudios"} {
 		if values, ok := input[key].([]any); ok {
 			intent.Inputs[inputType] = len(values)
+		}
+	}
+	if capability == "video" {
+		metadata, _ := input["metadata"].(map[string]any)
+		if measured, _ := metadata[videoEnhanceMeteringKey].(bool); measured && intent.Inputs["video"] == 1 {
+			source, _ := input["referenceVideos"].([]any)[0].(map[string]any)
+			if duration, ok := numericScalar(source["durationMs"]); ok {
+				intent.videoEnhancementDurationMs = int64(duration)
+			}
 		}
 	}
 	if mask, exists := input["mask"]; exists && mask != nil {
@@ -143,6 +154,10 @@ func normalizeModelRequestOption(name string, value any) any {
 		return "1440p"
 	case "4k", "2160", "2160p":
 		return "2160p"
+	case "6k", "3456", "3456p":
+		return "3456p"
+	case "8k", "4320", "4320p":
+		return "4320p"
 	default:
 		// Providers expose additional resolutions such as 768P and 960P.
 		// Canonicalize numeric P values generically so billing selectors match

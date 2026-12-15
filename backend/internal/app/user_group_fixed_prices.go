@@ -178,7 +178,9 @@ func fixedPriceMatches(price *model.UserGroupFixedPrice, capability, mode string
 		if price.Unit != nil || price.Output != nil || hasTextPrices || image == nil || price.ImagePricing == nil || image.FreeInputImages != price.ImagePricing.FreeInputImages {
 			return false
 		}
-		return slices.EqualFunc(image.OutputTiers, price.ImagePricing.OutputTiers, func(a, b model.ImagePriceTier) bool { return a.MaxPixels == b.MaxPixels })
+		return slices.EqualFunc(image.OutputTiers, price.ImagePricing.OutputTiers, func(a, b model.ImagePriceTier) bool {
+			return a.MaxPixels == b.MaxPixels && a.MaxShortEdge == b.MaxShortEdge
+		})
 	default:
 		return false
 	}

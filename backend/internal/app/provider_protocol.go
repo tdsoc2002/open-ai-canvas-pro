@@ -65,6 +65,9 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 	// 不把“已提交但结果未知”伪装成成功，也不把下载失败降级成空结果。
 	request := protocolRequestFromInput(input)
 	taskID := resumedProviderRequestID(ctx)
+	if taskID == "" && adapter.Metadata().ID == tack2aiImageUpscaleProtocol && len(request.Images) == 1 && !strings.HasPrefix(request.Images[0].URL, "https://") {
+		return nil, errors.New("源图片需要源点动力可读取的 HTTPS 地址")
+	}
 	if isTencentVODProtocol(adapter.Metadata().ID) {
 		var err error
 		if taskID == "" && adapter.Metadata().ID == tencentVODImageProtocol {
@@ -79,8 +82,8 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 		}
 	}
 	detached := protocolDetachedPolling(adapter, input.Mode)
-	// 后台腾讯图片连通性测试没有持久任务，须在同一次调用里轮询原上游任务。
-	if metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); adapter.Metadata().ID == tencentVODImageProtocol && metadata.Operation == "admin_model_test" && metadata.TaskID == "" {
+	// 后台腾讯连通性测试没有持久任务，须在同一次调用里轮询原上游任务。
+	if metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); isTencentVODProtocol(adapter.Metadata().ID) && metadata.Operation == "admin_model_test" && metadata.TaskID == "" {
 		detached = false
 	}
 	var created protocol.CreateResult
@@ -96,6 +99,11 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 			key = uuid.NewString()
 		}
 		request.Extra["idempotencyKey"] = key
+		if isTencentMPSProtocol(adapter.Metadata().ID) {
+			if err := prepareTencentMPSRequest(input.Config, &request, key); err != nil {
+				return nil, err
+			}
+		}
 		if input.Mode == "video" {
 			draftID := metadataString(input.Metadata, "videoDraftProviderTaskId")
 			creatingDraft, _ := input.Metadata["videoDraft"].(bool)
@@ -291,6 +299,10 @@ func queryProtocolAdapterVideoTask(ctx context.Context, input canvasGenerationIn
 }
 
 func pollProtocolTask(ctx context.Context, config providerConfig, adapter protocol.Adapter, request protocol.GenerationRequest, taskID string) (protocol.PollResult, error) {
+	mps := isTencentMPSProtocol(adapter.Metadata().ID)
+	if mps && (config.ChannelID == "" || !isTencentMPSURL(config.BaseURL)) {
+		return protocol.PollResult{}, BadAuthRequest("腾讯云 MPS 回查必须使用官方系统渠道")
+	}
 	poll := protocol.PollContext{BaseURL: config.BaseURL, Model: request.Model, Request: request, TaskID: taskID}
 	spec, err := adapter.BuildPoll(ctx, poll)
 	if err != nil {
@@ -300,6 +312,9 @@ func pollProtocolTask(ctx context.Context, config providerConfig, adapter protoc
 		state, err := adapter.ParsePoll(ctx, poll, body)
 		if err == nil && state.TaskID != "" && state.TaskID != taskID {
 			return protocol.CreateResult{}, errors.New("上游回查返回了不匹配的任务 ID，请核对原任务")
+		}
+		if mps && err == nil {
+			err = finishTencentMPSPoll(body, adapter.Metadata().ID, &state)
 		}
 		return protocol.CreateResult(state), err
 	}}

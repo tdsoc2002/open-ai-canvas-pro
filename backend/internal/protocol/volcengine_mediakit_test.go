@@ -9,6 +9,69 @@ import (
 
 const mediaKitEnhanceProvider = "volcengine-mediakit-enhance-video"
 
+func TestVolcengineMediaKitImageEnhancement(t *testing.T) {
+	const source = "https://cdn.example/source.png"
+	const output = "https://cdn.example/enhanced.png"
+	for _, version := range []string{"standard", "professional", "max"} {
+		t.Run(version, func(t *testing.T) {
+			adapter := officialPackageAdapter(t, "volcengine-mediakit-image-enhance.yingce-plugin", "volcengine-mediakit-enhance-image-"+version)
+			spec, err := adapter.BuildCreate(t.Context(), RequestContext{Request: GenerationRequest{
+				Capability:      CapabilityImage,
+				Images:          []MediaReference{{URL: source}},
+				ImageParameters: map[string]any{"multiple": 1.5},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := manifestTestBody(t, spec)
+			if spec.Method != "POST" || spec.Path != "/api/v1/tools-sync/enhance-image" || body["image_url"] != source || body["tool_version"] != version || body["multiple"] != 1.5 {
+				t.Fatalf("create request: %s %s %#v", spec.Method, spec.Path, body)
+			}
+			result, err := adapter.ParseCreate(t.Context(), []byte(`{"success":true,"task_id":"enhance-1","result":{"image_url":"`+output+`"}}`))
+			if err != nil || result.Status != StatusSucceeded || result.TaskID != "enhance-1" || result.Result == nil || len(result.Result.Images) != 1 || result.Result.Images[0].URL != output {
+				t.Fatalf("expected a synchronous image result: %+v, err=%v", result, err)
+			}
+			failed, err := adapter.ParseCreate(t.Context(), []byte(`{"success":false,"error":{"code":"AbilityError","message":"invalid size"}}`))
+			if err != nil || failed.Status != StatusFailed || failed.Message != "invalid size" {
+				t.Fatalf("expected an upstream failure: %+v, err=%v", failed, err)
+			}
+		})
+	}
+}
+
+func TestVolcengineMediaKitEnhancementVariants(t *testing.T) {
+	for _, variant := range []struct {
+		name, endpoint, toolVersion, resolution string
+	}{
+		{"fast", "/api/v1/tools/enhance-video-fast", "", "4k"},
+		{"standard", "/api/v1/tools/enhance-video", "standard", "6k"},
+		{"professional", "/api/v1/tools/enhance-video", "professional", "8k"},
+	} {
+		t.Run(variant.name, func(t *testing.T) {
+			id := mediaKitEnhanceProvider + "-" + variant.name
+			adapter := officialPackageAdapter(t, "volcengine-mediakit.yingce-plugin", id)
+			spec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+				Resolution:      variant.resolution,
+				Videos:          []MediaReference{{URL: "https://cdn.example/source.mp4"}},
+				ProviderOptions: map[string]map[string]any{id: {"tool_version": "other", "bitrate_level": "medium"}},
+				Extra:           map[string]any{"idempotencyKey": "test-request"},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := manifestTestBody(t, spec)
+			version, versionSet := body["tool_version"]
+			if spec.Path != variant.endpoint || body["resolution"] != variant.resolution || body["bitrate_level"] != "medium" || body["client_token"] != "test-request" ||
+				versionSet != (variant.toolVersion != "") || (versionSet && version != variant.toolVersion) {
+				t.Fatalf("request = %s %#v", spec.Path, body)
+			}
+			if _, hasFPS := body["fps"]; hasFPS {
+				t.Fatalf("request should retain source FPS: %#v", body)
+			}
+		})
+	}
+}
+
 func TestVolcengineMediaKitEnhanceVideoBuildsCreateRequest(t *testing.T) {
 	adapter := officialPackageAdapter(t, "volcengine-mediakit.yingce-plugin", mediaKitEnhanceProvider)
 	metadata := adapter.Metadata()
@@ -35,6 +98,35 @@ func TestVolcengineMediaKitEnhanceVideoBuildsCreateRequest(t *testing.T) {
 	}
 	if _, exists := body["bitrate"]; exists {
 		t.Fatalf("empty bitrate must be omitted: %#v", body)
+	}
+}
+
+func TestVolcengineMediaKitSubtitleRegionRequiresBox(t *testing.T) {
+	const provider = "volcengine-mediakit-erase-video-subtitle-pro"
+	adapter := officialPackageAdapter(t, "volcengine-mediakit-subtitle-erase.yingce-plugin", provider)
+	ctx := context.Background()
+	request := GenerationRequest{
+		Videos: []MediaReference{{URL: "https://cdn.example/source.mp4"}},
+		Extra:  map[string]any{"idempotencyKey": "subtitle-key"},
+	}
+	if _, err := adapter.BuildCreate(ctx, RequestContext{Request: request}); err == nil {
+		t.Fatal("subtitle region request accepted without a box")
+	}
+	request.ProviderOptions = map[string]map[string]any{
+		provider: {"erase_ratio_location": []any{map[string]any{"top_left_x": 0.2, "top_left_y": 0.7, "bottom_right_x": 0.8, "bottom_right_y": 0.9}}},
+	}
+	spec, err := adapter.BuildCreate(ctx, RequestContext{Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, spec)
+	boxes, _ := body["erase_ratio_location"].([]any)
+	if spec.Path != "/api/v1/tools/erase-video-subtitle-pro" || body["mode"] != "Text" || body["client_token"] != "subtitle-key" || len(boxes) != 1 {
+		t.Fatalf("unexpected subtitle region request: %#v %#v", spec, body)
+	}
+	box, _ := boxes[0].(map[string]any)
+	if box["top_left_x"] != 0.2 || box["top_left_y"] != 0.7 || box["bottom_right_x"] != 0.8 || box["bottom_right_y"] != 0.9 {
+		t.Fatalf("unexpected subtitle region: %#v", box)
 	}
 }
 

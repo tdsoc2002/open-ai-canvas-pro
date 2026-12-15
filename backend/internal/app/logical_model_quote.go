@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	"yingce/backend/internal/imagebilling"
@@ -23,8 +24,15 @@ type LogicalModelQuote struct {
 	// VideoUnitPriceMicrocredits is the video price per billable second, before reservation margin.
 	VideoUnitPriceMicrocredits *int64 `json:"videoUnitPriceMicrocredits,omitempty"`
 	// ReferenceVideo 仅在视频请求挂了参考视频时返回。
-	ReferenceVideo *QuoteReferenceVideo `json:"referenceVideo,omitempty"`
-	ImageUpscale   *ImageUpscaleQuote   `json:"imageUpscale,omitempty"`
+	ReferenceVideo   *QuoteReferenceVideo   `json:"referenceVideo,omitempty"`
+	VideoEnhancement *VideoEnhancementQuote `json:"videoEnhancement,omitempty"`
+	ImageUpscale     *ImageUpscaleQuote     `json:"imageUpscale,omitempty"`
+}
+
+type VideoEnhancementQuote struct {
+	SourceFPS        float64 `json:"sourceFps"`
+	OutputFPS        float64 `json:"outputFps"`
+	SourceDurationMs int64   `json:"sourceDurationMs"`
 }
 
 type VideoInputImagesQuote struct {
@@ -42,23 +50,29 @@ type ChannelModelQuoteRequest struct {
 	ModelKey              string             `json:"modelKey"`
 	Intent                ModelRequestIntent `json:"intent"`
 	SourceImageResourceID string             `json:"sourceImageResourceId,omitempty"`
+	SourceVideoResourceID string             `json:"sourceVideoResourceId,omitempty"`
+	OutputFPS             *int               `json:"outputFps,omitempty"`
 }
 
 // QuoteChannelModel uses the same admission/defaults/SKU selection as task
 // creation, without reserving credits or submitting a provider request.
 func (s *Service) QuoteChannelModel(userID string, req ChannelModelQuoteRequest) (*LogicalModelQuote, error) {
-	return s.QuoteWorkspaceChannelModel(userID, "", req)
+	return s.QuoteChannelModelContext(context.Background(), userID, req)
 }
 
-func (s *Service) QuoteWorkspaceChannelModel(userID, teamID string, req ChannelModelQuoteRequest) (*LogicalModelQuote, error) {
+func (s *Service) QuoteChannelModelContext(ctx context.Context, userID string, req ChannelModelQuoteRequest) (*LogicalModelQuote, error) {
+	return s.QuoteWorkspaceChannelModel(ctx, userID, "", req)
+}
+
+func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID string, req ChannelModelQuoteRequest) (*LogicalModelQuote, error) {
+	ownerID, err := s.WorkspaceContentKey(userID, teamID)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(req.ChannelID) == "" || strings.TrimSpace(req.ModelKey) == "" {
 		return nil, InvalidModelSelection("报价必须指定系统渠道和模型")
 	}
 	if err := validateQuoteIntent(req.Intent); err != nil {
-		return nil, err
-	}
-	owner, err := s.WorkspaceContentKey(userID, teamID)
-	if err != nil {
 		return nil, err
 	}
 	access, err := s.userGroupAccess(userID)
@@ -68,6 +82,42 @@ func (s *Service) QuoteWorkspaceChannelModel(userID, teamID string, req ChannelM
 	input := quoteInput(req.Intent, req.ModelKey)
 	config := input["config"].(map[string]any)
 	config["channelId"] = req.ChannelID
+	var processing *videoProcessingAdmission
+	topaz := false
+	if req.Intent.Capability == "video" && req.Intent.Operation == VideoProcessingOperationEnhance {
+		if err := access.requireChannel(req.ChannelID); err != nil {
+			return nil, err
+		}
+		item, err := s.repo.ChannelModelByKey(req.ChannelID, req.ModelKey)
+		if err != nil {
+			return nil, InvalidModelSelection("当前模型暂时不可用，请重新选择")
+		}
+		topaz = string(item.Protocol) == tack2aiTopazProtocol
+		fixedTencentMPSOutput := false
+		if string(item.Protocol) == tencentMPSEnhanceProtocol {
+			profile, err := DecodeModelCapabilityConfig(item.CapabilityConfigJSON)
+			if err != nil {
+				return nil, BadAuthRequest("视频处理模型尚未配置处理参数，请联系管理员")
+			}
+			fixedTencentMPSOutput = !usesTencentMPSResolutionTiers(string(item.Protocol), profile)
+		}
+		if !fixedTencentMPSOutput {
+			if req.Intent.Inputs["video"] != 1 || strings.TrimSpace(req.SourceVideoResourceID) == "" {
+				return nil, BadAuthRequest("请选择已保存的源视频后再报价")
+			}
+			input["referenceVideos"] = []any{map[string]any{"storageKey": "resource:" + strings.TrimSpace(req.SourceVideoResourceID)}}
+			if req.OutputFPS != nil {
+				input["metadata"] = map[string]any{"providerOptions": map[string]any{string(item.Protocol): map[string]any{"fps": *req.OutputFPS}}}
+			}
+			processing, err = s.prepareVideoProcessingInput(ctx, ownerID, input)
+			if err != nil {
+				return nil, err
+			}
+			if processing == nil || (!topaz && processing.OutputFPS <= 0) {
+				return nil, BadAuthRequest("当前模型尚未配置画质增强参数")
+			}
+		}
+	}
 	input, err = s.resolveSystemChannelModelSelection(access, input, "canvas_"+req.Intent.Capability, req.Intent.Operation)
 	if err != nil {
 		return nil, err
@@ -75,6 +125,24 @@ func (s *Service) QuoteWorkspaceChannelModel(userID, teamID string, req ChannelM
 	config = input["config"].(map[string]any)
 	estimate := estimateTaskBillingTokens(input, req.Intent.Capability)
 	intent := ModelRequestIntentFromTaskInput(input, "canvas_"+req.Intent.Capability, req.Intent.Operation)
+	protocolID := stringValue(config["interfaceType"])
+	sourceID := strings.TrimSpace(req.SourceImageResourceID)
+	if _, mediaKit := mediaKitImageUpscaleLimits(protocolID); (mediaKit || protocolID == jiMengImageUpscaleProtocol) && (intent.Inputs["image"] != 1 || sourceID == "") {
+		return nil, BadAuthRequest("请选择一张已保存的源图片后再报价")
+	}
+	if sourceID != "" && intent.Operation == imageUpscaleOperation && imageUpscaleNeedsSourceDimensions(protocolID) {
+		resource, err := s.imageUpscaleSource(ownerID, sourceID)
+		if err != nil {
+			return nil, err
+		}
+		if teamID != "" && resource.UserID != ownerID {
+			return nil, BadAuthRequest("源图片不属于当前团队")
+		}
+		intent.imageUpscale, err = s.estimateImageUpscale(ownerID, resource, protocolID, intent.Options["multiple"])
+		if err != nil {
+			return nil, err
+		}
+	}
 	order, err := s.newBillingOrderWithPriceTier(userID, "", "quote", req.ChannelID, req.ModelKey, req.Intent.Capability, "model_quote", requestedBillingQuantity(req.Intent.Capability, config), estimate, stringValue(config["priceTierId"]), intent)
 	if err != nil {
 		return nil, err
@@ -83,22 +151,14 @@ func (s *Service) QuoteWorkspaceChannelModel(userID, teamID string, req ChannelM
 	if err != nil {
 		return nil, err
 	}
-	protocolID := stringValue(config["interfaceType"])
-	if _, mediaKit := mediaKitImageUpscaleLimits(protocolID); mediaKit {
-		sourceID := strings.TrimSpace(req.SourceImageResourceID)
-		if intent.Inputs["image"] != 1 || sourceID == "" {
-			return nil, BadAuthRequest("请选择一张已保存的源图片后再报价")
-		}
-		resource, err := s.imageUpscaleSource(owner, sourceID)
-		if err != nil {
-			return nil, err
-		}
-		upscale, err := s.estimateImageUpscale(owner, resource, protocolID, intent.Options["multiple"])
-		if err != nil {
-			return nil, err
-		}
-		upscale.ReservedAmountMicrocredits = order.ReservedAmountMicrocredits
-		quote.ImageUpscale = upscale
+	if processing != nil {
+		quote.Estimated = !topaz
+		quote.VideoEnhancement = &VideoEnhancementQuote{SourceFPS: processing.SourceFPS, OutputFPS: processing.OutputFPS, SourceDurationMs: processing.DurationMs}
+		quote.ReferenceVideo = nil
+	}
+	if intent.imageUpscale != nil {
+		intent.imageUpscale.ReservedAmountMicrocredits = order.ReservedAmountMicrocredits
+		quote.ImageUpscale = intent.imageUpscale
 	}
 	return quote, nil
 }
@@ -158,6 +218,10 @@ func quoteReferenceVideo(order *model.BillingOrder, estimate tokenBillingEstimat
 			detail.Estimated = references.Measure == nil && !references.RecordedKnown
 		}
 		detail.GeneratedSeconds = order.Quantity - detail.BilledSeconds
+		if order.ReferenceVideoBilled && isTencentVODKling4ReferenceModel(order.Model) {
+			detail.GeneratedSeconds = min(detail.GeneratedSeconds, order.Quantity/2)
+			detail.BilledSeconds = order.Quantity - detail.GeneratedSeconds
+		}
 	case "token":
 		if estimate.Video != nil {
 			detail.GeneratedSeconds = estimate.Video.OutputSeconds
@@ -173,7 +237,7 @@ func quoteReferenceVideo(order *model.BillingOrder, estimate tokenBillingEstimat
 }
 
 func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate tokenBillingEstimate) (*LogicalModelQuote, error) {
-	quote := &LogicalModelQuote{LogicalModelID: logicalModelID, BillingMode: order.BillingMode, Quantity: order.Quantity, AmountMicrocredits: order.AmountMicrocredits, Estimated: order.BillingMode == "token"}
+	quote := &LogicalModelQuote{LogicalModelID: logicalModelID, BillingMode: order.BillingMode, Quantity: order.Quantity, AmountMicrocredits: order.AmountMicrocredits, Estimated: order.BillingMode == "token" || estimate.AutomaticVideoDuration}
 	quote.MinimaxH3IRChargeMicrocredits = order.MinimaxH3IRChargeMicrocredits
 	if order.BillingMode == model.BillingModeMinimaxH3 {
 		quote.VideoInputImages = &VideoInputImagesQuote{Count: order.ImageInputImages, Billable: order.VideoBillableImages}

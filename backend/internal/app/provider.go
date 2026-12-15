@@ -67,6 +67,7 @@ type providerTextMessage struct {
 
 type providerConfig struct {
 	tencentVODAppID       int64 // trusted channel setting; never supplied by a task
+	tencentMPSOutput      tencentMPSOutput
 	registry              *protocol.Registry
 	pinned                bool
 	releaseWithdrawn      bool
@@ -103,13 +104,9 @@ type providerConfig struct {
 	AudioDialect          string                  `json:"audioDialect"`
 	SystemPrompt          string                  `json:"systemPrompt"`
 	CapabilityConfig      *ModelCapabilityConfig  `json:"capabilityConfig"`
-	WorkflowID            string                  `json:"workflowId"`
-	WebappID              string                  `json:"webappId"`
-	WorkflowJSON          map[string]interface{}  `json:"workflowJson"`
-	WorkflowFields        []WorkflowField         `json:"workflowFields"`
-	RunningHubUseWallet   bool                    `json:"runningHubUseWallet"`
-	RunningHubWalletKey   string                  `json:"runningHubWalletApiKey"`
-	RunningHubUploadKey   string                  `json:"runningHubUploadApiKey"`
+	// 旧任务的密钥仍参与日志脱敏。
+	RunningHubWalletKey string `json:"runningHubWalletApiKey,omitempty"`
+	RunningHubUploadKey string `json:"runningHubUploadApiKey,omitempty"`
 }
 
 const providerHTTPTimeout = 5 * time.Minute
@@ -389,9 +386,6 @@ func (e providerChannelReadError) Unwrap() error { return e.cause }
 
 func (s *Service) resolveProviderConfig(config providerConfig, task *model.Task) (providerConfig, error) {
 	config.registry = s.protocolRegistry()
-	if isRunningHubInterface(config.InterfaceType) && strings.TrimSpace(config.BaseURL) == "" {
-		config.BaseURL = "https://www.runninghub.cn"
-	}
 	channelID := strings.TrimSpace(config.ChannelID)
 	if channelID == "" {
 		channelID = systemChannelIDFromBaseURL(config.BaseURL)
@@ -500,6 +494,7 @@ func (s *Service) resolveProviderConfig(config providerConfig, task *model.Task)
 	if err != nil {
 		return providerConfig{}, err
 	}
+	config.Headers, config.tencentMPSOutput = splitTencentMPSHeaders(config.Headers)
 	channelTransport, err := s.channelMediaTransport(channel.ID)
 	if err != nil {
 		return providerConfig{}, err

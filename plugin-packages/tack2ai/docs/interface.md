@@ -2,10 +2,10 @@
 
 ## 插件身份与配置
 
-- 插件 ID：`tack2ai`；版本：`1.0.0`；清单：`yingce.plugin/v2`。
+- 插件 ID `tack2ai`，版本 `1.1.0`，清单 `yingce.plugin/v2`。
 - `apiKey`：必填 secret，由渠道保存，宿主以 `Authorization: Bearer ...` 注入；包中没有凭据。
 - 默认地址：`https://ai.tack2ai.cn`。地址填站点根地址或 `/v1` 均使用宿主路径拼接规则；不包含查询参数密钥。
-- 四个 Provider：`tack2ai-chat`、`tack2ai-image`、`tack2ai-video`、`tack2ai-audio`。均允许系统渠道、个人自定义渠道、画布、创作和 Agent 场景；实际权限由宿主控制。
+- `tack2ai-chat`、`tack2ai-image`、`tack2ai-video`、`tack2ai-audio` 提供生成协议。`tack2ai-image-upscale` 用于画布和系统渠道。
 - create 携带宿主稳定的 `Idempotency-Key` 和 `X-Canvas-Task-ID`，仅作为网关去重标识，不写入业务正文。不声明 `idempotentCreate`，不自动重试创建。
 - 不发送 `X-TD-Contract`，不依赖供应商专用接口或宿主 `host:` 执行器。
 
@@ -29,6 +29,13 @@
 - `providerOptions.tack2ai-image.response_format` 可显式设置网关支持的响应格式。不默认附加供应商私有字段或强迫使用未定价 quality=auto。
 - 响应完整读取 `data[]`：`url` 或 `b64_json`，支持上游提供的 `output_format` / `mime_type` 提示。缺少提示的裸 Base64 按已有宿主默认 PNG 处理；若模型实际格式不同，应使用 URL 响应或由网关返回格式提示。
 - URL 标为临时结果，宿主立即下载保存；空 `data`、错误对象及无可用媒体均不算成功。
+
+## 图片超清
+
+用系统渠道的 Bearer Key 从 `GET /v1/tools/models` 读取 `kandinsky-image-upscale` 已开放的倍率。导入时保存这些倍率并等待管理员定价、启用。
+
+- `POST /v1/tools/tasks` 提交 `model`、`image_url` 和 `multiple`，用宿主的 `Idempotency-Key`。一张 PNG、JPEG 或 WebP 源图最多 6 MiB。
+- `GET /v1/tools/tasks/{id}` 按 `data.status` 查询。完成后调用 `GET /v1/tools/tasks/{id}/download` 获取 `data.url`，再按临时链接下载并保存图片。
 
 ## 视频：tack2ai-video
 
@@ -90,9 +97,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai",
   "name": "源点动力",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "源点动力 / 乐见画布",
-  "description": "通过源点动力现有 OpenAI 通用协议生成文字、图片、视频和语音，不使用 TD 专用协议或修改网关逻辑。",
+  "description": "通过源点动力生成文字、图片、视频和语音，并处理图片超清任务。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -2295,6 +2302,134 @@
           "errorPaths": [
             "error"
           ],
+          "resultEphemeral": true
+        }
+      },
+      {
+        "id": "tack2ai-image-upscale",
+        "label": "源点动力图片超清",
+        "kind": "processing",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://ai.tack2ai.cn",
+        "requiresPublicMediaUrls": true,
+        "detachedPolling": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "multiple",
+            "label": "放大倍数",
+            "type": "integer",
+            "values": [
+              2,
+              4
+            ],
+            "required": true,
+            "pricing": true,
+            "binding": "providerOptions.tack2ai-image-upscale.multiple"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "图片超清需要一张源图片"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$ref": "request.model"
+                },
+                "kandinsky-image-upscale"
+              ]
+            },
+            "message": "当前图片超清协议仅支持 Kandinsky 超清模型"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/tools/tasks",
+          "contentType": "application/json",
+          "headers": {
+            "Idempotency-Key": {
+              "$ref": "request.extra.idempotencyKey"
+            }
+          },
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "image_url": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "request.images"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.url"
+                  }
+                }
+              }
+            },
+            "multiple": {
+              "$ref": "request.providerOptions.tack2ai-image-upscale.multiple"
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/tools/tasks/{{taskId}}"
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/tools/tasks/{{taskId}}/download"
+        },
+        "response": {
+          "taskIdPaths": [
+            "data.id"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.success"
+                  },
+                  true
+                ]
+              },
+              "then": {
+                "$ref": "response.data.status"
+              },
+              "else": "failed"
+            }
+          },
+          "messagePaths": [
+            "data.message",
+            "message"
+          ],
+          "resultUrlPaths": [
+            "data.url"
+          ],
+          "resultKind": "image",
           "resultEphemeral": true
         }
       },

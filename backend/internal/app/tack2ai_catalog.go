@@ -56,6 +56,8 @@ type tack2aiCatalogModel struct {
 	ID        string           `json:"id"`
 	Endpoints []string         `json:"supported_endpoint_types"`
 	Contract  *tack2aiContract `json:"x_td"`
+	Upscale   []any            `json:"upscale,omitempty"`
+	ToolError string           `json:"-"`
 	Invalid   bool             `json:"-"`
 }
 
@@ -70,7 +72,8 @@ type tack2aiContract struct {
 		Audios tack2aiMediaInput `json:"audios"`
 	} `json:"inputs"`
 	References struct {
-		Total *int `json:"maxTotalItems"`
+		Total           *int `json:"maxTotalItems"`
+		MaxVideoSeconds int  `json:"max_video_seconds"`
 	} `json:"reference_media"`
 	Result struct {
 		Resource string `json:"resource"`
@@ -171,6 +174,18 @@ func (s *Service) fetchTack2AICatalog(ctx context.Context, channel *model.ModelC
 		}
 		items = append(items, item)
 	}
+	if s.validateGenerationInterface("image", tack2aiImageUpscaleProtocol) == nil {
+		multiples, toolErr := fetchTack2AIUpscaleOffer(ctx, channel)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		items = slices.DeleteFunc(items, func(item tack2aiCatalogModel) bool { return channelModelCatalogKey(item.ID) == tack2aiKandinskyModel })
+		item := tack2aiCatalogModel{ID: tack2aiKandinskyModel, Upscale: multiples}
+		if toolErr != nil {
+			item.ToolError = toolErr.Error()
+		}
+		items = append(items, item)
+	}
 	return s.parseTack2AICatalog(channel.ID, items), nil
 }
 
@@ -194,13 +209,15 @@ func (s *Service) parseTack2AICatalog(channelID string, items []tack2aiCatalogMo
 			draft.info.UnavailableReason = "目录中的模型标识冲突"
 		} else if item.Invalid {
 			draft.info.UnavailableReason = "该模型的能力目录格式不受支持"
+		} else if item.ToolError != "" {
+			draft.info.UnavailableReason = item.ToolError
 		} else if key := strings.TrimPrefix(id, "models/"); key == "" || key != strings.TrimSpace(key) || id != strings.TrimSpace(id) || len([]rune(id)) > 120 || strings.IndexFunc(id, unicode.IsControl) >= 0 {
 			draft.info.UnavailableReason = "模型标识不符合乐见画布配置约束"
 		} else if capability, protocolID, contract, err := tack2aiModelContract(item); err != nil {
 			draft.info.UnavailableReason = err.Error()
 		} else {
 			draft.info.Capability, draft.info.Protocol = capability, protocolID
-			if contract.Image != nil {
+			if contract.Image != nil && item.Contract != nil {
 				if adapter, ok := registry.Resolve(protocolID); ok {
 					addTack2AIImageOptions(contract.Image, item.Contract.Parameters, adapter.Metadata().ImageParameters)
 				}
@@ -250,6 +267,9 @@ func tack2aiVideoOutputToggle(parameters map[string]tack2aiParameter, fields ...
 }
 
 func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapabilityConfig, error) {
+	if item.ID == tack2aiKandinskyModel && len(item.Upscale) > 0 {
+		return "image", tack2aiImageUpscaleProtocol, tack2aiUpscaleCapability(item.Upscale), nil
+	}
 	c := item.Contract
 	if c == nil || len(c.Modalities) != 1 {
 		return "", "", nil, errors.New("模型目录未声明唯一生成能力")
@@ -286,7 +306,15 @@ func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapab
 		id = "tack2ai-image"
 		cfg.Image, err = tack2aiImageConfig(c)
 	case c.ContractID == "td.video-upscale.v1":
-		return "", "", nil, errors.New("源点动力视频超分使用独立处理协议，当前生成插件未提供该能力")
+		if item.ID != tack2aiTopazModel || capability != "video" || !has("openai-video") ||
+			!slices.Contains(c.Operations, "video_upscale") || c.Inputs.Videos.Max != 1 ||
+			c.Result.Resource != "video" || link != "/v1/videos/{task_id}/content" || c.References.MaxVideoSeconds <= 0 {
+			return "", "", nil, errors.New("源点动力 Topaz 的视频超分合同不受支持")
+		}
+		id = tack2aiTopazProtocol
+		maxSeconds := min(c.References.MaxVideoSeconds, DefaultVideoProcessingMaxSourceSeconds)
+		cfg.Video = DefaultModelCapabilityConfigForModel(id, item.ID).Video
+		cfg.Video.Processing.MaxSourceSeconds = maxSeconds
 	case capability == "video" && has("openai-video") && (link == "" || link == "/v1/videos/{id}/content") && (c.Result.Resource == "" || c.Result.Resource == "video"):
 		id = "tack2ai-video"
 		cfg.Video, err = tack2aiVideoConfig(c)

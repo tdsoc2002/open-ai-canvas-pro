@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/outbound"
 	"yingce/backend/internal/platform"
 )
 
@@ -188,7 +189,7 @@ func getProviderExternalBinary(ctx context.Context, config providerConfig, rawUR
 	if err != nil {
 		return nil, "", err
 	}
-	if sameProviderOrigin(config.BaseURL, rawURL) {
+	if config.InterfaceType != tack2aiImageUpscaleProtocol && sameProviderOrigin(config.BaseURL, rawURL) {
 		applyProviderAuth(req, config)
 		ApplyOutboundHeaders(req, config.Headers)
 	}
@@ -306,12 +307,12 @@ func doProviderResponse(req *http.Request, onChunk func(string, []byte), consume
 			defer release()
 		}
 	}
-	if _, err := ValidateOutboundURLWithProxy(req.URL.String(), channelProxyURL); err != nil {
+	client, err := providerOutboundClient(req.URL, requestTimeout, channelProxyURL)
+	if err != nil {
 		recordProviderRequest(req, startedAt, 0, nil, err)
 		return nil, "", err
 	}
 	ApplyDefaultOutboundHeaders(req)
-	client := OutboundHTTPClientWithProxy(requestTimeout, channelProxyURL)
 	resp, err := client.Do(req)
 	if err != nil {
 		err = providerConnectionError(err)
@@ -381,6 +382,19 @@ func doProviderResponse(req *http.Request, onChunk func(string, []byte), consume
 		_ = runtimeService.RecordChannelResult(req.Context(), channelID, false)
 	}
 	return data, mimeType, nil
+}
+
+func providerOutboundClient(target *url.URL, timeout time.Duration, proxyURL string) (*http.Client, error) {
+	if strings.TrimSpace(proxyURL) == "" && outbound.IsStandardTencentCOSBucketURL(target) && target.Query().Has("q-signature") {
+		if err := outbound.ValidateTencentCOSBucketURL(target); err != nil {
+			return nil, err
+		}
+		return outbound.TencentCOSHTTPClient(target, timeout), nil
+	}
+	if _, err := ValidateOutboundURLWithProxy(target.String(), proxyURL); err != nil {
+		return nil, err
+	}
+	return OutboundHTTPClientWithProxy(timeout, proxyURL), nil
 }
 
 func providerRequestKindFromContext(ctx context.Context) string {

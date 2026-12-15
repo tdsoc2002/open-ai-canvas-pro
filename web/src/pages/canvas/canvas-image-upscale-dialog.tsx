@@ -1,12 +1,13 @@
-import { useCanvasToolPreference } from "@/components/canvas/use-canvas-tool-preference";
 import { useQuery } from "@tanstack/react-query";
+import { useCanvasToolPreference } from "@/components/canvas/use-canvas-tool-preference";
+import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Select } from "@/components/ui/base/select";
-import { AlertCircle, ArrowRight, FlameFilled } from "@/components/ui/icons";
+import { AlertCircle, ArrowRight } from "@/components/ui/icons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { nodeReferenceImage } from "@/lib/canvas/canvas-project-generation";
 import { formatMicrocreditQuote } from "@/lib/credit-format";
-import { isMediaKitImageUpscaleProtocol } from "@/lib/model-capabilities";
+import { imageUpscaleNeedsSourceDimensions, isMediaKitImageUpscaleProtocol, JIMENG_IMAGE_UPSCALE_PROTOCOL, TENCENT_MPS_IMAGE_UPSCALE_PROTOCOL } from "@/lib/model-capabilities";
 import { prepareBackendImageReference } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
 import { resourceIdFromFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
@@ -28,26 +29,35 @@ export function listCanvasImageUpscaleModels(config: AiConfig) {
         if (channel.scope !== "system" || channel.enabled === false) return [];
         const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
         const image = cost?.capabilityConfig?.image;
-        if (cost?.available === false || image?.processing !== "image_upscale" || !isMediaKitImageUpscaleProtocol(cost?.protocol)) return [];
-        const multiples = (image.parameters?.find((param) => param.name === "multiple" && param.enabled !== false)?.values ?? []).filter((value): value is number => typeof value === "number");
-        const label = cost?.channelLabel?.trim() || modelDisplayName(config, model);
-        return multiples.length ? [{ model, multiples, label, channelId: channel.id }] : [];
+        if (cost?.available === false || image?.processing !== "image_upscale") return [];
+        const protocol = cost?.protocol;
+        const byResolution = protocol === JIMENG_IMAGE_UPSCALE_PROTOCOL;
+        const parameter = image.parameters?.find((param) => param.name === (byResolution ? "targetResolution" : "multiple") && param.enabled !== false);
+        const values = (parameter?.values ?? []).filter((value): value is number | string => (byResolution ? typeof value === "string" : typeof value === "number"));
+        const mediaKit = isMediaKitImageUpscaleProtocol(protocol);
+        let label = (mediaKit ? cost?.channelLabel?.trim() : undefined) || modelDisplayName(config, model);
+        if (protocol === TENCENT_MPS_IMAGE_UPSCALE_PROTOCOL && !label.includes("腾讯")) label += "（腾讯云 MPS）";
+        if (mediaKit && !label.includes("火山")) label += "（火山 MediaKit）";
+        return values.length ? [{ model, values, byResolution, label, needsSourceDimensions: imageUpscaleNeedsSourceDimensions(protocol), channelId: channel.id }] : [];
     });
 }
 
 export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: Props) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const models = listCanvasImageUpscaleModels(config);
-    const [selectedModel, setModel] = useCanvasToolPreference("image-upscale-model");
+    const [selectedModel, selectModel] = useCanvasToolPreference("image-upscale-model");
     const selected = models.find((item) => item.model === selectedModel) ?? models[0];
+    const needsSourceDimensions = selected?.needsSourceDimensions ?? false;
     const model = selected?.model ?? "";
-    const [selectedMultiple, setSelectedMultiple] = useCanvasToolPreference("image-upscale-value", model);
-    const multiple = selected?.multiples.find((value) => String(value) === selectedMultiple) ?? selected?.multiples[0];
+    const [selectedValue, selectValue] = useCanvasToolPreference("image-upscale-value", model);
+    const value = selected?.values.find((item) => String(item) === selectedValue) ?? selected?.values[0];
+    const options = typeof value === "string" ? { targetResolution: value } : { multiple: value };
+    const optionLabel = selected?.byResolution ? "目标分辨率" : "放大倍数";
     const source = nodeReferenceImage(node);
     const resourceId = resourceIdFromStorageKey(source?.storageKey) || resourceIdFromFileUrl(source?.url || source?.dataUrl);
     const prepareSource = useQuery({
         queryKey: ["canvas-image-upscale-source", node.id, node.updatedAt, source?.storageKey],
-        enabled: Boolean(selected && source && !resourceId),
+        enabled: Boolean(needsSourceDimensions && source && !resourceId),
         retry: false,
         queryFn: async () => {
             if (!source) throw new Error("请先上传源图片");
@@ -57,23 +67,23 @@ export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: P
         },
     });
     const preparedSource = resourceId && source ? { ...source, storageKey: resourceStorageKey(resourceId) } : prepareSource.data;
-    const quoteResourceId = resourceIdFromStorageKey(preparedSource?.storageKey);
-    const ready = Boolean(selected && multiple !== undefined && source && quoteResourceId);
+    const quoteResourceId = needsSourceDimensions ? resourceIdFromStorageKey(preparedSource?.storageKey) : undefined;
+    const ready = Boolean(selected && value !== undefined && source && (!needsSourceDimensions || quoteResourceId));
     const quote = useQuery({
-        queryKey: ["canvas-image-upscale-quote", selected?.channelId, model, multiple, quoteResourceId],
-        enabled: ready,
+        queryKey: ["canvas-image-upscale-quote", selected?.channelId, model, value, quoteResourceId],
+        enabled: ready && (creditsEnabled || needsSourceDimensions),
         retry: false,
-        queryFn: ({ signal }) =>
-            quoteModel({ channelId: selected?.channelId, modelKey: modelOptionName(model), sourceImageResourceId: quoteResourceId, intent: { capability: "image", operation: "image_upscale", inputs: { image: 1 }, options: { multiple } } }, signal),
+        queryFn: ({ signal }) => quoteModel({ channelId: selected?.channelId, modelKey: modelOptionName(model), sourceImageResourceId: quoteResourceId, intent: { capability: "image", operation: "image_upscale", inputs: { image: 1 }, options } }, signal),
     });
-    const issue = !source ? "请先上传源图片" : !models.length ? "管理员尚未启用图片超分模型" : prepareSource.error?.message || quote.error?.message;
+    const issue = !source ? "请先上传源图片" : !models.length ? "管理员尚未启用图片超分模型" : (needsSourceDimensions ? prepareSource.error?.message : undefined) || quote.error?.message;
     const dimensions = quote.data?.quote.imageUpscale;
     const cost = creditsEnabled && quote.data ? formatMicrocreditQuote(quote.data.quote.amountMicrocredits, { fixed: true }) : undefined;
-    const readingDimensions = Boolean(selected && source && !dimensions && !issue);
+    const hold = creditsEnabled && dimensions && dimensions.reservedAmountMicrocredits > (quote.data?.quote.amountMicrocredits ?? 0) ? formatMicrocreditQuote(dimensions.reservedAmountMicrocredits, { fixed: true }) : undefined;
+    const readingDimensions = Boolean(needsSourceDimensions && source && !dimensions && !issue);
     const sourceSize = dimensions ? `${dimensions.sourceWidth} × ${dimensions.sourceHeight}` : undefined;
-    const outputSize = dimensions ? `${dimensions.outputWidth} × ${dimensions.outputHeight}` : undefined;
+    const outputSize = typeof value === "string" ? value.toUpperCase() : dimensions?.outputWidth && dimensions.outputHeight ? `${dimensions.outputWidth} × ${dimensions.outputHeight}` : undefined;
     const costPending = creditsEnabled && (readingDimensions || (ready && quote.isPending));
-    const canSubmit = ready && Boolean(dimensions) && !quote.isError;
+    const canSubmit = ready && (!creditsEnabled || Boolean(quote.data)) && (!needsSourceDimensions || Boolean(dimensions)) && !quote.isError;
 
     return (
         <AppModal
@@ -85,25 +95,20 @@ export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: P
             okText="开始增强"
             okButtonProps={{ disabled: !canSubmit, "aria-label": cost === undefined ? undefined : `开始增强（${cost} 积分）` }}
             onOk={() => {
-                if (canSubmit && multiple !== undefined) onConfirm({ sourceNodeId: node.id, model, multiple }, preparedSource);
+                if (canSubmit && value !== undefined) {
+                    onConfirm({ sourceNodeId: node.id, model, ...(typeof value === "string" ? { targetResolution: value } : { multiple: value }) }, needsSourceDimensions ? preparedSource : undefined);
+                }
             }}
             footer={(_, { OkBtn, CancelBtn }) => (
                 <div className="flex items-center justify-end gap-2">
                     {cost !== undefined && quote.data?.quote.estimated ? <span className="text-[var(--fs-caption)] text-muted-foreground">预估</span> : null}
-                    {costPending ? (
-                        <span className="text-[var(--fs-caption)] text-muted-foreground">正在计算积分…</span>
-                    ) : cost !== undefined ? (
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                            <FlameFilled data-slot="submit-cost-icon" aria-hidden />
-                            {cost}
-                        </span>
-                    ) : null}
+                    <SubmitCostBadge cost={cost} costPending={costPending} />
                     <CancelBtn />
                     <OkBtn />
                 </div>
             )}
         >
-            {selected ? (
+            {needsSourceDimensions ? (
                 <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 inset-ring inset-ring-foreground/8">
                     <div className="min-w-0">
                         <div className="text-[var(--fs-label)] text-muted-foreground">原图</div>
@@ -113,7 +118,7 @@ export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: P
                         <ArrowRight className="size-3.5" />
                     </span>
                     <div className="min-w-0">
-                        <div className="text-[var(--fs-label)] text-muted-foreground">预计输出</div>
+                        <div className="text-[var(--fs-label)] text-muted-foreground">{selected?.byResolution ? "目标档位" : "预计输出"}</div>
                         <div className="mt-0.5 truncate font-mono text-[var(--fs-body)] font-semibold tabular-nums">{outputSize ?? "—"}</div>
                     </div>
                 </div>
@@ -123,21 +128,22 @@ export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: P
                 <div className="flex flex-col gap-3">
                     <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
                         <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">增强模型</span>
-                        <Select<string> ariaLabel="增强模型" appearance="field" className="w-full" value={model} onChange={setModel} options={models.map((item) => ({ value: item.model, label: item.label }))} />
+                        <Select<string> ariaLabel="增强模型" appearance="field" className="w-full" value={model} onChange={selectModel} options={models.map((item) => ({ value: item.model, label: item.label }))} />
                     </div>
                     <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
-                        <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">放大倍数</span>
+                        <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">{optionLabel}</span>
                         <SegmentedControl
-                            ariaLabel="放大倍数"
+                            ariaLabel={optionLabel}
                             block
-                            value={multiple === undefined ? undefined : String(multiple)}
-                            onChange={setSelectedMultiple}
-                            options={selected.multiples.map((value) => ({ value: String(value), label: `${value}×` }))}
+                            value={value === undefined ? undefined : String(value)}
+                            onChange={selectValue}
+                            options={selected.values.map((value) => ({ value: String(value), label: typeof value === "string" ? value.toUpperCase() : `${value}×` }))}
                         />
                     </div>
                 </div>
             ) : null}
 
+            {hold ? <p className="mt-3 text-[var(--fs-caption)] text-muted-foreground">提交时预留 {hold} 积分，完成后按实际输出尺寸扣费。</p> : null}
             {issue ? (
                 <div role="alert" className="mt-3 flex items-start gap-2 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
                     <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />

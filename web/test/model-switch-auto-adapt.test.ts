@@ -173,14 +173,14 @@ test("真实节点模型切换写入适配结果，序列化重开不残留 qual
     expect(patch["metadata.generationSpec.options.quality"]).toBeNull();
 });
 
-test("配置节点切换同样保存目标能力，兼容扩展 0/false 不被清空", () => {
+test("图片节点切换模型时保留目标支持的 0 和 false 扩展值", () => {
     const profile = structuredClone(snapshot) as ModelCapabilityConfig;
     profile.image!.parameters!.push({ name: "seed2", label: "种子", type: "integer", min: 0, max: 9, default: 3 }, { name: "raw", label: "原始", type: "boolean", default: true });
     const config = fixture(profile);
     const node: CanvasNodeData = {
         id: "config",
-        type: CanvasNodeType.Config,
-        title: "配置",
+        type: CanvasNodeType.Image,
+        title: "图片",
         position: { x: 0, y: 0 },
         width: 300,
         height: 200,
@@ -189,7 +189,7 @@ test("配置节点切换同样保存目标能力，兼容扩展 0/false 不被�
     const switched = applyNodeConfigPatch(node, { model: config.model }, config);
     expect(switched.metadata?.quality).toBeUndefined();
     expect(JSON.parse(switched.metadata!.imageParameters!)).toEqual({ seed2: 0, raw: false });
-    expect(switched.metadata?.generationSpec).toBeUndefined();
+    expect(switched.metadata?.generationSpec?.options).not.toHaveProperty("quality");
 });
 
 test("目标关闭分辨率时清除两个存储字段，结构损坏的扩展仍拒绝生成", async () => {
@@ -225,23 +225,19 @@ test.each([
         profile.image!.parameters = profile.image!.parameters!.filter((field) => field.name !== "count");
         profile.image!.parameters.push({ name: "count", label: "张数", type: "integer", min: 1, max: 4, default: 1 });
         const config = { ...fixture(profile), canvasImageCount: "4", count: "2" };
-        for (const type of [CanvasNodeType.Image, CanvasNodeType.Config]) {
-            const node: CanvasNodeData = { id: "count", type, title: "张数", position: { x: 0, y: 0 }, width: 300, height: 200, metadata: { generationMode: "image", model: "source::old" } };
-            const reopened: CanvasNodeData = JSON.parse(JSON.stringify(applyNodeConfigPatch(node, { model: config.model }, config)));
-            expect(reopened.metadata?.count).toBe(expectedCount);
-            const runtime = buildGenerationConfig(config, reopened, "image");
-            expect(runtime.count).toBe(String(expectedCount));
-            // 画布按账号上限分发单图任务，单次报价继续按一张计算。
-            expect(modelQuoteRequest(runtime, runtime.model, "image")!.intent.options.count).toBe(1);
-            if (type === CanvasNodeType.Image) {
-                expect(reopened.metadata?.generationSpec?.options.count).toBe(expectedCount);
-                expect(buildNodeConfig(config, reopened, "image", { capability: "image" }).count).toBe(String(expectedCount));
-            }
-            expect(applyNodeConfigPatch({ ...node, metadata: { ...node.metadata, count: 2 } }, { model: config.model }, config).metadata?.count).toBe(expectedExplicitCount);
-            const restricted = fixture();
-            restricted.canvasImageCount = "4";
-            expect(applyNodeConfigPatch(node, { model: restricted.model }, restricted).metadata?.count).toBe(expectedCount);
-        }
+        const node: CanvasNodeData = { id: "count", type: CanvasNodeType.Image, title: "张数", position: { x: 0, y: 0 }, width: 300, height: 200, metadata: { generationMode: "image", model: "source::old" } };
+        const reopened: CanvasNodeData = JSON.parse(JSON.stringify(applyNodeConfigPatch(node, { model: config.model }, config)));
+        expect(reopened.metadata?.count).toBe(expectedCount);
+        const runtime = buildGenerationConfig(config, reopened, "image");
+        expect(runtime.count).toBe(String(expectedCount));
+        // 画布按账号上限分发单图任务，单次报价继续按一张计算。
+        expect(modelQuoteRequest(runtime, runtime.model, "image")!.intent.options.count).toBe(1);
+        expect(reopened.metadata?.generationSpec?.options.count).toBe(expectedCount);
+        expect(buildNodeConfig(config, reopened, "image", { capability: "image" }).count).toBe(String(expectedCount));
+        expect(applyNodeConfigPatch({ ...node, metadata: { ...node.metadata, count: 2 } }, { model: config.model }, config).metadata?.count).toBe(expectedExplicitCount);
+        const restricted = fixture();
+        restricted.canvasImageCount = "4";
+        expect(applyNodeConfigPatch(node, { model: restricted.model }, restricted).metadata?.count).toBe(expectedCount);
     } finally {
         useUserStore.getState().setRuntimeLimits(previousLimits);
     }
@@ -265,21 +261,19 @@ test("视频切换保存有效时长与音轨", () => {
         modelCosts: [{ model: "video", capability: "video", protocol: "newapi-channel-2", capabilityConfig: profile }],
     });
     const config = { ...defaultConfig, channels: [channel] };
-    for (const type of [CanvasNodeType.Video, CanvasNodeType.Config]) {
-        const node: CanvasNodeData = {
-            id: "video",
-            type,
-            title: "视频",
-            position: { x: 0, y: 0 },
-            width: 300,
-            height: 200,
-            metadata: { generationMode: "video", model: "source::old", seconds: "30", size: "21:9", vquality: "2K", generateAudio: "true", watermark: "true", content: "video.mp4", composerContent: "保留提示词" },
-        };
-        const switched = applyNodeConfigPatch(node, { model: "target::video" }, config);
-        const reopened: CanvasNodeData = JSON.parse(JSON.stringify(switched));
-        expect(reopened.metadata).toMatchObject({ model: "target::video", seconds: "5", size: "16:9", vquality: "720p", generateAudio: "false", watermark: "false", content: "video.mp4", composerContent: "保留提示词" });
-        if (type === CanvasNodeType.Video) expect(reopened.metadata?.generationSpec?.options).toMatchObject({ durationSeconds: 5, resolution: "720p", generateAudio: false, watermark: false });
-    }
+    const node: CanvasNodeData = {
+        id: "video",
+        type: CanvasNodeType.Video,
+        title: "视频",
+        position: { x: 0, y: 0 },
+        width: 300,
+        height: 200,
+        metadata: { generationMode: "video", model: "source::old", seconds: "30", size: "21:9", vquality: "2K", generateAudio: "true", watermark: "true", content: "video.mp4", composerContent: "保留提示词" },
+    };
+    const switched = applyNodeConfigPatch(node, { model: "target::video" }, config);
+    const reopened: CanvasNodeData = JSON.parse(JSON.stringify(switched));
+    expect(reopened.metadata).toMatchObject({ model: "target::video", seconds: "5", size: "16:9", vquality: "720p", generateAudio: "false", watermark: "false", content: "video.mp4", composerContent: "保留提示词" });
+    expect(reopened.metadata?.generationSpec?.options).toMatchObject({ durationSeconds: 5, resolution: "720p", generateAudio: false, watermark: false });
 });
 
 test("开放值域保留自定义质量，缺省值与 0/false 的扩展按目标字段适配", () => {

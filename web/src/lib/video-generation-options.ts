@@ -5,6 +5,7 @@ export const VIDEO_DURATION_MIN = 1;
 
 export function normalizeVideoDuration(value: string | number | undefined) {
     const seconds = Math.floor(Number(value) || VIDEO_DURATION_OPTIONS[0]);
+    if (seconds === -1) return "-1";
     return String(Math.max(VIDEO_DURATION_MIN, seconds));
 }
 
@@ -16,6 +17,8 @@ export function normalizeVideoResolution(value: string | number | undefined) {
     if (token === "auto" || token === "medium" || token === "high") return "720";
     if (token === "2k") return "1440";
     if (token === "4k") return "2160";
+    if (token === "6k") return "3456";
+    if (token === "8k") return "4320";
     const resolution = Number(token.replace(/p$/i, ""));
     if (Number.isFinite(resolution) && resolution > 0) return String(Math.floor(resolution));
     // Channel-declared values are opaque enums, not necessarily numeric tiers.
@@ -37,12 +40,20 @@ export function compareVideoResolutions(left: string | number, right: string | n
 }
 
 export function isVideoResolutionMatch(selected: string | undefined, target: string | undefined) {
-    const s = String(selected || "").trim().toLowerCase().replace(/p$/i, "");
-    const t = String(target || "").trim().toLowerCase().replace(/p$/i, "");
+    const s = String(selected || "")
+        .trim()
+        .toLowerCase()
+        .replace(/p$/i, "");
+    const t = String(target || "")
+        .trim()
+        .toLowerCase()
+        .replace(/p$/i, "");
     if (!s && !t) return true;
     if (s === t) return true;
     if ((s === "2k" || s === "1440") && (t === "2k" || t === "1440")) return true;
     if ((s === "4k" || s === "2160") && (t === "4k" || t === "2160")) return true;
+    if ((s === "6k" || s === "3456") && (t === "6k" || t === "3456")) return true;
+    if ((s === "8k" || s === "4320") && (t === "8k" || t === "4320")) return true;
     if ((s === "768" || s === "768p") && (t === "768" || t === "768p")) return true;
     if ((s === "1080" || s === "1080p") && (t === "1080" || t === "1080p")) return true;
     if ((s === "720" || s === "720p") && (t === "720" || t === "720p")) return true;
@@ -63,6 +74,8 @@ export function formatVideoResolutionLabel(value: string | number | undefined) {
     const normalized = normalizeVideoResolution(raw);
     if (normalized === "1440" || normalized.toLowerCase() === "2k") return "2K";
     if (normalized === "2160" || normalized.toLowerCase() === "4k") return "4K";
+    if (normalized === "3456") return "6K";
+    if (normalized === "4320") return "8K";
     if (/^\d+$/.test(normalized)) return `${normalized}P`;
     return normalized.replace(/^(\d+)p/i, "$1P");
 }

@@ -19,18 +19,18 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-func (s *Service) createRouteAttempt(task *model.Task, routed *RoutedModel, attemptNumber int) (*model.RouteAttempt, error) {
-	id, err := s.repo.NextPrefixedID("ATTEMPT")
+func createRouteAttempt(repo *repository.Repository, task *model.Task, routed *RoutedModel, attemptNumber int) (*model.RouteAttempt, error) {
+	id, err := repo.NextPrefixedID("ATTEMPT")
 	if err != nil {
 		return nil, err
 	}
-	channelModel, err := s.repo.ChannelModelByID(routed.ChannelModel.ChannelID, routed.ChannelModel.ID)
+	channelModel, err := repo.ChannelModelByID(routed.ChannelModel.ChannelID, routed.ChannelModel.ID)
 	if err != nil {
 		return nil, err
 	}
 	attempt := &model.RouteAttempt{ID: id, TaskID: task.ID, RouteRun: task.RouteRun, AttemptNumber: attemptNumber, LogicalModelID: routed.LogicalModel.ID, LogicalModelRevisionID: routed.Revision.ID, RouteID: routed.Route.ID, ChannelModelID: channelModel.ID, ChannelID: channelModel.ChannelID, Status: "selected", DispatchState: "not_sent", StartedAt: time.Now()}
 	attempt.ProtocolBindingJSON = task.ProtocolBindingJSON
-	if err := s.repo.CreateRouteAttempt(attempt); err != nil {
+	if err := repo.CreateRouteAttempt(attempt); err != nil {
 		return nil, err
 	}
 	return attempt, nil
@@ -92,7 +92,7 @@ func (s *Service) beginTaskRouteAttempt(task *model.Task) (*model.RouteAttempt, 
 		}
 		return s.switchTaskToNextRoute(task, attempts)
 	}
-	return s.createRouteAttempt(task, routed, len(attempts)+1)
+	return createRouteAttempt(s.repo, task, routed, len(attempts)+1)
 }
 
 func (s *Service) markRouteAttemptDispatching(attempt *model.RouteAttempt) error {
@@ -334,7 +334,32 @@ func (s *Service) switchTaskToNextRoute(task *model.Task, attempts []model.Route
 			return nil, err
 		}
 	}
-	if err := s.repo.SwitchTaskLogicalRoute(task.ID, previousRouteID, selected.Route.ID, string(encoded), task.BillingOrderID, selected.ChannelModel.ChannelID, selected.ChannelModel.ID, replacement, costOrder.BillingCostSnapshot, binding); err != nil {
+	policy, err := s.RuntimePolicy()
+	if err != nil {
+		return nil, err
+	}
+	next := *task
+	next.RouteID, next.ChannelModelID = selected.Route.ID, selected.ChannelModel.ID
+	next.InputJSON, next.ProtocolBindingJSON, next.ProviderRequestID = string(encoded), binding, ""
+	var attempt *model.RouteAttempt
+	err = s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.SwitchTaskLogicalRoute(task.ID, previousRouteID, next.RouteID, next.InputJSON, task.BillingOrderID, selected.ChannelModel.ChannelID, next.ChannelModelID, replacement, costOrder.BillingCostSnapshot, binding); err != nil {
+			return err
+		}
+		attempt, err = createRouteAttempt(tx, &next, routed, len(attempts)+1)
+		if err != nil {
+			return err
+		}
+		// 备用模型也要从同一队列取得名额。新尝试与重新入队一并提交，恢复时复用 not_sent。
+		for _, limit := range policy.Task.ModelConcurrencyLimits {
+			if limit.ChannelModelID == next.ChannelModelID {
+				next.Status = model.TaskStatusQueued
+				return tx.RequeueTaskForModel(task.ID, task.LeaseOwner)
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		if errors.Is(err, repository.ErrInsufficientCredits) {
 			return nil, BadAuthRequest("模型服务价格发生变化，当前积分余额不足")
 		}
@@ -343,12 +368,8 @@ func (s *Service) switchTaskToNextRoute(task *model.Task, attempts []model.Route
 		}
 		return nil, err
 	}
-	task.RouteID = selected.Route.ID
-	task.ProtocolBindingJSON = binding
-	task.ChannelModelID = selected.ChannelModel.ID
-	task.InputJSON = string(encoded)
-	task.ProviderRequestID = ""
-	return s.createRouteAttempt(task, routed, len(attempts)+1)
+	*task = next
+	return attempt, nil
 }
 
 func (s *Service) nextRouteAttemptAfterFailure(task *model.Task, attempt *model.RouteAttempt, taskErr error) (*model.RouteAttempt, error) {

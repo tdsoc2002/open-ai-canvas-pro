@@ -73,6 +73,116 @@ func TestTencentVODPrepareDirectRequest(t *testing.T) {
 	}
 }
 
+func TestTencentVODHappyWanModelNameByEndpoint(t *testing.T) {
+	for _, tc := range []struct{ endpoint, wantName string }{
+		{tencentVODBaseURL, "HappyWan"},
+		{tencentVODInternationalBaseURL, "Happywan"},
+	} {
+		t.Run(tc.wantName, func(t *testing.T) {
+			cfg := providerConfig{ChannelID: "configured-channel", BaseURL: tc.endpoint + "/", tencentVODAppID: 123456789}
+			req := protocol.GenerationRequest{Model: "happywan-1.0", Prompt: "测试", Operation: "text_to_video", Resolution: "480P", AspectRatio: "16:9", Duration: 3}
+			if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+				t.Fatal(err)
+			}
+			got := req.Extra["tencentVod"].(tencentVODRequest)
+			if got.ModelName != tc.wantName || got.ModelVersion != "1.0" {
+				t.Fatalf("model = %q / %q, want %q / 1.0", got.ModelName, got.ModelVersion, tc.wantName)
+			}
+		})
+	}
+}
+
+func TestTencentVODHappyWanPrimeAutomaticDuration(t *testing.T) {
+	profile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceTencentVODVS), tencentVODHappyWanPrimeModel)
+	spec, err := CapabilitySpecFromModelCapabilityConfig(profile, "video")
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := ModelRequestIntent{Capability: "video", Operation: "text_to_video", Options: map[string]any{"videoSeconds": -1, "vquality": "480P"}}
+	if match := MatchCapability(spec, intent); !match.Matched {
+		t.Fatalf("automatic duration rejected by routing: %#v", match)
+	}
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	req := protocol.GenerationRequest{Model: tencentVODHappyWanPrimeModel, Prompt: "test", Resolution: "480P", Duration: -1}
+	if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+		t.Fatal(err)
+	}
+	wire := req.Extra["tencentVod"].(tencentVODRequest)
+	if wire.ModelName != "HappyWan" || wire.ModelVersion != "1.0-prime" || wire.Output.Duration != -1 {
+		t.Fatalf("unexpected HappyWan Prime request: %#v", wire)
+	}
+}
+
+func TestTencentVODHappyWanSettlementReadsCompletedTaskParameters(t *testing.T) {
+	svc, db := newMediaRecoveryTestService(t)
+	binding, err := json.Marshal(taskProtocolBinding{
+		Digest: "fixture-digest", ProviderID: string(model.ChannelInterfaceTencentVODVS),
+		ChannelID: "channel", ChannelModelID: "channel-model", UpstreamModel: "happywan-1.0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{
+		ID: "auto-task", UserID: "happywan-user", BillingOrderID: "auto-order", Type: "canvas_video",
+		Status: model.TaskStatusSucceeded, ProtocolBindingJSON: string(binding),
+		InputJSON:  publicTaskInputJSON(`{"mode":"video","config":{"videoSeconds":"-1"}}`),
+		ResultJSON: `{"video":{"resourceId":"auto-video","storageKey":"resource:auto-video"}}`,
+	}
+	const reserved = 13_500_000
+	for _, row := range []any{
+		&task,
+		&model.Resource{ID: "auto-video", UserID: task.UserID, Kind: "video", DurationMs: 5042, Status: model.ResourceStatusReady},
+		&model.CreditAccount{UserID: task.UserID, ReservedMicrocredits: reserved},
+		&model.BillingOrder{ID: task.BillingOrderID, TaskID: task.ID, UserID: task.UserID, IdempotencyKey: "auto-request", Capability: "video",
+			Model: "happywan-1.0", BillingMode: "per_second", Status: model.BillingStatusRunning, UnitPriceMicrocredits: 300_000,
+			Quantity: 45, MultiplierBasisPoints: 10_000, AmountMicrocredits: reserved, ReservedAmountMicrocredits: reserved},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.terminalCoordinator().handleSuccess(&task); err != nil {
+		t.Fatal(err)
+	}
+	order, err := svc.repo.BillingOrder(task.BillingOrderID)
+	if err != nil || order == nil || order.ActualAmountMicrocredits != 1_800_000 || order.RefundedAmountMicrocredits != 11_700_000 {
+		t.Fatalf("unexpected HappyWan automatic settlement: %#v, %v", order, err)
+	}
+	task.InputJSON = publicTaskInputJSON(`{"mode":"video","config":{"videoSeconds":"5"}}`)
+	if _, handled, _ := svc.VideoProcessingOutputDurationMs(task); handled {
+		t.Fatal("fixed output duration should continue to use its requested duration")
+	}
+}
+
+func TestTencentVODKlingMiddleFramesPreserveCanvasOrder(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	input := canvasGenerationInput{
+		Mode: "video", Prompt: "test", VideoCapability: &VideoCapabilityConfig{References: VideoReferenceConfig{MiddleFrames: true}},
+		Config:   providerConfig{ChannelID: "vod-channel", InterfaceType: string(model.ChannelInterfaceTencentVODVS), Model: "kling-video-v4", BaseURL: tencentVODBaseURL, tencentVODAppID: 123, VideoSeconds: "3"},
+		Metadata: map[string]any{"videoOperation": "first_last_frame", "videoStartFrameNodeId": "first", "videoEndFrameNodeId": "last", "videoMiddleFrameNodeIds": []any{"middle-a", "middle-b"}},
+	}
+	for _, name := range []string{"last", "middle-b", "middle-a", "first"} {
+		input.ReferenceImages = append(input.ReferenceImages, providerMedia{ID: name, URL: "https://media.example.com/" + name})
+	}
+	req := protocolRequestFromInput(input)
+	if err := prepareTencentVODRequest(&input.Config, &req); err != nil {
+		t.Fatal(err)
+	}
+	files := req.Extra["tencentVod"].(tencentVODRequest).Files
+	want := []string{"first", "middle-a", "middle-b", "last"}
+	if len(files) != len(want) {
+		t.Fatalf("unexpected files: %#v", files)
+	}
+	for index, name := range want {
+		if files[index].URL != "https://media.example.com/"+name {
+			t.Fatalf("unexpected frame order: %#v", files)
+		}
+	}
+	if files[0].Usage != "FirstFrame" || files[1].ReferenceType != "middle_image" || files[2].ReferenceType != "middle_image" || files[3].Usage != "LastFrame" {
+		t.Fatalf("unexpected frame roles: %#v", files)
+	}
+}
+
 func TestTencentVODReferenceModesAndLimits(t *testing.T) {
 	outboundtest.PublicDNS(t, "media.example.com")
 	asset := func(role string, duration int64) protocol.MediaReference {

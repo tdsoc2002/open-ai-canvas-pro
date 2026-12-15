@@ -53,6 +53,35 @@ func TestImageBillingRejectsMissingDimensionsAndOverlappingRules(t *testing.T) {
 	}
 }
 
+func TestImageBillingShortEdgeTiers(t *testing.T) {
+	p := &model.ImagePricing{OutputTiers: []model.ImagePriceTier{
+		{MaxShortEdge: 720, UnitPriceMicrocredits: 2_100_000},
+		{MaxShortEdge: 1080, UnitPriceMicrocredits: 4_100_000},
+		{MaxShortEdge: 1440, UnitPriceMicrocredits: 8_100_000},
+	}}
+	for _, tc := range []struct {
+		width, height, want int64
+	}{
+		{720, 3840, 2_100_000},
+		{3840, 720, 2_100_000},
+		{721, 1280, 4_100_000},
+		{1080, 1920, 4_100_000},
+		{1920, 1081, 8_100_000},
+	} {
+		usage := &model.ImageBillingUsage{Outputs: []model.ImageOutputUsage{{Width: tc.width, Height: tc.height}}}
+		if got, err := Amount(p, usage, 10_000); err != nil || got != tc.want {
+			t.Errorf("%d×%d: amount=%d err=%v want=%d", tc.width, tc.height, got, err, tc.want)
+		}
+	}
+	usage := &model.ImageBillingUsage{Outputs: []model.ImageOutputUsage{{Width: 1441, Height: 2560}}}
+	if _, err := Amount(p, usage, 10_000); err == nil {
+		t.Fatal("short edge above the last tier was accepted")
+	}
+	if got, err := Reserve(p, 1, 1, 10_000); err != nil || got != 8_100_000 {
+		t.Fatalf("reserve=%d err=%v", got, err)
+	}
+}
+
 func TestImageBillingFlatPriceFreeInputsAndSingleRounding(t *testing.T) {
 	p := &model.ImagePricing{InputPriceMicrocredits: 1, FreeInputImages: 1, OutputTiers: []model.ImagePriceTier{{UnitPriceMicrocredits: 1}}}
 	amount, err := Amount(p, &model.ImageBillingUsage{InputImages: 2, Outputs: []model.ImageOutputUsage{{Index: 0}, {Index: 1}}}, 3333)

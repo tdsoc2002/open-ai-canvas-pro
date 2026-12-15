@@ -47,9 +47,6 @@ export function AigcQuotaPanel() {
     const refreshError = query.error?.message || query.data?.refreshError;
     const showError = query.isError || (!!refreshError && !items.some((item) => item.status === "error"));
     const showCached = showError || query.isPaused;
-    let description = items.length ? `每 ${refreshSeconds} 秒查询一次腾讯云，切回页面时立即刷新` : "腾讯云点播应用配额";
-    if (loading) description = "正在查询腾讯云点播额度…";
-    if (query.isPaused) description = "网络已断开，恢复后自动刷新";
     return (
         <section id="admin-aigc-quota" className="admin-aigc-quota" aria-label="VOD 额度" aria-busy={loading}>
             <div className="admin-aigc-quota-heading">
@@ -57,10 +54,7 @@ export function AigcQuotaPanel() {
                     <span className="admin-aigc-quota-title-icon" aria-hidden="true">
                         <Database className="size-4" />
                     </span>
-                    <div>
-                        <h2>VOD 渠道额度</h2>
-                        <p>{description}</p>
-                    </div>
+                    <h2>VOD 渠道额度</h2>
                 </div>
                 <Button className="admin-aigc-quota-refresh" icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void query.refetch({ cancelRefetch: false })}>
                     立即刷新

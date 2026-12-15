@@ -2,7 +2,6 @@ import { afterAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import snapshot from "./fixtures/nano-banana-2-model-capability.json";
 import type { ModelCapabilityConfig } from "../src/lib/model-capabilities";
-import type { CanvasNodeData } from "../src/types/canvas";
 
 const dom = new Window({ url: "http://localhost/" });
 const originals = new Map<string, PropertyDescriptor | undefined>();
@@ -11,6 +10,9 @@ for (const [key, value] of Object.entries({
     document: dom.document,
     navigator: dom.navigator,
     HTMLElement: dom.HTMLElement,
+    HTMLBodyElement: dom.HTMLBodyElement,
+    HTMLHtmlElement: dom.HTMLHtmlElement,
+    HTMLTextAreaElement: dom.HTMLTextAreaElement,
     SVGElement: dom.SVGElement,
     Element: dom.Element,
     Node: dom.Node,
@@ -30,20 +32,116 @@ const { createRoot } = await import("react-dom/client");
 const { ImageSettingsPanel } = await import("../src/components/image-settings-panel");
 const { VideoSettingsPanel, videoResolutionLabel } = await import("../src/components/video-settings-panel");
 const { VideoCapabilityOptions, VideoCapabilityPreview, VideoDurationOptions } = await import("../src/components/video-capability-options");
-const { defaultConfig, createModelChannel, encodeChannelModel, useConfigStore } = await import("../src/stores/use-config-store");
-const { CanvasConfigNodePanel } = await import("../src/components/canvas/canvas-config-node-panel");
+const { defaultConfig, createModelChannel, encodeChannelModel } = await import("../src/stores/use-config-store");
 const { CanvasVideoSettingsPopover } = await import("../src/components/canvas/canvas-video-settings-popover");
-const { CanvasNodeType } = await import("../src/types/canvas");
 const { defaultModelCapabilityConfig } = await import("../src/lib/model-capabilities");
 const { projectImageParameters } = await import("../src/lib/image-parameters");
 const { canvasThemes } = await import("../src/lib/canvas-theme");
 const { mediaSettingIssues } = await import("../src/lib/media-settings");
 const { backendProviderConfig } = await import("../src/services/api/generation-task");
 const { translate } = await import("../src/i18n");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { CanvasImageUpscaleDialog } = await import("../src/pages/canvas/canvas-image-upscale-dialog");
+const { CanvasNodeType } = await import("../src/types/canvas");
+const { useUserStore } = await import("../src/stores/use-user-store");
 
 afterAll(() => {
     dom.happyDOM.abort();
     for (const [key, value] of originals) value ? Object.defineProperty(globalThis, key, value) : Reflect.deleteProperty(globalThis, key);
+});
+
+test("画布 AI 超分可切换到腾讯并提交两个放大倍数", async () => {
+    const upscaleChannel = (id: string, name: string, protocol: string, multiples: number[]) =>
+        createModelChannel({
+            id,
+            scope: "system",
+            enabled: true,
+            models: [id],
+            modelCosts: [
+                {
+                    model: id,
+                    displayName: name,
+                    capability: "image",
+                    protocol,
+                    unitPriceMicrocredits: 0,
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            ...defaultModelCapabilityConfig(protocol).image!,
+                            processing: "image_upscale",
+                            parameters: [{ name: "multiple", label: "放大倍数", type: "number", values: multiples }],
+                        },
+                    },
+                },
+            ],
+        });
+    const config = {
+        ...defaultConfig,
+        channels: [upscaleChannel("gateway", "源点动力", "tack2ai-image-upscale", [2, 4]), upscaleChannel("tencent", "腾讯云 MPS 图片超分", "tencent-mps-image-upscale", [1.5, 2])],
+    };
+    const features = useUserStore.getState().features;
+    useUserStore.setState({ features: { ...features, creditsEnabled: false } });
+    const queryClient = new QueryClient();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const accepted: Array<{ model: string; multiple: number }> = [];
+    const popupsByLabel = new Map<string, HTMLElement>();
+    const dropdowns = () => Array.from(document.querySelectorAll<HTMLElement>(".ant-select-dropdown"));
+    const openSelect = async (label: string) => {
+        const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+        expect(input).not.toBeNull();
+        const previousDropdowns = dropdowns();
+        await act(async () => {
+            input!.focus();
+            input!.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowDown", keyCode: 40, bubbles: true }));
+        });
+        const popup = dropdowns().find((dropdown) => !previousDropdowns.includes(dropdown)) ?? popupsByLabel.get(label);
+        expect(popup).toBeDefined();
+        popupsByLabel.set(label, popup!);
+        return Array.from(popup!.querySelectorAll<HTMLElement>(".ant-select-item-option"));
+    };
+    const select = async (options: HTMLElement[], label: string) => {
+        const option = options.find((item) => item.textContent?.trim() === label);
+        expect(option).toBeDefined();
+        await act(async () => option!.click());
+    };
+    const confirm = async () => {
+        const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.textContent?.trim() === "开始超分");
+        expect(button).toBeDefined();
+        await act(async () => button!.click());
+    };
+    try {
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={queryClient}>
+                    <CanvasImageUpscaleDialog
+                        config={config}
+                        node={{ id: "source", type: CanvasNodeType.Image, title: "源图片", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { storageKey: "resource:source" } }}
+                        onClose={() => {}}
+                        onConfirm={(params) => accepted.push({ model: params.model, multiple: params.multiple })}
+                    />
+                </QueryClientProvider>,
+            ),
+        );
+        await select(await openSelect("超分模型"), "腾讯云 MPS 图片超分");
+        const multiples = await openSelect("放大倍数");
+        expect(multiples.map((item) => item.textContent?.trim())).toEqual(["1.5×", "2×"]);
+        await select(multiples, "1.5×");
+        await confirm();
+        await select(await openSelect("放大倍数"), "2×");
+        await confirm();
+        const tencent = encodeChannelModel("tencent", "tencent");
+        expect(accepted).toEqual([
+            { model: tencent, multiple: 1.5 },
+            { model: tencent, multiple: 2 },
+        ]);
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        queryClient.clear();
+        useUserStore.setState({ features });
+    }
 });
 
 test("视频能力草稿的星标、移除和添加同步到画布预览", async () => {
@@ -91,57 +189,6 @@ test("视频能力草稿的星标、移除和添加同步到画布预览", async
     } finally {
         await act(async () => root.unmount());
         host.remove();
-    }
-});
-
-test("独立配置节点重开 high 旧值时显示可用生成入口，提交仍使用目标能力", async () => {
-    const channel = createModelChannel({
-        id: "target",
-        scope: "system",
-        models: ["nano-banana-2"],
-        modelCosts: [{ model: "nano-banana-2", capability: "image", protocol: "change2pro-image", capabilityConfig: structuredClone(snapshot) as ModelCapabilityConfig, unitPriceMicrocredits: 0 }],
-    });
-    const config = { ...defaultConfig, channels: [channel], model: "target::nano-banana-2", imageModel: "target::nano-banana-2", imageModels: ["target::nano-banana-2"], quality: "high", imageResolution: "2K", size: "9:16" };
-    const previousConfig = useConfigStore.getState().config;
-    useConfigStore.setState({ config });
-    const node: CanvasNodeData = {
-        id: "config-node",
-        type: CanvasNodeType.Config,
-        title: "独立配置",
-        position: { x: 0, y: 0 },
-        width: 300,
-        height: 300,
-        metadata: { generationMode: "image", workflowProvider: "model", model: config.model, quality: "high", imageResolution: "2K", size: "9:16", composerContent: "原提示词" },
-    };
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    let generated = "";
-    try {
-        await act(async () =>
-            root.render(
-                <CanvasConfigNodePanel
-                    node={node}
-                    isRunning={false}
-                    inputSummary={{ textCount: 0, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 }}
-                    onConfigChange={() => {}}
-                    onGenerate={(id) => {
-                        generated = id;
-                    }}
-                    onComposerToggle={() => {}}
-                />,
-            ),
-        );
-        expect(host.textContent).not.toContain("待调整");
-        const generate = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("开始生成"))!;
-        expect(generate.disabled).toBe(false);
-        await act(async () => generate.click());
-        expect(generated).toBe(node.id);
-        expect(backendProviderConfig(config, "image").quality).toBeUndefined();
-    } finally {
-        await act(async () => root.unmount());
-        host.remove();
-        useConfigStore.setState({ config: previousConfig });
     }
 });
 

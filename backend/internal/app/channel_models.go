@@ -375,6 +375,21 @@ func normalizeChannelModelContractWithRegistry(registry *protocol.Registry, chan
 	if protocolAuthUsesSecretKey(adapter.Metadata().Auth) && (strings.TrimSpace(channel.APIKey) == "" || strings.TrimSpace(channel.SecretKey) == "") {
 		return "", "", "", "", BadAuthRequest(adapter.Metadata().Name + " 协议需要先在渠道中配置 API Key 和 Secret Key")
 	}
+	if isTencentMPSProtocol(string(protocol)) {
+		headers, err := ParseOutboundHeadersJSON(channel.HeadersJSON)
+		if err != nil {
+			return "", "", "", "", err
+		}
+		_, output := splitTencentMPSHeaders(headers)
+		if channel.Scope != model.ChannelScopeSystem || !isTencentMPSURL(channel.BaseURL) || !output.valid() {
+			return "", "", "", "", BadAuthRequest("腾讯云 MPS 模型必须关联已配置 COS 输出桶的官方系统渠道")
+		}
+		if isTencentMPSVideoProtocol(string(protocol)) {
+			if _, err := tencentMPSTemplateID(providerModelKey); err != nil {
+				return "", "", "", "", err
+			}
+		}
+	}
 	if isTencentVODProtocol(string(protocol)) {
 		headers, err := ParseOutboundHeadersJSON(channel.HeadersJSON)
 		if err != nil {
@@ -389,8 +404,10 @@ func normalizeChannelModelContractWithRegistry(registry *protocol.Registry, chan
 		}
 		var modelErr error
 		if string(protocol) == tencentVODImageProtocol {
-			_, modelErr = tencentVODImageVersion(providerModelKey, "")
-		} else {
+			if !isTencentVODBanana3(providerModelKey) {
+				_, modelErr = tencentVODImageVersion(providerModelKey, "")
+			}
+		} else if name, _ := tencentVODAdditionalVideoModel(providerModelKey); name == "" {
 			_, modelErr = tencentVODModelVersion(providerModelKey)
 		}
 		if modelErr != nil {

@@ -34,12 +34,12 @@ func TestValidateVideoProcessingConfig(t *testing.T) {
 
 func TestNormalizeVideoProcessingOptionsKeepSourceDropsFPS(t *testing.T) {
 	options := map[string]any{"fps": 60, "bitrate_level": "HIGH", "bitrate": "", "unknown": "x"}
-	band, err := normalizeVideoProcessingOptions(&VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource}, options)
+	fps, err := normalizeVideoProcessingOptions(&VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource}, options, 59.94)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if band != "le30" {
-		t.Fatalf("band = %q, want le30", band)
+	if fps != 59.94 || videoFPSBand(fps) != "le60" {
+		t.Fatalf("source fps %v should stay in le60", fps)
 	}
 	if _, ok := options["fps"]; ok {
 		t.Fatalf("keep_source must not send fps: %#v", options)
@@ -52,22 +52,22 @@ func TestNormalizeVideoProcessingOptionsKeepSourceDropsFPS(t *testing.T) {
 func TestNormalizeVideoProcessingOptionsUserSelect(t *testing.T) {
 	processing := &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSUserSelect, FPSOptions: []int{30, 60, 120}}
 	options := map[string]any{"fps": float64(60), "bitrate": float64(8000)}
-	band, err := normalizeVideoProcessingOptions(processing, options)
+	fps, err := normalizeVideoProcessingOptions(processing, options, 29.97)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if band != "le60" || options["fps"] != 60 || options["bitrate"] != 8000 {
-		t.Fatalf("band = %q, options = %#v", band, options)
+	if fps != 60 || options["fps"] != 60 || options["bitrate"] != 8000 {
+		t.Fatalf("fps = %v, options = %#v", fps, options)
 	}
 	for _, bad := range []map[string]any{{}, {"fps": 45}, {"fps": 60, "bitrate": 5}, {"fps": 60, "bitrate_level": "ultra"}} {
-		if _, err := normalizeVideoProcessingOptions(processing, bad); err == nil {
+		if _, err := normalizeVideoProcessingOptions(processing, bad, 29.97); err == nil {
 			t.Fatalf("accepted invalid options %#v", bad)
 		}
 	}
 }
 
 func TestVideoFPSBand(t *testing.T) {
-	cases := map[float64]string{0: "", 24: "le30", 30: "le30", 30.5: "le60", 60: "le60", 61: "le120", 120: "le120"}
+	cases := map[float64]string{0: "", 24: "le30", 30: "le30", 30.5: "le60", 60: "le60", 61: "le120", 120: "le120", 121: ""}
 	for fps, want := range cases {
 		if got := videoFPSBand(fps); got != want {
 			t.Fatalf("videoFPSBand(%v) = %q, want %q", fps, got, want)
@@ -75,16 +75,45 @@ func TestVideoFPSBand(t *testing.T) {
 	}
 }
 
+func TestVideoEnhancementActualRateUsesOutputShortEdgeAndFPS(t *testing.T) {
+	rates := []model.VideoEnhancementRate{
+		{TierID: "720-le30", Selector: map[string]string{"vquality": "720p", "fpsBand": "le30"}},
+		{TierID: "1080-le60", Selector: map[string]string{"vquality": "1080p", "fpsBand": "le60"}},
+		{TierID: "6k-le30", Selector: map[string]string{"vquality": "3456p", "fpsBand": "le30"}},
+		{TierID: "8k-le30", Selector: map[string]string{"vquality": "4320p", "fpsBand": "le30"}},
+	}
+	resolution := videoEnhancementOutputResolution(800, 1920)
+	rate := videoEnhancementActualRate(rates, resolution, 59.94, 16_030)
+	if rate == nil || rate.TierID != "1080-le60" {
+		t.Fatalf("output matched rate %#v", rate)
+	}
+	if rate := videoEnhancementActualRate(rates, resolution, 0, 16_030); rate != nil {
+		t.Fatalf("unknown output fps matched rate %#v", rate)
+	}
+	for _, output := range []struct {
+		width, height int
+		tier          string
+	}{{6144, 3456, "6k-le30"}, {4320, 7680, "8k-le30"}} {
+		rate := videoEnhancementActualRate(rates, videoEnhancementOutputResolution(output.width, output.height), 30, 16_030)
+		if rate == nil || rate.TierID != output.tier {
+			t.Fatalf("%dx%d output matched %#v; want %s", output.width, output.height, rate, output.tier)
+		}
+	}
+}
+
 func TestValidateVideoProcessingSourceSize(t *testing.T) {
 	for _, size := range [][2]int{{854, 480}, {1920, 1080}, {1080, 1920}, {0, 0}} {
-		if err := validateVideoProcessingSourceSize(size[0], size[1]); err != nil {
+		if err := validateVideoProcessingSourceSize(size[0], size[1], VolcengineMediaKitEnhanceVideoProtocol); err != nil {
 			t.Fatalf("size %v rejected: %v", size, err)
 		}
 	}
 	for _, size := range [][2]int{{640, 320}, {2560, 1440}, {2000, 1000}} {
-		if err := validateVideoProcessingSourceSize(size[0], size[1]); err == nil {
+		if err := validateVideoProcessingSourceSize(size[0], size[1], VolcengineMediaKitEnhanceVideoProtocol); err == nil {
 			t.Fatalf("size %v accepted", size)
 		}
+	}
+	if err := validateVideoProcessingSourceSize(1440, 2560, volcengineMediaKitEnhanceFastProtocol); err != nil {
+		t.Fatalf("2K source rejected for fast enhancement: %v", err)
 	}
 }
 

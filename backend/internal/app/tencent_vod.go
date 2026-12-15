@@ -15,12 +15,14 @@ import (
 )
 
 const tencentVODBaseURL = "https://vod.tencentcloudapi.com"
+const tencentVODInternationalBaseURL = "https://vod.intl.tencentcloudapi.com"
 
 // Stored in administrator-only channel metadata. Never forwarded as an HTTP header.
 const tencentVODAppIDHeader = "X-Lj-Tencent-Vod-App-Id"
 
 func isTencentVODBaseURL(value string) bool {
-	return strings.TrimSuffix(strings.TrimSpace(value), "/") == tencentVODBaseURL
+	value = strings.TrimSuffix(strings.TrimSpace(value), "/")
+	return value == tencentVODBaseURL || value == tencentVODInternationalBaseURL
 }
 
 func splitTencentVODChannelHeaders(headers []OutboundHeader) ([]OutboundHeader, int64, error) {
@@ -124,10 +126,11 @@ type tencentVODOutput struct {
 }
 
 type tencentVODFile struct {
-	Category string `json:"Category"`
-	Usage    string `json:"Usage"`
-	Type     string `json:"Type"`
-	URL      string `json:"Url"`
+	Category      string `json:"Category"`
+	Usage         string `json:"Usage"`
+	Type          string `json:"Type"`
+	URL           string `json:"Url"`
+	ReferenceType string `json:"ReferenceType,omitempty"`
 }
 
 func setTencentVODRequestScope(config *providerConfig, request *protocol.GenerationRequest) error {
@@ -135,7 +138,7 @@ func setTencentVODRequestScope(config *providerConfig, request *protocol.Generat
 		return BadAuthRequest("腾讯 VOD 仅支持管理员设置应用 ID 的腾讯云官方系统渠道")
 	}
 	// User metadata and custom HTTP headers cannot choose the app or override Tencent's Action/Version.
-	config.BaseURL, config.Headers = tencentVODBaseURL, nil
+	config.BaseURL, config.Headers = strings.TrimSuffix(strings.TrimSpace(config.BaseURL), "/"), nil
 	if request.Extra == nil {
 		request.Extra = map[string]any{}
 	}
@@ -146,6 +149,9 @@ func setTencentVODRequestScope(config *providerConfig, request *protocol.Generat
 func prepareTencentVODRequest(config *providerConfig, request *protocol.GenerationRequest) error {
 	if err := setTencentVODRequestScope(config, request); err != nil {
 		return err
+	}
+	if name, version := tencentVODAdditionalVideoModel(request.Model); name != "" {
+		return prepareTencentVODAdditionalVideoRequest(config, request, name, version)
 	}
 	version, err := tencentVODModelVersion(request.Model)
 	if err != nil {
@@ -331,7 +337,7 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskTy
 	for index, image := range request.Images {
 		imageRoles[index] = image.Role
 	}
-	imageUsages, hasFrame, err := tencentVODImageUsages(request.Operation, imageRoles, len(request.Videos), len(request.Audios), taskType == "edit")
+	imageUsages, hasFrame, err := tencentVODImageUsages(request.Operation, imageRoles, len(request.Videos), len(request.Audios), taskType == "edit", false)
 	if err != nil {
 		return nil, false, err
 	}
@@ -375,13 +381,13 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskTy
 }
 
 // 任务创建时媒体可能只有资源 ID，首尾帧与参考素材的组合无需等到解析出上游 URL 才能校验。
-func tencentVODImageUsages(operation string, roles []string, videoCount, audioCount int, editing bool) ([]string, bool, error) {
+func tencentVODImageUsages(operation string, roles []string, videoCount, audioCount int, editing, allowMiddleFrames bool) ([]string, bool, error) {
 	if editing && videoCount != 1 {
 		return nil, false, InvalidModelSelection("视频编辑需要且只能使用一段待编辑视频")
 	}
 	usages := make([]string, len(roles))
 	otherReferences := videoCount + audioCount
-	first, last, references := 0, 0, otherReferences
+	first, middle, last, references := 0, 0, 0, otherReferences
 	for index, role := range roles {
 		if role == "" {
 			switch {
@@ -398,6 +404,12 @@ func tencentVODImageUsages(operation string, roles []string, videoCount, audioCo
 		case "last_frame":
 			usages[index] = "LastFrame"
 			last++
+		case "middle_frame":
+			if !allowMiddleFrames {
+				return nil, false, InvalidModelSelection("当前腾讯 VOD 模型不支持中间帧")
+			}
+			usages[index] = "Reference"
+			middle++
 		case "", "reference_image":
 			usages[index] = "Reference"
 			references++
@@ -405,14 +417,14 @@ func tencentVODImageUsages(operation string, roles []string, videoCount, audioCo
 			return nil, false, InvalidModelSelection("不支持的腾讯 VOD 图片参考角色")
 		}
 	}
-	frames := first+last > 0
+	frames := first+middle+last > 0
 	switch {
 	case editing && frames:
 		return nil, false, InvalidModelSelection("视频编辑不能使用首尾帧，请移除首尾帧设置")
 	case first > 1 || last > 1:
 		return nil, false, InvalidModelSelection("首帧和尾帧各只能指定一张图片")
-	case last > first:
-		return nil, false, InvalidModelSelection("已指定尾帧，请先添加首帧图片")
+	case (last > 0 || middle > 0) && first == 0:
+		return nil, false, InvalidModelSelection("已指定中间帧或尾帧，请先添加首帧图片")
 	case frames && references > 0:
 		return nil, false, InvalidModelSelection("首尾帧不能与普通参考素材混用，请移除多余参考或切换到全能参考")
 	}

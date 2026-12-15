@@ -24,6 +24,7 @@ import {
     MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS,
     defaultImageCapabilityConfig,
     defaultModelCapabilityConfig,
+    isTencentMpsProtocol,
     normalizeModelCapabilityConfig,
     officialVideoCapabilityPreset,
     type ImageCapabilityConfig,
@@ -99,11 +100,13 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
     // 视频处理模型（画质增强等）：帧率策略与源视频时长上限；生成模型不显示。
     const processing = profile.processing;
     const depthProcessing = profile.defaultOperation === "depth";
+    const subtitleErase = profile.defaultOperation === "erase_subtitles";
+    const tencentMps = isTencentMpsProtocol(protocol);
     const maxProcessingSeconds = depthProcessing ? MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS : DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS;
     const processingFields = processing ? (
         <div className="grid gap-3 sm:grid-cols-2">
-            {depthProcessing ? (
-                <p className="text-sm text-muted-foreground">固定 standard 档，不提供输出分辨率、帧率或码率选项。</p>
+            {depthProcessing || subtitleErase || tencentMps ? (
+                <p className="text-sm text-muted-foreground">{depthProcessing ? "固定 standard 档，不提供输出分辨率、帧率或码率选项。" : tencentMps ? "输出规格由腾讯云 MPS 模板决定。" : "整段自动擦除，输出规格由上游决定。"}</p>
             ) : (
                 <Field label="帧率策略">
                     <Select
@@ -135,6 +138,10 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
             />
         </div>
     ) : null;
+
+    if (tencentMps) {
+        return section === "references" ? <p className="text-sm text-muted-foreground">源视频数量：1</p> : <CapabilityBlock title="视频处理">{processingFields}</CapabilityBlock>;
+    }
 
     if (section === "references") {
         return (

@@ -84,15 +84,14 @@ describe("视频复刻草稿", () => {
 
     test("参考时长按模型检查；未知不猜测，普通全能参考不强制要求图片", () => {
         const metadata = { videoRemake: true, videoReferenceMode: "all" } as const;
-        expect(videoRemakeInputIssue(metadata, 1, [16000], { ...config, model })).toContain("使用视频");
+        expect(videoRemakeInputIssue(metadata, 1, [16000], { ...config, model })).toContain("请换用更短的参考视频");
         expect(videoRemakeInputIssue(metadata, 1, [1000], { ...config, model })).toContain("至少 2 秒");
         expect(videoRemakeInputIssue(metadata, 1, [0], { ...config, model })).toBe("");
         expect(videoRemakeInputIssue({ videoReferenceMode: "all" }, 0, [], config)).toBe("");
     });
 
-    test("生成配置的实际输入按角色分工，不把排在第一张的场景当主角或把下游图片当原始参考", async () => {
-        const generatingConfig = { ...video, id: "generator", type: CanvasNodeType.Config, metadata: { generationMode: "video" as const } };
-        const otherConfig = { ...generatingConfig, id: "other-generator" };
+    test("视频的实际输入按角色分工，不把排在第一张的场景当主角或把下游图片当原始参考", async () => {
+        const downstream = { ...video, id: "other-video" };
         const background = { ...scene, metadata: { ...scene.metadata, assetCategory: "environment" as const } };
         const character = { ...image, metadata: { ...image.metadata, assetCategory: "character" as const } };
         const prop = { ...image, id: "cup", metadata: { storageKey: "resource:cup", assetCategory: "prop" as const } };
@@ -100,16 +99,8 @@ describe("视频复刻草稿", () => {
         const unrelated = { ...image, id: "downstream-image" };
         const draft = buildVideoRemakeDraft(
             video.id,
-            [background, prop, style, character, generatingConfig, video, otherConfig, unrelated],
-            [
-                link(background.id, generatingConfig.id),
-                link(character.id, generatingConfig.id),
-                link(prop.id, generatingConfig.id),
-                link(style.id, generatingConfig.id),
-                link(generatingConfig.id, video.id),
-                link(video.id, otherConfig.id),
-                link(unrelated.id, otherConfig.id),
-            ],
+            [background, prop, style, character, video, downstream, unrelated],
+            [link(background.id, video.id), link(character.id, video.id), link(prop.id, video.id), link(style.id, video.id), link(video.id, downstream.id), link(unrelated.id, downstream.id)],
             config,
         );
         const task = await prepare(draft);

@@ -161,16 +161,22 @@ const (
 	// 轮询上限固定 1 小时，按大模型画质增强 RTF≈20 估算，源视频默认不超过 180 秒。
 	DefaultVideoProcessingMaxSourceSeconds = 180
 	// VideoProcessingOperationEnhance 是画质增强任务的 operation，前后端与价格档共用。
-	VideoProcessingOperationEnhance = "enhance"
-	VideoProcessingOperationDepth   = "depth"
-	MediaKitDepthMaxSourceSeconds   = 600
+	VideoProcessingOperationEnhance        = "enhance"
+	VideoProcessingOperationDepth          = "depth"
+	VideoProcessingOperationEraseSubtitles = "erase_subtitles"
+	MediaKitDepthMaxSourceSeconds          = 600
 	// VolcengineMediaKitEnhanceVideoProtocol 是官方插件 volcengine-mediakit 的画质增强 provider。
-	VolcengineMediaKitEnhanceVideoProtocol = "volcengine-mediakit-enhance-video"
-	VolcengineMediaKitVideoDepthProtocol   = "volcengine-mediakit-video-depth"
+	VolcengineMediaKitEnhanceVideoProtocol        = "volcengine-mediakit-enhance-video"
+	volcengineMediaKitEnhanceFastProtocol         = "volcengine-mediakit-enhance-video-fast"
+	volcengineMediaKitEnhanceStandardProtocol     = "volcengine-mediakit-enhance-video-standard"
+	volcengineMediaKitEnhanceProfessionalProtocol = "volcengine-mediakit-enhance-video-professional"
+	VolcengineMediaKitVideoDepthProtocol          = "volcengine-mediakit-video-depth"
+	VolcengineMediaKitEraseSubtitlesProtocol      = "volcengine-mediakit-erase-video-subtitle"
+	VolcengineMediaKitEraseSubtitleRegionProtocol = "volcengine-mediakit-erase-video-subtitle-pro"
 )
 
 // VideoProcessingConfig 是视频处理工具的后台配置：帧率策略决定用户是否选择帧率，
-// 价格档通过 vquality + fpsBand 选择，按秒计费时按源时长预扣、按实际输出时长结算。
+// 价格档通过 vquality + fpsBand 选择，按预计规格与源时长预扣，按实际输出规格和时长结算。
 type VideoProcessingConfig struct {
 	FPSPolicy        string `json:"fpsPolicy"`
 	FPSOptions       []int  `json:"fpsOptions,omitempty"`
@@ -185,6 +191,7 @@ type VideoScreenSpecConfig struct {
 }
 
 type VideoReferenceConfig struct {
+	MiddleFrames          bool                               `json:"middleFrames,omitempty"`
 	FramePolicy           *protocolcontract.VideoFramePolicy `json:"framePolicy,omitempty"`
 	MaxTotalItems         *int                               `json:"maxTotalItems,omitempty"`
 	PromptMaxChars        int                                `json:"promptMaxChars"`
@@ -206,6 +213,7 @@ const DefaultVideoPromptMaxChars = 8000
 
 type VideoDurationConfig struct {
 	Selection string `json:"selection"`
+	Automatic bool   `json:"automatic,omitempty"`
 	Min       int    `json:"min,omitempty"`
 	Max       int    `json:"max,omitempty"`
 	Step      int    `json:"step,omitempty"`
@@ -336,11 +344,19 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		}
 		image := *input.Image
 		image.Processing = ""
-		if _, mediaKit := mediaKitImageUpscaleLimits(protocol); mediaKit {
+		if isImageUpscaleProtocol(protocol) {
 			image.Processing = imageUpscaleOperation
 			image.References.MaxImages, image.References.MaskSupported = 1, false
-			image.References.MaxImageBytes = mediaKitImageUpscaleMaxBytes
 			image.MaxOutputs = 1
+			if protocol == tack2aiImageUpscaleProtocol {
+				image.References.MaxImageBytes = tack2aiUpscaleMaxBytes
+			}
+			if protocol == jiMengImageUpscaleProtocol {
+				image.References.MaxImageBytes = jiMengImageUpscaleMaxBytes
+			}
+			if _, mediaKit := mediaKitImageUpscaleLimits(protocol); mediaKit {
+				image.References.MaxImageBytes = mediaKitImageUpscaleMaxBytes
+			}
 		}
 		image.Size.Values = slices.Clip(image.Size.Values)
 		if image.Parameters == nil {
@@ -352,18 +368,25 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		}
 		if adapter != nil {
 			metadata := adapter.Metadata()
+			if protocol == tencentVODImageProtocol && isTencentVODBanana3(modelName) {
+				metadata.ImageParameters = append(slices.Clone(metadata.ImageParameters), tencentVODBanana3ImageParameters()...)
+			}
 			if err := resolveImageCapabilityParameters(&image, metadata.ImageParameters, modelName, metadata.Create); err != nil {
 				return nil, err
 			}
 		} else if err := protocolcontract.ValidateImageParameters(image.Parameters); err != nil {
 			return nil, BadAuthRequest(err.Error())
 		}
-		if image.Processing == imageUpscaleOperation {
+		if imageUpscaleNeedsSourceDimensions(protocol) {
+			name, label := "multiple", "放大倍数"
+			if protocol == jiMengImageUpscaleProtocol {
+				name, label = "targetResolution", "目标分辨率"
+			}
 			index := slices.IndexFunc(image.Parameters, func(field protocolcontract.ImageParameter) bool {
-				return field.Name == "multiple" && field.IsEnabled() && len(field.Values) > 0
+				return field.Name == name && field.IsEnabled() && len(field.Values) > 0
 			})
 			if index < 0 {
-				return nil, BadAuthRequest("图片超分需至少启用一个放大倍数")
+				return nil, BadAuthRequest("图片超分需至少启用一个" + label)
 			}
 			image.Parameters = []protocolcontract.ImageParameter{image.Parameters[index]}
 		}
@@ -384,6 +407,16 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 	}
 	// 已保存和提交的能力由管理员决定；型号建议只用于构造默认配置。
 	video := input.Video
+	if isTencentMPSVideoProtocol(protocol) || protocol == tack2aiTopazProtocol {
+		video = DefaultModelCapabilityConfigForModel(protocol, modelName).Video
+		if input.Video.Processing != nil {
+			video.Processing.MaxSourceSeconds = input.Video.Processing.MaxSourceSeconds
+		}
+		if usesTencentMPSResolutionTiers(protocol, input) {
+			video.Resolutions = input.Video.Resolutions
+			video.DefaultResolution = input.Video.DefaultResolution
+		}
+	}
 	if protocol != "tack2ai-video" && video.Tack2AI != nil {
 		copy := *video
 		copy.Tack2AI = nil
@@ -406,6 +439,8 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		}
 	}
 	resolvedVideo := *video
+	resolvedVideo.Duration.Automatic = protocol == string(model.ChannelInterfaceTencentVODVS) && isTencentVODHappyWan(modelName)
+	resolvedVideo.References.MiddleFrames = protocol == string(model.ChannelInterfaceTencentVODVS) && (modelName == "kling-video-v4" || modelName == "kling-video-v4-omni")
 	if protocol == string(model.ChannelInterfaceTencentVODVS) && slices.Contains(resolvedVideo.Operations, "extend") {
 		resolvedVideo.Operations = slices.DeleteFunc(slices.Clone(resolvedVideo.Operations), func(operation string) bool { return operation == "extend" })
 		if resolvedVideo.DefaultOperation == "extend" && len(resolvedVideo.Operations) > 0 {
@@ -448,6 +483,11 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 			if err := validateDeclaredVideoProfile(&resolvedVideo, metadata, modelName); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if protocol == string(model.ChannelInterfaceTencentVODVS) && modelName == "kling-video-v4-flash" {
+		resolvedVideo.ModeLimits = map[string]protocolcontract.VideoModeLimit{
+			"image_to_video": {MaxImages: 1, InputRoles: []string{"first_frame"}, Ratios: slices.Clone(resolvedVideo.Ratios)},
 		}
 	}
 	value := &ModelCapabilityConfig{Version: 1, MediaTransport: transport, Video: &resolvedVideo}
@@ -694,14 +734,23 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 		addInputConstraint(spec.Inputs, "image", video.References.MinImages, video.References.MaxImages)
 		addInputConstraint(spec.Inputs, "video", 0, video.References.MaxVideos)
 		addInputConstraint(spec.Inputs, "audio", 0, video.References.MaxAudios)
-		if video.Duration.Selection == "enum" {
-			values := make([]any, 0, len(video.Duration.Values))
-			for _, value := range video.Duration.Values {
-				values = append(values, value)
+		duration := video.Duration
+		if duration.Selection == "enum" || duration.Automatic {
+			var values []any
+			if duration.Automatic {
+				values = append(values, -1)
+			}
+			for _, seconds := range duration.Values {
+				values = append(values, seconds)
+			}
+			if duration.Selection != "enum" && duration.Step > 0 {
+				for seconds := duration.Min; seconds <= duration.Max; seconds += duration.Step {
+					values = append(values, seconds)
+				}
 			}
 			spec.Options["videoSeconds"] = OptionConstraint{Values: values}
 		} else {
-			spec.Options["videoSeconds"] = numericRange(float64(video.Duration.Min), float64(video.Duration.Max), float64(video.Duration.Step))
+			spec.Options["videoSeconds"] = numericRange(float64(duration.Min), float64(duration.Max), float64(duration.Step))
 		}
 		if len(video.Ratios) > 0 {
 			spec.Options["size"] = anyValues(video.Ratios)
@@ -712,7 +761,7 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 		if video.Processing != nil {
 			// 处理类模型的 videoSeconds 是服务端测得的源时长，fpsBand 只用于价格档选择。
 			spec.Options["videoSeconds"] = numericRange(1, float64(videoProcessingMaxSourceSeconds(video)), 1)
-			if video.DefaultOperation != VideoProcessingOperationDepth {
+			if video.DefaultOperation != VideoProcessingOperationDepth && video.DefaultOperation != VideoProcessingOperationEraseSubtitles {
 				spec.Options["fpsBand"] = anyValues(videoProcessingFPSBands)
 			}
 		}

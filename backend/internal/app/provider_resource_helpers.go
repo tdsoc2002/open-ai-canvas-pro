@@ -32,11 +32,10 @@ func (s *Service) providerResourceURL(resource *model.Resource, expiresAt time.T
 // origin signature. Team browser delivery and public platform links stay separate.
 func (s *Service) teamProcessingResourceOriginURL(resource *model.Resource) (string, error) {
 	if resourceUsesObjectStorage(resource) {
-		setting, err := s.ossSettingForResource(resource.UserID, resource)
+		setting, err := s.resourceAccessStorageSetting(resource)
 		if err != nil {
 			return "", err
 		}
-		setting = s.storageSettingWithRuntimePolicy(setting)
 		if storage.PublicOrigin(setting) {
 			ttl := storage.NormalizeSettings(setting).Runtime.ProviderAccessURLTTL
 			return storage.SignedOriginObjectURL(setting, resource.ObjectKey, time.Now().UTC().Add(ttl))

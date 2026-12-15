@@ -35,6 +35,9 @@ var videoModelPresets = func() map[[2]string]VideoCapabilityConfig {
 
 func officialVideoPreset(provider, modelName string) *VideoCapabilityConfig {
 	lookupProvider := provider
+	if provider == string(model.ChannelInterfaceTencentVODVS) {
+		modelName = strings.ToLower(modelName)
+	}
 	if lookupProvider == string(model.ChannelInterfaceVolcengineArkAgentPlanVideo) {
 		lookupProvider = string(model.ChannelInterfaceVolcengineArkVideo)
 	}
@@ -76,17 +79,31 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 		OutputFormat:          ParameterSupport{Supported: true},
 		MaxOutputs:            15,
 	}
-	if _, mediaKit := mediaKitImageUpscaleLimits(protocol); mediaKit {
+	if imageUpscaleNeedsSourceDimensions(protocol) {
 		image.Processing = imageUpscaleOperation
-		image.References = ImageReferenceConfig{PromptMaxChars: image.References.PromptMaxChars, MaxImages: 1, MaxImageBytes: mediaKitImageUpscaleMaxBytes}
+		image.References = ImageReferenceConfig{PromptMaxChars: image.References.PromptMaxChars, MaxImages: 1, MaxImageBytes: image.References.MaxImageBytes}
 		image.Size = ImageSizeConfig{Parameter: "none"}
 		image.Quality = ImageQualityConfig{}
 		image.TransparentBackground = VideoBooleanConfig{}
 		image.ResponseFormat, image.OutputFormat = ParameterSupport{}, ParameterSupport{}
 		image.MaxOutputs = 1
+		if protocol == jiMengImageUpscaleProtocol {
+			image.References.MaxImageBytes = jiMengImageUpscaleMaxBytes
+		}
+		if _, mediaKit := mediaKitImageUpscaleLimits(protocol); mediaKit {
+			image.References.MaxImageBytes = mediaKitImageUpscaleMaxBytes
+		}
 		return image
 	}
 	switch model.ChannelInterfaceType(protocol) {
+	case tencentVODImageProtocol:
+		if isTencentVODBanana3(modelName) {
+			image.References.MaxImages, image.References.MaskSupported = 14, false
+			image.Size = ImageSizeConfig{Parameter: "aspect_ratio", Values: append([]string{"auto"}, tencentVODBanana3Ratios...), Default: "auto"}
+			image.Resolution = ImageResolutionConfig{Supported: true, Values: []string{"1k", "2k", "4k", "8k"}, Default: "1k"}
+			image.Quality.Supported, image.ResponseFormat.Supported, image.OutputFormat.Supported = false, false, false
+			image.MaxOutputs = 1
+		}
 	case model.ChannelInterfaceOpenAIImage:
 		// OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，
 		// 否则运行时换算会被静默跳过（见 imageSizePresetMissing），实际出图档位与所选档位不一致。
@@ -322,25 +339,39 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		video.Watermark = VideoBooleanConfig{Supported: true, Default: false}
 	case model.ChannelInterfaceAgnesVideo:
 		video = applyModelSpecificVideoCapability(video, protocol, modelName)
-	case model.ChannelInterfaceType(VolcengineMediaKitEnhanceVideoProtocol):
+	case VolcengineMediaKitEnhanceVideoProtocol, volcengineMediaKitEnhanceFastProtocol,
+		volcengineMediaKitEnhanceStandardProtocol, volcengineMediaKitEnhanceProfessionalProtocol:
 		// 画质增强：只接收一个源视频，时长由服务端按源资源测得，帧率默认保持原片。
 		video.References = VideoReferenceConfig{PromptMaxChars: DefaultVideoPromptMaxChars, MaxVideos: 1}
 		video.Duration = VideoDurationConfig{Selection: "range", Min: 1, Max: DefaultVideoProcessingMaxSourceSeconds, Step: 1, Default: 5}
 		video.Ratios, video.DefaultRatio = []string{}, ""
 		video.Resolutions, video.DefaultResolution = []string{"720p", "1080p", "2k", "4k"}, "1080p"
+		if protocol == volcengineMediaKitEnhanceStandardProtocol || protocol == volcengineMediaKitEnhanceProfessionalProtocol {
+			video.Resolutions = append(video.Resolutions, "6k", "8k")
+		}
 		video.GenerateAudio = VideoBooleanConfig{}
 		video.Watermark = VideoBooleanConfig{}
 		video.Operations, video.DefaultOperation = []string{VideoProcessingOperationEnhance}, VideoProcessingOperationEnhance
 		video.Processing = &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource, MaxSourceSeconds: DefaultVideoProcessingMaxSourceSeconds}
-	case model.ChannelInterfaceType(VolcengineMediaKitVideoDepthProtocol):
+	case model.ChannelInterfaceType(VolcengineMediaKitVideoDepthProtocol), model.ChannelInterfaceType(VolcengineMediaKitEraseSubtitlesProtocol),
+		model.ChannelInterfaceType(VolcengineMediaKitEraseSubtitleRegionProtocol),
+		model.ChannelInterfaceType(tencentMPSEnhanceProtocol), model.ChannelInterfaceType(tencentMPSEraseProtocol),
+		model.ChannelInterfaceType(tack2aiTopazProtocol):
+		operation, maxSeconds := VideoProcessingOperationEraseSubtitles, DefaultVideoProcessingMaxSourceSeconds
+		if protocol == VolcengineMediaKitVideoDepthProtocol {
+			operation, maxSeconds = VideoProcessingOperationDepth, MediaKitDepthMaxSourceSeconds
+		}
+		if protocol == tencentMPSEnhanceProtocol || protocol == tack2aiTopazProtocol {
+			operation = VideoProcessingOperationEnhance
+		}
 		video.References = VideoReferenceConfig{PromptMaxChars: DefaultVideoPromptMaxChars, MaxVideos: 1}
-		video.Duration = VideoDurationConfig{Selection: "range", Min: 1, Max: MediaKitDepthMaxSourceSeconds, Step: 1, Default: 5}
+		video.Duration = VideoDurationConfig{Selection: "range", Min: 1, Max: maxSeconds, Step: 1, Default: 5}
 		video.Ratios, video.DefaultRatio = []string{}, ""
 		video.Resolutions, video.DefaultResolution = []string{}, ""
 		video.GenerateAudio = VideoBooleanConfig{}
 		video.Watermark = VideoBooleanConfig{}
-		video.Operations, video.DefaultOperation = []string{VideoProcessingOperationDepth}, VideoProcessingOperationDepth
-		video.Processing = &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource, MaxSourceSeconds: MediaKitDepthMaxSourceSeconds}
+		video.Operations, video.DefaultOperation = []string{operation}, operation
+		video.Processing = &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource, MaxSourceSeconds: maxSeconds}
 	}
 	return &ModelCapabilityConfig{Version: 1, Text: text, Image: DefaultImageCapabilityConfig(protocol, modelName), Video: video}
 }

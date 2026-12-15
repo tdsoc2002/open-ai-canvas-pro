@@ -100,6 +100,9 @@ func (s *Service) prepareTencentVODMaterialReferences(ctx context.Context, userI
 	if s == nil || s.repo == nil || input == nil || input.Mode != "video" || !isTencentVODVSConfig(input.Config) {
 		return nil
 	}
+	if name, _ := tencentVODAdditionalVideoModel(input.Config.Model); name != "" {
+		return nil
+	}
 	for _, group := range [][]providerMedia{input.ReferenceImages, input.ReferenceVideos, input.ReferenceAudios} {
 		for _, item := range group {
 			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(item.URL)), "asset:") {
@@ -571,7 +574,6 @@ func submitTencentVODCreateMaterial(
 	defer cancel()
 
 	vodConfig := config
-	vodConfig.BaseURL = tencentVODBaseURL
 	vodConfig.Headers = nil
 	spec := protocol.RequestSpec{
 		Method:      http.MethodPost,
@@ -638,7 +640,6 @@ func pollTencentVODMaterialUntilDone(
 ) (string, error) {
 	cleanBaseCtx := withoutProviderAnalytics(ctx)
 	vodConfig := config
-	vodConfig.BaseURL = tencentVODBaseURL
 	vodConfig.Headers = nil
 	auth := protocol.ManifestAuth{
 		Type:        "tc3",

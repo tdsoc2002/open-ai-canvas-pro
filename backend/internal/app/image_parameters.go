@@ -440,7 +440,9 @@ func validateImageParameterPriceSelector(parameters []protocol.ImageParameter, s
 	}
 	for name, value := range selector {
 		if name == "operation" {
-			if value != "text_to_image" && value != "image_to_image" && value != imageUpscaleOperation && value != "" && value != "*" {
+			_, hasMultiple := allowed["multiple"]
+			hasUpscaleResolution := allowed["targetResolution"].Binding == "providerOptions."+jiMengImageUpscaleProtocol+".resolution"
+			if value != "text_to_image" && value != "image_to_image" && !(value == imageUpscaleOperation && (hasMultiple || hasUpscaleResolution)) && value != "" && value != "*" {
 				return BadAuthRequest("图片价格生成方式无效")
 			}
 			continue
@@ -551,13 +553,18 @@ func applyImageParameterValues(config *providerConfig, profile *ImageCapabilityC
 	return nil
 }
 
-func imagePriceSelectorForParameters(parameters []protocol.ImageParameter, intent ModelRequestIntent) map[string]string {
-	selector := map[string]string{"operation": "text_to_image"}
-	if intent.Operation == imageUpscaleOperation {
-		selector["operation"] = imageUpscaleOperation
-	} else if intent.Inputs["image"] > 0 {
-		selector["operation"] = "image_to_image"
+func imagePriceOperation(intent ModelRequestIntent) string {
+	if strings.EqualFold(strings.TrimSpace(intent.Operation), imageUpscaleOperation) {
+		return imageUpscaleOperation
 	}
+	if intent.Inputs["image"] > 0 {
+		return "image_to_image"
+	}
+	return "text_to_image"
+}
+
+func imagePriceSelectorForParameters(parameters []protocol.ImageParameter, intent ModelRequestIntent) map[string]string {
+	selector := map[string]string{"operation": imagePriceOperation(intent)}
 	for _, p := range parameters {
 		if value, ok := intent.Options[p.Name]; ok && p.IsEnabled() && p.Pricing && value != nil {
 			selector[p.Name] = fmt.Sprint(value)

@@ -179,11 +179,19 @@ func retryableIdempotentCreate(err error) bool {
 // 不能只依赖调用日志从响应体里猜测 ID（上游 ID 由清单映射，可能不在顶层 id 字段）。
 func recordProtocolProviderTask(ctx context.Context, providerTaskID string) error {
 	metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext)
-	if !ok || metadata.Service == nil || metadata.TaskID == "" || strings.TrimSpace(providerTaskID) == "" {
+	requestID := strings.TrimSpace(providerTaskID)
+	if !ok || metadata.Service == nil || metadata.TaskID == "" || requestID == "" {
 		return nil
 	}
 	next := time.Now().Add(detachedProviderPollDelay)
-	return metadata.Service.recordWorkflowProviderRequest(ctx, providerTaskID, "accepted", &next)
+	repo := metadata.Service.repo
+	if err := repo.UpdateTaskProviderState(metadata.TaskID, providerTaskID, "accepted", &next); err != nil {
+		return err
+	}
+	if metadata.BillingOrderID != "" {
+		return repo.UpdateBillingProviderRequestID(metadata.BillingOrderID, requestID)
+	}
+	return nil
 }
 
 // detachedProtocolPending 优先保留上游阶段。收单时只有任务 ID，须等待回查确认阶段。

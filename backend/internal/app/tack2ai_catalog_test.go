@@ -120,6 +120,51 @@ func TestTack2AICatalogOpenPixelsPassHostValidation(t *testing.T) {
 	}
 }
 
+func TestTack2AIStableAudioDurationAdmission(t *testing.T) {
+	const stable = "seedance-2.5 stable"
+	for _, tc := range []struct {
+		name      string
+		model     string
+		durations []int64
+		wantError bool
+	}{
+		{"at limit", stable, []int64{15_000, 15_200}, false},
+		{"over by one millisecond", stable, []int64{15_000, 15_201}, true},
+		{"six references", stable, []int64{4362, 2691, 3448, 7523, 4362, 9639}, true},
+		{"unknown duration", stable, []int64{0, 30_200}, false},
+		{"other model", "future-movie", []int64{32_025}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := &VideoCapabilityConfig{
+				providerModel: tc.model,
+				Tack2AI:       &Tack2AIVideoCapability{Modes: []string{"multi_ref"}},
+				References:    VideoReferenceConfig{MaxAudios: 10},
+				Operations:    []string{"reference_to_video"},
+				Duration:      VideoDurationConfig{Min: 4, Max: 15, Step: 1},
+			}
+			input := canvasGenerationInput{
+				Mode:     "video",
+				Config:   providerConfig{InterfaceType: "tack2ai-video", Model: "channel-alias", VideoSeconds: "6"},
+				Metadata: map[string]any{"videoEditOperation": "reference_to_video"},
+			}
+			for _, ms := range tc.durations {
+				input.ReferenceAudios = append(input.ReferenceAudios, providerMedia{DurationMs: ms})
+			}
+			err := validateVideoTask(profile, input)
+			if !tc.wantError {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			var issue *modelCapabilityArgumentError
+			if !errors.As(err, &issue) || issue.Field != "referenceNodeIds" || issue.Issue != "unsupported_value" || !strings.Contains(err.Error(), "30.2 秒") {
+				t.Fatalf("unexpected reference duration error: %v", err)
+			}
+		})
+	}
+}
+
 func TestTack2AICatalogChecksVideoModesBeforeCreate(t *testing.T) {
 	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
 	var item tack2aiCatalogModel

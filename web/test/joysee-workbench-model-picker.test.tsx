@@ -134,8 +134,8 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
         expect(host.querySelector("button")?.getAttribute("title")).toBe("GPT Image 2");
         expect(dom.document.querySelector(".canvas-model-picker-brand-rail .canvas-model-picker-brand strong")?.textContent).toBe("GPT Image 2");
         const { option, help } = assertSharedMenu();
-        expect(option.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("渠道 A");
-        expect(help.getAttribute("aria-label")).toBe("查看渠道 A的积分价目");
+        expect(option.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("GPT Image 2");
+        expect(help.getAttribute("aria-label")).toBe("查看GPT Image 2的积分价目");
         await act(() => help.click());
         const matrix = dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]');
         expect([...(matrix?.querySelectorAll("thead th") ?? [])].map((cell) => cell.textContent)).toEqual(["画质", "1K", "2K", "4K"]);
@@ -160,8 +160,7 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
         expect(nextGroup.getAttribute("aria-pressed")).toBe("false");
         await act(() => nextGroup.click());
         const nextOption = dom.document.querySelector<HTMLButtonElement>(".canvas-model-picker-model-pane .canvas-model-picker-option")!;
-        expect(nextGroup.querySelector("strong")?.textContent).toBe("GPT Image 2.5 Flare");
-        expect(nextOption.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("测试渠道");
+        expect(nextOption.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("GPT Image 2.5 Flare");
         expect(changes).toEqual([]);
         await act(() => nextOption.click());
         expect(changes).toEqual([encodeChannelModel("image-test", "gpt-image-2.5-flare")]);

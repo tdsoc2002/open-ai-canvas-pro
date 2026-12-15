@@ -32,6 +32,8 @@ type ChannelFormValues = {
     apiKey?: string;
     secretKey?: string;
     tencentVodAppId?: number;
+    tencentMpsBucket?: string;
+    tencentMpsRegion?: string;
     headers?: ChannelHeader[];
     useGlobalConcurrency?: boolean;
     concurrencyLimit?: number;
@@ -40,14 +42,25 @@ type ChannelFormValues = {
 };
 
 const TENCENT_VOD_URL = "https://vod.tencentcloudapi.com";
-const SYSTEM_CHANNEL_DISPLAY_NAME = "源点动力";
+const TENCENT_VOD_INTL_URL = "https://vod.intl.tencentcloudapi.com";
+const TENCENT_MPS_URL = "https://mps.tencentcloudapi.com";
+const TENCENT_MPS_BUCKET_HEADER = "X-Lj-Tencent-Mps-Output-Bucket";
+const TENCENT_MPS_REGION_HEADER = "X-Lj-Tencent-Mps-Output-Region";
 
 function isTencentVodUrl(value?: string) {
-    return value?.trim().replace(/\/$/, "") === TENCENT_VOD_URL;
+    const url = value?.trim().replace(/\/$/, "");
+    return url === TENCENT_VOD_URL || url === TENCENT_VOD_INTL_URL;
 }
 
 export function adminChannelSavePayload(values: ChannelFormValues) {
     const tencentVod = isTencentVodUrl(values.baseUrl);
+    const tencentMps = values.baseUrl.trim().replace(/\/$/, "") === TENCENT_MPS_URL;
+    const headers = tencentMps
+        ? [
+              { name: TENCENT_MPS_BUCKET_HEADER, value: values.tencentMpsBucket?.trim() || "" },
+              { name: TENCENT_MPS_REGION_HEADER, value: values.tencentMpsRegion?.trim() || "" },
+          ]
+        : values.headers || [];
     return {
         name: values.name.trim(),
         apiFormat: values.apiFormat,
@@ -56,7 +69,7 @@ export function adminChannelSavePayload(values: ChannelFormValues) {
         apiKey: values.apiKey?.trim() || "",
         secretKey: values.secretKey?.trim() || "",
         ...(tencentVod ? { tencentVodAppId: values.tencentVodAppId } : {}),
-        headers: tencentVod ? [] : values.headers || [],
+        headers: tencentVod ? [] : headers,
         useGlobalConcurrency: values.useGlobalConcurrency !== false,
         concurrencyLimit: values.useGlobalConcurrency === false ? values.concurrencyLimit : undefined,
         enabled: values.enabled !== false,
@@ -97,7 +110,10 @@ export default function ChannelsPage() {
     const [modelFilters, setModelFilters] = useState<ChannelModelFilters>({ keyword: "", capability: "all", status: "all" });
     const requestSequence = useRef(0);
     const [form] = Form.useForm<ChannelFormValues>();
-    const tencentVod = isTencentVodUrl(Form.useWatch("baseUrl", form));
+    const baseUrl = Form.useWatch("baseUrl", form);
+    const tencentVod = isTencentVodUrl(baseUrl);
+    const tencentMps = baseUrl?.trim().replace(/\/$/, "") === TENCENT_MPS_URL;
+    const tencentCloud = tencentVod || tencentMps;
     const useGlobalConcurrency = Form.useWatch("useGlobalConcurrency", form) !== false;
     const hasFilters = Boolean(keyword || status !== "all" || category !== "all");
     const { visibleChannels, selectedChannel: fallbackChannel } = selectChannelWorkspace(channels, keyword, status, selectedChannelId, category);
@@ -201,6 +217,8 @@ export default function ChannelsPage() {
                       apiKey: "",
                       secretKey: "",
                       tencentVodAppId: channel.tencentVodAppId,
+                      tencentMpsBucket: channel.headers?.find((header) => header.name.toLowerCase() === TENCENT_MPS_BUCKET_HEADER.toLowerCase())?.value,
+                      tencentMpsRegion: channel.headers?.find((header) => header.name.toLowerCase() === TENCENT_MPS_REGION_HEADER.toLowerCase())?.value,
                       headers: channel.headers || [],
                       useGlobalConcurrency: !channel.concurrencyLimit,
                       concurrencyLimit: channel.concurrencyLimit || undefined,
@@ -234,7 +252,7 @@ export default function ChannelsPage() {
 
     const save = async () => {
         const values = await form.validateFields();
-        const headerError = isTencentVodUrl(values.baseUrl) ? null : validateChannelHeaders(values.headers);
+        const headerError = tencentCloud ? null : validateChannelHeaders(values.headers);
         if (headerError) {
             message.error(headerError);
             return;
@@ -322,13 +340,13 @@ export default function ChannelsPage() {
             message.error("不是系统渠道导出文件");
             return;
         }
-        const channelCount = payload.channels.filter((item) => item.name).length;
+        const channelNames = payload.channels.map((item) => (typeof item.name === "string" ? item.name.trim() : "")).filter(Boolean);
         modal.confirm({
-            title: `导入 ${channelCount} 个系统渠道？`,
+            title: `导入 ${channelNames.length} 个系统渠道？`,
             content: (
                 <div className="space-y-2 text-sm">
-                    <p>{SYSTEM_CHANNEL_DISPLAY_NAME}</p>
-                    <p className="text-foreground/60">所有选中模型将归入“源点动力”渠道。已有同名渠道保留现有密钥和启停状态，只更新地址、并发和文件中的模型；没有同名渠道时创建为停用状态，填写 API Key 后再启用。</p>
+                    <p>{channelNames.join("、")}</p>
+                    <p className="text-foreground/60">按渠道名称导入文件中的模型。已有同名渠道保留密钥和启停状态，新建渠道需要配置 API Key 后启用。</p>
                 </div>
             ),
             okText: "开始导入",
@@ -703,10 +721,17 @@ export default function ChannelsPage() {
                             ]}
                         />
                     </Form.Item>
-                    {!editingChannel && !tencentVod && (
-                        <Button size="small" className="mb-4" onClick={() => form.setFieldValue("baseUrl", TENCENT_VOD_URL)}>
-                            使用腾讯云 VOD VS 直连
-                        </Button>
+                    {!editingChannel && !tencentCloud && (
+                        <div className="mb-4 flex flex-wrap gap-2">
+                            <Button size="small" onClick={() => form.setFieldValue("baseUrl", TENCENT_VOD_URL)}>
+                                使用腾讯云 VOD 直连
+                            </Button>
+                            {!addingToWebsite && (
+                                <Button size="small" onClick={() => form.setFieldValue("baseUrl", TENCENT_MPS_URL)}>
+                                    使用腾讯云 MPS
+                                </Button>
+                            )}
+                        </div>
                     )}
                     {tencentVod && (
                         <Form.Item
@@ -718,23 +743,33 @@ export default function ChannelsPage() {
                             <InputNumber min={1} max={4294967295} precision={0} className="w-full" />
                         </Form.Item>
                     )}
+                    {tencentMps && (
+                        <>
+                            <Form.Item name="tencentMpsBucket" label="COS 输出存储桶（含 APPID）" rules={[{ required: true, whitespace: true }]}>
+                                <Input placeholder="例如：mps-output-1250000000" />
+                            </Form.Item>
+                            <Form.Item name="tencentMpsRegion" label="COS 输出存储桶地域" rules={[{ required: true, whitespace: true }]}>
+                                <Input placeholder="例如：ap-guangzhou" />
+                            </Form.Item>
+                        </>
+                    )}
                     <Form.Item
                         name="apiKey"
-                        label={tencentVod ? "腾讯云 SecretId" : editingChannel ? `API Key / Access Key（${configuredSecretText}）` : "API Key / Access Key"}
+                        label={tencentCloud ? "腾讯云 SecretId" : editingChannel ? `API Key / Access Key（${configuredSecretText}）` : "API Key / Access Key"}
                         rules={editingChannel ? [] : [{ required: true, message: "请填写 API Key 或 Access Key" }]}
-                        extra={tencentVod ? "仅服务端用于腾讯云 TC3 签名。" : "OpenAI 兼容协议填写 API Key；即梦官方协议填写 IAM Access Key。"}
+                        extra={tencentCloud ? undefined : "OpenAI 兼容协议填写 API Key；即梦官方协议填写 IAM Access Key。"}
                     >
                         <Input.Password autoComplete="new-password" placeholder={editingChannel ? "留空保留原凭证" : "API Key 或 Access Key"} />
                     </Form.Item>
                     <Form.Item
                         name="secretKey"
-                        label={tencentVod ? "腾讯云 SecretKey" : editingChannel ? `Secret Key（${channelSecretText(editingChannel)}）` : "Secret Key（可选）"}
-                        rules={tencentVod && !editingChannel?.hasSecretKey ? [{ required: true, whitespace: true, message: "请填写腾讯云 SecretKey" }] : []}
-                        extra={tencentVod ? undefined : "仅即梦官方等 AK/SK 签名协议需要；其他渠道留空。"}
+                        label={tencentCloud ? "腾讯云 SecretKey" : editingChannel ? `Secret Key（${channelSecretText(editingChannel)}）` : "Secret Key（可选）"}
+                        rules={tencentCloud && !editingChannel?.hasSecretKey ? [{ required: true, whitespace: true, message: "请填写腾讯云 SecretKey" }] : []}
+                        extra={tencentCloud ? undefined : "仅即梦官方等 AK/SK 签名协议需要；其他渠道留空。"}
                     >
                         <Input.Password autoComplete="new-password" placeholder={editingChannel ? "留空保留原 Secret Key" : "IAM Secret Key"} />
                     </Form.Item>
-                    {!tencentVod && (
+                    {!tencentCloud && (
                         <div className="mb-6">
                             <Form.Item name="headers" noStyle>
                                 <ChannelHeadersEditor />

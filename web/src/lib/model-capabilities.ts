@@ -9,6 +9,10 @@ import { type WorkflowVideoFieldLike, workflowImageCapabilityConfig, workflowVid
 import videoModelPresets from "../../../backend/internal/app/video_model_presets.json";
 import { resolveWorkflowVideoScreenSpec } from "./video-screen-specs";
 
+export function isTencentVodBanana3(protocol?: ModelProtocol, model = "") {
+    return protocol === "tencent-vod-og" && model.trim().toLowerCase() === "gemini-nano-banana-3";
+}
+
 export {
     workflowFieldChoiceValues,
     workflowFieldConfigurationError,
@@ -128,6 +132,7 @@ export type VideoCapabilityConfig = {
     tack2ai?: { modes?: string[] };
     draft?: { resolution: string; finalResolutions: string[]; referenceOnly?: boolean };
     references: {
+        middleFrames?: boolean;
         framePolicy?: { requireFirstFrame?: boolean; exclusiveFrames?: boolean; operations?: string[] };
         maxTotalItems?: number;
         promptMaxChars: number;
@@ -143,6 +148,7 @@ export type VideoCapabilityConfig = {
     };
     duration: {
         selection: "range" | "enum";
+        automatic?: boolean;
         min?: number;
         max?: number;
         step?: number;
@@ -174,12 +180,34 @@ export type VideoProcessingConfig = {
 /** 与后端一致：轮询上限 1 小时，按 RTF≈20 估算源视频默认不超过 180 秒。 */
 export const DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS = 180;
 export const VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL = "volcengine-mediakit-enhance-video";
+const VOLCENGINE_MEDIAKIT_ENHANCE_FAST_PROTOCOL = "volcengine-mediakit-enhance-video-fast";
+const VOLCENGINE_MEDIAKIT_ENHANCE_STANDARD_PROTOCOL = "volcengine-mediakit-enhance-video-standard";
+const VOLCENGINE_MEDIAKIT_ENHANCE_PROFESSIONAL_PROTOCOL = "volcengine-mediakit-enhance-video-professional";
 export const VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL = "volcengine-mediakit-video-depth";
+export const VOLCENGINE_MEDIAKIT_ERASE_SUBTITLES_PROTOCOL = "volcengine-mediakit-erase-video-subtitle";
+export const VOLCENGINE_MEDIAKIT_ERASE_SUBTITLE_REGION_PROTOCOL = "volcengine-mediakit-erase-video-subtitle-pro";
+export const TENCENT_MPS_ENHANCE_PROTOCOL = "tencent-mps-enhance-video";
+export const TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL = "tencent-mps-erase-subtitles";
+export const TENCENT_MPS_IMAGE_UPSCALE_PROTOCOL = "tencent-mps-image-upscale";
+export const JIMENG_IMAGE_UPSCALE_PROTOCOL = "volcengine-jimeng-image-upscale";
+
+export function imageUpscaleNeedsSourceDimensions(protocol?: ModelProtocol) {
+    return protocol === TENCENT_MPS_IMAGE_UPSCALE_PROTOCOL || protocol === JIMENG_IMAGE_UPSCALE_PROTOCOL || isMediaKitImageUpscaleProtocol(protocol);
+}
+
 export const MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS = 600;
 /** 火山 MediaKit 视频画质增强工具支持的目标分辨率，按从低到高排列。 */
 export const VIDEO_ENHANCE_RESOLUTIONS = ["720p", "1080p", "2k", "4k"] as const;
 /** 目标档对应的短边像素，用于判断是否低于源视频。 */
 export const VIDEO_ENHANCE_SHORT_EDGE: Record<string, number> = { "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160 };
+
+export function supportsMediaKit2KSource(protocol?: ModelProtocol) {
+    return protocol === VOLCENGINE_MEDIAKIT_ENHANCE_FAST_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ENHANCE_STANDARD_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ENHANCE_PROFESSIONAL_PROTOCOL;
+}
+
+export function isTencentMpsProtocol(protocol?: ModelProtocol) {
+    return protocol === TENCENT_MPS_ENHANCE_PROTOCOL || protocol === TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL;
+}
 
 export type VideoScreenSpecConfig = Pick<VideoCapabilityConfig, "ratios" | "defaultRatio" | "resolutions" | "defaultResolution">;
 
@@ -361,6 +389,39 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
         outputFormat: { supported: true },
         maxOutputs: 15,
     };
+    if (imageUpscaleNeedsSourceDimensions(protocol)) {
+        return {
+            ...image,
+            processing: "image_upscale",
+            references: {
+                ...image.references,
+                maxImages: 1,
+                maskSupported: false,
+                maxImageBytes: protocol === JIMENG_IMAGE_UPSCALE_PROTOCOL ? 4_700_000 : isMediaKitImageUpscaleProtocol(protocol) ? 10_000_000 : image.references.maxImageBytes,
+            },
+            size: { parameter: "none", values: [], default: "auto", allowCustom: false },
+            quality: { supported: false, values: [], default: "auto" },
+            transparentBackground: { supported: false, default: false },
+            responseFormat: { supported: false, default: "auto" },
+            outputFormat: { supported: false },
+            maxOutputs: 1,
+        };
+    }
+    if (isTencentVodBanana3(protocol, model)) {
+        image.references = { ...image.references, maxImages: 14, maskSupported: false };
+        image.size = {
+            parameter: "aspect_ratio",
+            values: ["auto", "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"],
+            default: "auto",
+            allowCustom: false,
+        };
+        image.resolution = { supported: true, values: ["1k", "2k", "4k", "8k"], default: "1k" };
+        image.quality = { supported: false, values: [], default: "auto" };
+        image.responseFormat = { supported: false, default: "auto" };
+        image.outputFormat = { supported: false };
+        image.maxOutputs = 1;
+        return image;
+    }
     if (protocol === "km-kemei-seedream") {
         const presets = kemeiSeedreamPresets();
         image.references = { ...image.references, maxImages: 10, maskSupported: false };
@@ -512,7 +573,8 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
 
 export function officialVideoCapabilityPreset(protocol?: ModelProtocol, model = "", release?: ModelProtocolDefinition): VideoCapabilityConfig | undefined {
     const lookupProtocol = protocol === "volcengine-ark-agent-plan-video" ? "volcengine-ark-video" : protocol;
-    const preset = videoModelPresets.find((entry) => entry.provider === lookupProtocol && entry.models.includes(model.trim()));
+    const modelKey = protocol === "tencent-vod-vs" ? model.trim().toLowerCase() : model.trim();
+    const preset = videoModelPresets.find((entry) => entry.provider === lookupProtocol && entry.models.includes(modelKey));
     if (!preset) return undefined;
     const video = structuredClone(preset.video) as VideoCapabilityConfig;
     const modes = release?.videoModes?.[model.trim()];
@@ -663,13 +725,14 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.defaultResolution = "720P";
         video.operations.push("reference_to_video", "audio_to_video");
     }
-    if (protocol === VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL) {
+    if (protocol === VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL || supportsMediaKit2KSource(protocol)) {
         // 与后端默认值一致：只接收一个源视频，帧率默认保持原片。
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };
         video.duration = { selection: "range", min: 1, max: DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS, step: 1, default: 5 };
         video.ratios = [];
         video.defaultRatio = "";
         video.resolutions = [...VIDEO_ENHANCE_RESOLUTIONS];
+        if (protocol === VOLCENGINE_MEDIAKIT_ENHANCE_STANDARD_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ENHANCE_PROFESSIONAL_PROTOCOL) video.resolutions.push("6k", "8k");
         video.defaultResolution = "1080p";
         video.generateAudio = { supported: false, default: false };
         video.watermark = { supported: false, default: false };
@@ -677,18 +740,21 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.defaultOperation = "enhance";
         video.processing = { fpsPolicy: "keep_source", maxSourceSeconds: DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS };
     }
-    if (protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL) {
+    if (protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ERASE_SUBTITLES_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ERASE_SUBTITLE_REGION_PROTOCOL || isTencentMpsProtocol(protocol)) {
+        const depth = protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL;
+        const operation = depth ? "depth" : protocol === TENCENT_MPS_ENHANCE_PROTOCOL ? "enhance" : "erase_subtitles";
+        const maxSourceSeconds = depth ? MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS : DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS;
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };
-        video.duration = { selection: "range", min: 1, max: MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS, step: 1, default: 5 };
+        video.duration = { selection: "range", min: 1, max: maxSourceSeconds, step: 1, default: 5 };
         video.ratios = [];
         video.defaultRatio = "";
         video.resolutions = [];
         video.defaultResolution = "";
         video.generateAudio = { supported: false, default: false };
         video.watermark = { supported: false, default: false };
-        video.operations = ["depth"];
-        video.defaultOperation = "depth";
-        video.processing = { fpsPolicy: "keep_source", maxSourceSeconds: MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS };
+        video.operations = [operation];
+        video.defaultOperation = operation;
+        video.processing = { fpsPolicy: "keep_source", maxSourceSeconds };
     }
     return { version: 1, text, image: defaultImageCapabilityConfig(protocol, model), video };
 }
@@ -835,7 +901,8 @@ export function imageSizeRequest(profile: ImageCapabilityConfig, value?: string)
 }
 
 export function normalizeVideoValue(profile: VideoCapabilityConfig, value: { seconds?: string; ratio?: string; resolution?: string }) {
-    const duration = profile.duration.selection === "enum" ? ((profile.duration.values || []).includes(Number(value.seconds)) ? Number(value.seconds) : profile.duration.default) : normalizeRangeDuration(profile, Number(value.seconds));
+    const seconds = Number(value.seconds);
+    const duration = profile.duration.automatic && seconds === -1 ? -1 : profile.duration.selection === "enum" ? ((profile.duration.values || []).includes(seconds) ? seconds : profile.duration.default) : normalizeRangeDuration(profile, seconds);
     const ratio = resolveVideoRatioValue(profile, value.ratio);
     // 前端状态历史上保存过 `720`，而能力配置和供应商通常使用 `720p`；统一按能力中的原始值返回，避免被误判为不支持。
     const resolution = resolveVideoResolutionValue(profile, value.resolution);
@@ -899,6 +966,7 @@ export function referenceMediaLimitError(kind: "video" | "audio", references: Vi
 }
 
 export function videoDurationAllowed(profile: VideoCapabilityConfig, value: number) {
+    if (value === -1) return profile.duration.automatic === true;
     if (profile.duration.selection === "enum") return (profile.duration.values || []).includes(value);
     const min = profile.duration.min || 1;
     const max = profile.duration.max || min;

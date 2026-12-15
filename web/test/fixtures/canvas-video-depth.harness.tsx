@@ -22,7 +22,7 @@ for (const [key, value] of Object.entries({
 const { act, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { App } = await import("antd");
-const { CanvasVideoDepthDialog } = await import("../../src/components/canvas/canvas-video-depth-dialog");
+const { CanvasVideoProcessingDialog } = await import("../../src/components/canvas/canvas-video-processing-dialog");
 const { useCanvasMediaTools } = await import("../../src/pages/canvas/use-canvas-media-tools");
 const { useCanvasGenerationRetry } = await import("../../src/pages/canvas/use-canvas-generation-retry");
 const { apiClient } = await import("../../src/services/api/request");
@@ -111,7 +111,8 @@ test("opening and cancelling create nothing; confirming creates one connected re
             <>
                 <button onClick={() => tools.openVideoProcessing(source, "depth")}>打开深度</button>
                 {tools.videoProcessingDialog ? (
-                    <CanvasVideoDepthDialog
+                    <CanvasVideoProcessingDialog
+                        operation="depth"
                         node={source}
                         open
                         config={config}
@@ -187,7 +188,8 @@ test("a quote failure is visible and blocks the paid confirmation", async () => 
         await act(async () => {
             root.render(
                 <App>
-                    <CanvasVideoDepthDialog
+                    <CanvasVideoProcessingDialog
+                        operation="depth"
                         node={source}
                         open
                         config={config}

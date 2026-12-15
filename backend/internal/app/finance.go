@@ -119,9 +119,10 @@ type ResolveBillingBatchResult struct {
 }
 
 type tokenBillingEstimate struct {
-	InputTokens  int64
-	OutputTokens int64
-	Video        *VideoTokenEstimate
+	InputTokens            int64
+	OutputTokens           int64
+	Video                  *VideoTokenEstimate
+	AutomaticVideoDuration bool
 	// ReferenceVideos 与计费方式无关地描述参考视频，按秒和 Token 都据此决定是否计入参考视频。
 	ReferenceVideos referenceVideoUsage
 	Err             error
@@ -492,7 +493,7 @@ func (s *Service) AdminDisableRedeemCode(actor *model.User, batchID string, code
 	return s.appendAdminAudit(actor, "redeem_code.disable", "redeem_code", codeID, "禁用单个兑换码", map[string]any{"batchId": batchID})
 }
 
-func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[string]any) (*model.BillingOrder, error) {
+func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[string]any, preparedUpscale ...*ImageUpscaleQuote) (*model.BillingOrder, error) {
 	enabled, err := s.FeatureEnabled(FeatureCredits)
 	if err != nil {
 		return nil, err
@@ -525,12 +526,37 @@ func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[st
 	}
 	scene := firstNonEmpty(strings.TrimSpace(task.Operation), task.Type)
 	intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
+	ownerID := firstNonEmpty(task.UserID, userID)
+	if len(preparedUpscale) > 0 {
+		intent.imageUpscale = preparedUpscale[0]
+	} else if imageUpscaleNeedsSourceDimensions(stringValue(config["interfaceType"])) {
+		// 重试创建新订单时，重新读取原图和任务保存的倍率。
+		intent.imageUpscale, err = s.prepareImageUpscaleTask(ownerID, input, task.Type, task.Operation, task.LogicalModelID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	priceTierID, _ := config["priceTierId"].(string)
-	order, err := s.newBillingOrderWithPriceTier(userID, task.ID, "task:"+task.ID+":"+newID(), channelID, modelKey, capability, scene, requestedBillingQuantity(capability, config), s.estimateTaskBilling(firstNonEmpty(task.UserID, userID), input, capability), strings.TrimSpace(priceTierID), intent)
+	order, err := s.newBillingOrderWithPriceTier(userID, task.ID, "task:"+task.ID+":"+newID(), channelID, modelKey, capability, scene, requestedBillingQuantity(capability, config), s.estimateTaskBilling(ownerID, input, capability), strings.TrimSpace(priceTierID), intent)
 	if err != nil {
 		return nil, err
 	}
-	return order, validateMinimaxH3IRBillingBinding(task.ProtocolBindingJSON, order)
+	if err := validateMinimaxH3IRBillingBinding(task.ProtocolBindingJSON, order); err != nil {
+		return nil, err
+	}
+	if len(order.VideoEnhancementRates) > 0 {
+		binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON)
+		if err != nil {
+			return nil, err
+		}
+		binding.VideoEnhancementRates = order.VideoEnhancementRates
+		encoded, err := json.Marshal(binding)
+		if err != nil {
+			return nil, err
+		}
+		task.ProtocolBindingJSON = string(encoded)
+	}
+	return order, nil
 }
 
 func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, input map[string]any) (*model.BillingOrder, error) {
@@ -748,14 +774,22 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 		tokenEstimate = referenceVideoBillingEstimate(item, capability, tokenEstimate)
 	}
 	referenceBilled := references.Count > 0 && item.ReferenceVideoBilling && (tier.BillingMode == "per_second" || tier.BillingMode == "token")
-	referenceMillis := int64(0)
-	var h3Rates minimaxH3Rates
-	var h3BillableImages int64
-	var h3IRCharge *int64
 	intent := ModelRequestIntent{}
 	if len(intents) > 0 {
 		intent = intents[0]
 	}
+	if intent.videoEnhancementDurationMs > 0 {
+		referenceBilled = false
+	}
+	autoDuration := capability == "video" && item.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODHappyWan(firstNonEmpty(tier.ProviderModelKey, item.ProviderModelKey, item.ModelKey)) && fmt.Sprint(intent.Options["videoSeconds"]) == "-1"
+	if autoDuration {
+		requestedQuantity = tencentVODHappyWanMaxDuration
+	}
+	splitPrimePrice := referenceBilled && tier.BillingMode == "per_second" && item.Protocol == model.ChannelInterfaceTencentVODVS && item.ModelKey == tencentVODHappyWanPrimeModel
+	referenceMillis := int64(0)
+	var h3Rates minimaxH3Rates
+	var h3BillableImages int64
+	var h3IRCharge *int64
 	if references.RecordedKnown {
 		referenceMillis = references.RecordedMillis
 	}
@@ -796,6 +830,9 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 				return nil, measureErr
 			}
 			referenceSeconds := (millis + 999) / 1000
+			if item.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODKling4ReferenceModel(item.ModelKey) {
+				referenceSeconds = max(referenceSeconds, quantity)
+			}
 			if referenceSeconds > math.MaxInt64-quantity {
 				return nil, BadAuthRequest("参考视频总时长超出计费范围")
 			}
@@ -838,7 +875,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 	if fixedTier != nil {
 		pricedTier = fixedTier
 	}
-	if referenceBilled && tier.BillingMode != model.BillingModeMinimaxH3 {
+	if referenceBilled && tier.BillingMode != model.BillingModeMinimaxH3 && !splitPrimePrice {
 		if pricedTier, err = referenceVideoPricedTier(pricedTier, fixedTier != nil); err != nil {
 			return nil, err
 		}
@@ -864,10 +901,23 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 	var tokenRules []model.BillingTokenPriceRule
 	if tier.BillingMode == imagebilling.Mode {
 		imagePricing, err = imagePricingSnapshot(pricedTier.ImagePricing, pricing)
-		if err == nil {
-			imageInputs, imageOutputs, err = imageBillingReservation(intents[0])
+		if err != nil {
+			return nil, err
 		}
-		if err == nil {
+		imageInputs, imageOutputs, err = imageBillingReservation(intent)
+		if err != nil {
+			return nil, err
+		}
+		if string(item.Protocol) == tencentMPSImageUpscaleProtocol {
+			upscale := intent.imageUpscale
+			if upscale == nil || imageInputs != 1 || imageOutputs != 1 {
+				return nil, BadAuthRequest("图片超分计费需要一张已保存的源图片及其输出尺寸")
+			}
+			amount, err = imagebilling.Amount(imagePricing, &model.ImageBillingUsage{
+				InputImages: imageInputs,
+				Outputs:     []model.ImageOutputUsage{{Width: int64(upscale.OutputWidth), Height: int64(upscale.OutputHeight)}},
+			}, multiplierBPS)
+		} else {
 			amount, err = imagebilling.Reserve(imagePricing, imageInputs, imageOutputs, multiplierBPS)
 		}
 		quantity = imageOutputs
@@ -885,6 +935,30 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 	} else if tier.BillingMode == model.BillingModeMinimaxH3 {
 		imageInputs = int64(intent.Inputs["image"])
 		amount, err = h3Rates.amount(quantity, referenceMillis, imageInputs, prices.Unit, multiplierBPS, roundToCent)
+	} else if tier.BillingMode == "per_second" && intent.videoEnhancementDurationMs > 0 {
+		amount, err = kernel.MillisecondBillingAmount(prices.Unit, intent.videoEnhancementDurationMs, multiplierBPS, roundToCent)
+	} else if splitPrimePrice {
+		referenceTier, priceErr := referenceVideoPricedTier(pricedTier, fixedTier != nil)
+		if priceErr != nil {
+			return nil, priceErr
+		}
+		referencePrices, priceErr := creditTierPrices(pricing, referenceTier)
+		if priceErr != nil {
+			return nil, priceErr
+		}
+		calculate := creditAmount
+		if roundToCent {
+			calculate = kernel.UnitBillingAmountRounded
+		}
+		var referenceAmount int64
+		amount, err = calculate(prices.Unit, requestedQuantity, multiplierBPS)
+		if err == nil {
+			referenceAmount, err = calculate(referencePrices.Unit, quantity-requestedQuantity, multiplierBPS)
+			if referenceAmount > math.MaxInt64-amount {
+				return nil, kernel.ErrTokenBillingOverflow
+			}
+			amount += referenceAmount
+		}
 	} else if roundToCent {
 		amount, err = kernel.UnitBillingAmountRounded(prices.Unit, quantity, multiplierBPS)
 	} else {
@@ -948,6 +1022,17 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 		return nil, err
 	}
 	snapshotCreditCost(order, tier, requestedQuantity, costEstimate)
+	if taskID != "" && tier.BillingMode == "per_second" && intent.videoEnhancementDurationMs > 0 {
+		if item.Protocol == tack2aiTopazProtocol {
+			order.CostBillingMode = "per_millisecond"
+			order.CostQuantity = intent.videoEnhancementDurationMs
+		} else {
+			order.VideoEnhancementRates, err = s.videoEnhancementRateSnapshot(access, item, order)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := snapshotMinimaxH3Cost(order, tier, requestedQuantity, intent, references); err != nil {
 		return nil, err
 	}
@@ -1091,6 +1176,8 @@ func estimateTaskTokens(input map[string]any) tokenBillingEstimate {
 func estimateTaskBillingTokens(input map[string]any, capability string) tokenBillingEstimate {
 	if capability == "video" {
 		estimate := estimateArkVideoTokens(input)
+		config, _ := input["config"].(map[string]any)
+		estimate.AutomaticVideoDuration = fmt.Sprint(config["videoSeconds"]) == "-1"
 		estimate.ReferenceVideos = referenceVideoUsageFromInput(input)
 		return estimate
 	}
@@ -1193,6 +1280,9 @@ func requestedBillingQuantity(capability string, config map[string]any) int64 {
 	}
 	if config == nil {
 		return billingQuantity(capability, nil)
+	}
+	if capability == "video" && fmt.Sprint(config["videoSeconds"]) == "-1" && isTencentVODHappyWan(firstNonEmpty(stringValue(config["providerModelKey"]), stringValue(config["model"]))) {
+		return tencentVODHappyWanMaxDuration
 	}
 	return billingQuantity(capability, config["videoSeconds"])
 }

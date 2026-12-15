@@ -30,6 +30,9 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 	if err != nil {
 		return nil, err
 	}
+	if isTencentMPSProtocol(string(protocol)) {
+		return nil, BadAuthRequest("腾讯云 MPS 需要源素材，请在画布的对应节点上测试")
+	}
 	profile, err := NormalizeModelCapabilityConfigForModel(capability, string(protocol), providerModelKey, req.CapabilityConfig, release.Registry)
 	if err != nil {
 		return nil, err
@@ -45,7 +48,7 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 		return nil, err
 	}
 	var tencentVODAppID int64
-	if string(protocol) == tencentVODImageProtocol {
+	if isTencentVODProtocol(string(protocol)) {
 		headers, tencentVODAppID, err = splitTencentVODChannelHeaders(headers)
 		if err != nil {
 			return nil, err

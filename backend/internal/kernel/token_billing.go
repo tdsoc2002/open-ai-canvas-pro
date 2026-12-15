@@ -61,6 +61,25 @@ func UnitBillingAmountRounded(unitPrice, quantity, multiplierBPS int64) (int64, 
 	return billingAmountRounded(total, 10_000)
 }
 
+// MillisecondBillingAmount applies a per-second price to a measured duration.
+func MillisecondBillingAmount(unitPrice, durationMs, multiplierBPS int64, roundToCent bool) (int64, error) {
+	if unitPrice < 0 || durationMs <= 0 || multiplierBPS <= 0 {
+		return 0, ErrInvalidTokenBilling
+	}
+	const divisor = 10_000 * 1000
+	total := new(big.Int).Mul(big.NewInt(unitPrice), big.NewInt(durationMs))
+	total.Mul(total, big.NewInt(multiplierBPS))
+	if roundToCent {
+		return billingAmountRounded(total, divisor)
+	}
+	total.Add(total, big.NewInt(divisor-1))
+	total.Quo(total, big.NewInt(divisor))
+	if !total.IsInt64() {
+		return 0, ErrTokenBillingOverflow
+	}
+	return total.Int64(), nil
+}
+
 func billingAmountRounded(numerator *big.Int, divisor int64) (int64, error) {
 	const microcreditsPerCent = 10_000
 	denominator := divisor * microcreditsPerCent

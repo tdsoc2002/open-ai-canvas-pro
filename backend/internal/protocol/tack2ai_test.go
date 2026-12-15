@@ -18,7 +18,7 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.0.1" || len(pkg.Manifest.Contributes.Providers) != 4 {
+	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.1.0" || len(pkg.Manifest.Contributes.Providers) != 5 {
 		t.Fatalf("unexpected plugin identity or provider count: %#v", pkg.Manifest.Metadata)
 	}
 	assertManifestContractMatchesPackage(t, "tack2ai.yingce-plugin", pkg.ManifestRaw, string(pkg.Files["docs/interface.md"]))
@@ -36,6 +36,38 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestTack2AIImageUpscaleTaskContract(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai.yingce-plugin", "tack2ai-image-upscale")
+	ctx := context.Background()
+	request := GenerationRequest{
+		Capability: CapabilityImage, Model: "kandinsky-image-upscale",
+		Images:          []MediaReference{{URL: "https://example.com/source.png", Kind: "image"}},
+		ImageParameters: map[string]any{"multiple": 4},
+		Extra:           map[string]any{"idempotencyKey": "upscale-task"},
+	}
+	spec, err := adapter.BuildCreate(ctx, RequestContext{Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, spec)
+	if spec.Path != "/v1/tools/tasks" || spec.Headers["Idempotency-Key"] != "upscale-task" || len(body) != 3 || body["model"] != request.Model || body["image_url"] != request.Images[0].URL || body["multiple"] != float64(4) {
+		t.Fatalf("incorrect upscale create: %#v %#v", spec, body)
+	}
+	created, err := adapter.ParseCreate(ctx, []byte(`{"success":true,"data":{"id":"job-id","status":"queued"}}`))
+	if err != nil || created.TaskID != "job-id" || created.Status != StatusPending {
+		t.Fatalf("incorrect upscale receipt: %#v %v", created, err)
+	}
+	poll := PollContext{Model: request.Model, TaskID: created.TaskID}
+	completed, err := adapter.ParsePoll(ctx, poll, []byte(`{"success":true,"data":{"id":"job-id","status":"completed"}}`))
+	if err != nil || completed.Status != StatusSucceeded || completed.Result != nil {
+		t.Fatalf("incorrect upscale completion: %#v %v", completed, err)
+	}
+	result, err := adapter.ParsePoll(ctx, poll, []byte(`{"success":true,"data":{"url":"https://example.com/result.png"}}`))
+	if err != nil || result.Status != StatusSucceeded || result.Result == nil || len(result.Result.Images) != 1 || result.Result.Images[0].URL != "https://example.com/result.png" {
+		t.Fatalf("incorrect upscale result: %#v %v", result, err)
 	}
 }
 

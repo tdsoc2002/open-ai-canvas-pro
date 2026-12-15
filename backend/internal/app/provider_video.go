@@ -541,6 +541,15 @@ func videoImageRoleOrDefault(input canvasGenerationInput, image providerMedia, f
 	if id := metadataString(input.Metadata, "videoEndFrameNodeId"); id != "" && image.ID == id {
 		return "last_frame"
 	}
+	if input.Config.InterfaceType == string(model.ChannelInterfaceTencentVODVS) {
+		if frames, ok := input.Metadata["videoMiddleFrameNodeIds"].([]any); ok {
+			for _, frame := range frames {
+				if id, ok := frame.(string); ok && id != "" && image.ID == id {
+					return "middle_frame"
+				}
+			}
+		}
+	}
 	return fallback
 }
 

@@ -179,6 +179,13 @@ func (s *Service) importAdminChannelModelSelection(channel *model.ModelChannel, 
 			item.Protocol = model.ChannelInterfaceType(draft.info.Protocol)
 			item.CapabilityConfigJSON = draft.config
 			item.CapabilityVersion = 1
+			switch draft.info.Protocol {
+			case tack2aiImageUpscaleProtocol:
+				item.DisplayName = "Kandinsky 图片超清"
+			case tack2aiTopazProtocol:
+				item.DisplayName = "Topaz Starlight 2.6"
+				item.BillingMode = "per_second"
+			}
 		}
 		missing = append(missing, item)
 		known[key] = struct{}{}

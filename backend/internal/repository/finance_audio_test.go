@@ -77,3 +77,34 @@ func TestSettleAudioPerSecondOrderRequiresMeasuredDuration(t *testing.T) {
 		t.Fatal("expected missing duration to fail")
 	}
 }
+
+func TestSettleHappyWanPrimeAutomaticDurationKeepsReferenceFee(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:finance-happywan-prime?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.CreditAccount{}, &model.BillingOrder{}, &model.CreditLedgerEntry{}); err != nil {
+		t.Fatal(err)
+	}
+	const reserved = 20_790_000 // 45 output seconds × 0.450 + 2 reference seconds × 0.270.
+	if err := db.Create(&model.CreditAccount{UserID: "happywan-user", ReservedMicrocredits: reserved}).Error; err != nil {
+		t.Fatal(err)
+	}
+	order := model.BillingOrder{
+		ID: "happywan-prime", UserID: "happywan-user", IdempotencyKey: "happywan-prime-task", Capability: "video", Model: "happywan-1.0-prime", BillingMode: "per_second",
+		UnitPriceMicrocredits: 450_000, MultiplierBasisPoints: 10_000, Quantity: 47, AmountMicrocredits: reserved,
+		ReferenceVideoBilled: true, ReferenceVideoMillis: 2_000, ReservedAmountMicrocredits: reserved, Status: model.BillingStatusRunning,
+	}
+	if err := db.Create(&order).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Repository{db: db}).SettleBillingOrderWithAudioDuration(order.ID, "", 2_100); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&order, "id = ?", order.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if order.Status != model.BillingStatusSettled || order.Quantity != 5 || order.ActualAmountMicrocredits != 1_890_000 || order.RefundedAmountMicrocredits != 18_900_000 {
+		t.Fatalf("unexpected HappyWan Prime settlement: %#v", order)
+	}
+}

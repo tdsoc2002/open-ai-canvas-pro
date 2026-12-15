@@ -270,20 +270,17 @@ func TestDefaultVideoPromptMaxCharsAllowsComposedCanvasPrompt(t *testing.T) {
 	}
 }
 
-func TestValidateTaskCapabilityRejectsWorkflowPromptAboveConfiguredLimit(t *testing.T) {
-	profile := DefaultModelCapabilityConfigForModel("runninghub-workflow-video", "workflow-video")
-	profile.Video.References.PromptMaxChars = 10_000
+func TestValidateTaskCapabilityRejectsRetiredRunningHubWorkflow(t *testing.T) {
 	input := map[string]any{
 		"mode":   "video",
-		"prompt": strings.Repeat("镜", 10_001),
+		"prompt": "镜头",
 		"config": map[string]any{
-			"interfaceType":    "runninghub-workflow-video",
-			"capabilityConfig": profile,
+			"interfaceType": "runninghub-workflow-video",
 		},
 	}
 
 	err := (&Service{}).ValidateTaskCapability(input)
-	if err == nil || !strings.Contains(err.Error(), "完整提示词为 10001 个字符") {
+	if err == nil || !strings.Contains(err.Error(), "个人 RunningHub 工作流已移除") {
 		t.Fatalf("ValidateTaskCapability() error = %v", err)
 	}
 }

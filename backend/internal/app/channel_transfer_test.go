@@ -104,7 +104,10 @@ func TestNormalizeTack2AIImportedModel(t *testing.T) {
 }
 
 func TestTack2AIExportProtocolRejectsVideoProcessing(t *testing.T) {
-	if _, _, err := tack2AIExportProtocol("video", "topaz-video", "topaz-starlight2.6"); err == nil || !strings.Contains(err.Error(), "不能转换为 tack2ai-video") {
+	if protocol, _, err := tack2AIExportProtocol("video", "topaz-video", "topaz-starlight2.6"); err != nil || protocol != tack2aiTopazProtocol {
+		t.Fatalf("expected dedicated Topaz protocol, got %q, %v", protocol, err)
+	}
+	if _, _, err := tack2AIExportProtocol("video", "other-video-upscale", "other-model"); err == nil || !strings.Contains(err.Error(), "不能转换为 tack2ai-video") {
 		t.Fatalf("expected video processing rejection, got %v", err)
 	}
 }

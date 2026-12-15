@@ -1,6 +1,14 @@
 import type { ModelCapabilityChoice } from "@/components/model-protocol-picker";
 import type { FormInstance } from "antd";
-import { defaultModelCapabilityConfig, isMediaKitImageUpscaleProtocol, normalizeLegacyImageResolutionConfig, normalizeModelCapabilityConfig, officialVideoCapabilityPreset, type ModelCapabilityConfig } from "@/lib/model-capabilities";
+import {
+    imageUpscaleNeedsSourceDimensions,
+    defaultModelCapabilityConfig,
+    isTencentVodBanana3,
+    normalizeLegacyImageResolutionConfig,
+    normalizeModelCapabilityConfig,
+    officialVideoCapabilityPreset,
+    type ModelCapabilityConfig,
+} from "@/lib/model-capabilities";
 import { imagePresetForRatio, imageSizePresets } from "@/lib/image-size-presets";
 import { definitionForRelease, modelProtocolSupportsTokenBilling, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import type { ChannelModel } from "@/services/api/wallet";
@@ -142,7 +150,7 @@ export function changeChannelModelCapability(values: ChannelModelFormValues, pro
 }
 
 export function changeChannelModelProtocol(values: ChannelModelFormValues, protocol: string, protocols: ModelProtocolDefinition[] = []): ChannelModelFormValues {
-    const changingUpscaleProtocol = values.protocol !== protocol && (isMediaKitImageUpscaleProtocol(values.protocol) || isMediaKitImageUpscaleProtocol(protocol));
+    const changingUpscaleProtocol = values.protocol !== protocol && (imageUpscaleNeedsSourceDimensions(values.protocol) || imageUpscaleNeedsSourceDimensions(protocol));
     const next: ChannelModelFormValues = {
         ...values,
         protocol,
@@ -163,9 +171,14 @@ export function changeChannelModelProtocol(values: ChannelModelFormValues, proto
 }
 
 export function updateChannelModelUpstreamCapabilities(values: ChannelModelFormValues, protocols: ModelProtocolDefinition[] = []): ChannelModelFormValues {
+    const upstreamModel = values.providerModelKey?.trim() || values.modelKey.trim();
     if (values.capability === "video" && values.protocol === "tencent-vod-vs") {
-        const defaults = defaultModelCapabilityConfig(values.protocol, values.providerModelKey?.trim() || values.modelKey.trim());
+        const defaults = defaultModelCapabilityConfig(values.protocol, upstreamModel);
         return { ...values, capabilityConfig: { ...values.capabilityConfig, version: defaults.version, video: defaults.video } };
+    }
+    if (values.capability === "image" && isTencentVodBanana3(values.protocol, upstreamModel)) {
+        const defaults = defaultModelCapabilityConfig(values.protocol, upstreamModel);
+        return { ...values, capabilityConfig: { ...values.capabilityConfig, version: defaults.version, image: defaults.image } };
     }
     const target = definitionForRelease(
         protocols.find((p) => p.value === values.protocol),
@@ -228,8 +241,8 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
     if (selectorIssues.length) throw new Error(selectorIssues.join("；"));
     const operations: Record<string, string[]> = {
         text: ["text_generation"],
-        image: ["text_to_image", "image_to_image"],
-        video: ["text_to_video", "image_to_video", "video_to_video", ...(values.capabilityConfig?.video?.processing ? ["enhance", "depth"] : [])],
+        image: values.capabilityConfig?.image?.processing === "image_upscale" ? ["image_upscale"] : ["text_to_image", "image_to_image"],
+        video: ["text_to_video", "image_to_video", "video_to_video", ...(values.capabilityConfig?.video?.processing ? ["enhance", "depth", "erase_subtitles"] : [])],
         audio: [],
     };
     priceTiers.forEach((tier, index) => {

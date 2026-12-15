@@ -734,6 +734,7 @@ func capabilitySpecWithPriceTiers(spec CapabilitySpec, channelModel model.Channe
 
 func channelModelDefaultOptions(channelModel model.ChannelModel, spec CapabilitySpec, config *ModelCapabilityConfig) (map[string]any, error) {
 	defaults := make(map[string]any)
+	_, supportsVideoResolution := spec.Options["vquality"]
 	if spec.Capability == "image" && spec.ImageParameters != nil {
 		return normalizeLogicalDefaults(spec, imageParameterDefaults(spec.ImageParameters))
 	}
@@ -750,7 +751,9 @@ func channelModelDefaultOptions(channelModel model.ChannelModel, spec Capability
 	case "video":
 		video := config.Video
 		defaults["videoSeconds"] = video.Duration.Default
-		defaults["vquality"] = normalizeChannelModelTierResolution(video.DefaultResolution)
+		if supportsVideoResolution {
+			defaults["vquality"] = normalizeChannelModelTierResolution(video.DefaultResolution)
+		}
 		if len(video.Ratios) > 0 {
 			defaults["size"] = video.DefaultRatio
 		}
@@ -767,7 +770,7 @@ func channelModelDefaultOptions(channelModel model.ChannelModel, spec Capability
 			if !tier.Enabled || !tier.PriceConfigured {
 				continue
 			}
-			if tier.Resolution != "*" {
+			if supportsVideoResolution && tier.Resolution != "*" {
 				defaults["vquality"] = normalizeChannelModelTierResolution(tier.Resolution)
 			}
 			if tier.VideoSeconds > 0 {

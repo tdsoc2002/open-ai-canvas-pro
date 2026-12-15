@@ -93,6 +93,7 @@ export function ImageSizePicker({
           (visibleTiers.includes(chosenTier) ? chosenTier : visibleTiers[0]) ||
           "1k";
     const choices = presets.filter((preset) => preset.tier === tier);
+    const declaredRatios = profile.size.parameter === "aspect_ratio" && !profile.size.allowCustom && !presets.length ? profile.size.values.filter((value) => /^\d+:\d+$/.test(value)) : [];
     const select = (preset: ImageResolutionOption) => {
         if (!available(preset.tier)) return;
         if (profile.resolution.supported && canSelectResolution && !canSelectResolution(preset.tier)) return;
@@ -223,24 +224,32 @@ export function ImageSizePicker({
             ) : null}
             <AspectRatioGrid
                 title={showSizeAsRatio ? "画幅尺寸" : undefined}
-                options={choices.map((preset) => {
-                    const hint = ratioHint?.(preset.ratio);
-                    return {
-                        key: `${preset.ratio}:${preset.size}`,
-                        label: preset.ratio,
-                        ratio: preset.width / preset.height,
-                        title: `${preset.ratio} · ${preset.width} × ${preset.height}${hint?.title ? `\n${hint.title}` : ""}`,
-                        hint: hint?.label,
-                        selected: size !== "auto" && active?.size === preset.size && active?.tier === tier,
-                        onSelect: () => select(preset),
-                    };
-                })}
+                options={
+                    declaredRatios.length
+                        ? declaredRatios.map((ratio) => {
+                              const [width, height] = ratio.split(":").map(Number);
+                              const hint = ratioHint?.(ratio);
+                              return { key: ratio, label: ratio, ratio: width / height, title: hint?.title, hint: hint?.label, selected: size === ratio, onSelect: () => onChange(ratio) };
+                          })
+                        : choices.map((preset) => {
+                              const hint = ratioHint?.(preset.ratio);
+                              return {
+                                  key: `${preset.ratio}:${preset.size}`,
+                                  label: preset.ratio,
+                                  ratio: preset.width / preset.height,
+                                  title: `${preset.ratio} · ${preset.width} × ${preset.height}${hint?.title ? `\n${hint.title}` : ""}`,
+                                  hint: hint?.label,
+                                  selected: size !== "auto" && active?.size === preset.size && active?.tier === tier,
+                                  onSelect: () => select(preset),
+                              };
+                          })
+                }
             />
-            {!choices.length ? <p className="image-size-hint">未配置预设尺寸{profile.size.allowCustom ? "，可输入自定义比例或尺寸" : ""}</p> : null}
+            {!choices.length && !declaredRatios.length ? <p className="image-size-hint">未配置预设尺寸{profile.size.allowCustom ? "，可输入自定义比例或尺寸" : ""}</p> : null}
             <output aria-live="polite" className="image-size-output">
                 {size === "auto" || !size ? "尺寸由模型决定" : active ? `${active.ratio} · ${active.width} × ${active.height} px` : size.replace("x", " × ")}
             </output>
-            {profile.size.parameter === "aspect_ratio" && !imageResolutionUsesQuality(profile) && visibleTiers.length <= 1 ? <p className="image-size-hint">当前协议未配置独立分辨率。</p> : null}
+            {profile.size.parameter === "aspect_ratio" && !profile.resolution.supported && !imageResolutionUsesQuality(profile) && visibleTiers.length <= 1 ? <p className="image-size-hint">当前协议未配置独立分辨率。</p> : null}
             {profile.size.allowCustom ? (
                 <details className="image-size-custom">
                     <summary>自定义比例或尺寸</summary>

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { listVideoProcessingModels, videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
-import { videoDepthQuoteRequest, videoDepthSourceError, videoDepthTaskInput } from "@/lib/canvas/canvas-video-depth";
-import { defaultModelCapabilityConfig, VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL, VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL } from "@/lib/model-capabilities";
+import { fixedVideoProcessingQuoteRequest, fixedVideoProcessingSourceError, fixedVideoProcessingTaskInput, listVideoProcessingModels, videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
+import { defaultModelCapabilityConfig, VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL, VOLCENGINE_MEDIAKIT_ERASE_SUBTITLES_PROTOCOL, VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL } from "@/lib/model-capabilities";
 import { createModelChannel, defaultConfig, encodeChannelModel, type AiConfig } from "@/stores/use-config-store";
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { buildPricingTemplate, pricingDimensions, priceSelectorIssues } from "@/pages/admin/components/channel-model-templates";
@@ -14,7 +13,13 @@ function channel(id: string, protocol: string, scope: "system" | "user" = "syste
 
 const config: AiConfig = {
     ...defaultConfig,
-    channels: [channel("depth", VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL), channel("enhance", VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL), channel("ordinary", "openai-video"), channel("custom", VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL, "user")],
+    channels: [
+        channel("depth", VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL),
+        channel("enhance", VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL),
+        channel("erase", VOLCENGINE_MEDIAKIT_ERASE_SUBTITLES_PROTOCOL),
+        channel("ordinary", "openai-video"),
+        channel("custom", VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL, "user"),
+    ],
 };
 const model = encodeChannelModel("depth", "depth");
 const source: CanvasNodeData = {
@@ -30,18 +35,20 @@ const source: CanvasNodeData = {
 test("processing model lists isolate depth, enhance, generation and custom channels", () => {
     expect(listVideoProcessingModels(config, "depth")).toEqual([model]);
     expect(listVideoProcessingModels(config, "enhance")).toEqual([encodeChannelModel("enhance", "enhance")]);
+    expect(listVideoProcessingModels(config, "erase_subtitles")).toEqual([encodeChannelModel("erase", "erase")]);
     expect(listVideoProcessingModels({ ...config, channels: config.channels.map((item) => ({ ...item, enabled: false })) }, "depth")).toEqual([]);
     expect(config.channels[0]!.modelCosts![0]!.capabilityConfig?.video?.processing?.maxSourceSeconds).toBe(600);
 });
 
 test("depth accepts longer 2K sources without enhancement settings and rejects excessive duration", () => {
-    expect(videoDepthSourceError(source, 600)).toBe("");
-    expect(videoDepthSourceError({ ...source, metadata: { ...source.metadata, durationMs: 600_001 } }, 600)).toContain("600 秒");
-    expect(videoDepthSourceError({ ...source, metadata: {} }, 600)).toContain("为空");
+    expect(fixedVideoProcessingSourceError("depth", source, 600)).toBe("");
+    expect(fixedVideoProcessingSourceError("depth", { ...source, metadata: { ...source.metadata, durationMs: 600_001 } }, 600)).toContain("600 秒");
+    expect(fixedVideoProcessingSourceError("depth", { ...source, metadata: {} }, 600)).toContain("为空");
 });
 
 test("depth uses the real task builder with one source, independent operation and no output specification", async () => {
-    const input = videoDepthTaskInput({
+    const input = fixedVideoProcessingTaskInput({
+        operation: "depth",
         config: { ...config, vquality: "4k", size: "1:1", taskWorkflowProvider: "runninghub" },
         params: { model },
         source: videoProcessingSourceReference(source),
@@ -59,9 +66,9 @@ test("depth uses the real task builder with one source, independent operation an
 });
 
 test("quote uses source duration and the depth operation without enhancement billing dimensions", () => {
-    expect(videoDepthQuoteRequest(config, { model }, 300_500)).toMatchObject({ channelId: "depth", modelKey: "depth", intent: { operation: "depth", inputs: { video: 1 }, options: { videoSeconds: 301 } } });
-    expect(videoDepthQuoteRequest(config, { model }, undefined)).toBeUndefined();
-    expect(videoDepthQuoteRequest(config, { model: encodeChannelModel("custom", "custom") }, 1000)).toBeUndefined();
+    expect(fixedVideoProcessingQuoteRequest("depth", config, { model }, 300_500)).toMatchObject({ channelId: "depth", modelKey: "depth", intent: { operation: "depth", inputs: { video: 1 }, options: { videoSeconds: 301 } } });
+    expect(fixedVideoProcessingQuoteRequest("depth", config, { model }, undefined)).toBeUndefined();
+    expect(fixedVideoProcessingQuoteRequest("depth", config, { model: encodeChannelModel("custom", "custom") }, 1000)).toBeUndefined();
 });
 
 test("admin pricing templates keep depth independent and reject enhancement dimensions", () => {

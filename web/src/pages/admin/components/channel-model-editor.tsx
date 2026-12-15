@@ -8,7 +8,7 @@ import { ModelIcon } from "@/components/model-picker";
 import { ModelProtocolBrowser } from "@/components/model-protocol-browser";
 import { MediaTransportFields } from "./media-transport-fields";
 import { ModelCapabilityEditor } from "@/components/model-capability-editor";
-import { defaultModelCapabilityConfig, normalizeModelCapabilityConfig, type ModelCapabilityConfig } from "@/lib/model-capabilities";
+import { defaultModelCapabilityConfig, imageUpscaleNeedsSourceDimensions, isTencentMpsProtocol, normalizeModelCapabilityConfig, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { definitionForRelease, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import { createAdminChannelModel, getAdminChannelProtocolSuggestion, testAdminChannelModel, updateAdminChannelModel, type ChannelModel, type ChannelProtocolSuggestion } from "@/services/api/wallet";
 import type { ModelChannel } from "@/stores/use-config-store";
@@ -302,15 +302,17 @@ export function ChannelModelEditor({
                         <span>启用模型</span>
                     </label>
                     <div className="admin-model-editor-footer-primary">
-                        <Button
-                            type="text"
-                            icon={<FlaskConical className="size-4" />}
-                            loading={testing}
-                            disabled={saving || protocolLoading || Boolean(protocolError)}
-                            onClick={() => modal.confirm({ title: "测试模型连接？", content: "测试会向上游发送真实请求，可能产生供应商费用；不会保存当前修改。", okText: "开始测试", cancelText: "取消", onOk: testModel })}
-                        >
-                            测试模型
-                        </Button>
+                        {!isTencentMpsProtocol(modelProtocol) && !imageUpscaleNeedsSourceDimensions(modelProtocol) && (
+                            <Button
+                                type="text"
+                                icon={<FlaskConical className="size-4" />}
+                                loading={testing}
+                                disabled={saving || protocolLoading || Boolean(protocolError)}
+                                onClick={() => modal.confirm({ title: "测试模型连接？", content: "测试会向上游发送真实请求，可能产生供应商费用；不会保存当前修改。", okText: "开始测试", cancelText: "取消", onOk: testModel })}
+                            >
+                                测试模型
+                            </Button>
+                        )}
                         <Button type="text" disabled={busy} onClick={requestClose}>
                             取消
                         </Button>
@@ -357,9 +359,16 @@ export function ChannelModelEditor({
                                                     placeholder="例如：seedance-2-5"
                                                 />
                                             </Form.Item>
-                                            <Form.Item name="providerModelKey" label="上游模型 ID" tooltip="实际发送给供应商；留空时使用产品模型标识。价格档可配置独立上游 ID，命中时优先于此处。">
-                                                <Input placeholder="留空则使用产品模型标识" />
-                                            </Form.Item>
+                                            {!imageUpscaleNeedsSourceDimensions(modelProtocol) && (
+                                                <Form.Item
+                                                    name="providerModelKey"
+                                                    label={isTencentMpsProtocol(modelProtocol) ? "腾讯云 MPS 模板 ID" : "上游模型 ID"}
+                                                    tooltip={isTencentMpsProtocol(modelProtocol) ? undefined : "实际发送给供应商；留空时使用产品模型标识。价格档可配置独立上游 ID，命中时优先于此处。"}
+                                                    rules={isTencentMpsProtocol(modelProtocol) ? [{ required: true, pattern: /^[1-9]\d*$/, message: "请填写有效的腾讯云 MPS 模板 ID" }] : []}
+                                                >
+                                                    <Input placeholder={isTencentMpsProtocol(modelProtocol) ? "填写腾讯云控制台的模板 ID" : "留空则使用产品模型标识"} />
+                                                </Form.Item>
+                                            )}
                                             <Form.Item name="displayName" label="模型展示名（一级目录）" tooltip="跨所有系统渠道按此名称分组；新模型默认未分类。同名模型归入同一组，不改变调用 ID。">
                                                 <ModelDisplayNameInput />
                                             </Form.Item>

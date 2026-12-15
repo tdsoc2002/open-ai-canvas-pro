@@ -197,6 +197,9 @@ func tack2AIExportProtocol(capability, protocol, modelKey string) (string, strin
 	capability = strings.ToLower(strings.TrimSpace(capability))
 	protocol = strings.TrimSpace(protocol)
 	modelKey = strings.ToLower(strings.TrimSpace(modelKey))
+	if capability == "video" && modelKey == tack2aiTopazModel {
+		return tack2aiTopazProtocol, "", nil
+	}
 	if capability == "video" && containsTack2AIProcessingMarker(protocol, modelKey) {
 		return "", "", fmt.Errorf("模型 %s 使用视频处理协议 %q，不能转换为 tack2ai-video", modelKey, protocol)
 	}
@@ -206,6 +209,9 @@ func tack2AIExportProtocol(capability, protocol, modelKey string) (string, strin
 		target = "tack2ai-chat"
 	case "image":
 		target = "tack2ai-image"
+		if protocol == tack2aiImageUpscaleProtocol || modelKey == tack2aiKandinskyModel {
+			target = tack2aiImageUpscaleProtocol
+		}
 	case "video":
 		target = "tack2ai-video"
 	case "audio":

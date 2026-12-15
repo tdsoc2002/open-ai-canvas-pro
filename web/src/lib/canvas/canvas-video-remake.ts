@@ -12,7 +12,7 @@ import { declaredCanvasNodeAssetCategory } from "./canvas-node-asset";
 import { canvasVideoReferenceSize } from "./canvas-node-size";
 import { createCanvasNode } from "./canvas-project-domain";
 import { nodeReferenceImage } from "./canvas-project-generation";
-import { buildOrderedCanvasResourceReferences, canvasPromptSummaryText, getContextResourceNodes } from "./canvas-resource-references";
+import { buildOrderedCanvasResourceReferences, canvasPromptSummaryText } from "./canvas-resource-references";
 import { canRemakeCanvasVideo } from "./canvas-video-regeneration";
 
 function sourceShotNotes(source: CanvasNodeData, nodeById: Map<string, CanvasNodeData>, connections: CanvasConnection[]) {
@@ -45,11 +45,7 @@ export function buildVideoRemakeDraft(sourceId: string, nodes: CanvasNodeData[],
     for (const edge of connections) {
         if (edge.toNodeId !== source.id) continue;
         const parent = nodeById.get(edge.fromNodeId);
-        if (!parent) continue;
-        const inputs = parent.type === CanvasNodeType.Config ? getContextResourceNodes(parent.id, nodes, connections) : [parent];
-        for (const input of inputs) {
-            if (input.type === CanvasNodeType.Image && !input.metadata?.fileUpload && nodeReferenceImage(input)) images.set(input.id, input);
-        }
+        if (parent?.type === CanvasNodeType.Image && !parent.metadata?.fileUpload && nodeReferenceImage(parent)) images.set(parent.id, parent);
     }
     const additions: CanvasNodeData[] = [];
     const placeNode = (type: typeof CanvasNodeType.Image | typeof CanvasNodeType.Video, preferred: Position, customSize?: { width: number; height: number } | null) => {

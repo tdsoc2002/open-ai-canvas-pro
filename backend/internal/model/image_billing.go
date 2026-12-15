@@ -19,8 +19,9 @@ func (p *ImagePricing) UnmarshalJSON(raw []byte) error {
 		Input *int64 `json:"inputPriceMicrocredits"`
 		Free  *int64 `json:"freeInputImages"`
 		Tiers []struct {
-			Max   *int64 `json:"maxPixels"`
-			Price *int64 `json:"unitPriceMicrocredits"`
+			MaxPixels    *int64 `json:"maxPixels"`
+			MaxShortEdge *int64 `json:"maxShortEdge"`
+			Price        *int64 `json:"unitPriceMicrocredits"`
 		} `json:"outputTiers"`
 	}
 	if err := json.Unmarshal(raw, &required); err != nil {
@@ -30,8 +31,8 @@ func (p *ImagePricing) UnmarshalJSON(raw []byte) error {
 		return errors.New("图片输入价、免费张数和输出档位必须明确填写")
 	}
 	for _, tier := range required.Tiers {
-		if tier.Max == nil || tier.Price == nil {
-			return errors.New("图片输出像素上限和价格必须明确填写")
+		if (tier.MaxPixels == nil && tier.MaxShortEdge == nil) || tier.Price == nil {
+			return errors.New("图片输出尺寸上限和价格必须明确填写")
 		}
 	}
 	return json.Unmarshal(raw, (*pricing)(p))
@@ -40,6 +41,7 @@ func (p *ImagePricing) UnmarshalJSON(raw []byte) error {
 type ImagePriceTier struct {
 	// MaxPixels is inclusive. Zero means an unlimited final tier.
 	MaxPixels             int64 `json:"maxPixels"`
+	MaxShortEdge          int64 `json:"maxShortEdge,omitempty"`
 	UnitPriceMicrocredits int64 `json:"unitPriceMicrocredits"`
 }
 

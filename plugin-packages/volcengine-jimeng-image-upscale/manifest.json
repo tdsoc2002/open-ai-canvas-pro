@@ -1,0 +1,187 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "volcengine-jimeng-image-upscale",
+  "name": "即梦智能超清",
+  "version": "1.0.1",
+  "author": "Volcengine / 乐见画布",
+  "description": "将画布图片增强到 4K 或 8K。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "火山 IAM API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "volcengine-jimeng-image-upscale",
+        "label": "即梦智能超清",
+        "kind": "processing",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://openapi.cv.volces.com",
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "targetResolution",
+            "label": "目标分辨率",
+            "type": "string",
+            "values": [
+              "4k",
+              "8k"
+            ],
+            "default": "4k",
+            "required": true,
+            "pricing": true,
+            "binding": "providerOptions.volcengine-jimeng-image-upscale.resolution"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "即梦智能超清需要一张源图片"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/common/v3/submit_task_v2",
+          "originPath": true,
+          "contentType": "application/json",
+          "body": {
+            "req_key": "jimeng_i2i_seed3_tilesr_cvtob",
+            "resolution": {
+              "$ref": "request.providerOptions.volcengine-jimeng-image-upscale.resolution"
+            },
+            "binary_data_base64": {
+              "$if": {
+                "condition": {
+                  "$ref": "request.images.0.dataUrl"
+                },
+                "then": [
+                  {
+                    "$dataPayload": {
+                      "$ref": "request.images.0.dataUrl"
+                    }
+                  }
+                ]
+              }
+            },
+            "image_urls": {
+              "$if": {
+                "condition": {
+                  "$not": {
+                    "$ref": "request.images.0.dataUrl"
+                  }
+                },
+                "then": [
+                  {
+                    "$ref": "request.images.0.url"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/api/common/v3/get_result_v2",
+          "originPath": true,
+          "contentType": "application/json",
+          "body": {
+            "req_key": "jimeng_i2i_seed3_tilesr_cvtob",
+            "task_id": {
+              "$ref": "taskId"
+            },
+            "req_json": "{\"return_url\":true}"
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "data.task_id"
+          ],
+          "status": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$ne": [
+                      {
+                        "$toString": {
+                          "$ref": "response.code"
+                        }
+                      },
+                      "10000"
+                    ]
+                  },
+                  "then": "failed"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$ref": "response.data.status"
+                      },
+                      [
+                        "not_found",
+                        "expired"
+                      ]
+                    ]
+                  },
+                  "then": "failed"
+                }
+              ],
+              "default": {
+                "$coalesce": [
+                  {
+                    "$ref": "response.data.status"
+                  },
+                  "pending"
+                ]
+              }
+            }
+          },
+          "messagePaths": [
+            "message"
+          ],
+          "images": {
+            "$coalesce": [
+              {
+                "$ref": "response.data.image_urls"
+              },
+              {
+                "$ref": "response.data.binary_data_base64"
+              }
+            ]
+          },
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# 即梦智能超清\n\n1. 在插件中心安装并启用「即梦智能超清」。\n2. 在火山引擎视觉智能控制台开通「即梦AI-智能超清」。在影策添加系统渠道，地址填写 `https://openapi.cv.volces.com`，在 API Key 栏填入有智能视觉（`cv`）权限的火山 IAM API Key。 [火山引擎 API Key 管理](https://docs.volcengine.com/docs/iam/api-access-key-management?lang=zh)\n3. 添加图片模型，协议选「即梦智能超清」，模型标识用 `jimeng_i2i_seed3_tilesr_cvtob`，保留 4K 和 8K 两档。设置可用范围和按张售价后启用。\n\n用户可以在画布图片节点的「图片画质增强」弹窗选择即梦智能超清及目标档位。官方按成功调用次数收费，每次输出一张。平台积分售价由后台配置。 [火山引擎计费说明](https://docs.volcengine.com/docs/jimeng-ai/jimeng-ai-image-generation-billing-instructions?lang=zh)\n\n---\n\n# 接口说明\n\n插件通过火山引擎视觉 API 的 `POST /api/common/v3/submit_task_v2` 提交任务，用 `POST /api/common/v3/get_result_v2` 查询，使用具备智能视觉（`cv`）权限的火山 IAM API Key 作 Bearer 鉴权。提交固定 `req_key=jimeng_i2i_seed3_tilesr_cvtob` 和目标 `resolution=4k` 或 `8k`，默认 4K。源图须为一张 JPEG 或 PNG，文件最多 4.7 MB，宽高均不得超过 4096，宽高比在 1:3 到 3:1 之间。 [火山视觉 API Key 调用说明](https://docs.volcengine.com/docs/aigc-ai-zhongtaigongyongwendang/api-key-usage-guide?lang=zh)\n\n查询复用原任务 ID。上游返回结果后由画布归档。 [即梦智能超清接口文档](https://docs.volcengine.com/docs/jimeng-ai/jimeng-ai-smart-ultra-hd-interface-documentation?lang=zh)\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"volcengine-jimeng-image-upscale\",\n  \"name\": \"即梦智能超清\",\n  \"version\": \"1.0.1\",\n  \"author\": \"Volcengine / 乐见画布\",\n  \"description\": \"将画布图片增强到 4K 或 8K。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"火山 IAM API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"volcengine-jimeng-image-upscale\",\n        \"label\": \"即梦智能超清\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://openapi.cv.volces.com\",\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"targetResolution\",\n            \"label\": \"目标分辨率\",\n            \"type\": \"string\",\n            \"values\": [\n              \"4k\",\n              \"8k\"\n            ],\n            \"default\": \"4k\",\n            \"required\": true,\n            \"pricing\": true,\n            \"binding\": \"providerOptions.volcengine-jimeng-image-upscale.resolution\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"即梦智能超清需要一张源图片\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/common/v3/submit_task_v2\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"req_key\": \"jimeng_i2i_seed3_tilesr_cvtob\",\n            \"resolution\": {\n              \"$ref\": \"request.providerOptions.volcengine-jimeng-image-upscale.resolution\"\n            },\n            \"binary_data_base64\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$ref\": \"request.images.0.dataUrl\"\n                },\n                \"then\": [\n                  {\n                    \"$dataPayload\": {\n                      \"$ref\": \"request.images.0.dataUrl\"\n                    }\n                  }\n                ]\n              }\n            },\n            \"image_urls\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$not\": {\n                    \"$ref\": \"request.images.0.dataUrl\"\n                  }\n                },\n                \"then\": [\n                  {\n                    \"$ref\": \"request.images.0.url\"\n                  }\n                ]\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/common/v3/get_result_v2\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"req_key\": \"jimeng_i2i_seed3_tilesr_cvtob\",\n            \"task_id\": {\n              \"$ref\": \"taskId\"\n            },\n            \"req_json\": \"{\\\"return_url\\\":true}\"\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"data.task_id\"\n          ],\n          \"status\": {\n            \"$switch\": {\n              \"cases\": [\n                {\n                  \"when\": {\n                    \"$ne\": [\n                      {\n                        \"$toString\": {\n                          \"$ref\": \"response.code\"\n                        }\n                      },\n                      \"10000\"\n                    ]\n                  },\n                  \"then\": \"failed\"\n                },\n                {\n                  \"when\": {\n                    \"$in\": [\n                      {\n                        \"$ref\": \"response.data.status\"\n                      },\n                      [\n                        \"not_found\",\n                        \"expired\"\n                      ]\n                    ]\n                  },\n                  \"then\": \"failed\"\n                }\n              ],\n              \"default\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"response.data.status\"\n                  },\n                  \"pending\"\n                ]\n              }\n            }\n          },\n          \"messagePaths\": [\n            \"message\"\n          ],\n          \"images\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.image_urls\"\n              },\n              {\n                \"$ref\": \"response.data.binary_data_base64\"\n              }\n            ]\n          },\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

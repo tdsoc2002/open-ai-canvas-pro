@@ -107,6 +107,35 @@ func TestTencentVODOGDirectRequest(t *testing.T) {
 	}
 }
 
+func TestTencentVODBanana3ExtendedParameters(t *testing.T) {
+	adapter, ok := loadOfficialFallbackRegistry().Resolve(tencentVODImageProtocol)
+	if !ok {
+		t.Fatal("missing VOD image adapter")
+	}
+	capture := &tencentVODCreateCapture{Adapter: adapter}
+	input := canvasGenerationInput{Mode: "image", Prompt: "product on a clear background", Config: providerConfig{
+		ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123,
+		InterfaceType: tencentVODImageProtocol, Model: tencentVODBanana3Model, ImageResolution: "8k", Size: "1:8", Count: "1",
+		ImageParameters: map[string]any{"thinkingLevel": "high", "background": "transparent", "outputFormat": "auto"},
+	}}
+	if _, err := runProtocolAdapterTaskWithPolicy(context.Background(), input, capture, fastVideoPollPolicy()); !errors.Is(err, errTencentVODCreateCaptured) {
+		t.Fatalf("request was not constructed: %v", err)
+	}
+	wire, err := json.Marshal(capture.spec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"ModelName":"GG"`, `"ModelVersion":"4.0"`, `"AspectRatio":"1:8"`, `"Resolution":"8K"`, `"OutputFormat":"png"`, "AdditionalParameters", "thinkingLevel", "high", "transparent"} {
+		if !strings.Contains(string(wire), want) {
+			t.Fatalf("missing %s in %s", want, wire)
+		}
+	}
+	input.Config.ImageParameters["outputFormat"] = "jpeg"
+	if _, err := runProtocolAdapterTaskWithPolicy(context.Background(), input, capture, fastVideoPollPolicy()); err == nil || errors.Is(err, errTencentVODCreateCaptured) {
+		t.Fatalf("transparent JPEG reached outbound request: %v", err)
+	}
+}
+
 func TestTencentVODOGSourceCatalogPresets(t *testing.T) {
 	total := 0
 	for priceTier, sizes := range tencentVODImagePriceSizes {

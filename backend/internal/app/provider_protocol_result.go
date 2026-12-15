@@ -177,7 +177,8 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 		return metadata.Service.materializeTaskMedia(ctx, &task, input.Config, cp)
 	}
 	if input.Mode == "video" && hasTask && metadata.Service != nil {
-		ranged := adapter.Metadata().ID == "tack2ai-video" || isTack2AIConnection("", input.Config.BaseURL, "")
+		id := adapter.Metadata().ID
+		ranged := id == "tack2ai-video" || id == tack2aiTopazProtocol || isTack2AIConnection("", input.Config.BaseURL, "")
 		return metadata.Service.queueProtocolVideoArchive(ctx, &task, input.Config, taskID, spec, result, ranged)
 	}
 	download := func(ctx context.Context) ([]byte, string, error) {
@@ -396,12 +397,19 @@ func protocolMediaBytesOnce(ctx context.Context, config providerConfig, referenc
 	if value == "" {
 		return nil, "", errors.New("声明式协议媒体结果地址为空")
 	}
-	value, err := resolveProtocolMediaURL(config.BaseURL, value)
+	value, err := resolveProtocolResultMediaURL(config, value)
 	if err != nil {
 		return nil, "", err
 	}
 	data, mimeType, err := getProviderExternalBinary(withProviderRequestKind(ctx, "download"), config, value)
 	return data, normalizedMediaMimeType(mimeType, data), err
+}
+
+func resolveProtocolResultMediaURL(config providerConfig, value string) (string, error) {
+	if isTencentMPSProtocol(config.InterfaceType) {
+		return signTencentMPSResultURL(config, value)
+	}
+	return resolveProtocolMediaURL(config.BaseURL, value)
 }
 
 func resolveProtocolMediaURL(baseURL, rawURL string) (string, error) {

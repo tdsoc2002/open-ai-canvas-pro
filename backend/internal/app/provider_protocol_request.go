@@ -113,7 +113,7 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 		request.Extra["max_output_tokens"] = input.MaxOutputTokens
 		request.Extra["max_tokens"] = input.MaxOutputTokens
 	}
-	if duration, err := strconv.Atoi(strings.TrimSpace(input.Config.VideoSeconds)); err == nil && duration > 0 {
+	if duration, err := strconv.Atoi(strings.TrimSpace(input.Config.VideoSeconds)); err == nil && (duration > 0 || duration == -1 && interfaceType == string(model.ChannelInterfaceTencentVODVS) && isTencentVODHappyWan(input.Config.Model)) {
 		request.Duration = duration
 	}
 	if count, err := strconv.Atoi(strings.TrimSpace(input.Config.Count)); err == nil && count > 0 {
@@ -254,6 +254,21 @@ func protocolVideoImageReferences(input canvasGenerationInput) []protocol.MediaR
 		item.Role = roles[index]
 		if item.URL != "" || item.DataURL != "" {
 			result = append(result, item)
+		}
+	}
+	if input.Config.InterfaceType == string(model.ChannelInterfaceTencentVODVS) && input.VideoCapability != nil && input.VideoCapability.References.MiddleFrames {
+		middleIDs := stringSlice(input.Metadata["videoMiddleFrameNodeIds"])
+		frameOrder := map[string]int{metadataString(input.Metadata, "videoStartFrameNodeId"): 0}
+		for index, id := range middleIDs {
+			frameOrder[id] = index + 1
+		}
+		frameOrder[metadataString(input.Metadata, "videoEndFrameNodeId")] = len(middleIDs) + 1
+		delete(frameOrder, "")
+		if len(middleIDs) > 0 {
+			sort.SliceStable(result, func(i, j int) bool { return frameOrder[result[i].ID] < frameOrder[result[j].ID] })
+			for index := range result {
+				result[index].Order = index
+			}
 		}
 	}
 	return result

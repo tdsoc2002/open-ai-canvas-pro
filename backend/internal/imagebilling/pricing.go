@@ -15,9 +15,20 @@ func Validate(p *model.ImagePricing) error {
 		return errors.New("图片用量价格必须包含有效的输入价、免费张数和输出档位")
 	}
 	var previous int64
+	shortEdge := p.OutputTiers[0].MaxShortEdge > 0
 	for i, tier := range p.OutputTiers {
-		if tier.UnitPriceMicrocredits < 0 || tier.UnitPriceMicrocredits > 1_000_000_000_000 || tier.MaxPixels < 0 || tier.MaxPixels > 100_000_000 || (tier.MaxPixels == 0 && i != len(p.OutputTiers)-1) || (tier.MaxPixels > 0 && tier.MaxPixels <= previous) {
-			return errors.New("输出像素上限必须递增，0 只能用于最后一个不限像素档位；价格必须有效")
+		if tier.UnitPriceMicrocredits < 0 || tier.UnitPriceMicrocredits > 1_000_000_000_000 {
+			return errors.New("图片输出档位价格无效")
+		}
+		if shortEdge {
+			if tier.MaxPixels != 0 || tier.MaxShortEdge <= previous || tier.MaxShortEdge > 100_000 {
+				return errors.New("图片输出短边上限必须递增，不能和像素面积档混用")
+			}
+			previous = tier.MaxShortEdge
+			continue
+		}
+		if tier.MaxShortEdge != 0 || tier.MaxPixels < 0 || tier.MaxPixels > 100_000_000 || (tier.MaxPixels == 0 && i != len(p.OutputTiers)-1) || (tier.MaxPixels > 0 && tier.MaxPixels <= previous) {
+			return errors.New("输出像素上限必须递增，0 只能用于最后一个不限像素档位")
 		}
 		previous = tier.MaxPixels
 	}
@@ -38,8 +49,12 @@ func ValidateUsage(usage *model.ImageBillingUsage) error {
 	return nil
 }
 
+func NeedsOutputDimensions(p *model.ImagePricing) bool {
+	return p != nil && len(p.OutputTiers) > 0 && !(len(p.OutputTiers) == 1 && p.OutputTiers[0].MaxPixels == 0 && p.OutputTiers[0].MaxShortEdge == 0)
+}
+
 func outputPrice(p *model.ImagePricing, output model.ImageOutputUsage) (int64, error) {
-	if len(p.OutputTiers) == 1 && p.OutputTiers[0].MaxPixels == 0 {
+	if !NeedsOutputDimensions(p) {
 		return p.OutputTiers[0].UnitPriceMicrocredits, nil
 	}
 	if output.Width <= 0 || output.Height <= 0 || output.Width > math.MaxInt64/output.Height {
@@ -47,11 +62,15 @@ func outputPrice(p *model.ImagePricing, output model.ImageOutputUsage) (int64, e
 	}
 	pixels := output.Width * output.Height
 	for _, tier := range p.OutputTiers {
-		if tier.MaxPixels == 0 || pixels <= tier.MaxPixels {
+		if tier.MaxShortEdge > 0 {
+			if min(output.Width, output.Height) <= tier.MaxShortEdge {
+				return tier.UnitPriceMicrocredits, nil
+			}
+		} else if tier.MaxPixels == 0 || pixels <= tier.MaxPixels {
 			return tier.UnitPriceMicrocredits, nil
 		}
 	}
-	return 0, errors.New("图片实际像素超出价格档范围")
+	return 0, errors.New("图片输出尺寸超出价格档范围")
 }
 
 func scaledAmount(base *big.Int, multiplier int64) (int64, error) {

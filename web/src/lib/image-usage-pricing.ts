@@ -3,21 +3,29 @@ import type { ImagePricing } from "@/services/api/wallet";
 export type ImagePricingForm = {
     inputPrice: number | null;
     freeInputImages: number;
+    measure?: "short_edge";
     outputTiers: Array<{ maxPixels: number | null; unitPrice: number | null }>;
 };
 
 export function imagePricingToForm(pricing?: ImagePricing | null): ImagePricingForm | undefined {
     if (!pricing) return undefined;
-    return { inputPrice: pricing.inputPriceMicrocredits / 1_000_000, freeInputImages: pricing.freeInputImages, outputTiers: pricing.outputTiers.map((tier) => ({ maxPixels: tier.maxPixels, unitPrice: tier.unitPriceMicrocredits / 1_000_000 })) };
+    const measure = pricing.outputTiers[0]?.maxShortEdge ? "short_edge" : undefined;
+    return {
+        inputPrice: pricing.inputPriceMicrocredits / 1_000_000,
+        freeInputImages: pricing.freeInputImages,
+        measure,
+        outputTiers: pricing.outputTiers.map((tier) => ({ maxPixels: tier.maxShortEdge ?? tier.maxPixels, unitPrice: tier.unitPriceMicrocredits / 1_000_000 })),
+    };
 }
 
 export function validImagePricingForm(value?: ImagePricingForm): boolean {
     const price = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1_000_000;
     if (!value || !price(value.inputPrice) || !Number.isInteger(value.freeInputImages) || value.freeInputImages < 0 || value.freeInputImages > 128 || !value.outputTiers?.length || value.outputTiers.length > 16) return false;
     let previous = 0;
+    const shortEdge = value.measure === "short_edge";
     return value.outputTiers.every((tier, index) => {
-        if (!price(tier.unitPrice) || !Number.isInteger(tier.maxPixels) || tier.maxPixels === null || tier.maxPixels < 0 || tier.maxPixels > 100_000_000) return false;
-        if (tier.maxPixels === 0) return index === value.outputTiers.length - 1;
+        if (!price(tier.unitPrice) || !Number.isInteger(tier.maxPixels) || tier.maxPixels === null || tier.maxPixels < 0 || tier.maxPixels > (shortEdge ? 100_000 : 100_000_000)) return false;
+        if (tier.maxPixels === 0) return !shortEdge && index === value.outputTiers.length - 1;
         if (tier.maxPixels <= previous) return false;
         previous = tier.maxPixels;
         return true;
@@ -25,11 +33,15 @@ export function validImagePricingForm(value?: ImagePricingForm): boolean {
 }
 
 export function imagePricingPayload(value?: ImagePricingForm): ImagePricing {
-    if (!validImagePricingForm(value)) throw new Error("请填写完整的图片输入价和递增的输出像素档位");
+    if (!validImagePricingForm(value)) throw new Error("请填写完整的图片输入价和递增的输出尺寸档位");
     return {
         inputPriceMicrocredits: Math.round(value!.inputPrice! * 1_000_000),
         freeInputImages: value!.freeInputImages,
-        outputTiers: value!.outputTiers.map((tier) => ({ maxPixels: tier.maxPixels!, unitPriceMicrocredits: Math.round(tier.unitPrice! * 1_000_000) })),
+        outputTiers: value!.outputTiers.map((tier) => ({
+            maxPixels: value!.measure === "short_edge" ? 0 : tier.maxPixels!,
+            ...(value!.measure === "short_edge" ? { maxShortEdge: tier.maxPixels! } : {}),
+            unitPriceMicrocredits: Math.round(tier.unitPrice! * 1_000_000),
+        })),
     };
 }
 

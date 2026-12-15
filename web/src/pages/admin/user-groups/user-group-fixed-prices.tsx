@@ -16,7 +16,13 @@ function priceTarget(modelKey: string, label: string, price: UserGroupFixedPrice
 }
 
 function priceShape(price: UserGroupFixedPrice) {
-    return JSON.stringify([price.billingMode, price.inputTokenPriceMicrocredits !== undefined, price.referenceVideoPriceMicrocredits !== undefined, price.imagePricing?.freeInputImages, price.imagePricing?.outputTiers.map((tier) => tier.maxPixels)]);
+    return JSON.stringify([
+        price.billingMode,
+        price.inputTokenPriceMicrocredits !== undefined,
+        price.referenceVideoPriceMicrocredits !== undefined,
+        price.imagePricing?.freeInputImages,
+        price.imagePricing?.outputTiers.map((tier) => [tier.maxPixels, tier.maxShortEdge]),
+    ]);
 }
 
 const amountRules = [{ required: true, type: "number" as const, min: 0, max: 1_000_000, message: "请输入 0 至 100 万积分之间的价格" }];
@@ -48,8 +54,12 @@ function FixedPriceFields({ index, price }: { index: number; price: UserGroupFix
             {price.imagePricing ? (
                 <>
                     <PriceField name={[index, "imageInputPrice"]} label={`输入（积分/张，前 ${price.imagePricing.freeInputImages} 张免费）`} />
-                    {price.imagePricing.outputTiers.map(({ maxPixels }, tierIndex) => (
-                        <PriceField key={maxPixels} name={[index, "imageOutputPrices", tierIndex]} label={maxPixels ? `输出至 ${maxPixels.toLocaleString("zh-CN")} 像素（积分/张）` : "其余输出（积分/张）"} />
+                    {price.imagePricing.outputTiers.map(({ maxPixels, maxShortEdge }, tierIndex) => (
+                        <PriceField
+                            key={maxShortEdge ?? maxPixels}
+                            name={[index, "imageOutputPrices", tierIndex]}
+                            label={maxShortEdge ? `短边至 ${maxShortEdge} 像素（积分/张）` : maxPixels ? `输出至 ${maxPixels.toLocaleString("zh-CN")} 像素（积分/张）` : "其余输出（积分/张）"}
+                        />
                     ))}
                 </>
             ) : null}

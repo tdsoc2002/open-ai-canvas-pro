@@ -50,8 +50,12 @@ func TestTack2AIUploadEnableDisableAndRestore(t *testing.T) {
 				found++
 			}
 		}
-		if found != 4 {
-			t.Fatalf("scope %s has %d enabled providers, want 4", scope, found)
+		want := 4
+		if scope == protocol.SurfaceAdminSystemChannel {
+			want = 5
+		}
+		if found != want {
+			t.Fatalf("scope %s has %d enabled providers, want %d", scope, found, want)
 		}
 	}
 	if _, err := center.setEnabled("tack2ai", false); err != nil {
@@ -67,7 +71,7 @@ func TestTack2AIUploadEnableDisableAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"tack2ai-chat", "tack2ai-image", "tack2ai-video", "tack2ai-audio"} {
+	for _, id := range []string{"tack2ai-chat", "tack2ai-image", "tack2ai-video", "tack2ai-audio", tack2aiImageUpscaleProtocol} {
 		adapter, ok := restored.registrySnapshot().Resolve(id)
 		if !ok || !adapter.Metadata().Enabled {
 			t.Fatalf("provider %s was not restored", id)
