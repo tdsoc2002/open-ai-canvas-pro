@@ -30,7 +30,7 @@ const { apiClient } = await import("../src/services/api/request");
 const { useUserStore } = await import("../src/stores/use-user-store");
 const { default: SettingsPage } = await import("../src/pages/settings");
 const { MemoryRouter } = await import("react-router");
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { notifyManager, QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const originalAdapter = apiClient.defaults.adapter;
 const originalUser = useUserStore.getState().user;
 const originalFeatures = useUserStore.getState().features;
@@ -75,6 +75,10 @@ test("a legacy personal-storage link opens settings without loading a personal c
             </App>,
         ),
     );
+    // 等待已排队的查询通知，避免恢复全局 window 后仍有 React 更新。
+    await act(async () => {
+        await new Promise<void>((resolve) => notifyManager.schedule(resolve));
+    });
     const nav = host.querySelector("nav[aria-label='配置分类']");
     expect(nav?.querySelector("[aria-current='page']")?.textContent).toContain("个人信息");
     expect(nav?.textContent).not.toContain("我的对象存储");
