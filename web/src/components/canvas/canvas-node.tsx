@@ -851,20 +851,14 @@ function NodeExternalHeader({
             className={`canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex items-center gap-2 ${batchToggle ? "h-8 pb-1.5 overflow-visible" : "h-6 overflow-hidden"}`}
             style={
                 {
-                    width: fullWidth
-                        ? showTitle
-                            ? `max(${minHeaderWidth}px, calc(var(--canvas-node-width) * var(--canvas-live-scale, 1)))`
-                            : "calc(var(--canvas-node-width) * var(--canvas-live-scale, 1))"
-                        : undefined,
+                    width: fullWidth ? (showTitle ? `max(${minHeaderWidth}px, calc(var(--canvas-node-width) * var(--canvas-live-scale, 1)))` : "calc(var(--canvas-node-width) * var(--canvas-live-scale, 1))") : undefined,
                     maxWidth: fullWidth ? undefined : maxHeaderWidth,
                     "--canvas-node-width": `${node.width}px`,
                     borderRadius: "var(--r-sm)",
                     background: "transparent",
                     paddingInline: "0",
                     color: active ? theme.node.text : theme.node.label,
-                    transform: showTitle
-                        ? `scale(min(var(--canvas-live-inverse-scale, ${inverseScale}), ${maxHeaderScale}))`
-                        : `scale(var(--canvas-live-inverse-scale, ${inverseScale}))`,
+                    transform: showTitle ? `scale(min(var(--canvas-live-inverse-scale, ${inverseScale}), ${maxHeaderScale}))` : `scale(var(--canvas-live-inverse-scale, ${inverseScale}))`,
                     transformOrigin: "left bottom",
                 } as React.CSSProperties
             }

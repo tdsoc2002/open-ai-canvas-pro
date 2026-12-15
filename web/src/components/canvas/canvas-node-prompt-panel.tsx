@@ -646,12 +646,7 @@ export function CanvasNodePromptPanel({
                         </span>
                     );
                     return option.data.disabledReason ? (
-                        <AntTooltip
-                            title={option.data.disabledReason}
-                            placement="right"
-                            mouseEnterDelay={0}
-                            styles={{ container: { minHeight: 0, paddingBlock: "var(--space-1)", paddingInlineEnd: "var(--space-1)" } }}
-                        >
+                        <AntTooltip title={option.data.disabledReason} placement="right" mouseEnterDelay={0} styles={{ container: { minHeight: 0, paddingBlock: "var(--space-1)", paddingInlineEnd: "var(--space-1)" } }}>
                             {content}
                         </AntTooltip>
                     ) : (

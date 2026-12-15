@@ -94,13 +94,7 @@ export function CanvasWorkspacePanel({
             <button className="canvas-workspace-close" type="button" aria-label="关闭工作区" onClick={closePanel}>
                 <X className="size-4" />
             </button>
-            <motion.div
-                key={tab}
-                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.15, ease: aceternityMotion.easing.enter }}
-                className="flex min-h-0 flex-1 flex-col"
-            >
+            <motion.div key={tab} initial={reducedMotion ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15, ease: aceternityMotion.easing.enter }} className="flex min-h-0 flex-1 flex-col">
                 {tab === "nodes" && <CanvasWorkspaceNodeListPanel nodes={nodes} config={config} results={results} query={query} deferredQuery={deferredQuery} selectedNodeIds={selectedNodeIds} onQueryChange={setQuery} onFocus={onFocus} />}
                 {tab === "assets" && <CanvasWorkspaceAssetPanel onInsert={onInsertAssets} onManage={onAssets} onProjectAssets={onProjectAssets} />}
                 {(tab === "tasks" || history) && (
@@ -185,14 +179,7 @@ export function CanvasWorkspacePanel({
                                         }
                                     }}
                                 >
-                                    {open && tab === id ? (
-                                        <motion.span
-                                            layoutId="canvas-workspace-rail-pill"
-                                            aria-hidden="true"
-                                            className="canvas-workspace-rail-pill"
-                                            transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill}
-                                        />
-                                    ) : null}
+                                    {open && tab === id ? <motion.span layoutId="canvas-workspace-rail-pill" aria-hidden="true" className="canvas-workspace-rail-pill" transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill} /> : null}
                                     <Icon />
                                     <span>{label}</span>
                                 </button>

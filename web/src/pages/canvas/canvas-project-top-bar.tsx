@@ -342,14 +342,7 @@ export function CanvasViewSwitch({ view, onChange, theme, inToolbar }: { view: C
         return (
             <div className="canvas-view-switch pointer-events-auto flex items-center" style={style}>
                 <CanvasTopBarTooltip label={actionLabel} placement="top">
-                    <button
-                        type="button"
-                        data-icon-only
-                        className="canvas-view-switch-option"
-                        style={{ color: "var(--view-switch-color)" }}
-                        aria-label={actionLabel}
-                        onClick={() => onChange(nextItem.value)}
-                    >
+                    <button type="button" data-icon-only className="canvas-view-switch-option" style={{ color: "var(--view-switch-color)" }} aria-label={actionLabel} onClick={() => onChange(nextItem.value)}>
                         <AnimatedIconSwap iconKey={nextItem.value}>{nextItem.icon}</AnimatedIconSwap>
                     </button>
                 </CanvasTopBarTooltip>
@@ -359,12 +352,7 @@ export function CanvasViewSwitch({ view, onChange, theme, inToolbar }: { view: C
 
     return (
         <LayoutGroup id={groupId}>
-            <div
-                role="group"
-                aria-label="画布视图"
-                className="canvas-view-switch canvas-topbar-cluster pointer-events-auto col-start-2 row-start-1 hidden items-center justify-self-center xl:flex"
-                style={style}
-            >
+            <div role="group" aria-label="画布视图" className="canvas-view-switch canvas-topbar-cluster pointer-events-auto col-start-2 row-start-1 hidden items-center justify-self-center xl:flex" style={style}>
                 {items.map((item) => {
                     const label = `${item.label}视图`;
                     const selected = view === item.value;
@@ -372,23 +360,8 @@ export function CanvasViewSwitch({ view, onChange, theme, inToolbar }: { view: C
                     return (
                         <CanvasTopBarTooltip key={item.value} label={selected ? `当前：${label}` : actionLabel} placement="bottom">
                             {/* 未分层的 `button { color: inherit }` 会压过 @layer 里的颜色规则，颜色走行内变量，由样式表按状态切换。 */}
-                            <button
-                                type="button"
-                                data-no-press
-                                className="canvas-view-switch-option relative"
-                                style={{ color: "var(--view-switch-color)" }}
-                                aria-label={label}
-                                aria-pressed={selected}
-                                onClick={() => onChange(item.value)}
-                            >
-                                {selected ? (
-                                    <motion.span
-                                        layoutId="canvas-view-switch-pill"
-                                        aria-hidden="true"
-                                        className="canvas-view-switch-pill"
-                                        transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill}
-                                    />
-                                ) : null}
+                            <button type="button" data-no-press className="canvas-view-switch-option relative" style={{ color: "var(--view-switch-color)" }} aria-label={label} aria-pressed={selected} onClick={() => onChange(item.value)}>
+                                {selected ? <motion.span layoutId="canvas-view-switch-pill" aria-hidden="true" className="canvas-view-switch-pill" transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.pill} /> : null}
                                 <span className="relative z-[1] grid place-items-center">{item.icon}</span>
                             </button>
                         </CanvasTopBarTooltip>

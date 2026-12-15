@@ -7,15 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * 单槽位双态/多态图标切换原语：消除布尔状态切换时 SVG 直接卸载替换的瞬切感。
  */
-export function AnimatedIconSwap({
-    iconKey,
-    children,
-    className,
-}: {
-    iconKey: string;
-    children: ReactNode;
-    className?: string;
-}) {
+export function AnimatedIconSwap({ iconKey, children, className }: { iconKey: string; children: ReactNode; className?: string }) {
     const reducedMotion = useReducedMotion();
 
     if (reducedMotion) {

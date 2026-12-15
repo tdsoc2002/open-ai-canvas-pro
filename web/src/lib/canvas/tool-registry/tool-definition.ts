@@ -143,21 +143,7 @@ export type AddNodeMenuContext = {
     isProjectLinked: boolean;
     /** 内置应用插件的启用状态；未声明时视为未提供 gating 信息。 */
     enabledPluginIds?: ReadonlySet<string>;
-    handlers: Pick<
-        ToolbarHandlers,
-        | "onAddText"
-        | "onAddImage"
-        | "onAddVideo"
-        | "onAddAudio"
-        | "onAddScript"
-        | "onAddFrame"
-        | "onAddFolder"
-        | "onAddDrawing"
-        | "onAddExtensionNode"
-        | "onChooseStyle"
-        | "onOpenPrevis"
-        | "onOpenProjectCharacters"
-    >;
+    handlers: Pick<ToolbarHandlers, "onAddText" | "onAddImage" | "onAddVideo" | "onAddAudio" | "onAddScript" | "onAddFrame" | "onAddFolder" | "onAddDrawing" | "onAddExtensionNode" | "onChooseStyle" | "onOpenPrevis" | "onOpenProjectCharacters">;
 };
 
 /** 工具定义——注册表的基本单元 */
