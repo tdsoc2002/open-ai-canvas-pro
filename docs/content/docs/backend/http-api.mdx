@@ -5,6 +5,14 @@ description: 信封、错误码与 OpenAPI
 
 # HTTP API 合同
 
+## 画布镜头与抽卡
+
+个人画布使用 `/api/canvas-projects/:id/shots`，团队画布使用 `/api/teams/:teamId/workspace/canvas-projects/:id/shots`。需要画布归属权限，团队还需启用积分。普通成员和团队管理员只看自己的订单，负责人、所有者看当前空间的订单。
+
+- GET 返回 `shots`、`targets`、`totals` 和 `mineOnly`。同一作品共享镜头目录，独立素材限当前画布。附带 `creationId` 后只返回该目标的订单数组，按下单时间倒序，`page` 从 1 开始，每页 20 条。实扣以微积分计。
+- POST 用 `action` 选择操作。`create` 传集数 `episode`，`insert` 传基准镜头 `shotId`，可带 `title`。`rename` 传镜头 ID 和新名称。`table` 传已保存的 `tableId` 和集数，每行单独分号。`assign` 传目标镜头 ID 和 `targets`，`detach` 仅传目标列表。目标按当前画布的 `rootId` 和 `kind` 匹配，最多 500 个。创建时也可同时传入目标。
+- 图片、视频生成通过任务元数据 `creationRootId`、`creationTitle` 标识目标，可带 `creationRowKey`、`creationParentRootId` 和 `creationEpisodeId`。仅真实生成订单累计抽数。创作统计沿用目标的当前归属，改组不会重写团队订单。历史订单缺失 `creationId` 时不计入目标明细。
+
 ## 团队消费分析
 
 `GET /api/teams/:teamId/consumption` 需要开启团队和积分功能。所有者和负责人可查询本空间全员消费。上级团队所有者传 `includeGroups=true` 时包含全部直属团队，无需加入下属团队。团队管理员和普通成员只可查自己，导出使用相同授权。响应包含 `summary`、`groups`、`orders`，金额单位均为微积分。
@@ -39,13 +47,16 @@ description: 信封、错误码与 OpenAPI
 | 跨空间发布 | `POST /teams/:teamId/asset-publications` 接受 `assetIds`（每批最多 20 项）和 `idempotencyKey`。逐项读取 `data.results`，整批 HTTP 200 不代表全部发布成功。 |
 | 素材和媒体 | 在 `/teams/:teamId/workspace` 下使用现有 `/assets`、`/asset-folders`、`/resources` 和分片上传接口。`GET/HEAD /resources/:id/file` 逐请求鉴权，支持 `Range`。贡献者、所有者和负责人可归档，所有者和负责人能清理已归档且未被使用的素材。 |
 | 自由画布 | 在同一前缀下使用 `/canvas-projects`、`/:id/operations`、`/:id/sync-status`、`/:id/edit-lease` 和 `/:id/realtime`。创建和更新均使用自由画布的 operations 合同，不另设整张画布锁。 |
-| 创作和任务 | 在同一前缀下使用 `/creation-conversations`、`/tasks` 和 `GET /tasks/:id/text-events`，支持系统文本、图片和视频模型。先 `POST /tasks/quote` 计算 `maxChargeMicrocredits`，再 `POST /tasks` 提交原参数、确认上限和 `idempotencyKey`。多图拆单时确认合计，每项使用独立幂等键和单项上限。超过限额返回 409。产物属于当前团队，订单使用发起成员的团队额度。 |
+| 创作和任务 | 在同一前缀下使用 `/creation-conversations`、`/tasks` 和 `GET /tasks/:id/text-events`，支持系统文本、图片和视频模型，以及图片超分、视频画质增强、去字幕和深度处理。`POST /model-catalog/quote` 按当前空间的源素材预估规格和费用。先 `POST /tasks/quote` 计算 `maxChargeMicrocredits`，再 `POST /tasks` 提交原参数、确认上限和 `idempotencyKey`。多图拆单时确认合计，每项使用独立幂等键和单项上限。超过限额返回 409。产物属于当前团队，订单使用发起成员的团队额度。 |
+| Agent | 在同一前缀下使用 `/agent/capabilities`、`/agent/profile`、`/agent/conversations` 和 `/agent/runs`，支持历史、续轮与 `GET /agent/runs/:id/events`。传入当前团队的 `canvasId` 绑定画布，省略时发起空间内的独立对话。可用工具和执行权限由团队 Agent 能力接口提供。 |
 
-团队图片和视频引用使用当前团队已就绪的 `resource:<id>`。团队参考文件通过支持私有文件输入的协议交付。浏览器从团队资源路径鉴权读取作品。`POST /tasks/:id/recover-media` 可对当前团队任务重放保存检查点，沿用原任务和订单。
+团队图片和视频引用使用当前团队已就绪的 `resource:<id>`。需要以 URL 读取原件的超分或视频处理协议通过对象存储源站的短时签名地址交付，原件须保存在厂商可访问的对象存储。浏览器从团队资源路径鉴权读取作品。`POST /tasks/:id/recover-media` 可对当前团队任务重放保存检查点，沿用原任务和订单。
 
 权限、资金及引用冲突应读信封 `reason`，例如 `team_owner_required`、`team_invitation_expired`、`team_credits_insufficient` 和 `team_asset_referenced`。请求规范见 `GET /api/openapi.yaml`。
 
 上级团队所有者与管理员可管理下属团队名册和邀请，负责人管理本团队。下属团队仅接受上级团队的有效成员。管理权不自动授予团队画布访问权。退出上级团队会撤销该用户收到的下属团队待处理邀请，并逐空间回收其未使用的额度。仍负责团队时返回 409 `team_handover_required`。
+
+公司与小组的 Agent 支持只读、审批后执行和自动执行。绑定画布后可读取节点和素材、编辑节点与分镜、调整布局并生成图片和视频。媒体生成始终需要发起成员批准，产物回写到团队画布。对话和偏好按当前空间的成员关系保存，仅发起成员可访问。模型请求使用该成员获配的团队额度，绑定画布的请求计入该画布的团队消费。首次调用和续轮均受本轮积分上限约束。
 
 顶层团队所有者可在自己的个人钱包与该团队公共池之间划转。上级团队所有者通过 `GET /teams/:teamId/budget` 查看下属团队公共池与成员额度，通过下属团队的 `fund`、`withdraw` 调拨团队预算。上级团队所有者和团队负责人均可在下属团队内 `allocate`、`reclaim`。团队管理员无额外财务权限。
 
@@ -60,6 +71,10 @@ description: 信封、错误码与 OpenAPI
 渠道模型价格档可提交 `billingMode=image_usage` 与 `imagePricing={inputPriceMicrocredits,freeInputImages,outputTiers:[{maxPixels,unitPriceMicrocredits}]}`。仅图片模型可启用；输出上限递增且含边界，最后一档可用 0 表示不限。成本规则为管理员专用 `costPricing.imagePricing`。目录只发布换算后的售价规则。
 
 `POST /model-catalog/quote` 与逻辑模型报价沿用 `intent` 合同，图片拆分选项包含 `layerDecomposition`、`maxImages`。图片用量报价增加 `imageUsage={inputImages,maxOutputImages}`，`amountMicrocredits` 为预留上限，`estimated=true`。订单返回实际 `imageUsage={inputImages,outputs:[{index,width,height}],source}`；内部成本快照不进入用户响应。详见[图片用量计费](/docs/backend/image-usage-billing)。
+
+腾讯 MPS 图片超分使用 `maxShortEdge` 价格档。报价请求通过 `sourceImageResourceId` 指定已保存的原图，并在 `intent.options.multiple` 中发送放大倍数。响应中的 `amountMicrocredits` 为预计扣费，`imageUpscale` 返回原图尺寸、预计输出尺寸和 `reservedAmountMicrocredits`。任务完成后按实际成片短边结算。
+
+按分辨率和帧率计费的画质增强报价需要通过 `sourceVideoResourceId` 指定当前用户的源视频。仅在模型允许手选帧率时发送 `outputFps`。接口返回 `videoEnhancement` 中的原视频帧率、预计输出帧率和源时长。系统按目标规格与源视频毫秒时长预留积分，完成后使用下单时的价格按实际输出分辨率、帧率和毫秒时长结算。
 
 ## 微信登录
 
@@ -225,12 +240,13 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 | 字段 | 含义 |
 | --- | --- |
+| `taskId` | 计费订单关联的平台任务 ID。无关联任务时省略。 |
 | `reservedMicrocredits` | 订单原预留金额 |
 | `chargedMicrocredits` | 已结算订单的实际消耗；未结算时不得将该字段的 0 展示为免费 |
 | `refundedMicrocredits` | 未使用的预留释放额，或整单退回额；不能再从实际消耗中扣减 |
 | `amountMicrocredits` | 仅独立积分流水使用的带符号金额，订单记录不使用此字段 |
 
-已结算订单主文案显示「模型调用 · 实际消耗 X 积分」，明细显示原预留与释放金额；实际费用超过预留时显示补扣差额。`reserved` / `running` 显示待结算及冻结金额，`uncertain` 显示费用待核对，`refunded` 显示已退回、未扣费。方舟素材组沿用场景名称与说明。
+积分消耗历史显示订单创建时间和模型，模型名下方显示已有的任务 ID。`settled` 显示实扣积分，`reserved` / `running` 显示待结算，`uncertain` 显示费用待核对，`refunded` 显示已退回、未扣费。
 
 可选 `type` 筛选：`all`（默认）返回全部；`expenses` 返回所有状态的计费订单及独立消费、退款流水；`consume` 返回已结算订单及独立消费流水；`refund` 返回整单已退回订单及独立退款流水，不包含已结算订单的差额释放；`income` 返回已入账的在线充值、兑换码、后台调整（包括加分与扣减）、注册/签到奖励和推广返佣。筛选在分页前执行，各分类的 `total` 独立计算。
 
@@ -452,6 +468,8 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 模型及请求渠道由管理员通过平台目录维护。原个人渠道接口 `POST /api/ai/models`、`/api/ai/custom` 和个人 RunningHub 工作流查询接口 `POST /api/runninghub/{workflow-info,app-info}` 已移除。任务创建、重试和 worker 拒绝个人渠道与个人 RunningHub 工作流。用户可在设置中从可用模型选择各用途的默认项。
 
+画布读写会将旧的 `config` 节点按生成模式转换为普通节点，沿用节点 ID、提示词和连线。已移除个人 RunningHub 的参数查询、提交、上传和轮询实现，旧任务仍由任务入口拒绝执行。
+
 个人对象存储接口 `GET/PATCH /api/settings/oss`、`POST /api/settings/oss/test` 和平台设置中的 `allowUserStorage` 字段已移除。新上传和生成媒体使用平台配置的对象存储或服务器本地存储。已绑定个人对象存储的素材继续按原位置读取和删除，个人存储的写入重试停止。平台存储配置和连接测试继续使用 `/api/admin/settings/oss` 下的接口。
 
 ## AutoDL 视频画面规格配置
@@ -478,6 +496,22 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 按秒计价保留独立 `depth` 操作，按源时长向上取整预扣，成功后按输出资源探测时长或 `usage.outputDurationSeconds` 结算，缺少输出时长进入待核对。HEVC 临时结果由现有任务媒体流程下载并保存，沿用任务归属、配额、取消与失败恢复。官方分辨率、播放和真实账单边界见[相对深度视频](/docs/backend/video-depth)。
 
+## 视频去字幕
+
+画布视频节点工具栏的「去字幕」复用 `POST /api/tasks`，使用 `type=canvas_video`、`operation=erase_subtitles`，并在 `input.referenceVideos` 提交一个 `storageKey=resource:<id>` 的源视频。启用插件 `volcengine-mediakit-subtitle-erase` 后，可在已有 MediaKit 系统渠道中新增 `volcengine-mediakit-erase-video-subtitle` 模型，沿用该渠道的 API Key 和用户组权限。
+
+标准版自动擦除整段视频的硬字幕，输出最高 1080P 的 MP4。任务按源时长预扣、按实际输出时长结算。输出由任务流程下载并保存为独立资源。
+
+「框选去字幕」使用同一 `erase_subtitles` 操作，模型协议为 `volcengine-mediakit-erase-video-subtitle-pro`，需在 MediaKit 系统渠道另行配置该模型的价格。`input.metadata.subtitleEraseRegion` 提交 `left`、`top`、`right`、`bottom`，坐标相对视频原画面归一化至 0–1。服务端校验矩形后交给精细化版，仅处理所选区域内的文字。
+
+## 图片 AI 超分
+
+个人和团队画布图片节点的「高清」使用当前空间的 `POST /tasks`，任务类型为 `canvas_image`，操作为 `image_upscale`。`input.config` 指向已启用的系统渠道图片超分模型，`input.config.imageParameters.multiple` 对应模型允许的放大倍数，`input.referenceImages` 提交当前空间中一个已保存的 `storageKey=resource:<id>`。
+
+源点动力渠道可拉取并导入 `kandinsky-image-upscale`。腾讯云 MPS 渠道选择协议 `tencent-mps-image-upscale`，可配置 1.5× 和 2× 及相应售价。服务端用 `ProcessImage` 提交倍率，查询原任务后从私有 COS 读取 PNG 并归档。画布用系统渠道报价接口显示积分，结果回写到与原图相连的图片节点。 [腾讯云图片增强](https://cloud.tencent.com/document/product/862/132592) · [腾讯云查询图片处理任务](https://cloud.tencent.com/document/api/862/118509)
+
+即梦智能超清使用 `volcengine-jimeng-image-upscale` 协议。通过 `input.config.imageParameters.targetResolution` 选择 `4k` 或 `8k`。报价时传入一张已保存的源图，设置 `sourceImageResourceId` 和 `intent.options.targetResolution`。报价返回原图尺寸，输出像素尺寸以上游结果为准。 [即梦智能超清接口文档](https://docs.volcengine.com/docs/jimeng-ai/jimeng-ai-smart-ultra-hd-interface-documentation?lang=zh)
+
 ## 资源访问与 OSS/CDN 分发
 
 腾讯云 COS 使用标准存储桶 HTTPS 域名时，配置验证与服务端直连会检查实际存储桶地址。腾讯云同地域 DNS 返回链路本地等受限地址时，使用 DNSPod 的公网解析结果，并继续验证拨号地址和 TLS 证书。客户端预签名链接沿用官方存储桶域名。自定义 Endpoint 继续遵循通用出站校验。
@@ -490,15 +524,19 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 资源展示、播放、下载、复制地址和模型输入统一消费资源访问合同，不在客户端通过 `direct=1`、`proxy=1` 或存储厂商规则选择出口。
 
-- `POST /api/resources/access` 要求登录，请求体为 1–100 项 `{ resourceId, purpose?, variant? }`。`purpose` 支持 `display`、`copy`、`download`、`browser-process`、`provider-input`；`variant` 支持 `original`、`playback`、`thumbnail`（缩略图未生成前回落原件，`fallbackReason` 为 `thumbnail_not_ready`）。每项独立返回 `access` 或结构化 `error`。
+- `POST /api/resources/access` 要求登录，请求体为 1–100 项 `{ resourceId, purpose?, variant? }`。浏览器可请求 `display`、`copy`、`download`、`browser-process`，模型输入授权由服务端处理。`variant` 支持 `original`、`playback`、`thumbnail`。每项独立返回 `access` 或结构化 `error`。
+- 图片展示请求 `thumbnail` 时，按 `actualVariant` 区分最长边 512 像素的缩略图与原件。`originalWidth`、`originalHeight` 表示已知的原图尺寸。团队图片走成员鉴权的工作区文件接口。复制、下载和模型输入始终使用原件。
+- `fallbackReason` 为 `thumbnail_processing` 或 `thumbnail_queue_full` 时，描述中的地址仍指向原件，画布按 `refreshAt` 重新查询，等待达到 20 秒后可使用原件。图片无需缩放或不符合处理范围时返回 `thumbnail_not_needed`，生成失败时返回 `thumbnail_failed`。离屏时取消等待。
 - `access.delivery` 为 `cdn`、`origin`、`platform-local` 或 `platform-proxy`。媒体配置了可用 CDN 时返回 CDN 地址；OSS 源站签名是源站直连，不等于 CDN。媒体的 `requireCDN` 开启且 CDN 鉴权不完整时失败，不静默回源。浏览器媒体的展示、复制、下载和本地处理不使用 `platform-proxy`，正文由 OSS/CDN 直接发送；`allowPrivateProxy` 允许服务端在 `provider-input` 场景读取私有媒体源站。非媒体附件始终通过平台控制响应头，不受上述媒体直连规则影响。
 - 绑定历史存储位置的资源仍使用原位置和凭据；provider、Endpoint、Bucket 与当前配置一致时，平台资源沿用管理员当前的 CDN 域名、鉴权和回退策略，个人资源沿用个人当前策略。此规则同时适用于展示、复制、下载、本地处理与模型输入，个人配置不会覆盖平台资源的 CDN 出口。
 - `expiresAt` / `refreshAt` 只描述当前授权有效期。有效期来自后台「资源与请求策略」（`provider-input` 与其余签名访问分别配置，默认均为 4 小时）；公开 CDN 可没有 `expiresAt`。签名地址不写入画布或服务端持久化内容。
 - `display`、`copy`、`browser-process` 的源站签名把签名起始时间对齐到有效期 1/4 的时间窗（按 Unix 纪元对齐），过期时间为窗口起点加有效期：同一窗口内重复签发得到逐字节相同的 URL，刷新画布或多实例签发都能命中浏览器 HTTP 缓存；签名同时携带 `response-cache-control=private, max-age=<有效期>, immutable`，由对象存储回写缓存头。`download` 与 `provider-input` 仍按当前时间签发，不带缓存覆盖。
 - `GET /api/resources/:id/file` 仍是稳定平台入口，负责本地/平台代理字节流，可直连的云媒体返回 307 到 CDN 或对象存储，非媒体附件走平台流；`?access=1` 只返回访问描述，不打开正文。`Range` 只影响字节流路径。
+- 视频任务归档时用已校验的暂存文件生成最长边 400 像素的 JPEG。成功时，任务结果中的 `video` 及 `videos[]` 各自携带 `videoPreview`，包含小图的 `storageKey`、`content`、`width`、`height`、`bytes` 和 `mimeType`。后台向画布交付视频时会一并保存封面及版本引用。播放和下载仍使用原视频。
 - `POST /api/resources/:id/video-poster` 查询当前工作区已就绪的托管视频的封面，缺失时由后端按需抽帧。按原视频资源 ID 复用，返回最长边 400px 小图的 `resource.id/width/height/size/mimeType`。
 - `GET /api/resources/:id/video-poster/hd` 从原视频临时提取最长边不超过 1280px 的首帧，不放大低分辨率视频。直接返回 `image/jpeg`，响应为 `private, no-store`，不新增素材或覆盖小图。两种封面接口均支持团队路径前缀 `/api/teams/:teamId/workspace`，按工作区校验归属。自动抽帧的原视频上限为 256 MiB，不代理外部 URL。
 - `POST /api/resources/:id/video-playback` 为当前工作区已就绪的托管视频准备或复用浏览器兼容的 H.264 MP4 播放副本，返回 `data.access`。同样支持团队路径前缀，原视频上限为 256 MiB，下载继续使用原件。
+- 已测得时长的音频归档时提取波形。成功时，`audio` 及 `audios[]` 返回 `waveformVersion: 2` 和 `waveform`，后者为 64 个 0 到 1 之间的数。预览处理失败不影响原件归档，任务日志会记录警告。旧画布缺少波形时由浏览器离线解码并随节点保存。
 - 公共资源、画布分享、外观、公告、管理员资源和日志媒体复用同一个 HTTP 执行器。公共签名链接受自身到期时间和变体绑定限制，但已签发的外部 URL 不承诺立即撤销。
 
 当前自动签名能力：公开 CDN、七牛私有下载签名和对象存储源站签名。阿里云/腾讯云/火山引擎私有 CDN 签名尚未自动支持，不能仅填写 CDN 域名就宣称已命中 CDN。真实 CORS、Range、CDN 命中率及账单收益必须在实际云环境通过浏览器网络记录和服务端流量观测验收。
@@ -532,12 +570,15 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 | `workerConcurrency` | 32 | 集群同时执行的普通任务，文字、图片、视频、音频生成共用。已排队的视频归档单独调度 |
 | `channelConcurrency` | 64 | 每个跟随系统的渠道同时发出的上游请求，含视频分段 |
 | `activeTaskLimit` | 16 | 单账号或团队跨项目排队和运行的任务总数 |
+| `modelConcurrencyLimits` | `[]` | 渠道模型限额列表。每项指定 `channelModelId` 和 1–999 的 `concurrency` |
 | `imageSaveConcurrency` | 8 | 每个后端实例同时保存的图片任务 |
 | `videoSaveConcurrency` | 48 | 每个后端实例同时归档的视频总数 |
 | `videoSaveChannelConcurrency` | 32 | 每个实例中同一渠道同时归档的视频数，实际不超过归档总并发 |
 | `audioSaveConcurrency` | 8 | 每个后端实例同时保存的音频任务 |
 
 未保存策略时，`CANVAS_WORKER_CONCURRENCY` 和 `CANVAS_CHANNEL_CONCURRENCY` 可覆盖 Worker 和渠道请求并发默认值。`VIDEO_ARCHIVE_CONCURRENCY`、`VIDEO_ARCHIVE_CHANNEL_CONCURRENCY` 分别设置视频归档总并发和单渠道归档并发。已有策略保留已保存的数值，新增字段按默认值读取。渠道单独指定的请求并发优先于全局渠道请求并发。后台入口为「资源与策略 → 任务与并发」。
+
+各渠道模型可单独设置限额。个人和团队经由同一渠道模型执行的生成任务共用名额，直连、逻辑模型选路以及切换到受限备用线路的任务均按实际渠道模型排队。回查中的异步任务仍占用名额，进入终态后自动补位。未配置的模型不增加额外上限。调低上限后，已经开始的任务继续执行。单账号或团队一次接收 120 个任务至少需要 120 个空闲的账号活动任务名额。
 
 ## 生成成功后的重试保存
 
@@ -1189,9 +1230,17 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 `POST /api/admin/channels/:id/duplicate` 需要管理员权限，会复制指定系统渠道的连接配置、加密凭证、请求头、模型和价格档，生成新的渠道与模型 ID；复制渠道名称自动追加“ - 副本”。原渠道及其前台供应线路不受影响。
 
+### 腾讯云 MPS 媒体处理
+
+启用插件 `tencent-mps` 后，后台「渠道与模型」可新建腾讯云 MPS 渠道。使用固定的 `https://mps.tencentcloudapi.com`，填写 SecretId、SecretKey、输出 COS 存储桶完整名称和地域。输出桶可使用私有权限，腾讯 MPS 服务角色需能写入，渠道凭据需能读取 `yingce-mps/` 下的结果。
+
+图片模型协议 `tencent-mps-image-upscale` 对应「AI 超分」，只需配置渠道与模型，无需腾讯模板 ID。视频模型协议 `tencent-mps-enhance-video` 对应「画质增强」，`tencent-mps-erase-subtitles` 对应「去字幕」。视频模型的 `providerModelKey` 使用腾讯控制台里对应的模板 ID。增强模板使用 MP4 输出，分辨率、帧率和码率由模板决定。
+
+两种操作复用 `POST /api/tasks` 的视频处理任务。平台提交一条已保存的源视频，轮询原上游任务，按处理子任务状态确认成功后读取 COS 结果并归档。按秒计价时，按源时长预扣，按输出时长结算。 [腾讯云发起媒体处理](https://cloud.tencent.com/document/api/862/37578) · [腾讯云查询任务详情](https://cloud.tencent.com/document/api/862/37614)
+
 ### 腾讯云 VOD VS 直连
 
-系统渠道使用固定地址 `https://vod.tencentcloudapi.com`，创建或更新时用整数 `tencentVodAppId` 表示云点播 `SubAppId`；`apiKey` 填 SecretId，`secretKey` 填 SecretKey。点播应用 ID 仅在管理端渠道响应及导出中返回，导出不含密钥。普通用户不能添加此协议或提交自定义点播应用 ID、动作或签名请求头。挂载模型时请选择 `tencent-vod-vs`，由后台配置模型规格、价格和使用权限。
+系统渠道使用 `https://vod.tencentcloudapi.com` 或国际站 `https://vod.intl.tencentcloudapi.com`，地址与点播应用所属站点一致。创建或更新时用整数 `tencentVodAppId` 表示云点播 `SubAppId`，`apiKey` 填 SecretId，`secretKey` 填 SecretKey。点播应用 ID 仅在管理端渠道响应及导出中返回，导出不含密钥。普通用户不能添加此协议或提交自定义点播应用 ID、动作或签名请求头。挂载模型时由后台配置模型规格、价格和使用权限。
 
 系统渠道已停用此协议的视频续写，提交 `extend` 操作或 `omni_reference_task_type=extend` 会被拒绝。
 
@@ -1200,6 +1249,14 @@ VS 2.5 的全能参考发送 `omni_reference_task_type=reference` 并使用选�
 任务后台使用 TC3 固定调用腾讯云，恢复时查询原任务，不重发创建请求；临时视频沿平台对象存储管道持久化，不改变原 COS 配置。
 
 同一腾讯云点播渠道可以挂载图片协议 `tencent-vod-og`。支持上游模型 `gpt-image-2`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`，使用固定的 OG 创建/查询动作。售价档按管理员配置像素预设与画质选取，不使用云端面积折算档覆盖售价；单任务一张，按张报价。
+
+| 模型 | 请求协议与后台上游型号 | VOD 模型参数 | 支持规格 |
+| --- | --- | --- | --- |
+| HappyWan 1.0 | `tencent-vod-vs` · `happywan-1.0` | `Happywan` / `1.0` | 文生、首尾帧、图/视频/音频参考，2–45 秒，480P–4K |
+| 可灵视频 4.0 | `tencent-vod-vs` · `kling-video-v4` | `Kling` / `4.0` | 文生、图生与首尾帧，3–30 秒，720P–4K，可开关声音 |
+| Nano Banana 3 | `tencent-vod-og` · `gemini-nano-banana-3` | `GG` / `4.0` | 文生、图生与多图参考，1K、2K、4K、8K，最多 14 张参考图，每任务一张 |
+
+HappyWan 在影策使用明确的生成秒数报价。Nano Banana 3 使用 `OutputConfig.AspectRatio` 和 `OutputConfig.Resolution`，可选透明 PNG。需要指定思考深度时，`metadata.providerOptions.tencent-vod-og.thinkingLevel` 可填写 `minimal`、`medium` 或 `high`。
 
 ## 信封
 

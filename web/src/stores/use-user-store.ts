@@ -53,7 +53,7 @@ export type FeatureAvailability = {
 export const defaultFeatureAvailability: FeatureAvailability = {
     welcomeEnabled: true,
     multilingualEnabled: false,
-    shortDramaEnabled: true,
+    shortDramaEnabled: false,
     taskCenterEnabled: true,
     creditsEnabled: true,
     teamsEnabled: false,

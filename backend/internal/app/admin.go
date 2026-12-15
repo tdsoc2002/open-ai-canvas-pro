@@ -201,11 +201,22 @@ func (s *Service) channelFromRequest(req ChannelRequest, channel model.ModelChan
 			return channel, BadAuthRequest("请填写有效的腾讯云点播应用 ID")
 		}
 		if len(headers) != 0 {
-			return channel, BadAuthRequest("腾讯 VOD VS 的请求头由系统管理")
+			return channel, BadAuthRequest("腾讯 VOD 的请求头由系统管理")
 		}
 		headers = append(headers, OutboundHeader{Name: tencentVODAppIDHeader, Value: strconv.FormatInt(appID, 10)})
 	} else if appID != 0 {
 		return channel, BadAuthRequest("腾讯 VOD 应用 ID 仅用于腾讯云官方渠道地址")
+	}
+	upstreamHeaders, mpsOutput := splitTencentMPSHeaders(headers)
+	if isTencentMPSURL(baseURL) {
+		if !mpsOutput.valid() {
+			return channel, BadAuthRequest("请填写腾讯云 MPS 的 COS 存储桶名称（含 APPID）和地域")
+		}
+		if len(upstreamHeaders) != 0 {
+			return channel, BadAuthRequest("腾讯云 MPS 的请求头由系统管理")
+		}
+	} else if mpsOutput != (tencentMPSOutput{}) {
+		headers = upstreamHeaders
 	}
 	headersJSON, err := EncodeOutboundHeadersJSON(headers)
 	if err != nil {
@@ -224,6 +235,9 @@ func (s *Service) channelFromRequest(req ChannelRequest, channel model.ModelChan
 	}
 	if req.SecretKey != "" {
 		channel.SecretKey = req.SecretKey
+	}
+	if isTencentMPSURL(baseURL) && (strings.TrimSpace(channel.APIKey) == "" || strings.TrimSpace(channel.SecretKey) == "") {
+		return channel, BadAuthRequest("请填写腾讯云 MPS 的 SecretId 和 SecretKey")
 	}
 	// 系统渠道只保存地址与凭证；实际协议和鉴权方式由所选模型决定。
 	if req.APIFormat != nil {

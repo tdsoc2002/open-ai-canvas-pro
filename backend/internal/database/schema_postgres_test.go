@@ -1,6 +1,7 @@
 package database
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -12,6 +13,63 @@ import (
 
 	"gorm.io/gorm"
 )
+
+func TestPostgresModelDispatchRejectsOldWorkerClaims(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("CANVAS_TEST_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("CANVAS_TEST_POSTGRES_DSN is not configured")
+	}
+	db, err := Open(Config{Driver: "postgres", DSN: dsn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	rollback := errors.New("rollback isolated task dispatch schema")
+	err = db.Transaction(func(tx *gorm.DB) error {
+		schema := fmt.Sprintf("task_dispatch_%d", time.Now().UnixNano())
+		for _, sql := range []string{
+			"CREATE SCHEMA " + schema,
+			"SET LOCAL search_path TO " + schema,
+			"CREATE TABLE tasks (status text, lease_owner text)",
+			"INSERT INTO tasks VALUES ('queued', ''), ('running', ''), ('running', 'existing')",
+			"CREATE TABLE system_settings (key text PRIMARY KEY, value_json text)",
+			`INSERT INTO system_settings VALUES ('runtime_policy', '{"task":{"activeTaskLimit":16,"imageUpscaleModelLimits":[{"channelModelId":"limited","concurrency":1}]}}')`,
+		} {
+			if err := tx.Exec(sql).Error; err != nil {
+				return err
+			}
+		}
+		if err := migrateTaskModelDispatch(tx); err != nil {
+			return err
+		}
+		var preserved bool
+		if err := tx.Raw(`SELECT value_json::jsonb = '{"task":{"activeTaskLimit":16,"modelConcurrencyLimits":[{"channelModelId":"limited","concurrency":1}]}}'::jsonb FROM system_settings`).Scan(&preserved).Error; err != nil || !preserved {
+			return fmt.Errorf("policy migration: preserved=%v err=%v", preserved, err)
+		}
+		for _, step := range []struct {
+			sql  string
+			rows int64
+		}{
+			{"UPDATE tasks SET status='running', lease_owner='old' WHERE lease_owner=''", 0},
+			{"UPDATE tasks SET status='succeeded', lease_owner='' WHERE lease_owner='existing'", 1},
+			{"SET LOCAL yingce.task_dispatch = 'v2'", 0},
+			{"UPDATE tasks SET status='running', lease_owner='new' WHERE status IN ('queued','running')", 2},
+		} {
+			result := tx.Exec(step.sql)
+			if result.Error != nil || result.RowsAffected != step.rows {
+				return fmt.Errorf("%s: got %d rows, want %d, err=%v", step.sql, result.RowsAffected, step.rows, result.Error)
+			}
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+}
 
 func TestPostgresCanvasFolderOwnerMigration(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("CANVAS_TEST_POSTGRES_DSN"))

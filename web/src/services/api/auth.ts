@@ -425,6 +425,7 @@ export type RuntimeTaskPolicy = {
     workerConcurrency: number;
     channelConcurrency: number;
     activeTaskLimit: number;
+    modelConcurrencyLimits: { channelModelId: string; concurrency: number }[];
     imageSaveConcurrency: number;
     videoSaveConcurrency: number;
     videoSaveChannelConcurrency: number;

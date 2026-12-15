@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { appearanceLogoURL, normalizePublicAppearance } from "../src/stores/use-appearance-store";
+import { appearanceFaviconURL, appearanceLogoURL, normalizePublicAppearance } from "../src/stores/use-appearance-store";
 import { moduleGroupSource } from "./helpers/module-group-source";
 
 test("initial HTML stays brand neutral until the public appearance is resolved", async () => {
@@ -70,6 +70,12 @@ test("appearance selects theme logos and falls back to the single configured log
     expect(appearanceLogoURL(dual, "light")).toContain("/logo?");
     expect(appearanceLogoURL(dual, "dark")).toContain("/logo-dark?");
     expect(dual.logoFrameEnabled).toBe(false);
+
+    const yuandian = { ...dual, brandSlug: "yuandian-canvas" };
+    expect(appearanceFaviconURL(yuandian, "light")).toBe("/icons/yuandian-favicon.png");
+    expect(appearanceFaviconURL(yuandian, "dark")).toBe("/icons/yuandian-favicon.png");
+    expect(appearanceLogoURL(yuandian, "dark")).toBe(dual.darkLogoUrl);
+    expect(appearanceFaviconURL(dual, "dark")).toBe(dual.darkLogoUrl);
 
     const single = normalizePublicAppearance({ logoConfigured: true, logoUrl: "/api/public/appearance/assets/logo?v=single" });
     expect(appearanceLogoURL(single, "light")).toBe(single.logoUrl);

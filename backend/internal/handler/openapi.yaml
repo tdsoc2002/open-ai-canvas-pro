@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: 影策 HTTP API
+  title: Canvas HTTP API
   version: "1.0.0"
   description: |
     路径前缀是 `/api`。前后端一起发布，不按路径做 API 版本。
@@ -21,7 +21,7 @@ tags:
   - name: auth
   - name: projects
   - name: teams
-    description: 已登录账号的公司与小组空间、邀请、积分划拨与团队素材。teamsEnabled 默认关闭，关闭后所有团队接口返回 403 team_feature_disabled。
+    description: 已登录账号的团队空间、邀请、积分划拨与团队素材。teamsEnabled 默认关闭，关闭后所有团队接口返回 403 team_feature_disabled。
   - name: canvas
   - name: resources
   - name: tasks
@@ -49,7 +49,7 @@ paths:
     get:
       tags: [teams]
       summary: 当前账号已加入的团队及本人角色、成员关系 ID
-      responses: { '200': { description: data 为本人有效成员关系的空间数组，返回 createdBy、role、canCreateTeam，小组另有 parentId 和 parentName } }
+      responses: { '200': { description: data 为本人有效成员关系的空间数组，返回 type、createdBy、role、canCreateTeam，下属团队另有 parentId 和 parentName } }
     post:
       tags: [teams]
       summary: 创建顶层团队及零余额账户
@@ -2269,7 +2269,7 @@ paths:
       description: |
         需要登录会话 Cookie。仅接受启用的系统渠道和模型，采用服务端能力默认值及价格档选择规则。
         不创建任务或账单、不冻结或扣除积分，也不调用模型供应商。
-      requestBody:
+      requestBody: &channelModelQuoteBody
         required: true
         content:
           application/json:
@@ -2284,6 +2284,15 @@ paths:
                   type: string
                   minLength: 1
                   description: 系统渠道中配置的模型键
+                sourceImageResourceId:
+                  type: string
+                  description: 图片超分的源图片资源 ID。需要源图实测尺寸的模型使用该资源计算报价。
+                sourceVideoResourceId:
+                  type: string
+                  description: 画质增强的源视频资源 ID。按分辨率与帧率计费的模型由服务端探测该资源后报价。
+                outputFps:
+                  type: integer
+                  description: 模型允许选择帧率时指定的输出帧率。保持原帧率时省略。
                 intent:
                   $ref: "#/components/schemas/ModelRequestIntent"
       responses:
@@ -2293,6 +2302,17 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /teams/{teamId}/workspace/model-catalog/quote:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    post:
+      tags: [teams, models]
+      summary: 用当前团队空间的源素材预估系统渠道模型费用
+      requestBody: *channelModelQuoteBody
+      responses:
+        "200": { $ref: '#/components/responses/ModelQuote' }
+        "400": { $ref: '#/components/responses/Error' }
+        "401": { $ref: '#/components/responses/Error' }
+        "403": { $ref: '#/components/responses/Error' }
   /models/{id}/quote:
     post:
       tags: [models]
@@ -2412,6 +2432,51 @@ paths:
           description: 未登录
         "404":
           description: 画布不存在或不属于当前用户
+  /canvas-projects/{id}/shots:
+    servers: *workspaceContentServers
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+    get:
+      tags: [canvas]
+      summary: 镜头目录、创作目标和当前归属抽数
+      parameters:
+        - { in: query, name: creationId, schema: { type: string }, description: 传入后只查询该目标的订单 }
+        - { in: query, name: page, schema: { type: integer, default: 1, minimum: 1, maximum: 1000000 } }
+      responses:
+        '200': { description: 目录含 shots、targets、totals、mineOnly，查询目标时为每页 20 笔的订单数组 }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [canvas]
+      summary: 创建、插入、命名镜头或调整创作目标归属
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [create, insert, assign, detach, rename, table] }
+                episode: { type: integer, minimum: 1, maximum: 9999 }
+                title: { type: string, maxLength: 120 }
+                shotId: { type: string }
+                tableId: { type: string }
+                targets:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [rootId, kind]
+                    properties:
+                      rootId: { type: string }
+                      kind: { type: string, enum: [image, video] }
+                      title: { type: string, maxLength: 240 }
+      responses:
+        '200': { description: 写入成功，单镜操作返回服务端镜号和镜头 ID }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /canvas-projects/{id}/upload-recovery:
     servers: *workspaceContentServers
     parameters:
@@ -2658,7 +2723,7 @@ paths:
       description: >-
         个人空间的 skills 为 true，实际工具按当前用户的技能库、偏好与权限裁剪。
         公司和小组画布使用 `/teams/{teamId}/workspace/agent` 前缀，复用对话、轮次、偏好和事件流合同。
-        团队轮次须指定当前空间画布，使用只读模式，模型调用从发起成员的团队额度扣费。
+        团队轮次可绑定当前空间画布，也可独立对话。画布写入按执行权限处理，媒体生成需审批，模型调用从发起成员的团队额度扣费。
       responses:
         "200":
           description: 信封 data 包含 version、permissionModes、contextScopes、skills、writeTools、billing、maxHistoryPairs、maxSteps、maxHistoryBytes、capabilitySetVersion、capabilitySetHash、nodeTypes、tools；maxHistoryPairs 为跨轮保留的用户对话轮数，maxSteps 为 0 表示无固定模型调用上限，历史仍受 maxHistoryBytes 限制
@@ -4469,7 +4534,7 @@ paths:
     post:
       tags: [resources]
       summary: 批量签发当前用户资源访问描述
-      description: 统一处理展示、下载、复制、浏览器字节处理和模型输入；客户端不能通过查询参数选择 direct/proxy。每项独立成功或失败。
+      description: 展示图片可请求 thumbnail，按 actualVariant 判断实际档位。生成中或排队时通过 fallbackReason 和 refreshAt 通知客户端。originalWidth、originalHeight 为已知原图尺寸。下载、复制使用原件。每项独立成功或失败。
       requestBody:
         required: true
         content:
@@ -4492,14 +4557,13 @@ paths:
                           copy,
                           download,
                           browser-process,
-                          provider-input,
                         ],
                       default: display,
                     }
                   variant:
                     {
                       type: string,
-                      enum: [original, playback],
+                      enum: [original, playback, thumbnail],
                       default: original,
                     }
       responses:
@@ -4592,7 +4656,7 @@ paths:
         - in: query
           name: variant
           schema:
-            { type: string, enum: [original, playback], default: original }
+            { type: string, enum: [original, playback, thumbnail], default: original }
         - in: query
           name: purpose
           schema:
@@ -5003,7 +5067,7 @@ paths:
     post:
       tags: [assets]
       summary: 批量彻底删除当前用户素材
-      description: 顶层 JSON 数组，整批属于当前空间。个人空间保留现有强制删除语义；团队空间仅所有者可清理已归档、未被使用的素材。有引用不删除整批。
+      description: 顶层 JSON 数组，整批属于当前空间。个人空间保留现有强制删除语义，团队空间仅所有者或负责人可清理已归档、未被使用的素材。有引用不删除整批。
       requestBody:
         required: true
         content:
@@ -5046,7 +5110,7 @@ paths:
     patch:
       tags: [assets]
       summary: 将已有素材保存到资产库
-      description: 设置当前空间已有素材的入库标记。团队空间仅有效成员可操作，归档素材仅贡献者或空间所有者可恢复为已确认。历史结果须提供 resourceId，当前素材文件不匹配或并发变更时返回 409，不覆盖素材内容或引用。
+      description: 设置当前空间已有素材的入库标记。团队空间仅有效成员可操作，归档素材仅贡献者、所有者或负责人可恢复为已确认。历史结果须提供 resourceId，当前素材文件不匹配或并发变更时返回 409，不覆盖素材内容或引用。
       parameters:
         - in: path
           name: id
@@ -5103,7 +5167,7 @@ paths:
     delete:
       tags: [assets]
       summary: 彻底删除当前用户素材
-      description: 个人空间执行强制删除。团队空间需要所有者权限，已归档且没有引用才可清理。
+      description: 个人空间执行强制删除。团队空间需要所有者或负责人权限，已归档且没有引用才可清理。
       responses:
         "200":
           $ref: "#/components/responses/Envelope"
@@ -6263,6 +6327,14 @@ components:
           description: 按秒或视频 Token 计费时每计费秒的微积分单价，不含预留余量
         referenceVideo:
           $ref: "#/components/schemas/QuoteReferenceVideo"
+        videoEnhancement:
+          type: object
+          description: 动态规格画质增强的预估输出帧率及服务端测量的源视频规格。
+          required: [sourceFps, outputFps, sourceDurationMs]
+          properties:
+            sourceFps: {type: number, minimum: 0}
+            outputFps: {type: number, minimum: 0, maximum: 120}
+            sourceDurationMs: {type: integer, format: int64, minimum: 1}
     QuoteReferenceVideo:
       type: object
       description: 按秒、视频 Token 或 MiniMax H3 计费的视频请求挂参考视频时返回，用于展示生成和输入视频的时长

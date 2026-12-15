@@ -392,6 +392,7 @@ func registerWorkspaceResourceFiles(r *gin.RouterGroup, svc *service.Service) {
 
 func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerCanvasFolderRoutes(r, svc)
+	registerCanvasShotRoutes(r, svc)
 	r.GET("/assets", func(c *gin.Context) {
 		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {

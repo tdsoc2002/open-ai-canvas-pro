@@ -315,7 +315,6 @@ type (
 	RouteSimulationResult                  = app.RouteSimulationResult
 	RoutedModel                            = app.RoutedModel
 	RunPaymentReconciliationRequest        = app.RunPaymentReconciliationRequest
-	RunningHubWorkflowFetchRequest         = app.RunningHubWorkflowFetchRequest
 	RuntimePolicySetting                   = app.RuntimePolicySetting
 	RuntimeRequestPolicy                   = app.RuntimeRequestPolicy
 	RuntimeResourcePolicy                  = app.RuntimeResourcePolicy
@@ -416,7 +415,6 @@ type (
 	VoiceProfileSummary                    = app.VoiceProfileSummary
 	WalletSummary                          = app.WalletSummary
 	WalletHistorySummary                   = app.WalletHistorySummary
-	WorkflowField                          = app.WorkflowField
 )
 
 func CloudAgentCapabilitySetInfo() CloudAgentCapabilitySet {

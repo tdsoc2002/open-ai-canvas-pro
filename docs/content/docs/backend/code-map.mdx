@@ -11,7 +11,7 @@ description: 从产品功能快速定位主要代码入口
 - `backend/internal/handler/team.go` 挂载现有内容、资源、实时同步和任务 handler；`internal/app/team.go` 校验成员，给内容服务传入空间归属键。
 - `internal/app/team_task.go` 为标准任务准备团队报价及支付账户，执行和结算使用同一队列、Worker 和账本。`internal/app/team_wallet.go` 管理划拨和额度。
 - `internal/app/team_assets.go` 编排跨空间发布及成员写入权限。素材、历史版本和媒体复用通用表。旧内容转换及其回滚测试见 `internal/database/migration_workspace_content.go`、`migration_workspace_content_test.go`。
-- 公司与小组共享成员授权入口 `activeTeamMemberships`。`internal/repository/team_credit_overview.go` 生成当前用户的跨空间积分明细，首页和空间弹窗复用 `web/src/components/layout/team-space-directory.tsx`。所有对外团队接口从 `RegisterTeamWorkspaceRoutes` 挂载，统一受 `teamsEnabled` 控制。
+- 上下级团队共享成员授权入口 `activeTeamMemberships`。`internal/repository/team_credit_overview.go` 生成当前用户的跨空间积分明细，首页和空间弹窗复用 `web/src/components/layout/team-space-directory.tsx`。所有对外团队接口从 `RegisterTeamWorkspaceRoutes` 挂载，统一受 `teamsEnabled` 控制。
 
 ## 图片用量计费
 

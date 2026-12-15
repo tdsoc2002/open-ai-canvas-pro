@@ -124,7 +124,7 @@ function fixedPriceInput(values: FixedPriceFormValue) {
                 freeInputImages: price.imagePricing.freeInputImages,
                 inputPriceMicrocredits: requiredImagePrice(values.imageInputPrice),
                 outputTiers: price.imagePricing.outputTiers.map((tier, index) => ({
-                    maxPixels: tier.maxPixels,
+                    ...tier,
                     unitPriceMicrocredits: requiredImagePrice(values.imageOutputPrices?.[index]),
                 })),
             },

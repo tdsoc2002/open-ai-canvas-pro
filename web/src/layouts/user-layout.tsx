@@ -36,7 +36,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const teamCanvasId = matchPath("/teams/:teamId/canvas/:id", pathname)?.params.id;
     const publishedCanvasId = useGlobalAgentStore((state) => state.canvas?.canvasId);
-    const showAgent = Boolean(userId) && (!teamWorkspace || (teamsEnabled && creditsEnabled && Boolean(teamCanvasId) && teamCanvasId === publishedCanvasId));
+    const showAgent = Boolean(userId) && (!teamWorkspace || (teamsEnabled && creditsEnabled && teamCanvasId === publishedCanvasId));
     useEffect(() => {
         if (!userId || adminWorkspace) return;
         let active = true;

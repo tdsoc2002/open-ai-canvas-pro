@@ -86,9 +86,6 @@ const (
 	ChannelInterfaceMiniMaxVideo                ChannelInterfaceType = "minimax-video"
 	ChannelInterfaceAgnesVideo                  ChannelInterfaceType = "agnes-video"
 	ChannelInterfaceTencentVODVS                ChannelInterfaceType = "tencent-vod-vs"
-	ChannelInterfaceRunningHubImage             ChannelInterfaceType = "runninghub-workflow-image"
-	ChannelInterfaceRunningHubVideo             ChannelInterfaceType = "runninghub-workflow-video"
-	ChannelInterfaceRunningHubAudio             ChannelInterfaceType = "runninghub-workflow-audio"
 
 	ApiCallStatusSucceeded ApiCallStatus = "succeeded"
 	ApiCallStatusFailed    ApiCallStatus = "failed"
@@ -103,6 +100,10 @@ const (
 	PlaybackStatusProcessing = "processing"
 	PlaybackStatusReady      = "ready"
 	PlaybackStatusFailed     = "failed"
+
+	ThumbnailStatusNone   = "none"
+	ThumbnailStatusReady  = "ready"
+	ThumbnailStatusFailed = "failed"
 
 	ResourceDeletionStatusPending    ResourceDeletionStatus = "pending"
 	ResourceDeletionStatusProcessing ResourceDeletionStatus = "processing"

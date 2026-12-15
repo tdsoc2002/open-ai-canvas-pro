@@ -177,7 +177,7 @@ export function applyAppearanceMetadata(appearance: PublicAppearance, targetDocu
         favicon.rel = "icon";
         targetDocument.head.appendChild(favicon);
     }
-    favicon.href = appearanceLogoURL(appearance, targetDocument.documentElement.classList.contains("dark") ? "dark" : "light");
+    favicon.href = appearanceFaviconURL(appearance, mode);
 
     const location = targetDocument.defaultView?.location;
     if (location && (location.protocol === "http:" || location.protocol === "https:")) {
@@ -207,6 +207,10 @@ function setMeta(targetDocument: Document, attribute: "name" | "property", key: 
 
 export function appearanceLogoURL(appearance: PublicAppearance, theme: "light" | "dark") {
     return theme === "dark" ? appearance.darkLogoUrl || appearance.logoUrl : appearance.logoUrl || appearance.darkLogoUrl;
+}
+
+export function appearanceFaviconURL(appearance: PublicAppearance, theme: "light" | "dark") {
+    return appearance.brandSlug === "yuandian-canvas" ? "/icons/yuandian-favicon.png" : appearanceLogoURL(appearance, theme);
 }
 
 export function brandStudioLabel(appearance: PublicAppearance) {

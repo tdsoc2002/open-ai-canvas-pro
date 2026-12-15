@@ -45,12 +45,14 @@ type CreditLedgerEntry struct {
 }
 
 type BillingOrder struct {
-	MinimaxH3IRChargeMicrocredits *int64             `json:"minimaxH3IRChargeMicrocredits,omitempty" gorm:"column:minimax_h3_ir_charge_microcredits"`
-	ImagePricing                  *ImagePricing      `json:"imagePricing,omitempty" gorm:"serializer:json;type:text"`
-	ImageUsage                    *ImageBillingUsage `json:"imageUsage,omitempty" gorm:"serializer:json;type:text"`
-	ImageInputImages              int64              `json:"imageInputImages" gorm:"not null;default:0"`
-	ImageMaxOutputImages          int64              `json:"imageMaxOutputImages" gorm:"not null;default:0"`
-	VideoBillableImages           int64              `json:"videoBillableImages,omitempty" gorm:"not null;default:0"`
+	// VideoEnhancementRates is written to the task's protocol binding with the order.
+	VideoEnhancementRates         []VideoEnhancementRate `json:"-" gorm:"-"`
+	MinimaxH3IRChargeMicrocredits *int64                 `json:"minimaxH3IRChargeMicrocredits,omitempty" gorm:"column:minimax_h3_ir_charge_microcredits"`
+	ImagePricing                  *ImagePricing          `json:"imagePricing,omitempty" gorm:"serializer:json;type:text"`
+	ImageUsage                    *ImageBillingUsage     `json:"imageUsage,omitempty" gorm:"serializer:json;type:text"`
+	ImageInputImages              int64                  `json:"imageInputImages" gorm:"not null;default:0"`
+	ImageMaxOutputImages          int64                  `json:"imageMaxOutputImages" gorm:"not null;default:0"`
+	VideoBillableImages           int64                  `json:"videoBillableImages,omitempty" gorm:"not null;default:0"`
 	BillingCostSnapshot           `json:"-" gorm:"embedded"`
 	ID                            string `json:"id" gorm:"primaryKey;size:36"`
 	UserID                        string `json:"userId" gorm:"size:36;index;uniqueIndex:idx_billing_user_idempotency,priority:1"`
@@ -129,6 +131,18 @@ type BillingOrder struct {
 	RefundedAt           *time.Time    `json:"refundedAt"`
 	CreatedAt            time.Time     `json:"createdAt" gorm:"index"`
 	UpdatedAt            time.Time     `json:"updatedAt"`
+}
+
+type VideoEnhancementRate struct {
+	TierID                   string            `json:"tierId"`
+	TierVersion              int64             `json:"tierVersion"`
+	Selector                 map[string]string `json:"selector"`
+	UnitPriceMicrocredits    int64             `json:"unitPriceMicrocredits"`
+	MultiplierBasisPoints    int64             `json:"multiplierBasisPoints"`
+	Currency                 string            `json:"currency"`
+	CurrencyRateMicrocredits int64             `json:"currencyRateMicrocredits"`
+	CostConfigured           bool              `json:"costConfigured"`
+	CostPerSecond            int64             `json:"costPerSecond"`
 }
 
 const (

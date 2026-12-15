@@ -77,6 +77,7 @@ type Service struct {
 	routeHealthMu            sync.Mutex
 	routeHealthBlocked       map[string]time.Time
 	workers                  *platform.Worker
+	resourceThumbnails       resourceThumbnailWorker
 	updateManager            UpdateManager
 	readCachesOnce           sync.Once
 	concurrencyReadCache     *platform.BoundedReadCache[string, platform.RuntimeTaskPolicy]
@@ -219,6 +220,7 @@ func (s *Service) StartWorker() {
 	s.taskWorker().start(ctx)
 	s.startResourceDeletionWorker(ctx)
 	s.startResourceOffloadWorker()
+	s.startResourceThumbnailWorker()
 	s.startSkillSyncWorker(ctx)
 	s.startEcommerceSkillSyncWorker(ctx)
 	s.startPaymentWorker(ctx)
