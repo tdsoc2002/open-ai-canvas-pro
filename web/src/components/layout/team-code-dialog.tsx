@@ -169,7 +169,7 @@ function InviteLinkRow({ link, panel, setPanel, revoke, pending }: { link: TeamI
                             {active && <Button size="small" type="text" aria-label="复制邀请码" title="复制邀请码" icon={<Copy aria-hidden />} onClick={() => void copy(code, "邀请码")} />}
                         </>
                     ) : (
-                        <strong>旧版邀请</strong>
+                        <strong>{link.unreadable ? "邀请码无法解密" : "旧版邀请"}</strong>
                     )}
                     <StatusBadge tone={active ? "success" : "neutral"} label={revokedAt ? "已停用" : expired ? "已过期" : "有效"} />
                 </div>
@@ -178,7 +178,7 @@ function InviteLinkRow({ link, panel, setPanel, revoke, pending }: { link: TeamI
                     {new Date(displayTime).toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })} {revokedAt ? "停用" : "到期"}
                 </time>
             </div>
-            {active && !code && <p className="text-sm text-muted-foreground">已发出的链接仍可使用，旧版邀请码无法找回。</p>}
+            {active && !code && <p className="text-sm text-muted-foreground">{link.unreadable ? "请检查站点加密密钥，或停用此链接后重新生成。" : "已发出的链接仍可使用，旧版邀请码无法找回。"}</p>}
             {!active ? null : confirming ? (
                 <div className="grid gap-3">
                     <p role="alert">停用后，这条链接、二维码和邀请码将立即失效。</p>

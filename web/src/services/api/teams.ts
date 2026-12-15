@@ -62,7 +62,7 @@ export function renameTeam(id: string, name: string) {
 export function getTeamBudget(id: string, signal?: AbortSignal) {
     return http.get<Required<Pick<TeamWallet, "pool" | "members">>>(`${teamPath(id)}/budget`, { signal });
 }
-export type TeamInviteLink = { id: string; teamId: string; code?: string; expiresAt: string; expired: boolean; revokedAt?: string };
+export type TeamInviteLink = { id: string; teamId: string; code?: string; unreadable?: boolean; expiresAt: string; expired: boolean; revokedAt?: string };
 export function listTeamCodes(id: string, page: number, signal?: AbortSignal) {
     return http.get<{ links: TeamInviteLink[]; total: number; page: number; pageSize: number }>(`${teamPath(id)}/invite-code`, { params: serializeApiParams({ page, pageSize: 3 }), signal });
 }

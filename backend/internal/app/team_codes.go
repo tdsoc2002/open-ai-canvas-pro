@@ -22,12 +22,13 @@ type TeamCodeView struct {
 }
 
 type TeamInviteLink struct {
-	ID        string     `json:"id"`
-	TeamID    string     `json:"teamId"`
-	Code      string     `json:"code,omitempty"`
-	ExpiresAt time.Time  `json:"expiresAt"`
-	Expired   bool       `json:"expired"`
-	RevokedAt *time.Time `json:"revokedAt,omitempty"`
+	ID         string     `json:"id"`
+	TeamID     string     `json:"teamId"`
+	Code       string     `json:"code,omitempty"`
+	Unreadable bool       `json:"unreadable,omitempty"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+	Expired    bool       `json:"expired"`
+	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 }
 
 func codeDigest(code string) string {
@@ -76,9 +77,10 @@ func (s *Service) ListTeamCodes(actor, id string, page, pageSize int) (*TeamInvi
 		if row.CodeCipher != "" {
 			code, err := s.decryptSettingSecret(row.CodeCipher)
 			if err != nil || codeDigest(code) != row.Digest {
-				return nil, errors.New("邀请码解密失败，请检查站点加密密钥")
+				link.Unreadable = true
+			} else {
+				link.Code = code
 			}
-			link.Code = code
 		}
 		links = append(links, link)
 	}

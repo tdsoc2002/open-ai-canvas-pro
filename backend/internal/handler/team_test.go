@@ -402,6 +402,7 @@ func verifyOrganizationManagement(t *testing.T, call func(string, string, string
 	base := "/teams/" + org.ID
 	type inviteLink struct {
 		ID, Code, TeamID string
+		Unreadable       bool
 		ExpiresAt        time.Time
 		Expired          bool
 		RevokedAt        time.Time
@@ -465,6 +466,26 @@ func verifyOrganizationManagement(t *testing.T, call func(string, string, string
 		t.Fatal("未加密保存邀请码", err)
 	}
 	checkInvites(previous, issued, expired)
+	if err := db.Model(&model.TeamInviteCode{}).Where("id = ?", stored.ID).Update("code_cipher", "damaged").Error; err != nil {
+		t.Fatal(err)
+	}
+	var damaged invitePage
+	call(owner, "GET", base+"/invite-code", nil, 200, &damaged)
+	seenDamaged, seenReadable := false, false
+	for _, item := range damaged.Links {
+		if item.ID == stored.ID {
+			seenDamaged = item.Unreadable && item.Code == ""
+		}
+		if item.ID == previous.ID {
+			seenReadable = !item.Unreadable && item.Code == previous.Code
+		}
+	}
+	if damaged.Total != 3 || !seenDamaged || !seenReadable {
+		t.Fatal("损坏的邀请码应单独标记，不影响其他邀请")
+	}
+	if err := db.Model(&stored).Update("code_cipher", stored.CodeCipher).Error; err != nil {
+		t.Fatal(err)
+	}
 	var secondPage invitePage
 	call(owner, "GET", base+"/invite-code?page=2&pageSize=2", nil, 200, &secondPage)
 	if secondPage.Total != 3 || secondPage.Page != 2 || secondPage.PageSize != 2 || len(secondPage.Links) != 1 || secondPage.Links[0].ID != expired.ID {
