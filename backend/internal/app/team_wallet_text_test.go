@@ -22,6 +22,9 @@ func newTeamGenerationTestService(t *testing.T) (*Service, *gorm.DB) {
 	t.Helper()
 	allowLoopbackProviderTest(t)
 	svc, db, _, _ := creationTestService(t)
+	if err := db.AutoMigrate(&model.OfficialAsset{}, &model.OfficialAssetImport{}); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("REDIS_URL", "")
 	coordinator, err := platform.NewCoordinator("sqlite")
 	if err != nil {
@@ -154,53 +157,169 @@ func TestTeamWorkspaceTaskQuoteExecutionAndReplay(t *testing.T) {
 }
 
 func TestTeamCanvasSubmissionAndCancellation(t *testing.T) {
+	for _, kind := range []string{"text", "list", "audio"} {
+		t.Run(kind, func(t *testing.T) {
+			svc, db := newTeamGenerationTestService(t)
+			owner := model.TeamContentKey("team")
+			req := creationTextRequest()
+			req.ProjectID, req.Operation, req.IdempotencyKey = "canvas", "text", "operation"
+			meta := map[string]any{"nodeId": "node", "clientOperationId": "operation", "serverDelivery": true}
+			req.Input["metadata"] = meta
+			nodeType := kind
+			if kind == "list" {
+				nodeType, meta["edit"] = "batch-table", "list"
+			}
+			if kind == "audio" {
+				req.Type, req.Operation, req.Model = "canvas_audio", "audio", "tts-1"
+				req.Input["mode"] = "audio"
+				req.Input["config"] = map[string]any{"channelId": "channel", "model": req.Model, "audioMode": "tts", "audioVoice": "alloy", "audioFormat": "mp3"}
+				profile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceOpenAIAudio), req.Model)
+				if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Updates(map[string]any{
+					"model_key": req.Model, "capability": "audio", "protocol": model.ChannelInterfaceOpenAIAudio, "capability_config_json": mustEncodeModelCapabilityConfig(t, profile),
+				}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			payload := fmt.Sprintf(`{"id":"canvas","nodes":[{"id":"node","type":%q,"metadata":{"status":"loading","serverDelivery":true,"taskClientOperationId":"operation"}}],"connections":[],"chatSessions":[]}`, nodeType)
+			if err := db.Create(&model.CanvasProject{ID: req.ProjectID, UserID: owner, Title: "board", Revision: 1, PayloadJSON: payload}).Error; err != nil {
+				t.Fatal(err)
+			}
+			quote, err := svc.TeamWorkspaceTask("worker", "team", req, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			charge := quote.(map[string]int64)["maxChargeMicrocredits"]
+			req.MaxChargeMicrocredits = &charge
+			result, err := svc.TeamWorkspaceTask("worker", "team", req, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			task := result.(*model.Task)
+			if !task.ServerDelivery || task.UserID != owner || !task.CanCancel {
+				t.Fatal("团队任务未正确绑定画布或提交人")
+			}
+			for _, actor := range []string{"worker", "user"} {
+				_, member, err := svc.WorkspaceContent(actor, "team")
+				if err != nil {
+					t.Fatal(err)
+				}
+				active, err := svc.CanvasActiveTasks(owner, req.ProjectID, member)
+				if err != nil || len(active.Tasks) != 1 || active.Tasks[0].CanCancel != (actor == "worker") {
+					t.Fatalf("%s 取消权限错误: %+v %v", actor, active, err)
+				}
+				detail, err := svc.WorkspaceTask(owner, task.ID, member)
+				if err != nil || detail.CanCancel != (actor == "worker") {
+					t.Fatalf("%s 任务详情取消权限错误: %v", actor, err)
+				}
+			}
+			if _, err := svc.CancelWorkspaceTask(t.Context(), "user", "team", task.ID); err == nil {
+				t.Fatal("其他成员可以取消任务")
+			}
+			cancelled, err := svc.CancelWorkspaceTask(t.Context(), "worker", "team", task.ID)
+			if err != nil || cancelled.Status != model.TaskStatusCancelled || cancelled.CancellationActorID != "worker" {
+				t.Fatal("提交成员取消失败", err)
+			}
+			account, err := svc.repo.CreditAccountByID(model.TeamMemberCreditAccountID("worker-member"))
+			if err != nil || account.AvailableMicrocredits != 2_000_000 || account.ReservedMicrocredits != 0 {
+				t.Fatal("未退还成员的预扣额度", err)
+			}
+		})
+	}
+}
+
+func TestTeamVideoSourceOperations(t *testing.T) {
 	svc, db := newTeamGenerationTestService(t)
 	owner := model.TeamContentKey("team")
-	req := creationTextRequest()
-	req.ProjectID, req.Operation, req.IdempotencyKey = "canvas", "text", "operation"
-	req.Input["metadata"] = map[string]any{"nodeId": "node", "clientOperationId": "operation", "serverDelivery": true}
-	payload := `{"id":"canvas","nodes":[{"id":"node","type":"text","metadata":{"status":"loading","serverDelivery":true,"taskClientOperationId":"operation"}}],"connections":[],"chatSessions":[]}`
-	if err := db.Create(&model.CanvasProject{ID: req.ProjectID, UserID: owner, Title: "board", Revision: 1, PayloadJSON: payload}).Error; err != nil {
+	id := newID()
+	if err := db.Create(&model.Resource{ID: id, UserID: owner, Kind: "video", MimeType: "video/mp4", Status: model.ResourceStatusReady}).Error; err != nil {
 		t.Fatal(err)
 	}
-	quote, err := svc.TeamWorkspaceTask("worker", "team", req, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	charge := quote.(map[string]int64)["maxChargeMicrocredits"]
-	req.MaxChargeMicrocredits = &charge
-	result, err := svc.TeamWorkspaceTask("worker", "team", req, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	task := result.(*model.Task)
-	if task.UserID != owner || !task.CanCancel {
-		t.Fatal("团队任务未正确绑定画布或提交人")
-	}
-	for _, actor := range []string{"worker", "user"} {
-		_, member, err := svc.WorkspaceContent(actor, "team")
+	for _, operation := range []string{"inpaint", "extend"} {
+		req := CreateTaskRequest{Type: "canvas_video", Operation: operation, Input: map[string]any{
+			"config":          map[string]any{"channelId": "channel"},
+			"referenceVideos": []any{map[string]any{"id": "source-node", "storageKey": "resource:" + id}},
+		}}
+		if !teamGenerationOperation("video", req.Type, operation) {
+			t.Fatal(operation)
+		}
+		input, err := svc.teamGenerationInput(owner, "video", req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		active, err := svc.CanvasActiveTasks(owner, req.ProjectID, member)
-		if err != nil || len(active.Tasks) != 1 || active.Tasks[0].CanCancel != (actor == "worker") {
-			t.Fatalf("%s 活动任务取消权限错误: %+v %v", actor, active, err)
+		data, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
 		}
-		detail, err := svc.WorkspaceTask(owner, task.ID, member)
-		if err != nil || detail.CanCancel != (actor == "worker") {
-			t.Fatalf("%s 任务详情取消权限错误: %v", actor, err)
+		var generation canvasGenerationInput
+		if err := json.Unmarshal(data, &generation); err != nil {
+			t.Fatal(err)
+		}
+		if generation.videoOperation() != operation || len(generation.ReferenceVideos) != 1 || generation.ReferenceVideos[0].ID != "source-node" {
+			t.Fatalf("视频操作或节点引用丢失: %+v", generation)
+		}
+		generation.Config.CapabilityConfig = &ModelCapabilityConfig{Video: &VideoCapabilityConfig{Operations: []string{"text_to_video"}}}
+		if err := validateResolvedVideoCapability(&generation, true); err == nil {
+			t.Fatal("模型未声明视频操作仍允许提交")
+		}
+		if _, err := svc.teamGenerationInput(model.TeamContentKey("other"), "video", req); err == nil {
+			t.Fatal("跨团队视频引用未被拒绝")
 		}
 	}
-	if _, err := svc.CancelWorkspaceTask(t.Context(), "user", "team", task.ID); err == nil {
-		t.Fatal("其他成员可以取消任务")
+}
+
+func TestTeamTextReferencesAreWorkspaceScoped(t *testing.T) {
+	svc, db := newTeamGenerationTestService(t)
+	owner := model.TeamContentKey("team")
+	req := creationTextRequest()
+	for _, item := range []struct{ kind, mime, field string }{
+		{"image", "image/png", "referenceImages"}, {"video", "video/mp4", "referenceVideos"},
+	} {
+		for _, scope := range []string{owner, "worker", model.TeamContentKey("other")} {
+			id := newID()
+			if err := db.Create(&model.Resource{ID: id, UserID: scope, Kind: item.kind, MimeType: item.mime, Status: model.ResourceStatusReady}).Error; err != nil {
+				t.Fatal(err)
+			}
+			req.Input[item.field] = []any{map[string]any{"storageKey": "resource:" + id}}
+			input, err := svc.teamGenerationInput(owner, "text", req)
+			if scope == owner && (err != nil || input[item.field] == nil) || scope != owner && err == nil {
+				t.Fatalf("%s 资源归属校验错误: %s %v", item.kind, scope, err)
+			}
+		}
+		delete(req.Input, item.field)
 	}
-	cancelled, err := svc.CancelWorkspaceTask(t.Context(), "worker", "team", task.ID)
-	if err != nil || cancelled.Status != model.TaskStatusCancelled || cancelled.CancellationActorID != "worker" {
-		t.Fatal("提交成员取消失败", err)
+}
+
+func TestTeamOfficialReferencesRequirePublishedResources(t *testing.T) {
+	svc, db := newTeamGenerationTestService(t)
+	owner := model.TeamContentKey("team")
+	for _, row := range []any{
+		&model.Resource{ID: "shared-image", UserID: "worker", Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady},
+		&model.OfficialAsset{ID: "shared-card", ResourceID: "shared-image", MediaType: model.OfficialAssetMediaTypeEntity, Status: model.OfficialAssetStatusPublished,
+			CharacterSnapshotJSON: `{"versionId":"v1","definition":{"role":"主角"},"representations":[{"role":"primary","mediaType":"image","resourceId":"shared-image"}]}`},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
-	account, err := svc.repo.CreditAccountByID(model.TeamMemberCreditAccountID("worker-member"))
-	if err != nil || account.AvailableMicrocredits != 2_000_000 || account.ReservedMicrocredits != 0 {
-		t.Fatal("未退还成员的预扣额度", err)
+	input := map[string]any{"storageKey": "resource:shared-image", "officialAssetId": "shared-card"}
+	if _, err := svc.teamGenerationReference(owner, "image", input); err != nil {
+		t.Fatal(err)
+	}
+	meta := map[string]any{"workflowKind": "character", "officialAssetId": "shared-card", "characterVersionId": "v1"}
+	node := map[string]any{"type": "text", "id": "n", "metadata": meta}
+	ref, field, err := cloudAgentMediaReference(svc.repo, owner, "", node, "image")
+	if err != nil || field != "referenceImages" || ref["storageKey"] != input["storageKey"] {
+		t.Fatalf("官方角色引用失败 %v %v", ref, err)
+	}
+	meta["characterVersionId"] = "old-version"
+	if _, _, err := cloudAgentMediaReference(svc.repo, owner, "", node, "image"); err == nil {
+		t.Fatal("不能使用不匹配的官方角色版本")
+	}
+	if err := db.Model(&model.OfficialAsset{}).Where("id = ?", "shared-card").Update("status", model.OfficialAssetStatusUnpublished).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.teamGenerationReference(owner, "image", input); err == nil {
+		t.Fatal("不能仅凭官方素材标识引用成员个人资源")
 	}
 }
 
@@ -279,8 +398,13 @@ func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 			req.Input["referenceImages"] = []any{map[string]any{"storageKey": "resource:team-ref"}}
 			if example.mode == "video" {
 				req.Operation = "image_to_video"
-				if _, err := svc.TeamWorkspaceTask("worker", "team", req, true); err == nil || !strings.Contains(err.Error(), "支持团队私有素材") {
-					t.Fatalf("仅支持公网参考的模型应在报价阶段拒绝团队引用：%v", err)
+				t.Setenv("CANVAS_PUBLIC_BASE_URL", "")
+				if _, err := svc.TeamWorkspaceTask("worker", "team", req, true); err == nil || !strings.Contains(err.Error(), "CANVAS_PUBLIC_BASE_URL") {
+					t.Fatalf("本地素材缺少供应商访问地址应在报价时提示配置：%v", err)
+				}
+				t.Setenv("CANVAS_PUBLIC_BASE_URL", "https://canvas.example.com")
+				if _, err := svc.TeamWorkspaceTask("worker", "team", req, true); err != nil {
+					t.Fatalf("团队图生视频应允许使用本地原件签名地址：%v", err)
 				}
 				req.Operation = example.operation
 			} else if _, err := svc.TeamWorkspaceTask("worker", "team", req, true); err != nil {

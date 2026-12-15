@@ -15,9 +15,12 @@ import (
 	"yingce/backend/internal/repository"
 )
 
+func isCanvasGenerationType(taskType string) bool {
+	return taskType == "canvas_image" || taskType == "canvas_video" || taskType == "canvas_audio" || taskType == "canvas_text"
+}
+
 func isCanvasGeneration(task model.Task) bool {
-	return task.ProjectID != "" && task.WorkbenchKind == "" && task.AgentRunID == "" && task.CreationSubmissionID == nil &&
-		(task.Type == "canvas_image" || task.Type == "canvas_video" || task.Type == "canvas_audio" || task.Type == "canvas_text")
+	return task.ProjectID != "" && task.WorkbenchKind == "" && task.AgentRunID == "" && task.CreationSubmissionID == nil && isCanvasGenerationType(task.Type)
 }
 
 func isCanvasMediaResult(task model.Task) bool {

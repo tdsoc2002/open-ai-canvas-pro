@@ -58,7 +58,7 @@ func tencentVODModelVersion(value string) (string, error) {
 }
 
 func isTencentVODEditOperation(operation string) bool {
-	return slices.Contains([]string{"inpaint", "replace_element", "camera_motion", "style_transfer"}, strings.TrimSpace(operation))
+	return videoSourceTaskType(strings.TrimSpace(operation)) == "edit"
 }
 
 func validateTencentVODEditSourceDuration(milliseconds int64) error {

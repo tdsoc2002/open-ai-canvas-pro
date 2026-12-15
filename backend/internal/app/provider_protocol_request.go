@@ -133,14 +133,7 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 		}
 	}
 	if input.Mode == "video" && interfaceType == string(model.ChannelInterfaceVolcengineArkSeedance25) {
-		var taskType string
-		switch input.videoOperation() {
-		case "extend":
-			taskType = "extend"
-		case "inpaint", "replace_element", "camera_motion", "style_transfer":
-			taskType = "edit"
-		}
-		if taskType != "" {
+		if taskType := videoSourceTaskType(input.videoOperation()); taskType != "" {
 			options := maps.Clone(request.ProviderOptions[interfaceType])
 			if options == nil {
 				options = make(map[string]any)

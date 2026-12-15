@@ -519,13 +519,19 @@ func videoImageRole(input canvasGenerationInput, image providerMedia) string {
 	return videoImageRoleOrDefault(input, image, "reference_image")
 }
 
-func isVideoNonFrameReferenceOperation(operation string) bool {
+func videoSourceTaskType(operation string) string {
 	switch operation {
-	case "reference_to_video", "extend", "inpaint", "replace_element", "camera_motion", "style_transfer":
-		return true
+	case "extend":
+		return "extend"
+	case "inpaint", "replace_element", "camera_motion", "style_transfer":
+		return "edit"
 	default:
-		return false
+		return ""
 	}
+}
+
+func isVideoNonFrameReferenceOperation(operation string) bool {
+	return operation == "reference_to_video" || videoSourceTaskType(operation) != ""
 }
 
 func videoImageRoleOrDefault(input canvasGenerationInput, image providerMedia, fallback string) string {

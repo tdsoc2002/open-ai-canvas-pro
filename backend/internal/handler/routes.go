@@ -15,6 +15,11 @@ import (
 )
 
 func RegisterTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerWorkspaceTaskRoutes(r, svc)
+	registerPersonalTaskRoutes(r, svc)
+}
+
+func registerPersonalTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/admin/text-replay-stats", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -28,14 +33,14 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, stats)
 	})
+	registerPersonalTaskActions(r, svc)
+}
+
+func registerWorkspaceTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerTaskSubmissionRoutes(r, svc)
 	registerTaskReadRoutes(r, svc)
 	registerTaskTextReadRoutes(r, svc)
 	registerTaskMediaRecoveryRoute(r, svc)
-	registerPersonalTaskActions(r, svc)
-}
-
-func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/tasks/:id/cancel", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -49,6 +54,31 @@ func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, task)
 	})
+	r.GET("/tasks/:id/logs", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.RequireAdmin(user); err != nil {
+			failService(c, err)
+			return
+		}
+		owner, err := svc.WorkspaceContentKey(user.ID, c.Param("teamId"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		logs, err := svc.TaskLogs(owner, c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, logs)
+	})
+}
+
+func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
 	submit := func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -324,23 +354,6 @@ func registerPersonalTaskLifecycleRoutes(r *gin.RouterGroup, svc *service.Servic
 			return
 		}
 		ok(c, task)
-	})
-	r.GET("/tasks/:id/logs", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		if err := svc.RequireAdmin(user); err != nil {
-			failService(c, err)
-			return
-		}
-		logs, err := svc.TaskLogs(user.ID, c.Param("id"))
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, logs)
 	})
 }
 

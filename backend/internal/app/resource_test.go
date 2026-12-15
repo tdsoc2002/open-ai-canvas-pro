@@ -975,6 +975,7 @@ func TestTeamProviderLocalURLOnlyDeliversSignedOriginal(t *testing.T) {
 }
 
 func TestHydratePreferredURLUsesObjectStorageAndFallsBackLocal(t *testing.T) {
+	outboundtest.PublicDNS(t, "oss-cn-test.aliyuncs.com")
 	svc := newResourceTestService(t)
 	settingJSON, _ := json.Marshal(ossSettingValue{
 		Enabled: true, Provider: "aliyun", Endpoint: "https://oss-cn-test.aliyuncs.com", CDNBaseURL: "https://media.example.com",

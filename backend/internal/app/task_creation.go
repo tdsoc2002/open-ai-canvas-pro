@@ -49,7 +49,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		return nil, err
 	}
 	if metadata, ok := normalizedInput["metadata"].(map[string]any); ok && metadata["serverDelivery"] != nil {
-		if enabled, ok := metadata["serverDelivery"].(bool); !ok || (enabled && (!strings.HasPrefix(taskType, "canvas_") || req.admission != nil || (req.creationPrepare != nil && req.teamCanvasID == ""))) {
+		if enabled, ok := metadata["serverDelivery"].(bool); !ok || (enabled && (!isCanvasGenerationType(taskType) || req.admission != nil || (req.creationPrepare != nil && req.teamCanvasID == ""))) {
 			return nil, BadAuthRequest("此任务不支持画布自动交付")
 		}
 	}
@@ -119,11 +119,11 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 			toolMode = "image"
 		}
 	}
-	if _, err := s.ResolveToolMentionTokens(userID, toolMode, prompt); err != nil {
+	if _, err := s.ResolveToolMentionTokens(contentOwnerID, toolMode, prompt); err != nil {
 		return nil, err
 	}
 	if inputPrompt, ok := normalizedInput["prompt"].(string); ok && inputPrompt != prompt {
-		if _, err := s.ResolveToolMentionTokens(userID, toolMode, inputPrompt); err != nil {
+		if _, err := s.ResolveToolMentionTokens(contentOwnerID, toolMode, inputPrompt); err != nil {
 			return nil, err
 		}
 	}
@@ -588,8 +588,7 @@ func (s *Service) createTextReplayTask(userID string, req CreateTaskRequest, nor
 // validateTaskType 是任务进入队列前的边界校验。视频任务允许携带具体操作后缀，
 // 其他任务类型必须是已实现的执行分支，避免未知类型落入假成功工作流。
 func validateTaskType(taskType string) error {
-	switch taskType {
-	case "text", "canvas_text", "canvas_image", "canvas_video", "canvas_audio":
+	if taskType == "text" || isCanvasGenerationType(taskType) {
 		return nil
 	}
 	if strings.HasPrefix(taskType, "video_") && strings.TrimPrefix(taskType, "video_") != "" {

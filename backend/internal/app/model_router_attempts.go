@@ -289,7 +289,7 @@ func (s *Service) switchTaskToNextRoute(task *model.Task, attempts []model.Route
 	if err != nil {
 		return nil, err
 	}
-	if _, team := model.TeamIDFromContentKey(task.UserID); team && task.Type != "canvas_text" {
+	if _, team := model.TeamIDFromContentKey(task.UserID); team {
 		candidate := *task
 		candidate.InputJSON, candidate.ProtocolBindingJSON = string(encoded), binding
 		candidate.RouteID, candidate.ChannelModelID = selected.Route.ID, selected.ChannelModel.ID
