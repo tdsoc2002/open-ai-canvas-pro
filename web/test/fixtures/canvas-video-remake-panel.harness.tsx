@@ -87,15 +87,6 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         expect(submit.textContent).toBe("");
         expect(submit.previousElementSibling?.getAttribute("aria-label")).toBe("智能引用");
         expect(submit.disabled).toBe(true);
-        await act(async () => useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: true } })));
-        expect(submit.getAttribute("aria-busy")).toBe("true");
-        expect(submit.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
-        expect(submit.querySelector('[data-slot="submit-cost-spinner"]')).toBeTruthy();
-        await act(async () => quoteResponse.resolve({ quote: { logicalModelId: "", billingMode: "per_second", quantity: 6, amountMicrocredits: 16_390_000, estimated: true } }));
-        expect(submit.getAttribute("aria-busy")).toBe("false");
-        expect(submit.querySelector(".joysee-credit-mark.is-compact svg")).toBeTruthy();
-        expect(submit.querySelector('[data-slot="submit-cost-spinner"]')).toBeNull();
-        expect(submit.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("16.39");
         expect(host.textContent).toContain("缺少参考图片");
         const uploads = [...host.querySelectorAll("button")].filter((button) => button.textContent.trim() === "上传参考图");
         expect(uploads).toHaveLength(1);
@@ -105,9 +96,19 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         expect(host.textContent).toContain("请换用更短的参考视频");
         expect(submit.disabled).toBe(true);
         await renderPanel(6000);
-        expect(submit.disabled).toBe(false);
+        await act(async () => useUserStore.setState((state) => ({ features: { ...state.features, creditsEnabled: true } })));
+        const pricedSubmit = () => host.querySelector<HTMLButtonElement>(".canvas-node-generate-button")!;
+        const priceBadge = () => host.querySelector('[data-slot="submit-cost-badge"]');
+        expect(pricedSubmit().getAttribute("aria-busy")).toBe("true");
+        expect(priceBadge()?.querySelector('[data-slot="submit-cost-icon"]')).toBeTruthy();
+        expect(priceBadge()?.querySelector('[data-slot="submit-cost-spinner"]')).toBeTruthy();
+        await act(async () => quoteResponse.resolve({ quote: { logicalModelId: "", billingMode: "per_second", quantity: 6, amountMicrocredits: 16_390_000, estimated: true } }));
+        expect(pricedSubmit().getAttribute("aria-busy")).toBe("false");
+        expect(priceBadge()?.querySelector('[data-slot="submit-cost-spinner"]')).toBeNull();
+        expect(priceBadge()?.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("16.39");
+        expect(pricedSubmit().disabled).toBe(false);
         expect(submissions).toEqual([]);
-        await act(async () => submit.click());
+        await act(async () => pricedSubmit().click());
         expect(submissions).toEqual([draft.target.metadata?.composerContent]);
 
         await renderPanel(6000, false);

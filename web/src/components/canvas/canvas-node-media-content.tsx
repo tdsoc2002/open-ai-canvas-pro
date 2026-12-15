@@ -735,6 +735,9 @@ export function RetainedCanvasImage({
                 return;
             }
             const fade = image.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" });
+            void fade.finished.catch((error: unknown) => {
+                if (typeof error !== "object" || error === null || !("name" in error) || error.name !== "AbortError") throw error;
+            });
             fade.onfinish = release;
             return () => {
                 fade.onfinish = null;

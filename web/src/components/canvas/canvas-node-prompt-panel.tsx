@@ -658,7 +658,7 @@ export function CanvasNodePromptPanel({
                 optionRender={(option) => {
                     const OptionIcon = VIDEO_MODE_ICONS[option.data.value as CanvasVideoReferenceMode] ?? Video;
                     const content = (
-                        <span className="canvas-video-reference-mode-option">
+                        <span className="canvas-video-reference-mode-option" aria-description={option.data.disabledReason || undefined}>
                             <OptionIcon className="canvas-video-reference-mode-option-icon" aria-hidden />
                             <span>{option.data.label}</span>
                         </span>

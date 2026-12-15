@@ -12,7 +12,8 @@ test("connection menu omits the header and keeps option descriptions accessible"
     expect(component).not.toContain("absolute inset-x-8 top-0 h-px");
     const list = component.slice(component.indexOf("const CONNECTION_CREATE_OPTIONS"), component.indexOf("export function CanvasConnectionCreateMenu("));
     const options = list.match(/\{ type: CanvasNodeType\.\w+, title: "[^"]+", description: "[^"]+"/g) || [];
-    expect(options).toHaveLength(9);
+    expect(options).toHaveLength(8);
+    expect(list).not.toContain("CanvasNodeType.Config");
     expect(component).toContain("aria-description={disabledReason || description}");
     expect(list).toContain('title: "批量创作表"');
     expect(list).toContain("type: CanvasNodeType.BatchTable");

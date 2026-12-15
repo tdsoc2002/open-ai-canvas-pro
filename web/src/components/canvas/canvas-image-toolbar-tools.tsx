@@ -280,7 +280,8 @@ const imageToolDefinitions: ImageToolDefinition[] = [
 ];
 
 export function buildImageToolbarTools(node: CanvasNodeData, handlers: ImageToolHandlers) {
-    const availableTools = imageToolDefinitions.filter((tool) => (tool.id !== "superResolve" || handlers.onSuperResolve) && (tool.id !== "previs" || handlers.onPrevis));
+    const canSuperResolve = handlers.onSuperResolve && (node.metadata?.content || node.metadata?.storageKey);
+    const availableTools = imageToolDefinitions.filter((tool) => (tool.id !== "superResolve" || canSuperResolve) && (tool.id !== "previs" || handlers.onPrevis));
     return availableTools.map((tool) => ({
         id: tool.id,
         label: translate(tool.label),

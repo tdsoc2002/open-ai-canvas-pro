@@ -385,7 +385,7 @@ test("清晰度切换复用旧图片淡出，结束后移除，切换资源时�
     try {
         await render("cloud", "/small.png");
         const preview = host.querySelector("img")!;
-        const fade = { onfinish: null as (() => void) | null, cancel() {} };
+        const fade = { onfinish: null as (() => void) | null, finished: Promise.resolve(), cancel() {} };
         Object.defineProperty(preview, "animate", { value: () => fade });
         await render("cloud", "/large.png");
         expect(host.querySelector("img")?.getAttribute("src")).toBe("/large.png");

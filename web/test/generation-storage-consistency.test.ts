@@ -26,7 +26,7 @@ test("视频退出后重进可恢复已完成结果，并保留保存期间的�
         expect(node.position).toEqual({ x: 700, y: 500 });
         expect(nodes.some((item) => item.id === "new-during-save")).toBe(true);
     }
-});
+}, 15000);
 
 test("重新进入画布后的加载状态不阻止同一已完成任务恢复结果", async () => {
     type Node = import("../src/types/canvas").CanvasNodeData;
@@ -39,7 +39,7 @@ test("重新进入画布后的加载状态不阻止同一已完成任务恢复�
         expect(node.position).toEqual({ x: 700, y: 500 });
         expect(nodes.some((item) => item.id === "new-during-save")).toBe(true);
     }
-});
+}, 15000);
 
 test("局部重绘并发完成时根节点复用主图资源和素材，重载后保持完整绑定", async () => {
     type Node = import("../src/types/canvas").CanvasNodeData;

@@ -59,8 +59,8 @@ test("视频节点缩小时沿用未生成空态，并保留已有视频封面",
             expect(renderNode({ status }, CanvasNodeType.Video, undefined, lod)).not.toContain("canvas-video-empty");
         }
     }
-    const preview = renderNode({ content: "/video.mp4", previewContent: "/cover.jpg" }, CanvasNodeType.Video, undefined, "preview");
-    expect(preview).toContain('<img alt="去掉水印 静态预览"');
+    const preview = renderNode({ content: "/video.mp4", storageKey: "resource:video", previewContent: "/cover.jpg" }, CanvasNodeType.Video, undefined, "preview");
+    expect(preview).toContain('alt="去掉水印 静态预览"');
 });
 
 describe("画布节点生成中", () => {
@@ -120,7 +120,7 @@ describe("画布节点生成中", () => {
         } = await applyGenerationTaskResultToNodes([observed], task, observed.id);
         expect(committed.metadata).toMatchObject({ status: "success", content: "/new.mp4", previewContent: "/new.jpg" });
         expect(canvasTaskBindingStatus(committed, task)).toBe("success");
-        const markup = renderNode(committed.metadata, CanvasNodeType.Video);
+        const markup = renderNode({ ...committed.metadata, storageKey: "resource:video" }, CanvasNodeType.Video, undefined, "preview");
         expect(markup).toContain('alt="去掉水印 静态预览"');
         expect(markup).not.toContain("canvas-gen-backdrop");
         expect(markup).not.toContain("loading-clover");

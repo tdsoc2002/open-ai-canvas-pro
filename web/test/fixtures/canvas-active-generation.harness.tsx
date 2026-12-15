@@ -88,6 +88,9 @@ test("浮层显示 7 个进行中和 5 行，已展示任务结束后降为 6 �
         );
         await waitForText(() => header()?.textContent, "· 7");
         expect(header()?.getAttribute("title")).toContain("7 个进行中");
+        expect(header()?.getAttribute("aria-expanded")).toBe("false");
+        await act(async () => (header() as HTMLButtonElement).click());
+        await waitForText(() => list()?.textContent, "Task 1");
         expect(list()?.querySelectorAll("article")).toHaveLength(5);
         expect(list()?.textContent).not.toContain("Task 6");
 

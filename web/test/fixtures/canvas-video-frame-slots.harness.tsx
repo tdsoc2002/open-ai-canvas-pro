@@ -146,7 +146,7 @@ test("连上参考图时默认全能参考并禁用文生，断开后恢复文�
         await act(async () => input.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true })));
         const textOption = [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent?.startsWith(textMode));
         expect(textOption?.getAttribute("aria-disabled")).toBe("true");
-        expect(textOption?.textContent).toContain("已连接媒体输入");
+        expect(textOption?.querySelector("[aria-description]")?.getAttribute("aria-description")).toContain("已连接媒体输入");
         await render(false, false);
         expect(modeControl.textContent).toContain(textMode);
     } finally {
@@ -164,7 +164,7 @@ test("两张参考图时图生视频排在可用模式上方，并说明单首�
         const image = options.find((option) => option.textContent?.startsWith(translate("canvasC.videoPromptTools.imageMode")));
         const all = options.find((option) => option.textContent?.startsWith(translate("canvasC.videoPromptTools.allMode")));
         expect(image?.getAttribute("aria-disabled")).toBe("true");
-        expect(image?.textContent).toContain("只支持一张首帧图片");
+        expect(image?.querySelector("[aria-description]")?.getAttribute("aria-description")).toContain("只支持一张首帧图片");
         expect(all?.getAttribute("aria-disabled")).toBe("false");
         expect(options.indexOf(image!)).toBeLessThan(options.indexOf(all!));
     } finally {
@@ -186,11 +186,12 @@ test("生成中的文生视频可展开查看模式，其他模式不可选", as
         expect(selected?.getAttribute("aria-disabled")).toBe("false");
         const alternatives = options.filter((option) => option !== selected);
         expect(alternatives.map((option) => option.textContent?.trim())).toEqual([
-            `${translate("canvasC.videoPromptTools.allMode")}生成中无法切换模式。`,
-            `${translate("canvasC.videoPromptTools.imageMode")}生成中无法切换模式。`,
-            `${translate("canvasC.videoPromptTools.frameMode")}生成中无法切换模式。`,
-            `${translate("canvasC.videoPromptTools.editMode")}当前模型不支持此模式。`,
+            translate("canvasC.videoPromptTools.allMode"),
+            translate("canvasC.videoPromptTools.imageMode"),
+            translate("canvasC.videoPromptTools.frameMode"),
+            translate("canvasC.videoPromptTools.editMode"),
         ]);
+        expect(alternatives.map((option) => option.querySelector("[aria-description]")?.getAttribute("aria-description"))).toEqual(["生成中无法切换模式。", "生成中无法切换模式。", "生成中无法切换模式。", "当前模型不支持此模式。"]);
         expect(alternatives.every((option) => option.getAttribute("aria-disabled") === "true")).toBe(true);
     } finally {
         await dispose();

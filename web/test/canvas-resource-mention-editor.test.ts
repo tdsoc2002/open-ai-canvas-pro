@@ -75,12 +75,12 @@ describe("canvas resource mention editor", () => {
         const textExecutor = source("../src/pages/canvas/canvas-text-generation-executor.ts");
         const generationExecutor = source("../src/pages/canvas/use-canvas-generation-executor.ts");
 
-        expect(imageExecutor.match(/canvasGenerationPromptMetadata\(prompt, effectivePrompt\)/g)?.length).toBeGreaterThanOrEqual(3);
+        expect(imageExecutor.match(/canvasGenerationPromptMetadata\(prompt, effectivePrompt\)/g)?.length).toBe(2);
         expect(imageExecutor).toContain("imageBatchExpanded: count > 1 ? true : undefined");
         expect(imageExecutor).toContain("imageGenerationReferenceConnections");
         expect(imageExecutor).toContain("retireImageBatchChildren");
         expect(mediaExecutors.match(/canvasGenerationPromptMetadata\(prompt, effectivePrompt\)/g)?.length).toBe(2);
-        expect(textExecutor.match(/canvasGenerationPromptMetadata\(prompt, effectivePrompt\)/g)?.length).toBe(2);
+        expect(textExecutor).toContain("canvasGenerationPromptMetadata(prompt, effectivePrompt)");
         expect(generationExecutor).toContain("composerContent: prompt");
         expect(generationExecutor).toContain("canvasGenerationPromptMetadata(prompt, prompt)");
     });

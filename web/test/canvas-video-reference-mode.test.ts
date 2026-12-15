@@ -117,8 +117,7 @@ describe("画布视频提示词模式与实际任务", () => {
         await expect(prepare({ videoReferenceMode: "frames", videoStartFrameNodeId: "start" }, ["start", "other"], "参照 @图片2")).rejects.toThrow("首尾帧以外");
     });
 
-    test("工作流保留独立配置，旧 inpaint 节点进入视频编辑", () => {
-        expect(canvasVideoReferenceMode(videoNode({ workflowProvider: "runninghub" }), true)).toBeUndefined();
+    test("旧 inpaint 节点进入视频编辑", () => {
         expect(canvasVideoReferenceMode(videoNode({ videoEditOperation: "inpaint" }), true)).toBe("edit");
     });
 

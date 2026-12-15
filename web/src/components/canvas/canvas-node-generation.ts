@@ -163,7 +163,7 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     };
     // 豆包音频按连线决定纯文本、参考音频或参考图片，不能因为提示词里没有逐个 @ 就丢掉已连接素材。
     const includeConnectedAudioMedia = Boolean(sourceNode && getNodeGenerationMode(sourceNode) === "audio");
-    if (onlyMediaIds || (promptOnly && hasConnectedMedia) || hasExplicitResourceMention) {
+    if ((onlyMediaIds && (videoMode !== "text" || hasConnectedMedia)) || (promptOnly && hasConnectedMedia) || hasExplicitResourceMention) {
         const includeConnectedMedia = includeConnectedAudioMedia || (promptOnly && hasConnectedMedia);
         const autoMediaIds =
             videoMode === "text" || useFrameSlots

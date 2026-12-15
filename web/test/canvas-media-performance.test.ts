@@ -93,7 +93,7 @@ describe("large canvas media rendering", () => {
         expect(world).toContain("if (activeMediaNodeId && !retainPlayer) setActiveMedia(null)");
         expect(resourceApiSource).toContain("/video-poster/hd");
         expect(resourceApiSource).toContain("hdVideoPosters.clear()");
-        expect(canvasNodeContentSource).toMatch(/playbackRequest=\{mediaPlayback\}\s+preload="metadata"/);
+        expect(canvasNodeContentSource).toMatch(/playbackRequest=\{mediaPlayback\}\s+preload="auto"/);
         expect(canvasNodeContentSource).toContain("resolveVideoMediaUrl(storageKey, fallback)");
         expect(canvasNodeContentSource).toContain("refreshResource(resourceId)");
         expect(canvasNodeContentSource).toContain('getResourceAccess(storageKey, "display", "playback", "", { forceRefresh: true })');
