@@ -5,7 +5,7 @@ import { readImageMeta } from "@/lib/image-utils";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { getResourceAccess, importResourceFromUrl, isResourceUrl, resolveResourceAccessURL, resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey, ResourceUploadError, uploadResourceFile } from "@/services/api/resources";
 import { getCachedResourceBlob, primeResourceBlobCache } from "@/services/resource-blob-cache";
-import { assertLocalMediaSession, localMediaSession, peekLocalMediaObjectUrl, releaseLocalMediaObjectUrls, storeLocalMediaObjectUrl } from "@/services/local-media-object-urls";
+import { assertLocalMediaSession, localMediaKey, localMediaSession, peekLocalMediaObjectUrl, releaseLocalMediaObjectUrls, storeLocalMediaObjectUrl } from "@/services/local-media-object-urls";
 
 export type UploadedImage = {
     url: string;
@@ -30,7 +30,7 @@ export async function uploadImage(input: string | Blob, onProgress?: (uploadedBy
     // 同一个逻辑上传在直传失败后会退回 IndexedDB，并由云端数据同步再次提交。
     // 提前生成本地 key，确保两条路径向后端发送相同的幂等标识。
     const session = localMediaSession();
-    const storageKey = uploadKey ?? `image:${session.scope}:${nanoid()}`;
+    const storageKey = uploadKey ?? `image:local:${nanoid()}`;
     if (typeof input === "string" && shouldImportRemoteImage(input)) {
         try {
             const resource = await importResourceFromUrl(input, "image", { idempotencyKey: storageKey });
@@ -43,7 +43,8 @@ export async function uploadImage(input: string | Blob, onProgress?: (uploadedBy
                 bytes: resource.size || 0,
                 mimeType: resource.mimeType || "image/png",
             };
-        } catch {
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") throw error;
             // Keep the browser-side path as a fallback for CORS-enabled HTTPS images.
         }
     }
@@ -56,7 +57,7 @@ export async function uploadImage(input: string | Blob, onProgress?: (uploadedBy
         const meta = knownSize?.width && knownSize.height ? { ...knownSize, mimeType: blob.type || "image/png" } : await readImageMeta(previewUrl);
         let remoteUploadError = "";
         try {
-            const resource = await uploadResourceFile(blob, "image", { width: meta.width, height: meta.height, fileName: input instanceof File ? input.name : undefined, idempotencyKey: storageKey }, onProgress);
+            const resource = await uploadResourceFile(blob, "image", { width: meta.width, height: meta.height, fileName: input instanceof File ? input.name : undefined, idempotencyKey: storageKey, expectedUserId: session.scope }, onProgress);
             assertLocalMediaSession(session);
             await primeResourceBlobCache(resourceStorageKey(resource.id), blob).catch(() => "");
             return {
@@ -69,12 +70,12 @@ export async function uploadImage(input: string | Blob, onProgress?: (uploadedBy
             };
         } catch (error) {
             // 鉴权失效、越权、体积超限这类失败重传也是同样结果，不能退化成"稍后自动同步"。
-            if (error instanceof ResourceUploadError && error.permanent) throw error;
-            remoteUploadError = error instanceof Error ? error.message : "图片直传失败";
+            if (!(error instanceof ResourceUploadError) || error.permanent) throw error;
+            remoteUploadError = error.message;
         }
         // 瞬时失败退回本机：文件仍可用，且云端数据同步会用同一幂等键重传。
         assertLocalMediaSession(session);
-        await store.setItem(storageKey, blob);
+        await store.setItem(localMediaKey(storageKey, session.scope), blob);
         const url = storeLocalMediaObjectUrl("image", storageKey, blob, session, { replace: true, url: previewUrl });
         retained = true;
         return { url, storageKey, width: meta.width, height: meta.height, bytes: blob.size, mimeType: blob.type || meta.mimeType, pendingRemoteUpload: true, remoteUploadError };
@@ -97,7 +98,7 @@ export async function resolveImageUrl(storageKey?: string, fallback = "", option
     const session = localMediaSession();
     const cached = peekLocalMediaObjectUrl("image", storageKey);
     if (cached) return cached;
-    const blob = await store.getItem<Blob>(storageKey);
+    const blob = await store.getItem<Blob>(localMediaKey(storageKey, session.scope));
     assertLocalMediaSession(session);
     if (!blob) return fallback;
     return storeLocalMediaObjectUrl("image", storageKey, blob, session);
@@ -105,13 +106,16 @@ export async function resolveImageUrl(storageKey?: string, fallback = "", option
 
 export async function getImageBlob(storageKey: string) {
     if (resourceIdFromStorageKey(storageKey)) return getCachedResourceBlob(storageKey);
-    return store.getItem<Blob>(storageKey);
+    const session = localMediaSession();
+    const blob = await store.getItem<Blob>(localMediaKey(storageKey, session.scope));
+    assertLocalMediaSession(session);
+    return blob;
 }
 
 export async function setImageBlob(storageKey: string, blob: Blob) {
     if (resourceIdFromStorageKey(storageKey)) return primeResourceBlobCache(storageKey, blob);
     const session = localMediaSession();
-    await store.setItem(storageKey, blob);
+    await store.setItem(localMediaKey(storageKey, session.scope), blob);
     return storeLocalMediaObjectUrl("image", storageKey, blob, session, { replace: true });
 }
 
@@ -128,24 +132,26 @@ export async function imageToDataUrl(image: { url?: string; dataUrl?: string; st
     return blobToDataUrl(await normalizeImageBlob(blob, image.name || url));
 }
 
-export async function deleteStoredImages(keys: Iterable<string>) {
+export async function deleteStoredImages(keys: Iterable<string>, scope = getActiveUserScope()) {
     await Promise.all(
         Array.from(new Set(keys)).map(async (key) => {
             if (resourceIdFromStorageKey(key)) return;
-            await store.removeItem(key);
-            releaseLocalMediaObjectUrls("image", key);
+            await store.removeItem(localMediaKey(key, scope));
+            releaseLocalMediaObjectUrls("image", key, scope);
         }),
     );
 }
 
 export async function cleanupUnusedImages(usedData: unknown, scope = getActiveUserScope()) {
     const usedKeys = collectImageStorageKeys(usedData);
-    const currentPrefixes = [`image:${scope}:`, `generation-image:${scope}:`];
+    const prefix = localMediaKey("", scope);
     const unused: string[] = [];
     await store.iterate((_value, key) => {
-        if (currentPrefixes.some((prefix) => key.startsWith(prefix)) && !usedKeys.has(key)) unused.push(key);
+        if (!key.startsWith(prefix)) return;
+        const storageKey = key.slice(prefix.length);
+        if (!usedKeys.has(storageKey)) unused.push(storageKey);
     });
-    await deleteStoredImages(unused);
+    await deleteStoredImages(unused, scope);
 }
 
 export function collectImageStorageKeys(value: unknown, keys = new Set<string>()) {

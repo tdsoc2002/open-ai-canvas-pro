@@ -2,10 +2,35 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import * as resources from "@/services/api/resources";
 import * as files from "@/services/file-storage";
+import { resourceStorageLabel } from "@/lib/canvas/resource-storage-status";
 import { generationArtifactStorageKey } from "@/services/generation-artifact-sink";
 import { collectLocalMediaKeys, ensureRemoteResourceReferences, MissingLocalMediaError, restoreRemoteTextNodeContents } from "@/services/user-data-sync-media";
 
 describe("画布资源引用同步", () => {
+    test("团队鉴权文件路径和已有的资源 ID 不应被识别为本地缓存", () => {
+        const id = "0123456789abcdef0123456789abcdef";
+        expect(resourceStorageLabel(id)).toBe("已上传");
+        expect(resourceStorageLabel(`resource:${id}`)).toBe("已上传");
+        expect(resourceStorageLabel("image:local:preview")).toBe("本地");
+        expect(resources.resourceIdFromFileUrl(`/api/teams/team/workspace/resources/${id}/file?variant=playback`)).toBe(id);
+        expect(resources.resourceIdFromFileUrl(`https://outside.example/api/resources/${id}/file`)).toBeUndefined();
+    });
+
+    test("创作页本机视频复用首次上传标识并替换临时地址", async () => {
+        const storageKey = "create-upload:local:clip";
+        const blob = new Blob(["clip"], { type: "video/mp4" });
+        const read = spyOn(files, "getMediaBlob").mockResolvedValue(blob);
+        const upload = spyOn(resources, "uploadResourceFile").mockResolvedValue({ id: "synced" } as resources.RemoteResource);
+        try {
+            const saved = await ensureRemoteResourceReferences({ storageKey, url: "blob:pending" });
+            expect(upload).toHaveBeenCalledWith(blob, "video", expect.objectContaining({ idempotencyKey: storageKey }));
+            expect(saved).toEqual({ storageKey: "resource:synced", url: "/api/resources/synced/file" });
+        } finally {
+            read.mockRestore();
+            upload.mockRestore();
+        }
+    });
+
     test("没有资源 ID 的生成视频上传一次，素材、节点和历史版本不写入本机临时地址", async () => {
         const storageKey = generationArtifactStorageKey("materialize:clip:0", "video", "alice");
         const blob = new Blob(["clip"], { type: "video/mp4" });

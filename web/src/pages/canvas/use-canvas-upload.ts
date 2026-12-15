@@ -56,7 +56,7 @@ type CanvasUploadProgress = {
     fail: (detail?: string) => void;
 };
 
-type QueuedCanvasUpload = CanvasUploadQueueItem & { layoutBatch: CanvasMediaGridLayout; placed: boolean };
+type QueuedCanvasUpload = CanvasUploadQueueItem & { layoutBatch: CanvasMediaGridLayout; placed: boolean; localKey?: string };
 type BatchUploadFile = { nodeId: string; file: File };
 
 type FileNodeUploadOptions = {
@@ -72,7 +72,7 @@ type FileNodeUploadOptions = {
     quiet?: {
         nodeId: string;
         onProgress?: (percent: number) => void;
-        onLocalOnly?: () => void;
+        onLocalOnly?: (key: string, reason?: string) => void;
         onSyncPending?: () => void;
         onError?: (details: string) => void;
     };
@@ -363,10 +363,12 @@ export function useCanvasUpload({
                 };
                 progress.update(translate("canvasPage.upload.uploadingAndSyncing"), 2);
                 const uploadKey = canvasUploadStorageKey(canvasId, id, placeholder.type, uploadId);
+                let remoteUploadError: string | undefined;
                 let metadata: CanvasNodeData["metadata"];
                 if (placeholder.type === CanvasNodeType.Image) {
                     const naturalSize = { width: placeholder.metadata?.naturalWidth || 0, height: placeholder.metadata?.naturalHeight || 0 };
                     const uploaded = await uploadImage(file, onProgress, naturalSize, uploadKey);
+                    remoteUploadError = uploaded.remoteUploadError;
                     metadata = imageMetadata({ ...uploaded, ...naturalSize });
                 } else if (placeholder.type === CanvasNodeType.Text) {
                     const content = await file.text();
@@ -374,6 +376,7 @@ export function useCanvasUpload({
                     metadata = { content, prompt: content, storageKey: resourceStorageKey(resource.id), mimeType: file.type || "text/plain", bytes: file.size, status: "success" };
                 } else {
                     const media = await uploadMediaFile(file, placeholder.type === CanvasNodeType.Video ? "video" : "audio", onProgress, uploadKey);
+                    remoteUploadError = media.remoteUploadError;
                     metadata = placeholder.type === CanvasNodeType.Video ? videoMetadata(media) : audioMetadata(media);
                 }
                 if (!isCurrent()) return null;
@@ -441,8 +444,8 @@ export function useCanvasUpload({
                 if (domainProjectId) progress.update(translate("canvasPage.upload.writingProjectAssets"), 4);
                 const persisted = await persistMediaNode(node);
                 const localOnly = metadata.storageKey && !resourceIdFromStorageKey(metadata.storageKey);
+                if (localOnly || !persisted.persisted || persisted.syncPending) scheduleUploadRecoveryRef.current?.();
                 if (!localOnly && (!persisted.persisted || persisted.syncPending)) {
-                    scheduleUploadRecoveryRef.current?.();
                     batch?.onSyncPending();
                     options.quiet?.onSyncPending?.();
                 }
@@ -458,8 +461,8 @@ export function useCanvasUpload({
                 );
                 if (localOnly) {
                     if (batch) batch.onLocalOnly();
-                    else if (options.quiet?.onLocalOnly) options.quiet.onLocalOnly();
-                    else if (!options.quiet) message.warning(translate("canvasPage.upload.fileSavedLocalOnly"));
+                    else if (options.quiet?.onLocalOnly) options.quiet.onLocalOnly(uploadKey, remoteUploadError);
+                    else if (!options.quiet) message.warning([translate("canvasPage.upload.fileSavedLocalOnly"), remoteUploadError].filter(Boolean).join(" · "));
                 }
                 return id;
             } catch (error) {
@@ -528,7 +531,7 @@ export function useCanvasUpload({
                     const persisted = await persistMediaNode(node);
                     pending ||= persisted.syncPending;
                     if (isCurrent() && persisted.persisted && !persisted.syncPending) {
-                        updateUploadQueue((current) => current.map((item) => (item.nodeId === node.id && item.syncPending ? { ...item, syncPending: undefined } : item)));
+                        updateUploadQueue((current) => current.map((item) => (item.nodeId === node.id && (item.syncPending || item.localOnly) ? { ...item, syncPending: undefined, localOnly: undefined, localKey: undefined, error: undefined } : item)));
                     }
                 } finally {
                     stopTracking();
@@ -560,7 +563,7 @@ export function useCanvasUpload({
                         if (!original || activeUploadsRef.current.has(original.id)) continue;
                         const result = byId.get(original.id);
                         if (!result) {
-                            if (original.metadata?.fileUploadId && original.metadata.fileUpload === "uploading" && retryCount < retryDelays.length) {
+                            if (original.metadata?.fileUploadId && (original.metadata.fileUpload === "uploading" || isLocalStorageKey(original.metadata.storageKey || "")) && retryCount < retryDelays.length) {
                                 pending = true;
                             } else if (original.metadata?.fileUpload) {
                                 setNodes((current) => current.map((node) => (node === original ? interruptFileUpload(node) : node)));
@@ -726,12 +729,17 @@ export function useCanvasUpload({
                 const nextItem = uploadQueueRef.current.find((item) => item.status === "queued");
                 if (!nextItem?.placed) break;
                 const { nodeId, layoutBatch } = nextItem;
+                // 重传沿用原上传标识。已经同步或被替换的节点不能被旧队列中的文件覆盖。
+                if (nextItem.localKey && !nodesRef.current.some((node) => node.id === nodeId && node.metadata?.fileUploadId && node.metadata.storageKey === nextItem.localKey)) {
+                    updateUploadQueue((current) => current.filter((item) => item.id !== nextItem.id));
+                    continue;
+                }
                 uploadQueueWorkersRef.current += 1;
                 updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "uploading", percent: 0, localOnly: undefined, error: undefined } : entry)));
 
                 void (async () => {
                     let errorDetails: string | undefined;
-                    let savedLocalOnly = false;
+                    let localKey: string | undefined;
                     let syncPending = false;
                     try {
                         const createdId = await createFileNode(nextItem.file, nextItem.position, undefined, {
@@ -743,8 +751,9 @@ export function useCanvasUpload({
                                     if (!isCurrent()) return;
                                     updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id && entry.status === "uploading" ? { ...entry, percent } : entry)));
                                 },
-                                onLocalOnly: () => {
-                                    savedLocalOnly = true;
+                                onLocalOnly: (key, reason) => {
+                                    localKey = key;
+                                    errorDetails = reason;
                                 },
                                 onSyncPending: () => {
                                     syncPending = true;
@@ -756,7 +765,7 @@ export function useCanvasUpload({
                         });
                         if (!isCurrent()) return;
                         if (createdId) {
-                            updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "done", percent: 100, localOnly: savedLocalOnly, syncPending, error: undefined } : entry)));
+                            updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "done", percent: 100, localOnly: Boolean(localKey), localKey, syncPending, error: errorDetails } : entry)));
                         } else if (!errorDetails && !nodesRef.current.some((node) => node.id === nodeId)) {
                             updateUploadQueue((current) => current.filter((entry) => entry.id !== nextItem.id));
                         } else {
@@ -869,7 +878,7 @@ export function useCanvasUpload({
 
     const retryUploadQueue = useCallback(
         (id?: string) => {
-            const retrying = uploadQueueRef.current.filter((item) => item.status === "error" && (!id || item.id === id));
+            const retrying = uploadQueueRef.current.filter((item) => (item.status === "error" || (item.status === "done" && item.localOnly)) && (!id || item.id === id));
             if (!retrying.length) return;
             const retryIds = new Set(retrying.map((item) => item.nodeId));
             setNodes((current) => current.map((node) => (retryIds.has(node.id) && node.metadata?.fileUpload === "error" ? { ...node, metadata: { ...node.metadata, fileUpload: "queued", errorDetails: undefined } } : node)));
@@ -880,7 +889,7 @@ export function useCanvasUpload({
     );
 
     const clearCompletedUploadQueue = useCallback(() => {
-        const next = updateUploadQueue((current) => current.filter((item) => item.status !== "done" || item.syncPending));
+        const next = updateUploadQueue((current) => current.filter((item) => item.status !== "done" || item.syncPending || item.localOnly));
         if (next.length === 0) {
             uploadBatchLayoutRef.current = createCanvasMediaGridLayout(getCanvasCenter());
         }

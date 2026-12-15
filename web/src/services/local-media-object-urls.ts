@@ -13,13 +13,18 @@ export function assertLocalMediaSession(session: MediaSession) {
     if (session.generation !== generation || session.scope !== getActiveUserScope()) throw new DOMException("媒体所属账号已切换", "AbortError");
 }
 
+// 上传幂等键会随画布传递，IndexedDB 和对象 URL 额外绑定浏览器当前成员身份。
+export function localMediaKey(key: string, scope = getActiveUserScope()) {
+    return `${encodeURIComponent(scope)}:${key}`;
+}
+
 export function peekLocalMediaObjectUrl(kind: "image" | "media", key: string) {
-    return entries.get(`${getActiveUserScope()}:${kind}:${key}`)?.current || "";
+    return entries.get(localMediaKey(`${kind}:${key}`))?.current || "";
 }
 
 export function storeLocalMediaObjectUrl(kind: "image" | "media", key: string, blob: Blob, session: MediaSession, options: { replace?: boolean; url?: string } = {}) {
     assertLocalMediaSession(session);
-    const id = `${session.scope}:${kind}:${key}`;
+    const id = localMediaKey(`${kind}:${key}`, session.scope);
     const previous = entries.get(id);
     if (previous && !options.replace) return previous.current;
     const url = options.url || URL.createObjectURL(blob);
@@ -30,13 +35,10 @@ export function storeLocalMediaObjectUrl(kind: "image" | "media", key: string, b
     return url;
 }
 
-export function releaseLocalMediaObjectUrls(kind: "image" | "media", key: string) {
-    const suffix = `:${kind}:${key}`;
-    for (const [id, entry] of entries) {
-        if (!id.endsWith(suffix)) continue;
-        entry.versions.forEach((url) => URL.revokeObjectURL(url));
-        entries.delete(id);
-    }
+export function releaseLocalMediaObjectUrls(kind: "image" | "media", key: string, scope: string) {
+    const id = localMediaKey(`${kind}:${key}`, scope);
+    entries.get(id)?.versions.forEach((url) => URL.revokeObjectURL(url));
+    entries.delete(id);
 }
 
 /** 只回收会话地址，不删除 IndexedDB 中尚未上传的原件。 */

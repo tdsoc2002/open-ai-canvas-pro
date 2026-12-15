@@ -53,7 +53,8 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
 
     const queuedCount = items.filter((item) => item.status === "queued").length;
     const uploadingCount = items.filter((item) => item.status === "uploading").length;
-    const doneCount = items.filter((item) => item.status === "done" && !item.syncPending).length;
+    const doneCount = items.filter((item) => item.status === "done" && !item.syncPending && !item.localOnly).length;
+    const localCount = items.filter((item) => item.status === "done" && item.localOnly).length;
     const savingCount = items.filter((item) => item.status === "done" && item.syncPending).length;
     const failedCount = items.filter((item) => item.status === "error").length;
     const activeCount = queuedCount + uploadingCount;
@@ -164,11 +165,12 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                     {uploadingCount > 0 ? <span>· 上传中 {uploadingCount}</span> : null}
                                     {queuedCount > 0 ? <span>· 排队 {queuedCount}</span> : null}
                                     {doneCount > 0 ? <span>· 已完成 {doneCount}</span> : null}
+                                    {localCount > 0 ? <span>· 仅本机 {localCount}</span> : null}
                                     {savingCount > 0 ? <span>· 待保存 {savingCount}</span> : null}
                                     {failedCount > 0 ? <span className="text-status-error">· 失败 {failedCount}</span> : null}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-3 text-[var(--fs-label)]">
-                                    {failedCount > 0 ? (
+                                    {failedCount + localCount > 0 ? (
                                         <button type="button" onClick={() => onRetry()} className="cursor-pointer font-medium text-foreground/75 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                                             全部重试
                                         </button>
@@ -208,7 +210,7 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                                             <span className="block h-full rounded-full bg-status-loading motion-safe:transition-[width] motion-safe:duration-150" style={{ width: `${Math.max(6, item.percent ?? 8)}%` }} />
                                                         </span>
                                                     ) : null}
-                                                    {item.status === "error" && item.error ? (
+                                                    {(item.status === "error" || item.localOnly) && item.error ? (
                                                         <span className="min-w-0 truncate text-status-error" title={item.error}>
                                                             · {item.error}
                                                         </span>
@@ -225,7 +227,7 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                                 ) : (
                                                     <StatusBadge tone="error" size="sm" label="失败" title={item.error} />
                                                 )}
-                                                {item.status === "error" ? (
+                                                {item.status === "error" || (item.status === "done" && item.localOnly) ? (
                                                     <button
                                                         type="button"
                                                         title={`重试 ${item.file.name}`}
@@ -273,11 +275,11 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                 后台继续
                             </Button>
                         </>
-                    ) : failedCount > 0 ? (
+                    ) : failedCount + localCount > 0 ? (
                         <>
                             <Button onClick={onClose}>关闭</Button>
                             <Button type="primary" icon={<RotateCw className="size-3.5" />} onClick={() => onRetry()}>
-                                重试失败项（{failedCount}）
+                                重试上传（{failedCount + localCount}）
                             </Button>
                         </>
                     ) : (

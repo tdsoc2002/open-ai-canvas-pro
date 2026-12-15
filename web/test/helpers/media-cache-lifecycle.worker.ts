@@ -264,6 +264,7 @@ async function run(scenario: string) {
         assert.equal(stored("resource_blobs").has("owner:skipped:file"), false);
     } else if (scenario === "local-ownership" || scenario === "local-scope" || scenario === "upload-errors") {
         const images = await import("../../src/services/image-storage");
+        const { localMediaKey } = await import("../../src/services/local-media-object-urls");
         const media = await import("../../src/services/file-storage");
         if (scenario === "local-ownership") {
             for (const [kind, set, resolve, cleanup, store] of [
@@ -271,25 +272,36 @@ async function run(scenario: string) {
                 ["video", media.setMediaBlob, media.resolveMediaUrl, media.cleanupUnusedMedia, "media_files"],
             ] as const) {
                 const key = `${kind}:owner:replace`;
+                const team = "owner:team:a:member:member-a";
+                scope.setActiveUserScope(team);
+                const teamUrl = await set(key, blob);
+                scope.setActiveUserScope("owner");
+                assert.equal(await resolve(key), "");
                 const old = await set(key, blob);
                 const next = await set(key, new Blob(["next"]));
                 assert.notEqual(old, next);
                 assert.equal(revoked.includes(old), false);
                 assert.equal(await resolve(key), next);
                 await cleanup({ storageKey: key }, "owner");
-                assert.ok(stored(store).has(key));
+                assert.ok(stored(store).has(localMediaKey(key)));
                 assert.equal(revoked.includes(next), false);
                 await cleanup({}, "owner");
-                assert.equal(stored(store).has(key), false);
+                assert.equal(stored(store).has(localMediaKey(key)), false);
                 assert.ok(revoked.includes(old));
                 assert.ok(revoked.includes(next));
+                assert.ok(stored(store).has(localMediaKey(key, team)));
+                assert.equal(revoked.includes(teamUrl), false);
+                scope.setActiveUserScope(team);
+                await cleanup({});
+                assert.ok(revoked.includes(teamUrl));
+                scope.setActiveUserScope("owner");
             }
         } else if (scenario === "local-scope") {
             const key = "image:owner:pending";
             const url = await images.setImageBlob(key, blob);
             cache.clearResourceBlobCache();
             assert.ok(revoked.includes(url));
-            assert.ok(stored("image_files").has(key));
+            assert.ok(stored("image_files").has(localMediaKey(key)));
             const gate = deferred<unknown>();
             hooks.read = () => gate.promise;
             const pending = images.resolveImageUrl(key);
@@ -305,7 +317,7 @@ async function run(scenario: string) {
             };
             const pending = await images.uploadImage(blob, undefined, { width: 1, height: 1 });
             assert.equal(pending.pendingRemoteUpload, true);
-            assert.ok(stored("image_files").has(pending.storageKey));
+            assert.ok(stored("image_files").has(localMediaKey(pending.storageKey)));
             assert.equal(revoked.includes(pending.url), false);
             hooks.write = async () => {
                 throw new Error("disk unavailable");

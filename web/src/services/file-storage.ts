@@ -7,7 +7,7 @@ import { captureVideoPoster, detectVideoAudioTrackFromBlob } from "@/lib/video-p
 import { getResourceAccess, resolveResourceAccessURL, resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey, ResourceUploadError, uploadResourceFile, type ResourceAccessVariant } from "@/services/api/resources";
 import { uploadImage, type UploadedImage } from "@/services/image-storage";
 import { getCachedResourceBlob, primeResourceBlobCache } from "@/services/resource-blob-cache";
-import { assertLocalMediaSession, localMediaSession, peekLocalMediaObjectUrl, releaseLocalMediaObjectUrls, storeLocalMediaObjectUrl } from "@/services/local-media-object-urls";
+import { assertLocalMediaSession, localMediaKey, localMediaSession, peekLocalMediaObjectUrl, releaseLocalMediaObjectUrls, storeLocalMediaObjectUrl } from "@/services/local-media-object-urls";
 
 export type UploadedFile = {
     url: string;
@@ -34,7 +34,7 @@ const store = localforage.createInstance({ name: "yingce", storeName: "media_fil
 export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?: (uploadedBytes: number, totalBytes: number) => void, uploadKey?: string): Promise<UploadedFile> {
     // 直传和失败后的本地同步必须复用同一上传身份，避免响应丢失后创建第二个对象。
     const session = localMediaSession();
-    const storageKey = uploadKey ?? `${prefix}:${session.scope}:${nanoid()}`;
+    const storageKey = uploadKey ?? `${prefix}:local:${nanoid()}`;
     const blob = input;
     const previewUrl = URL.createObjectURL(blob);
     let retainPreviewUrl = false;
@@ -77,6 +77,7 @@ export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?:
         }
 
         let poster: UploadedImage | undefined;
+        assertLocalMediaSession(session);
         if (captured?.poster) {
             try {
                 poster = await uploadImage(captured.poster);
@@ -96,7 +97,7 @@ export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?:
         let remoteUploadError = "";
         try {
             const kind = blob.type.startsWith("video/") ? "video" : blob.type.startsWith("audio/") ? "audio" : "file";
-            const resource = await uploadResourceFile(blob, kind, { ...meta, fileName: input instanceof File ? input.name : undefined, idempotencyKey: storageKey }, onProgress);
+            const resource = await uploadResourceFile(blob, kind, { ...meta, fileName: input instanceof File ? input.name : undefined, idempotencyKey: storageKey, expectedUserId: session.scope }, onProgress);
             assertLocalMediaSession(session);
             try {
                 await primeResourceBlobCache(resourceStorageKey(resource.id), blob);
@@ -120,14 +121,14 @@ export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?:
             };
         } catch (error) {
             // 与图片上传同一套判定：永久性失败必须当场暴露，不能混进“稍后自动同步”。
-            if (error instanceof ResourceUploadError && error.permanent) throw error;
-            remoteUploadError = error instanceof Error ? error.message : "媒体直传失败";
+            if (!(error instanceof ResourceUploadError) || error.permanent) throw error;
+            remoteUploadError = error.message;
         }
 
         // 瞬时失败退回本机：文件仍可用，且云端数据同步会用同一幂等键重传。
         const peaks = await waveform;
         assertLocalMediaSession(session);
-        await store.setItem(storageKey, blob);
+        await store.setItem(localMediaKey(storageKey, session.scope), blob);
         storeLocalMediaObjectUrl("media", storageKey, blob, session, { replace: true, url: previewUrl });
         retainPreviewUrl = true;
         return { url: previewUrl, storageKey, bytes: blob.size, mimeType: blob.type || "application/octet-stream", ...meta, waveform: peaks, preview: poster, pendingRemoteUpload: true, remoteUploadError };
@@ -147,7 +148,7 @@ export async function resolveMediaUrl(storageKey?: string, fallback = "", varian
     const session = localMediaSession();
     const cached = peekLocalMediaObjectUrl("media", storageKey);
     if (cached) return cached;
-    const blob = await store.getItem<Blob>(storageKey);
+    const blob = await store.getItem<Blob>(localMediaKey(storageKey, session.scope));
     assertLocalMediaSession(session);
     if (!blob) return fallback;
     return storeLocalMediaObjectUrl("media", storageKey, blob, session);
@@ -160,35 +161,39 @@ export function resolveVideoMediaUrl(storageKey?: string, fallback = "") {
 
 export async function getMediaBlob(storageKey: string) {
     if (resourceIdFromStorageKey(storageKey)) return getCachedResourceBlob(storageKey);
-    return store.getItem<Blob>(storageKey);
+    const session = localMediaSession();
+    const blob = await store.getItem<Blob>(localMediaKey(storageKey, session.scope));
+    assertLocalMediaSession(session);
+    return blob;
 }
 
 export async function setMediaBlob(storageKey: string, blob: Blob) {
     if (resourceIdFromStorageKey(storageKey)) return primeResourceBlobCache(storageKey, blob);
     const session = localMediaSession();
-    await store.setItem(storageKey, blob);
+    await store.setItem(localMediaKey(storageKey, session.scope), blob);
     return storeLocalMediaObjectUrl("media", storageKey, blob, session, { replace: true });
 }
 
-export async function deleteStoredMedia(keys: Iterable<string>) {
+export async function deleteStoredMedia(keys: Iterable<string>, scope = getActiveUserScope()) {
     await Promise.all(
         Array.from(new Set(keys)).map(async (key) => {
             if (resourceIdFromStorageKey(key)) return;
-            await store.removeItem(key);
-            releaseLocalMediaObjectUrls("media", key);
+            await store.removeItem(localMediaKey(key, scope));
+            releaseLocalMediaObjectUrls("media", key, scope);
         }),
     );
 }
 
 export async function cleanupUnusedMedia(usedData: unknown, scope = getActiveUserScope()) {
     const usedKeys = collectMediaStorageKeys(usedData);
-    const currentScope = scope;
+    const prefix = localMediaKey("", scope);
     const unused: string[] = [];
     await store.iterate((_value, key) => {
-        const parts = key.split(":");
-        if (parts.length >= 3 && parts[1] === currentScope && !usedKeys.has(key)) unused.push(key);
+        if (!key.startsWith(prefix)) return;
+        const storageKey = key.slice(prefix.length);
+        if (!usedKeys.has(storageKey)) unused.push(storageKey);
     });
-    await deleteStoredMedia(unused);
+    await deleteStoredMedia(unused, scope);
 }
 
 export function collectMediaStorageKeys(value: unknown, keys = new Set<string>()) {

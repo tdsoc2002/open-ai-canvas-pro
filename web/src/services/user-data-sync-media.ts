@@ -7,13 +7,14 @@ import { getImageBlob } from "@/services/image-storage";
 import { getMediaBlob } from "@/services/file-storage";
 import { isUsableGenerationMedia } from "@/services/generation-artifact-sink";
 import { rebaseCanvasBatchInputSignatures } from "@/lib/canvas/canvas-batch-input-signature";
+import { getActiveUserScope } from "@/lib/user-scope";
 
 export function numberValue(value: unknown) {
     const number = Number(value);
     return Number.isFinite(number) && number > 0 ? number : undefined;
 }
 
-export const LOCAL_STORAGE_KEY_PATTERN = /^(image|video|audio|file|video-reference|audio-reference|generation-video):/;
+export const LOCAL_STORAGE_KEY_PATTERN = /^(image|video|audio|file|video-reference|audio-reference|generation-video|create-upload):/;
 
 export function collectLocalMediaKeys(value: unknown, set = new Set<string>()): string[] {
     if (!value || typeof value !== "object") return [...set];
@@ -139,11 +140,12 @@ export function inlineMediaDataUrl(payload: Record<string, unknown>) {
 }
 
 export async function uploadInlineDataUrl(dataUrl: string, identity: string) {
+    const scope = getActiveUserScope();
     const response = await fetch(dataUrl);
     if (!response.ok) throw new Error("内嵌媒体读取失败");
     const blob = await response.blob();
     const kind: "image" | "video" | "audio" | "file" = blob.type.startsWith("image/") ? "image" : blob.type.startsWith("video/") ? "video" : blob.type.startsWith("audio/") ? "audio" : "file";
-    const resource = await uploadResourceFile(blob, kind, { idempotencyKey: identity });
+    const resource = await uploadResourceFile(blob, kind, { idempotencyKey: identity, expectedUserId: scope });
     return resourceStorageKey(resource.id);
 }
 
@@ -172,6 +174,7 @@ export async function getLocalMediaBlob(storageKey: string) {
 }
 
 export async function uploadLocalStorageKey(storageKey: string, payload: Record<string, unknown>) {
+    const scope = getActiveUserScope();
     const blob = await getLocalMediaBlob(storageKey);
     if (!blob) throw new MissingLocalMediaError(storageKey);
     const kind = blob.type.startsWith("image/") ? "image" : blob.type.startsWith("video/") ? "video" : blob.type.startsWith("audio/") ? "audio" : "file";
@@ -181,6 +184,7 @@ export async function uploadLocalStorageKey(storageKey: string, payload: Record<
         height: numberValue(payload.naturalHeight) || numberValue(payload.height),
         durationMs: numberValue(payload.durationMs),
         idempotencyKey: storageKey,
+        expectedUserId: scope,
     });
     return resourceStorageKey(resource.id);
 }

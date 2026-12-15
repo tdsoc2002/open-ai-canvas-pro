@@ -10,6 +10,7 @@ for (const [key, value] of Object.entries({
     document: dom.document,
     navigator: dom.navigator,
     localStorage: dom.localStorage,
+    sessionStorage: dom.sessionStorage,
     HTMLElement: dom.HTMLElement,
     SVGElement: dom.SVGElement,
     Element: dom.Element,
@@ -52,7 +53,7 @@ const antd = await import("antd");
 const imageStorage = await import("@/services/image-storage");
 const fileStorage = await import("@/services/file-storage");
 const resources = await import("@/services/api/resources");
-const { setActiveUserScope } = await import("@/lib/user-scope");
+const { scopedStorageKey, setActiveUserScope } = await import("@/lib/user-scope");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { CanvasNodeType } = await import("@/types/canvas");
 const { canvasNodeToAsset } = await import("@/lib/canvas/canvas-node-asset");
@@ -284,7 +285,16 @@ test("粘贴错列的独立媒体重排为同一网格，带连线的组保留�
     }));
     setNodes(sourceNodes);
     const paste = (nodes: CanvasNodeData[], connections: CanvasConnection[]) => {
-        expect(operations.restoreCopiedNodesFromText(`open-ai-canvas-nodes-json:${JSON.stringify({ nodes, connections })}`)).toBe(true);
+        connectionsRef.current = connections;
+        operations.copyNodesToClipboard(new Set(nodes.map((node) => node.id)));
+        connectionsRef.current = [];
+        const { marker } = JSON.parse(sessionStorage.getItem(scopedStorageKey("open-ai-canvas:nodes-clipboard"))!);
+        expect(operations.restoreCopiedNodesFromText(marker + "-stale")).toBe(false);
+        setActiveUserScope("another-upload-user");
+        expect(operations.restoreCopiedNodesFromText(marker)).toBe(false);
+        expect(operations.pasteCopiedNodes()).toBe(false);
+        setActiveUserScope("upload-behavior-test");
+        expect(operations.restoreCopiedNodesFromText(marker)).toBe(true);
         expect(operations.pasteCopiedNodes()).toBe(true);
     };
     await act(async () => paste(sourceNodes, []));
