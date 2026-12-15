@@ -39,6 +39,31 @@ func TestTack2AICatalogTargetIsLimitedToOfficialOpenAIOrigin(t *testing.T) {
 	}
 }
 
+func TestTack2AICatalogImportsTopazAsVideoProcessing(t *testing.T) {
+	var item tack2aiCatalogModel
+	if err := json.Unmarshal([]byte(`{
+		"id":"topaz-starlight2.6","supported_endpoint_types":["openai-video"],
+		"x_td":{"contract_id":"td.video-upscale.v1","modalities":["video"],"operations":["video_upscale"],
+			"inputs":{"videos":{"max":1}},"reference_media":{"max_video_seconds":75},
+			"result":{"resource":"video","content_endpoint":"/v1/videos/{task_id}/content"}}
+	}`), &item); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
+	draft := svc.parseTack2AICatalog("channel", []tack2aiCatalogModel{item}).drafts[item.ID]
+	if draft.info.Protocol != tack2aiTopazProtocol || draft.info.Fingerprint == "" || draft.info.UnavailableReason != "" {
+		t.Fatalf("unexpected Topaz draft: %#v", draft.info)
+	}
+	config, err := DecodeModelCapabilityConfig(draft.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if video := config.Video; video == nil || video.Processing == nil || video.Processing.MaxSourceSeconds != 75 ||
+		video.DefaultOperation != VideoProcessingOperationEnhance || video.References.MaxVideos != 1 || len(video.Resolutions) != 0 {
+		t.Fatalf("unexpected Topaz capability: %#v", video)
+	}
+}
+
 func TestTack2AICatalogImageProfilesBuildTheDeclaredWireShape(t *testing.T) {
 	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
 	var payload struct{ Data []tack2aiCatalogModel }

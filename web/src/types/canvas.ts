@@ -571,6 +571,8 @@ export type CanvasNodeMetadata = {
         fps?: number;
         bitrateLevel?: "low" | "medium" | "high";
         bitrate?: number;
+        scale?: number;
+        enhancementStrength?: number;
     };
     /** 相对深度视频任务参数，供结果节点重试使用。 */
     videoDepth?: { sourceNodeId: string; model: string };

@@ -2,12 +2,11 @@
 
 ## 插件身份与配置
 
-- 插件 ID `tack2ai`，版本 `1.1.0`，清单 `yingce.plugin/v2`。
+- 插件 ID `tack2ai`，版本 `1.2.0`，清单 `yingce.plugin/v2`。
 - `apiKey`：必填 secret，由渠道保存，宿主以 `Authorization: Bearer ...` 注入；包中没有凭据。
 - 默认地址：`https://ai.tack2ai.cn`。地址填站点根地址或 `/v1` 均使用宿主路径拼接规则；不包含查询参数密钥。
-- `tack2ai-chat`、`tack2ai-image`、`tack2ai-video`、`tack2ai-audio` 提供生成协议。`tack2ai-image-upscale` 用于画布和系统渠道。
-- create 携带宿主稳定的 `Idempotency-Key` 和 `X-Canvas-Task-ID`，仅作为网关去重标识，不写入业务正文。不声明 `idempotentCreate`，不自动重试创建。
-- 不发送 `X-TD-Contract`，不依赖供应商专用接口或宿主 `host:` 执行器。
+- `tack2ai-chat`、`tack2ai-image`、`tack2ai-video`、`tack2ai-audio` 提供生成协议。`tack2ai-image-upscale` 和 `tack2ai-video-upscale` 用于画布和系统渠道。
+- 异步创建使用宿主稳定的 `Idempotency-Key` 作为网关去重标识。轮询和恢复查询原任务。
 
 ## 文字：tack2ai-chat
 
@@ -36,6 +35,13 @@
 
 - `POST /v1/tools/tasks` 提交 `model`、`image_url` 和 `multiple`，用宿主的 `Idempotency-Key`。一张 PNG、JPEG 或 WebP 源图最多 6 MiB。
 - `GET /v1/tools/tasks/{id}` 按 `data.status` 查询。完成后调用 `GET /v1/tools/tasks/{id}/download` 获取 `data.url`，再按临时链接下载并保存图片。
+
+## 视频超分
+
+- `POST /v1/videos` 使用 `X-TD-Contract: td.video-upscale.v1`，提交 `model: topaz-starlight2.6` 和一条 `input.media` 素材，素材含 `type: reference_video` 与网关可访问的 `url`。
+- 可选数值 `parameters.scale`、`parameters.enhancement_strength` 使用用户填写的值，两项都留空时采用模型默认值。
+- `GET /v1/videos/{id}` 查询原任务，完成后从 `GET /v1/videos/{id}/content` 鉴权下载，由宿主归档。
+- 宿主按保存的源视频实测时长锁定费用。时长上限取网关目录和画布的较小值。
 
 ## 视频：tack2ai-video
 
@@ -2372,7 +2378,7 @@
                   "$ne": [
                     {
                       "$trim": {
-                        "$ref": "request.videos.0.value"
+                        "$ref": "request.videos.0.url"
                       }
                     },
                     ""
@@ -2402,7 +2408,7 @@
                 {
                   "type": "reference_video",
                   "url": {
-                    "$ref": "request.videos.0.value"
+                    "$ref": "request.videos.0.url"
                   }
                 }
               ]

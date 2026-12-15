@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertCircle, ArrowRight } from "@/components/ui/icons";
+import { Button, Slider } from "antd";
+import { AlertCircle, ArrowRight, RotateCcw } from "@/components/ui/icons";
 import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -56,6 +57,8 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const [preferredResolution, selectResolution] = useCanvasToolPreference("video-enhance-resolution", model);
     const [preferredFps, selectFps] = useCanvasToolPreference("video-enhance-fps", model);
     const [preferredBitrate, setBitrateLevel] = useCanvasToolPreference("video-enhance-bitrate", model);
+    const [scale, setScale] = useState<number>();
+    const [enhancementStrength, setEnhancementStrength] = useState<number>();
     const profile = useMemo(() => videoEnhanceProfile(config, model), [config, model]);
     const sourceShortEdge = Math.min(node.metadata?.naturalWidth || 0, node.metadata?.naturalHeight || 0);
     const resolutionOptions = profile.resolutions.map((value) => {
@@ -66,7 +69,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     });
     const defaultResolution = resolutionOptions.find((item) => item.value === profile.defaultResolution && !item.disabled)?.value || resolutionOptions.find((item) => !item.disabled)?.value || "";
     const resolution = resolutionOptions.find((item) => item.value === preferredResolution && !item.disabled)?.value ?? defaultResolution;
-    const userSelectFps = !profile.templateOutput && profile.processing.fpsPolicy === "user_select";
+    const userSelectFps = !profile.templateOutput && !profile.topaz && profile.processing.fpsPolicy === "user_select";
     const fpsOptions = profile.processing.fpsOptions || [];
     const fps = fpsOptions.find((value) => String(value) === preferredFps) ?? fpsOptions[0];
     const bitrateLevel = bitrateLevelOptions.find((item) => item.value === preferredBitrate)?.value ?? "medium";
@@ -100,8 +103,12 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
         return () => controller.abort();
     }, [needsSourcePreparation, source]);
 
-    const params: VideoEnhanceParams = profile.templateOutput ? { model, resolution: "" } : { model, resolution, ...(userSelectFps && fps ? { fps } : {}), ...(profile.supportsBitrate ? { bitrateLevel } : {}) };
-    const ready = Boolean(model && (profile.templateOutput || resolution) && !sourceError && (!userSelectFps || fps));
+    const params: VideoEnhanceParams = profile.topaz
+        ? { model, resolution: "", scale, enhancementStrength }
+        : profile.templateOutput
+          ? { model, resolution: "" }
+          : { model, resolution, ...(userSelectFps && fps ? { fps } : {}), ...(profile.supportsBitrate ? { bitrateLevel } : {}) };
+    const ready = Boolean(model && (profile.templateOutput || profile.topaz || resolution) && !sourceError && (!userSelectFps || fps));
     const needsQuote = creditsEnabled || !profile.templateOutput;
     const quoteRequest = ready && needsQuote ? videoEnhanceQuoteRequest(config, params, { resourceId: preparedResourceId, durationMs: source.durationMs }) : undefined;
     const quoteKey = JSON.stringify(quoteRequest || null);
@@ -116,7 +123,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
         quoteModel(quoteRequest, controller.signal)
             .then(({ quote: next }) => {
                 if (controller.signal.aborted) return;
-                if (quoteRequest.sourceVideoResourceId && !next.videoEnhancement) throw new Error("无法获取源视频帧率和报价");
+                if (quoteRequest.sourceVideoResourceId && !next.videoEnhancement) throw new Error("无法获取源视频规格和报价");
                 setQuoteResult({ key: quoteKey, quote: next });
             })
             .catch((error) => {
@@ -133,7 +140,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const height = node.metadata?.naturalHeight;
     const cost = creditsEnabled && quote ? formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true }) : undefined;
     const quoteText = creditsEnabled && quote ? modelQuoteDescription(quote) : undefined;
-    const quoteTitle = quote?.billingMode === "per_second" && quoteText ? `${quoteText}。完成后按实际${sourceSpec ? "输出规格和" : "输出"}时长结算，多退少补` : quoteText;
+    const quoteTitle = quote?.billingMode === "per_second" && quoteText ? `${quoteText}。${profile.topaz ? "按源视频时长计费" : `完成后按实际${sourceSpec ? "输出规格和" : "输出"}时长结算，多退少补`}` : quoteText;
     const formatFps = (value: number) => `${value.toFixed(2).replace(/\.?0+$/, "")} fps`;
 
     const targetShortEdge = profile.templateOutput ? 0 : videoEnhanceResolutionShortEdge(resolution);
@@ -162,7 +169,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                 <div className="flex items-center justify-between gap-3">
                     <span className="text-left text-[var(--fs-caption)] text-muted-foreground">{probing && !creditsEnabled ? "正在读取源视频规格…" : ""}</span>
                     <div className="flex shrink-0 items-center gap-2">
-                        {cost !== undefined ? <span className="text-[var(--fs-caption)] text-muted-foreground">预估</span> : null}
+                        {cost !== undefined && !profile.topaz ? <span className="text-[var(--fs-caption)] text-muted-foreground">预估</span> : null}
                         <SubmitCostBadge cost={cost} costPending={creditsEnabled && probing} title={quoteTitle} />
                         <CancelBtn />
                         <OkBtn />
@@ -176,7 +183,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                     <div className="mt-0.5 truncate font-mono text-[var(--fs-body)] font-semibold tabular-nums">{width && height ? `${width} × ${height}` : "尺寸未知"}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[var(--fs-label)] text-muted-foreground tabular-nums">
                         <span>{durationText || "时长待识别"}</span>
-                        {sourceSpec ? (
+                        {sourceSpec && sourceSpec.sourceFps > 0 ? (
                             <>
                                 <span aria-hidden className="opacity-45">
                                     ·
@@ -200,6 +207,8 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                         <div className="mt-0.5 text-[var(--fs-body)] font-semibold">暂不可增强</div>
                     ) : profile.templateOutput ? (
                         <div className="mt-0.5 truncate text-[var(--fs-body)] font-semibold">腾讯云模板规格</div>
+                    ) : profile.topaz ? (
+                        <div className="mt-0.5 truncate text-[var(--fs-body)] font-semibold">{scale === undefined ? "Topaz 默认规格" : `${scale}×`}</div>
                     ) : (
                         <div className="mt-0.5 flex items-baseline gap-1.5 truncate font-mono tabular-nums">
                             <span className="text-[var(--fs-body)] font-semibold">{resolutionLabel || "—"}</span>
@@ -210,7 +219,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                             ) : null}
                         </div>
                     )}
-                    {!sourceError ? (
+                    {!sourceError && !profile.topaz ? (
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[var(--fs-label)] text-muted-foreground tabular-nums">
                             <span>{profile.templateOutput ? "按模板输出帧率" : outputFpsValue || "保持原帧率"}</span>
                             {profile.supportsBitrate ? (
@@ -241,7 +250,12 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                             {sourceError}
                         </Callout>
                     ) : null}
-                    {profile.templateOutput ? (
+                    {profile.topaz ? (
+                        <>
+                            <TopazSlider label="放大倍数" min={1} max={4} initial={2} suffix="×" value={scale} onChange={setScale} />
+                            <TopazSlider label="增强强度" min={0.5} max={1.5} initial={1} value={enhancementStrength} onChange={setEnhancementStrength} />
+                        </>
+                    ) : profile.templateOutput ? (
                         <OptionRow label="输出规格">
                             <div className="flex h-8 items-center rounded-[var(--r-md)] bg-foreground/4 px-3 text-[var(--fs-ui)] text-muted-foreground inset-ring inset-ring-foreground/8">由腾讯云增强模板决定</div>
                         </OptionRow>
@@ -277,6 +291,31 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                 </div>
             ) : null}
         </AppModal>
+    );
+}
+
+function TopazSlider({ label, min, max, initial, suffix = "", value, onChange }: { label: string; min: number; max: number; initial: number; suffix?: string; value?: number; onChange: (value?: number) => void }) {
+    const valueText = value === undefined ? "模型默认" : `${value.toFixed(1)}${suffix}`;
+    const resetLabel = `将${label}恢复为模型默认`;
+    return (
+        <OptionRow label={label}>
+            <div className="flex items-center gap-2">
+                <Slider
+                    className="min-w-0 flex-1"
+                    ariaLabelForHandle={label}
+                    ariaValueTextFormatterForHandle={() => valueText}
+                    min={min}
+                    max={max}
+                    step={0.1}
+                    value={value ?? initial}
+                    tooltip={{ open: false }}
+                    onChange={onChange}
+                    onChangeComplete={onChange}
+                />
+                <span className="w-16 text-right text-[var(--fs-ui)] whitespace-nowrap tabular-nums">{valueText}</span>
+                <Button type="text" size="small" aria-label={resetLabel} title={resetLabel} disabled={value === undefined} icon={<RotateCcw className="size-3.5" />} onClick={() => onChange(undefined)} />
+            </div>
+        </OptionRow>
     );
 }
 

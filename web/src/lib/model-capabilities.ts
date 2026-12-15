@@ -180,6 +180,7 @@ export type VideoProcessingConfig = {
 /** 与后端一致：轮询上限 1 小时，按 RTF≈20 估算源视频默认不超过 180 秒。 */
 export const DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS = 180;
 export const VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL = "volcengine-mediakit-enhance-video";
+export const TACK2AI_VIDEO_UPSCALE_PROTOCOL = "tack2ai-video-upscale";
 const VOLCENGINE_MEDIAKIT_ENHANCE_FAST_PROTOCOL = "volcengine-mediakit-enhance-video-fast";
 const VOLCENGINE_MEDIAKIT_ENHANCE_STANDARD_PROTOCOL = "volcengine-mediakit-enhance-video-standard";
 const VOLCENGINE_MEDIAKIT_ENHANCE_PROFESSIONAL_PROTOCOL = "volcengine-mediakit-enhance-video-professional";
@@ -740,9 +741,15 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.defaultOperation = "enhance";
         video.processing = { fpsPolicy: "keep_source", maxSourceSeconds: DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS };
     }
-    if (protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ERASE_SUBTITLES_PROTOCOL || protocol === VOLCENGINE_MEDIAKIT_ERASE_SUBTITLE_REGION_PROTOCOL || isTencentMpsProtocol(protocol)) {
+    if (
+        protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL ||
+        protocol === VOLCENGINE_MEDIAKIT_ERASE_SUBTITLES_PROTOCOL ||
+        protocol === VOLCENGINE_MEDIAKIT_ERASE_SUBTITLE_REGION_PROTOCOL ||
+        isTencentMpsProtocol(protocol) ||
+        protocol === TACK2AI_VIDEO_UPSCALE_PROTOCOL
+    ) {
         const depth = protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL;
-        const operation = depth ? "depth" : protocol === TENCENT_MPS_ENHANCE_PROTOCOL ? "enhance" : "erase_subtitles";
+        const operation = depth ? "depth" : protocol === TENCENT_MPS_ENHANCE_PROTOCOL || protocol === TACK2AI_VIDEO_UPSCALE_PROTOCOL ? "enhance" : "erase_subtitles";
         const maxSourceSeconds = depth ? MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS : DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS;
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };
         video.duration = { selection: "range", min: 1, max: maxSourceSeconds, step: 1, default: 5 };

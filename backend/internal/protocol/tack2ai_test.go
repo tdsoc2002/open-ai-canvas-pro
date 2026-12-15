@@ -43,6 +43,42 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 	}
 }
 
+func TestTack2AITopazTaskContract(t *testing.T) {
+	const providerID = "tack2ai-video-upscale"
+	adapter := officialPackageAdapter(t, "tack2ai.yingce-plugin", providerID)
+	ctx := context.Background()
+	request := GenerationRequest{
+		Capability: CapabilityVideo, Model: "topaz-starlight2.6",
+		Videos: []MediaReference{{URL: "https://example.com/source.mov"}},
+		Extra:  map[string]any{"idempotencyKey": "topaz-task"},
+	}
+	spec, err := adapter.BuildCreate(ctx, RequestContext{Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, spec)
+	input, _ := body["input"].(map[string]any)
+	media := manifestPathValue(input, "media.0")
+	if spec.Path != "/v1/videos" || spec.Headers["Idempotency-Key"] != "topaz-task" || spec.Headers["X-TD-Contract"] != "td.video-upscale.v1" ||
+		len(body) != 2 || body["model"] != request.Model || manifestPathValue(media, "type") != "reference_video" || manifestPathValue(media, "url") != request.Videos[0].URL {
+		t.Fatalf("unexpected Topaz create: %#v %#v", spec, body)
+	}
+	request.ProviderOptions = map[string]map[string]any{providerID: {"scale": 2.25, "enhancement_strength": 0}}
+	spec, err = adapter.BuildCreate(ctx, RequestContext{Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = manifestTestBody(t, spec)
+	if manifestPathValue(body, "parameters.scale") != 2.25 || manifestPathValue(body, "parameters.enhancement_strength") != float64(0) {
+		t.Fatalf("Topaz options were not preserved: %#v", body)
+	}
+	poll := PollContext{Model: request.Model, TaskID: "topaz-id"}
+	result, err := adapter.(ResultAdapter).BuildResult(ctx, poll)
+	if err != nil || result.Path != "/v1/videos/topaz-id/content" {
+		t.Fatalf("unexpected Topaz download: %#v, %v", result, err)
+	}
+}
+
 func TestTack2AIImageUpscaleTaskContract(t *testing.T) {
 	adapter := officialPackageAdapter(t, "tack2ai.yingce-plugin", "tack2ai-image-upscale")
 	ctx := context.Background()

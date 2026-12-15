@@ -1,4 +1,4 @@
-import { DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS, TENCENT_MPS_ENHANCE_PROTOCOL, modelCapabilityConfigFor, supportsMediaKit2KSource, type VideoProcessingConfig } from "@/lib/model-capabilities";
+import { DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS, TACK2AI_VIDEO_UPSCALE_PROTOCOL, TENCENT_MPS_ENHANCE_PROTOCOL, modelCapabilityConfigFor, supportsMediaKit2KSource, type VideoProcessingConfig } from "@/lib/model-capabilities";
 import { normalizeVideoResolution } from "@/lib/video-generation-options";
 import type { ModelQuoteRequest } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
@@ -17,6 +17,8 @@ export type VideoEnhanceParams = {
     fps?: number;
     bitrateLevel?: VideoEnhanceBitrateLevel;
     bitrate?: number;
+    scale?: number;
+    enhancementStrength?: number;
 };
 
 export function videoEnhanceProfile(config: AiConfig, model: string) {
@@ -25,14 +27,16 @@ export function videoEnhanceProfile(config: AiConfig, model: string) {
     const protocol = resolveModelRequestConfig(config, model).interfaceType;
     const tencentMps = protocol === TENCENT_MPS_ENHANCE_PROTOCOL;
     const templateOutput = tencentMps && !video?.resolutions?.length;
+    const topaz = protocol === TACK2AI_VIDEO_UPSCALE_PROTOCOL;
     return {
+        topaz,
         templateOutput,
-        supportsBitrate: !tencentMps,
-        resolutions: templateOutput ? [] : video?.resolutions?.length ? video.resolutions : ["720p", "1080p", "2k", "4k"],
-        defaultResolution: templateOutput ? "" : video?.defaultResolution || "1080p",
+        supportsBitrate: !tencentMps && !topaz,
+        resolutions: templateOutput || topaz ? [] : video?.resolutions?.length ? video.resolutions : ["720p", "1080p", "2k", "4k"],
+        defaultResolution: templateOutput || topaz ? "" : video?.defaultResolution || "1080p",
         processing,
         maxSourceSeconds: processing.maxSourceSeconds || DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS,
-        sourceSize: tencentMps ? null : supportsMediaKit2KSource(protocol) ? { maxShort: 1440, maxLong: 2560 } : { maxShort: 1080, maxLong: 1920 },
+        sourceSize: tencentMps || topaz ? null : supportsMediaKit2KSource(protocol) ? { maxShort: 1440, maxLong: 2560 } : { maxShort: 1080, maxLong: 1920 },
     };
 }
 
@@ -68,6 +72,11 @@ export function videoEnhanceGenerationConfig(config: AiConfig, params: VideoEnha
 export function videoEnhanceProviderOptions(config: AiConfig, params: VideoEnhanceParams) {
     const protocol = resolveModelRequestConfig(config, params.model).interfaceType;
     const options: Record<string, unknown> = {};
+    if (protocol === TACK2AI_VIDEO_UPSCALE_PROTOCOL) {
+        if (params.scale !== undefined) options.scale = params.scale;
+        if (params.enhancementStrength !== undefined) options.enhancement_strength = params.enhancementStrength;
+        return { [protocol]: options };
+    }
     if (params.fps) options.fps = params.fps;
     if (params.bitrate) options.bitrate = params.bitrate;
     else if (params.bitrateLevel) options.bitrate_level = params.bitrateLevel;
@@ -92,16 +101,18 @@ export function videoEnhanceTaskInput(options: { config: AiConfig; params: Video
 export function videoEnhanceQuoteRequest(config: AiConfig, params: VideoEnhanceParams, source: { resourceId?: string; durationMs?: number }): ModelQuoteRequest | undefined {
     const channel = resolveModelChannel(config, params.model);
     if (channel.scope !== "system" || !params.model) return undefined;
-    if (params.resolution && !source.resourceId) return undefined;
+    const topaz = resolveModelRequestConfig(config, params.model).interfaceType === TACK2AI_VIDEO_UPSCALE_PROTOCOL;
+    const needsSource = topaz || Boolean(params.resolution);
+    if (needsSource && !source.resourceId) return undefined;
     return {
         channelId: channel.id,
         modelKey: modelOptionName(params.model),
-        ...(params.resolution ? { sourceVideoResourceId: source.resourceId, outputFps: params.fps } : {}),
+        ...(needsSource ? { sourceVideoResourceId: source.resourceId, outputFps: params.fps } : {}),
         intent: {
             capability: "video",
             operation: VIDEO_ENHANCE_OPERATION,
             inputs: { video: 1 },
-            options: params.resolution ? { vquality: params.resolution } : { videoSeconds: Math.max(1, Math.ceil((source.durationMs || 1000) / 1000)) },
+            options: topaz ? {} : params.resolution ? { vquality: params.resolution } : { videoSeconds: Math.max(1, Math.ceil((source.durationMs || 1000) / 1000)) },
         },
     };
 }
