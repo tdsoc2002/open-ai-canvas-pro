@@ -58,6 +58,21 @@ test("Seedance 和 Wan 视频组使用供应商品牌图标，后台设置的图
     expect(groupModelsForPicker(config, [config.model])[0].icon).toBe("Jimeng");
 });
 
+test("Wan 3.0 和 Prime 共用 Wan 一级分组，二级保留完整型号", () => {
+    const channels = systemChannelModelChannels([
+        {
+            id: "wan",
+            name: "官方",
+            displayName: "官方",
+            models: [model("", 300000, "wan3.0-video", "Wan 3.0"), model("", 300000, "wan3.0-video-prime", "Wan 3.0 Prime")],
+        },
+    ]);
+    const config = { ...defaultConfig, channels };
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
+    expect(groups.map((group) => group.label)).toEqual(["Wan"]);
+    expect(groups[0].models.map((option) => option.label)).toEqual(["Wan 3.0", "Wan 3.0 Prime"]);
+});
+
 test("same model display name groups all channels and preserves their prices", () => {
     const config = fixture();
     const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));

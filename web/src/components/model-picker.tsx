@@ -298,6 +298,12 @@ export function ModelPicker({
         const usable = modelDisabledReason ? modelGroup.models.filter((item) => !modelDisabledReason(item)) : modelGroup.models;
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
         const displayModel = model || (selected ? current : modelGroup.models[0]);
+        const channel = resolveModelChannel(config, displayModel);
+        const modelKey = modelOptionName(displayModel);
+        const cost = channel.modelCosts?.find((item) => item.model === modelKey);
+        const channelLabel = cost?.channelLabel?.trim();
+        const upstreamName = channelLabel?.toLowerCase() === modelKey.toLowerCase() ? channelLabel : modelKey;
+        const optionLabel = channel.scope === "system" && cost?.protocol?.startsWith("tack2ai-") ? upstreamName : label;
         const disabledReason = model ? "" : usable.length ? modelCompatibilityError(config, usable[0], selectionRequirements) || "当前输入不符合该模型能力" : modelDisabledReason?.(modelGroup.models[0]) || "该模型不可用";
         const regularOption = (
             <ModelPickerOption
@@ -306,8 +312,8 @@ export function ModelPicker({
                 model={displayModel}
                 capability={capability}
                 showConfiguredModelName={showConfiguredModelName}
-                label={label}
-                hasDuplicateName={hasDuplicateName}
+                label={optionLabel}
+                hasDuplicateName={hasDuplicateName && optionLabel === label}
                 showTags={!compact}
                 disabledReason={disabledReason}
                 selected={selected && !selectedVideoDraft}
@@ -328,8 +334,8 @@ export function ModelPicker({
                     model={displayModel}
                     capability={capability}
                     showConfiguredModelName={showConfiguredModelName}
-                    label={videoDraftOptionLabel(label)}
-                    hasDuplicateName={hasDuplicateName}
+                    label={videoDraftOptionLabel(optionLabel)}
+                    hasDuplicateName={hasDuplicateName && optionLabel === label}
                     showTags={!compact}
                     disabledReason={disabledReason}
                     selected={selected && videoDraftMode}
