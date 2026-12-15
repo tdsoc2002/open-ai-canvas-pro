@@ -29,6 +29,14 @@ export type RemoteResource = {
     updatedAt: string;
 };
 
+export type CanvasUploadRecoveryTarget = { nodeId: string; nodeType: string; uploadId?: string };
+export type CanvasUploadRecoveryResult = { nodeId: string; state: "pending" } | { nodeId: string; state: "ready"; resource: RemoteResource; assetId?: string };
+
+export async function recoverCanvasUploads(canvasId: string, targets: CanvasUploadRecoveryTarget[], signal: AbortSignal) {
+    const { items } = await http.post<{ items: CanvasUploadRecoveryResult[] }>(`/canvas-projects/${encodeURIComponent(canvasId)}/upload-recovery`, { targets }, { signal });
+    return items;
+}
+
 export type UserOSSSetting = {
     enabled: boolean;
     provider: OSSProvider;
@@ -326,7 +334,7 @@ async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "vid
 async function runChunkedUpload(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
     const session = await http.post<{ uploadId: string; chunkSize: number; chunkCount: number }>(
         "/resources/uploads",
-        { fileName: name, kind, size: file.size, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs },
+        { fileName: name, kind, size: file.size, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs, idempotencyKey: meta?.idempotencyKey },
         scopedUploadConfig(meta, uploadRequestConfig(meta?.idempotencyKey)),
     );
     for (let index = 0; index < session.chunkCount; index++) {

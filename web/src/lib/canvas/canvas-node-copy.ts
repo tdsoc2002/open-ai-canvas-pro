@@ -100,6 +100,11 @@ export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyM
     const clearMediaResult = options.clearMediaResult === true;
     const remapReference = options.preserveExternalReferences ? remapReferenceId : remapOwnedNodeId;
     const metadata = resetGenerationTaskMetadata(node.metadata, clearMediaResult ? "idle" : node.metadata?.content ? "success" : "idle");
+    delete metadata.fileUpload;
+    delete metadata.fileUploadId;
+    delete metadata.fileUploadName;
+    delete metadata.fileUploadBindingPending;
+    delete metadata.fileUploadProgress;
     if (options.clearDramaBinding) delete metadata.dramaRef;
     if (clearMediaResult && (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio)) {
         clearCopiedMediaResultMetadata(metadata);

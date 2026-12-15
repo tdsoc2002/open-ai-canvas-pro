@@ -15,6 +15,7 @@ import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { normalizeCanvasNodeTimestamps } from "@/lib/canvas/canvas-node-timestamps";
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { hydrateAssistantImages, resetInterruptedGeneration } from "@/lib/canvas/canvas-project-generation";
+import { retainActiveCanvasUploads } from "@/lib/canvas/canvas-file-upload";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, saveRemoteUserDataNow, prepareCanvasForCloudAction, subscribeAgentCanvasRefresh, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { getCanvasSyncStatus } from "@/services/api/user-data";
@@ -136,7 +137,7 @@ export function useCanvasProjectLifecycle({
         const applyRestoredProject = (targetProject: CanvasProject) => {
             if (cancelled) return;
             const restoredAppearance = normalizeCanvasAppearance(targetProject.appearance, useThemeStore.getState().theme);
-            const initialNodes = normalizeCanvasNodeTimestamps(resetInterruptedGeneration(targetProject.nodes), {
+            const initialNodes = normalizeCanvasNodeTimestamps(resetInterruptedGeneration(retainActiveCanvasUploads(projectId, targetProject.nodes, nodesRef.current)), {
                 createdAt: targetProject.createdAt,
                 updatedAt: targetProject.updatedAt,
             });
@@ -262,7 +263,7 @@ export function useCanvasProjectLifecycle({
                     const merged = previous ? rebaseCanvasLocalEdits(previous, project, editor) : project;
                     const appearance = normalizeCanvasAppearance(merged.appearance, fallbackTheme);
                     const snapshot: CanvasHistorySnapshot = {
-                        nodes: merged.nodes,
+                        nodes: retainActiveCanvasUploads(projectId, merged.nodes, editor.nodes),
                         connections: merged.connections,
                         chatSessions: merged.chatSessions || [],
                         activeChatId: merged.activeChatId || null,

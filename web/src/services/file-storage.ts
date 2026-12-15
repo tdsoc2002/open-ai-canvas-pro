@@ -29,10 +29,10 @@ export type UploadedFile = {
 
 const store = localforage.createInstance({ name: "yingce", storeName: "media_files" });
 
-export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?: (uploadedBytes: number, totalBytes: number) => void): Promise<UploadedFile> {
+export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?: (uploadedBytes: number, totalBytes: number) => void, uploadKey?: string): Promise<UploadedFile> {
     // 直传和失败后的本地同步必须复用同一上传身份，避免响应丢失后创建第二个对象。
     const session = localMediaSession();
-    const storageKey = `${prefix}:${session.scope}:${nanoid()}`;
+    const storageKey = uploadKey ?? `${prefix}:${session.scope}:${nanoid()}`;
     const blob = input;
     const previewUrl = URL.createObjectURL(blob);
     let retainPreviewUrl = false;

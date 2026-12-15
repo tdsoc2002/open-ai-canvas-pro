@@ -342,7 +342,10 @@ export type CanvasNodeMetadata = {
     promptTemplateVariables?: Record<string, string>;
     status?: CanvasNodeStatus;
     /** 浏览器文件上传，与模型生成任务状态独立。 */
-    fileUpload?: "uploading" | "error";
+    fileUpload?: "queued" | "uploading" | "error";
+    fileUploadId?: string;
+    fileUploadName?: string;
+    fileUploadBindingPending?: boolean;
     fileUploadProgress?: number;
     /** Original local filename, including its extension; never a physical storage key. */
     originalFileName?: string;

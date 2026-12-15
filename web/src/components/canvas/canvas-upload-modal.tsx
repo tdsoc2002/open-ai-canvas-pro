@@ -14,10 +14,11 @@ export type CanvasUploadQueueItem = {
     id: string;
     file: File;
     position: Position;
-    nodeId?: string;
+    nodeId: string;
     status: CanvasUploadQueueItemStatus;
     percent?: number;
     localOnly?: boolean;
+    syncPending?: boolean;
     error?: string;
 };
 
@@ -52,7 +53,8 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
 
     const queuedCount = items.filter((item) => item.status === "queued").length;
     const uploadingCount = items.filter((item) => item.status === "uploading").length;
-    const doneCount = items.filter((item) => item.status === "done").length;
+    const doneCount = items.filter((item) => item.status === "done" && !item.syncPending).length;
+    const savingCount = items.filter((item) => item.status === "done" && item.syncPending).length;
     const failedCount = items.filter((item) => item.status === "error").length;
     const activeCount = queuedCount + uploadingCount;
     const hasItems = items.length > 0;
@@ -162,6 +164,7 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                     {uploadingCount > 0 ? <span>· 上传中 {uploadingCount}</span> : null}
                                     {queuedCount > 0 ? <span>· 排队 {queuedCount}</span> : null}
                                     {doneCount > 0 ? <span>· 已完成 {doneCount}</span> : null}
+                                    {savingCount > 0 ? <span>· 待保存 {savingCount}</span> : null}
                                     {failedCount > 0 ? <span className="text-status-error">· 失败 {failedCount}</span> : null}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-3 text-[var(--fs-label)]">
@@ -216,9 +219,9 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                                 {item.status === "queued" ? (
                                                     <StatusBadge tone="neutral" size="sm" label="排队中" />
                                                 ) : item.status === "uploading" ? (
-                                                    <StatusBadge tone="loading" size="sm" label={item.percent !== undefined ? `上传中 ${item.percent}%` : "上传中"} />
+                                                    <StatusBadge tone="loading" size="sm" label={item.percent === 100 ? "保存到画布" : item.percent !== undefined ? `上传中 ${item.percent}%` : "上传中"} />
                                                 ) : item.status === "done" ? (
-                                                    <StatusBadge tone={item.localOnly ? "warning" : "success"} size="sm" label={item.localOnly ? "仅本机" : "已添加"} />
+                                                    <StatusBadge tone={item.localOnly || item.syncPending ? "warning" : "success"} size="sm" label={item.localOnly ? "仅本机" : item.syncPending ? "待保存" : "已添加"} />
                                                 ) : (
                                                     <StatusBadge tone="error" size="sm" label="失败" title={item.error} />
                                                 )}

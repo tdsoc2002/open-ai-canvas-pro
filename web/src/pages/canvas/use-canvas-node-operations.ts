@@ -6,7 +6,7 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode } from "@/lib/canvas/canvas-frame";
-import { alignCanvasNodes, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
+import { alignCanvasNodes, applyCanvasMediaGridLayout, createCanvasMediaGridLayout, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
 import { createCanvasNode, isHiddenBatchChild, removeCanvasNodes } from "@/lib/canvas/canvas-project-domain";
 import { isolateCopiedNodeMetadata, nextCopiedNodeTitle } from "@/lib/canvas/canvas-node-copy";
@@ -712,7 +712,18 @@ export function useCanvasNodeOperations({
                 if (!nodesRef.current.some((node) => node.id === connection.fromNodeId)) return;
                 nextConnections.push({ ...connection, id: nanoid(), toNodeId });
             });
-            commitNodes([...nodesRef.current, ...nextNodes]);
+            const combinedNodes = [...nodesRef.current, ...nextNodes];
+            const looseMedia =
+                clipboard.nodes.length > 1 &&
+                !clipboard.connections.length &&
+                clipboard.nodes.every(({ type, parentId, metadata }) => {
+                    const media = type === CanvasNodeType.Image || type === CanvasNodeType.Video || type === CanvasNodeType.Audio;
+                    return media && !parentId && !metadata?.locked && !metadata?.isBatchRoot && !metadata?.batchRootId && !metadata?.imageLayer && !metadata?.imageLayerGroup;
+                });
+            if (looseMedia) {
+                const orderedIds = [...nextNodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x).map((node) => node.id);
+                commitNodes(applyCanvasMediaGridLayout(combinedNodes, createCanvasMediaGridLayout(center, orderedIds)));
+            } else commitNodes(combinedNodes);
             commitConnections([...connectionsRef.current, ...nextConnections]);
             const sourceByTargetId = new Map(clipboard.nodes.map((sourceNode) => [idMap.get(sourceNode.id), sourceNode]));
             nextNodes

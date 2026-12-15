@@ -825,6 +825,7 @@ function CanvasViewportPage() {
     } = useCanvasUpload({
         canvasId: projectId,
         domainProjectId: linkedProjectId,
+        uploadRecoveryReady: readyForTaskRecovery,
         nodesRef,
         selectedNodeIdsRef,
         getCanvasCenter,

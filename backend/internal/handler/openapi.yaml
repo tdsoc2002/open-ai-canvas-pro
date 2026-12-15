@@ -2412,6 +2412,38 @@ paths:
           description: 未登录
         "404":
           description: 画布不存在或不属于当前用户
+  /canvas-projects/{id}/upload-recovery:
+    servers: *workspaceContentServers
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+    post:
+      tags: [canvas]
+      summary: 按上传标识找回当前空间已接收的画布文件
+      description: 查询不重传文件也不修改画布。按当前空间、画布、节点和上传标识查询资源。旧占位仅从同一画布节点已有的上传素材记录中恢复可唯一确认的资源。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targets]
+              properties:
+                targets:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [nodeId, nodeType]
+                    properties:
+                      nodeId: { type: string, maxLength: 160 }
+                      nodeType: { type: string, enum: [image, video, audio, text] }
+                      uploadId: { type: string, minLength: 21, maxLength: 21 }
+      responses:
+        '200': { description: '信封 data.items 包含 nodeId、state。pending 表示存储中，ready 附带 resource 及已有的 assetId。无匹配项时不返回该节点。' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /canvas-projects/{id}/sync-status:
     servers: *workspaceContentServers
     parameters:

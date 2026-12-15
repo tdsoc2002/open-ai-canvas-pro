@@ -4,7 +4,7 @@
 
 import { Image as ImageIcon, ImageOff, Music2, Notes, RotateCw, Video } from "@/components/ui/icons";
 import "./canvas-image-state.css";
-import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { CANVAS_ZOOM_IDLE_MS, useCanvasVideoHDPoster } from "./use-canvas-video-focus";
 import { canvasNodeRenderPadding } from "@/lib/canvas/canvas-render-budget";
@@ -24,6 +24,7 @@ import { fitImageMaterialNodeSize, fitImageNodeSize, fitVideoNodeToSource } from
 import { getActiveUserScope } from "@/lib/user-scope";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { isCanvasImageActive, prepareCanvasImage, subscribeCanvasImageActivity } from "@/services/canvas-image-loader";
+import { acquireFinishedUploadPreview } from "@/services/canvas-upload-preview";
 import { useCachedResourceUrl } from "@/hooks/use-cached-resource-url";
 import { forgetResourceVideoPoster, getResourceAccess, getResourceHDVideoPoster, prepareResourceVideoPlayback, refreshResource, resourceFileUrl, resourceIdFromStorageKey, resolveResourceAccessURL } from "@/services/api/resources";
 import type { CanvasNodeContentProps } from "./canvas-node-content";
@@ -643,6 +644,7 @@ export function ImageContent({
         >
             <div ref={imageContainerRef} className="relative h-full w-full overflow-hidden rounded-[var(--node-radius)]">
                 <RetainedCanvasImage
+                    nodeId={node.id}
                     identity={`${getActiveUserScope()}:${node.id}:${node.metadata?.storageKey || node.metadata?.content || "empty"}`}
                     src={url}
                     storageKey={node.metadata?.storageKey}
@@ -675,6 +677,7 @@ const IMAGE_SLOW_HINT_MS = 8000;
 
 /** A stable visible img is updated only after a queued candidate has loaded and decoded. */
 export function RetainedCanvasImage({
+    nodeId,
     identity,
     src,
     storageKey,
@@ -688,6 +691,7 @@ export function RetainedCanvasImage({
     onReload,
     theme,
 }: {
+    nodeId?: string;
     identity: string;
     src: string;
     storageKey?: string;
@@ -719,6 +723,26 @@ export function RetainedCanvasImage({
     currentRef.current = { identity, src, storageKey, fallbackSrc, originalSize, fitToImage };
     const currentDisplayedSrc = displayed?.identity === identity ? displayed.src : "";
     const retryCount = retry.identity === identity ? retry.count : 0;
+    const uploadPreviewRef = useRef<ReturnType<typeof acquireFinishedUploadPreview>>(undefined);
+
+    useLayoutEffect(() => {
+        if (!nodeId) return;
+        const preview = acquireFinishedUploadPreview(nodeId, storageKey);
+        if (!preview) return;
+        uploadPreviewRef.current = preview;
+        setDisplayed((current) => (current?.identity === identity ? current : { identity, src: preview.url }));
+        return () => {
+            uploadPreviewRef.current = undefined;
+            preview.release();
+        };
+    }, [identity, nodeId, storageKey]);
+
+    useEffect(() => {
+        const preview = uploadPreviewRef.current;
+        if (!preview || !currentDisplayedSrc || currentDisplayedSrc === preview.url) return;
+        uploadPreviewRef.current = undefined;
+        preview.release();
+    }, [currentDisplayedSrc]);
 
     useEffect(() => {
         const controller = new AbortController();

@@ -14,6 +14,79 @@ const LANE_MAX_COLUMNS = 6;
 const BLOCK_GAP = 160;
 const OBSTACLE_GAP = 64;
 const LANE_ORDER: CanvasLayoutLane[] = ["text", "image", "video", "audio"];
+const MEDIA_GRID_COLUMN_GAP = 104;
+const MEDIA_GRID_ROW_GAP = 84;
+
+export type CanvasMediaGridLayout = {
+    origin: Position;
+    anchorTopLeft?: Position;
+    orderedIds: string[];
+    autoPositions: Map<string, Position>;
+};
+
+export function createCanvasMediaGridLayout(origin: Position, orderedIds: string[] = []): CanvasMediaGridLayout {
+    return { origin, orderedIds: [...orderedIds], autoPositions: new Map() };
+}
+
+export function applyCanvasMediaGridLayout(nodes: CanvasNodeData[], grid: CanvasMediaGridLayout): CanvasNodeData[] {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const movable = grid.orderedIds.flatMap((id) => {
+        const node = byId.get(id);
+        if (!node || node.metadata?.locked) return [];
+        const previous = grid.autoPositions.get(id);
+        return !previous || (Math.abs(node.position.x - previous.x) < 1 && Math.abs(node.position.y - previous.y) < 1) ? [node] : [];
+    });
+    if (!movable.length) return nodes;
+
+    const count = grid.orderedIds.length;
+    const columns = Math.min(movable.length, count <= 2 ? count : count <= 9 ? 3 : 4);
+    const columnWidths = Array<number>(columns).fill(0);
+    const rowHeights = Array<number>(Math.ceil(movable.length / columns)).fill(0);
+    movable.forEach((node, index) => {
+        const column = index % columns;
+        const row = Math.floor(index / columns);
+        columnWidths[column] = Math.max(columnWidths[column], node.width);
+        rowHeights[row] = Math.max(rowHeights[row], node.height);
+    });
+    const offsets = (sizes: number[], gap: number) => {
+        let next = 0;
+        return sizes.map((size) => {
+            const offset = next;
+            next += size + gap;
+            return offset;
+        });
+    };
+    const columnX = offsets(columnWidths, MEDIA_GRID_COLUMN_GAP);
+    const rowY = offsets(rowHeights, MEDIA_GRID_ROW_GAP);
+    const width = columnX[columns - 1] + columnWidths[columns - 1];
+    const height = rowY[rowY.length - 1] + rowHeights[rowY.length - 1];
+    const anchor = grid.anchorTopLeft ?? { x: Math.round(grid.origin.x - width / 2), y: Math.round(grid.origin.y - rowHeights[0] / 2) };
+    const movableIds = new Set(movable.map((node) => node.id));
+    const obstacles = nodes.filter((node) => !movableIds.has(node.id) && node.type !== CanvasNodeType.Frame && !node.metadata?.batchRootId).map(canvasNodeBounds);
+
+    let { x, y } = anchor;
+    const wrapRight = anchor.x + Math.max(width, 1600) + 1400;
+    for (let guard = 0; guard < 500; guard += 1) {
+        const rect = { left: x, top: y, right: x + width, bottom: y + height };
+        const hit = obstacles.find((obstacle) => rectsOverlap(rect, obstacle, MEDIA_GRID_COLUMN_GAP));
+        if (!hit) break;
+        const nextX = Math.ceil(hit.right + MEDIA_GRID_COLUMN_GAP);
+        if (nextX <= wrapRight) x = nextX;
+        else {
+            x = anchor.x;
+            y = Math.ceil(hit.bottom + MEDIA_GRID_COLUMN_GAP);
+        }
+    }
+    grid.anchorTopLeft = { x, y };
+
+    const positions = new Map(movable.map((node, index) => [node.id, { x: Math.round(x + columnX[index % columns]), y: Math.round(y + rowY[Math.floor(index / columns)]) }]));
+    return nodes.map((node) => {
+        const position = positions.get(node.id);
+        if (!position) return node;
+        grid.autoPositions.set(node.id, position);
+        return { ...node, position };
+    });
+}
 
 export function layoutCanvasNodes(nodes: CanvasNodeData[], mode: CanvasLayoutMode) {
     const sorted = [...nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);

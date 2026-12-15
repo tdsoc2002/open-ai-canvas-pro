@@ -34,6 +34,25 @@ func (r *Repository) AssetForUser(userID string, id string) (*model.Asset, error
 	return &asset, nil
 }
 
+// CanvasUploadAssets also includes work assets that were never published to the library.
+func (r *Repository) CanvasUploadAssets(owner, canvasID string, nodeIDs []string) ([]model.Asset, error) {
+	var assets []model.Asset
+	query := r.db.Where("user_id = ? AND status = ?", owner, model.AssetVersionStatusConfirmed)
+	if r.db.Dialector.Name() == "postgres" {
+		query = query.Where(`CASE WHEN pg_input_is_valid(payload_json, 'jsonb') THEN
+			payload_json::jsonb #>> '{metadata,source}' = 'canvas-upload' AND
+			payload_json::jsonb #>> '{metadata,canvasId}' = ? AND
+			payload_json::jsonb #>> '{metadata,nodeId}' IN ? ELSE FALSE END`, canvasID, nodeIDs)
+	} else {
+		query = query.Where(`CASE WHEN json_valid(payload_json) THEN
+			json_extract(payload_json, '$.metadata.source') = 'canvas-upload' AND
+			json_extract(payload_json, '$.metadata.canvasId') = ? AND
+			json_extract(payload_json, '$.metadata.nodeId') IN ? ELSE FALSE END`, canvasID, nodeIDs)
+	}
+	err := query.Find(&assets).Error
+	return assets, err
+}
+
 func (r *Repository) AssetsForUserIDs(userID string, ids []string) ([]model.Asset, error) {
 	if len(ids) == 0 {
 		return nil, nil

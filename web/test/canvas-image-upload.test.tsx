@@ -100,7 +100,7 @@ describe("图片上传占位", () => {
         const hook = read("pages/canvas/use-canvas-upload.ts");
         const create = hook.slice(hook.indexOf("const createFileNode"), hook.indexOf("const createImageAssetNode"));
         expect(create.indexOf("createFileUploadPlaceholder")).toBeLessThan(create.indexOf("await uploadImage(file,"));
-        expect(create).toContain("if (!currentNode)");
+        expect(create).toContain("if (!currentNode || currentNode.metadata?.fileUploadId !== uploadId)");
         expect(create).toContain("fileUpload: undefined");
         const replace = hook.slice(hook.indexOf("const replaceNodeMedia"), hook.indexOf("const pasteSystemClipboard"));
         expect(replace).toContain("await createFileNode(file, currentNode.position, nodeId, options)");
@@ -119,12 +119,12 @@ test("真实进度与遮罩浓度反向关联，不生成未知进度", () => {
     expect(uploadVeilOpacity(0)).toBe(1);
     expect(uploadVeilOpacity(50)).toBeCloseTo(0.55);
     expect(uploadVeilOpacity(100)).toBeCloseTo(0.1);
-    // 清晰原图随进度淡入：起点完全磨砂，前段慢后段快，传完仍保留一点磨砂等待保存。
+    // 清晰原图随进度淡入，传输完成时完全盖住磨砂底图。
     expect(uploadPreviewClarity(undefined)).toBe(0);
     expect(uploadPreviewClarity(0)).toBe(0);
     expect(uploadPreviewClarity(50)).toBeLessThan(0.3);
-    expect(uploadPreviewClarity(100)).toBeCloseTo(0.88);
-    expect(uploadPreviewClarity(150)).toBeCloseTo(0.88);
+    expect(uploadPreviewClarity(100)).toBe(1);
+    expect(uploadPreviewClarity(150)).toBe(1);
 });
 
 test("统一识别图片、视频、音频、纯文本文件，不误收 PDF 或 Word", () => {

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { Window } from "happy-dom";
-import type { CanvasNodeData } from "@/types/canvas";
+import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
+import type { CanvasUploadRecoveryResult, CanvasUploadRecoveryTarget } from "@/services/api/resources";
 import type { VideoPlaybackRequest } from "@/components/video-player";
 
 const dom = new Window({ url: "http://localhost/" });
@@ -59,6 +60,9 @@ const silent = () => {};
 const persisted: CanvasNodeData[] = [];
 const pending = new Map<string, { resolve: (value: any) => void; reject: (reason: unknown) => void }>();
 let deferUploads = false;
+let uploadRecoveryReady = false;
+let recoveredUploads: CanvasUploadRecoveryResult[] = [];
+const recoveryRequests: CanvasUploadRecoveryTarget[][] = [];
 let failure: Error | undefined;
 const upload = async (input: File) => {
     if (deferUploads) return new Promise<any>((resolve, reject) => pending.set(input.name, { resolve, reject }));
@@ -75,6 +79,10 @@ mock.module("@/services/image-storage", () => ({ ...imageStorage, uploadImage: u
 mock.module("@/services/file-storage", () => ({ ...fileStorage, uploadMediaFile: upload, getMediaBlob: readLocalBlob }));
 mock.module("@/services/api/resources", () => ({
     ...resources,
+    recoverCanvasUploads: async (_: string, targets: CanvasUploadRecoveryTarget[]) => {
+        recoveryRequests.push(targets);
+        return recoveredUploads.filter((item) => targets.some((target) => target.nodeId === item.nodeId));
+    },
     uploadResourceFile: async (file: File) => {
         await upload(file);
         return { id: file.name };
@@ -85,6 +93,11 @@ const sync = await import("@/services/user-data-sync");
 const projectAssets = await import("@/services/project-asset-sync");
 mock.module("@/services/user-data-sync", () => ({
     ...sync,
+    hasRemoteUserDataSyncSession: () => uploadRecoveryReady,
+    subscribeRemoteUserDataReady: (listener: () => unknown) => {
+        if (uploadRecoveryReady) void Promise.resolve().then(listener);
+        return silent;
+    },
     saveCanvasNodeBindings: async (id: string, nodes: CanvasNodeData[], targets: CanvasNodeData[]) => {
         if (id === "canvas") confirmed.push(...targets.filter((target) => nodes.some((node) => node.id === target.id && node.metadata?.assetId === target.metadata?.assetId)));
     },
@@ -97,6 +110,8 @@ mock.module("@/services/project-asset-sync", () => ({
     },
 }));
 const { useCanvasUpload } = await import("@/pages/canvas/use-canvas-upload");
+const { useCanvasNodeOperations } = await import("@/pages/canvas/use-canvas-node-operations");
+const { uploadPreviewUrl } = await import("@/services/canvas-upload-preview");
 const { useCanvasSelectionController } = await import("@/pages/canvas/use-canvas-selection-controller");
 const { CanvasNode } = await import("@/components/canvas/canvas-node");
 const { assetPickerItemsToInsertPayloads } = await import("@/components/canvas/asset-picker-modal");
@@ -112,6 +127,7 @@ const setNodes = (action: React.SetStateAction<CanvasNodeData[]>) => {
 function Harness() {
     api = useCanvasUpload({
         canvasId: "canvas",
+        uploadRecoveryReady,
         nodesRef,
         selectedNodeIdsRef,
         getCanvasCenter: () => ({ x: 0, y: 0 }),
@@ -137,6 +153,9 @@ beforeEach(async () => {
     dialogNodeId = null;
     persisted.length = 0;
     confirmed.length = 0;
+    recoveryRequests.length = 0;
+    recoveredUploads = [];
+    uploadRecoveryReady = false;
     pending.clear();
     deferUploads = false;
     failure = undefined;
@@ -161,6 +180,130 @@ afterAll(() => {
     dom.happyDOM.abort();
 });
 const options = { quiet: { nodeId: "upload" } };
+
+test("重开画布补绑服务器已保存的文件，保留原位且无需重新上传", async () => {
+    const uploadId = "abcdefghijklmnopqrstu";
+    const placeholder: CanvasNodeData = {
+        id: "interrupted",
+        title: "已移动的图片",
+        type: CanvasNodeType.Image,
+        position: { x: 700, y: 550 },
+        width: 400,
+        height: 300,
+        metadata: { fileUpload: "uploading", fileUploadId: uploadId, fileUploadProgress: 100, originalFileName: "source.png", naturalWidth: 800, naturalHeight: 600 },
+    };
+    nodesRef.current = [placeholder];
+    recoveredUploads = [
+        {
+            nodeId: placeholder.id,
+            state: "ready",
+            resource: {
+                id: "stored-image",
+                userId: "upload-behavior-test",
+                kind: "image",
+                status: "ready",
+                provider: "local",
+                endpoint: "",
+                bucket: "",
+                objectKey: "",
+                publicUrl: "",
+                mimeType: "image/png",
+                size: 50,
+                width: 800,
+                height: 600,
+                createdAt: "",
+                updatedAt: "",
+            },
+        },
+    ];
+    deferUploads = true;
+    uploadRecoveryReady = true;
+    await act(async () => root!.render(<Harness />));
+
+    expect(recoveryRequests).toContainEqual([{ nodeId: placeholder.id, nodeType: CanvasNodeType.Image, uploadId }]);
+    expect([...pending.keys()]).toEqual([]);
+    expect(nodesRef.current).toHaveLength(1);
+    expect(nodesRef.current[0]).toMatchObject({
+        id: placeholder.id,
+        title: placeholder.title,
+        position: placeholder.position,
+        width: placeholder.width,
+        height: placeholder.height,
+        metadata: { storageKey: "resource:stored-image", status: "success", assetId: "asset:interrupted" },
+    });
+    expect(nodesRef.current[0].metadata?.fileUpload).toBeUndefined();
+    expect(nodesRef.current[0].metadata?.fileUploadId).toBeUndefined();
+    expect(confirmed).toHaveLength(1);
+});
+
+test("系统剪贴板的多张图作为同一批粘贴，行列对齐", async () => {
+    const files = Array.from({ length: 5 }, (_, index) => new File(["image"], `photo-${index}.png`, { type: "image/png" }));
+    const event = { clipboardData: { files } } as unknown as ClipboardEvent;
+    await act(async () => {
+        expect(await api.pasteSystemClipboard({ x: 200, y: 300 }, event)).toBe(true);
+    });
+
+    expect(nodesRef.current.map((node) => node.title)).toEqual(files.map((file) => file.name));
+    expect(nodesRef.current[0].position.x).toBe(nodesRef.current[3].position.x);
+    expect(nodesRef.current[1].position.x).toBe(nodesRef.current[4].position.x);
+    expect(nodesRef.current[0].position.y).toBe(nodesRef.current[2].position.y);
+    expect(persisted).toHaveLength(files.length);
+});
+
+test("粘贴错列的独立媒体重排为同一网格，带连线的组保留相对坐标", async () => {
+    let operations!: ReturnType<typeof useCanvasNodeOperations>;
+    const connectionsRef = { current: [] as CanvasConnection[] };
+    function ClipboardHarness() {
+        operations = useCanvasNodeOperations({
+            projectId: "canvas",
+            defaultDrawingEngine: "excalidraw",
+            nodesRef,
+            connectionsRef,
+            selectedNodeIdsRef,
+            getCanvasCenter: () => ({ x: 0, y: 0 }),
+            setNodes,
+            setConnections: (value) => {
+                connectionsRef.current = typeof value === "function" ? value(connectionsRef.current) : value;
+            },
+            setSelectedNodeIds: silent,
+            setSelectedConnectionId: silent,
+            setContextMenu: silent,
+            setDialogNodeId: silent,
+            onNodesDeleted: silent,
+        });
+        return null;
+    }
+    await act(async () => root!.render(<ClipboardHarness />));
+    const sourceNodes: CanvasNodeData[] = Array.from({ length: 21 }, (_, index) => ({
+        id: `source-${index}`,
+        title: `图 ${index}`,
+        type: CanvasNodeType.Image,
+        position: { x: (index % 4) * 440 + (index < 12 ? 1800 : 0), y: Math.floor(index / 4) * 400 },
+        width: index % 3 ? 320 : 400,
+        height: index % 3 ? 180 : 240,
+    }));
+    setNodes(sourceNodes);
+    const paste = (nodes: CanvasNodeData[], connections: CanvasConnection[]) => {
+        expect(operations.restoreCopiedNodesFromText(`open-ai-canvas-nodes-json:${JSON.stringify({ nodes, connections })}`)).toBe(true);
+        expect(operations.pasteCopiedNodes()).toBe(true);
+    };
+    await act(async () => paste(sourceNodes, []));
+    const pasted = nodesRef.current.slice(sourceNodes.length);
+    expect(pasted).toHaveLength(21);
+    expect(new Set(pasted.map((node) => node.position.y)).size).toBe(6);
+    expect(new Set(pasted.map((node) => node.position.x)).size).toBe(4);
+    expect(pasted[0].position.x).toBe(pasted[4].position.x);
+    expect(pasted[1].position.x).toBe(pasted[5].position.x);
+    expect(pasted[0].width).toBe(sourceNodes[0].width);
+    expect(nodesRef.current.slice(0, sourceNodes.length)).toEqual(sourceNodes);
+
+    const linked = [sourceNodes[0], sourceNodes[12]];
+    await act(async () => paste(linked, [{ id: "source-link", fromNodeId: linked[0].id, toNodeId: linked[1].id }]));
+    const [first, second] = nodesRef.current.slice(-2);
+    expect(second.position.x - first.position.x).toBe(linked[1].position.x - linked[0].position.x);
+    expect(second.position.y - first.position.y).toBe(linked[1].position.y - linked[0].position.y);
+    expect(connectionsRef.current).toMatchObject([{ fromNodeId: first.id, toNodeId: second.id }]);
+});
 
 test("复刻面板选择文件填入原槽位，拖入替换素材会得到独立节点，两次上传均保持草稿选中", async () => {
     const video: CanvasNodeData = { id: "video", title: "样片", type: CanvasNodeType.Video, position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { content: "clip.mp4" } };
@@ -227,6 +370,52 @@ test("concurrent uploads complete in either order without crossing names or iden
         ["two", "two.md", "two.md"],
     ]);
 });
+
+for (const entry of ["upload dialog", "direct batch upload"] as const) {
+    test(`${entry} reserves all batch nodes before the first three transfers finish`, async () => {
+        deferUploads = true;
+        const names = ["one.md", "two.md", "three.md", "four.png", "cancel.md"];
+        const files = names.map((name) => new File([name], name, { type: name.endsWith(".png") ? "image/png" : "text/markdown" }));
+        let batchUpload: Promise<boolean> | undefined;
+        await act(async () => {
+            if (entry === "upload dialog") api.enqueueUploadFiles(files);
+            else batchUpload = api.handleUploadFiles(files);
+        });
+
+        expect(nodesRef.current.map((node) => node.title)).toEqual(names);
+        expect(new Set(nodesRef.current.map(({ position }) => `${position.x},${position.y}`)).size).toBe(names.length);
+        expect(nodesRef.current.slice(3).map((node) => node.metadata?.fileUpload)).toEqual(["queued", "queued"]);
+        expect([...pending.keys()]).toEqual(names.slice(0, 3));
+        const queuedImage = nodesRef.current[3];
+        const fourthId = queuedImage.id;
+        const queuedGeometry = { width: 480, height: 360, position: queuedImage.position };
+        expect(queuedImage).toMatchObject(queuedGeometry);
+        const queuedPreview = uploadPreviewUrl(fourthId);
+        expect(queuedPreview).toStartWith("blob:");
+        const canceledId = nodesRef.current[4].id;
+
+        await act(async () => {
+            if (entry === "upload dialog") api.removeUploadQueueItem(api.uploadQueue.find((item) => item.nodeId === canceledId)!.id);
+            else setNodes((nodes) => nodes.filter((node) => node.id !== canceledId));
+            pending.get("one.md")!.resolve(uploaded("one.md"));
+        });
+        expect(pending.has("four.png")).toBe(true);
+        expect(nodesRef.current.find((node) => node.id === fourthId)).toMatchObject({ ...queuedGeometry, metadata: { fileUpload: "uploading" } });
+        expect(uploadPreviewUrl(fourthId)).toBe(queuedPreview);
+
+        await act(async () => {
+            for (const name of ["two.md", "three.md"]) pending.get(name)!.resolve(uploaded(name));
+            pending.get("four.png")!.resolve({ ...uploaded("four.png"), width: 512, height: 383 });
+            await batchUpload;
+        });
+        expect(pending.has("cancel.md")).toBe(false);
+        expect(nodesRef.current.map((node) => node.title)).toEqual(names.slice(0, 4));
+        expect(nodesRef.current[3].id).toBe(fourthId);
+        expect(nodesRef.current[3]).toMatchObject({ ...queuedGeometry, metadata: { naturalWidth: 800, naturalHeight: 600 } });
+        expect(nodesRef.current[3].metadata?.fileUpload).toBeUndefined();
+        expect(selectedNodeIdsRef.current.size).toBe(0);
+    });
+}
 
 test("removing the placeholder cancels insertion when the upload later completes", async () => {
     deferUploads = true;
