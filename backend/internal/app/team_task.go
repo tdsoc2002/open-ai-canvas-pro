@@ -214,7 +214,7 @@ func teamProcessingAllowsSignedOrigin(ctx context.Context, task *model.Task, inp
 		return false
 	}
 	switch task.Operation {
-	case imageUpscaleOperation, VideoProcessingOperationEnhance, VideoProcessingOperationDepth:
+	case imageUpscaleOperation, VideoProcessingOperationEnhance, VideoProcessingOperationDepth, VideoProcessingOperationEraseSubtitles:
 		adapter, ok := protocolAdapterForContext(ctx, input.Config.InterfaceType)
 		return ok && adapter.Metadata().Kind.IsProcessing()
 	default:
@@ -236,7 +236,7 @@ func teamGenerationOperation(mode, taskType, operation string) bool {
 		}
 	case "video":
 		switch operation {
-		case "text_to_video", "image_to_video", "reference_to_video", "audio_to_video", VideoProcessingOperationEnhance, VideoProcessingOperationDepth:
+		case "text_to_video", "image_to_video", "reference_to_video", "audio_to_video", VideoProcessingOperationEnhance, VideoProcessingOperationDepth, VideoProcessingOperationEraseSubtitles:
 			return true
 		}
 	}
@@ -334,6 +334,11 @@ func (s *Service) teamGenerationInput(owner, mode string, req CreateTaskRequest)
 		if req.Operation == VideoProcessingOperationEnhance {
 			if options, ok := metadata["providerOptions"].(map[string]any); ok {
 				context["providerOptions"] = options
+			}
+		}
+		if req.Operation == VideoProcessingOperationEraseSubtitles {
+			if region, ok := metadata["subtitleEraseRegion"]; ok {
+				context["subtitleEraseRegion"] = region
 			}
 		}
 		selected["videoArkPrivateAssetUpload"] = "false"
