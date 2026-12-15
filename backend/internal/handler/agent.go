@@ -246,6 +246,27 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"run": run})
 	}
 	r.POST("/agent/runs", create)
+	r.POST("/agent/runs/lookup", func(c *gin.Context) {
+		_, ownerID, err := agentUser(c)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<10)
+		var req struct {
+			IdempotencyKey string `json:"idempotencyKey"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		run, err := svc.LookupCloudAgentRun(ownerID, req.IdempotencyKey)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"run": run})
+	})
 	// Each additional message starts a new immutable turn and returns its ID.
 	r.POST("/agent/runs/:id/messages", create)
 	r.POST("/agent/runs/:id/interjections", func(c *gin.Context) {

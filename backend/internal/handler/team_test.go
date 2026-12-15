@@ -227,6 +227,8 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 		{"type": "create_connection", "connection": gin.H{"id": "link", "fromNodeId": "note", "toNodeId": "end"}},
 	}}
 	call(member, "PATCH", canvasPath+"/operations", save, 200, nil)
+	call(member, "POST", workspace+"/agent/runs/lookup", gin.H{"idempotencyKey": "missing-agent-run"}, 404, nil)
+	call(other, "POST", workspace+"/agent/runs/lookup", gin.H{"idempotencyKey": "missing-agent-run"}, 403, nil)
 	var link struct{ Share service.CanvasShareStatus }
 	call(member, "POST", canvasPath+"/share", gin.H{"expiresDays": 7}, 403, nil)
 	call(owner, "POST", canvasPath+"/share", gin.H{"expiresDays": 7}, 200, &link)

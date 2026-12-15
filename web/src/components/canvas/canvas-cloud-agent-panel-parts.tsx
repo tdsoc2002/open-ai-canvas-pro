@@ -280,6 +280,7 @@ export function AgentHeader({
     nodeCount = null,
     resizeCorner,
     onNew,
+    newDisabledReason,
     onHistory,
     onSettings,
     onResetLayout,
@@ -300,6 +301,7 @@ export function AgentHeader({
     nodeCount?: number | null;
     resizeCorner?: ReactNode;
     onNew: () => void;
+    newDisabledReason?: string;
     onHistory: () => void;
     onSettings: () => void;
     onResetLayout: () => void;
@@ -333,7 +335,7 @@ export function AgentHeader({
                 ["newline", "换行", ["Shift+Enter"]],
                 ["queue", "运行中排队", ["Enter"]],
                 ["interject", "运行中插话", [modifierEnter]],
-                ["stop", "停止本轮", ["Esc", "Esc"]],
+                ["stop", live ? "停止运行中的任务" : "当前无可停止的运行", ["Esc", "Esc"]],
             ].map(([key, action, keys]) => ({
                 key: `shortcut-${key as string}`,
                 disabled: true,
@@ -391,7 +393,7 @@ export function AgentHeader({
                     />
                 ) : null}
                 {compact ? <Button type="text" shape="circle" icon={<History className="size-4" />} onClick={onHistory} aria-label="历史对话" title="历史对话" /> : null}
-                <Button type="text" shape="circle" icon={<MessageSquarePlus className="size-4" />} onClick={onNew} aria-label="新建对话" title="新建对话" />
+                <Button type="text" shape="circle" icon={<MessageSquarePlus className="size-4" />} disabled={Boolean(newDisabledReason)} onClick={onNew} aria-label="新建对话" title={newDisabledReason || "新建对话"} />
                 {/* 不常用的入口收进「更多」：设置、恢复默认大小、导出调试记录，以及快捷键说明。 */}
                 <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: moreItems }}>
                     <Button type="text" shape="circle" icon={exporting ? <LoaderCircle className="size-4 animate-spin" /> : <Ellipsis className="size-4" />} aria-label="更多" title="更多操作" />

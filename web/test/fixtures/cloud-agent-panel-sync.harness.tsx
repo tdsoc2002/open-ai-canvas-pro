@@ -109,6 +109,9 @@ mock.module("@/services/api/agent", () => ({
         if (sendOverride) return sendOverride();
         return { run: { ...makeRun("submitted-child"), canvasId: input.canvasId, pageContext: input.pageContext, parentId: id, userPrompt: input.prompt, idempotencyKey: input.idempotencyKey } };
     },
+    lookupAgentRun: async () => {
+        throw new ApiError("暂未查到运行", { status: 404 });
+    },
     createAgentRun: async () => {
         generated++;
         throw new Error("不应新建独立轮次");
@@ -655,6 +658,16 @@ test("未知提交的原请求与幂等身份保留，不能因发现云端同�
         await persist();
         expect(activeId).toBe("uncertain");
         expect(generated).toBe(0);
+        await act(async () => {
+            header.onNew();
+            await settle();
+        });
+        await persist();
+        expect(activeId).not.toBe("uncertain");
+        expect(local.some((item) => item.id === "uncertain")).toBe(true);
+        expect(pending).toEqual(original);
+        expect(composer.prompt).toBe("");
+        expect(sendInputs).toHaveLength(0);
     } finally {
         await mounted.close();
     }
@@ -1243,6 +1256,42 @@ test("后台取消关闭档位后，Agent 读取和提交模型默认档", async
         expect(sendInputs[0].reasoningMode).toBe("auto");
     } finally {
         await reloaded.close();
+    }
+});
+
+test("待确认重试命中失效渠道后保留原文并解除旧请求，下一次发送换用新键", async () => {
+    const initial = chat("invalid-model", makeRun("first"));
+    const original = {
+        key: "unconfirmed-model-key",
+        fingerprint: "frozen",
+        parentRunId: "first",
+        request: { canvasId: "shared-canvas", prompt: "继续创作", channelId: "disabled", idempotencyKey: "unconfirmed-model-key" },
+    };
+    const mounted = await mount(initial, [initial], original);
+    try {
+        await act(async () => {
+            composer.tray.props.pendingRetry.onCheck();
+            await settle();
+        });
+        expect(sendInputs).toHaveLength(0);
+        expect(pending?.key).toBe(original.key);
+        sendFailure = new ApiError("指定的渠道不存在", { status: 400, reason: "invalid_model_selection" });
+        await act(async () => {
+            composer.tray.props.pendingRetry.onRetry();
+            await settle();
+        });
+        expect(sendInputs[0]).toEqual(original.request);
+        expect(pending).toBeNull();
+        expect(composer.prompt).toBe("继续创作");
+        sendFailure = undefined;
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sendInputs[1].idempotencyKey).not.toBe(original.key);
+        expect(sendInputs[1].channelId).toBe("paid-channel");
+    } finally {
+        await mounted.close();
     }
 });
 

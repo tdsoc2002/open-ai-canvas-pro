@@ -49,6 +49,7 @@ export function AgentHistory({
     openingId,
     deletingId,
     disabledReason,
+    deleteBlockedReason,
     onRefresh,
     onCollapse,
     resizeCorner,
@@ -64,6 +65,7 @@ export function AgentHistory({
     openingId?: string;
     deletingId?: string;
     disabledReason?: string;
+    deleteBlockedReason?: (item: CloudAgentConversation) => string | undefined;
     onRefresh?: () => void;
     onCollapse?: () => void;
     resizeCorner?: ReactNode;
@@ -136,6 +138,7 @@ export function AgentHistory({
                             {entries.map(({ item, preview, date }) => {
                                 const current = item.id === activeConversationId;
                                 const cloud = Boolean(cloudAgentConversationServerId(item));
+                                const deleteReason = deleteBlockedReason?.(item);
                                 return (
                                     <li key={item.id} className="canvas-agent-history-item" data-current={current || undefined}>
                                         <button
@@ -174,11 +177,11 @@ export function AgentHistory({
                                                 type="text"
                                                 size="small"
                                                 shape="circle"
-                                                disabled={disabled || Boolean(deletingId)}
+                                                disabled={Boolean(deleteReason || deletingId)}
                                                 className="canvas-agent-history-delete"
                                                 icon={deletingId === item.id ? <LoaderCircle className="size-3.5 motion-safe:animate-spin" /> : <Trash2 className="size-3.5" />}
                                                 aria-label={`删除对话 ${item.title}`}
-                                                title={disabledReason || (cloud ? "删除云端对话" : "删除本机对话")}
+                                                title={deleteReason || (cloud ? "删除云端对话" : "删除本机对话")}
                                             />
                                         </Popconfirm>
                                     </li>

@@ -48,6 +48,7 @@ export type AgentOutboxItem = {
     focusNodeIds: string[];
     focusNodeOmittedCount: number;
     settings: AgentRunSettings;
+    retryWithSelectedModel?: boolean;
     status: AgentOutboxItemStatus;
     /** 上一次插话或发送失败的原因；条目仍可再次发送。 */
     error?: string;
@@ -340,6 +341,7 @@ function isOutboxItem(value: unknown): value is AgentOutboxItem {
         stringArray(item.focusNodeIds) &&
         typeof item.focusNodeOmittedCount === "number" &&
         isRunSettings(item.settings) &&
+        (item.retryWithSelectedModel === undefined || typeof item.retryWithSelectedModel === "boolean") &&
         ITEM_STATUSES.has(item.status as AgentOutboxItemStatus) &&
         typeof item.createdAt === "string" &&
         (item.displayText === undefined || typeof item.displayText === "string") &&

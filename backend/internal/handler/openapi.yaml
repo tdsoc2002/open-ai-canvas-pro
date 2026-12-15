@@ -3308,6 +3308,23 @@ paths:
           description: Agent 历史额度不足时 code=40301、reason=agent_history_capacity_exceeded；购买文件空间不会增加此额度
         "409":
           description: 幂等键已用于不同请求，或画布已有另一轮 Agent 占用。占用拒绝的 reason 为 canvas_agent_busy，details 包含 canvasId 和 agent（runId、status、cleanupPending），用于立即更新占用状态；未创建任务或预留积分，不自动重试。
+  /agent/runs/lookup:
+    post:
+      tags: [agent]
+      summary: 按当前身份和幂等键核对已提交的 Agent 运行，不发起新一轮
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotencyKey]
+              properties:
+                idempotencyKey: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "200": { description: 信封 data.run，与运行详情一致 }
+        "400": { description: 幂等键无效 }
+        "404": { description: 暂未查到运行，不代表原请求已被拒绝 }
   /agent/runs/{id}:
     parameters:
       - $ref: "#/components/parameters/AgentRunID"

@@ -161,8 +161,8 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 		return err
 	}
 	req.Prompt = strings.TrimSpace(req.Prompt)
-	if err := validateCloudAgentID(req.IdempotencyKey, "幂等键", 128); err != nil || utf8.RuneCountInString(req.IdempotencyKey) < 8 {
-		return BadAuthRequest("需要 8–128 个字符的幂等键")
+	if err := validateCloudAgentKey(req.IdempotencyKey); err != nil {
+		return err
 	}
 	if req.PermissionMode != "read_only" && req.PermissionMode != "request_approval" && req.PermissionMode != "auto" {
 		return BadAuthRequest("无效的 Agent 执行权限")
@@ -353,6 +353,20 @@ func cloudAgentTaskTerminal(status model.TaskStatus) bool {
 
 func cloudAgentRunTerminal(status string) bool {
 	return status == "completed" || status == "failed" || status == "cancelled" || status == "rejected"
+}
+
+func validateCloudAgentKey(key string) error {
+	if err := validateCloudAgentID(key, "幂等键", 128); err != nil || utf8.RuneCountInString(key) < 8 {
+		return BadAuthRequest("需要 8–128 个字符的幂等键")
+	}
+	return nil
+}
+
+func (s *Service) LookupCloudAgentRun(userID, key string) (*CloudAgentRun, error) {
+	if err := validateCloudAgentKey(key); err != nil {
+		return nil, err
+	}
+	return s.CloudAgentRun(userID, cloudAgentID(userID, key))
 }
 
 func (s *Service) CloudAgentRun(userID, id string, options ...CloudAgentRunViewOptions) (*CloudAgentRun, error) {

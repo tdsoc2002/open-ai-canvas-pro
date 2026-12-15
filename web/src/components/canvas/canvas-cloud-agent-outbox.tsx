@@ -37,7 +37,7 @@ export function AgentOutboxTray({
     /** 行内第二行：与当前设置不同的地方等补充说明。 */
     itemMeta: (item: AgentOutboxItem) => string;
     /** 上一条新一轮提交结果未确认：原样重试，不会重复建轮。 */
-    pendingRetry?: { text: string; disabled: boolean; onRetry: () => void } | null;
+    pendingRetry?: { text: string; disabled: boolean; onCheck: () => void; onRetry: () => void } | null;
     onPrimary: (item: AgentOutboxItem, action: AgentOutboxPrimaryAction) => void;
     onEdit: (item: AgentOutboxItem) => void;
     onRemove: (item: AgentOutboxItem) => void;
@@ -115,12 +115,15 @@ export function AgentOutboxTray({
                             <span className="agent-outbox-text" title={pendingPreview}>
                                 {pendingPreview}
                             </span>
-                            <span className="agent-outbox-meta">{t("canvasA.outbox.pendingMeta")}</span>
+                            <span className="agent-outbox-meta">核对只查询结果。重试遇到渠道失效时保留原文并退出待确认</span>
                         </span>
                         <span className="agent-outbox-actions">
+                            <button type="button" className="agent-outbox-action" disabled={pendingRetry.disabled} onClick={pendingRetry.onCheck}>
+                                核对
+                            </button>
                             <button type="button" className="agent-outbox-action" disabled={pendingRetry.disabled} onClick={pendingRetry.onRetry} title={t("canvasA.outbox.retryHint")}>
                                 <RotateCcw className="size-3" aria-hidden="true" />
-                                {t("common.retry")}
+                                原样重试
                             </button>
                         </span>
                     </li>

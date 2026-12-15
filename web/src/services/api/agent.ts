@@ -190,6 +190,10 @@ async function submitAgentRequest(path: string, input: CreateAgentRunInput) {
     }
 }
 
+export function lookupAgentRun(idempotencyKey: string) {
+    return http.post<{ run: AgentRun }>("/agent/runs/lookup", { idempotencyKey }, { timeout: 15_000 });
+}
+
 export async function createAgentRun(input: CreateAgentRunInput) {
     return submitAgentRequest("/agent/runs", { ...input, pinnedSkillIds: hasSkillLibraryAccess() ? input.pinnedSkillIds : [], contextScope: hasSkillLibraryAccess() ? input.contextScope : input.contextScope?.filter((scope) => scope !== "skills") });
 }
