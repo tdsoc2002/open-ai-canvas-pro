@@ -106,6 +106,7 @@ export function CanvasLibraryFolderDialog({ action, folders, onClose, onSaved }:
         <AppModal
             open
             centered
+            width={440}
             title={title}
             okText={action.kind === "delete" ? "删除文件夹" : action.kind === "move" ? "移动" : "保存"}
             cancelText="取消"
@@ -115,9 +116,10 @@ export function CanvasLibraryFolderDialog({ action, folders, onClose, onSaved }:
             onCancel={() => !mutation.isPending && onClose()}
         >
             {action.kind === "delete" ? (
-                <p>删除「{action.folder.name}」后，其中的画布会移回画布库首页。</p>
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">删除「{action.folder.name}」后，其中的画布会移回画布库首页。</p>
             ) : action.kind === "move" ? (
                 <Select<string>
+                    appearance="field"
                     className="w-full"
                     ariaLabel="移动位置"
                     placeholder="选择移动位置"
@@ -139,9 +141,9 @@ export function CanvasLibraryFolderDialog({ action, folders, onClose, onSaved }:
                 />
             )}
             {mutation.isError && (
-                <p role="alert" className="mt-2 text-sm text-destructive">
+                <div role="alert" className="mt-3 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
                     {mutation.error.message}
-                </p>
+                </div>
             )}
         </AppModal>
     );

@@ -3,6 +3,7 @@ import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Select } from "@/components/ui/base/select";
+import { AlertCircle, ArrowRight } from "@/components/ui/icons";
 import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
 import { videoDepthQuoteRequest, videoDepthSourceError, type VideoDepthParams } from "@/lib/canvas/canvas-video-depth";
 import { formatMicrocreditQuote } from "@/lib/credit-format";
@@ -74,25 +75,48 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
                 </div>
             )}
         >
-            <p className="mb-4 text-sm text-muted-foreground">源视频最长 {maxSeconds} 秒，分辨率不超过 2K。输出为 HEVC 视频，部分浏览器可能无法直接播放，可下载使用。</p>
-            {node.metadata?.durationMs ? <p className="mb-4 text-sm">源视频：{(node.metadata.durationMs / 1000).toFixed(1)} 秒</p> : null}
-            {models.length > 1 ? <Select aria-label="深度处理模型" className="mb-4 w-full" value={model} onChange={setModel} options={models.map((value) => ({ value, label: modelDisplayName(config, value) }))} /> : null}
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 inset-ring inset-ring-foreground/8">
+                <div className="min-w-0">
+                    <div className="text-[var(--fs-label)] text-muted-foreground">源视频</div>
+                    <div className="mt-0.5 truncate font-mono text-[var(--fs-body)] font-semibold tabular-nums">{node.metadata?.naturalWidth && node.metadata?.naturalHeight ? `${node.metadata.naturalWidth} × ${node.metadata.naturalHeight}` : "尺寸待识别"}</div>
+                    {node.metadata?.durationMs ? <div className="mt-0.5 text-[var(--fs-label)] text-muted-foreground tabular-nums">{(node.metadata.durationMs / 1000).toFixed(1)} 秒</div> : null}
+                </div>
+                <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-muted-foreground ring-1 ring-foreground/8 dark:bg-foreground/10">
+                    <ArrowRight className="size-3.5" />
+                </span>
+                <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-[var(--fs-label)]">
+                        <span className="text-muted-foreground">输出规格</span>
+                        <span className="shrink-0 text-muted-foreground/75 tabular-nums">上限 {maxSeconds} 秒</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[var(--fs-body)] font-semibold">源 ≤ 2K · 输出 HEVC</div>
+                </div>
+            </div>
+            {models.length > 1 ? (
+                <div className="mb-4 grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                    <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">处理模型</span>
+                    <Select<string> ariaLabel="深度处理模型" appearance="field" className="w-full" value={model} onChange={setModel} options={models.map((value) => ({ value, label: modelDisplayName(config, value) }))} />
+                </div>
+            ) : null}
             {!models.length ? (
-                <p role="alert" className="text-sm text-destructive">
-                    管理员尚未配置可用的相对深度模型。
-                </p>
+                <div role="alert" className="flex items-start gap-2 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>管理员尚未配置可用的相对深度模型。</span>
+                </div>
             ) : null}
             {sourceError ? (
-                <p role="alert" className="text-sm text-destructive">
-                    {sourceError}
-                </p>
+                <div role="alert" className="mt-3 flex items-start gap-2 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>{sourceError}</span>
+                </div>
             ) : null}
             {quoteError ? (
-                <p role="alert" className="mt-3 text-sm text-destructive">
-                    {quoteError}
-                </p>
+                <div role="alert" className="mt-3 flex items-start gap-2 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>{quoteError}</span>
+                </div>
             ) : null}
-            {creditsEnabled ? <p className="mt-4 text-xs text-muted-foreground">按秒计费时按源视频时长预扣，完成后按实际输出时长结算，多退少补。</p> : null}
+            {creditsEnabled ? <p className="mt-3 text-[var(--fs-caption)] text-muted-foreground">按秒计费时按源视频时长预扣，完成后按实际输出时长结算，多退少补。</p> : null}
         </AppModal>
     );
 }

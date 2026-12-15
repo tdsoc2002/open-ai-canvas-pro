@@ -99,6 +99,8 @@ function MemoryEditor({ open, doc, onClose, onSaved }: { open: boolean; doc: Age
                     <div key={entry.id || `new-${index}`} className="flex items-start gap-2">
                         <div className="w-28 shrink-0">
                             <Select
+                                appearance="field"
+                                className="w-full"
                                 value={entry.section}
                                 options={AGENT_MEMORY_SECTIONS.map((section) => ({ value: section.key, label: section.label }))}
                                 onChange={(value) => update(index, { section: value as AgentMemorySection })}

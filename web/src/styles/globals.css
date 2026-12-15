@@ -18855,80 +18855,7 @@ html:not(.dark) .creation-custom-value {
     }
 }
 
-/* 用户端浮层：更像创作工作室的工作面，不保留默认后台表单的硬边和密集分隔。 */
-.library-modal .ant-modal-container {
-    padding: 0 !important;
-}
-.library-modal .ant-modal-content {
-    border: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-}
-.library-modal .ant-modal-header {
-    border-bottom: 0;
-    background: transparent;
-    padding: 28px 32px 8px;
-}
-.library-modal .ant-modal-title {
-    color: var(--foreground);
-    font-size: var(--fs-title);
-    font-weight: 600;
-    line-height: 1.25;
-}
-.library-modal .ant-modal-body {
-    padding: 12px 32px 24px;
-}
-.library-modal .ant-modal-footer {
-    border-top: 0;
-    background: transparent;
-    padding: 16px 32px 16px;
-}
-.library-modal .ant-modal-close {
-    top: 23px;
-    right: 24px;
-    width: 34px;
-    height: 34px;
-    border-radius: var(--r-full);
-    color: color-mix(in srgb, var(--foreground) 42%, transparent);
-}
-.library-modal .ant-modal-close:hover {
-    background: color-mix(in srgb, var(--foreground) 8%, transparent);
-    color: var(--foreground);
-}
-.library-modal .ant-form-item-label > label {
-    color: color-mix(in srgb, var(--foreground) 68%, transparent);
-    font-size: var(--fs-caption);
-    font-weight: 500;
-}
-.library-modal :where(.ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-input-number, .ant-picker) {
-    min-height: 42px;
-    border-color: color-mix(in srgb, var(--foreground) 15%, transparent) !important;
-    border-radius: var(--r-md) !important;
-    background: color-mix(in srgb, var(--foreground) 3%, transparent) !important;
-    box-shadow: none !important;
-}
-.library-modal .ant-input-affix-wrapper .ant-input {
-    min-height: 34px;
-    background: transparent !important;
-}
-.library-modal :where(.ant-input:hover, .ant-input-affix-wrapper:hover, .ant-select-selector:hover) {
-    border-color: color-mix(in srgb, var(--foreground) 26%, transparent) !important;
-}
-/* 聚焦态：--workspace-accent 暗色下是 #f5f5f5，直接描边会形成刺眼白圈，降到半透明。 */
-.library-modal :where(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused .ant-select-selector) {
-    border-color: var(--control-focus-ring) !important;
-    box-shadow: none !important;
-}
-.library-modal .ant-btn-primary {
-    border-radius: var(--r-md);
-    box-shadow: none;
-    font-weight: 500;
-}
-.library-modal .ant-btn-default {
-    border-color: var(--btn-outline-border);
-    border-radius: var(--r-md);
-    background: transparent;
-}
+/* 用户端浮层保持与 AppModal 同一套容器、16px 标题和统一无描边输入表面。 */
 
 /* 短剧创作：AI 创建入口面板与创建弹窗来源/画风选择 */
 .app-story-create-panel {
@@ -19512,23 +19439,6 @@ html:not(.dark) .creation-custom-value {
         max-width: 100%;
     }
 }
-.library-confirm-modal .ant-modal-body {
-    padding-top: 4px;
-    padding-bottom: 12px;
-}
-
-.skill-install-modal .ant-modal-container {
-    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-    background: var(--popover);
-}
-.skill-install-modal .ant-modal-header {
-    margin-bottom: 8px;
-    background: transparent;
-}
-.skill-install-modal .ant-modal-title {
-    font-size: var(--fs-heading-lg);
-    font-weight: 600;
-}
 .skill-install-modal .ant-upload-wrapper .ant-upload-drag {
     border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
     border-radius: var(--r-lg);
@@ -20034,15 +19944,6 @@ html:not(.dark) .creation-custom-value {
 }
 
 @media (max-width: 680px) {
-    .library-modal .ant-modal-header {
-        padding: 24px 20px 8px;
-    }
-    .library-modal .ant-modal-body {
-        padding: 8px 20px 20px;
-    }
-    .library-modal .ant-modal-footer {
-        padding-inline: 20px;
-    }
     .library-drawer .ant-drawer-header {
         padding: 16px 16px 12px;
     }

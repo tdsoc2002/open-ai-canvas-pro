@@ -115,6 +115,7 @@ export function MCPTemplateEditor({ template, onClose, onSaved }: { template?: M
                     </label>
                     <Select
                         id={`${fieldId}-transport`}
+                        appearance="field"
                         className="w-full"
                         value={draft.transport}
                         disabled={saving}
@@ -144,7 +145,7 @@ export function MCPTemplateEditor({ template, onClose, onSaved }: { template?: M
                         </Button>
                     </div>
                     {draft.parameters.map((parameter, index) => (
-                        <div key={index} className="space-y-2 rounded-xl bg-surface-secondary p-3">
+                        <div key={index} className="space-y-2 rounded-[var(--r-lg)] bg-foreground/4 p-3 inset-ring inset-ring-foreground/8">
                             <div className="grid grid-cols-2 gap-2">
                                 <Input value={parameter.name} aria-label={`参数 ${index + 1} 名称`} placeholder="参数名，如 token" disabled={saving} onChange={(event) => updateParameter(index, { name: event.target.value })} />
                                 <Input value={parameter.label} aria-label={`参数 ${index + 1} 显示名称`} placeholder="显示名称" disabled={saving} onChange={(event) => updateParameter(index, { label: event.target.value })} />
@@ -152,6 +153,7 @@ export function MCPTemplateEditor({ template, onClose, onSaved }: { template?: M
                             <Input value={parameter.description} aria-label={`参数 ${index + 1} 说明`} placeholder="填写说明" disabled={saving} onChange={(event) => updateParameter(index, { description: event.target.value })} />
                             <div className="flex flex-wrap items-center gap-3">
                                 <Select
+                                    appearance="field"
                                     value={parameter.type}
                                     aria-label={`参数 ${index + 1} 类型`}
                                     className="w-28"

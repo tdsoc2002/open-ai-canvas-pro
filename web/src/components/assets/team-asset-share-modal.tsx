@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Select } from "antd";
+import { Alert, Button } from "antd";
 import { Link } from "react-router";
-import { ArrowRight, Copy, Loader2, Mail, Plus, RefreshCw, Share2, ShieldCheck } from "@/components/ui/icons";
+import { Select } from "@/components/ui/base/select";
+import { ArrowRight, Copy, Loader2, Mail, Plus, RefreshCw, ShieldCheck } from "@/components/ui/icons";
 import { openTeamCreation } from "@/components/layout/team-creation-dialog";
 import { openTeamInvitations } from "@/components/layout/team-invitation-center";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -39,28 +40,19 @@ export function TeamAssetShareModal({ assetIds, onClose }: { assetIds: readonly 
     return (
         <AppModal
             centered
-            title={
-                <span className="team-modal-heading">
-                    <span className="team-modal-heading-icon">
-                        <Share2 aria-hidden className="size-5" />
-                    </span>
-                    <span className="team-modal-heading-text">
-                        <strong>共享到公司或小组</strong>
-                    </span>
-                </span>
-            }
+            title="共享到公司或小组"
             open
             onCancel={() => {
                 if (!publish.isPending) onClose();
             }}
-            width={580}
+            width={520}
             confirmLoading={publish.isPending}
             okText={publish.isError ? "重试同一发布请求" : `共享 ${remainingIds.length} 项`}
             okButtonProps={{ disabled: !teamId || !remainingIds.length }}
             onOk={() => publish.mutate()}
             cancelText={remainingIds.length ? "关闭" : "完成"}
         >
-            <div className="space-y-4 pt-1">
+            <div className="space-y-3">
                 <div className="team-feature-strip" aria-label="素材共享说明">
                     <div className="team-feature-chip">
                         <strong>
@@ -85,11 +77,11 @@ export function TeamAssetShareModal({ assetIds, onClose }: { assetIds: readonly 
                     </div>
                 </div>
 
-                <label className="block space-y-2">
-                    <span className="text-sm font-medium">目标空间</span>
+                <label className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                    <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">目标空间</span>
                     <Select
+                        appearance="field"
                         className="w-full"
-                        size="large"
                         placeholder="选择已加入的公司或小组"
                         loading={teams.isPending}
                         value={teamId}

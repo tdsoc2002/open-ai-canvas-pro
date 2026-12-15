@@ -690,16 +690,16 @@ function TaskHistory() {
                     ) : null}
                 </div>
             </WorkspacePage>
-            <AppModal className="library-modal" title={t("library.tasks.create.title")} open={createOpen} onCancel={() => setCreateOpen(false)} onOk={submitTask} confirmLoading={creating} okText={t("library.tasks.create.submit")} destroyOnHidden={false}>
+            <AppModal className="library-modal" width={520} title={t("library.tasks.create.title")} open={createOpen} onCancel={() => setCreateOpen(false)} onOk={submitTask} confirmLoading={creating} okText={t("library.tasks.create.submit")} destroyOnHidden={false}>
                 <Form form={form} layout="vertical" initialValues={{ operation: "text_to_video" }}>
                     <Form.Item name="operation" label={t("library.tasks.create.operation")} rules={[{ required: true, message: t("library.tasks.create.operationRequired") }]}>
-                        <Select options={operationOptions} />
+                        <Select appearance="field" options={operationOptions} />
                     </Form.Item>
                     <Form.Item name="prompt" label={t("library.tasks.create.prompt")} rules={[{ required: true, message: t("library.tasks.create.promptRequired") }]}>
                         <Input.TextArea rows={5} placeholder={t("library.tasks.create.promptPlaceholder")} />
                     </Form.Item>
                     <Form.Item name="projectId" label={t("library.tasks.create.canvas")}>
-                        <Select allowClear showSearch optionFilterProp="label" options={projectOptions} placeholder={projectOptions.length ? t("library.tasks.create.canvasPlaceholder") : t("library.tasks.create.noCanvas")} />
+                        <Select appearance="field" allowClear showSearch optionFilterProp="label" options={projectOptions} placeholder={projectOptions.length ? t("library.tasks.create.canvasPlaceholder") : t("library.tasks.create.noCanvas")} />
                     </Form.Item>
                     <Form.Item name="model" label={t("library.tasks.create.model")}>
                         <Input placeholder={t("library.tasks.create.modelPlaceholder")} />

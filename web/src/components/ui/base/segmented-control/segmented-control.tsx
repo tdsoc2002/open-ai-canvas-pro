@@ -4,9 +4,10 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
  * SegmentedControl — 分段控制器（自研，无依赖）。
  *
  * 设计约束（对齐 ui/README 与 ADR-0008）：
- * - 只消费三层 token 工具类（surface-tertiary / surface-strong / foreground / muted-foreground / ring …），
+ * - 只消费三层 token 工具类（surface / foreground / muted-foreground / ring …），
  *   不写死任何色值；明暗自适应随主题 token。
- * - 选中项 thumb 走 bg-surface-strong（light #fff / dark #2a2a2a 抬升面）。
+ * - 轨道与统一输入表面同阶（bg-foreground/6），选中项 thumb 采用抬升表面（bg-surface / dark:bg-foreground/16）
+ *   配细描边与轻阴影，保证同色系下选中态清晰可辨。
  * - 键盘：radio 组 roving tabindex（←/→/Home/End，自动跳过禁用项）。
  * - thumb 位置 useLayoutEffect 测量 + ResizeObserver 兜底；motion-reduce 下不播动画。
  * - API 对齐 AntD Segmented（value/onChange/options/block/size/disabled），
@@ -115,7 +116,7 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
     };
 
     const itemBase =
-        "app-segmented-item relative z-10 inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-medium outline-none transition-colors motion-reduce:transition-none " +
+        "app-segmented-item relative z-10 inline-flex select-none items-center justify-center gap-2 whitespace-nowrap outline-none transition-colors motion-reduce:transition-none " +
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ";
 
     return (
@@ -123,13 +124,20 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
             ref={trackRef}
             role="radiogroup"
             aria-label={ariaLabel}
-            className={["app-segmented relative inline-flex bg-surface-tertiary", size === "sm" ? "is-sm" : "", SIZE_CLASS[size].track, block ? "flex w-full" : "", disabled ? "opacity-60" : "", className].join(" ")}
+            className={[
+                "app-segmented relative inline-flex bg-foreground/6 inset-ring inset-ring-foreground/6 dark:bg-foreground/8 dark:inset-ring-foreground/8",
+                size === "sm" ? "is-sm" : "",
+                SIZE_CLASS[size].track,
+                block ? "flex w-full" : "",
+                disabled ? "opacity-60" : "",
+                className,
+            ].join(" ")}
         >
             {thumb !== null && !disabled && (
                 <span
                     aria-hidden="true"
                     className={[
-                        "app-segmented-thumb pointer-events-none absolute inset-y-0.5 left-0 z-0 bg-surface-strong transition-[transform,width] duration-[180ms] ease-[var(--motion-ease-out)] motion-reduce:transition-none",
+                        "app-segmented-thumb pointer-events-none absolute inset-y-0.5 left-0 z-0 border border-foreground/12 bg-surface shadow-sm transition-[transform,width] duration-[180ms] ease-[var(--motion-ease-out)] motion-reduce:transition-none dark:border-foreground/18 dark:bg-foreground/16",
                         SIZE_CLASS[size].thumb,
                     ].join(" ")}
                     style={{ transform: `translateX(${thumb.left}px)`, width: thumb.width }}
@@ -160,7 +168,11 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
                             SIZE_CLASS[size].item,
                             SIZE_CLASS[size].thumb,
                             block ? "flex-1" : "",
-                            option.disabled ? "cursor-not-allowed text-muted-foreground/40" : selected ? "cursor-default text-foreground" : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                            option.disabled
+                                ? "cursor-not-allowed font-medium text-muted-foreground/40"
+                                : selected
+                                  ? "cursor-default font-semibold text-foreground"
+                                  : "font-medium text-muted-foreground hover:bg-foreground/4 hover:text-foreground",
                         ].join(" ")}
                     >
                         {option.icon}

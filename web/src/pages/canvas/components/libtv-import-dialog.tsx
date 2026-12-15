@@ -1,5 +1,6 @@
-import { App, Button, Input, Modal, Tag } from "antd";
+import { App, Button, Input, Tag } from "antd";
 import { CircleAlert, ExternalLink, Import, LoaderCircle } from "@/components/ui/icons";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { useMemo, useRef, useState } from "react";
 
 import { buildLibTVImagePreviewUrl, buildLibTVVideoPreviewUrl, buildLibTVVideoSourceUrl, formatLibTVBatchTime, parseLibTVProjectUUID } from "@/lib/canvas/libtv-import";
@@ -109,12 +110,11 @@ export function LibTVImportDialog({ open, projectId, viewport, viewportSize, onC
     };
 
     return (
-        <Modal
-            className="workspace-modal"
+        <AppModal
             open={open}
             onCancel={close}
             title="导入 LibTV 画布"
-            width={620}
+            width={560}
             footer={
                 result ? (
                     [
@@ -135,7 +135,7 @@ export function LibTVImportDialog({ open, projectId, viewport, viewportSize, onC
         >
             <div className="space-y-4">
                 <div>
-                    <label className="mb-2 block text-sm font-medium">LibTV 画布 UUID 或链接</label>
+                    <label className="mb-1.5 block text-[var(--fs-ui)] text-muted-foreground">LibTV 画布 UUID 或链接</label>
                     <Input
                         value={value}
                         onChange={(event) => changeValue(event.target.value)}
@@ -152,7 +152,7 @@ export function LibTVImportDialog({ open, projectId, viewport, viewportSize, onC
                 ) : null}
                 {result ? (
                     <div className="space-y-3">
-                        <div className="rounded-xl p-4" style={{ background: "var(--library-surface)" }}>
+                        <div className="rounded-[var(--r-lg)] bg-foreground/4 p-3.5 inset-ring inset-ring-foreground/8">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
                                     <div className="text-sm font-semibold">{result.projectName || "LibTV 画布"}</div>
@@ -164,7 +164,7 @@ export function LibTVImportDialog({ open, projectId, viewport, viewportSize, onC
                             </div>
                         </div>
                         {result.skippedNodes.length || result.skippedConnections.length || result.multiResultNodeCount || result.staleNodeCount || result.reusedFailedNodeCount || result.placeholderNodeCount || result.convertedSpecialCount ? (
-                            <div className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs leading-5 text-foreground/60" style={{ background: "var(--surface-hover)" }}>
+                            <div className="flex items-start gap-2 rounded-[var(--r-md)] bg-foreground/4 px-3 py-2 text-[var(--fs-caption)] leading-5 text-muted-foreground inset-ring inset-ring-foreground/8">
                                 <CircleAlert className="mt-0.5 size-4 shrink-0" />
                                 <div>
                                     {result.skippedNodes.length ? <div>{result.skippedNodes.length} 个暂不支持的节点未导入，相关连线已自动忽略。</div> : null}
@@ -183,6 +183,6 @@ export function LibTVImportDialog({ open, projectId, viewport, viewportSize, onC
                     </div>
                 ) : null}
             </div>
-        </Modal>
+        </AppModal>
     );
 }

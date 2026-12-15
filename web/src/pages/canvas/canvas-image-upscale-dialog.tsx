@@ -109,7 +109,7 @@ export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: P
                         <div className="text-[var(--fs-label)] text-muted-foreground">原图</div>
                         <div className="mt-0.5 truncate font-mono text-[var(--fs-body)] font-semibold tabular-nums">{sourceSize ?? (readingDimensions ? <span className="font-sans">读取尺寸中…</span> : "—")}</div>
                     </div>
-                    <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-tertiary text-muted-foreground">
+                    <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-muted-foreground ring-1 ring-foreground/8 dark:bg-foreground/10">
                         <ArrowRight className="size-3.5" />
                     </span>
                     <div className="min-w-0">

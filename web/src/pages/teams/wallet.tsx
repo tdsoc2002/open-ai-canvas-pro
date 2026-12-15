@@ -389,8 +389,6 @@ export function TeamWalletPane() {
         },
     ];
 
-    const TransferIcon = form?.action === "withdraw" || form?.action === "reclaim" ? ArrowUpRight : ArrowDownLeft;
-
     return (
         <TeamManagementPage>
             <h1 className="sr-only">{owner ? kind + "积分" : "我的可用额度"}</h1>
@@ -485,20 +483,7 @@ export function TeamWalletPane() {
             <AppModal
                 centered
                 width={480}
-                title={
-                    <span className="team-modal-heading">
-                        <span className="team-modal-heading-icon">
-                            <TransferIcon aria-hidden className="size-5" />
-                        </span>
-                        <span className="team-modal-heading-text">
-                            <strong>{form ? captions[form.action] : "积分划转"}</strong>
-                        </span>
-                    </span>
-                }
-                styles={{
-                    header: { marginBottom: "var(--space-4)", paddingInlineEnd: "var(--space-8)" },
-                    footer: { marginTop: "var(--space-5)", paddingTop: "var(--space-4)", borderTop: "var(--stroke-1) solid var(--user-border, var(--border))" },
-                }}
+                title={form ? captions[form.action] : "积分划转"}
                 afterOpenChange={(visible) => {
                     if (!visible) return;
                     if ((form?.action === "allocate" || form?.action === "reclaim") && !form.membershipId) {
@@ -514,8 +499,8 @@ export function TeamWalletPane() {
                 onOk={() => transfer.mutate()}
                 okText="确认划转"
                 confirmLoading={transfer.isPending}
-                okButtonProps={{ size: "large", disabled: !canSubmit }}
-                cancelButtonProps={{ size: "large", disabled: transfer.isPending }}
+                okButtonProps={{ disabled: !canSubmit }}
+                cancelButtonProps={{ disabled: transfer.isPending }}
             >
                 <div className="team-transfer-dialog-body">
                     <div className="team-transfer-route tabular-nums" aria-label="划转账户路径">
@@ -560,7 +545,6 @@ export function TeamWalletPane() {
                                 className="team-creation-control"
                                 classNames={{ popup: { root: "team-creation-location-popup" } }}
                                 menuItemSelectedIcon={<Check aria-hidden className="size-4" />}
-                                size="large"
                                 appearance="field"
                                 placeholder="选择要划转的成员"
                                 value={form.membershipId}

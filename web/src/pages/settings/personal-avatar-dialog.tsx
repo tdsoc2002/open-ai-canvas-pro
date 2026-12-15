@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Collapse, Modal, Select, Spin } from "antd";
+import { Alert, App, Button, Collapse, Spin } from "antd";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Select } from "@/components/ui/base/select";
 import { Upload } from "@/components/ui/icons";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 
@@ -117,29 +120,29 @@ export function PersonalAvatarDialog({ userId, onClose }: { userId: string; onCl
     }
 
     return (
-        <Modal
+        <AppModal
             open
             title={t("personalAvatar.title")}
             onCancel={onClose}
-            width={700}
+            width={620}
             mask={{ closable: !uploading }}
             closable={!uploading}
             footer={
-                <>
+                <div className="flex items-center justify-end gap-2">
                     <Button onClick={onClose} disabled={uploading}>
                         {t("personalAvatar.close")}
                     </Button>
                     <Button type="primary" onClick={apply} disabled={!ready || uploading}>
                         {t("personalAvatar.use")}
                     </Button>
-                </>
+                </div>
             }
             centered
         >
             <div className="grid gap-4">
-                <Select
-                    aria-label={t("personalAvatar.title")}
-                    className="w-full"
+                <SegmentedControl<"bundle" | "live2d">
+                    ariaLabel={t("personalAvatar.title")}
+                    block
                     value={type}
                     disabled={uploading}
                     options={[
@@ -188,7 +191,7 @@ export function PersonalAvatarDialog({ userId, onClose }: { userId: string; onCl
                     {t("personalAvatar.choose")}
                 </Button>
                 {selected ? (
-                    <div className="relative mx-auto h-[280px] w-full max-w-[320px] overflow-hidden rounded-lg border border-border bg-surface-hover" aria-label={t("personalAvatar.title")}>
+                    <div className="relative mx-auto h-[280px] w-full max-w-[320px] overflow-hidden rounded-[var(--r-lg)] bg-foreground/4 inset-ring inset-ring-foreground/8" aria-label={t("personalAvatar.title")}>
                         {loading ? (
                             <div className="flex h-full items-center justify-center">
                                 <Spin />
@@ -208,10 +211,12 @@ export function PersonalAvatarDialog({ userId, onClose }: { userId: string; onCl
                 ) : null}
                 {manifest && selected ? (
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="grid gap-1 text-sm">
+                        <label className="grid gap-1.5 text-[var(--fs-ui)] text-muted-foreground">
                             {t("personalAvatar.state")}
-                            <Select
-                                aria-label={t("personalAvatar.state")}
+                            <Select<AgentAvatarState>
+                                appearance="field"
+                                className="w-full"
+                                ariaLabel={t("personalAvatar.state")}
                                 value={state}
                                 onChange={(next) => {
                                     setState(next);
@@ -220,10 +225,12 @@ export function PersonalAvatarDialog({ userId, onClose }: { userId: string; onCl
                                 options={AGENT_AVATAR_STATES.map(({ id }) => ({ value: id, label: t(`personalAvatar.states.${id}`) }))}
                             />
                         </label>
-                        <label className="grid gap-1 text-sm">
+                        <label className="grid gap-1.5 text-[var(--fs-ui)] text-muted-foreground">
                             {t("personalAvatar.clip")}
-                            <Select
-                                aria-label={t("personalAvatar.clip")}
+                            <Select<string>
+                                appearance="field"
+                                className="w-full"
+                                ariaLabel={t("personalAvatar.clip")}
                                 value={clip}
                                 options={Object.keys(manifest.clips).map((name) => ({ value: name, label: name }))}
                                 onChange={(name) => {
@@ -253,6 +260,6 @@ export function PersonalAvatarDialog({ userId, onClose }: { userId: string; onCl
                     />
                 ) : null}
             </div>
-        </Modal>
+        </AppModal>
     );
 }

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { App, Input, Select } from "antd";
+import { App, Input } from "antd";
 
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { createDramaCast, type DramaCast, type DramaCastKind } from "@/services/api/drama";
 import { CAST_KIND_LABEL } from "../drama-shared";
@@ -39,10 +40,17 @@ export function CastCreateDialog({ projectId, initialKind, onClose, onCreated }:
             closable={!create.isPending}
         >
             <div className="drama-cast-form">
-                <label className="drama-field">
+                <div className="drama-field">
                     <span className="drama-field-label">设定类型</span>
-                    <Select aria-label="设定类型" value={kind} disabled={create.isPending} onChange={setKind} options={(["character", "scene", "prop"] as const).map((value) => ({ value, label: CAST_KIND_LABEL[value] }))} />
-                </label>
+                    <SegmentedControl<DramaCastKind>
+                        ariaLabel="设定类型"
+                        block
+                        value={kind}
+                        disabled={create.isPending}
+                        onChange={setKind}
+                        options={(["character", "scene", "prop"] as const).map((value) => ({ value, label: CAST_KIND_LABEL[value] }))}
+                    />
+                </div>
                 <label className="drama-field">
                     <span className="drama-field-label">名称</span>
                     <Input aria-label="新设定名称" value={name} maxLength={60} disabled={create.isPending} onChange={(event) => setName(event.target.value)} />

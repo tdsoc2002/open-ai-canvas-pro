@@ -1,6 +1,7 @@
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
-import { App, Button, Input, Modal, Typography } from "antd";
+import { App, Button, Input, Typography } from "antd";
 import { Switch } from "@/components/ui/base/switch";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { CalendarDays, CheckCircle2, Clock3, ExternalLink, FolderOpen, PlugZap, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal } from "@/components/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -363,7 +364,7 @@ export default function PluginsPage() {
                             />
                         )}
 
-                        <Modal
+                        <AppModal
                             className="workspace-modal workspace-modal-wide plugin-settings-modal"
                             title={settingsPlugin ? `${settingsPlugin.manifest.name} 设置` : null}
                             open={Boolean(settingsPlugin)}
@@ -408,6 +409,7 @@ export default function PluginsPage() {
                                                     </div>
                                                     <Select
                                                         id="eagle-generated-folder"
+                                                        appearance="field"
                                                         aria-label="生成结果写入文件夹"
                                                         showSearch
                                                         allowClear
@@ -433,9 +435,9 @@ export default function PluginsPage() {
                                             </div>
                                         </>
                                     ) : settingsPlugin.manifest.id === PROMPT_OPTIMIZER_PLUGIN_ID ? (
-                                        <div className="rounded-[var(--r-md)] border border-border/60 bg-muted/25 px-3 py-3 text-[var(--fs-body)] leading-6 text-foreground/70">
+                                        <div className="rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 text-[var(--fs-body)] leading-6 text-foreground/75 inset-ring inset-ring-foreground/8">
                                             <p>在创作页或图片、视频节点的提示词编辑器中使用“优化”按钮，即可让当前文本模型整理提示词。</p>
-                                            <p className="mt-2 text-[var(--fs-micro)] text-foreground/50">插件不会自动覆盖原提示词，只有点击“采用”后才会回填到当前输入框。</p>
+                                            <p className="mt-2 text-[var(--fs-micro)] text-muted-foreground">插件不会自动覆盖原提示词，只有点击“采用”后才会回填到当前输入框。</p>
                                         </div>
                                     ) : (
                                         <div className="plugin-settings-empty">
@@ -459,7 +461,7 @@ export default function PluginsPage() {
                                     </div>
                                 </div>
                             ) : null}
-                        </Modal>
+                        </AppModal>
                         <PluginDetailsModal plugin={detailsPlugin} restoreFocus={detailsRestoreFocus} onClose={() => setDetailsPluginId(null)} />
                     </div>
                 </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Modal } from "antd";
+import { Button } from "antd";
 import { XCircle } from "@/components/ui/icons";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
@@ -46,7 +46,7 @@ export function CanvasProjectStatusDialogs({ theme, task, taskLogs, taskLoading,
     const isAdmin = useUserStore((state) => state.user?.role === "admin");
     return (
         <>
-            <Modal title="任务详情" open={Boolean(task)} footer={null} width="min(920px, calc(100vw - 32px))" onCancel={onCloseTask} centered>
+            <AppModal title="任务详情" open={Boolean(task)} footer={null} width="min(920px, calc(100vw - 32px))" onCancel={onCloseTask} centered>
                 {task ? (
                     <div className="space-y-4 text-sm">
                         <div className="grid grid-cols-2 gap-3 rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
@@ -101,7 +101,7 @@ export function CanvasProjectStatusDialogs({ theme, task, taskLogs, taskLoading,
                         ) : null}
                     </div>
                 ) : null}
-            </Modal>
+            </AppModal>
 
             <AppModal
                 title="视频预览"
@@ -120,22 +120,19 @@ export function CanvasProjectStatusDialogs({ theme, task, taskLogs, taskLoading,
                 <CanvasImagePreview src={previewNode.metadata.content} storageKey={previewNode.metadata.storageKey} alt={previewNode.title || "图片"} onClose={onClosePreview} />
             ) : null}
 
-            <Modal
+            <AppModal
                 title="清空画布？"
                 open={clearConfirmOpen}
+                width={440}
                 centered
                 onCancel={onCancelClear}
-                footer={
-                    <>
-                        <Button onClick={onCancelClear}>取消</Button>
-                        <Button danger type="primary" onClick={onConfirmClear}>
-                            清空
-                        </Button>
-                    </>
-                }
+                cancelText="取消"
+                okText="清空"
+                okButtonProps={{ danger: true }}
+                onOk={onConfirmClear}
             >
-                <p className="text-sm opacity-60">这会删除当前画布上的所有节点和连线。</p>
-            </Modal>
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">这会删除当前画布上的所有节点和连线。</p>
+            </AppModal>
         </>
     );
 }

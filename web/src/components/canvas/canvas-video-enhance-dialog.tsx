@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { InputNumber } from "antd";
-import { ChevronDown } from "@/components/ui/icons";
+import { AlertCircle, ArrowRight, ChevronDown } from "@/components/ui/icons";
 import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Select } from "@/components/ui/base/select";
 import { videoEnhanceProfile, videoEnhanceQuoteRequest, videoEnhanceResolutionShortEdge, videoEnhanceSourceError, type VideoEnhanceBitrateLevel, type VideoEnhanceParams } from "@/lib/canvas/canvas-video-enhance";
 import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
 import { formatMicrocreditQuote } from "@/lib/credit-format";
@@ -124,21 +125,34 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                 </div>
             )}
         >
-            <div className="mb-5 flex flex-wrap gap-2 text-xs">
-                <InfoChip>{width && height ? `${width} × ${height}` : "尺寸未知"}</InfoChip>
-                {seconds ? <InfoChip>{seconds} 秒</InfoChip> : null}
-                <InfoChip>上限 {profile.maxSourceSeconds} 秒</InfoChip>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 inset-ring inset-ring-foreground/8">
+                <div className="min-w-0">
+                    <div className="text-[var(--fs-label)] text-muted-foreground">源视频</div>
+                    <div className="mt-0.5 truncate font-mono text-[var(--fs-body)] font-semibold tabular-nums">{width && height ? `${width} × ${height}` : "尺寸未知"}</div>
+                    {seconds ? <div className="mt-0.5 text-[var(--fs-label)] text-muted-foreground tabular-nums">{seconds} 秒</div> : null}
+                </div>
+                <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-muted-foreground ring-1 ring-foreground/8 dark:bg-foreground/10">
+                    <ArrowRight className="size-3.5" />
+                </span>
+                <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-[var(--fs-label)]">
+                        <span className="text-muted-foreground">增强输出</span>
+                        <span className="shrink-0 text-muted-foreground/75 tabular-nums">上限 {profile.maxSourceSeconds}s</span>
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[var(--fs-body)] font-semibold tabular-nums">{resolution ? formatVideoResolutionLabel(resolution) : "—"}</div>
+                </div>
             </div>
 
             {!models.length ? (
-                <p role="alert" className="text-sm text-destructive">
-                    管理员尚未配置可用的画质增强模型。
-                </p>
+                <div role="alert" className="flex items-start gap-2 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>管理员尚未配置可用的画质增强模型。</span>
+                </div>
             ) : (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-3">
                     {models.length > 1 ? (
                         <OptionRow label="增强模型">
-                            <SegmentedControl ariaLabel="增强模型" value={model} onChange={setModel} options={models.map((value) => ({ value, label: modelDisplayName(config, value) }))} />
+                            <Select<string> ariaLabel="增强模型" appearance="field" className="w-full" value={model} onChange={setModel} options={models.map((value) => ({ value, label: modelDisplayName(config, value) }))} />
                         </OptionRow>
                     ) : null}
                     <OptionRow label="目标分辨率">
@@ -148,7 +162,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                         {userSelectFps ? (
                             <SegmentedControl ariaLabel="输出帧率" block value={fps ? String(fps) : undefined} onChange={setFps} options={fpsOptions.map((value) => ({ value: String(value), label: `${value} fps` }))} />
                         ) : (
-                            <span className="text-sm text-muted-foreground">保持原视频帧率</span>
+                            <div className="flex h-8 items-center rounded-[var(--r-md)] bg-foreground/4 px-3 text-[var(--fs-ui)] text-muted-foreground inset-ring inset-ring-foreground/8">保持原视频帧率</div>
                         )}
                     </OptionRow>
                     <OptionRow label="码率">
@@ -182,9 +196,10 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
             )}
 
             {sourceError ? (
-                <p role="alert" className="mt-4 text-sm text-destructive">
-                    {sourceError}
-                </p>
+                <div role="alert" className="mt-3 flex items-start gap-2 rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>{sourceError}</span>
+                </div>
             ) : null}
         </AppModal>
     );
@@ -192,13 +207,9 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
 
 function OptionRow({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <div className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-3">
-            <span className="whitespace-nowrap text-sm text-foreground/70">{label}</span>
+        <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+            <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">{label}</span>
             <div className="min-w-0">{children}</div>
         </div>
     );
-}
-
-function InfoChip({ children }: { children: ReactNode }) {
-    return <span className="rounded-full bg-surface-tertiary px-2 py-1 text-foreground/70">{children}</span>;
 }

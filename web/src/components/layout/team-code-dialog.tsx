@@ -5,7 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { StatusBadge } from "@/components/ui/base/badges";
-import { Clock, Copy, Link2, Plus, Scan, Unlink, UsersRound } from "@/components/ui/icons";
+import { Clock, Copy, Link2, Plus, Scan, Unlink } from "@/components/ui/icons";
 import { useAuthEntry } from "@/hooks/use-auth-entry";
 import { teamKeys } from "@/lib/team-query-keys";
 import { issueTeamCode, listTeamCodes, revokeTeamCode, submitTeamCode, type TeamInviteLink, type TeamSpace } from "@/services/api/teams";
@@ -20,20 +20,6 @@ function invitationCode(input: string) {
     const value = input.trim();
     const prefix = window.location.origin + "/" + inviteHash;
     return value.startsWith(prefix) ? value.slice(prefix.length) : value;
-}
-
-function InviteHeading({ title, subtitle }: { title: string; subtitle?: string }) {
-    return (
-        <span className="team-modal-heading pr-8">
-            <span className="team-modal-heading-icon">
-                <UsersRound aria-hidden className="size-5" />
-            </span>
-            <span className="team-modal-heading-text [overflow-wrap:anywhere]">
-                <strong>{title}</strong>
-                {subtitle ? <small>{subtitle}</small> : null}
-            </span>
-        </span>
-    );
 }
 
 export function openTeamJoin() {
@@ -109,8 +95,9 @@ function JoinForm({ userId, initial, enabled, close }: { userId: string; initial
     };
     return (
         <AppModal
-            width={440}
-            title={<InviteHeading title={target?.name ?? "加入公司或小组"} subtitle={target ? (target.parentName ? "加入小组 · " + target.parentName : "加入公司") : undefined} />}
+            centered
+            width={460}
+            title={target?.name ?? "加入公司或小组"}
             open
             onCancel={() => {
                 if (!join.isPending) close();
@@ -122,15 +109,17 @@ function JoinForm({ userId, initial, enabled, close }: { userId: string; initial
             okButtonProps={{ disabled: !enabled || !valid }}
             cancelButtonProps={{ disabled: join.isPending }}
         >
-            <div className="grid gap-3 py-3">
+            <div className="grid gap-3">
                 {target ? (
-                    <span>同意后，你将以普通成员身份加入。</span>
+                    <div className="rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 text-[var(--fs-ui)] inset-ring inset-ring-foreground/8">
+                        <div className="font-medium text-foreground">{target.parentName ? `${target.parentName} / ${target.name}` : target.name}</div>
+                        <div className="mt-1 text-[var(--fs-caption)] text-muted-foreground">同意后，你将以普通成员身份加入。</div>
+                    </div>
                 ) : (
                     <Input
                         aria-label="邀请链接或邀请码"
                         prefix={<Link2 aria-hidden className="size-4 text-muted-foreground" />}
                         value={input}
-                        size="large"
                         placeholder="粘贴邀请链接或输入 16 位邀请码"
                         disabled={pending}
                         onChange={(e) => edit(e.target.value)}
@@ -140,7 +129,7 @@ function JoinForm({ userId, initial, enabled, close }: { userId: string; initial
                     />
                 )}
                 {!enabled && <Alert type="warning" title="当前未开放协作空间" />}
-                {enabled && input && !valid && <span className="text-sm text-muted-foreground">请使用本站的完整邀请链接或 16 位邀请码。</span>}
+                {enabled && input && !valid && <span className="text-[var(--fs-caption)] text-muted-foreground">请使用本站的完整邀请链接或 16 位邀请码。</span>}
                 {error && <Alert type="error" title={error.message} />}
             </div>
         </AppModal>
@@ -270,8 +259,9 @@ function TeamCodeDialog({ space, userId, close }: { space: TeamSpace; userId: st
     return (
         <AppModal
             open
-            width={536}
-            title={<InviteHeading title={space.name} subtitle={space.parentId ? "仅本公司成员可加入小组" : "邀请加入公司"} />}
+            centered
+            width={520}
+            title={`邀请链接 · ${space.name}`}
             footer={null}
             onCancel={() => {
                 if (!manage.isPending) close();
@@ -284,21 +274,18 @@ function TeamCodeDialog({ space, userId, close }: { space: TeamSpace; userId: st
             ) : links.isError ? (
                 <Alert type="error" title="无法读取邀请链接" description={links.error.message} action={<Button onClick={() => void links.refetch()}>重试</Button>} />
             ) : creating ? (
-                <div className="grid gap-5 pt-2">
-                    <div className="grid gap-2">
-                        <span className="flex items-center gap-2 text-sm font-medium">
-                            <Clock aria-hidden className="size-4 text-muted-foreground" />
-                            邀请有效期
-                        </span>
+                <div className="grid gap-4">
+                    <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                        <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">邀请有效期</span>
                         <SegmentedControl block ariaLabel="邀请有效期" value={days} onChange={setDays} disabled={manage.isPending} options={inviteDurations} />
                     </div>
-                    <div className="team-invite-actions">
+                    <div className="flex items-center justify-end gap-2">
                         {links.data.total > 0 && (
                             <Button disabled={manage.isPending} onClick={() => setPanel(undefined)}>
                                 取消
                             </Button>
                         )}
-                        <Button type="primary" block={!links.data.total} icon={<Plus aria-hidden />} loading={manage.isPending} onClick={() => manage.mutate({ action: "create" })}>
+                        <Button type="primary" loading={manage.isPending} onClick={() => manage.mutate({ action: "create" })}>
                             生成邀请链接
                         </Button>
                     </div>

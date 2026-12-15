@@ -110,19 +110,10 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
     return (
         <AppModal
             centered
-            title={
-                <span className="team-modal-heading">
-                    <span className="team-modal-heading-icon">
-                        <Layers2 aria-hidden className="size-5" />
-                    </span>
-                    <span className="team-modal-heading-text">
-                        <strong>切换空间</strong>
-                    </span>
-                </span>
-            }
+            title="切换空间"
             open={open}
             onCancel={() => setOpen(false)}
-            width={560}
+            width={520}
             afterOpenChange={(visible) => {
                 if (visible) searchRef.current?.focus();
             }}

@@ -1,5 +1,6 @@
-import { App, Button, Input, Modal, Tag } from "antd";
+import { App, Button, Input, Tag } from "antd";
 import { CircleAlert, ExternalLink, Import, LoaderCircle } from "@/components/ui/icons";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { useMemo, useRef, useState } from "react";
 
 import { formatTapNowBatchTime, parseTapNowShareID } from "@/lib/canvas/tapnow-import";
@@ -115,12 +116,11 @@ export function TapNowImportDialog({ open, projectId, viewport, viewportSize, on
     const hasWarnings = result ? Boolean(result.skippedNodes.length || result.skippedConnections.length || result.multiResultNodeCount || result.reusedFailedNodeCount || result.placeholderNodeCount || result.warnings.length) : false;
 
     return (
-        <Modal
-            className="workspace-modal"
+        <AppModal
             open={open}
             onCancel={close}
             title="导入 TapNow 画布"
-            width={620}
+            width={560}
             footer={
                 result ? (
                     [
@@ -141,7 +141,7 @@ export function TapNowImportDialog({ open, projectId, viewport, viewportSize, on
         >
             <div className="space-y-4">
                 <div>
-                    <label className="mb-2 block text-sm font-medium">TapNow 画布分享链接或分享 ID</label>
+                    <label className="mb-1.5 block text-[var(--fs-ui)] text-muted-foreground">TapNow 画布分享链接或分享 ID</label>
                     <Input
                         value={value}
                         onChange={(event) => changeValue(event.target.value)}
@@ -158,7 +158,7 @@ export function TapNowImportDialog({ open, projectId, viewport, viewportSize, on
                 ) : null}
                 {result ? (
                     <div className="space-y-3">
-                        <div className="rounded-xl p-4" style={{ background: "var(--library-surface)" }}>
+                        <div className="rounded-[var(--r-lg)] bg-foreground/4 p-3.5 inset-ring inset-ring-foreground/8">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
                                     <div className="text-sm font-semibold">{result.projectName || "TapNow 画布"}</div>
@@ -170,7 +170,7 @@ export function TapNowImportDialog({ open, projectId, viewport, viewportSize, on
                             </div>
                         </div>
                         {hasWarnings ? (
-                            <div className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs leading-5 text-foreground/60" style={{ background: "var(--surface-hover)" }}>
+                            <div className="flex items-start gap-2 rounded-[var(--r-md)] bg-foreground/4 px-3 py-2 text-[var(--fs-caption)] leading-5 text-muted-foreground inset-ring inset-ring-foreground/8">
                                 <CircleAlert className="mt-0.5 size-4 shrink-0" />
                                 <div>
                                     {result.skippedNodes.length ? <div>{result.skippedNodes.length} 个暂不支持的节点未导入，相关连线已自动忽略。</div> : null}
@@ -190,6 +190,6 @@ export function TapNowImportDialog({ open, projectId, viewport, viewportSize, on
                     </div>
                 ) : null}
             </div>
-        </Modal>
+        </AppModal>
     );
 }

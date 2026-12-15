@@ -1,7 +1,8 @@
-import { App, Button, Form, Input, Modal, Upload, type UploadFile } from "antd";
+import { App, Button, Form, Input, Upload, type UploadFile } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { FileArchive, FileText, GitBranch, UploadCloud } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
@@ -102,10 +103,10 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
     };
 
     return (
-        <Modal
+        <AppModal
             className="skill-install-modal"
             open={open}
-            width={680}
+            width={600}
             destroyOnHidden
             mask={{ closable: !installing }}
             title="安装技能"
@@ -193,7 +194,7 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
 
                 <div className="grid gap-x-3 sm:grid-cols-2">
                     <Form.Item name="tag" label="技能分类" rules={[{ required: true, message: "请选择技能分类" }]}>
-                        <Select options={fallbackSkillCategories} />
+                        <Select appearance="field" options={fallbackSkillCategories} />
                     </Form.Item>
                     <Form.Item name="is_public" label="公开状态" valuePropName="checked" extra="公开后其他用户可以加入使用。">
                         <Switch checkedChildren="公开" unCheckedChildren="私有" />
@@ -205,6 +206,6 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
                     </Form.Item>
                 ) : null}
             </Form>
-        </Modal>
+        </AppModal>
     );
 }

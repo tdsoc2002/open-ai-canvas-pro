@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { X, Play } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
@@ -37,50 +35,47 @@ function BatchSettingsEditor({ open, config, rowCount, concurrency, onClose, onC
     const imageModel = generationConfig.imageModel || generationConfig.model;
 
     return (
-        <AppModal open={open} onCancel={onClose} footer={null} centered destroyOnHidden width={480} title={t("canvasA.batchSettings.title")}>
-            <div className="flex flex-col gap-4 py-2">
-                <div className="rounded-lg bg-black/5 px-3 py-2 text-sm dark:bg-white/[0.04]">
-                    {t("canvasA.batchSettings.summary", { count: rowCount, concurrency })}
-                    <div className="mt-1 text-xs opacity-75">{t("canvasA.batchSettings.costNote")}</div>
+        <AppModal
+            open={open}
+            onCancel={onClose}
+            centered
+            destroyOnHidden
+            width={520}
+            title={t("canvasA.batchSettings.title")}
+            cancelText={t("common.cancel")}
+            okText={t("canvasA.batchSettings.start", { count: rowCount })}
+            onOk={() =>
+                onConfirm({
+                    model: generationConfig.model,
+                    imageModel: generationConfig.imageModel,
+                    imageResolution: generationConfig.imageResolution,
+                    imageParameters: generationConfig.imageParameters,
+                    quality: generationConfig.quality,
+                    size: generationConfig.size,
+                    transparentBackground: generationConfig.transparentBackground,
+                    count: "1",
+                    cameraControl,
+                })
+            }
+        >
+            <div className="flex flex-col gap-4">
+                <div className="rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 text-[var(--fs-ui)] inset-ring inset-ring-foreground/8">
+                    <div className="font-medium text-foreground">{t("canvasA.batchSettings.summary", { count: rowCount, concurrency })}</div>
+                    <div className="mt-1 text-[var(--fs-caption)] text-muted-foreground">{t("canvasA.batchSettings.costNote")}</div>
                 </div>
 
-                <div className="space-y-2">
-                    <div className="text-sm font-medium opacity-75">{t("canvasA.approval.model")}</div>
+                <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                    <div className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">{t("canvasA.approval.model")}</div>
                     <ModelPicker config={generationConfig} value={imageModel} capability="image" fullWidth variant="creation" showConfiguredModelName showSelectedPrice={false} onChange={handleModelChange} />
                 </div>
 
-                <div className="border-t pt-3" style={{ borderColor: theme.node.stroke }}>
+                <div className="border-t border-border/60 pt-3">
                     <ImageSettingsPanel config={generationConfig} onConfigChange={handleConfigChange} theme={theme} showTitle={false} showCount={false} quickCount={4} maxCount={10} className="w-full space-y-3" showSizeAsRatio />
                 </div>
 
-                <div className="flex items-center justify-between border-t pt-3" style={{ borderColor: theme.node.stroke }}>
-                    <div className="text-sm font-medium">{t("canvasA.camera.label")}</div>
+                <div className="flex items-center justify-between border-t border-border/60 pt-3">
+                    <div className="text-[var(--fs-ui)] text-muted-foreground">{t("canvasA.camera.label")}</div>
                     <CanvasCameraControlPopover cameraControl={cameraControl} onCameraControlChange={setCameraControl} theme={theme} compact />
-                </div>
-
-                <div className="mt-2 flex justify-end gap-2">
-                    <Button icon={<X className="size-4" />} onClick={onClose}>
-                        {t("common.cancel")}
-                    </Button>
-                    <Button
-                        type="primary"
-                        icon={<Play className="size-4" />}
-                        onClick={() =>
-                            onConfirm({
-                                model: generationConfig.model,
-                                imageModel: generationConfig.imageModel,
-                                imageResolution: generationConfig.imageResolution,
-                                imageParameters: generationConfig.imageParameters,
-                                quality: generationConfig.quality,
-                                size: generationConfig.size,
-                                transparentBackground: generationConfig.transparentBackground,
-                                count: "1",
-                                cameraControl,
-                            })
-                        }
-                    >
-                        {t("canvasA.batchSettings.start", { count: rowCount })}
-                    </Button>
                 </div>
             </div>
         </AppModal>

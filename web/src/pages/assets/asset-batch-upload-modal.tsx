@@ -144,10 +144,11 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
         <Modal className="library-modal library-batch-upload-modal" title={t("library.assets.batch.title")} open={open} onCancel={close} footer={null} destroyOnHidden centered>
             <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-3">
-                    <label className="text-xs font-medium text-foreground/65">
+                    <label className="text-[var(--fs-ui)] text-muted-foreground">
                         {t("library.assets.batch.category")}
                         <Select
-                            className="mt-1 w-full"
+                            appearance="field"
+                            className="mt-1.5 w-full"
                             value={category}
                             options={ASSET_ASSIGNABLE_CATEGORY_OPTIONS}
                             disabled={uploading}
@@ -156,10 +157,11 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
                             }}
                         />
                     </label>
-                    <label className="text-xs font-medium text-foreground/65">
+                    <label className="text-[var(--fs-ui)] text-muted-foreground">
                         {t("library.assets.batch.folder")}
                         <Select
-                            className="mt-1 w-full"
+                            appearance="field"
+                            className="mt-1.5 w-full"
                             value={folderId}
                             options={folderOptions}
                             disabled={uploading}
@@ -168,11 +170,12 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
                             }}
                         />
                     </label>
-                    <label className="text-xs font-medium text-foreground/65">
+                    <label className="text-[var(--fs-ui)] text-muted-foreground">
                         {t("library.assets.batch.tags")}
                         <Select
+                            appearance="field"
                             mode="tags"
-                            className="mt-1 w-full"
+                            className="mt-1.5 w-full"
                             value={tags}
                             tokenSeparators={[",", "，"]}
                             disabled={uploading}

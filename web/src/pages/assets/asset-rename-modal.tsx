@@ -34,6 +34,8 @@ export function AssetRenameModal({ asset, onClose, onSaved }: { asset: LibraryAs
     return (
         <AppModal
             open
+            centered
+            width={440}
             title="修改素材名称"
             onCancel={() => {
                 if (!saving) onClose();
@@ -42,8 +44,12 @@ export function AssetRenameModal({ asset, onClose, onSaved }: { asset: LibraryAs
             confirmLoading={saving}
             okButtonProps={{ disabled: !title.trim() || title.trim() === asset.title }}
         >
-            <label htmlFor="asset-rename-title">素材名称</label>
-            <Input id="asset-rename-title" autoFocus value={title} maxLength={200} disabled={saving} onChange={(event) => setTitle(event.target.value)} onPressEnter={() => void save()} />
+            <div className="grid gap-1.5">
+                <label htmlFor="asset-rename-title" className="text-[var(--fs-ui)] text-muted-foreground">
+                    素材名称
+                </label>
+                <Input id="asset-rename-title" autoFocus value={title} maxLength={200} disabled={saving} onChange={(event) => setTitle(event.target.value)} onPressEnter={() => void save()} />
+            </div>
         </AppModal>
     );
 }

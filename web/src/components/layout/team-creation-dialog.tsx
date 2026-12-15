@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, type InputRef } from "antd";
 import { useNavigate } from "react-router";
 import { Select } from "@/components/ui/base/select";
-import { Building2, UsersRound } from "@/components/ui/icons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { teamKeys } from "@/lib/team-query-keys";
 import { canCreateIn, createTeam, createTeamGroup, listTeamMembers, listTeams } from "@/services/api/teams";
@@ -28,7 +27,6 @@ export function TeamCreationDialog({ userId }: { userId: string }) {
     const teams = useQuery({ queryKey: teamKeys.list(userId), queryFn: ({ signal }) => listTeams(signal), enabled: open && !!parentId, staleTime: 15_000 });
     const parent = teams.data?.find((item) => item.id === parentId && canCreateIn(item));
     const kind = parentId ? "小组" : "公司";
-    const Icon = parentId ? UsersRound : Building2;
     const canAssign = parent?.role === "owner" || parent?.role === "admin";
     const members = useQuery({ queryKey: [...teamKeys.space(userId, parentId), "members", parent?.role], queryFn: ({ signal }) => listTeamMembers(parentId, signal), enabled: open && canAssign });
     const canCreate = Boolean(name.trim() && (!parentId || (teams.isSuccess && parent)) && (!leader || canAssign));
@@ -65,23 +63,10 @@ export function TeamCreationDialog({ userId }: { userId: string }) {
 
     return (
         <AppModal
-            title={
-                <span className="team-modal-heading">
-                    <span className="team-modal-heading-icon">
-                        <Icon aria-hidden className="size-5" />
-                    </span>
-                    <span className="team-modal-heading-text">
-                        <strong>创建{kind}</strong>
-                        {parentId && parent && <small className="break-all">所属公司 · {parent.name}</small>}
-                    </span>
-                </span>
-            }
-            width={500}
+            centered
+            title={"创建" + kind}
+            width={480}
             open={open}
-            styles={{
-                header: { marginBottom: "var(--space-3)", paddingInlineEnd: "var(--space-8)" },
-                footer: { marginTop: "var(--space-5)", paddingTop: "var(--space-4)", borderTop: "var(--stroke-1) solid var(--user-border, var(--border))" },
-            }}
             afterOpenChange={(visible) => {
                 if (visible) nameInput.current?.focus();
             }}
@@ -91,23 +76,26 @@ export function TeamCreationDialog({ userId }: { userId: string }) {
             onOk={submit}
             confirmLoading={create.isPending}
             okText={"创建" + kind}
-            okButtonProps={{ disabled: !canCreate, size: "large" }}
-            cancelButtonProps={{ disabled: create.isPending, size: "large" }}
+            okButtonProps={{ disabled: !canCreate }}
+            cancelButtonProps={{ disabled: create.isPending }}
         >
-            <div className="grid gap-4">
-                <div className="grid gap-2">
+            <div className="grid gap-3">
+                {parentId && parent ? (
+                    <div className="flex items-center justify-between gap-2 rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-2.5 text-[var(--fs-ui)] inset-ring inset-ring-foreground/8">
+                        <span className="text-muted-foreground">所属公司</span>
+                        <span className="min-w-0 truncate font-medium text-foreground">{parent.name}</span>
+                    </div>
+                ) : null}
+                <div className="grid gap-1.5">
                     <div className="flex items-center justify-between">
-                        <label htmlFor={`${fieldId}-name`} className="text-sm font-medium">
+                        <label htmlFor={`${fieldId}-name`} className="text-[var(--fs-ui)] text-muted-foreground">
                             {kind}名称
                         </label>
-                        <span className="text-xs text-muted-foreground tabular-nums">{name.trim().length}/80</span>
+                        <span className="text-[var(--fs-label)] text-muted-foreground tabular-nums">{name.trim().length}/80</span>
                     </div>
                     <Input
                         ref={nameInput}
                         id={`${fieldId}-name`}
-                        className="team-creation-control"
-                        size="large"
-                        variant="filled"
                         value={name}
                         onChange={(event) => setName(event.target.value)}
                         maxLength={80}
@@ -120,14 +108,14 @@ export function TeamCreationDialog({ userId }: { userId: string }) {
                 {parentId && teams.isSuccess && !parent && <Alert type="warning" title="你已无法在该公司创建小组" />}
                 {parentId && teams.isError && <Alert type="error" title="读取公司信息失败" description={teams.error.message} action={<Button onClick={() => void teams.refetch()}>重试</Button>} />}
                 {canAssign && (
-                    <div className="grid gap-2">
-                        <label htmlFor={fieldId + "-leader"} className="text-sm font-medium">
+                    <div className="grid gap-1.5">
+                        <label htmlFor={fieldId + "-leader"} className="text-[var(--fs-ui)] text-muted-foreground">
                             组长
                         </label>
                         <Select
                             id={fieldId + "-leader"}
                             appearance="field"
-                            size="large"
+                            className="w-full"
                             value={leader}
                             disabled={create.isPending}
                             loading={members.isPending}
@@ -135,7 +123,7 @@ export function TeamCreationDialog({ userId }: { userId: string }) {
                             options={[{ value: "", label: "我本人" }, ...(members.data ?? []).filter((item) => item.userId !== userId).map((item) => ({ value: item.userId, label: (item.displayName || item.username) + " @" + item.username }))]}
                         />
                         {members.isError && <Alert type="error" title={members.error.message} />}
-                        {leader && <p className="text-sm text-muted-foreground">指定他人后，你仍可管理小组，加入小组后才能访问组内画布。</p>}
+                        {leader && <p className="m-0 text-[var(--fs-caption)] text-muted-foreground">指定他人后，你仍可管理小组，加入小组后才能访问组内画布。</p>}
                     </div>
                 )}
             </div>

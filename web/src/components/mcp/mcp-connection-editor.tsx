@@ -163,6 +163,7 @@ export function MCPConnectionEditor({
                             </label>
                             <Select
                                 id={`${fieldId}-transport`}
+                                appearance="field"
                                 className="w-full"
                                 value={draft.transport}
                                 disabled={busy}

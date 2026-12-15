@@ -1,6 +1,8 @@
-import { App, Button, Modal } from "antd";
+import { App } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import { AppModal } from "@/components/ui/product/app-modal";
 
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
@@ -29,21 +31,20 @@ export function CanvasDeleteProjectsDialog() {
     };
 
     return (
-        <Modal
+        <AppModal
             title={t("canvasA.deleteProjects.title")}
             open={ids.length > 0}
+            width={440}
             centered
-            onCancel={() => setDeleteIds([])}
-            footer={
-                <>
-                    <Button onClick={() => setDeleteIds([])}>{t("common.cancel")}</Button>
-                    <Button danger type="primary" loading={deleting} onClick={() => void confirm()}>
-                        {t("common.delete")}
-                    </Button>
-                </>
-            }
+            onCancel={() => !deleting && setDeleteIds([])}
+            cancelText={t("common.cancel")}
+            okText={t("common.delete")}
+            okButtonProps={{ danger: true }}
+            cancelButtonProps={{ disabled: deleting }}
+            confirmLoading={deleting}
+            onOk={() => void confirm()}
         >
-            <p className="text-sm text-stone-500">{t("canvasA.deleteProjects.body", { count: ids.length })}</p>
-        </Modal>
+            <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("canvasA.deleteProjects.body", { count: ids.length })}</p>
+        </AppModal>
     );
 }

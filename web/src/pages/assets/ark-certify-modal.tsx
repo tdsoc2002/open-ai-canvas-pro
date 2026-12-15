@@ -127,8 +127,8 @@ export function ArkCertifyModal({ asset, onClose }: { asset: ImageAsset | null; 
                 {overview && blocked ? <Callout tone="warning">{blocked}</Callout> : null}
                 {overview && !blocked ? (
                     <>
-                        <div className="flex flex-col gap-2">
-                            <span className="text-[var(--fs-caption)] font-medium">{t("library.ark.certify.kindLabel")}</span>
+                        <div className="flex flex-col gap-1.5">
+                            <span className="text-[var(--fs-ui)] text-muted-foreground">{t("library.ark.certify.kindLabel")}</span>
                             <SegmentedControl<CertifyKind>
                                 block
                                 ariaLabel={t("library.ark.certify.kindLabel")}
@@ -153,9 +153,10 @@ export function ArkCertifyModal({ asset, onClose }: { asset: ImageAsset | null; 
                                 {t("library.ark.certify.noRealGroup")}
                             </Callout>
                         ) : (
-                            <div className="flex flex-col gap-2">
-                                <span className="text-[var(--fs-caption)] font-medium">{t("library.ark.certify.groupLabel")}</span>
+                            <div className="flex flex-col gap-1.5">
+                                <span className="text-[var(--fs-ui)] text-muted-foreground">{t("library.ark.certify.groupLabel")}</span>
                                 <Select
+                                    appearance="field"
                                     ariaLabel={t("library.ark.certify.groupLabel")}
                                     value={groupId || undefined}
                                     placeholder={t("library.ark.certify.groupPlaceholder")}
@@ -165,8 +166,8 @@ export function ArkCertifyModal({ asset, onClose }: { asset: ImageAsset | null; 
                             </div>
                         )}
                         {creatingGroup ? (
-                            <label className="flex flex-col gap-2">
-                                <span className="text-[var(--fs-caption)] font-medium">{t("library.ark.certify.newVirtualName")}</span>
+                            <label className="flex flex-col gap-1.5">
+                                <span className="text-[var(--fs-ui)] text-muted-foreground">{t("library.ark.certify.newVirtualName")}</span>
                                 <Input value={newName} maxLength={40} placeholder={t("library.ark.virtualFlow.namePlaceholder")} onChange={(event) => setNewName(event.target.value)} />
                                 <span className="text-[var(--fs-label)] text-muted-foreground">{virtualPrice > 0 ? t("library.ark.virtualFlow.fee", { price: formatMicrocreditQuote(virtualPrice) }) : t("library.ark.virtualFlow.free")}</span>
                             </label>

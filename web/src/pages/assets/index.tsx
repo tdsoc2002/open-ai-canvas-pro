@@ -10,6 +10,7 @@ import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { Select } from "@/components/ui/base/select";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { AssetFilterGroup, AssetsBatchBar, AssetsEmptyState, AssetPreviewModal } from "./asset-library-panels";
 import { AssetFolderFilter } from "./asset-folder-filter";
 import { openStoragePurchase } from "@/lib/workspace-storage";
@@ -21,7 +22,7 @@ import { AssetRenameModal } from "./asset-rename-modal";
 import { assetGridCardMinWidth, type AssetGridDensity, assetGridDensityOptions, parseAssetGridDensity } from "./asset-grid-density";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Form, Popconfirm, Button, Checkbox, Dropdown, Input, Modal, Space, Tag, Typography, Progress } from "antd";
+import { App, Form, Popconfirm, Button, Checkbox, Dropdown, Input, Space, Tag, Typography, Progress } from "antd";
 import { createOfficialAssetRecommendation } from "@/services/api/official-asset-recommendations";
 import { ensureAssetAvailableForRecommendation } from "@/services/user-data-sync";
 import { useNavigate } from "react-router";
@@ -989,7 +990,7 @@ export default function AssetsPage() {
                     }}
                 />
             ) : null}
-            <Modal
+            <AppModal
                 className="workspace-modal workspace-modal-wide library-modal"
                 title={editingAsset ? t("library.assets.form.editTitle") : t("library.assets.page.create")}
                 open={isAssetOpen}
@@ -1009,6 +1010,7 @@ export default function AssetsPage() {
                     <Form form={form} layout="vertical" requiredMark={false} initialValues={{ kind: "text", category: "other", tags: [] }}>
                         <Form.Item name="kind" label={t("library.assets.form.kind")}>
                             <Select
+                                appearance="field"
                                 options={[
                                     { label: t("library.assets.kind.text"), value: "text" },
                                     { label: t("library.assets.kind.image"), value: "image" },
@@ -1017,7 +1019,7 @@ export default function AssetsPage() {
                             />
                         </Form.Item>
                         <Form.Item name="category" label={t("library.assets.batch.category")} extra={editingAsset?.category === ARK_ASSET_CATEGORY ? t("library.assets.form.arkCategoryLocked") : undefined}>
-                            <Select disabled={editingAsset?.category === ARK_ASSET_CATEGORY} options={editingAsset?.category === ARK_ASSET_CATEGORY ? arkLockedCategoryOptions : ASSET_ASSIGNABLE_CATEGORY_OPTIONS} />
+                            <Select appearance="field" disabled={editingAsset?.category === ARK_ASSET_CATEGORY} options={editingAsset?.category === ARK_ASSET_CATEGORY ? arkLockedCategoryOptions : ASSET_ASSIGNABLE_CATEGORY_OPTIONS} />
                         </Form.Item>
                         <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, message: t("library.assets.form.titleRequired") }]}>
                             <Input placeholder={t("library.assets.form.titlePlaceholder")} />
@@ -1031,7 +1033,7 @@ export default function AssetsPage() {
                             </Space.Compact>
                         </Form.Item>
                         <Form.Item name="tags" label={t("library.assets.form.tags")}>
-                            <Select mode="tags" tokenSeparators={[",", "，"]} placeholder={t("library.assets.form.tagsPlaceholder")} />
+                            <Select appearance="field" mode="tags" tokenSeparators={[",", "，"]} placeholder={t("library.assets.form.tagsPlaceholder")} />
                         </Form.Item>
                         <Form.Item
                             name="arkAssetId"
@@ -1155,9 +1157,10 @@ export default function AssetsPage() {
                 }
             />
 
-            <Modal
+            <AppModal
                 className="library-modal library-confirm-modal"
                 title="推荐为官方素材"
+                width={480}
                 open={Boolean(recommendAsset)}
                 onCancel={() => {
                     if (!recommendSaving) setRecommendAsset(null);
@@ -1165,10 +1168,10 @@ export default function AssetsPage() {
                 confirmLoading={recommendSaving}
                 cancelText="取消"
                 footer={(_, { CancelBtn }) => (
-                    <>
+                    <div className="flex items-center justify-end gap-2">
                         <CancelBtn />
-                        <SubmitButton label="Submit for review" loading={recommendSaving} onClick={() => void submitRecommendation()} />
-                    </>
+                        <SubmitButton label="提交审核" loading={recommendSaving} onClick={() => void submitRecommendation()} />
+                    </div>
                 )}
                 centered
             >
@@ -1179,7 +1182,7 @@ export default function AssetsPage() {
                     </Checkbox>
                     <Input.TextArea value={recommendNote} maxLength={2000} showCount rows={4} placeholder="可补充素材用途、来源或合规说明（选填）" onChange={(event) => setRecommendNote(event.target.value)} />
                 </Space>
-            </Modal>
+            </AppModal>
 
             <AssetBatchUploadModal
                 open={batchUploadOpen}
@@ -1192,9 +1195,10 @@ export default function AssetsPage() {
                 }}
             />
 
-            <Modal
+            <AppModal
                 className="library-modal library-confirm-modal"
                 title={folderEditor === "new" ? t("library.assets.folder.create") : t("library.assets.folder.rename")}
+                width={440}
                 open={Boolean(folderEditor)}
                 confirmLoading={folderSaving}
                 onCancel={() => {
@@ -1206,7 +1210,7 @@ export default function AssetsPage() {
                 centered
             >
                 <Input autoFocus value={folderName} maxLength={40} placeholder={t("library.assets.folder.namePlaceholder")} onChange={(event) => setFolderName(event.target.value)} onPressEnter={() => void saveFolder()} />
-            </Modal>
+            </AppModal>
 
             <input ref={assetInputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importAssetZip(event.target.files?.[0])} />
             <input
@@ -1220,9 +1224,10 @@ export default function AssetsPage() {
                 }}
             />
 
-            <Modal
+            <AppModal
                 className="library-modal library-confirm-modal"
                 title={t("library.assets.archive.title")}
+                width={440}
                 open={Boolean(archivingAsset)}
                 onCancel={() => {
                     if (!batchWorking) setArchivingAsset(null);
@@ -1238,11 +1243,12 @@ export default function AssetsPage() {
                 cancelText={t("common.cancel")}
                 centered
             >
-                {t("library.assets.archive.confirm", { name: archivingAsset?.title })}
-            </Modal>
-            <Modal
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("library.assets.archive.confirm", { name: archivingAsset?.title })}</p>
+            </AppModal>
+            <AppModal
                 className="library-modal library-confirm-modal"
                 title={t("library.assets.archive.batchTitle")}
+                width={440}
                 open={batchArchiveOpen}
                 onCancel={() => {
                     if (!batchWorking) setBatchArchiveOpen(false);
@@ -1254,11 +1260,12 @@ export default function AssetsPage() {
                 cancelText={t("common.cancel")}
                 centered
             >
-                {t("library.assets.archive.batchConfirm", { count: selectedIds.length })}
-            </Modal>
-            <Modal
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("library.assets.archive.batchConfirm", { count: selectedIds.length })}</p>
+            </AppModal>
+            <AppModal
                 className="library-modal library-confirm-modal"
                 title={t("library.assets.delete.title")}
+                width={440}
                 open={Boolean(deletingAsset)}
                 onCancel={() => setDeletingAsset(null)}
                 onOk={() => void confirmDelete()}
@@ -1267,11 +1274,12 @@ export default function AssetsPage() {
                 cancelText={t("common.cancel")}
                 centered
             >
-                {t("library.assets.delete.confirm", { name: deletingAsset?.title })}
-            </Modal>
-            <Modal
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("library.assets.delete.confirm", { name: deletingAsset?.title })}</p>
+            </AppModal>
+            <AppModal
                 className="library-modal library-confirm-modal"
                 title={t("library.assets.delete.batchTitle")}
+                width={440}
                 open={batchDeleteOpen}
                 onCancel={() => {
                     if (!batchWorking) setBatchDeleteOpen(false);
@@ -1284,8 +1292,8 @@ export default function AssetsPage() {
                 cancelText={t("common.cancel")}
                 centered
             >
-                {t("library.assets.delete.batchConfirm", { count: selectedIds.length })}
-            </Modal>
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("library.assets.delete.batchConfirm", { count: selectedIds.length })}</p>
+            </AppModal>
             {teamsEnabled && teamShareIds ? <TeamAssetShareModal key={userId} assetIds={teamShareIds} onClose={() => setTeamShareIds(null)} /> : null}
         </>
     );

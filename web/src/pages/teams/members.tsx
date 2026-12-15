@@ -304,6 +304,8 @@ export function TeamRoster({ current, child, userId }: { current: TeamSummary; c
             {draft !== undefined && (
                 <AppModal
                     open
+                    centered
+                    width={440}
                     title={kind + "设置"}
                     okText="保存"
                     onCancel={() => {
@@ -429,20 +431,7 @@ export function TeamRoster({ current, child, userId }: { current: TeamSummary; c
 
             <AppModal
                 centered
-                title={
-                    <span className="team-modal-heading pr-8">
-                        <span className="team-modal-heading-icon">
-                            <UserPlus aria-hidden className="size-5" />
-                        </span>
-                        <span className="team-modal-heading-text">
-                            <strong>{team.parentId ? "邀请公司成员加入小组" : "邀请用户加入公司"}</strong>
-                            <small className="break-all">
-                                {team.parentId ? companyName + " / " : ""}
-                                {team.name}
-                            </small>
-                        </span>
-                    </span>
-                }
+                title={team.parentId ? "邀请公司成员加入小组" : "邀请用户加入公司"}
                 open={open}
                 onCancel={() => setOpen(false)}
                 afterOpenChange={(visible) => {
@@ -586,6 +575,8 @@ function GroupInvitation({ company, userId, member, close }: { company: TeamSumm
     return (
         <AppModal
             open
+            centered
+            width={480}
             title="邀请入组"
             onCancel={() => {
                 if (!invite.isPending) close();
@@ -598,16 +589,18 @@ function GroupInvitation({ company, userId, member, close }: { company: TeamSumm
             okButtonProps={{ disabled: !selected || !groups.isSuccess }}
         >
             <div className="grid gap-3">
-                <p className="break-all">
+                <p className="m-0 text-[var(--fs-ui)] break-all text-muted-foreground">
                     {member.displayName || member.username}（@{member.username}）接受邀请后将加入所选小组。
                 </p>
                 {groups.isError ? (
                     <Alert type="error" title={groups.error.message} action={<Button onClick={() => void groups.refetch()}>重试</Button>} />
                 ) : available?.length === 0 ? (
-                    <p>{groups.data?.length ? "该成员已加入公司全部小组。" : "该公司还没有小组，请先创建小组。"}</p>
+                    <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{groups.data?.length ? "该成员已加入公司全部小组。" : "该公司还没有小组，请先创建小组。"}</p>
                 ) : (
                     <Select
-                        aria-label="选择小组"
+                        appearance="field"
+                        className="w-full"
+                        ariaLabel="选择小组"
                         placeholder="选择小组"
                         value={groupId}
                         loading={groups.isPending}

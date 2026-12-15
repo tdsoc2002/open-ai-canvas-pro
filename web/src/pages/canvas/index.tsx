@@ -3,8 +3,9 @@ import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Dropdown, Modal } from "antd";
+import { App, Button, Dropdown } from "antd";
 import { Select } from "@/components/ui/base/select";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { ArrowDownAZ, ArrowLeft, Clock3, Download, FileUp, FolderInput, FolderPlus, History, ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "@/components/ui/icons";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 
@@ -692,9 +693,10 @@ export default function CanvasPage() {
             </div>
 
             <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />
-            <Modal
+            <AppModal
                 title="加入项目"
                 open={associationOpen}
+                width={440}
                 okText="保存关联"
                 cancelText="取消"
                 okButtonProps={{ disabled: !associationProjectId, loading: projectQuery.isFetching }}
@@ -703,13 +705,14 @@ export default function CanvasPage() {
                 centered
             >
                 <Select
+                    appearance="field"
                     className="w-full"
                     value={associationProjectId || undefined}
                     placeholder="选择项目"
                     options={(projectQuery.data?.projects || []).map((item) => ({ label: item.project.name, value: item.project.id }))}
                     onChange={setAssociationProjectId}
                 />
-            </Modal>
+            </AppModal>
             {folderAction && (
                 <CanvasLibraryFolderDialog
                     action={folderAction}

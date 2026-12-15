@@ -54,6 +54,8 @@ function BudgetDialog({ team, userId, close }: BudgetProps & { close: () => void
     });
     return (
         <AppModal
+            centered
+            width={520}
             title={"小组预算 · " + team.name}
             open
             onCancel={() => {
@@ -71,63 +73,76 @@ function BudgetDialog({ team, userId, close }: BudgetProps & { close: () => void
                 {!needsMember && overview.isError && <Alert type="error" title={overview.error.message} />}
                 {!needsMember && overview.isSuccess && !company && <Alert type="error" title="未找到所属公司的积分账户" />}
                 {needsMember && members.isError && <Alert type="error" title={members.error.message} />}
-                <Select
-                    aria-label="划转方向"
-                    value={action}
-                    disabled={transfer.isPending}
-                    onChange={(value: Action) => {
-                        setAction(value);
-                        setMember(undefined);
-                        setAmount("");
-                        setKey(crypto.randomUUID());
-                    }}
-                    options={Object.entries(actions).map(([value, label]) => ({ value: value as Action, label }))}
-                />
-                {needsMember && (
-                    <Select
-                        aria-label="小组成员"
-                        placeholder="选择成员"
-                        value={membershipId}
-                        disabled={transfer.isPending}
-                        onChange={(id: string) => {
-                            setMember(id);
-                            setKey(crypto.randomUUID());
-                        }}
-                        options={budget.data?.members.map((entry) => {
-                            const person = members.data?.find((m) => m.id === entry.membershipId);
-                            return { value: entry.membershipId, label: (person?.displayName || person?.username || entry.userId) + " · 可用 " + teamCredits(entry.account.availableMicrocredits) };
-                        })}
-                    />
-                )}
-                <Input
-                    aria-label="积分数量"
-                    placeholder="输入积分数量，最多六位小数"
-                    value={amount}
-                    disabled={transfer.isPending}
-                    onChange={(e) => {
-                        setAmount(e.target.value);
-                        setKey(crypto.randomUUID());
-                    }}
-                />
-                {exceeds && (
-                    <span role="alert" className="text-sm text-destructive">
-                        划转金额超出可用余额
-                    </span>
-                )}
-                <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm tabular-nums" aria-live="polite">
+                <div className="grid gap-2 rounded-[var(--r-lg)] bg-foreground/4 px-3.5 py-3 text-[var(--fs-ui)] tabular-nums inset-ring inset-ring-foreground/8" aria-live="polite">
                     {[
                         { label: needsMember ? "成员可用积分" : "公司可分配积分", balance: otherBalance, sign: toGroup ? -1 : 1 },
                         { label: "小组可分配积分", balance: groupBalance, sign: toGroup ? 1 : -1 },
                     ].map(({ label, balance, sign }) => (
                         <div key={label} className="flex flex-wrap justify-between gap-2">
                             <span className="text-muted-foreground">{label}</span>
-                            <span>
+                            <span className="font-mono font-medium">
                                 {balance === undefined ? "—" : teamCredits(balance)}
                                 {ready && balance !== undefined && <strong> → {teamCredits(balance + sign * micro)}</strong>}
                             </span>
                         </div>
                     ))}
                 </div>
+                <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                    <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">划转方向</span>
+                    <Select
+                        appearance="field"
+                        className="w-full"
+                        ariaLabel="划转方向"
+                        value={action}
+                        disabled={transfer.isPending}
+                        onChange={(value: Action) => {
+                            setAction(value);
+                            setMember(undefined);
+                            setAmount("");
+                            setKey(crypto.randomUUID());
+                        }}
+                        options={Object.entries(actions).map(([value, label]) => ({ value: value as Action, label }))}
+                    />
+                </div>
+                {needsMember && (
+                    <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                        <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">小组成员</span>
+                        <Select
+                            appearance="field"
+                            className="w-full"
+                            ariaLabel="小组成员"
+                            placeholder="选择成员"
+                            value={membershipId}
+                            disabled={transfer.isPending}
+                            onChange={(id: string) => {
+                                setMember(id);
+                                setKey(crypto.randomUUID());
+                            }}
+                            options={budget.data?.members.map((entry) => {
+                                const person = members.data?.find((m) => m.id === entry.membershipId);
+                                return { value: entry.membershipId, label: (person?.displayName || person?.username || entry.userId) + " · 可用 " + teamCredits(entry.account.availableMicrocredits) };
+                            })}
+                        />
+                    </div>
+                )}
+                <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                    <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">积分数量</span>
+                    <Input
+                        aria-label="积分数量"
+                        placeholder="输入积分数量，最多六位小数"
+                        value={amount}
+                        disabled={transfer.isPending}
+                        onChange={(e) => {
+                            setAmount(e.target.value);
+                            setKey(crypto.randomUUID());
+                        }}
+                    />
+                </div>
+                {exceeds && (
+                    <div role="alert" className="rounded-[var(--r-md)] bg-destructive/10 px-3 py-2 text-[var(--fs-caption)] text-destructive">
+                        划转金额超出可用余额
+                    </div>
+                )}
             </div>
         </AppModal>
     );

@@ -1,5 +1,6 @@
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { App, Button, Dropdown, Input } from "antd";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -612,16 +613,8 @@ export default function SkillsPage() {
 
             <AppModal
                 open={categoryEditorOpen}
-                title={
-                    <div className="skills-library-category-title">
-                        <span className="skills-library-category-title-icon">
-                            <FolderPlus className="size-4" aria-hidden="true" />
-                        </span>
-                        <strong>新建分类</strong>
-                    </div>
-                }
-                className="library-modal skills-library-category-modal"
-                width="min(480px, calc(100vw - 32px))"
+                title="新建分类"
+                width={480}
                 centered
                 okText="创建分类"
                 cancelText="取消"
@@ -631,9 +624,11 @@ export default function SkillsPage() {
                 onCancel={() => setCategoryEditorOpen(false)}
                 destroyOnHidden
             >
-                <div className="skills-library-category-editor">
-                    <div className="skills-library-category-field">
-                        <label htmlFor="skills-library-category-name">分类名称</label>
+                <div className="flex flex-col gap-3">
+                    <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                        <label htmlFor="skills-library-category-name" className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">
+                            分类名称
+                        </label>
                         <Input
                             id="skills-library-category-name"
                             autoFocus
@@ -644,33 +639,20 @@ export default function SkillsPage() {
                             onPressEnter={() => void saveLibraryCategory()}
                             placeholder="例如：角色设定、分镜、宣发"
                         />
-                        <span className="skills-library-category-field-hint">最多 64 个字符；名称不能与当前可用分类重名。</span>
                     </div>
                     {isAdmin ? (
-                        <div className="skills-library-category-scope">
-                            <span className="skills-library-category-field-label">分类范围</span>
-                            <div className="skills-library-category-scope-options" role="group" aria-label="分类范围">
-                                <button type="button" className={`skills-library-category-scope-option${categoryScope === "personal" ? " is-active" : ""}`} aria-pressed={categoryScope === "personal"} onClick={() => setCategoryScope("personal")}>
-                                    <span className="skills-library-category-scope-icon">
-                                        <UserRound className="size-4" aria-hidden="true" />
-                                    </span>
-                                    <span className="skills-library-category-scope-copy">
-                                        <strong>个人分类</strong>
-                                        <small>仅你自己可见和使用</small>
-                                    </span>
-                                    {categoryScope === "personal" ? <Check className="skills-library-category-scope-check size-4" aria-hidden="true" /> : null}
-                                </button>
-                                <button type="button" className={`skills-library-category-scope-option${categoryScope === "platform" ? " is-active" : ""}`} aria-pressed={categoryScope === "platform"} onClick={() => setCategoryScope("platform")}>
-                                    <span className="skills-library-category-scope-icon">
-                                        <Globe2 className="size-4" aria-hidden="true" />
-                                    </span>
-                                    <span className="skills-library-category-scope-copy">
-                                        <strong>平台分类</strong>
-                                        <small>所有用户可见、可分配</small>
-                                    </span>
-                                    {categoryScope === "platform" ? <Check className="skills-library-category-scope-check size-4" aria-hidden="true" /> : null}
-                                </button>
-                            </div>
+                        <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+                            <span className="text-[var(--fs-ui)] whitespace-nowrap text-muted-foreground">分类范围</span>
+                            <SegmentedControl<"personal" | "platform">
+                                ariaLabel="分类范围"
+                                block
+                                value={categoryScope}
+                                onChange={setCategoryScope}
+                                options={[
+                                    { value: "personal", label: "个人分类", icon: <UserRound className="size-3.5" aria-hidden="true" /> },
+                                    { value: "platform", label: "平台分类", icon: <Globe2 className="size-3.5" aria-hidden="true" /> },
+                                ]}
+                            />
                         </div>
                     ) : null}
                 </div>
