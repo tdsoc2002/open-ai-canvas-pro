@@ -14,6 +14,7 @@ import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 
 import { DramaModelPicker, useDramaModelCatalog } from "../drama-model-picker";
 import { useEffectiveConfig } from "@/stores/use-config-store";
+import { selectAgentName, useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { dramaSegmentQuoteMissing, dramaSegmentVideoRequirements, dramaVideoOptionFor, SEGMENT_NO_QUOTE_HINT } from "./segment-quote";
 
@@ -500,6 +501,7 @@ function ShotCard({
     onDiscuss?: () => void;
 }) {
     const { modal } = App.useApp();
+    const agentName = useAppearanceStore(selectAgentName);
     const names = useMemo(
         () =>
             [...castById.values()]
@@ -528,7 +530,7 @@ function ShotCard({
                 <span className="drama-sdx-spacer" />
                 {onDiscuss ? (
                     <Button size="small" type="text" icon={<MessageCircle className="size-3.5" />} disabled={busy} onClick={onDiscuss}>
-                        与小影讨论
+                        与{agentName}讨论
                     </Button>
                 ) : null}
                 {onInsert ? (

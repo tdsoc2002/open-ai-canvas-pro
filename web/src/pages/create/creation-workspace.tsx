@@ -542,7 +542,9 @@ export function CreationComposer(props: ComposerProps) {
                             sendOnEnter
                             onFocus={props.onPromptFocus}
                             onChange={props.setPrompt}
-                            onSubmit={props.onSubmit}
+                            onSubmit={() => {
+                                if (canSubmit) props.onSubmit();
+                            }}
                             onContentSizeChange={props.variant === "empty" ? handlePromptContentSizeChange : undefined}
                             containerClassName={`creation-chat-mention-container${props.variant === "empty" ? " h-full" : ""}`}
                             className="creation-chat-mention-editor"

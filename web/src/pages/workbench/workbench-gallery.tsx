@@ -49,8 +49,8 @@ export type GalleryActions = {
     download: (output: WorkbenchOutput, batch: GalleryBatch) => void;
     useAsReference?: (output: WorkbenchOutput) => void;
     makeVideo?: (output: WorkbenchOutput) => void;
-    canCancelTask?: (task: GenerationTask) => boolean;
-    canRetryTask?: (task: GenerationTask) => boolean;
+    canCancelTask: (task: GenerationTask) => boolean;
+    canRetryTask: (task: GenerationTask) => boolean;
     cancelTask: (task: GenerationTask) => void;
     retryTask: (task: GenerationTask) => void;
     reuse: (batch: GalleryBatch) => void;
@@ -215,7 +215,7 @@ function ProgressTile({ tile, kind, actions, busy }: { tile: Extract<GalleryTile
                     <span style={{ transform: `translateX(${progress - 100}%)` }} />
                 </span>
             ) : null}
-            {tile.slot === 0 && actions.canCancelTask?.(task) !== false ? (
+            {tile.slot === 0 && actions.canCancelTask(task) ? (
                 <Tooltip title="取消这个任务">
                     <button type="button" className="wb-tile-cancel" data-icon-only aria-label="取消任务" disabled={busy} onClick={() => actions.cancelTask(task)}>
                         {busy ? <LoaderCircle className="wb-spin" /> : <X />}
@@ -238,7 +238,7 @@ function FailedTile({ task, actions, busy }: { task: GenerationTask; actions: Ga
                         {task.error}
                     </small>
                 ) : null}
-                {actions.canRetryTask?.(task) !== false ? (
+                {actions.canRetryTask(task) ? (
                     <Button size="small" icon={busy ? <LoaderCircle className="wb-spin" /> : <RotateCcw />} disabled={busy} onClick={() => actions.retryTask(task)}>
                         {task.canRecoverMedia ? "重试保存" : "重新生成"}
                     </Button>
@@ -262,9 +262,9 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
                 ? `${counts.done} / ${counts.total} 已完成`
                 : `${counts.total} ${unit}`;
     const menuItems = [
-        ...(counts.active && batch.tasks.some((task) => (task.status === "queued" || task.status === "running") && actions.canCancelTask?.(task) !== false) ? [{ key: "cancel", label: "取消未完成的任务" }] : []),
-        ...(counts.failed && batch.tasks.some((task) => (task.status === "failed" || task.status === "cancelled") && actions.canRetryTask?.(task) !== false)
-            ? [{ key: "retry", label: batch.tasks.some((task) => task.canRecoverMedia && actions.canRetryTask?.(task) !== false) ? "处理失败项" : "重新生成失败项" }]
+        ...(counts.active && batch.tasks.some((task) => (task.status === "queued" || task.status === "running") && actions.canCancelTask(task)) ? [{ key: "cancel", label: "取消未完成的任务" }] : []),
+        ...(counts.failed && batch.tasks.some((task) => (task.status === "failed" || task.status === "cancelled") && actions.canRetryTask(task))
+            ? [{ key: "retry", label: batch.tasks.some((task) => task.canRecoverMedia && actions.canRetryTask(task)) ? "处理失败项" : "重新生成失败项" }]
             : []),
         ...(batch.resumable ? [{ key: "resume", label: `Submit remaining tasks (${batch.resumable})` }] : []),
         ...(batch.localOnly && !batch.submitting ? [{ key: "dismiss", label: "移除这组记录" }] : []),
