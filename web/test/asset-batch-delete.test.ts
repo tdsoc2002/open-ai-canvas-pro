@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import localforage from "localforage";
 
 import { apiClient } from "@/services/api/request";
-import { deleteAssetsWithRemoteSync, initializeRemoteUserDataSession, loadAssetLibraryPage, loadAssetsForUse, resetRemoteUserDataSync, saveRemoteUserDataNow } from "@/services/user-data-sync";
+import { cancelPendingLibraryUploads, deleteAssetsWithRemoteSync, initializeRemoteUserDataSession, loadAssetLibraryPage, loadAssetsForExport, loadAssetsForUse, resetRemoteUserDataSync, saveRemoteUserDataNow } from "@/services/user-data-sync";
+import { setActiveUserScope } from "@/lib/user-scope";
 import { flushAssetStorePersistence, useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { appQueryClient } from "@/lib/query-client";
@@ -84,6 +85,35 @@ afterEach(async () => {
 });
 
 describe("素材批量删除", () => {
+    test("混合导出只查询云端项，取消上传不能删除已入库的记录", async () => {
+        setActiveUserScope("batch-test-user");
+        const pending: Asset = {
+            ...asset("pending"),
+            kind: "image",
+            pendingLibraryUpload: true,
+            data: { dataUrl: "data:image/png;base64,AA==", width: 1, height: 1, bytes: 1, mimeType: "image/png" },
+        };
+        useAssetStore.setState({ assets: [pending] });
+        const requests: string[][] = [];
+        let uploaded = true;
+        apiClient.defaults.adapter = async (config) => {
+            expect(config.url).toBe("/assets/batch");
+            const ids = JSON.parse(config.data).ids as string[];
+            requests.push(ids);
+            const assets = ids.filter((id) => id === "remote" || uploaded).map(asset);
+            return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { assets }, msg: "ok" } };
+        };
+        const exported = await loadAssetsForExport(["pending", "remote"], "batch-test-user");
+        expect(exported.map((item) => item.id)).toEqual(["pending", "remote"]);
+        expect(requests).toEqual([["remote"]]);
+        await expect(cancelPendingLibraryUploads(["pending"])).rejects.toThrow("同步状态已变化");
+        expect(useAssetStore.getState().assets).toEqual([pending]);
+        uploaded = false;
+        await cancelPendingLibraryUploads(["pending"]);
+        expect(useAssetStore.getState().assets).toHaveLength(0);
+        expect(requests).toEqual([["remote"], ["pending"], ["pending"]]);
+    });
+
     test("100 个素材只发一个 POST 数组请求，成功后只更新一次本地素材集合", async () => {
         const ids = Array.from({ length: 100 }, (_, i) => `asset-${i}`);
         useAssetStore.setState({ assets: [...ids.map(asset), asset("keep")] });

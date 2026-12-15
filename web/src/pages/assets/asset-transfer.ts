@@ -3,6 +3,7 @@ import { translate } from "@/i18n";
 import { readZip } from "@/lib/zip";
 import { MediaPackage } from "@/lib/media-package";
 import { createClientUUID } from "@/lib/client-id";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { isResourceUrl } from "@/services/api/resources";
 import { setMediaBlob } from "@/services/file-storage";
 import { setImageBlob } from "@/services/image-storage";
@@ -12,17 +13,32 @@ import type { CanvasExportAsset } from "@/types/canvas-export";
 type AssetExportFile = { app: "yingce"; version: 1; exportedAt: string; assets: Asset[]; files: CanvasExportAsset[] };
 
 export async function exportAssets(assets: Asset[]): Promise<void> {
+    const session = captureUserSession();
     const media = assets.filter((asset) => ["image", "video", "audio", "model"].includes(asset.kind));
     const images = new Set<string>();
-    const keys: string[] = [];
+    const sources = new Map<string, string>();
     for (const asset of media) {
         if (!("storageKey" in asset.data) || typeof asset.data.storageKey !== "string" || !asset.data.storageKey) continue;
-        keys.push(asset.data.storageKey);
+        sources.set(asset.data.storageKey, asset.title);
         if (asset.kind === "image") images.add(asset.data.storageKey);
     }
     const archive = new MediaPackage();
-    const manifest: AssetExportFile = { app: "yingce", version: 1, assets, exportedAt: new Date().toISOString(), files: await archive.collect(keys, "files", images) };
-    saveAs(await archive.finish("assets.json", manifest), translate("library.assets.transfer.fileName"));
+    const files: CanvasExportAsset[] = [];
+    for (const [key, title] of sources) {
+        assertCurrentUserSession(session);
+        try {
+            files.push(...(await archive.collect([key], "files", images)));
+        } catch (error) {
+            throw new Error(`「${title}」原件读取失败：${error instanceof Error ? error.message : "请确认原件是否可用"}`, { cause: error });
+        }
+    }
+    const packed = new Set(files.filter((file) => file.bytes > 0).map((file) => file.storageKey));
+    const missing = assets.filter((asset) => asset.pendingLibraryUpload && asset.kind === "image" && !packed.has(asset.data.storageKey ?? "") && !asset.data.dataUrl.startsWith("data:image/"));
+    if (missing.length) throw new Error(`待同步图片的本机原件不可读取，请取消选择后再导出：${missing.map((asset) => asset.title).join("、")}`);
+    const manifest: AssetExportFile = { app: "yingce", version: 1, assets, exportedAt: new Date().toISOString(), files };
+    const zip = await archive.finish("assets.json", manifest);
+    assertCurrentUserSession(session);
+    saveAs(zip, translate("library.assets.transfer.fileName"));
 }
 
 export async function readAssetPackage(file: File): Promise<Asset[]> {
@@ -80,6 +96,7 @@ export async function readAssetPackage(file: File): Promise<Asset[]> {
         // 包里没有目标账号的文件夹与素材版本，导入记录从未分类的新素材开始。
         delete asset.folderId;
         delete asset.primaryVersionId;
+        delete asset.pendingLibraryUpload;
         if (asset.kind === "text" || asset.kind === "entity") continue;
         const media = asset.data.storageKey ? importedMedia.get(asset.data.storageKey) : undefined;
         if (!media) continue;

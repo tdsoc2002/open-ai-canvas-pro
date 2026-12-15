@@ -38,7 +38,18 @@ import { arkLibraryProgressMap } from "@/lib/ark-assets";
 import { ARK_ASSET_CATEGORY, ASSET_ASSIGNABLE_CATEGORY_OPTIONS, ASSET_CATEGORY_LABELS, ASSET_CATEGORY_OPTIONS, defaultAssetCategoryForKind, normalizeAssetCategory } from "@/lib/asset-category";
 import { downloadBrowserMedia } from "@/services/browser-download";
 import { flushAssetStorePersistence, useAssetStore, type AssetCategory, type AssetKind, type ImageAsset, type NewAsset } from "@/stores/use-asset-store";
-import { changeTeamAssetStatusWithSync, loadAssetLibraryPage, loadAssetsForUse, saveRemoteAssetNow, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
+import {
+    cancelPendingLibraryUploads,
+    changeTeamAssetStatusWithSync,
+    loadAssetLibraryPage,
+    loadAssetsForExport,
+    loadAssetsForUse,
+    saveRemoteAssetNow,
+    saveRemoteUserDataNow,
+    localSavedRemotePendingMessage,
+    deleteAssetsWithRemoteSync,
+    deleteAssetWithRemoteSync,
+} from "@/services/user-data-sync";
 import { useUserStore } from "@/stores/use-user-store";
 import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAssetsPage, updateAssetFolder, type AssetFolder, moveRemoteAssetsToFolder } from "@/services/api/user-data";
 import { assetCountMap, assetSearchText, readAssetGridDensity } from "./asset-library-format";
@@ -178,7 +189,7 @@ export default function AssetsPage() {
     const [selecting, setSelecting] = useState(false);
     const selectionAnchor = useRef<string | undefined>(undefined);
     const [batchWorking, setBatchWorking] = useState(false);
-    const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+    const [batchDeletion, setBatchDeletion] = useState<{ local: string[]; remote: string[] } | null>(null);
     const [batchArchiveOpen, setBatchArchiveOpen] = useState(false);
     const [batchUploadOpen, setBatchUploadOpen] = useState(false);
     const [folderEditor, setFolderEditor] = useState<AssetFolder | "new" | null>(null);
@@ -323,6 +334,8 @@ export default function AssetsPage() {
 
     useEffect(() => {
         setSelectedIds([]);
+        setBatchDeletion(null);
+        setDeletingAsset(null);
         setSelecting(false);
         selectionAnchor.current = undefined;
     }, [userId, viewMode, keyword, kindFilter, categoryFilter, folderFilter]);
@@ -390,15 +403,19 @@ export default function AssetsPage() {
         }
     };
 
-    const moveAssetsToFolder = async (assetIds: string[], folderId: string) => {
-        if (!assetIds.length) return;
+    const moveAssetToFolder = async (asset: LibraryAsset, folderId: string) => {
+        if (folderId === (asset.folderId ?? "")) return;
+        if (asset.pendingLibraryUpload) {
+            message.warning("请先在素材卡片上重试同步，再移动分类");
+            return;
+        }
         try {
-            await moveRemoteAssetsToFolder(assetIds, folderId);
-            assetIds.forEach((id) => updateAsset(id, { folderId: folderId || undefined }));
+            await moveRemoteAssetsToFolder([asset.id], folderId);
+            updateAsset(asset.id, { folderId: folderId || undefined });
             await flushAssetStorePersistence();
             setSelectedIds([]);
             await invalidateAssetLibrary();
-            message.success(t("library.assets.moved", { count: assetIds.length }));
+            message.success(t("library.assets.moved", { count: 1 }));
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("library.assets.moveFailed"));
         }
@@ -577,16 +594,18 @@ export default function AssetsPage() {
         }
     };
 
-    const collectAllAssetIds = async (status: "active" | "archived") => {
+    const collectAllAssetIds = async (status: "active" | "archived", action: "export" | "delete") => {
         if (!userId)
             return useAssetStore
                 .getState()
                 .assets.filter((asset) => isAssetInLibrary(asset) && (asset.status === "archived") === (status === "archived"))
                 .map((asset) => asset.id);
-        // 先提交本机待保存素材，再固定完整集合；删除期间不继续翻页，避免页偏移漏项。
-        await flushAssetStorePersistence();
-        await saveRemoteUserDataNow([]);
-        const ids = new Set<string>();
+        // 清空前固定完整集合，避免删除期间翻页漏项。导出可以读取本机原件，不强制上传。
+        if (action === "delete") {
+            await flushAssetStorePersistence();
+            await saveRemoteUserDataNow([]);
+        }
+        const ids = new Set<string>(action === "export" ? pendingIds : []);
         for (let currentPage = 1; ; currentPage++) {
             if (useUserStore.getState().user?.id !== userId) throw new Error(t("library.assets.accountSwitched"));
             const result = await listRemoteAssetsPage({ page: currentPage, pageSize, status });
@@ -629,14 +648,12 @@ export default function AssetsPage() {
         if (batchWorking) return;
         setBatchWorking(true);
         try {
-            const ids = await collectAllAssetIds(viewMode === "trash" ? "archived" : "active");
+            const ids = await collectAllAssetIds(viewMode === "trash" ? "archived" : "active", "export");
             if (!ids.length) {
                 message.warning(t("library.assets.nothingToExport"));
                 return;
             }
-            await loadAssetsForUse(ids);
-            const byId = new Map(useAssetStore.getState().assets.map((asset) => [asset.id, asset]));
-            await exportAssets(ids.map((id) => byId.get(id)!));
+            await exportAssets(await loadAssetsForExport(ids, userId));
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("library.assets.exportFailed"));
         } finally {
@@ -706,7 +723,7 @@ export default function AssetsPage() {
         setBatchWorking(true);
         let deletedCount = 0;
         try {
-            const ids = await collectAllAssetIds("archived");
+            const ids = await collectAllAssetIds("archived", "delete");
             if (!ids.length) {
                 message.info(t("library.assets.trash.alreadyEmpty"));
                 return;
@@ -730,13 +747,18 @@ export default function AssetsPage() {
     };
 
     const confirmDelete = async () => {
-        if (!deletingAsset) return;
+        if (!deletingAsset || batchWorking) return;
+        setBatchWorking(true);
         try {
-            await deleteAssetWithRemoteSync(deletingAsset.id);
+            if (deletingAsset.pendingLibraryUpload) await cancelPendingLibraryUploads([deletingAsset.id]);
+            else await deleteAssetWithRemoteSync(deletingAsset.id);
             message.success(t("library.assets.deleted"));
+            setSelectedIds((current) => current.filter((id) => id !== deletingAsset.id));
             setDeletingAsset(null);
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("library.assets.deleteFailed"));
+        } finally {
+            setBatchWorking(false);
         }
     };
 
@@ -745,9 +767,7 @@ export default function AssetsPage() {
         const ids = [...selectedIds];
         setBatchWorking(true);
         try {
-            await loadAssetsForUse(ids);
-            const byId = new Map(useAssetStore.getState().assets.map((asset) => [asset.id, asset]));
-            await exportAssets(ids.map((id) => byId.get(id)!));
+            await exportAssets(await loadAssetsForExport(ids, userId));
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("library.assets.exportFailed"));
         } finally {
@@ -756,17 +776,33 @@ export default function AssetsPage() {
     };
 
     const confirmBatchDelete = async () => {
-        if (!selectedIds.length || batchWorking) return;
-        const ids = [...selectedIds];
+        if (!batchDeletion || batchWorking) return;
+        const { local, remote: ids } = batchDeletion;
         setBatchWorking(true);
+        const removed = new Set<string>();
         try {
-            await deleteAssetsWithRemoteSync(ids);
-            message.success(t("library.assets.batchDeleted", { count: ids.length }));
-            setSelectedIds([]);
-            setBatchDeleteOpen(false);
+            if (local.length) {
+                await cancelPendingLibraryUploads(local);
+                local.forEach((id) => removed.add(id));
+            }
+            if (ids.length && canPurge) {
+                if ((useUserStore.getState().user?.id || "") !== userId) throw new Error(t("library.assets.accountSwitched"));
+                await deleteAssetsWithRemoteSync(ids);
+                ids.forEach((id) => removed.add(id));
+            } else if (!local.length) {
+                throw new Error("当前无权彻底删除这些素材");
+            }
+            if (!local.length) message.success(t("library.assets.batchDeleted", { count: removed.size }));
+            else message.success(`已清除 ${local.length} 个待同步素材${ids.length ? `，${canPurge ? "已删除" : "已保留"} ${ids.length} 个云端素材` : ""}`);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : t("library.assets.batchDeleteFailed"));
+            const reason = error instanceof Error ? error.message : t("library.assets.batchDeleteFailed");
+            if (removed.size) message.warning(`已清除 ${removed.size} 个待同步素材，云端删除失败：${reason}`);
+            else message.error(reason);
         } finally {
+            if (removed.size) {
+                setSelectedIds((current) => current.filter((id) => !removed.has(id)));
+                setBatchDeletion(null);
+            }
             setBatchWorking(false);
         }
     };
@@ -986,7 +1022,8 @@ export default function AssetsPage() {
                                 onShareTeam={userId && teamsEnabled && viewMode !== "trash" ? () => setTeamShareIds([...selectedIds]) : undefined}
                                 onRestore={canArchiveSelection ? () => void changeAssetStatus(selectedIds, "confirmed") : undefined}
                                 onArchive={canArchiveSelection ? () => setBatchArchiveOpen(true) : undefined}
-                                onDelete={canPurge && !selectedIds.some((id) => pendingIds.has(id)) ? () => setBatchDeleteOpen(true) : undefined}
+                                localDeleteOnly={!canPurge}
+                                onDelete={canPurge || selectedIds.some((id) => pendingIds.has(id)) ? () => setBatchDeletion({ local: selectedIds.filter((id) => pendingIds.has(id)), remote: selectedIds.filter((id) => !pendingIds.has(id)) }) : undefined}
                             />
                         ) : null}
                         {userId && !visibleAssets.length && assetPageQuery.isPending ? (
@@ -1021,11 +1058,11 @@ export default function AssetsPage() {
                                                 onDownload={downloadImage}
                                                 onRestore={canArchive(asset.id) ? () => void changeAssetStatus([asset.id], "confirmed") : undefined}
                                                 onArchive={canArchive(asset.id) ? () => setArchivingAsset(asset) : undefined}
-                                                onDelete={canPurge && !asset.pendingLibraryUpload ? () => setDeletingAsset(asset) : undefined}
+                                                onDelete={canPurge || asset.pendingLibraryUpload ? () => setDeletingAsset(asset) : undefined}
                                                 onRetryUpload={asset.pendingLibraryUpload ? () => void retryUpload(asset.id) : undefined}
                                                 syncing={batchWorking}
                                                 folderOptions={folderSelectOptions}
-                                                onMoveToFolder={(folderId) => void moveAssetsToFolder([asset.id], folderId)}
+                                                onMoveToFolder={(folderId) => void moveAssetToFolder(asset, folderId)}
                                                 onRecommend={
                                                     workspaceTeamId || !userId
                                                         ? undefined
@@ -1360,22 +1397,26 @@ export default function AssetsPage() {
                 title={t("library.assets.delete.title")}
                 width={440}
                 open={Boolean(deletingAsset)}
-                onCancel={() => setDeletingAsset(null)}
+                onCancel={() => {
+                    if (!batchWorking) setDeletingAsset(null);
+                }}
                 onOk={() => void confirmDelete()}
+                confirmLoading={batchWorking}
+                cancelButtonProps={{ disabled: batchWorking }}
                 okText={t("library.picker.deletePermanently")}
                 okButtonProps={{ danger: true }}
                 cancelText={t("common.cancel")}
                 centered
             >
-                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("library.assets.delete.confirm", { name: deletingAsset?.title })}</p>
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{deletingAsset?.pendingLibraryUpload ? `取消上传并彻底删除本机素材「${deletingAsset.title}」？` : t("library.assets.delete.confirm", { name: deletingAsset?.title })}</p>
             </AppModal>
             <AppModal
                 className="library-modal library-confirm-modal"
                 title={t("library.assets.delete.batchTitle")}
                 width={440}
-                open={batchDeleteOpen}
+                open={Boolean(batchDeletion)}
                 onCancel={() => {
-                    if (!batchWorking) setBatchDeleteOpen(false);
+                    if (!batchWorking) setBatchDeletion(null);
                 }}
                 onOk={() => void confirmBatchDelete()}
                 confirmLoading={batchWorking}
@@ -1385,7 +1426,11 @@ export default function AssetsPage() {
                 cancelText={t("common.cancel")}
                 centered
             >
-                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">{t("library.assets.delete.batchConfirm", { count: selectedIds.length })}</p>
+                <p className="m-0 text-[var(--fs-ui)] text-muted-foreground">
+                    {batchDeletion?.local.length
+                        ? `取消上传并彻底删除 ${batchDeletion.local.length} 个本机素材${batchDeletion.remote.length ? `，${canPurge ? "同时彻底删除" : "保留"} ${batchDeletion.remote.length} 个云端素材` : ""}？`
+                        : t("library.assets.delete.batchConfirm", { count: batchDeletion?.remote.length })}
+                </p>
             </AppModal>
             {teamsEnabled && teamShareIds ? <TeamAssetShareModal key={userId} assetIds={teamShareIds} onClose={() => setTeamShareIds(null)} /> : null}
         </>

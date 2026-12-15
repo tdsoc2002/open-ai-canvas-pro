@@ -19,7 +19,7 @@ import { canvasContentHash, sameCanvasContent } from "@/lib/canvas/canvas-conten
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { rebaseCanvasLocalEdits, restoreCachedDeliveryPlaceholders, retainDeliveredCanvasMedia } from "@/lib/canvas/canvas-sync-rebase";
 import { fenceRejectedTaskTimestampMutation, repairLegacyTaskIdFence } from "@/lib/canvas/canvas-task-mutation";
-import { getActiveUserScope } from "@/lib/user-scope";
+import { assertCurrentUserSession, captureUserSession, getActiveUserScope } from "@/lib/user-scope";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { appQueryClient } from "@/lib/query-client";
 import { parseAssetRecordList } from "@/lib/asset-record";
@@ -753,18 +753,52 @@ function collectCanvasLoadAssetIds(project: unknown) {
     return collectPromptAssetMentionIds(project, collectAssetIds(project));
 }
 
-async function loadReferencedAssets(ids: Iterable<string>, refresh = false) {
+async function readRemoteAssetBatches(ids: string[], onBatch?: (assets: Asset[]) => void) {
     const epoch = sessionEpoch;
-    const loadedIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
-    const pending = [...new Set(ids)].filter((id) => refresh || !loadedIds.has(id) || !verifiedAssets.has(id));
     const records: Asset[] = [];
-    for (let offset = 0; offset < pending.length; offset += 100) {
-        const { assets } = await getRemoteAssetsByIds(pending.slice(offset, offset + 100));
+    for (let offset = 0; offset < ids.length; offset += 100) {
+        const { assets } = await getRemoteAssetsByIds(ids.slice(offset, offset + 100));
         if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新读取素材");
-        acceptRemoteAssets(assets, refresh);
+        onBatch?.(assets);
         records.push(...assets);
     }
     return records;
+}
+
+async function loadReferencedAssets(ids: Iterable<string>, refresh = false) {
+    const loadedIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
+    const pending = [...new Set(ids)].filter((id) => refresh || !loadedIds.has(id) || !verifiedAssets.has(id));
+    return readRemoteAssetBatches(pending, (assets) => acceptRemoteAssets(assets, refresh));
+}
+
+function pendingImageKey(asset: Asset, scope: string) {
+    if (asset.kind !== "image") throw new Error("待同步素材类型异常，请刷新后重新选择");
+    const key = asset.data.storageKey;
+    if (!key || resourceIdFromStorageKey(key)) return;
+    // 上传键为 image:<scope>:<nanoid>，团队 scope 自身含有分隔符。
+    if (key.slice(0, key.lastIndexOf(":")) !== `image:${scope}`) throw new Error(`「${asset.title}」的本机原件不属于当前空间`);
+    return key;
+}
+
+export function loadAssetsForExport(ids: string[], userId: string) {
+    const session = captureUserSession();
+    return withRemoteUserDataSyncExclusive(async () => {
+        assertCurrentUserSession(session);
+        if (activeRemoteUserId !== userId || (userId && userId !== session.userId)) throw new Error("账号已切换或同步会话尚未就绪，请重新选择素材");
+        const local = new Map(useAssetStore.getState().assets.map((asset) => [asset.id, asset]));
+        const remoteIds = ids.filter((id) => {
+            const asset = local.get(id);
+            if (!asset?.pendingLibraryUpload) return Boolean(userId);
+            pendingImageKey(asset, session.scope);
+            return false;
+        });
+        const records = await readRemoteAssetBatches(remoteIds);
+        assertCurrentUserSession(session);
+        const remote = new Map(parseAssetRecordList(records).map((asset) => [asset.id, asset]));
+        const missing = userId ? remoteIds.filter((id) => !remote.has(id)) : ids.filter((id) => !local.has(id));
+        if (missing.length) throw new Error(`素材不存在或无权导出：${missing.map((id) => local.get(id)?.title || id).join("、")}`);
+        return ids.map((id) => remote.get(id) ?? local.get(id)!);
+    });
 }
 
 export async function loadAssetsForUse(ids: Iterable<string>, options?: { refresh?: boolean }) {
@@ -1168,6 +1202,30 @@ export function changeTeamAssetStatusWithSync(ids: string[], status: "archived" 
 
 export async function deleteAssetWithRemoteSync(id: string) {
     return deleteAssetsWithRemoteSync([id]);
+}
+
+// 仅取消本机新建的待上传记录。上传响应丢失时，先确认服务端是否已经入库。
+export function cancelPendingLibraryUploads(ids: string[]) {
+    const session = captureUserSession();
+    return withRemoteUserDataSyncExclusive(async () => {
+        assertCurrentUserSession(session);
+        requireRemoteUserDataBaseline();
+        if (!activeRemoteUserId || activeRemoteUserId !== session.userId) throw new Error("账号已切换，请重新选择素材");
+        const remote = await readRemoteAssetBatches(ids);
+        assertCurrentUserSession(session);
+        const assets = useAssetStore.getState().assets;
+        const pending = new Map(assets.filter((asset) => asset.pendingLibraryUpload).map((asset) => [asset.id, asset]));
+        if (remote.length || ids.some((id) => !pending.has(id) || verifiedAssets.has(id) || acknowledgedAssets.has(id))) {
+            throw new Error("素材同步状态已变化，请刷新后重新选择");
+        }
+        const references = collectCanvasLoadAssetIds([useCanvasStore.getState().projects, [...pendingCanvasMutations.values()], assets]);
+        const removing = new Set(ids);
+        const referenced = assets.find((asset) => removing.has(asset.id) && references.has(asset.id));
+        if (referenced) throw new Error(`「${referenced.title}」仍被本机画布或素材引用，请先解除引用`);
+        const keys = ids.map((id) => pendingImageKey(pending.get(id)!, session.scope)).filter((key) => key !== undefined);
+        await useAssetStore.getState().removeAssets(ids, keys);
+        await flushAssetStorePersistence();
+    });
 }
 
 export async function deleteAssetsWithRemoteSync(ids: string[]) {

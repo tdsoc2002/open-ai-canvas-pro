@@ -37,6 +37,7 @@ export function AssetsBatchBar({
     onArchive,
     onShareTeam,
     onDelete,
+    localDeleteOnly,
 }: {
     count: number;
     isTrash?: boolean;
@@ -50,6 +51,7 @@ export function AssetsBatchBar({
     onArchive?: () => void;
     onShareTeam?: () => void;
     onDelete?: () => void;
+    localDeleteOnly?: boolean;
 }) {
     return (
         <div className="assets-batch-bar" role="toolbar" aria-label="批量操作">
@@ -70,7 +72,7 @@ export function AssetsBatchBar({
                         </Button>
                         {onDelete && (
                             <Button size="small" danger disabled={!count || busy} icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
-                                彻底删除已选
+                                {localDeleteOnly ? "清除待同步项" : "彻底删除已选"}
                             </Button>
                         )}
                     </>
@@ -89,7 +91,7 @@ export function AssetsBatchBar({
                         </Button>
                         {onDelete && (
                             <Button size="small" danger disabled={!count || busy} icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
-                                彻底删除
+                                {localDeleteOnly ? "清除待同步项" : "彻底删除"}
                             </Button>
                         )}
                     </>

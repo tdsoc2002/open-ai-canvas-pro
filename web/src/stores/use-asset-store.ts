@@ -9,7 +9,7 @@ import { parseCanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
-import { cleanupUnusedImages, collectImageStorageKeys, resolveImageUrl, uploadImage } from "@/services/image-storage";
+import { cleanupUnusedImages, collectImageStorageKeys, deleteStoredImages, resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { cleanupUnusedMedia, collectMediaStorageKeys, resolveMediaUrl } from "@/services/file-storage";
 import { flushGenerationAssetStorageLocks, insertOrReturnGenerationAsset, withGenerationArtifactCommitLock, withGenerationAssetStorageLock } from "@/services/generation-asset-repository";
 import { CANVAS_STORE_KEY, commitPendingCanvasStorePersistenceLocked, pendingCanvasStorePersistence, withCanvasStorePersistenceLock } from "@/stores/canvas/use-canvas-store";
@@ -86,9 +86,9 @@ type AssetStore = {
     addGenerationAsset: (effectKey: string, asset: NewAsset, signal?: AbortSignal) => Promise<string>;
     updateAsset: (id: string, patch: Partial<Omit<Asset, "id" | "createdAt">>) => void;
     removeAsset: (id: string) => Promise<void>;
-    removeAssets: (ids: string[]) => Promise<void>;
+    removeAssets: (ids: string[], pendingImageKeys?: string[]) => Promise<void>;
     replaceAssets: (assets: Asset[]) => void;
-    cleanupImages: (extra?: unknown) => Promise<void>;
+    cleanupImages: (extra?: unknown, pendingImageKeys?: string[]) => Promise<void>;
 };
 
 export const ASSET_STORE_KEY = "yingce:asset_store";
@@ -432,7 +432,7 @@ export const useAssetStore = create<AssetStore>()(
                     assets: state.assets.map((asset) => (asset.id === id ? parseAssetRecord({ ...asset, ...patch, updatedAt: new Date().toISOString() }) : asset)),
                 })),
             removeAsset: async (id) => get().removeAssets([id]),
-            removeAssets: async (ids) => {
+            removeAssets: async (ids, pendingImageKeys) => {
                 const removedIds = new Set(ids);
                 for (const id of ids) generationAssetDefaults.get(getActiveUserScope())?.delete(id);
                 let remainingAssets: Asset[] = [];
@@ -449,10 +449,10 @@ export const useAssetStore = create<AssetStore>()(
                 // 没有本地媒体定位时没有需要由该删除动作回收的 Blob；跳过全库扫描，
                 // 避免纯文本/远程资源删除依赖浏览器 IndexedDB 驱动。
                 if (!hasLocalMedia) return;
-                await get().cleanupImages({ assets: remainingAssets });
+                await get().cleanupImages({ assets: remainingAssets }, pendingImageKeys);
             },
             replaceAssets: (assets) => set({ assets: assets.map(parseAssetRecord) }),
-            cleanupImages: async (extra) => {
+            cleanupImages: async (extra, pendingImageKeys) => {
                 const scope = getActiveUserScope();
                 const frozenExtraImageKeys = collectImageStorageKeys(extra);
                 const frozenExtraMediaKeys = collectMediaStorageKeys(extra);
@@ -470,6 +470,11 @@ export const useAssetStore = create<AssetStore>()(
                                 const durableAssets = (await readPersistedAssetDocumentForScope(scope)).state.assets;
                                 const references = { projects: canvasProjects, assets: durableAssets };
                                 const imageKeys = new Set([...frozenExtraImageKeys, ...collectImageStorageKeys(references)]);
+                                if (pendingImageKeys) {
+                                    // 取消上传只回收本批图片，不扫描同账号其他空间的缓存。
+                                    await deleteStoredImages(pendingImageKeys.filter((key) => !imageKeys.has(key)));
+                                    return;
+                                }
                                 const mediaKeys = new Set([...frozenExtraMediaKeys, ...collectMediaStorageKeys(references)]);
                                 await cleanupUnusedImages(
                                     [...imageKeys].map((storageKey) => ({ storageKey })),

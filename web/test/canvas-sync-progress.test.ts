@@ -62,6 +62,10 @@ export const useCanvasStore = createStore((set, get) => ({
 }));
 export const useAssetStore = createStore(() => ({ assets: [] }));
 export const getActiveUserScope = () => fixture.scope;
+export const captureUserSession = () => ({ scope: fixture.scope, userId: fixture.scope });
+export const assertCurrentUserSession = session => {
+    if (session.scope !== fixture.scope) throw new Error("同步会话已切换");
+};
 export const recordDiagnosticEvent = event => { fixture.diagnostic = event; };
 export const localForageStorageForScope = () => ({ getItem: async key => fixture.data.get(key) ?? null, setItem: async (key, value) => { await fixture.saveHook?.(key, value); if (fixture.setError) throw fixture.setError; fixture.data.set(key, value); }, removeItem: async key => { fixture.data.delete(key); } });
 export const withCanvasStorePersistenceLock = (_scope, operation) => operation();
