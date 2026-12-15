@@ -22,7 +22,7 @@ const sizeOptions = [
 ];
 
 const optionGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,56px),1fr))] gap-1";
-const ratioGrid = "grid grid-cols-4 gap-1";
+const ratioGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,50px),1fr))] gap-1";
 const outputGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,120px),1fr))] gap-1";
 
 type VideoSettingsPanelProps = {
@@ -116,8 +116,7 @@ export function VideoProfileControls({
                             disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)}
                             onChange={(value) => onConfigChange("videoSeconds", String(value))}
                         />
-                        {!config.videoDraftMode && countLimit && countLimit > 1 ? <VideoCountOptions countLimit={countLimit} selected={videoCount ?? 1} theme={theme} onChange={(value) => onConfigChange("videoCount", String(value))} /> : null}
-                        <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+                        <VideoCountAndOutputSettings config={config} profile={profile} countLimit={countLimit} videoCount={videoCount} theme={theme} onConfigChange={onConfigChange} />
                     </>
                 )}
             </div>
@@ -191,7 +190,7 @@ function SeedanceVideoSettingsPanel({
                             );
                         })}
                     </div>
-                    {isSeedanceFastModel(model) ? <div className="text-[var(--fs-tiny)] leading-4 opacity-55">fast 模型自动使用 720P</div> : null}
+                    {isSeedanceFastModel(model) ? <div className="text-[var(--fs-caption)] leading-4 opacity-55">fast 模型自动使用 720P</div> : null}
                 </SettingGroup>
                 {followSource ? null : <VideoRatioOptions ratios={profile.ratios} selected={ratio} theme={theme} onChange={(value) => onConfigChange("size", value)} />}
                 {compact ? null : (
@@ -199,8 +198,7 @@ function SeedanceVideoSettingsPanel({
                         {followSource ? null : (
                             <VideoDurationControl profile={profile} value={duration} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
                         )}
-                        {!config.videoDraftMode && countLimit && countLimit > 1 ? <VideoCountOptions countLimit={countLimit} selected={videoCount ?? 1} theme={theme} onChange={(value) => onConfigChange("videoCount", String(value))} /> : null}
-                        <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+                        <VideoCountAndOutputSettings config={config} profile={profile} countLimit={countLimit} videoCount={videoCount} theme={theme} onConfigChange={onConfigChange} />
                         {isArkSeedance ? (
                             <SettingGroup title="参考图">
                                 <SwitchRow label="自动同步可信素材（确认拥有使用权）" checked={useArkPrivateAssets} theme={theme} onChange={(checked) => onConfigChange("videoArkPrivateAssetUpload", String(checked))} />
@@ -210,6 +208,39 @@ function SeedanceVideoSettingsPanel({
                 )}
             </div>
         </ImageSettingsTheme>
+    );
+}
+
+function VideoCountAndOutputSettings({
+    config,
+    profile,
+    countLimit,
+    videoCount,
+    theme,
+    onConfigChange,
+}: Pick<VideoSettingsPanelProps, "theme" | "onConfigChange" | "countLimit" | "videoCount"> & {
+    config: Partial<Pick<AiConfig, "videoGenerateAudio" | "videoWatermark" | "videoDraftMode">>;
+    profile: VideoCapabilityConfig;
+}) {
+    const showCount = !config.videoDraftMode && Boolean(countLimit && countLimit > 1);
+    const switchCount = Number(profile.generateAudio.supported) + Number(profile.watermark.supported);
+    if (showCount && switchCount === 1) {
+        return (
+            <div className="flex flex-wrap items-start gap-2">
+                <div className="min-w-[196px] flex-[3]">
+                    <VideoCountOptions countLimit={countLimit!} selected={videoCount ?? 1} theme={theme} onChange={(value) => onConfigChange("videoCount", String(value))} />
+                </div>
+                <div className="min-w-[132px] flex-[2]">
+                    <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+                </div>
+            </div>
+        );
+    }
+    return (
+        <>
+            {showCount ? <VideoCountOptions countLimit={countLimit!} selected={videoCount ?? 1} theme={theme} onChange={(value) => onConfigChange("videoCount", String(value))} /> : null}
+            <VideoOutputSettings config={config} profile={profile} theme={theme} onConfigChange={onConfigChange} />
+        </>
     );
 }
 
@@ -250,6 +281,7 @@ export function videoSizeLabel(value: string) {
 }
 
 export function videoSecondsLabel(value: string) {
+    if (value === "-1") return "自动";
     return `${normalizeVideoDuration(value)}s`;
 }
 
@@ -264,7 +296,7 @@ function VideoCountOptions({ countLimit, selected, theme, onChange }: { countLim
     if (values.length <= 1) return null;
     return (
         <SettingGroup title="生成数量">
-            <div className={optionGrid}>
+            <div className="grid grid-flow-col auto-cols-fr gap-1">
                 {values.map((value) => (
                     <OptionPill key={value} selected={selected === value} theme={theme} onClick={() => onChange(value)}>
                         {value}个
@@ -277,11 +309,12 @@ function VideoCountOptions({ countLimit, selected, theme, onChange }: { countLim
 
 function VideoRatioOptions({ ratios, selected, theme, onChange }: { ratios: readonly string[]; selected: string; theme: CanvasTheme; onChange: (value: string) => void }) {
     if (!ratios.length) return null;
+    const inlinePreview = ratios.length <= 4;
     return (
         <SettingGroup title="比例">
             <div className={ratioGrid}>
                 {ratios.map((value) => (
-                    <OptionPill key={value} selected={selected === value} theme={theme} preview={<SizePreview value={value} />} onClick={() => onChange(value)}>
+                    <OptionPill key={value} selected={selected === value} theme={theme} preview={<SizePreview value={value} />} inlinePreview={inlinePreview} onClick={() => onChange(value)}>
                         {value === "adaptive" || value === "auto" ? "自适应" : value}
                     </OptionPill>
                 ))}
@@ -290,13 +323,29 @@ function VideoRatioOptions({ ratios, selected, theme, onChange }: { ratios: read
     );
 }
 
-function OptionPill({ selected, disabled = false, theme, onClick, children, preview }: { selected: boolean; disabled?: boolean; theme: CanvasTheme; onClick: () => void; children: ReactNode; preview?: ReactNode }) {
+function OptionPill({
+    selected,
+    disabled = false,
+    theme,
+    onClick,
+    children,
+    preview,
+    inlinePreview = false,
+}: {
+    selected: boolean;
+    disabled?: boolean;
+    theme: CanvasTheme;
+    onClick: () => void;
+    children: ReactNode;
+    preview?: ReactNode;
+    inlinePreview?: boolean;
+}) {
     return (
         <button
             type="button"
             disabled={disabled}
             aria-pressed={selected}
-            className={`flex min-w-0 cursor-pointer items-center justify-center rounded-[var(--r-md)] border text-center text-[var(--fs-label)] font-medium leading-tight [overflow-wrap:anywhere] aria-pressed:font-semibold enabled:hover:border-current/40 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-35 ${preview ? "min-h-10 flex-col gap-0.5 p-1" : "h-7 px-1.5"}`}
+            className={`flex min-w-0 cursor-pointer items-center justify-center rounded-[var(--r-md)] border text-center text-[var(--fs-ui)] font-medium leading-tight [overflow-wrap:anywhere] aria-pressed:font-semibold enabled:hover:border-current/40 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-35 ${preview ? (inlinePreview ? "h-8 gap-1.5 px-2" : "min-h-10 flex-col gap-0.5 p-1") : "h-7 px-1.5"}`}
             style={{
                 background: selected ? theme.toolbar.activeBg : "transparent",
                 color: theme.node.text,
@@ -316,15 +365,12 @@ function OptionPill({ selected, disabled = false, theme, onClick, children, prev
     );
 }
 
-function SettingGroup({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function SettingGroup({ title, children }: { title: string; children: ReactNode }) {
     const titleId = useId();
     return (
         <div role="group" aria-labelledby={titleId} className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-                <div id={titleId} className="text-[var(--fs-label)] font-semibold">
-                    {title}
-                </div>
-                {action}
+            <div id={titleId} className="text-[var(--fs-caption)] font-semibold">
+                {title}
             </div>
             {children}
         </div>
@@ -340,7 +386,7 @@ function DurationInput({ value, min, max, theme, onChange }: { value: number; mi
 
     return (
         <label
-            className="flex h-6 w-14 shrink-0 items-center rounded-[var(--r-md)] border text-[var(--fs-label)] focus-within:outline-2 focus-within:outline-offset-2"
+            className="flex h-7 w-16 shrink-0 items-center rounded-[var(--r-md)] border text-[var(--fs-ui)] focus-within:outline-2 focus-within:outline-offset-2"
             style={{ background: "transparent", borderColor: "var(--border)", color: theme.node.text, outlineColor: theme.node.activeStroke }}
         >
             <input
@@ -358,7 +404,7 @@ function DurationInput({ value, min, max, theme, onChange }: { value: number; mi
                 }}
                 onMouseDown={(event) => event.stopPropagation()}
             />
-            <span className="shrink-0 px-1.5 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
+            <span className="shrink-0 px-1.5 text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
                 秒
             </span>
         </label>
@@ -370,18 +416,25 @@ function VideoDurationControl({ profile, value, theme, disabled, onChange }: { p
         const min = profile.duration.min || VIDEO_DURATION_MIN;
         const max = Math.max(min, profile.duration.max || min);
         const step = Math.max(1, profile.duration.step || 1);
-        const normalized = normalizeDurationValue(value, profile.duration.default, min, max, step);
+        const normalized = normalizeDurationValue(value === -1 ? profile.duration.default : value, profile.duration.default, min, max, step);
         return (
-            <DurationRangeControl
-                value={normalized}
-                min={min}
-                max={max}
-                step={step}
-                theme={theme}
-                onChange={(next) => {
-                    if (!disabled?.(next)) onChange(next);
-                }}
-            />
+            <>
+                <DurationRangeControl
+                    value={normalized}
+                    min={min}
+                    max={max}
+                    step={step}
+                    theme={theme}
+                    onChange={(next) => {
+                        if (!disabled?.(next)) onChange(next);
+                    }}
+                />
+                {profile.duration.automatic ? (
+                    <OptionPill selected={value === -1} disabled={disabled?.(-1)} theme={theme} onClick={() => onChange(-1)}>
+                        自动时长
+                    </OptionPill>
+                ) : null}
+            </>
         );
     }
 
@@ -422,8 +475,8 @@ function normalizeTierResolution(value: string) {
 
 function DurationRangeControl({ value, min, max, step, theme, onChange }: { value: number; min: number; max: number; step: number; theme: CanvasTheme; onChange: (value: number) => void }) {
     return (
-        <SettingGroup title="时长" action={<DurationInput value={value} min={min} max={max} theme={theme} onChange={onChange} />}>
-            <div className="flex items-center gap-2 pt-0.5 text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>
+        <SettingGroup title="时长">
+            <div className="flex items-center gap-2 text-[var(--fs-caption)] tabular-nums" style={{ color: theme.node.muted }}>
                 <span>{min}s</span>
                 <input
                     type="range"
@@ -438,6 +491,7 @@ function DurationRangeControl({ value, min, max, step, theme, onChange }: { valu
                     onMouseDown={(event) => event.stopPropagation()}
                 />
                 <span>{max}s</span>
+                <DurationInput value={value} min={min} max={max} theme={theme} onChange={onChange} />
             </div>
         </SettingGroup>
     );
@@ -472,7 +526,7 @@ function SwitchRow({ label, checked, theme, onChange }: { label: string; checked
                 borderColor: `var(--video-output-row-border, ${theme.node.edge})`,
             }}
         >
-            <span className="min-w-0 text-[var(--fs-label)] leading-tight">{label}</span>
+            <span className="min-w-0 text-[var(--fs-ui)] leading-tight">{label}</span>
             <span className="shrink-0" onMouseDown={(event) => event.stopPropagation()}>
                 <Switch size="sm" aria-label={label} checked={checked} onChange={onChange} />
             </span>

@@ -791,9 +791,8 @@ export function CanvasNodePromptPanel({
                 cost={formattedCredits}
                 costIcon={<WorkspaceCreditGiftMark className="is-compact" />}
                 costPending={costPending}
-                disabled={!isRunning && isSubmitDisabled}
-                loading={isRunning}
-                aria-busy={isRunning || costPending}
+                disabled={isSubmitDisabled}
+                aria-busy={costPending}
                 label={actionLabel}
                 title={quoteDescription || actionLabel}
                 onClick={() => (expanded ? submitExpandedPrompt() : submit())}
@@ -870,7 +869,7 @@ export function CanvasNodePromptPanel({
                                 onChange={(textCount) => onConfigChange(node.id, { textCount })}
                             />
                         ) : (
-                            <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
+                            <span className="text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
                                 行数和列结构由模型判断
                             </span>
                         )}

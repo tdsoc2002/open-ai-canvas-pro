@@ -86,23 +86,22 @@ export function ReferenceToolsPopover({
             arrow={false}
             content={
                 <>
-                    <div className="px-2 pt-1 text-sm font-semibold leading-5">智能引用</div>
-                    <div className="px-2 py-2">
-                        <div className="flex min-h-7 items-center justify-between gap-3 text-sm">
-                            <span className="flex items-center gap-2">
+                    <div className="px-2 py-1.5">
+                        <div className="flex min-h-7 items-center justify-between gap-3 text-[var(--fs-ui)]">
+                            <span className="flex items-center gap-2 font-medium">
                                 <Link2 aria-hidden className="size-3.5 text-muted-foreground" />
                                 AutoLink
                             </span>
                             <Switch size="small" checked={autoLinkEnabled} onChange={onAutoLinkEnabledChange} aria-label="AutoLink" />
                         </div>
-                        <div className="text-xs leading-5 text-muted-foreground">
-                            输入素材名称或序号，按 <kbd className="rounded border border-border px-1 font-sans text-[11px]">Tab</kbd> 引用
+                        <div className="mt-0.5 text-[var(--fs-caption)] leading-5 text-muted-foreground">
+                            输入素材名称或序号，按 <kbd className="rounded border border-border px-1 font-sans text-[var(--fs-label)]">Tab</kbd> 引用
                         </div>
                     </div>
                     <div className="border-t border-border pt-1">
                         <button
                             type="button"
-                            className="canvas-reference-tools-mention-button flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-sm transition-colors disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-65"
+                            className="canvas-reference-tools-mention-button flex min-h-7 w-full items-center gap-2 rounded-[var(--r-md)] px-2 text-[var(--fs-ui)] transition-colors disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-65"
                             disabled={!canAutoMention}
                             onClick={onAutoMention}
                         >

@@ -65,7 +65,7 @@ export function CanvasVideoDraftActions({
                                     {error}
                                 </div>
                             ) : null}
-                            <SubmitButton block size="small" label={label} loading={running} disabled={locked} onClick={() => onGenerate(resolution)}>
+                            <SubmitButton block size="small" label={label} disabled={locked || running} onClick={() => onGenerate(resolution)}>
                                 {label}
                             </SubmitButton>
                         </>

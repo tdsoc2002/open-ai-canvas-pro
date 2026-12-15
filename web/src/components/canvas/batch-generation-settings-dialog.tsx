@@ -57,7 +57,7 @@ export function BatchGenerationSettingsDialog({ open, config, rowCount, concurre
 
                 <div className="space-y-2">
                     <div className="text-sm font-medium opacity-75">{t("canvasA.approval.model")}</div>
-                    <ModelPicker config={generationConfig} value={imageModel} capability="image" fullWidth showSelectedPrice={false} onChange={handleModelChange} />
+                    <ModelPicker config={generationConfig} value={imageModel} capability="image" fullWidth variant="creation" showConfiguredModelName showSelectedPrice={false} onChange={handleModelChange} />
                 </div>
 
                 <div className="border-t pt-3" style={{ borderColor: theme.node.stroke }}>

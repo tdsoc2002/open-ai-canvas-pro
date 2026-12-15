@@ -51,8 +51,8 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, showCount =
     if (!parts.length && !profile.transparentBackground.supported && !profile.parameters?.some((p) => p.enabled !== false)) return null;
     const values = parts.length ? parts : [t("canvasB.imageSettings.background")];
     return (
-        <CanvasSettingsPopover {...popover} label={t("canvasB.imageSettings.label")} summary={values.join(" · ")} composerValues={composerTrigger ? values : undefined} width={300}>
-            <ImageSettingsPanel config={config} onConfigChange={onConfigChange} theme={theme} showCount={showCount} quickCount={3} className="canvas-image-settings-panel space-y-2" countLimit={countLimit} showSizeAsRatio />
+        <CanvasSettingsPopover {...popover} label={t("canvasB.imageSettings.label")} summary={values.join(" · ")} composerValues={composerTrigger ? values : undefined} width={356}>
+            <ImageSettingsPanel config={config} onConfigChange={onConfigChange} theme={theme} showTitle={false} showCount={showCount} quickCount={3} className="canvas-image-settings-panel space-y-2" countLimit={countLimit} showSizeAsRatio />
         </CanvasSettingsPopover>
     );
 }

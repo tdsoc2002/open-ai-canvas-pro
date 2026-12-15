@@ -440,7 +440,7 @@ export function CanvasStoryboardPromptPanel({
                     />
                 )}
                 <div className="canvas-node-composer-send-tools">
-                    <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="生成分镜" disabled={readOnly || !prompt.trim()} loading={node.metadata?.status === "loading"} onClick={submitPrompt} />
+                    <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="生成分镜" disabled={readOnly || !prompt.trim() || node.metadata?.status === "loading"} onClick={submitPrompt} />
                 </div>
             </div>
         </section>

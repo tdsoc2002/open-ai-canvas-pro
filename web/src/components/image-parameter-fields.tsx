@@ -247,7 +247,7 @@ export function ImageParameterFields({
                     const countVal = countLimit === undefined ? Number(values.count ?? config.count ?? 1) : Math.max(1, Math.min(max, Math.floor(Number(config.count ?? 1)) || 1));
                     return (
                         <div className="space-y-1" key="count">
-                            <div className="text-xs font-semibold">生成张数</div>
+                            <div className="text-[var(--fs-caption)] font-semibold">生成张数</div>
                             <div className="grid grid-cols-4 gap-1">
                                 {Array.from({ length: Math.min(3, max) }, (_, i) => i + 1).map((val) => (
                                     <button
@@ -256,7 +256,7 @@ export function ImageParameterFields({
                                         aria-pressed={countVal === val}
                                         onClick={() => onChange("count", String(val))}
                                         className={cn(
-                                            "flex h-7 items-center justify-center rounded-full text-xs font-medium transition-colors duration-150 select-none",
+                                            "flex h-7 items-center justify-center rounded-[var(--r-md)] text-[var(--fs-ui)] font-medium tabular-nums transition-colors duration-150 select-none",
                                             countVal === val ? "bg-primary/20 text-primary border border-primary/40 font-semibold" : "bg-muted/40 hover:bg-muted/70 text-muted-foreground hover:text-foreground border border-border/40",
                                         )}
                                     >
@@ -273,7 +273,7 @@ export function ImageParameterFields({
                 const showFieldRatio = showSizeAsRatio && (field.name === "size" || field.name === "aspectRatio") && Boolean(field.values?.length);
                 return (
                     <div className="space-y-1" key={field.name}>
-                        <div className="text-xs font-semibold">{showFieldRatio ? "画幅尺寸" : field.label}</div>
+                        <div className="text-[var(--fs-caption)] font-semibold">{showFieldRatio ? "画幅尺寸" : field.label}</div>
                         <ImageParameterInput
                             field={field}
                             inlineChoices
@@ -692,8 +692,10 @@ function ImageCountStepper({ value, max, onChange }: { value: number; max: numbe
 
     return (
         <div
+            data-slot="count-stepper"
+            data-selected={isSelected || undefined}
             className={cn(
-                "group relative flex h-7 items-center overflow-hidden rounded-full border text-xs transition-colors cursor-pointer select-none",
+                "group relative flex h-7 items-center overflow-hidden rounded-[var(--r-md)] border text-[var(--fs-ui)] tabular-nums transition-colors cursor-pointer select-none",
                 isSelected ? "bg-primary/20 text-primary border-primary/40 font-semibold" : "bg-muted/40 hover:bg-muted/70 text-muted-foreground hover:text-foreground border-border/40",
             )}
             onClick={handleSelectThis}
@@ -712,7 +714,7 @@ function ImageCountStepper({ value, max, onChange }: { value: number; max: numbe
                         handleSelectThis();
                     }
                 }}
-                className="w-full min-w-0 flex-1 bg-transparent pl-2 pr-0.5 text-center font-medium text-xs outline-none text-foreground"
+                className="w-full min-w-0 flex-1 bg-transparent pl-2 pr-0.5 text-center font-medium text-[var(--fs-ui)] tabular-nums outline-none text-foreground"
             />
             <div className="flex flex-col h-full w-4.5 shrink-0 border-l justify-center items-center divide-y border-border/60">
                 <button

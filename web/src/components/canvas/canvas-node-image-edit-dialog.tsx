@@ -71,6 +71,8 @@ export function CanvasNodeImageEditDialog({
                                 value={generationConfig.imageModel || generationConfig.model}
                                 capability="image"
                                 fullWidth
+                                variant="creation"
+                                showConfiguredModelName
                                 placeholder="选择编辑模型"
                                 showSelectedPrice={false}
                                 onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}

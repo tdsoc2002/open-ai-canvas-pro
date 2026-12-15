@@ -43,7 +43,7 @@ export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], 
     const referenceVoice = source.mode === "unified_edit" && referenceAudioLabels.length > 0;
     const parts = [source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice ? [] : [audioSpeedLabel(config.audioSpeed)])];
     return (
-        <CanvasSettingsPopover label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")} composerValues={parts} placement={placement} getPopupContainer={getPopupContainer}>
+        <CanvasSettingsPopover label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")} composerValues={parts} placement={placement} getPopupContainer={getPopupContainer} width={356}>
             <AudioSettingsPanel
                 config={{ ...config, audioMode: source.mode }}
                 referenceAudioLabels={referenceAudioLabels}
@@ -51,7 +51,8 @@ export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], 
                 onBindingsChange={onBindingsChange}
                 onConfigChange={onConfigChange}
                 theme={theme}
-                className="canvas-audio-settings-panel space-y-4"
+                showTitle={false}
+                className="canvas-audio-settings-panel space-y-2"
             />
         </CanvasSettingsPopover>
     );

@@ -178,14 +178,16 @@ export function CanvasNodeLayerDecompositionDialog({
                         </div>
                         <div className="canvas-node-composer-footer">
                             <div className="canvas-node-composer-model min-w-0 flex-1 flex-col gap-1">
-                                <div className="text-sm font-medium opacity-75">视觉规划模型</div>
+                                <div className="text-[var(--fs-caption)] font-semibold">视觉规划模型</div>
                                 <ModelPicker
                                     className="canvas-node-composer-model-trigger"
                                     config={config}
                                     value={plannerModel}
                                     capability="text"
                                     fullWidth
-                                    showSelectedPrice
+                                    variant="creation"
+                                    showConfiguredModelName
+                                    showSelectedPrice={false}
                                     placeholder="选择视觉规划模型"
                                     modelFilter={(model) => !imageLayerPlannerError(config, model)}
                                     onMissingConfig={() => navigateToSettings({ continueCreation: true })}
@@ -198,14 +200,16 @@ export function CanvasNodeLayerDecompositionDialog({
                                 ) : null}
                             </div>
                             <div className="canvas-node-composer-model min-w-0 flex-1 flex-col gap-1">
-                                <div className="text-sm font-medium opacity-75">图层拆分模型</div>
+                                <div className="text-[var(--fs-caption)] font-semibold">图层拆分模型</div>
                                 <ModelPicker
                                     className="canvas-node-composer-model-trigger"
                                     config={{ ...config, model: selectedModel, imageModel: selectedModel }}
                                     value={selectedModel}
                                     capability="image"
                                     fullWidth
-                                    showSelectedPrice
+                                    variant="creation"
+                                    showConfiguredModelName
+                                    showSelectedPrice={false}
                                     placeholder="选择图层拆分模型"
                                     modelFilter={(model) => supportsLayerDecomposition(config, model) || supportsExperimentalLayerExtraction(config, model)}
                                     onMissingConfig={() => navigateToSettings({ continueCreation: true })}

@@ -117,18 +117,29 @@
     gap: var(--space-1);
 }
 .canvas-image-settings-panel .image-size-ratios {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 50px), 1fr));
+}
+.canvas-image-settings-panel .image-size-label {
+    font-size: var(--fs-caption);
 }
 .canvas-image-settings-panel .image-size-ratios button {
-    min-height: 40px;
+    min-height: 42px;
     gap: 2px;
     padding: 4px 2px;
+    font-size: var(--fs-ui);
     font-variant-numeric: tabular-nums;
 }
 .canvas-image-settings-panel .image-size-ratios button:has(> :is(.image-size-ratio-icon, .image-size-ratio-adaptive-icon)) {
     display: grid;
     grid-template-rows: var(--space-4) auto;
     place-items: center;
+}
+.canvas-image-settings-panel .image-size-ratios:not(:has(> :nth-child(5))) button {
+    display: flex;
+    flex-direction: row;
+    min-height: 32px;
+    gap: 6px;
+    padding: 4px 8px;
 }
 .canvas-image-settings-panel .image-size-ratio-icon {
     scale: 0.68;
@@ -140,15 +151,15 @@
 .canvas-image-settings-panel :is(.image-size-tiers button, .image-size-auto) {
     min-height: 28px;
     padding: 3px 6px;
-    font-size: var(--fs-label);
+    font-size: var(--fs-ui);
 }
-:is(.canvas-image-settings-panel, .canvas-video-settings) button[aria-pressed] {
+:is(.canvas-image-settings-panel, .canvas-video-settings, .canvas-audio-settings-panel) :is(button[aria-pressed], [data-slot="count-stepper"]) {
     border: var(--stroke-1) solid var(--border);
     border-radius: var(--r-md);
     background-color: transparent !important;
     color: inherit;
 }
-:is(.canvas-image-settings-panel, .canvas-video-settings) button[aria-pressed="true"] {
+:is(.canvas-image-settings-panel, .canvas-video-settings, .canvas-audio-settings-panel) :is(button[aria-pressed="true"], [data-slot="count-stepper"][data-selected]) {
     border-color: color-mix(in srgb, var(--control-selected-fg) 50%, var(--control-selected-border)) !important;
     background-color: color-mix(in srgb, var(--control-selected-bg) 75%, transparent) !important;
     box-shadow: none;

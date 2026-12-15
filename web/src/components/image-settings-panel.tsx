@@ -131,9 +131,9 @@ export function ImageProfileControls({
                 {showTitle ? <div className="text-[var(--fs-ui)] font-semibold">图像设置</div> : null}
                 {/* 张数与透明背景放在最前：尺寸列表较长，放在后面时需要滚动才能看到。 */}
                 {showCount && effectiveMaxCount > 1 ? (
-                    <div className="space-y-2">
-                        <SettingTitle color={theme.node.muted}>生成张数</SettingTitle>
-                        <div className="grid grid-cols-4 gap-2">
+                    <div className="space-y-1">
+                        <SettingTitle>生成张数</SettingTitle>
+                        <div className="grid grid-cols-4 gap-1">
                             {Array.from({ length: Math.min(3, effectiveMaxCount) }, (_, index) => index + 1).map((value) => (
                                 <OptionPill key={value} selected={count === value} theme={theme} onClick={() => onConfigChange("count", String(value))}>
                                     {value}
@@ -146,8 +146,8 @@ export function ImageProfileControls({
                 {showTransparent && profile.transparentBackground.supported ? (
                     <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                            <SettingTitle color={theme.node.muted}>透明背景</SettingTitle>
-                            <div className="mt-1 text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
+                            <SettingTitle>透明背景</SettingTitle>
+                            <div className="mt-0.5 text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
                                 请求模型输出保留 Alpha 通道的 PNG
                             </div>
                         </div>
@@ -157,9 +157,9 @@ export function ImageProfileControls({
                     </div>
                 ) : null}
                 {showQuality && profile.quality.supported && !imageResolutionUsesQuality(profile) ? (
-                    <div className="space-y-2">
-                        <SettingTitle color={theme.node.muted}>{isGrokResolutionQuality(profile) ? "分辨率" : "质量"}</SettingTitle>
-                        <div className={`grid gap-2 ${activeQualityOptions.length <= 2 ? "grid-cols-2" : "grid-cols-4"}`}>
+                    <div className="space-y-1">
+                        <SettingTitle>{isGrokResolutionQuality(profile) ? "分辨率" : "质量"}</SettingTitle>
+                        <div className={`grid gap-1 ${activeQualityOptions.length <= 2 ? "grid-cols-2" : "grid-cols-4"}`}>
                             {activeQualityOptions.map((item) => (
                                 <OptionPill
                                     key={item.value}
@@ -256,7 +256,7 @@ function OptionPill({ selected, disabled = false, theme, onClick, children }: { 
         <button
             type="button"
             aria-pressed={selected}
-            className="h-8 cursor-pointer rounded-full px-2 text-xs transition-colors hover:brightness-110 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-7 cursor-pointer rounded-[var(--r-md)] px-2 text-[var(--fs-ui)] tabular-nums transition-colors hover:brightness-110 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
             style={{ background: selected ? theme.toolbar.activeBg : "transparent", color: theme.node.text, outlineColor: theme.node.muted }}
             disabled={disabled}
             onMouseDown={(event) => event.stopPropagation()}
@@ -328,7 +328,9 @@ function CountStepperInput({ value, max, theme, onChange }: { value: number; max
 
     return (
         <div
-            className="group relative flex h-8 items-center overflow-hidden rounded-full border text-xs transition-colors cursor-pointer select-none"
+            data-slot="count-stepper"
+            data-selected={isSelected || undefined}
+            className="group relative flex h-7 items-center overflow-hidden rounded-[var(--r-md)] border text-[var(--fs-ui)] tabular-nums transition-colors cursor-pointer select-none"
             style={{
                 background: isSelected ? theme.toolbar.activeBg : theme.toolbar.itemHover,
                 borderColor: isSelected ? theme.accent.primary : "transparent",
@@ -350,7 +352,7 @@ function CountStepperInput({ value, max, theme, onChange }: { value: number; max
                         handleSelectThis();
                     }
                 }}
-                className="w-full min-w-0 flex-1 bg-transparent pl-2 pr-0.5 text-center font-medium text-xs outline-none"
+                className="w-full min-w-0 flex-1 bg-transparent pl-2 pr-0.5 text-center font-medium text-[var(--fs-ui)] tabular-nums outline-none"
                 style={{ color: theme.node.text, WebkitTextFillColor: theme.node.text }}
             />
             <div className="flex flex-col h-full w-4.5 shrink-0 border-l justify-center items-center divide-y" style={{ borderColor: `${theme.toolbar.border}80` }}>
@@ -381,10 +383,6 @@ function CountStepperInput({ value, max, theme, onChange }: { value: number; max
     );
 }
 
-function SettingTitle({ children, color }: { children: string; color: string }) {
-    return (
-        <div className="text-xs font-medium" style={{ color }}>
-            {children}
-        </div>
-    );
+function SettingTitle({ children }: { children: ReactNode }) {
+    return <div className="text-[var(--fs-caption)] font-semibold">{children}</div>;
 }

@@ -534,7 +534,7 @@ export function CanvasBatchTableNodeContent({
                         {!readOnly ? (
                             <div className="canvas-node-composer-footer">
                                 <div className="canvas-node-composer-send-tools">
-                                    <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="生成此行" loading={editingRowLoading} disabled={!canGenerateEditingRow} onClick={() => onGenerate([editingRow.id])} />
+                                    <SubmitButton className="canvas-node-generate-button" shape="default" size="small" label="生成此行" disabled={!canGenerateEditingRow} onClick={() => onGenerate([editingRow.id])} />
                                 </div>
                             </div>
                         ) : null}

@@ -109,20 +109,20 @@ export function CanvasPresetPicker({
                                 <LayoutTemplate className="size-3.5" />
                             </span>
                             <span className="min-w-0 flex-1">
-                                <span className="flex items-center gap-2 text-xs font-semibold" style={{ color: theme.node.text }}>
+                                <span className="flex items-center gap-2 text-[var(--fs-ui)] font-semibold" style={{ color: theme.node.text }}>
                                     <span className="truncate">{preset.name}</span>
-                                    <span className="shrink-0 text-[var(--fs-micro)] font-medium" style={{ color: theme.accent.primary }}>
+                                    <span className="shrink-0 text-[var(--fs-label)] font-medium" style={{ color: theme.accent.primary }}>
                                         {preset.source === "skill" ? "技能" : "预设"}
                                     </span>
                                 </span>
-                                <span className="mt-0.5 block truncate text-[var(--fs-tiny)] leading-4" style={{ color: theme.node.muted }}>
+                                <span className="mt-0.5 block truncate text-[var(--fs-caption)] leading-4" style={{ color: theme.node.muted }}>
                                     {preset.description}
                                 </span>
                             </span>
                         </button>
                     ))
                 ) : (
-                    <div className="py-8 text-center text-xs" style={{ color: theme.node.muted }}>
+                    <div className="py-8 text-center text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
                         没有匹配的预设
                     </div>
                 )}

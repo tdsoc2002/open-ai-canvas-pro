@@ -10499,6 +10499,13 @@
         filter: none !important;
     }
 
+    .canvas-preset-picker-popover .canvas-composer-popover-surface {
+        border: var(--stroke-1) solid var(--border) !important;
+        border-radius: var(--r-2xl) !important;
+        background: var(--background) !important;
+        box-shadow: var(--elevation-card-hover) !important;
+    }
+
     .canvas-composer-popover-surface {
         border: 0 !important;
         border-radius: 8px !important;
@@ -13135,7 +13142,7 @@
         border-radius: var(--button-radius);
         background: transparent;
         color: var(--cn-text);
-        font-size: var(--fs-body);
+        font-size: var(--fs-ui);
         padding-inline: var(--space-1) var(--space-2);
         padding-block: var(--space-1);
     }
@@ -13167,7 +13174,7 @@
     }
 
     .canvas-node-composer-footer :is(.canvas-node-composer-settings-trigger.ant-btn, .canvas-node-composer-model-trigger):is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"]) {
-        background: transparent !important;
+        background: var(--canvas-composer-control-surface) !important;
         color: var(--cn-text) !important;
     }
 
@@ -13203,10 +13210,10 @@
     }
 
     .canvas-reference-tools-popover .canvas-reference-tools-surface {
-        border: 1px solid var(--border) !important;
-        border-radius: var(--r-md) !important;
-        background: var(--popover) !important;
-        box-shadow: var(--shadow-md) !important;
+        border: var(--stroke-1) solid var(--border) !important;
+        border-radius: var(--r-xl) !important;
+        background: var(--background) !important;
+        box-shadow: var(--elevation-card-hover) !important;
     }
 
     .canvas-reference-tools-mention-button:enabled:is(:hover, :focus-visible) {
@@ -13308,7 +13315,7 @@
             line-height: var(--lh-heading);
             gap: var(--space-1);
             padding-block: 0;
-            padding-inline: 0 var(--space-1);
+            padding-inline: var(--space-2);
             background: transparent;
             box-shadow: none;
         }
@@ -13316,13 +13323,13 @@
         .canvas-node-composer-footer .canvas-node-composer-settings-trigger.ant-btn {
             height: var(--canvas-composer-footer-control-height) !important;
             color: var(--cn-text) !important;
-            font-size: var(--fs-body) !important;
+            font-size: var(--fs-ui) !important;
             line-height: var(--lh-heading);
         }
 
         .canvas-node-composer-control-icon {
-            width: var(--space-4);
-            height: var(--space-4);
+            width: calc(var(--space-3) + var(--space-half));
+            height: calc(var(--space-3) + var(--space-half));
             flex: none;
         }
 
@@ -13337,10 +13344,10 @@
         .canvas-node-composer-control {
             height: var(--canvas-composer-footer-control-height);
             max-width: 100%;
-            padding-inline: var(--space-1);
+            padding-inline: var(--space-2);
             border-radius: var(--button-radius);
             color: var(--cn-text);
-            font-size: var(--fs-body);
+            font-size: var(--fs-ui);
             line-height: var(--lh-heading);
             white-space: nowrap;
             cursor: pointer;
@@ -13482,8 +13489,8 @@
         }
 
         .canvas-node-composer-reference-tools-trigger > svg {
-            width: calc(var(--space-4) + var(--space-half));
-            height: calc(var(--space-4) + var(--space-half));
+            width: calc(var(--space-3) + var(--space-half));
+            height: calc(var(--space-3) + var(--space-half));
         }
 
         .canvas-node-composer-reference-tools-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -26589,8 +26596,12 @@ button.workspace-wallet-balance {
     outline: none !important;
 }
 
-.ant-select.app-unified-select.canvas-node-composer-select:is(.ant-select-open, .ant-select-focused[data-input-modality="pointer"]) {
+.ant-select.app-unified-select.canvas-node-composer-select.ant-select-focused[data-input-modality="pointer"]:not(.ant-select-open, :hover) {
     background: transparent !important;
+}
+
+.ant-select.app-unified-select.canvas-node-composer-select.ant-select-open {
+    background: var(--canvas-composer-control-surface) !important;
 }
 
 .ant-select.app-unified-select .ant-select-content,
@@ -26673,7 +26684,10 @@ button.workspace-wallet-balance {
 :is(.canvas-node-composer-select-popup, .canvas-video-reference-mode-popup) {
     max-height: var(--select-popup-max-height, none);
     padding: var(--space-1) !important;
-    border-radius: var(--r-lg) !important;
+    border: var(--stroke-1) solid var(--border) !important;
+    border-radius: var(--r-xl) !important;
+    background: var(--background) !important;
+    box-shadow: var(--elevation-card-hover) !important;
     font-family: var(--font-sans);
     overflow-y: auto;
     overscroll-behavior: contain;

@@ -176,7 +176,19 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
                         </p>
                         <div className="canvas-node-composer-footer">
                             <div className="canvas-node-composer-model">
-                                <ModelPicker className="canvas-node-composer-model-trigger" config={config} value={selectedModel} onChange={setModel} capability="video" requirements={requirements} modelFilter={modelFilter} fullWidth />
+                                <ModelPicker
+                                    className="canvas-node-composer-model-trigger"
+                                    config={config}
+                                    value={selectedModel}
+                                    onChange={setModel}
+                                    capability="video"
+                                    requirements={requirements}
+                                    modelFilter={modelFilter}
+                                    variant="creation"
+                                    showConfiguredModelName
+                                    showSelectedPrice={false}
+                                    fullWidth
+                                />
                             </div>
                             <div className="canvas-node-composer-send-tools">
                                 <SubmitButton className="canvas-node-generate-button" size="small" label={submitLabel} disabled={confirmDisabled} onClick={confirm}>

@@ -53,7 +53,7 @@ export function CanvasVideoSettingsPopover({ config, operation, sourceDurationMs
     const composerRatio = !followSource && (selected?.ratio === "auto" || selected?.ratio === "adaptive") ? ratio && "Auto" : ratio;
     const composerValues = [composerRatio, resolution, seconds, outputCount].filter((value): value is string => Boolean(value));
     return (
-        <CanvasSettingsPopover {...popover} label={label} summary={[...parts, outputCount].filter(Boolean).join(" · ")} triggerStatus={triggerStatus} composerValues={composerTrigger ? composerValues : undefined} renderTrigger={renderTrigger} width={300}>
+        <CanvasSettingsPopover {...popover} label={label} summary={[...parts, outputCount].filter(Boolean).join(" · ")} triggerStatus={triggerStatus} composerValues={composerTrigger ? composerValues : undefined} renderTrigger={renderTrigger} width={356}>
             <VideoSettingsPanel
                 config={config}
                 operation={operation}
