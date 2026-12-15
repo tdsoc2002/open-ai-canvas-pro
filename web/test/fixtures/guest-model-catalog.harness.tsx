@@ -37,7 +37,7 @@ const { ModelPicker } = await import("../../src/components/model-picker");
 const { CreationComposer } = await import("../../src/pages/create/creation-workspace");
 const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
 const { modelQuoteRequest } = await import("../../src/lib/model-pricing");
-const { createModelChannel, defaultConfig, normalizeConfigSnapshot } = await import("../../src/stores/use-config-store");
+const { createModelChannel, defaultConfig, encodeChannelModel, normalizeConfigSnapshot } = await import("../../src/stores/use-config-store");
 const { useUserStore } = await import("../../src/stores/use-user-store");
 const { apiClient } = await import("../../src/services/api/request");
 const noop = () => {};
@@ -209,44 +209,47 @@ test("Seedance 渠道用当前生成参数和参考视频时长报价", async ()
         act(() =>
             root.render(
                 <QueryClientProvider client={queryClient}>
-                    <ModelPicker config={pickerConfig} value={model} capability="video" onChange={noop} requirements={requirements} showSelectedPrice={false} showOptionPrices catalogSource="provided" />
+                    <ModelPicker config={pickerConfig} value={encodeChannelModel(seedanceChannel.id, seedance)} capability="video" onChange={noop} requirements={requirements} catalogSource="provided" />
                 </QueryClientProvider>,
             ),
         );
-    const tariffs = () => Array.from(document.querySelectorAll(".canvas-model-picker-option-price .model-picker-tariff"), (node) => node.textContent);
+    const tariff = () => host.querySelector(".model-picker-tariff")?.textContent;
     const input = { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 };
     try {
         await render({ input, options: { size: "16:9", vquality: "480p", videoSeconds: 5, videoGenerateAudio: false } });
         await act(() => host.querySelector("button")!.click());
-        const seedanceGroup = [...document.querySelectorAll<HTMLButtonElement>(".canvas-model-picker-brand")].find((button) => button.textContent?.includes("Seedance 2.5"))!;
-        await act(() => seedanceGroup.click());
-        expect(tariffs()[0]).toContain("/M Token");
+        const seedanceGroup = [...document.querySelectorAll<HTMLButtonElement>(".canvas-model-picker-brand")].find((button) => button.textContent?.includes("Seedance"));
+        if (seedanceGroup) await act(() => seedanceGroup.click());
+        expect(tariff()).toContain("/M Token");
+        expect(document.querySelector(".canvas-model-picker-menu .model-picker-tariff")).toBeNull();
         expect(requests).toHaveLength(0);
 
         await act(() => useUserStore.setState({ user: { id: "member", username: "member", displayName: "会员", role: "user", status: "active" } }));
         await act(async () => void (await Bun.sleep(20)));
-        expect(tariffs()).toEqual(["480P 0.45/秒", "720P 0.45/秒"]);
-        expect(requests).toHaveLength(2);
-        expect(requests.find(({ intent }) => intent.options?.vquality === "480p")).toMatchObject({
+        expect(tariff()).toContain("2.25");
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({
             channelId: seedanceChannel.id,
             modelKey: seedance,
             intent: { operation: "text_to_video", options: { size: "16:9", videoSeconds: 5, videoGenerateAudio: false } },
         });
+        expect(String(requests[0].intent.options?.vquality).toLowerCase()).toBe("480p");
 
         await render({ input: { ...input, videoCount: 1, videoDurationsMs: [3000] }, options: { size: "9:16", vquality: "720p", videoSeconds: 8, videoGenerateAudio: true } });
         await act(async () => void (await Bun.sleep(20)));
-        expect(tariffs()).toEqual(["480P 1.06/秒", "720P 1.06/秒"]);
-        expect(requests).toHaveLength(4);
-        expect(requests.find(({ intent }) => intent.operation === "reference_to_video" && intent.options?.vquality === "720p")?.intent).toMatchObject({
+        expect(tariff()).toContain("8.50");
+        expect(requests).toHaveLength(2);
+        expect(requests[1].intent).toMatchObject({
             operation: "reference_to_video",
             inputs: { video: 1 },
             referenceVideoDurationsMs: [3000],
             options: { size: "9:16", videoSeconds: 8, videoGenerateAudio: true },
         });
+        expect(String(requests[1].intent.options?.vquality).toLowerCase()).toBe("720p");
 
         await act(() => useUserStore.setState({ user: null }));
-        expect(tariffs()[0]).toContain("/M Token");
-        expect(requests).toHaveLength(4);
+        expect(tariff()).toContain("/M Token");
+        expect(requests).toHaveLength(2);
     } finally {
         await act(() => root.unmount());
         queryClient.clear();

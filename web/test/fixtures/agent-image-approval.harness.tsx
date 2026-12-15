@@ -58,7 +58,7 @@ const channel = createModelChannel({
     modelCosts: models.map((model) => ({
         model,
         channelModelId: `image-system-${model}`,
-        displayName: "GPT-Image-YC",
+        displayName: model === "limited-image" ? "limited-image" : model,
         capability: "image",
         protocol: "openai-image",
         capabilityConfig: { version: 1, image: model === "limited-image" ? limitedProfile : profile },
@@ -157,6 +157,9 @@ for (const toolName of ["generate_media", "generate_media_batch"])
             await act(async () => {
                 await new Promise((resolve) => setTimeout(resolve, 30));
             });
+            const limitedGroup = [...document.querySelectorAll<HTMLButtonElement>("button.canvas-model-picker-brand")].find((item) => item.textContent?.includes("limited-image"));
+            expect(limitedGroup).toBeDefined();
+            await act(async () => limitedGroup!.click());
             const limited = [...document.querySelectorAll<HTMLButtonElement>("button[data-model-picker-item]")].find((item) => item.textContent?.includes("limited-image"));
             expect(limited).toBeDefined();
             await act(async () => limited!.click());

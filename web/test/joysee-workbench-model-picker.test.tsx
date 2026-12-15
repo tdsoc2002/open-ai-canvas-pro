@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
-import type { ModelPriceTier } from "@/lib/model-pricing";
+import { videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
 
-test("默认、小源与工作台复用无成功率的渠道卡和独立价目入口", async () => {
+test("默认、小源与工作台复用按系列排列的模型卡，卡内不显示成功率与积分", async () => {
     const dom = new Window({ url: "http://fixture.invalid/" });
     const globals = {
         window: dom,
@@ -95,7 +95,6 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
                     layout={mode === "agent" ? "agent-compact" : undefined}
                     groupWorkbenchImages={mode === "workbench"}
                     showSelectedPrice={false}
-                    showOptionPrices
                     onChange={(next) => changes.push(next)}
                 />,
             ),
@@ -103,66 +102,22 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
         await act(() => host.querySelector("button")!.click());
         if (mode === "agent") await act(() => dom.document.querySelector<HTMLButtonElement>('.canvas-model-picker-brand[aria-current="true"]')!.click());
     };
-    const assertSharedMenu = () => {
-        const menu = dom.document.querySelector(".canvas-model-picker-menu")!;
-        expect(menu.querySelectorAll(".model-picker-availability, .model-picker-availability-track, .canvas-model-picker-option-logo")).toHaveLength(0);
-        expect(menu.textContent).not.toContain("1/1");
-        const option = menu.querySelector<HTMLButtonElement>(".canvas-model-picker-option")!;
-        expect(option.getAttribute("aria-pressed")).toBe("true");
-        expect(option.textContent).toContain("已选");
-        expect(option.querySelector(".model-picker-tariff strong")?.textContent).toBe("0.05-5.34");
-        expect(option.querySelector(".model-picker-tariff")?.textContent).toBe("0.05-5.34 积分");
-        const help = menu.querySelector<HTMLButtonElement>(".model-picker-tariff-help")!;
-        expect(option.contains(help)).toBe(false);
-        return { option, help };
-    };
-
     try {
         useUserStore.setState({ features: { ...initialFeatures, creditsEnabled: true } });
-        await render("default");
-        expect(host.querySelector("button")?.textContent).toBe("渠道 A");
-        await act(() => assertSharedMenu().help.click());
-        expect(dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]')).not.toBeNull();
-        expect(changes).toEqual([]);
-        await render("agent");
-        expect(host.querySelector("button")?.textContent).toBe("渠道 A");
-        await act(() => assertSharedMenu().help.click());
-        expect(dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]')).not.toBeNull();
-        expect(changes).toEqual([]);
-        await render("workbench");
-        expect(host.querySelector("button")?.textContent).toBe("GPT Image 2");
-        expect(host.querySelector("button")?.getAttribute("title")).toBe("GPT Image 2");
-        expect(dom.document.querySelector(".canvas-model-picker-brand-rail .canvas-model-picker-brand strong")?.textContent).toBe("GPT Image 2");
-        const { option, help } = assertSharedMenu();
-        expect(option.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("GPT Image 2");
-        expect(help.getAttribute("aria-label")).toBe("查看GPT Image 2的积分价目");
-        await act(() => help.click());
-        const matrix = dom.document.querySelector('table[aria-label="画质与分辨率积分单价"]');
-        expect([...(matrix?.querySelectorAll("thead th") ?? [])].map((cell) => cell.textContent)).toEqual(["画质", "1K", "2K", "4K"]);
-        const rows = [...matrix!.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent));
-        expect(rows).toEqual([
-            ["低", "0.05 积分", "0.09 积分", "价格配置冲突"],
-            ["中", "0.40 积分", "0.80 积分", "—"],
-            ["高", "1.58 积分", "3.21 积分", "5.34 积分"],
-        ]);
-        expect(dom.document.querySelector('table[aria-label="积分价目"] tbody')?.textContent).toBe("画质 中 / 分辨率 4K / 1:11.20 积分");
-        expect(changes).toEqual([]);
-        const details = dom.document.querySelector(".model-picker-tariff-details")!;
-        await act(() => details.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-        expect(help.getAttribute("aria-expanded")).toBe("false");
-        expect(dom.document.activeElement === help).toBe(true);
-        await act(() => useUserStore.setState({ features: { ...initialFeatures, creditsEnabled: false } }));
-        expect(dom.document.querySelectorAll(".model-picker-tariff-help, .model-picker-tariff")).toHaveLength(0);
-        const nextGroup = dom.document.querySelector<HTMLButtonElement>('.canvas-model-picker-brand-rail .canvas-model-picker-brand[aria-pressed="false"]')!;
-        await act(() => {
-            nextGroup.dispatchEvent(new dom.PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
-        });
-        expect(nextGroup.getAttribute("aria-pressed")).toBe("false");
-        await act(() => nextGroup.click());
-        const nextOption = dom.document.querySelector<HTMLButtonElement>(".canvas-model-picker-model-pane .canvas-model-picker-option")!;
-        expect(nextOption.querySelector(".canvas-model-picker-option-name")?.textContent).toBe("GPT Image 2.5 Flare");
-        expect(changes).toEqual([]);
-        await act(() => nextOption.click());
+        for (const mode of ["default", "agent", "workbench"] as const) {
+            await render(mode);
+            expect(host.querySelector("button")?.textContent).toBe(mode === "workbench" ? "GPT Image 2" : "腾讯 Image 2");
+            const menu = dom.document.querySelector(".canvas-model-picker-menu")!;
+            expect(menu.querySelectorAll(".model-picker-availability, .model-picker-availability-track, .model-picker-tariff, .model-picker-tariff-help")).toHaveLength(0);
+            const selected = menu.querySelector<HTMLButtonElement>('.canvas-model-picker-option[aria-pressed="true"]');
+            expect(selected?.querySelector(".canvas-model-picker-option-name")?.textContent).toBe(mode === "workbench" ? "GPT Image 2" : "腾讯 Image 2");
+            expect(changes).toEqual([]);
+        }
+        const menu = dom.document.querySelector(".canvas-model-picker-menu")!;
+        expect(menu.querySelector(".canvas-model-picker-brand-rail .canvas-model-picker-brand strong")?.textContent).toBe("GPT Image");
+        const nextOption = [...menu.querySelectorAll<HTMLButtonElement>(".canvas-model-picker-option")].find((button) => button.textContent?.includes("GPT Image 2.5 Flare"));
+        expect(nextOption).toBeDefined();
+        await act(() => nextOption!.click());
         expect(changes).toEqual([encodeChannelModel("image-test", "gpt-image-2.5-flare")]);
         expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
     } finally {
@@ -176,7 +131,7 @@ test("默认、小源与工作台复用无成功率的渠道卡和独立价目�
     }
 });
 
-test("视频渠道卡按分辨率显示每秒积分，参考视频计费规则不占用渠道卡", async () => {
+test("视频渠道保留分辨率价格，模型卡不重复展示计费规则", async () => {
     const { ModelPickerOption } = await import("@/components/model-picker");
     const { createModelChannel, defaultConfig, encodeChannelModel } = await import("@/stores/use-config-store");
     const model = "wan3.0-video";
@@ -211,10 +166,9 @@ test("视频渠道卡按分辨率显示每秒积分，参考视频计费规则�
                 },
             ],
         });
-        root.innerHTML = renderToStaticMarkup(<ModelPickerOption config={{ ...defaultConfig, channels: [channel] }} model={encodeChannelModel(channel.id, model)} capability="video" showPrice owner="video-test" onSelect={() => {}} />);
-        const rows = [...root.querySelectorAll(".model-picker-tariff[data-shared-unit] > .model-picker-tariff-row")];
-        expect(rows.map((row) => [...row.children].map((item) => item.textContent))).toEqual([["480P 0.17", "720P 0.34-0.42"], ["1080P 0.65 积分/秒"]]);
-        expect(root.querySelector(".canvas-model-picker-option-meta")?.textContent).not.toMatch(/参考视频(?:另计费|不计费)/);
-        expect(root.querySelector(".model-picker-tariff-help")).not.toBeNull();
+        expect(videoPriceTierSummaryLabel(channel.modelCosts![0].logicalPriceTiers!)).toBe("480P 0.17 积分/秒 · 720P 0.34-0.42 积分/秒 · 1080P 0.65 积分/秒");
+        root.innerHTML = renderToStaticMarkup(<ModelPickerOption config={{ ...defaultConfig, channels: [channel] }} model={encodeChannelModel(channel.id, model)} capability="video" onSelect={() => {}} />);
+        expect(root.textContent).not.toMatch(/参考视频(?:另计费|不计费)/);
+        expect(root.querySelector(".model-picker-tariff")).toBeNull();
     }
 });

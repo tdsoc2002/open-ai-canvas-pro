@@ -19,7 +19,7 @@ test("共享渠道卡只保留选中高亮，金额使用品牌色，计费单�
     const tariff = styles.match(/\.model-picker-tariff \{([^}]+)\}/)?.[1] || "";
     expect(tariff).not.toContain("background:");
     expect(component).not.toContain("model-picker-price-icon");
-    expect(styles).toContain("width: min(780px, calc(100vw - 24px))");
+    expect(styles).toContain("width: min(540px, calc(100vw - 24px))");
 });
 
 test("双栏打开已选模型所属目录，小源单列每次先显示分类", async () => {
@@ -34,7 +34,7 @@ test("双栏和小源单列选择后均收起菜单并还原焦点", async () =>
     const component = await Bun.file(new URL("../src/components/model-picker.tsx", import.meta.url)).text();
     const selection = component.match(/onSelect=\{\(\) => \{\s*if \(!model\) return;([\s\S]*?)\}\}/)?.[1] || "";
     expect(selection).toContain("onChange(model)");
-    expect(selection).toMatch(/^\s*onChange\(model\);\s*onVideoDraftModeChange\?\.\(false\);\s*closePickerAndRestoreFocus\(\);\s*$/);
+    expect(selection).toMatch(/^\s*onChange\(model\);\s*onVideoDraftModeChange\?\.\(false, model\);\s*closePickerAndRestoreFocus\(\);\s*$/);
     expect(component).toMatch(/const closePickerAndRestoreFocus = \(\) => \{\s*setOpen\(false\);\s*window.requestAnimationFrame\(\(\) => triggerRef.current\?\.focus/);
     expect(component).toContain('event.key === "Escape"');
     expect(component).toContain('window.addEventListener("pointerdown", closeOnOutsidePointer, true)');

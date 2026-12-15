@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ModelPickerOption, ModelPicker } from "../src/components/model-picker";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
-import { modelQuoteRequest, requestCreditCost } from "../src/lib/model-pricing";
+import { modelQuoteRequest, requestCreditCost, videoPriceTierSummaryLabel } from "../src/lib/model-pricing";
 import type { ModelRequirements } from "../src/lib/model-selection";
-import { createModelChannel, defaultConfig, normalizeConfigSnapshot, type ModelCapability } from "../src/stores/use-config-store";
+import { createModelChannel, defaultConfig, normalizeConfigSnapshot, type AiConfig, type ModelCapability } from "../src/stores/use-config-store";
 
 function fixture(capability: ModelCapability = "video") {
     const channel = createModelChannel({
@@ -40,7 +39,11 @@ function fixture(capability: ModelCapability = "video") {
 
 const requirements: ModelRequirements = { capability: "video", videoSeconds: "5", options: { vquality: "1080p" } };
 
-test("各生成类型的模型按钮默认显示选中渠道，Logo 使用 20px", () => {
+function selectedPrice(config: AiConfig, capability: ModelCapability = "video") {
+    return renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability={capability} onChange={() => {}} />);
+}
+
+test("各生成类型的模型按钮显示选中模型名称，Logo 使用 20px", () => {
     const triggerText = (markup: string) => markup.match(/class="canvas-model-picker-trigger-text[^"]*">([^<]*)</)?.[1];
 
     for (const capability of ["video", "image", "text", "audio"] as const) {
@@ -52,27 +55,24 @@ test("各生成类型的模型按钮默认显示选中渠道，Logo 使用 20px"
         cost.channelLabel = "腾讯 VOD 直连";
         const selected = render();
         expect(selected).toMatch(/class="canvas-model-picker-trigger-icon"><(?:img|svg)[^>]* width="20" height="20"/);
-        if (capability === "video") expect(selected).toMatch(/src="\/model-icons\/seedance-(light|dark)\.png"/);
-        expect(selected).toContain('title="腾讯 VOD 直连"');
-        expect(triggerText(selected)).toBe("腾讯 VOD 直连");
+        expect(selected).toContain('title="Seedance 2.5 Flash"');
+        expect(triggerText(selected)).toBe("Seedance 2.5 Flash");
 
         cost.displayName = "Wan 3.0 Prime";
         cost.channelLabel = "";
         const fallback = render();
-        if (capability === "video") expect(fallback).toMatch(/src="\/model-icons\/wan-(light|dark)\.png"/);
-        expect(triggerText(fallback)).toBe("h3-multi");
+        expect(triggerText(fallback)).toBe("Wan 3.0 Prime");
     }
 });
 
-test("candidate rows show their configured prices instead of applying the previous model's specifications", () => {
+test("candidate rows keep pricing separate from the selected model", () => {
     const config = fixture();
-    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
-    expect(markup).toContain("480P <strong>0.10</strong>");
-    expect(markup).toContain('720P <strong>0.20</strong><span class="model-picker-tariff-unit"> 积分/秒</span>');
-    expect(markup).not.toContain("当前规格无报价");
+    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" onSelect={() => {}} />);
+    expect(markup).not.toContain("model-picker-tariff");
+    expect(videoPriceTierSummaryLabel(config.channels[0].modelCosts![0].logicalPriceTiers!)).toContain("480P 0.10 积分/秒 · 720P 0.20 积分/秒");
 });
 
-test("Seedance menu shows the unit rate for each supported resolution with the same reference inputs", () => {
+test("Seedance quote requests preserve the reference inputs across supported resolutions", () => {
     const config = fixture();
     const cost = config.channels[0].modelCosts![0];
     cost.displayName = "Seedance 2.0 Fast";
@@ -81,27 +81,10 @@ test("Seedance menu shows the unit rate for each supported resolution with the s
     const selected = { capability: "video", input: { videoCount: 1, videoDurationsMs: [8064] }, options: { vquality: "720p", videoSeconds: "15", size: "16:9" } } satisfies ModelRequirements;
     const request = modelQuoteRequest(config, config.model, "video", selected)!;
     expect(request.intent.referenceVideoDurationsMs).toEqual([8064]);
-    const client = new QueryClient({ defaultOptions: { queries: { refetchOnMount: false } } });
-    for (const [vquality, amountMicrocredits, videoUnitPriceMicrocredits] of [
-        ["480p", 5_610_000, 211_376],
-        ["720p", 12_060_000, 475_200],
-    ] as const) {
-        const variant = { ...request, intent: { ...request.intent, options: { ...request.intent.options, vquality } } };
-        client.setQueryData(["model-picker-quote", "quote-user", variant], { quote: { amountMicrocredits, videoUnitPriceMicrocredits, estimated: true, billingMode: "token" } });
+    for (const vquality of ["480p", "720p"]) {
+        const variant = modelQuoteRequest(config, config.model, "video", { ...selected, options: { ...selected.options, vquality } });
+        expect(variant).toMatchObject({ channelId: request.channelId, modelKey: request.modelKey, intent: { referenceVideoDurationsMs: [8064], options: { vquality: vquality.toUpperCase(), videoSeconds: 15 } } });
     }
-    const markup = renderToStaticMarkup(
-        <QueryClientProvider client={client}>
-            <ModelPickerOption config={config} model={config.model} capability="video" showPrice quoteUserId="quote-user" requirements={selected} owner="test-picker" onSelect={() => {}} />
-        </QueryClientProvider>,
-    );
-    const firstQuote = '<span>480P <strong>0.21</strong><span class="model-picker-tariff-unit">/秒</span></span>';
-    const secondQuote = '<span>720P <strong>0.48</strong><span class="model-picker-tariff-unit">/秒</span></span>';
-    expect(markup).toContain(firstQuote);
-    expect(markup).toContain(secondQuote);
-    expect(markup.split(secondQuote)).toHaveLength(2);
-    expect(markup.indexOf(firstQuote)).toBeLessThan(markup.indexOf(secondQuote));
-    expect(markup).toContain('title="0.21 积分/秒"');
-    expect(markup).not.toContain("12.06");
 });
 
 test("video Token badges use compact units and display at most two decimal places", () => {
@@ -128,18 +111,15 @@ test("video Token badges use compact units and display at most two decimal place
             cachedTokenPriceMicrocredits: 0,
             referenceVideoOutputTokenPriceMicrocredits: 50_000_000,
         }));
-        const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
+        const markup = selectedPrice(config);
         const visibleText = markup.replace(/<[^>]*>/g, "");
         expect(visibleText).toContain(expected);
         expect(visibleText).not.toContain("百万视频 Token");
         expect(visibleText).not.toContain("参考视频另计费");
-        expect(markup).toContain('title="系统规格价格：');
-        expect(markup).toContain("积分/百万视频 Token");
-        expect(markup).toContain("优先按有效上游用量结算");
     }
 });
 
-test("model rows omit reference video billing labels while keeping prices and reference limits", () => {
+test("model rows show reference limits without duplicating the selected price", () => {
     for (const billed of [true, false]) {
         const config = fixture();
         const cost = config.channels[0].modelCosts![0];
@@ -147,25 +127,22 @@ test("model rows omit reference video billing labels while keeping prices and re
         cost.capabilityConfig = defaultModelCapabilityConfig();
         cost.capabilityConfig.video!.references.maxVideos = 3;
         for (const tier of cost.logicalPriceTiers!) tier.referenceVideoUnitPriceMicrocredits = billed ? 2_000_000 : 0;
-        const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
+        const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" onSelect={() => {}} />);
         expect(markup).not.toContain("参考视频另计费");
         expect(markup).not.toContain("参考视频不计费");
-        expect(markup).toContain("model-picker-tariff-help");
-        expect(markup).toContain("480P <strong>0.10</strong>");
-        expect(markup).toContain("720P <strong>0.20</strong>");
+        expect(markup).not.toContain("model-picker-tariff");
         expect(markup).toContain("视×3");
     }
 });
 
-test("unified video Token pricing uses the same compact label and full unit explanation", () => {
+test("unified video Token pricing uses the same compact label", () => {
     const config = fixture();
     const cost = config.channels[0].modelCosts![0];
     cost.pricePolicy = "unified";
     cost.billingMode = "token";
     cost.outputTokenPriceMicrocredits = 35_240_000;
-    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
+    const markup = selectedPrice(config);
     expect(markup.replace(/<[^>]*>/g, "")).toContain("35.24 /M Token");
-    expect(markup).toContain('title="35.24 积分/百万视频 Token；');
 });
 
 test("unified image usage pricing estimates from usage instead of appearing free", () => {
@@ -175,30 +152,29 @@ test("unified image usage pricing estimates from usage instead of appearing free
     cost.pricePolicy = "unified";
     cost.billingMode = "image_usage";
     cost.unitPriceMicrocredits = 0;
-    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="image" showPrice owner="test-picker" onSelect={() => {}} />);
+    const markup = selectedPrice(config, "image");
     expect(markup).toContain("按图片输入张数及实际输出像素计费");
     expect(markup).not.toContain("积分/次");
 });
 
-test("candidate rows do not disguise missing prices as zero", () => {
+test("selected models do not disguise missing prices as zero", () => {
     const config = fixture();
     config.channels[0].modelCosts![0].logicalPriceTiers = [];
-    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
-    expect(markup).toContain("未配置");
+    const markup = selectedPrice(config);
+    expect(markup).not.toContain("model-picker-tariff");
     expect(markup).not.toContain("0 积分");
 });
 
-test("model rows preserve multiple promotional labels and colors without altering prices", () => {
+test("model rows preserve multiple promotional labels and colors", () => {
     const config = fixture();
     config.channels[0].modelCosts![0].tags = [
         { text: "限时特价", color: "purple" },
         { text: "官方1折", color: "gold" },
     ];
-    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" showPrice owner="test-picker" onSelect={() => {}} />);
+    const markup = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" onSelect={() => {}} />);
     expect(markup).toContain('data-color="purple">限时特价');
     expect(markup).toContain('data-color="gold">官方1折');
-    expect(markup).toContain("480P <strong>0.10</strong>");
-    expect(markup).toContain("720P <strong>0.20</strong>");
+    expect(markup).not.toContain("model-picker-tariff");
     config.channels[0].modelCosts![0].tags = [];
     const withoutTags = renderToStaticMarkup(<ModelPickerOption config={config} model={config.model} capability="video" owner="test-picker" onSelect={() => {}} />);
     expect(withoutTags).not.toContain("限时特价");

@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import snapshot from "./fixtures/nano-banana-2-model-capability.json";
 import type { ModelCapabilityConfig } from "../src/lib/model-capabilities";
@@ -86,6 +86,14 @@ test("画布 AI 超分可切换到腾讯并提交两个放大倍数", async () =
     document.body.append(host);
     const root = createRoot(host);
     const accepted: Array<{ model: string; multiple: number }> = [];
+    const { quoteModel } = await import("../src/services/api/logical-models");
+    const quoteApi = await import("../src/services/api/logical-models");
+    const quote = spyOn(quoteApi, "quoteModel").mockImplementation(async ({ intent }: Parameters<typeof quoteModel>[0]) => {
+        const edge = Math.round(100 * Number(intent.options?.multiple));
+        return {
+            quote: { logicalModelId: "", billingMode: "fixed_request", quantity: 1, amountMicrocredits: 0, estimated: false, imageUpscale: { sourceWidth: 100, sourceHeight: 100, outputWidth: edge, outputHeight: edge, reservedAmountMicrocredits: 0 } },
+        };
+    });
     const popupsByLabel = new Map<string, HTMLElement>();
     const dropdowns = () => Array.from(document.querySelectorAll<HTMLElement>(".ant-select-dropdown"));
     const openSelect = async (label: string) => {
@@ -107,8 +115,10 @@ test("画布 AI 超分可切换到腾讯并提交两个放大倍数", async () =
         await act(async () => option!.click());
     };
     const confirm = async () => {
-        const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.textContent?.trim() === "开始超分");
+        const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.textContent?.trim() === "开始增强");
         expect(button).toBeDefined();
+        await act(async () => void (await Bun.sleep(20)));
+        expect(button!.disabled).toBe(false);
         await act(async () => button!.click());
     };
     try {
@@ -124,12 +134,12 @@ test("画布 AI 超分可切换到腾讯并提交两个放大倍数", async () =
                 </QueryClientProvider>,
             ),
         );
-        await select(await openSelect("超分模型"), "腾讯云 MPS 图片超分");
-        const multiples = await openSelect("放大倍数");
+        await select(await openSelect("增强模型"), "腾讯云 MPS 图片超分");
+        const multiples = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="放大倍数"] button'));
         expect(multiples.map((item) => item.textContent?.trim())).toEqual(["1.5×", "2×"]);
         await select(multiples, "1.5×");
         await confirm();
-        await select(await openSelect("放大倍数"), "2×");
+        await select(multiples, "2×");
         await confirm();
         const tencent = encodeChannelModel("tencent", "tencent");
         expect(accepted).toEqual([
@@ -137,6 +147,7 @@ test("画布 AI 超分可切换到腾讯并提交两个放大倍数", async () =
             { model: tencent, multiple: 2 },
         ]);
     } finally {
+        quote.mockRestore();
         await act(async () => root.unmount());
         host.remove();
         queryClient.clear();

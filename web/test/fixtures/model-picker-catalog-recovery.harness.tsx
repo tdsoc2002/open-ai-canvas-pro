@@ -121,7 +121,7 @@ test("目录加载失败提供重试而不误跳配置，恢复后可选择模�
     await click("重新加载");
     expect(reloads).toBe(1);
     await click("分组B");
-    await click("线路B");
+    await act(async () => menu().querySelector<HTMLButtonElement>(".canvas-model-picker-option")!.click());
     expect(changes).toEqual(["picker-test::image-b"]);
 });
 
@@ -131,7 +131,7 @@ test("目录刷新失败保留缓存模型的正常选择", async () => {
     expect(menu().textContent).toContain("仍可选择已加载模型");
     await act(async () => menu().dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }) as unknown as KeyboardEvent));
     await click("分组B");
-    await click("线路B");
+    await act(async () => menu().querySelector<HTMLButtonElement>(".canvas-model-picker-option")!.click());
     expect(changes).toEqual(["picker-test::image-b"]);
     expect(reloads).toBe(0);
 });
