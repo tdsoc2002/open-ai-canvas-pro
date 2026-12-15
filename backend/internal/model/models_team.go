@@ -62,6 +62,10 @@ func (m TeamMembership) ManagesAssets() bool {
 	return m.Role == TeamOwner || m.Role == TeamLeader
 }
 
+func (m TeamMembership) CanArchiveAsset(asset Asset) bool {
+	return m.ManagesAssets() || (m.UserID != "" && asset.CreatedBy == m.UserID)
+}
+
 func (m TeamMembership) ManagesBudget() bool {
 	return m.Role == TeamOwner || m.Role == TeamLeader
 }

@@ -208,6 +208,42 @@ func moveUserAssetsToFolder(tx *gorm.DB, userID string, assetIDs []string, folde
 	return nil
 }
 
+func (r *Repository) SetAssetArchiveStatus(assets []model.Asset, status model.AssetVersionStatus, updatedAt time.Time) error {
+	statusJSON, err := json.Marshal(status)
+	if err != nil {
+		return err
+	}
+	timeJSON, err := updatedAt.MarshalJSON()
+	if err != nil {
+		return err
+	}
+	for _, asset := range assets {
+		var payload map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(asset.PayloadJSON), &payload); err != nil {
+			return err
+		}
+		if payload == nil {
+			return errors.New("素材内容为空")
+		}
+		payload["status"] = statusJSON
+		payload["updatedAt"] = timeJSON
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		result := r.db.Model(&model.Asset{}).
+			Where("id = ? AND user_id = ? AND payload_json = ? AND status = ?", asset.ID, asset.UserID, asset.PayloadJSON, asset.Status).
+			Updates(map[string]any{"status": status, "payload_json": string(raw), "updated_at": updatedAt})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+	}
+	return nil
+}
+
 func assetPayloadWithFolder(payloadJSON string, folderID string, updatedAt time.Time) (string, error) {
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {

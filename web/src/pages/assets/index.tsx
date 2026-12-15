@@ -25,7 +25,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Form, Popconfirm, Popover, Button, Checkbox, Dropdown, Input, Space, Tag, Typography, Progress } from "antd";
 import { createOfficialAssetRecommendation } from "@/services/api/official-asset-recommendations";
 import { ensureAssetAvailableForRecommendation } from "@/services/user-data-sync";
-import { useNavigate } from "react-router";
+import { useNavigate, useOutletContext } from "react-router";
+import { canManageTeamAssets, type TeamSummary } from "@/services/api/teams";
 import { useTranslation } from "react-i18next";
 import { translate } from "@/i18n";
 import { ArkCertifyModal } from "./ark-certify-modal";
@@ -37,7 +38,7 @@ import { arkLibraryProgressMap } from "@/lib/ark-assets";
 import { ARK_ASSET_CATEGORY, ASSET_ASSIGNABLE_CATEGORY_OPTIONS, ASSET_CATEGORY_LABELS, ASSET_CATEGORY_OPTIONS, defaultAssetCategoryForKind, normalizeAssetCategory } from "@/lib/asset-category";
 import { downloadBrowserMedia } from "@/services/browser-download";
 import { flushAssetStorePersistence, useAssetStore, type AssetCategory, type AssetKind, type ImageAsset } from "@/stores/use-asset-store";
-import { loadAssetLibraryPage, loadAssetsForUse, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
+import { changeTeamAssetStatusWithSync, loadAssetLibraryPage, loadAssetsForUse, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
 import { useUserStore } from "@/stores/use-user-store";
 import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAssetsPage, updateAssetFolder, type AssetFolder, moveRemoteAssetsToFolder } from "@/services/api/user-data";
 import { assetCountMap, assetSearchText, readAssetGridDensity } from "./asset-library-format";
@@ -129,6 +130,7 @@ export default function AssetsPage() {
     const { message } = App.useApp();
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const team = useOutletContext<TeamSummary | undefined>();
     const [certifyingAsset, setCertifyingAsset] = useState<ImageAsset | null>(null);
     const queryClient = useQueryClient();
     const copyText = useCopyText();
@@ -156,6 +158,7 @@ export default function AssetsPage() {
     const arkProgress = useMemo(() => arkLibraryProgressMap(arkQuery.data), [arkQuery.data]);
     useArkLibraryReconcile(arkQuery.data);
     const [viewMode, setViewMode] = useState<"library" | "trash">("library");
+    const canPurge = !workspaceTeamId || (viewMode === "trash" && canManageTeamAssets(team));
     const [keyword, setKeyword] = useState("");
     const [kindFilter, setKindFilter] = useState<AssetKind | "all">("all");
     const [categoryFilter, setCategoryFilter] = useState<AssetCategory | "all">("all");
@@ -171,6 +174,7 @@ export default function AssetsPage() {
     const [deletingAsset, setDeletingAsset] = useState<LibraryAsset | null>(null);
     const [archivingAsset, setArchivingAsset] = useState<LibraryAsset | null>(null);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [selectedArchivable, setSelectedArchivable] = useState(new Set<string>());
     const [teamShareIds, setTeamShareIds] = useState<string[] | null>(null);
     const [selecting, setSelecting] = useState(false);
     const selectionAnchor = useRef<string | undefined>(undefined);
@@ -254,6 +258,13 @@ export default function AssetsPage() {
     const useRemotePage = remoteReady && !preferLocalUnsynced && !remoteEntityOnlyPage && (remotePageAssets.length > 0 || remoteTotal === 0);
     const visibleAssets = useMemo(() => (useRemotePage ? remotePageAssets : localVisibleAssets), [useRemotePage, remotePageAssets, localVisibleAssets]);
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
+    const archivableIds = new Set(assetPageQuery.data?.archivableIds);
+    const canArchive = (id: string) => !workspaceTeamId || (visibleAssetIds.includes(id) ? archivableIds.has(id) : selectedArchivable.has(id));
+    const selectAssets = (ids: string[]) => {
+        setSelectedIds(ids);
+        if (workspaceTeamId) setSelectedArchivable(new Set(ids.filter(canArchive)));
+    };
+    const canArchiveSelection = selectedIds.every(canArchive);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const selectionMode = selecting || selectedIds.length > 0;
     const totalAssets = useRemotePage ? remoteTotal : filteredAssets.length;
@@ -308,7 +319,7 @@ export default function AssetsPage() {
         if (batchWorking || assetPageQuery.isFetching) return;
         setSelecting(true);
         const anchorId = range ? selectionAnchor.current : undefined;
-        setSelectedIds((current) => selectAssetIds(current, visibleAssetIds, id, selected, anchorId));
+        selectAssets(selectAssetIds(selectedIds, visibleAssetIds, id, selected, anchorId));
         selectionAnchor.current = id;
     };
 
@@ -650,20 +661,24 @@ export default function AssetsPage() {
         let locallyUpdated = false;
         setBatchWorking(true);
         try {
-            await ensureAssetsInStore(assetIds);
-            for (const id of assetIds) updateAsset(id, { status });
-            await flushAssetStorePersistence();
-            locallyUpdated = true;
-            await saveRemoteUserDataNow([]);
+            if (workspaceTeamId) {
+                await changeTeamAssetStatusWithSync(assetIds, status);
+            } else {
+                await ensureAssetsInStore(assetIds);
+                for (const id of assetIds) updateAsset(id, { status });
+                await flushAssetStorePersistence();
+                locallyUpdated = true;
+            }
             setSelectedIds((current) => current.filter((id) => !assetIds.includes(id)));
             setArchivingAsset(null);
             setBatchArchiveOpen(false);
+            if (locallyUpdated) await saveRemoteUserDataNow([]);
             message.success(t(archiving ? "library.assets.status.archived" : "library.assets.status.restored", { count: assetIds.length }));
-            void invalidateAssetLibrary();
         } catch (error) {
             if (locallyUpdated) message.warning(localSavedRemotePendingMessage(t(archiving ? "library.assets.status.archivedLocal" : "library.assets.status.restoredLocal"), error));
             else message.error(error instanceof Error ? error.message : t(archiving ? "library.assets.status.archiveFailed" : "library.assets.status.restoreFailed"));
         } finally {
+            void invalidateAssetLibrary();
             setBatchWorking(false);
         }
     };
@@ -762,7 +777,7 @@ export default function AssetsPage() {
                                 <div className="assets-header-action-buttons">
                                     {viewMode === "trash" ? (
                                         <>
-                                            {userId || trashAssets.length > 0 ? (
+                                            {canPurge && (userId || trashAssets.length > 0) ? (
                                                 <Popconfirm
                                                     title={t("library.assets.trash.confirmTitle")}
                                                     description={t("library.assets.trash.confirmDescription")}
@@ -944,16 +959,16 @@ export default function AssetsPage() {
                                 allSelected={allFilteredSelected}
                                 busy={batchWorking}
                                 pageLoading={assetPageQuery.isFetching}
-                                onSelectAll={() => setSelectedIds((current) => Array.from(new Set([...current, ...visibleAssetIds])))}
+                                onSelectAll={() => selectAssets(Array.from(new Set([...selectedIds, ...visibleAssetIds])))}
                                 onClear={() => {
                                     setSelectedIds([]);
                                     selectionAnchor.current = undefined;
                                 }}
                                 onExport={() => void exportSelectedAssets()}
                                 onShareTeam={userId && teamsEnabled && viewMode !== "trash" ? () => setTeamShareIds([...selectedIds]) : undefined}
-                                onRestore={() => void changeAssetStatus(selectedIds, "confirmed")}
-                                onArchive={() => setBatchArchiveOpen(true)}
-                                onDelete={() => setBatchDeleteOpen(true)}
+                                onRestore={canArchiveSelection ? () => void changeAssetStatus(selectedIds, "confirmed") : undefined}
+                                onArchive={canArchiveSelection ? () => setBatchArchiveOpen(true) : undefined}
+                                onDelete={canPurge ? () => setBatchDeleteOpen(true) : undefined}
                             />
                         ) : null}
                         {userId && !visibleAssets.length && assetPageQuery.isPending ? (
@@ -986,9 +1001,9 @@ export default function AssetsPage() {
                                                 onRename={() => setRenamingAsset(asset)}
                                                 onCopy={copyAssetText}
                                                 onDownload={downloadImage}
-                                                onRestore={() => void changeAssetStatus([asset.id], "confirmed")}
-                                                onArchive={() => setArchivingAsset(asset)}
-                                                onDelete={() => setDeletingAsset(asset)}
+                                                onRestore={canArchive(asset.id) ? () => void changeAssetStatus([asset.id], "confirmed") : undefined}
+                                                onArchive={canArchive(asset.id) ? () => setArchivingAsset(asset) : undefined}
+                                                onDelete={canPurge ? () => setDeletingAsset(asset) : undefined}
                                                 folderOptions={folderSelectOptions}
                                                 onMoveToFolder={(folderId) => void moveAssetsToFolder([asset.id], folderId)}
                                                 onRecommend={

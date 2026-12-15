@@ -1,6 +1,17 @@
 import { canonicalize } from "json-canonicalize";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
-import { deleteRemoteAssets, deleteRemoteCanvasProject, applyRemoteCanvasOperations, getRemoteAsset, getRemoteAssetsByIds, getRemoteCanvasProject, getRemoteUserDataSnapshot, listRemoteAssetsPage, upsertRemoteAsset } from "@/services/api/user-data";
+import {
+    changeTeamAssetStatus,
+    deleteRemoteAssets,
+    deleteRemoteCanvasProject,
+    applyRemoteCanvasOperations,
+    getRemoteAsset,
+    getRemoteAssetsByIds,
+    getRemoteCanvasProject,
+    getRemoteUserDataSnapshot,
+    listRemoteAssetsPage,
+    upsertRemoteAsset,
+} from "@/services/api/user-data";
 import type { CanvasOperation, CanvasOperationsRequest } from "@/services/api/user-data";
 import { ApiError } from "@/services/api/request";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
@@ -1133,6 +1144,25 @@ export async function createCanvasProjectWithRemoteSync(title: string, projectId
         scheduleRemoteUserDataSync();
         return { id, syncError };
     }
+}
+
+export function changeTeamAssetStatusWithSync(ids: string[], status: "archived" | "confirmed") {
+    const epoch = sessionEpoch;
+    return withRemoteUserDataSyncExclusive(async () => {
+        requireRemoteUserDataBaseline();
+        if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新选择素材");
+        const { updatedAt } = await changeTeamAssetStatus(ids, status);
+        if (epoch !== sessionEpoch) throw new Error("账号已切换，请在原空间确认素材状态");
+        const changed = new Set(ids);
+        for (const id of ids) {
+            const baseline = acknowledgedAssets.get(id);
+            if (baseline) acknowledgedAssets.set(id, { ...baseline, status, updatedAt });
+        }
+        useAssetStore.setState((state) => ({
+            assets: state.assets.map((asset) => (changed.has(asset.id) ? { ...asset, status, updatedAt } : asset)),
+        }));
+        await flushAssetStorePersistence();
+    });
 }
 
 export async function deleteAssetWithRemoteSync(id: string) {

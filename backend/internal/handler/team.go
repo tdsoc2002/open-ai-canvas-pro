@@ -46,6 +46,17 @@ func RegisterTeamWorkspaceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	registerWorkspaceAssetBatchRoutes(workspace, svc)
 	registerWorkspaceResourceRoutes(workspace, svc)
 	RegisterChunkedUploadRoutes(workspace, svc)
+	workspace.PATCH("/assets/status", teamEndpoint(svc, func(c *gin.Context, actor string) (any, error) {
+		var req struct {
+			IDs    []string                 `json:"ids"`
+			Status model.AssetVersionStatus `json:"status"`
+		}
+		if err := teamBody(c, &req, 256<<10); err != nil {
+			return nil, err
+		}
+		updatedAt, err := svc.ChangeTeamAssetStatus(actor, c.Param("teamId"), req.IDs, req.Status)
+		return gin.H{"updatedAt": updatedAt}, err
+	}))
 	registerCreationHistoryRoutes(workspace, svc)
 	RegisterCanvasRealtimeRoutes(workspace, svc)
 	RegisterAgentRoutes(workspace, svc)

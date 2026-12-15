@@ -268,6 +268,40 @@ func (s *Service) UpsertWorkspaceAsset(actorID, teamID string, raw json.RawMessa
 	return s.canvasDomain().UpsertAssetAs(model.TeamContentKey(teamID), raw, actorID, member.ManagesAssets())
 }
 
+func (s *Service) ChangeTeamAssetStatus(actorID, teamID string, ids []string, status model.AssetVersionStatus) (time.Time, error) {
+	if len(ids) == 0 || len(ids) > 1000 || len(uniqueNonemptyStrings(ids)) != len(ids) {
+		return time.Time{}, BadAuthRequest("请选择 1–1000 个不同的素材")
+	}
+	if status != model.AssetVersionStatusArchived && status != model.AssetVersionStatusConfirmed {
+		return time.Time{}, BadAuthRequest("仅支持归档或还原素材")
+	}
+	var updatedAt time.Time
+	err := s.withTeamWrite(actorID, teamID, teamContent, func(tx *repository.Repository, member *model.TeamMembership) error {
+		assets, err := tx.AssetsForUserIDs(model.TeamContentKey(teamID), ids)
+		if err != nil {
+			return err
+		}
+		if len(assets) != len(ids) {
+			return NotFound("部分素材尚未同步或不在当前团队")
+		}
+		for _, asset := range assets {
+			if !member.CanArchiveAsset(asset) {
+				return Forbidden("仅素材贡献者、空间所有者或组长可归档和还原素材")
+			}
+			if (asset.Status == model.AssetVersionStatusArchived) == (status == model.AssetVersionStatusArchived) {
+				return NewAppError(409, "素材状态已变化，请刷新后重试")
+			}
+		}
+		updatedAt = time.Now().UTC()
+		err = tx.SetAssetArchiveStatus(assets, status, updatedAt)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return NewAppError(409, "素材已被修改，请刷新后重试")
+		}
+		return err
+	})
+	return updatedAt, err
+}
+
 func (s *Service) DeleteWorkspaceAssets(actorID, teamID string, ids []string) error {
 	if teamID == "" {
 		return s.PurgeUserAssets(actorID, ids)

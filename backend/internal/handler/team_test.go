@@ -361,6 +361,14 @@ func verifyWorkspaceAssetLifecycle(t *testing.T, db *gorm.DB, call func(string, 
 	}
 	put(owner, "owned-by-owner", "confirmed", 200)
 	put(member, "owned-by-owner", "archived", 403)
+	call(member, "PATCH", base+"/assets/status", gin.H{"ids": []string{id, "owned-by-owner"}, "status": "archived"}, 403, nil)
+	call(member, "PATCH", base+"/assets/status", gin.H{"ids": []string{id}, "status": "archived"}, 200, nil)
+	var trash struct{ ArchivableIDs []string }
+	call(member, "GET", base+"/assets?page=1&status=archived", nil, 200, &trash)
+	if len(trash.ArchivableIDs) != 1 || trash.ArchivableIDs[0] != id {
+		t.Fatal("贡献者应能还原自己的素材")
+	}
+	call(member, "PATCH", base+"/assets/status", gin.H{"ids": []string{id}, "status": "confirmed"}, 200, nil)
 	board := base + "/canvas-projects/text-board"
 	ops := func(key string, want int, operations ...gin.H) {
 		t.Helper()

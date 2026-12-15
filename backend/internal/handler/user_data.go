@@ -29,11 +29,16 @@ func RegisterUserDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 }
 
 func currentContentKey(c *gin.Context, svc *service.Service) (string, error) {
+	owner, _, err := currentWorkspaceContent(c, svc)
+	return owner, err
+}
+
+func currentWorkspaceContent(c *gin.Context, svc *service.Service) (string, *model.TeamMembership, error) {
 	actor, err := currentUser(c, svc)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return svc.WorkspaceContentKey(actor.ID, c.Param("teamId"))
+	return svc.WorkspaceContent(actor.ID, c.Param("teamId"))
 }
 
 func registerWorkspaceAssetBatchRoutes(r *gin.RouterGroup, svc *service.Service) {
@@ -394,7 +399,7 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerCanvasFolderRoutes(r, svc)
 	registerCanvasShotRoutes(r, svc)
 	r.GET("/assets", func(c *gin.Context) {
-		ownerKey, err := currentContentKey(c, svc)
+		ownerKey, member, err := currentWorkspaceContent(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -410,7 +415,8 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 				folderID = &value
 			}
 			assets, pageErr := svc.UserAssetsPage(ownerKey, page, pageSize, service.UserAssetPageFilter{
-				Kind: c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
+				Member: member,
+				Kind:   c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
 				Uncategorized: c.Query("uncategorized") == "1", Status: c.Query("status"), Query: c.Query("q"),
 			})
 			if pageErr != nil {

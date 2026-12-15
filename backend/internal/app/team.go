@@ -84,13 +84,19 @@ func (s *Service) requireTeamMember(userID, teamID string, permission teamPermis
 }
 
 func (s *Service) WorkspaceContentKey(actorID, teamID string) (string, error) {
+	owner, _, err := s.WorkspaceContent(actorID, teamID)
+	return owner, err
+}
+
+func (s *Service) WorkspaceContent(actorID, teamID string) (string, *model.TeamMembership, error) {
 	if teamID == "" {
-		return actorID, nil
+		return actorID, nil, nil
 	}
-	if _, err := s.requireTeamMember(actorID, teamID, teamContent); err != nil {
-		return "", err
+	member, err := s.requireTeamMember(actorID, teamID, teamContent)
+	if err != nil {
+		return "", nil, err
 	}
-	return model.TeamContentKey(teamID), nil
+	return model.TeamContentKey(teamID), member, nil
 }
 
 func (s *Service) withTeamWrite(userID, teamID string, permission teamPermission, write func(*repository.Repository, *model.TeamMembership) error) error {

@@ -8,6 +8,10 @@ export type TeamSummary = TeamSpace & { parentName?: string; role: TeamRole; mem
 export type MemberAction = "owner" | "leader" | "promote" | "demote" | "grant" | "revoke";
 export type InvitePreview = { teamId: string; name: string; parentName?: string; expiresAt: string };
 export const teamRoleLabels: Record<TeamRole, string> = { owner: "所有者", admin: "管理员", leader: "组长", member: "成员" };
+export function canManageTeamAssets(space: TeamSummary | undefined) {
+    return space?.role === "owner" || space?.role === "leader";
+}
+
 export function canManageGroups(space: TeamSummary) {
     return !space.parentId && (space.role === "owner" || space.role === "admin");
 }

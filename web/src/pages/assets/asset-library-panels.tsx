@@ -49,7 +49,7 @@ export function AssetsBatchBar({
     onRestore?: () => void;
     onArchive?: () => void;
     onShareTeam?: () => void;
-    onDelete: () => void;
+    onDelete?: () => void;
 }) {
     return (
         <div className="assets-batch-bar" role="toolbar" aria-label="批量操作">
@@ -65,12 +65,14 @@ export function AssetsBatchBar({
                 </Button>
                 {isTrash ? (
                     <>
-                        <Button size="small" type="primary" disabled={!count || busy} icon={<RotateCcw className="size-3.5" />} onClick={onRestore}>
+                        <Button size="small" type="primary" disabled={!count || busy || !onRestore} title={!onRestore ? "仅可还原有管理权限的素材" : undefined} icon={<RotateCcw className="size-3.5" />} onClick={onRestore}>
                             还原已选
                         </Button>
-                        <Button size="small" danger disabled={!count || busy} icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
-                            彻底删除已选
-                        </Button>
+                        {onDelete && (
+                            <Button size="small" danger disabled={!count || busy} icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
+                                彻底删除已选
+                            </Button>
+                        )}
                     </>
                 ) : (
                     <>
@@ -82,12 +84,14 @@ export function AssetsBatchBar({
                         <Button size="small" disabled={!count || busy} icon={<Download className="size-3.5" />} onClick={onExport}>
                             导出
                         </Button>
-                        <Button size="small" disabled={!count || busy} icon={<Trash2 className="size-3.5 text-amber-500" />} onClick={onArchive}>
+                        <Button size="small" disabled={!count || busy || !onArchive} title={!onArchive ? "选中项包含待同步或无权归档的素材" : undefined} icon={<Trash2 className="size-3.5 text-amber-500" />} onClick={onArchive}>
                             移入回收站
                         </Button>
-                        <Button size="small" danger disabled={!count || busy} icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
-                            彻底删除
-                        </Button>
+                        {onDelete && (
+                            <Button size="small" danger disabled={!count || busy} icon={<Trash2 className="size-3.5" />} onClick={onDelete}>
+                                彻底删除
+                            </Button>
+                        )}
                     </>
                 )}
             </div>

@@ -22,6 +22,7 @@ export type AssetFolder = {
 
 export type RemoteAssetPage = {
     assets: Asset[];
+    archivableIds?: string[];
     kindCounts: Record<string, number>;
     categoryCounts: Record<string, number>;
     folderCounts: Record<string, number>;
@@ -111,6 +112,10 @@ export function listRemoteAssetsPage(options: { page: number; pageSize: number; 
             q: options.query,
         }),
     });
+}
+
+export function changeTeamAssetStatus(ids: string[], status: "archived" | "confirmed") {
+    return http.patch<{ updatedAt: string }>("/assets/status", { ids, status });
 }
 
 export function listAssetFolders() {

@@ -14,6 +14,7 @@ import (
 )
 
 type UserAssetPage struct {
+	ArchivableIDs  []string          `json:"archivableIds,omitempty"`
 	Assets         []json.RawMessage `json:"assets"`
 	KindCounts     map[string]int64  `json:"kindCounts"`
 	CategoryCounts map[string]int64  `json:"categoryCounts"`
@@ -25,6 +26,7 @@ type UserAssetPage struct {
 }
 
 type UserAssetPageFilter struct {
+	Member        *model.TeamMembership
 	Kind          string
 	Category      string
 	FolderID      *string
@@ -57,6 +59,7 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 		return UserAssetPage{}, err
 	}
 	rawAssets := make([]json.RawMessage, 0, len(assets))
+	var archivableIDs []string
 	for _, asset := range assets {
 		payload := clientAssetListPayload(asset)
 		if len(payload) == 0 {
@@ -66,13 +69,17 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 			payload = s.characterAssetListPayload(userID, asset, payload)
 		}
 		rawAssets = append(rawAssets, payload)
+		if filter.Member != nil && filter.Member.CanArchiveAsset(asset) {
+			archivableIDs = append(archivableIDs, asset.ID)
+		}
 	}
 	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, filter.Status)
 	if err != nil {
 		return UserAssetPage{}, err
 	}
 	return UserAssetPage{
-		Assets: rawAssets, KindCounts: assetFacetMap(kindRows), CategoryCounts: assetFacetMap(categoryRows), FolderCounts: assetFacetMap(folderRows),
+		ArchivableIDs: archivableIDs,
+		Assets:        rawAssets, KindCounts: assetFacetMap(kindRows), CategoryCounts: assetFacetMap(categoryRows), FolderCounts: assetFacetMap(folderRows),
 		Page: page, PageSize: pageSize, Total: total, HasMore: int64(page*pageSize) < total,
 	}, nil
 }

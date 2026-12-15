@@ -70,7 +70,7 @@ export function AssetCard({
     onDownload: (asset: LibraryAsset) => void;
     onRestore?: () => void;
     onArchive?: () => void;
-    onDelete: () => void;
+    onDelete?: () => void;
     folderOptions: Array<{ label: string; value: string }>;
     onMoveToFolder: (folderId: string) => void;
     onRecommend?: (asset: LibraryAsset) => void;
@@ -78,7 +78,10 @@ export function AssetCard({
     arkProgress?: ArkLibraryProgress;
 }) {
     const menuItems: MenuProps["items"] = isTrash
-        ? [{ key: "restore", icon: <RotateCcw className="size-3.5" />, label: "还原到素材库", onClick: onRestore }, { type: "divider" as const }, { key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "彻底删除", onClick: onDelete }]
+        ? [
+              ...(onRestore ? [{ key: "restore", icon: <RotateCcw className="size-3.5" />, label: "还原到素材库", onClick: onRestore }] : []),
+              ...(onDelete ? [{ key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "彻底删除", onClick: onDelete }] : []),
+          ]
         : [
               ...(onRename ? [{ key: "rename", icon: <PencilLine className="size-3.5" />, label: "修改名称", onClick: onRename }] : []),
               ...(asset.kind === "text" || asset.kind === "image" ? [{ key: "edit", icon: <PencilLine className="size-3.5" />, label: "编辑", onClick: onEdit }] : []),
@@ -88,9 +91,9 @@ export function AssetCard({
                   ? [{ key: "recommend", icon: <Send className="size-3.5" />, label: "推荐为官方素材", onClick: () => onRecommend(asset) }]
                   : []),
               { key: "move", icon: <FolderOpen className="size-3.5" />, label: "移动到分类", children: folderOptions.map((folder) => ({ key: folder.value || "uncategorized", label: folder.label, onClick: () => onMoveToFolder(folder.value) })) },
-              { type: "divider" as const },
-              { key: "archive", icon: <Trash2 className="size-3.5 text-amber-500" />, label: "移入回收站", onClick: onArchive },
-              { key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "彻底删除", onClick: onDelete },
+              ...(onArchive || onDelete ? [{ type: "divider" as const }] : []),
+              ...(onArchive ? [{ key: "archive", icon: <Trash2 className="size-3.5 text-amber-500" />, label: "移入回收站", onClick: onArchive }] : []),
+              ...(onDelete ? [{ key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "彻底删除", onClick: onDelete }] : []),
           ];
     const handleCardClick = (event: MouseEvent<HTMLButtonElement>) => {
         if (selectionMode || event.shiftKey || event.ctrlKey || event.metaKey) {
@@ -127,7 +130,7 @@ export function AssetCard({
                             {formatRelativeTime(asset.updatedAt)}
                         </time>
                     </div>
-                    <AssetCardMenu title={asset.title} items={menuItems} />
+                    {menuItems.length > 0 && <AssetCardMenu title={asset.title} items={menuItems} />}
                 </div>
             </div>
         </AssetLibraryCard>
