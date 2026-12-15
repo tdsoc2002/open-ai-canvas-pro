@@ -9,6 +9,20 @@ import (
 	"yingce/backend/internal/model"
 )
 
+func TestCloudAgentImageLeavesOutputCountToModel(t *testing.T) {
+	requested := cloudAgentMediaOptions(cloudAgentMediaArgs{Mode: "image"}).TaskConfig()
+	if _, ok := requested["count"]; ok {
+		t.Fatal("an image item must not request a count implicitly")
+	}
+	input := map[string]any{"mode": "image", "config": map[string]any{}}
+	if err := validateCloudAgentResolvedMediaOptions(requested, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateCloudAgentResolvedMediaOptions(map[string]any{"count": "2"}, input); err == nil {
+		t.Fatal("an explicitly requested count still requires model support")
+	}
+}
+
 func TestCloudAgentMediaSpecMismatchHasRepairableField(t *testing.T) {
 	for _, tc := range []struct{ key, field, requested, resolved string }{
 		{"size", "size", "9:16", "16:9"},

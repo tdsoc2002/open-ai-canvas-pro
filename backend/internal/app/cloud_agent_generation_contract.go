@@ -87,8 +87,7 @@ func cloudAgentMediaOptions(a cloudAgentMediaArgs) contract.Options {
 			options.Resolution = &a.Quality
 		}
 	} else if a.Mode == "image" {
-		count := 1
-		options.Count = &count
+		// 批量由条目数表达，单项的输出数量由模型能力决定。
 		if a.ImageResolution != "" {
 			options.ImageResolution = &a.ImageResolution
 		}
