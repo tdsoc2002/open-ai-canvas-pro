@@ -40,6 +40,7 @@ function mountPromptPanel() {
     const noop = () => {};
     function Panel({ connected, frames, isRunning }: { connected: boolean | 2; frames: boolean; isRunning: boolean }) {
         const [metadata, setMetadata] = useState(target.metadata);
+        const [expanded, setExpanded] = useState(false);
         const modeMetadata: Partial<CanvasNodeData["metadata"]> = frames ? { videoReferenceMode: "frames" } : { videoReferenceMode: undefined, videoStartFrameNodeId: undefined, videoEndFrameNodeId: undefined };
         const node: CanvasNodeData = { ...target, metadata: { ...metadata, ...modeMetadata } };
         const images = connected === 2 ? [image, secondImage] : connected ? [image] : [];
@@ -50,6 +51,8 @@ function mountPromptPanel() {
         return (
             <CanvasNodePromptPanel
                 projectId="video-frames"
+                expandedPromptOpen={expanded}
+                onExpandedPromptChange={setExpanded}
                 node={node}
                 isRunning={isRunning}
                 mentionReferences={references}

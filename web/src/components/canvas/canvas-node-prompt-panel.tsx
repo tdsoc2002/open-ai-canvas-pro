@@ -82,7 +82,7 @@ import { usePluginStore } from "@/stores/use-plugin-store";
 import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resource-references";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
 import { ConnectedReferenceShelf, ReferenceToolsPopover } from "./canvas-node-prompt-references";
-import { PromptModalResizeHandle, PromptResizeHandle, clampExpandedModalSize, clampPromptHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
+import { PromptModalResizeHandle, PromptResizeHandle, clampPromptHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
 import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
 import { generationOptionsForModel, rememberGenerationChoice } from "@/lib/canvas/canvas-generation-preferences";
 import { writeCanvasToolPreference } from "@/lib/canvas/canvas-tool-preferences";
@@ -94,6 +94,8 @@ export type CanvasNodeGenerationMode = CanvasGenerationMode;
 type CanvasNodePromptPanelProps = {
     projectId: string;
     node: CanvasNodeData;
+    expandedPromptOpen: boolean;
+    onExpandedPromptChange: (open: boolean) => void;
     isRunning: boolean;
     onPromptChange: (nodeId: string, prompt: string) => boolean | void;
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
@@ -197,6 +199,8 @@ function summarizeReferences(references: CanvasResourceReference[], hasPrompt: b
 export function CanvasNodePromptPanel({
     projectId,
     node,
+    expandedPromptOpen,
+    onExpandedPromptChange,
     isRunning,
     onPromptChange,
     onConfigChange,
@@ -251,9 +255,6 @@ export function CanvasNodePromptPanel({
     const [expandedEffectToolOpen, setExpandedEffectToolOpen] = useState(false);
     const [motionToolOpen, setMotionToolOpen] = useState(false);
     const [expandedMotionToolOpen, setExpandedMotionToolOpen] = useState(false);
-    const [expandedPromptOpen, setExpandedPromptOpen] = useState(false);
-    const [expandedModalSize, setExpandedModalSize] = useState<{ width: number; height: number } | null>(null);
-    const expandedModalRef = useRef<HTMLDivElement>(null);
     const [manualPromptHeight, setManualPromptHeight] = useState<number | null>(null);
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
     const [autoLinkEnabled, setAutoLinkEnabled] = useState(true);
@@ -398,13 +399,7 @@ export function CanvasNodePromptPanel({
     const hasShelfReferences = shelfReferences.some((item) => item.active && item.kind !== "skill" && item.kind !== "tool");
     const shelfHeight = showFrameSlots ? PROMPT_FRAME_SHELF_HEIGHT : hasShelfReferences ? PROMPT_REFERENCE_SHELF_HEIGHT : 0;
     const promptBounds = promptEditorBounds(false, shelfHeight, fontSize);
-    const expandedPromptBounds = promptEditorBounds(true, shelfHeight, fontSize);
     const composerHeight = clampPromptHeight(manualPromptHeight ?? promptBounds.min, promptBounds);
-    const measureExpandedModalSize = () => {
-        const rect = expandedModalRef.current?.getBoundingClientRect();
-        if (!rect?.width || !rect.height) return { width: PROMPT_EDITOR_MODAL_DEFAULT_WIDTH, height: PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT };
-        return { width: Math.round(rect.width), height: Math.round(rect.height) };
-    };
     const settingsIssue = mediaSettingIssues(config, mode)[0]?.message || "";
     const frameIssue = showFrameSlots
         ? canvasVideoFrameIssue(
@@ -461,24 +456,9 @@ export function CanvasNodePromptPanel({
     }, [node.id, normalizedSavedPrompt]);
 
     useEffect(() => {
-        setExpandedPromptOpen(false);
         setExpandedPresetOpen(false);
-        setExpandedModalSize(null);
         setManualPromptHeight(null);
     }, [node.id]);
-
-    useEffect(() => {
-        if (!expandedPromptOpen) return;
-        const constrainSize = () =>
-            setExpandedModalSize((size) => {
-                if (!size) return size;
-                const next = clampExpandedModalSize(size);
-                return next.width === size.width && next.height === size.height ? size : next;
-            });
-        constrainSize();
-        window.addEventListener("resize", constrainSize);
-        return () => window.removeEventListener("resize", constrainSize);
-    }, [expandedPromptOpen]);
 
     useEffect(() => {
         setQuoteResult(null);
@@ -615,12 +595,14 @@ export function CanvasNodePromptPanel({
         return true;
     };
 
+    const closeExpandedPrompt = () => {
+        setExpandedPresetOpen(false);
+        setExpandedNineGridOpen(false);
+        onExpandedPromptChange(false);
+    };
+
     const submitExpandedPrompt = () => {
-        if (submit()) {
-            setExpandedPresetOpen(false);
-            setExpandedNineGridOpen(false);
-            setExpandedPromptOpen(false);
-        }
+        if (submit()) closeExpandedPrompt();
     };
 
     const renderVideoModeControl = (expanded: boolean) => {
@@ -772,14 +754,14 @@ export function CanvasNodePromptPanel({
                 <CanvasPromptFontSizeControl compact />
                 {!expanded ? (
                     <Tooltip title="放大编辑">
-                        <button type="button" className="canvas-node-composer-header-action is-icon" onClick={() => setExpandedPromptOpen(true)} aria-label="放大编辑提示词">
+                        <button type="button" className="canvas-node-composer-header-action is-icon" onClick={() => onExpandedPromptChange(true)} aria-label="放大编辑提示词">
                             <Maximize2 />
                         </button>
                     </Tooltip>
                 ) : null}
-                {!expanded && onClose ? (
+                {expanded || onClose ? (
                     <Tooltip title="关闭">
-                        <button type="button" className="canvas-node-composer-header-action is-icon" onClick={onClose} aria-label="关闭创作面板">
+                        <button type="button" className="canvas-node-composer-header-action is-icon" onClick={expanded ? closeExpandedPrompt : onClose} aria-label={expanded ? "关闭提示词编辑器" : "关闭创作面板"}>
                             <X />
                         </button>
                     </Tooltip>
@@ -925,12 +907,10 @@ export function CanvasNodePromptPanel({
         </div>
     );
 
-    const renderPromptEditor = (expanded: boolean, fill = false) => {
-        const bounds = expanded ? expandedPromptBounds : promptBounds;
-        const height = expanded ? expandedPromptBounds.min : composerHeight;
+    const renderPromptEditor = (expanded: boolean) => {
         return (
             <>
-                <div className={fill ? "canvas-node-composer-editor flex-1" : "canvas-node-composer-editor"} style={fill ? { minHeight: bounds.min } : { height, ...(expanded ? { flexGrow: 1, flexShrink: 0 } : null) }}>
+                <div className={expanded ? "canvas-node-composer-editor flex-1" : "canvas-node-composer-editor"} style={expanded ? { minHeight: shelfHeight + Math.ceil(fontSize * 1.6) * 2 } : { height: composerHeight }}>
                     <ConnectedReferenceShelf
                         targetNodeId={node.id}
                         references={shelfReferences}
@@ -982,7 +962,7 @@ export function CanvasNodePromptPanel({
                         aria-label={`${modeDisplayName(mode)}提示词`}
                     />
                 </div>
-                {!expanded && <PromptResizeHandle height={height} min={bounds.min} max={bounds.max} onResize={setManualPromptHeight} />}
+                {!expanded && <PromptResizeHandle height={composerHeight} min={promptBounds.min} max={promptBounds.max} onResize={setManualPromptHeight} />}
             </>
         );
     };
@@ -1047,35 +1027,31 @@ export function CanvasNodePromptPanel({
                     title={null}
                     footer={null}
                     centered
-                    width={expandedModalSize?.width ?? `min(${PROMPT_EDITOR_MODAL_DEFAULT_WIDTH}px, 92vw)`}
-                    style={{ maxWidth: `calc(100vw - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)` }}
-                    onCancel={() => {
-                        setExpandedPresetOpen(false);
-                        setExpandedNineGridOpen(false);
-                        setExpandedPromptOpen(false);
-                    }}
+                    closable={false}
+                    width={`var(--canvas-prompt-modal-width, min(${PROMPT_EDITOR_MODAL_DEFAULT_WIDTH}px, 92vw))`}
+                    style={{ maxWidth: `calc(100vw - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)`, paddingBottom: 0 }}
+                    onCancel={closeExpandedPrompt}
                     styles={{
                         container: { borderRadius: "var(--canvas-composer-radius)", background: theme.node.panel, boxShadow: theme.node.shadow },
                         body: { minHeight: 0 },
                     }}
                 >
                     <div
-                        ref={expandedModalRef}
-                        className="canvas-node-composer-content relative flex min-h-0 flex-col"
+                        className="canvas-node-composer-content relative flex min-h-0 flex-col pb-7 pr-7"
                         data-generation-mode={mode}
                         style={{
                             ...composerTokens,
                             color: theme.node.text,
                             maxHeight: `calc(100dvh - ${PROMPT_EDITOR_VIEWPORT_MARGIN}px)`,
-                            ...(expandedModalSize ? { height: expandedModalSize.height } : { minHeight: `min(${PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT}px, 80dvh)` }),
+                            height: `var(--canvas-prompt-modal-height, min(${PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT}px, 80dvh))`,
                         }}
                     >
-                        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-                            <div className="shrink-0 pr-8">{renderComposerHeader(true)}</div>
-                            {renderPromptEditor(true, Boolean(expandedModalSize))}
+                        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pl-3 pt-3">
+                            <div className="shrink-0">{renderComposerHeader(true)}</div>
+                            {renderPromptEditor(true)}
                             <div className="shrink-0">{renderComposerControls(true)}</div>
                         </div>
-                        <PromptModalResizeHandle size={expandedModalSize} measure={measureExpandedModalSize} onResize={setExpandedModalSize} accent={theme.node.muted} />
+                        <PromptModalResizeHandle accent={theme.node.muted} />
                     </div>
                 </AppModal>
             </div>

@@ -40,6 +40,7 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
     let genericUploads = 0;
     function Panel({ durationMs, hasImageSlot }: { durationMs: number; hasImageSlot: boolean }) {
         const [imageUploaded, setImageUploaded] = useState(false);
+        const [expanded, setExpanded] = useState(false);
         const nodes = draft.nodes
             .filter((node) => hasImageSlot || node.type !== CanvasNodeType.Image)
             .map((node) => {
@@ -50,6 +51,8 @@ test("空图片位可从实际生成面板补图，补图后仍需手动提交",
         return (
             <CanvasNodePromptPanel
                 projectId="remake"
+                expandedPromptOpen={expanded}
+                onExpandedPromptChange={setExpanded}
                 node={draft.target}
                 isRunning={false}
                 mentionReferences={buildCanvasNodeMentionReferenceMap(nodes, draft.connections).get(draft.target.id)}

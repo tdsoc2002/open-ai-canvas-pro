@@ -60,7 +60,7 @@ function videoDraftOptionLabel(modelLabel: string) {
 const MODEL_PICKER_MIN_DOWNWARD_SPACE = 240;
 const MODEL_PICKER_POPOVER_GAP = 8;
 const MODEL_PICKER_COMPACT_GAP = 6;
-const MODEL_PICKER_COMPOSER_SELECTOR = ".canvas-node-composer, .creation-chat-composer, .wb-composer";
+const MODEL_PICKER_COMPOSER_SELECTOR = ".canvas-node-composer, .canvas-prompt-editor-modal, .creation-chat-composer, .wb-composer";
 
 export function ModelPicker({
     config,

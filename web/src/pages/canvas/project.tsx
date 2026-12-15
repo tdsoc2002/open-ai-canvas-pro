@@ -313,6 +313,7 @@ function CanvasViewportPage() {
     const [arkPrivateAssetUploadNodeId, setArkPrivateAssetUploadNodeId] = useState<string | null>(null);
     const [nodeImageSettingsOpen, setNodeImageSettingsOpen] = useState(false);
     const [dialogNodeId, setDialogNodeId] = useState<string | null>(null);
+    const [expandedPromptNodeId, setExpandedPromptNodeId] = useState<string | null>(null);
     const [videoDraftFinalNodeId, setVideoDraftFinalNodeId] = useState<string | null>(null);
     const [textEditorNodeId, setTextEditorNodeId] = useState<string | null>(null);
     const [characterReferenceNodeId, setCharacterReferenceNodeId] = useState<string | null>(null);
@@ -682,6 +683,7 @@ function CanvasViewportPage() {
 
     useEffect(() => {
         if (!dialogNodeId) setNodeImageSettingsOpen(false);
+        setExpandedPromptNodeId((current) => (current === dialogNodeId ? current : null));
     }, [dialogNodeId]);
 
     useLayoutEffect(() => {
@@ -1657,13 +1659,18 @@ function CanvasViewportPage() {
     const pendingConnectionSourceNode = pendingConnectionCreate?.connection.handleType === "source" ? nodeById.get(pendingConnectionCreate.connection.nodeId) : null;
     const canCreateDrawingFromConnection = !pendingConnectionCreate?.batchSourceNodeIds?.length && pendingConnectionSourceNode?.type === CanvasNodeType.Image && Boolean(pendingConnectionSourceNode.metadata?.content);
 
-    const openTextNodeEditor = useCallback((node: CanvasNodeData) => {
+    const openTextNodeEditor = useCallback((node: CanvasNodeData, source: "content" | "prompt" = "content") => {
         if (node.type !== CanvasNodeType.Text) return;
         setSelectedNodeIds(new Set([node.id]));
         setSelectedConnectionId(null);
         setContextMenu(null);
-        setDialogNodeId(null);
         setToolbarNodeId(null);
+        if (source === "prompt") {
+            setDialogNodeId(node.id);
+            setExpandedPromptNodeId(node.id);
+            return;
+        }
+        setDialogNodeId(null);
         if (node.metadata?.workflowKind === "character" && (node.metadata.characterAssetId || node.metadata.officialAssetId)) {
             setCharacterReferenceNodeId(node.id);
             return;
@@ -2429,6 +2436,8 @@ function CanvasViewportPage() {
                 <CanvasNodePromptPanel
                     projectId={projectId}
                     node={panelNode}
+                    expandedPromptOpen={expandedPromptNodeId === panelNode.id}
+                    onExpandedPromptChange={(open) => setExpandedPromptNodeId(open ? panelNode.id : null)}
                     isRunning={isCanvasNodeGenerating(panelNode, runningNodeId)}
                     mentionReferences={[
                         ...(mentionReferencesByNodeId.get(panelNode.id) || EMPTY_RESOURCE_REFERENCES),
@@ -2489,6 +2498,7 @@ function CanvasViewportPage() {
         },
         [
             effectiveConfig,
+            expandedPromptNodeId,
             generateScriptRows,
             handleConfigNodeChange,
             handleGenerateNode,

@@ -13407,18 +13407,18 @@
 
     .canvas-prompt-modal-resize-width {
         top: 50%;
-        right: 0;
-        width: 22px;
+        right: var(--space-1);
+        width: var(--space-5);
         height: 88px;
         cursor: ew-resize;
         transform: translateY(-50%);
     }
 
     .canvas-prompt-modal-resize-height {
-        bottom: 0;
+        bottom: var(--space-1);
         left: 50%;
         width: 88px;
-        height: 22px;
+        height: var(--space-5);
         cursor: ns-resize;
         transform: translateX(-50%);
     }

@@ -9,7 +9,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, Code2, Eraser, Highlighter, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, Strikethrough, Underline, Undo2, X } from "@/components/ui/icons";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
-import { isMarkdownText } from "@/lib/canvas/canvas-text-format";
+import { canvasTextDocument, isMarkdownText } from "@/lib/canvas/canvas-text-format";
 import { MarkdownTextPreview } from "./canvas-markdown-text-preview";
 import { canvasComposerStyle, canvasThemes } from "@/lib/canvas-theme";
 import { createCanvasRichTextExtensions, isSafeCanvasRichTextLink } from "@/lib/canvas/canvas-rich-text";
@@ -23,7 +23,7 @@ type CanvasTextEditorModalProps = {
     open: boolean;
     onClose: () => void;
     onFormatChange?: (nodeId: string, format: "plain" | "markdown") => void;
-    onChange: (nodeId: string, title: string, content: string, richText: Record<string, unknown>) => Promise<void> | void;
+    onChange: (nodeId: string, title: string, content: string, richText?: Record<string, unknown>) => Promise<void> | void;
 };
 
 export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatChange }: CanvasTextEditorModalProps) {
@@ -37,7 +37,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
     const compositionRef = useRef<{ nodeId: string; content: string; richText: Record<string, unknown> } | null>(null);
     const draftRef = useRef({ node, title, markdownContent, onChange, textLease });
     draftRef.current = { node, title, markdownContent, onChange, textLease };
-    const publish = (content: string, richText: Record<string, unknown>, nextTitle = draftRef.current.title) => {
+    const publish = (content: string, richText?: Record<string, unknown>, nextTitle = draftRef.current.title) => {
         const current = draftRef.current;
         if (!current.node || current.node.metadata?.locked || !current.textLease.input()) return;
         void Promise.resolve()
@@ -51,7 +51,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
     const editor = useEditor({
         immediatelyRender: false,
         extensions: createCanvasRichTextExtensions("输入文本内容…"),
-        content: emptyTextDocument(),
+        content: canvasTextDocument(),
         editorProps: {
             attributes: {
                 class: "min-h-full px-8 py-7 text-[var(--fs-body-lg)] leading-7 outline-none sm:px-12 lg:px-16",
@@ -70,7 +70,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
                         const current = draftRef.current.node,
                             active = editorRef.current;
                         if (!base || !active || active.isDestroyed || current?.id !== base.nodeId) return;
-                        const remote = current.metadata?.richText?.type === "doc" ? current.metadata.richText : plainTextDocument(current.metadata?.content || "");
+                        const remote = canvasTextDocument(current.metadata);
                         const merged = mergeCanvasRichText(base.richText, remote, active.getJSON());
                         applyEditorContent(active, merged.richText);
                         publishRef.current(merged.content, merged.richText);
@@ -100,7 +100,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
             return;
         }
         if (!editor) return;
-        editor.commands.setContent((node.metadata?.richText as JSONContent | undefined) || plainTextDocument(node.metadata?.content || ""), { emitUpdate: false });
+        editor.commands.setContent(canvasTextDocument(node.metadata), { emitUpdate: false });
         window.setTimeout(() => editor.commands.focus("start"), 0);
     }, [editor, node?.id, isMarkdown, open]);
 
@@ -109,7 +109,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
         setTitle(node.title || "");
         setMarkdownContent(node.metadata?.content || "");
         if (editor && !isMarkdown) {
-            const content = (node.metadata?.richText as JSONContent | undefined) || plainTextDocument(node.metadata?.content || "");
+            const content = canvasTextDocument(node.metadata);
             if (JSON.stringify(editor.getJSON()) !== JSON.stringify(content)) applyEditorContent(editor, content);
         }
     }, [editor, node, open, textLease.pending, isMarkdown]);
@@ -144,11 +144,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
                             const value = event.target.value;
                             setTitle(value);
                             draftRef.current.title = value;
-                            publish(
-                                isMarkdown ? markdownContent : editor?.getText({ blockSeparator: "\n" }).trimEnd() || "",
-                                isMarkdown ? (node?.metadata?.richText as Record<string, unknown>) || {} : (editor?.getJSON() as Record<string, unknown>) || {},
-                                value,
-                            );
+                            publish(isMarkdown ? markdownContent : editor?.getText({ blockSeparator: "\n" }).trimEnd() || "", isMarkdown ? node?.metadata?.richText : editor?.getJSON(), value);
                         }}
                         className="!h-9 min-w-0 max-w-[360px] flex-1 !px-1 text-sm font-semibold"
                         placeholder="文本节点标题"
@@ -210,7 +206,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
                                     setMarkdownContent(event.target.value);
                                     draftRef.current.markdownContent = event.target.value;
                                     if (compositionRef.current) return;
-                                    publish(event.target.value, {});
+                                    publish(event.target.value);
                                 }}
                                 onCompositionStart={(event) => {
                                     if (node) compositionRef.current = { nodeId: node.id, content: event.currentTarget.value, richText: {} };
@@ -223,7 +219,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onChange, onFormatC
                                     event.currentTarget.value = merged;
                                     setMarkdownContent(merged);
                                     draftRef.current.markdownContent = merged;
-                                    publish(merged, {});
+                                    publish(merged);
                                 }}
                                 placeholder="输入 Markdown 内容…"
                                 autoSize={false}
@@ -439,18 +435,6 @@ function EditorToolButton({ label, active = false, children, onClick }: { label:
 
 function ToolbarDivider() {
     return <span className="mx-1 h-5 w-px shrink-0 bg-black/10 dark:bg-white/10" />;
-}
-
-function emptyTextDocument(): JSONContent {
-    return { type: "doc", content: [{ type: "paragraph" }] };
-}
-
-function plainTextDocument(content: string): JSONContent {
-    if (!content) return emptyTextDocument();
-    return {
-        type: "doc",
-        content: content.split("\n").map((line) => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : undefined })),
-    };
 }
 
 function countWords(content: string) {

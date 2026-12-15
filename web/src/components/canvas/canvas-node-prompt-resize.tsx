@@ -78,23 +78,24 @@ export function PromptResizeHandle({ height, min, max, onResize }: { height: num
     );
 }
 
-export function clampExpandedModalSize(size: { width: number; height: number }) {
-    return clampPromptEditorModalSize(size, { width: window.innerWidth, height: window.innerHeight });
-}
-
-export function PromptModalResizeHandle({
-    size,
-    measure,
-    onResize,
-    accent,
-}: {
-    size: { width: number; height: number } | null;
-    measure: () => { width: number; height: number };
-    onResize: (size: { width: number; height: number }) => void;
-    accent: string;
-}) {
+export function PromptModalResizeHandle({ accent }: { accent: string }) {
     const { t } = useTranslation();
-    const dragRef = useRef<{ pointerId: number; axis: "width" | "height"; start: number; size: { width: number; height: number } } | null>(null);
+    const dragRef = useRef<{ pointerId: number; axis: "width" | "height"; start: number; size: { width: number; height: number }; modal: HTMLElement } | null>(null);
+
+    const measure = (button: HTMLButtonElement) => {
+        const modal = button.closest<HTMLElement>(".canvas-prompt-editor-modal");
+        const panel = button.parentElement;
+        if (!modal || !panel) return;
+        return { modal, size: { width: panel.offsetWidth, height: panel.offsetHeight } };
+    };
+
+    // 拖动只改变当前弹窗的布局，避免每次 pointermove 都重新渲染包含 Portal 的整棵创作面板。
+    const resize = (modal: HTMLElement, axis: "width" | "height", size: { width: number; height: number }, delta: number) => {
+        const next = clampPromptEditorModalSize({ ...size, [axis]: size[axis] + delta }, { width: window.innerWidth, height: window.innerHeight });
+        const property = `--canvas-prompt-modal-${axis}`;
+        const value = `${next[axis]}px`;
+        if (modal.style.getPropertyValue(property) !== value) modal.style.setProperty(property, value);
+    };
 
     const finishResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
         if (dragRef.current?.pointerId !== event.pointerId) return;
@@ -108,18 +109,19 @@ export function PromptModalResizeHandle({
         if (!negative && !positive) return;
         event.preventDefault();
         event.stopPropagation();
-        const base = size ?? measure();
+        const base = measure(event.currentTarget);
+        if (!base) return;
         const step = event.shiftKey ? 80 : 24;
-        onResize(clampExpandedModalSize({ ...base, [axis]: base[axis] + (positive ? step : -step) }));
+        resize(base.modal, axis, base.size, positive ? step : -step);
     };
 
     const startResize = (axis: "width" | "height", event: ReactPointerEvent<HTMLButtonElement>) => {
         if (event.button !== 0 || !event.isPrimary) return;
         event.preventDefault();
         event.stopPropagation();
-        const base = size ?? measure();
-        dragRef.current = { pointerId: event.pointerId, axis, start: axis === "width" ? event.clientX : event.clientY, size: base };
-        onResize(clampExpandedModalSize(base));
+        const base = measure(event.currentTarget);
+        if (!base) return;
+        dragRef.current = { pointerId: event.pointerId, axis, start: axis === "width" ? event.clientX : event.clientY, ...base };
         event.currentTarget.setPointerCapture(event.pointerId);
     };
 
@@ -137,8 +139,7 @@ export function PromptModalResizeHandle({
         event.preventDefault();
         event.stopPropagation();
         const pointer = drag.axis === "width" ? event.clientX : event.clientY;
-        const dimension = drag.axis === "width" ? "width" : "height";
-        onResize(clampExpandedModalSize({ ...drag.size, [dimension]: drag.size[dimension] + 2 * (pointer - drag.start) }));
+        resize(drag.modal, drag.axis, drag.size, 2 * (pointer - drag.start));
     };
 
     const trackPointer = {

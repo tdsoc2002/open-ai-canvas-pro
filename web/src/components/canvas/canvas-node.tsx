@@ -38,6 +38,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
 import { isCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
+import { nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
 import { STORYBOARD_MIN_NODE_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
 import { currentMediaVersion, hasMediaVersionHistory } from "@/lib/canvas/canvas-media-versions";
 import { resourceStorageLabel, resourceStorageLocation, resourceStorageTitle } from "@/lib/canvas/resource-storage-status";
@@ -99,7 +100,7 @@ type CanvasNodeProps = {
     onOpenTaskDetails?: (node: CanvasNodeData) => void;
     onViewImage?: (node: CanvasNodeData) => void;
     onReplaceMedia?: (node: CanvasNodeData) => void;
-    onOpenTextEditor?: (node: CanvasNodeData) => void;
+    onOpenTextEditor?: (node: CanvasNodeData, source?: "content" | "prompt") => void;
     onOpenPrevis?: (node: CanvasNodeData) => void;
     onOpenDrawing?: (node: CanvasNodeData) => void;
     onMediaPlayRequest?: (nodeId: string) => void;
@@ -198,6 +199,20 @@ export const CanvasNode = React.memo(function CanvasNode({
     const resizeMotion = useCanvasNodeResizeStyle(nodeRef, data, dragOffset);
     const handleResizePointerDown = useCanvasNodeResize(data, scale, scriptMinHeight, onResize, readOnly);
     const generationStatus = data.metadata?.status;
+    // 卡片展示哪份草稿，双击和放大就编辑哪份；预览不会写入正文。
+    const draftPrompt =
+        showChrome &&
+        data.type === CanvasNodeType.Text &&
+        !isEditingContent &&
+        !data.metadata?.content &&
+        data.metadata?.richText?.type !== "doc" &&
+        !data.metadata?.fileUpload &&
+        !canvasNodeUsesCustomContent(data) &&
+        generationStatus !== "success" &&
+        generationStatus !== "loading" &&
+        generationStatus !== "error"
+            ? nodeGenerationPrompt(data)
+            : "";
     const canPlayVideo =
         isVideoNode && Boolean(hasVideoContent || data.metadata?.storageKey) && generationStatus !== "loading" && generationStatus !== "error" && !data.metadata?.fileUpload && !(renderNodeContent && canvasNodeUsesCustomContent(data, isEditingContent));
     const canHoverPlay = onMediaHoverChange && canPlayVideo;
@@ -387,6 +402,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                     }
                     if (readOnly || data.metadata?.locked || data.type !== CanvasNodeType.Text) return;
                     event.stopPropagation();
+                    if (draftPrompt) {
+                        onOpenTextEditor?.(data, "prompt");
+                        return;
+                    }
                     setIsEditingContent(true);
                 }}
             >
@@ -414,6 +433,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     {showChrome && statusBadge && data.type !== CanvasNodeType.Frame ? <NodeStatusBadge status={statusBadge} /> : null}
                     <CanvasNodeContent
                         node={data}
+                        draftPrompt={draftPrompt}
                         theme={theme}
                         renderLOD={effectiveRenderLOD}
                         isEditingContent={isEditingContent}
@@ -458,22 +478,36 @@ export const CanvasNode = React.memo(function CanvasNode({
 
                 {showChrome && data.type === CanvasNodeType.Text && data.metadata?.workflowKind !== "character" && !readOnly ? (
                     <div
-                        className={`absolute bottom-[10%] left-1/2 z-[var(--node-z-overlay)] -translate-x-1/2 motion-safe:transition motion-safe:duration-200 ${isSelected ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}
+                        className={`absolute bottom-[10%] left-1/2 z-[var(--node-z-overlay)] flex -translate-x-1/2 gap-2 whitespace-nowrap motion-safe:transition motion-safe:duration-200 ${isSelected ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}
                         onMouseDown={(event) => event.stopPropagation()}
                         onPointerDown={(event) => event.stopPropagation()}
+                        onDoubleClick={(event) => event.stopPropagation()}
                     >
+                        {draftPrompt && !data.metadata?.locked ? (
+                            <button
+                                type="button"
+                                className="canvas-node-inline-action h-9 px-3 text-xs font-medium backdrop-blur-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                style={{ outlineColor: theme.accent.primary }}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onOpenTextEditor?.(data, "content");
+                                }}
+                            >
+                                新建正文
+                            </button>
+                        ) : null}
                         <button
                             type="button"
                             className="canvas-node-inline-action inline-flex h-9 items-center gap-2 px-3 text-xs font-medium backdrop-blur-xl transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                             style={{ outlineColor: theme.accent.primary }}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                onOpenTextEditor?.(data);
+                                onOpenTextEditor?.(data, draftPrompt ? "prompt" : "content");
                             }}
-                            aria-label="放大编辑文本"
+                            aria-label={draftPrompt ? "放大编辑提示词草稿" : "放大编辑文本"}
                         >
                             <Maximize2 className="size-3.5" />
-                            放大编辑
+                            {draftPrompt ? "编辑提示词" : "放大编辑"}
                         </button>
                     </div>
                 ) : null}
