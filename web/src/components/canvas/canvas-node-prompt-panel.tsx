@@ -567,13 +567,14 @@ export function CanvasNodePromptPanel({
         };
     };
 
+    const editVideoRequired = t("canvasC.videoPromptTools.editVideoRequired");
     const videoModeDisabledReason = (next: CanvasVideoReferenceMode) => {
         if (!supportedVideoModes.includes(next)) return "当前模型不支持此模式。";
         if (isRunning && next !== videoMode) return "生成中无法切换模式。";
         if (next === "text") return textModeInputIssue;
         if (next === "image") return imageModeInputIssue;
         if (next === "frames") return frameMediaIssue;
-        if (next === "edit") return hasVideoInput ? editSourceIssue : t("canvasC.videoPromptTools.editVideoRequired");
+        if (next === "edit") return hasVideoInput ? editSourceIssue : editVideoRequired;
         if (next === "all" && hasMedia) {
             return canvasVideoModelModeIssue(config, config.model, {
                 mode: next,
@@ -619,7 +620,8 @@ export function CanvasNodePromptPanel({
         const options = menuModes
             .map((value) => {
                 const disabledReason = videoModeDisabledReason(value);
-                return { value, label: labels[value], disabled: Boolean(disabledReason), disabledReason, title: disabledReason ? "" : undefined };
+                const showTooltip = value === "edit" && disabledReason === editVideoRequired;
+                return { value, label: labels[value], disabled: Boolean(disabledReason), disabledReason, showTooltip, title: showTooltip ? "" : undefined };
             })
             .sort((left, right) => Number(right.disabled) - Number(left.disabled));
         return (
@@ -642,10 +644,13 @@ export function CanvasNodePromptPanel({
                     const content = (
                         <span className="canvas-video-reference-mode-option">
                             <OptionIcon className="canvas-video-reference-mode-option-icon" aria-hidden />
-                            <span>{option.data.label}</span>
+                            <span>
+                                {option.data.label}
+                                {option.data.disabledReason && !option.data.showTooltip ? <span className="canvas-video-reference-mode-option-reason">{option.data.disabledReason}</span> : null}
+                            </span>
                         </span>
                     );
-                    return option.data.disabledReason ? (
+                    return option.data.showTooltip ? (
                         <AntTooltip title={option.data.disabledReason} placement="right" mouseEnterDelay={0} styles={{ container: { minHeight: 0, paddingBlock: "var(--space-1)", paddingInlineEnd: "var(--space-1)" } }}>
                             {content}
                         </AntTooltip>

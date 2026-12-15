@@ -100,8 +100,8 @@ test("亲眼看到生成中转为完成时播放一次完成反馈，窗口结�
 
     await act(async () => view.render(done));
     expect(view.shell().getAttribute("data-generation-reveal")).toBe("true");
-    expect(view.chip()?.textContent).toBe("已完成");
-    expect(view.chip()?.getAttribute("data-tone")).toBe("success");
+    expect(view.chip()).toBeNull();
+    expect(view.shell().textContent).toContain("生成好的文案");
 
     await act(async () => revealTimers.shift()?.());
     expect(view.shell().getAttribute("data-generation-reveal")).toBeNull();
