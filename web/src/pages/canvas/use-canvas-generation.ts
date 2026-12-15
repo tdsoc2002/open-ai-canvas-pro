@@ -9,11 +9,10 @@ import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { canvasNodeCanResyncTask, canvasTaskBindingStatus, canvasTaskRecoveryMatches, markCanvasTaskRecoveryUnconfirmed, markCanvasDeliveryFailure, ownsCanvasTaskUpdate, restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { applyCanvasGenerationTaskNodeEffect, canRecoverArchivedCanvasMedia, CanvasGenerationDurableAckError, isCanvasGenerationDurableAckError, recoverArchivedCanvasMedia } from "@/services/canvas-generation-consumer";
 import { consumeGenerationTaskNode, ensureCanvasNodeAsset, isGenerationOutputAssetDeletedError, retryCanvasAssetSyncAfterRateLimit, subscribeCanvasProjectAssetLinkFailures } from "@/services/project-asset-sync";
-import { listGenerationTasks, listTaskLogs, queryGenerationTask, subscribeGenerationTasks, type GenerationTask, type TaskLog } from "@/services/api/task-center";
+import { listGenerationTasks, queryGenerationTask, subscribeGenerationTasks, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { ApiError } from "@/services/api/request";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import { useUserStore } from "@/stores/use-user-store";
 import { cinematicStoryboardColumns, storyboardRowsFromTask } from "@/lib/canvas/canvas-project-domain";
 import { generationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
 import { nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
@@ -276,22 +275,38 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
             if (!taskId) return;
             setTaskDetailLoading(true);
             setTaskDetailLogs([]);
+            const optimisticInput = JSON.stringify({
+                metadata: {
+                    ...(node.metadata?.imageUpscale ? { imageUpscale: node.metadata.imageUpscale } : {}),
+                },
+                generationParameters: {
+                    size: node.metadata?.size,
+                    quality: node.metadata?.quality,
+                    imageResolution: node.metadata?.imageResolution,
+                    vquality: node.metadata?.vquality,
+                    videoSeconds: node.metadata?.videoSeconds,
+                    videoGenerateAudio: node.metadata?.videoGenerateAudio,
+                    videoWatermark: node.metadata?.videoWatermark,
+                },
+            });
             setTaskDetail({
                 id: taskId,
                 type: "",
-                status: (node.metadata?.taskStatus as GenerationTask["status"]) || "running",
+                status: (node.metadata?.taskStatus as GenerationTask["status"]) || (node.metadata?.status === "error" ? "failed" : "running"),
                 stage: node.metadata?.taskStage,
                 progress: node.metadata?.taskProgress,
+                model: node.metadata?.producedModel || node.metadata?.model || node.metadata?.imageUpscale?.model || node.metadata?.videoEnhance?.model,
                 prompt: nodeGenerationPrompt(node),
+                inputJson: optimisticInput,
+                error: node.metadata?.errorDetails,
+                errorCode: node.metadata?.generationErrorCode,
                 attempts: 1,
                 createdAt: node.metadata?.taskCreatedAt || new Date().toISOString(),
                 updatedAt: node.metadata?.taskUpdatedAt || new Date().toISOString(),
             });
             try {
-                const isAdmin = useUserStore.getState().user?.role === "admin";
                 const task = await queryGenerationTask(taskId);
                 setTaskDetail((current) => (current?.id === taskId ? task : current));
-                if (isAdmin) setTaskDetailLogs(await listTaskLogs(taskId));
             } catch (error) {
                 message.error(error instanceof Error ? error.message : translate("canvasPage.taskRecovery.detailFailed"));
             } finally {

@@ -21,10 +21,41 @@ const (
 	taskErrorDefaultMessage    = "生成失败，请稍后重试。"
 	taskErrorNetworkMessage    = "网络异常。"
 	// 上游已返回 5xx：链路是通的，故障在模型服务一侧，不能说成网络异常。
-	taskErrorUnavailableMessage = "模型服务暂时不可用，请稍后再试。"
+	taskErrorUnavailableMessage   = "模型服务暂时不可用，请稍后再试。"
+	taskErrorModelServiceMessage  = "模型服务处理失败，请稍后重试或换用其他模型。"
+	taskErrorConfigUpdatedMessage = "模型配置已更新，请重新生成。"
+	taskErrorModelDisabledMessage = "当前模型暂不可用，请换用其他模型后再试。"
+	taskErrorEmptyResultMessage   = "模型未返回生成结果，请稍后重试。"
+	taskErrorResultFetchMessage   = "生成结果获取失败，请稍后重试。"
 )
 
 var (
+	taskErrorInternalWrapper       = regexp.MustCompile(`(?i)^(?:声明式协议任务失败|异步音频生成失败)(?:（任务\s*[^）]+）)?[:：]\s*`)
+	taskErrorGenericFailureState   = regexp.MustCompile(`(?i)^(?:上游返回失败状态|failed|error|unknown(?:[_\s]+error)?)$`)
+	taskErrorConfigUpdatedPattern  = regexp.MustCompile(`(?i)(?:已锁定发行包.*不可用|请为协议\s+\S+\s+选择可用的插件发行版本|找不到原(?:图片任务|任务的结果清单)协议|任务原始渠道模型绑定无效|原任务的渠道地址或凭据已更换|原拆层模型未配置专用拆层协议)`)
+	taskErrorModelDisabledPattern  = regexp.MustCompile(`(?i)(?:请求协议\s+\S+\s+(?:已停用|的插件或版本冲突)|接口类型\s+\S+\s+(?:未安装|当前不可用)|(?:当前|指定的|系统)模型(?:尚未|未)(?:配置|选择)(?:可用)?请求协议|系统模型的请求协议不可用|请选择有效的模型请求协议|协议运行时未初始化)`)
+	taskErrorSecretKeyPattern      = regexp.MustCompile(`(?i)协议(?:缺少|需要先在渠道中配置).*Secret Key`)
+	taskErrorEmptyResultPattern    = regexp.MustCompile(`(?i)(?:声明式协议已完成但没有返回(?:结果|媒体地址)|声明式协议结果清单没有返回媒体地址|声明式协议结果下载返回空内容|声明式协议媒体结果地址为空|声明式\s*Agent\s*接口没有返回内容|任务成功但(?:没有|未)返回视频\s*URL|后端任务没有返回(?:图片|视频))`)
+	taskErrorResultFetchPattern    = regexp.MustCompile(`(?i)(?:解析声明式协议(?:媒体)?结果|(?:声明式协议)(?:媒体)?结果(?:下载失败|清单|地址))`)
+	taskErrorProtocolAnomaly       = regexp.MustCompile(`(?i)(?:声明式协议创建请求没有返回任务\s*ID|声明式协议任务\s+\S+\s+返回未知状态)`)
+	taskErrorMaskUnsupported       = regexp.MustCompile(`(?i)(?:协议不支持蒙版编辑|未声明\s*OpenAI\s*Images\s*编辑协议)`)
+	taskErrorImageLimitPattern     = regexp.MustCompile(`(?i)(?:图片|视频)协议.*最多(?:支持|发送)\s*(\d+)\s*张(?:参考图|图片)`)
+	taskErrorVideoFrameMixPattern  = regexp.MustCompile(`(?i)视频协议不能同时混用首尾帧和角色参考图`)
+	taskErrorVideoStartOnlyPattern = regexp.MustCompile(`(?i)视频协议最多支持\s*1\s*张起始图，不支持尾帧`)
+	taskErrorVideoRefRulePattern   = regexp.MustCompile(`(?i)(?:视频协议.*参考图|更换(?:视频)?协议)`)
+	taskErrorAudioRefPattern       = regexp.MustCompile(`(?i)当前语音协议不支持(?:参考视频或蒙版|此参考素材编码)`)
+	taskErrorModeMismatchPattern   = regexp.MustCompile(`(?i)(?:声明式协议(?:结果下载)?不支持生成模式|接口类型\s+\S+\s+不支持.*生成|生成模式尚未实现媒体任务适配器|模型能力与(?:请求)?协议不匹配|当前\s*Gemini\s*文本协议不支持视频生成|视频协议不支持模型)`)
+	taskErrorPayloadFormatPattern  = regexp.MustCompile(`(?i)(?:声明式协议暂不支持.*请求体|声明式(?:文本|Agent)\s*请求体必须是\s*JSON\s*对象|二进制协议请求体必须是字节或字符串)`)
+	taskErrorMediaTransportPattern = regexp.MustCompile(`(?i)(?:当前协议(?:未声明可配置的\s*JSON\s*素材合同|需要文件或表单上传|要求公网素材\s*URL)|当前\s*JSON\s*视频协议的参考素材不能使用内嵌数据|带遮罩的图片编辑需要文件素材|源图片需要.*可读取的\s*HTTPS\s*地址)`)
+	taskErrorDraftChangedPattern   = regexp.MustCompile(`(?i)(?:原任务没有使用当前协议创建样片|原样片缺少渠道和协议版本记录|原样片的渠道、模型或协议版本已变化)`)
+	taskErrorDraftDisabledPattern  = regexp.MustCompile(`(?i)(?:当前模型所绑定的协议未开放样片模式|当前上游型号未声明样片能力)`)
+	taskErrorDraftResPattern       = regexp.MustCompile(`(?i)(?:所选分辨率不符合上游样片协议|样片必须使用协议声明的分辨率)`)
+	taskErrorDraftInputPattern     = regexp.MustCompile(`(?i)当前样片需要填写提示词，或提供协议支持的参考素材`)
+	taskErrorCancelUnsupported     = regexp.MustCompile(`(?i)当前上游协议不支持取消`)
+	taskErrorUnapprovedImage       = regexp.MustCompile(`(?i)模型协议引用了未获准的图片`)
+	taskErrorProtocolJargon        = regexp.MustCompile(`(?i)(?:声明式协议|请求协议|协议适配器|协议插件|宿主适配器|已锁定发行包|原发行包|接口协议|协议参数校验表达式错误)`)
+	taskErrorPureTechnicalASCII    = regexp.MustCompile(`^[\w .,:;_/'"()\-]+$`)
+	taskErrorTechnicalKeyword      = regexp.MustCompile(`(?i)(?:provider request failed|invalid_request_error|internal_server_error|bad_request|unauthorized|forbidden|not_found|upstream_error|request failed with status code|http\s*\d{3})`)
 	taskErrorNetworkPattern        = regexp.MustCompile(`(?i)\b(?:dial tcp|connection refused|connection reset|no such host|i/o timeout|context deadline exceeded|network error|failed to fetch|fetch failed|socket hang up|econnrefused|econnreset|etimedout|broken pipe|unexpected eof|tls handshake timeout)\b`)
 	taskErrorInfrastructurePattern = regexp.MustCompile(`(?i)(?:接口请求失败|Request failed with status code|https?://|\b(?:GET|POST|PUT|PATCH|DELETE)\s+["']?|Bad Gateway|Service Unavailable|Gateway Timeout|upstream_error|\bread tcp\b|\bwrite tcp\b)`)
 	taskErrorWrappedInterface      = regexp.MustCompile(`(?s)^接口请求失败[:：]\s*(.*)$`)
@@ -40,7 +71,8 @@ func userFacingTaskError(raw string) string {
 }
 
 func classifyUserFacingTaskError(raw string) string {
-	raw = strings.TrimSpace(raw)
+	trimmed := strings.TrimSpace(raw)
+	raw, unwrappedTaskFailure := unwrapInternalTaskFailure(trimmed)
 	if raw == "" {
 		return taskErrorDefaultMessage
 	}
@@ -51,16 +83,26 @@ func classifyUserFacingTaskError(raw string) string {
 	case strings.Contains(lower, "output video may be related to copyright"):
 		return "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。"
 	}
+	if message := taskErrorProtocolMessage(raw); message != "" {
+		return message
+	}
 	if index := strings.Index(raw, "；上游："); index >= 0 {
 		prefix := strings.TrimSpace(raw[:index])
 		if taskErrorIsModeration(prefix) {
 			return taskErrorModerationMessage
 		}
+		prefixProtocol := taskErrorProtocolMessage(prefix)
 		if hint := actionableUpstreamReason(raw[index+len("；上游："):]); hint != "" {
+			if prefixProtocol != "" {
+				return strings.TrimSuffix(prefixProtocol, "。") + "；" + hint
+			}
 			if prefix != "" {
 				return prefix + "；" + hint
 			}
 			return hint
+		}
+		if prefixProtocol != "" {
+			return prefixProtocol
 		}
 		if prefix != "" {
 			return prefix
@@ -76,10 +118,13 @@ func classifyUserFacingTaskError(raw string) string {
 	}
 	display := raw
 	if providerMessage != "" {
-		display = providerMessage
+		display, _ = unwrapInternalTaskFailure(providerMessage)
 	}
 	if taskErrorIsModeration(display) {
 		return taskErrorModerationText(display)
+	}
+	if message := taskErrorProtocolMessage(display); message != "" {
+		return message
 	}
 	if message := taskErrorStorageMessage(raw); message != "" {
 		return message
@@ -106,6 +151,9 @@ func classifyUserFacingTaskError(raw string) string {
 		if taskErrorInfrastructurePattern.MatchString(raw) {
 			return taskErrorNetworkMessage
 		}
+	}
+	if !strings.Contains(display, "；上游：") && taskErrorIsTechnicalMessage(display, unwrappedTaskFailure || providerMessage != "") {
+		return taskErrorModelServiceMessage
 	}
 	return truncateRunes(display, 240)
 }
@@ -229,7 +277,104 @@ func actionableUpstreamReason(value string) string {
 var userVisibleTaskID = regexp.MustCompile("(?i)\\btask[_-][a-z0-9][a-z0-9_-]{2,}\\b")
 
 func sanitizeUserVisibleError(value string) string {
+	if message := taskErrorProtocolMessage(value); message != "" {
+		return message
+	}
 	return userVisibleTaskID.ReplaceAllString(redactUpstreamAddress(value), "[任务标识已隐藏]")
+}
+
+func unwrapInternalTaskFailure(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !taskErrorInternalWrapper.MatchString(trimmed) {
+		return trimmed, false
+	}
+	unwrapped := strings.TrimSpace(taskErrorInternalWrapper.ReplaceAllString(trimmed, ""))
+	if unwrapped != "" {
+		return unwrapped, true
+	}
+	return trimmed, false
+}
+
+func taskErrorProtocolMessage(raw string) string {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return ""
+	}
+	switch {
+	case taskErrorGenericFailureState.MatchString(text):
+		return taskErrorModelServiceMessage
+	case taskErrorConfigUpdatedPattern.MatchString(text):
+		return taskErrorConfigUpdatedMessage
+	case taskErrorModelDisabledPattern.MatchString(text):
+		return taskErrorModelDisabledMessage
+	case taskErrorSecretKeyPattern.MatchString(text):
+		return "当前模型服务密钥未配置完整，请检查渠道配置或换用其他模型。"
+	case taskErrorEmptyResultPattern.MatchString(text):
+		return taskErrorEmptyResultMessage
+	case taskErrorResultFetchPattern.MatchString(text):
+		return taskErrorResultFetchMessage
+	case taskErrorProtocolAnomaly.MatchString(text):
+		return "模型服务响应异常，请稍后重试。"
+	case taskErrorMaskUnsupported.MatchString(text):
+		return "当前模型不支持局部蒙版编辑，请移除蒙版或换用其他模型。"
+	}
+	if match := taskErrorImageLimitPattern.FindStringSubmatch(text); len(match) > 1 {
+		return "当前模型最多支持 " + match[1] + " 张参考图，请减少参考图后重试。"
+	}
+	switch {
+	case taskErrorVideoFrameMixPattern.MatchString(text):
+		return "当前视频模型不支持同时使用首尾帧和角色参考图，请调整参考图后重试。"
+	case taskErrorVideoStartOnlyPattern.MatchString(text):
+		return "当前视频模型仅支持 1 张起始图且不支持尾帧，请移除尾帧或换用其他模型。"
+	case taskErrorVideoRefRulePattern.MatchString(text):
+		return "当前视频模型暂不支持该参考图组合，请调整参考图或换用其他模型。"
+	case taskErrorAudioRefPattern.MatchString(text):
+		return "当前音频模型不支持该参考素材，请更换素材或换用其他模型。"
+	case taskErrorModeMismatchPattern.MatchString(text):
+		return "所选模型不支持当前生成方式，请切换其他模型后再试。"
+	case taskErrorPayloadFormatPattern.MatchString(text):
+		return "当前模型暂不支持本次请求内容，请换用其他模型后再试。"
+	case taskErrorMediaTransportPattern.MatchString(text):
+		return "参考素材无法发送给当前模型，请重新上传素材或换用其他模型。"
+	case taskErrorDraftChangedPattern.MatchString(text):
+		return "原样片对应的模型配置已更新，请重新生成样片。"
+	case taskErrorDraftDisabledPattern.MatchString(text):
+		return "当前模型不支持样片模式，请关闭样片模式或换用其他模型。"
+	case taskErrorDraftResPattern.MatchString(text):
+		return "当前分辨率不支持样片模式，请切换分辨率后重试。"
+	case taskErrorDraftInputPattern.MatchString(text):
+		return "请填写提示词或添加参考素材后再生成。"
+	case taskErrorCancelUnsupported.MatchString(text):
+		return "当前模型暂不支持中途取消，费用正在核对中。"
+	case taskErrorUnapprovedImage.MatchString(text):
+		return "引用了未授权的参考图片，请重新选择参考图后再试。"
+	case taskErrorProtocolJargon.MatchString(text):
+		return taskErrorModelServiceMessage
+	}
+	return ""
+}
+
+func taskErrorIsTechnicalMessage(value string, fromProviderFailure bool) bool {
+	text := strings.TrimSpace(value)
+	if text == "" {
+		return false
+	}
+	if strings.Contains(text, "HTTP ") && hasHanRune(text) {
+		return false
+	}
+	if taskErrorTechnicalKeyword.MatchString(text) {
+		return true
+	}
+	return fromProviderFailure && !hasHanRune(text) && taskErrorPureTechnicalASCII.MatchString(text) && len(text) > 18
+}
+
+func hasHanRune(value string) bool {
+	for _, r := range value {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
 }
 
 func taskErrorHasStatus(value string, statuses ...string) bool {

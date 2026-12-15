@@ -315,7 +315,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         depthFailed: "Verarbeitung der relativen Tiefe fehlgeschlagen",
         subtitleEraseFailed: "Entfernen der Untertitel fehlgeschlagen",
         notRetryable: "Dieser Knoten unterstützt die normale Generierungswiederholung nicht",
-        layerProtocolMissing: "Für das ursprüngliche Ebenenmodell ist kein spezielles Ebenenprotokoll konfiguriert, Wiederholung nicht möglich",
+        layerProtocolMissing: "Die Einstellungen des Ebenenmodells wurden geändert. Bitte wählen Sie das Bild erneut aus.",
         promptRejected: "Dieser Prompt hat die Inhaltsprüfung nicht bestanden. Bearbeiten Sie ihn vor der erneuten Generierung",
         promptMissing: "Kein Prompt gefunden, Wiederholung nicht möglich",
         styleIncompatible: "Der Projektstil ist mit dem aktuellen Modell nicht kompatibel",

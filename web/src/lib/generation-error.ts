@@ -14,6 +14,12 @@ const NETWORK_ERROR_MESSAGE = "网络异常。";
 const MODEL_CAPABILITY_ERROR_MESSAGE = "所选模型不支持当前生成方式或输入，请切换模型或调整输入后重试。";
 const MODEL_PARAMETER_ERROR_MESSAGE = "当前模型不支持这组参数或参考素材，请调整输入或切换模型后重试。";
 const MODEL_SERVICE_ERROR_MESSAGE = "模型服务处理失败，请稍后重试或换用其他模型。";
+const MODEL_CONFIG_UPDATED_MESSAGE = "模型配置已更新，请重新生成。";
+const MODEL_UNAVAILABLE_MESSAGE = "当前模型暂不可用，请换用其他模型后再试。";
+const MODEL_EMPTY_RESULT_MESSAGE = "模型未返回生成结果，请稍后重试。";
+const MODEL_RESULT_FETCH_ERROR_MESSAGE = "生成结果获取失败，请稍后重试。";
+
+const INTERNAL_TASK_WRAPPER_PATTERN = /^(?:声明式协议任务失败|异步音频生成失败)(?:（任务\s*[^）]+）)?[:：]\s*/i;
 
 const REASON_MESSAGES: Record<string, string> = {
     model_price_not_configured: "当前模型暂未配置价格，请换用其他模型或联系管理员。",
@@ -68,18 +74,24 @@ export function generationFailureMetadata(error: unknown, prompt: string): Gener
 }
 
 export function generationErrorMessage(error: unknown) {
-    const original = rawGenerationError(error);
+    const original = unwrapInternalTaskFailure(rawGenerationError(error));
     if (/input image may be related to copyright/i.test(original)) return "版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。";
     if (/output video may be related to copyright/i.test(original)) return "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。";
+    const protocolMessage = protocolUserFacingMessage(original);
+    if (protocolMessage) return protocolMessage;
     const upstreamIndex = original.indexOf("；上游：");
     if (upstreamIndex >= 0) {
         const prefix = original.slice(0, upstreamIndex).trim();
         if (isContentModerationError(prefix)) return CONTENT_MODERATION_MESSAGE;
+        const prefixProtocolMessage = protocolUserFacingMessage(prefix);
         const hint = actionableUpstreamReason(original.slice(upstreamIndex + "；上游：".length));
+        if (prefixProtocolMessage) return hint ? `${prefixProtocolMessage.replace(/。$/, "")}；${hint}` : prefixProtocolMessage;
         if (hint) return sanitizeUserVisibleError(prefix ? `${prefix}；${hint}` : hint);
     }
     const raw = sanitizeUserVisibleError(original);
     if (isContentModerationError(raw)) return contentModerationMessage(raw);
+    const sanitizedProtocolMessage = protocolUserFacingMessage(raw);
+    if (sanitizedProtocolMessage) return sanitizedProtocolMessage;
 
     const reason = structuredErrorReason(error);
     if (reason === "model_capability_not_supported") return MODEL_CAPABILITY_ERROR_MESSAGE;
@@ -88,8 +100,10 @@ export function generationErrorMessage(error: unknown) {
     if (reason && REASON_MESSAGES[reason]) return REASON_MESSAGES[reason];
 
     const providerMessage = extractStructuredProviderMessage(raw) || extractWrappedProviderMessage(raw);
-    const displayMessage = providerMessage || raw;
+    const displayMessage = unwrapInternalTaskFailure(providerMessage || raw);
     if (isContentModerationError(displayMessage)) return contentModerationMessage(displayMessage);
+    const displayProtocolMessage = protocolUserFacingMessage(displayMessage);
+    if (displayProtocolMessage) return displayProtocolMessage;
     const resourceStorageMessage = resourceStorageFailureMessage(raw) || resourceStorageFailureMessage(displayMessage);
     if (resourceStorageMessage) return resourceStorageMessage;
     if (isNetworkFailure(displayMessage)) return NETWORK_ERROR_MESSAGE;
@@ -255,6 +269,90 @@ function resourceStorageFailureMessage(value: string) {
     if (/\bUserDisable\b/i.test(value)) return "对象存储账号已停用，请检查或更换对象存储配置。";
     if (/(?:参考(?:图片|媒体)上传失败|OSS 上传失败|对象存储|腾讯云 COS|七牛云|火山引擎 TOS)/i.test(value)) {
         return "参考素材上传到对象存储失败，请检查对象存储配置后重试。";
+    }
+    return "";
+}
+
+function unwrapInternalTaskFailure(value: string) {
+    const trimmed = value.trim();
+    const unwrapped = trimmed.replace(INTERNAL_TASK_WRAPPER_PATTERN, "").trim();
+    return unwrapped || trimmed;
+}
+
+function protocolUserFacingMessage(value: string) {
+    const text = value.trim();
+    if (!text) return "";
+    if (/^(?:上游返回失败状态|failed|error|unknown(?:[_\s]+error)?)$/i.test(text)) return MODEL_SERVICE_ERROR_MESSAGE;
+    if (/(?:已锁定发行包.*不可用|请为协议\s+\S+\s+选择可用的插件发行版本|找不到原(?:图片任务|任务的结果清单)协议|任务原始渠道模型绑定无效|原任务的渠道地址或凭据已更换|原拆层模型未配置专用拆层协议)/i.test(text)) {
+        return MODEL_CONFIG_UPDATED_MESSAGE;
+    }
+    if (/(?:请求协议\s+\S+\s+(?:已停用|的插件或版本冲突)|接口类型\s+\S+\s+(?:未安装|当前不可用)|(?:当前|指定的|系统)模型(?:尚未|未)(?:配置|选择)(?:可用)?请求协议|系统模型的请求协议不可用|请选择有效的模型请求协议|协议运行时未初始化)/i.test(text)) {
+        return MODEL_UNAVAILABLE_MESSAGE;
+    }
+    if (/协议(?:缺少|需要先在渠道中配置).*Secret Key/i.test(text)) {
+        return "当前模型服务密钥未配置完整，请检查渠道配置或换用其他模型。";
+    }
+    if (
+        /(?:声明式协议已完成但没有返回(?:结果|媒体地址)|声明式协议结果清单没有返回媒体地址|声明式协议结果下载返回空内容|声明式协议媒体结果地址为空|声明式\s*Agent\s*接口没有返回内容|任务成功但(?:没有|未)返回视频\s*URL|后端任务没有返回(?:图片|视频))/i.test(
+            text,
+        )
+    ) {
+        return MODEL_EMPTY_RESULT_MESSAGE;
+    }
+    if (/(?:解析声明式协议(?:媒体)?结果|(?:声明式协议)(?:媒体)?结果(?:下载失败|清单|地址))/i.test(text)) {
+        return MODEL_RESULT_FETCH_ERROR_MESSAGE;
+    }
+    if (/(?:声明式协议创建请求没有返回任务\s*ID|声明式协议任务\s+\S+\s+返回未知状态)/i.test(text)) {
+        return "模型服务响应异常，请稍后重试。";
+    }
+    if (/(?:协议不支持蒙版编辑|未声明\s*OpenAI\s*Images\s*编辑协议)/i.test(text)) {
+        return "当前模型不支持局部蒙版编辑，请移除蒙版或换用其他模型。";
+    }
+    const imageLimit = text.match(/(?:图片|视频)协议.*最多(?:支持|发送)\s*(\d+)\s*张(?:参考图|图片)/i);
+    if (imageLimit?.[1]) {
+        return `当前模型最多支持 ${imageLimit[1]} 张参考图，请减少参考图后重试。`;
+    }
+    if (/视频协议不能同时混用首尾帧和角色参考图/i.test(text)) {
+        return "当前视频模型不支持同时使用首尾帧和角色参考图，请调整参考图后重试。";
+    }
+    if (/视频协议最多支持\s*1\s*张起始图，不支持尾帧/i.test(text)) {
+        return "当前视频模型仅支持 1 张起始图且不支持尾帧，请移除尾帧或换用其他模型。";
+    }
+    if (/(?:视频协议.*参考图|更换(?:视频)?协议)/i.test(text)) {
+        return "当前视频模型暂不支持该参考图组合，请调整参考图或换用其他模型。";
+    }
+    if (/当前语音协议不支持(?:参考视频或蒙版|此参考素材编码)/i.test(text)) {
+        return "当前音频模型不支持该参考素材，请更换素材或换用其他模型。";
+    }
+    if (/(?:声明式协议(?:结果下载)?不支持生成模式|接口类型\s+\S+\s+不支持.*生成|生成模式尚未实现媒体任务适配器|模型能力与(?:请求)?协议不匹配|当前\s*Gemini\s*文本协议不支持视频生成|视频协议不支持模型)/i.test(text)) {
+        return "所选模型不支持当前生成方式，请切换其他模型后再试。";
+    }
+    if (/(?:声明式协议暂不支持.*请求体|声明式(?:文本|Agent)\s*请求体必须是\s*JSON\s*对象|二进制协议请求体必须是字节或字符串)/i.test(text)) {
+        return "当前模型暂不支持本次请求内容，请换用其他模型后再试。";
+    }
+    if (/(?:当前协议(?:未声明可配置的\s*JSON\s*素材合同|需要文件或表单上传|要求公网素材\s*URL)|当前\s*JSON\s*视频协议的参考素材不能使用内嵌数据|带遮罩的图片编辑需要文件素材|源图片需要.*可读取的\s*HTTPS\s*地址)/i.test(text)) {
+        return "参考素材无法发送给当前模型，请重新上传素材或换用其他模型。";
+    }
+    if (/(?:原任务没有使用当前协议创建样片|原样片缺少渠道和协议版本记录|原样片的渠道、模型或协议版本已变化)/i.test(text)) {
+        return "原样片对应的模型配置已更新，请重新生成样片。";
+    }
+    if (/(?:当前模型所绑定的协议未开放样片模式|当前上游型号未声明样片能力)/i.test(text)) {
+        return "当前模型不支持样片模式，请关闭样片模式或换用其他模型。";
+    }
+    if (/(?:所选分辨率不符合上游样片协议|样片必须使用协议声明的分辨率)/i.test(text)) {
+        return "当前分辨率不支持样片模式，请切换分辨率后重试。";
+    }
+    if (/当前样片需要填写提示词，或提供协议支持的参考素材/i.test(text)) {
+        return "请填写提示词或添加参考素材后再生成。";
+    }
+    if (/当前上游协议不支持取消/i.test(text)) {
+        return "当前模型暂不支持中途取消，费用正在核对中。";
+    }
+    if (/模型协议引用了未获准的图片/i.test(text)) {
+        return "引用了未授权的参考图片，请重新选择参考图后再试。";
+    }
+    if (/(?:声明式协议|请求协议|协议适配器|协议插件|宿主适配器|已锁定发行包|原发行包|接口协议|协议参数校验表达式错误)/i.test(text)) {
+        return MODEL_SERVICE_ERROR_MESSAGE;
     }
     return "";
 }

@@ -315,7 +315,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         depthFailed: "Échec du traitement de profondeur relative",
         subtitleEraseFailed: "Échec de la suppression des sous-titres",
         notRetryable: "Ce nœud ne peut pas utiliser la relance de génération standard",
-        layerProtocolMissing: "Le modèle de calques d’origine n’a pas de protocole dédié configuré, impossible de relancer",
+        layerProtocolMissing: "La configuration du modèle de calques a changé. Veuillez resélectionner l’image.",
         promptRejected: "Ce prompt n’a pas passé la modération, modifiez-le avant de régénérer",
         promptMissing: "Prompt introuvable, impossible de relancer",
         styleIncompatible: "Le style du projet n’est pas compatible avec le modèle actuel",

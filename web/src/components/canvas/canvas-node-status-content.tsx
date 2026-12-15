@@ -216,6 +216,9 @@ function canvasFailureView(node: CanvasNodeData): CanvasFailureView {
             ? { kind: "resync", tone: "warning", icon: CloudOff, title: "作品载入失败", description: "作品已生成，重新获取不会重新生成", detail: reason }
             : { kind: "resync", tone: "warning", icon: CloudOff, title: "状态同步中断", description: "任务仍在后台进行，重新获取不会重新生成", detail: reason };
     }
+    if (metadata?.taskStatus === "cancelled") {
+        return { kind: "failed", tone: "warning", icon: AlertCircle, title: "已取消", description: reason === "任务已取消" ? "本次生成已取消，可随时重新生成" : reason };
+    }
     return { kind: "failed", tone: "error", icon: AlertCircle, title: metadata?.isBatchRoot ? "部分图片未生成" : "生成失败", description: reason };
 }
 
@@ -234,7 +237,7 @@ export function ErrorContent({ node, theme, onRetry, onReloadResource, onOpenTas
             </span>
             <span className="canvas-gen-copy">
                 <span className="canvas-gen-title">{view.title}</span>
-                <span className="canvas-gen-reason" title={view.detail}>
+                <span className="canvas-gen-reason" title={view.detail || view.description}>
                     {view.description}
                 </span>
             </span>

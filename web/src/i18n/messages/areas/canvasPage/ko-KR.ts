@@ -315,7 +315,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         depthFailed: "상대 깊이 처리 실패",
         subtitleEraseFailed: "자막 제거에 실패했습니다",
         notRetryable: "이 노드는 일반 생성 재시도를 사용할 수 없습니다",
-        layerProtocolMissing: "원래 레이어 분리 모델에 전용 프로토콜이 설정되지 않아 다시 시도할 수 없습니다",
+        layerProtocolMissing: "원래 레이어 분리 모델 설정이 변경되었습니다. 이미지를 다시 선택해 실행해 주세요",
         promptRejected: "이 프롬프트가 콘텐츠 검토를 통과하지 못했습니다. 수정한 뒤 다시 생성하세요",
         promptMissing: "프롬프트를 찾을 수 없어 다시 시도할 수 없습니다",
         styleIncompatible: "프로젝트 화풍이 현재 모델과 호환되지 않습니다",

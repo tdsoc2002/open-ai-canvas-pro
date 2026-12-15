@@ -315,7 +315,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         depthFailed: "Relative depth processing failed",
         subtitleEraseFailed: "Subtitle removal failed",
         notRetryable: "This node can't use the standard generation retry",
-        layerProtocolMissing: "The original layer model has no dedicated layer protocol configured, so it can't be retried",
+        layerProtocolMissing: "The layer model settings have changed. Please reselect the image to split layers.",
         promptRejected: "This prompt didn't pass content moderation. Edit it before regenerating",
         promptMissing: "No prompt found, so it can't be retried",
         styleIncompatible: "The project style isn't compatible with the current model",

@@ -114,6 +114,7 @@ export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
         case "上游生成中":
         case "后台仍在生成":
         case "后台仍在生成图片":
+        case "等待原发行包回查":
             return "生成中";
         case "作品已生成，正在保存":
             return task.status === "failed" ? "作品已生成，保存未完成" : "归档中";
@@ -157,6 +158,7 @@ const platformStages = new Set([
     "上游生成中",
     "后台仍在生成",
     "后台仍在生成图片",
+    "等待原发行包回查",
     "等待上游任务同步",
     "作品已生成，正在保存",
     "submission_unknown",

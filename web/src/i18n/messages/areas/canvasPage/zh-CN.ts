@@ -314,7 +314,7 @@ export const zhCN = {
         depthFailed: "相对深度处理失败",
         subtitleEraseFailed: "字幕擦除失败",
         notRetryable: "当前节点不能使用通用生成重试",
-        layerProtocolMissing: "原拆层模型未配置专用拆层协议，无法重试",
+        layerProtocolMissing: "原拆层模型配置已变更，请重新选择图片发起拆层",
         promptRejected: "该提示词未通过内容审核，请先修改提示词再重新生成",
         promptMissing: "找不到提示词，无法重试",
         styleIncompatible: "项目画风与当前模型不兼容",

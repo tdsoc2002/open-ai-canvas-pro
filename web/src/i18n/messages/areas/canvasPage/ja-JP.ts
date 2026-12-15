@@ -315,7 +315,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         depthFailed: "相対深度処理に失敗しました",
         subtitleEraseFailed: "字幕の削除に失敗しました",
         notRetryable: "このノードでは通常の生成再試行を使用できません",
-        layerProtocolMissing: "元のレイヤー分割モデルに専用プロトコルが設定されていないため、再試行できません",
+        layerProtocolMissing: "元のレイヤー分割モデルの設定が変更されたため、画像を再選択して実行してください",
         promptRejected: "このプロンプトはコンテンツ審査を通過しませんでした。修正してから再生成してください",
         promptMissing: "プロンプトが見つからないため、再試行できません",
         styleIncompatible: "プロジェクトの画風は現在のモデルと互換性がありません",
