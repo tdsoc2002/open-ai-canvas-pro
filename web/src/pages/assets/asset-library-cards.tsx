@@ -52,6 +52,8 @@ export function AssetCard({
     onRestore,
     onArchive,
     onDelete,
+    onRetryUpload,
+    syncing,
     folderOptions,
     onMoveToFolder,
     onRecommend,
@@ -71,6 +73,8 @@ export function AssetCard({
     onRestore?: () => void;
     onArchive?: () => void;
     onDelete?: () => void;
+    onRetryUpload?: () => void;
+    syncing?: boolean;
     folderOptions: Array<{ label: string; value: string }>;
     onMoveToFolder: (folderId: string) => void;
     onRecommend?: (asset: LibraryAsset) => void;
@@ -126,9 +130,15 @@ export function AssetCard({
                                 <span className="truncate">{formatExpirationHint(asset.updatedAt, retentionDays)}</span>
                             </div>
                         ) : null}
-                        <time className="canvas-collection-updated block truncate" dateTime={asset.updatedAt} title={formatAssetDateTime(asset.updatedAt)}>
-                            {formatRelativeTime(asset.updatedAt)}
-                        </time>
+                        {onRetryUpload ? (
+                            <button type="button" className="text-xs text-[var(--status-warning)]" disabled={syncing} onClick={onRetryUpload}>
+                                待同步 · 重试
+                            </button>
+                        ) : (
+                            <time className="canvas-collection-updated block truncate" dateTime={asset.updatedAt} title={formatAssetDateTime(asset.updatedAt)}>
+                                {formatRelativeTime(asset.updatedAt)}
+                            </time>
+                        )}
                     </div>
                     {menuItems.length > 0 && <AssetCardMenu title={asset.title} items={menuItems} />}
                 </div>

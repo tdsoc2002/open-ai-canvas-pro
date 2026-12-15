@@ -3,6 +3,10 @@ import type { Asset } from "@/stores/use-asset-store";
 const PRIMARY_VERSION_ID_MAX_LENGTH = 36;
 
 export function assetForRemoteSync(asset: Asset): Asset {
+    if (asset.pendingLibraryUpload) {
+        asset = { ...asset };
+        delete asset.pendingLibraryUpload;
+    }
     const primaryVersionId = asset.primaryVersionId?.trim();
     if (!primaryVersionId || [...primaryVersionId].length <= PRIMARY_VERSION_ID_MAX_LENGTH) return asset;
 

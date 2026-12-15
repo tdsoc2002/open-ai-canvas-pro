@@ -37,8 +37,8 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { arkLibraryProgressMap } from "@/lib/ark-assets";
 import { ARK_ASSET_CATEGORY, ASSET_ASSIGNABLE_CATEGORY_OPTIONS, ASSET_CATEGORY_LABELS, ASSET_CATEGORY_OPTIONS, defaultAssetCategoryForKind, normalizeAssetCategory } from "@/lib/asset-category";
 import { downloadBrowserMedia } from "@/services/browser-download";
-import { flushAssetStorePersistence, useAssetStore, type AssetCategory, type AssetKind, type ImageAsset } from "@/stores/use-asset-store";
-import { changeTeamAssetStatusWithSync, loadAssetLibraryPage, loadAssetsForUse, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
+import { flushAssetStorePersistence, useAssetStore, type AssetCategory, type AssetKind, type ImageAsset, type NewAsset } from "@/stores/use-asset-store";
+import { changeTeamAssetStatusWithSync, loadAssetLibraryPage, loadAssetsForUse, saveRemoteAssetNow, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
 import { useUserStore } from "@/stores/use-user-store";
 import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAssetsPage, updateAssetFolder, type AssetFolder, moveRemoteAssetsToFolder } from "@/services/api/user-data";
 import { assetCountMap, assetSearchText, readAssetGridDensity } from "./asset-library-format";
@@ -256,7 +256,13 @@ export default function AssetsPage() {
     const preferLocalUnsynced = remoteReady && remoteTotal === 0 && localVisibleAssets.length > 0;
     const remoteEntityOnlyPage = remoteReady && remotePageAssets.length === 0 && remoteTotal > 0;
     const useRemotePage = remoteReady && !preferLocalUnsynced && !remoteEntityOnlyPage && (remotePageAssets.length > 0 || remoteTotal === 0);
-    const visibleAssets = useMemo(() => (useRemotePage ? remotePageAssets : localVisibleAssets), [useRemotePage, remotePageAssets, localVisibleAssets]);
+    const pendingUploads = useMemo(() => filteredAssets.filter((asset) => asset.pendingLibraryUpload), [filteredAssets]);
+    const visibleAssets = useMemo(() => {
+        if (!useRemotePage) return localVisibleAssets;
+        if (page !== 1 || !pendingUploads.length) return remotePageAssets;
+        const pendingIds = new Set(pendingUploads.map((asset) => asset.id));
+        return [...pendingUploads, ...remotePageAssets.filter((asset) => !pendingIds.has(asset.id))];
+    }, [useRemotePage, remotePageAssets, localVisibleAssets, page, pendingUploads]);
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
     const archivableIds = new Set(assetPageQuery.data?.archivableIds);
     const canArchive = (id: string) => !workspaceTeamId || (visibleAssetIds.includes(id) ? archivableIds.has(id) : selectedArchivable.has(id));
@@ -265,6 +271,7 @@ export default function AssetsPage() {
         if (workspaceTeamId) setSelectedArchivable(new Set(ids.filter(canArchive)));
     };
     const canArchiveSelection = selectedIds.every(canArchive);
+    const pendingIds = new Set(pendingUploads.map((asset) => asset.id));
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const selectionMode = selecting || selectedIds.length > 0;
     const totalAssets = useRemotePage ? remoteTotal : filteredAssets.length;
@@ -327,6 +334,20 @@ export default function AssetsPage() {
 
     const invalidateAssetLibrary = async () => {
         await Promise.all([queryClient.invalidateQueries({ queryKey: ASSET_LIBRARY_QUERY_KEY }), queryClient.invalidateQueries({ queryKey: ASSET_FOLDER_QUERY_KEY })]);
+    };
+
+    const retryUpload = async (id: string) => {
+        if (batchWorking) return;
+        setBatchWorking(true);
+        try {
+            await saveRemoteAssetNow(id);
+            await invalidateAssetLibrary();
+            message.success("素材已同步");
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "素材同步失败");
+        } finally {
+            setBatchWorking(false);
+        }
     };
 
     const saveFolder = async () => {
@@ -470,7 +491,7 @@ export default function AssetsPage() {
             folderId: values.folderId || undefined,
             status: editingAsset?.status || ("confirmed" as const),
             primaryVersionId: editingAsset?.primaryVersionId,
-            coverUrl: values.coverUrl?.trim() || (values.kind === "image" && imageData ? imageData.dataUrl : ""),
+            coverUrl: values.kind === "image" && imageData && (!values.coverUrl?.trim() || values.coverUrl === imageDraft?.dataUrl) ? imageData.dataUrl : values.coverUrl?.trim() || "",
             tags: values.tags || [],
             source: values.source?.trim(),
             note: values.note?.trim(),
@@ -479,21 +500,24 @@ export default function AssetsPage() {
             metadata: { ...(editingAsset?.metadata || { source: "manual" }), librarySaved: true },
         };
 
+        let asset: NewAsset;
         if (values.kind === "text") {
-            const asset = { ...base, kind: "text" as const, data: { content: (values.content || "").trim() } };
-            editingAsset ? updateAsset(editingAsset.id, asset) : addAsset(asset);
+            asset = { ...base, kind: "text", data: { content: (values.content || "").trim() } };
         } else {
             if (!imageData) {
                 message.error(t("library.assets.batch.chooseImages"));
                 return;
             }
-            const asset = { ...base, kind: "image" as const, data: imageData };
-            editingAsset ? updateAsset(editingAsset.id, asset) : addAsset(asset);
+            asset = { ...base, kind: "image", data: imageData, pendingLibraryUpload: Boolean(userId && (!editingAsset || editingAsset.pendingLibraryUpload)) };
         }
 
+        if (editingAsset) updateAsset(editingAsset.id, asset);
+        const savedId = editingAsset?.id ?? addAsset(asset);
         await flushAssetStorePersistence();
+        if (scope !== getActiveUserScope()) return;
+        if (!editingAsset) setPage(1);
         try {
-            await saveRemoteUserDataNow([]);
+            await saveRemoteAssetNow(savedId);
             await invalidateAssetLibrary();
             message.success(editingAsset ? t("library.assets.updated") : t("library.assets.saved"));
         } catch (error) {
@@ -968,7 +992,7 @@ export default function AssetsPage() {
                                 onShareTeam={userId && teamsEnabled && viewMode !== "trash" ? () => setTeamShareIds([...selectedIds]) : undefined}
                                 onRestore={canArchiveSelection ? () => void changeAssetStatus(selectedIds, "confirmed") : undefined}
                                 onArchive={canArchiveSelection ? () => setBatchArchiveOpen(true) : undefined}
-                                onDelete={canPurge ? () => setBatchDeleteOpen(true) : undefined}
+                                onDelete={canPurge && !selectedIds.some((id) => pendingIds.has(id)) ? () => setBatchDeleteOpen(true) : undefined}
                             />
                         ) : null}
                         {userId && !visibleAssets.length && assetPageQuery.isPending ? (
@@ -1003,7 +1027,9 @@ export default function AssetsPage() {
                                                 onDownload={downloadImage}
                                                 onRestore={canArchive(asset.id) ? () => void changeAssetStatus([asset.id], "confirmed") : undefined}
                                                 onArchive={canArchive(asset.id) ? () => setArchivingAsset(asset) : undefined}
-                                                onDelete={canPurge ? () => setDeletingAsset(asset) : undefined}
+                                                onDelete={canPurge && !asset.pendingLibraryUpload ? () => setDeletingAsset(asset) : undefined}
+                                                onRetryUpload={asset.pendingLibraryUpload ? () => void retryUpload(asset.id) : undefined}
+                                                syncing={batchWorking}
                                                 folderOptions={folderSelectOptions}
                                                 onMoveToFolder={(folderId) => void moveAssetsToFolder([asset.id], folderId)}
                                                 onRecommend={
@@ -1249,6 +1275,7 @@ export default function AssetsPage() {
                 onClose={() => setBatchUploadOpen(false)}
                 onComplete={async () => {
                     setBatchUploadOpen(false);
+                    setPage(1);
                     await invalidateAssetLibrary();
                 }}
             />

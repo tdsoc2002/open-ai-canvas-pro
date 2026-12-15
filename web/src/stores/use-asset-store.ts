@@ -59,6 +59,7 @@ export type ArkCertification = {
 };
 
 type AssetBase<T extends AssetKind> = {
+    pendingLibraryUpload?: boolean;
     id: string;
     kind: T;
     title: string;

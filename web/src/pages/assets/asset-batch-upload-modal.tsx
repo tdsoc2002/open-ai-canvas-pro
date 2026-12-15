@@ -9,6 +9,7 @@ import { getActiveUserScope } from "@/lib/user-scope";
 import { uploadImage } from "@/services/image-storage";
 import { localSavedRemotePendingMessage, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
+import { useUserStore } from "@/stores/use-user-store";
 import type { AssetFolder } from "@/services/api/user-data";
 import { Select } from "@/components/ui/base/select";
 
@@ -84,6 +85,7 @@ export function AssetBatchUploadModal({ open, defaultFolderId, folders, onClose,
                     if (scope !== getActiveUserScope()) return;
                     addAsset({
                         kind: "image",
+                        pendingLibraryUpload: Boolean(useUserStore.getState().user?.id),
                         title: item.file.name.replace(/\.[^.]+$/, ""),
                         category,
                         folderId: folderId || undefined,

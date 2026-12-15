@@ -184,7 +184,7 @@ func (s *Service) readOSSSetting() (*model.SystemSetting, ossSettingValue, error
 	}
 	needsMigration, err := s.decryptOSSSettingSecrets(&value)
 	if err != nil {
-		return nil, ossSettingValue{}, err
+		return nil, ossSettingValue{}, WrapAppError(503, "平台存储凭据无法解密，请联系管理员检查存储加密密钥", err)
 	}
 	if needsMigration {
 		migrated, err := s.encryptOSSSettingSecrets(value)

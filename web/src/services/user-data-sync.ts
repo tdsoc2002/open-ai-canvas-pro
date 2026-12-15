@@ -388,6 +388,7 @@ export async function initializeRemoteUserDataSession(userId: string) {
             useAssetStore
                 .getState()
                 .assets.filter((asset) => {
+                    if (asset.pendingLibraryUpload) return false;
                     if (pendingLocalAssets.has(asset.id) && collectLocalMediaKeys(asset).length) return false;
                     const pending = unconfirmedImportAssets.get(asset.id);
                     return !pending?.some((owner) => asset.metadata?.canvasId === owner.canvasId && asset.metadata?.nodeId === owner.nodeId);
@@ -1467,8 +1468,12 @@ async function performRemoteUserDataSave(input?: string | readonly string[], ass
     const operation = withRemoteUserDataSyncExclusive(async () => {
         requireRemoteUserDataBaseline();
         if (epoch !== sessionEpoch) throw new Error("账号已切换，已停止旧会话保存");
-        if (assetId) await saveRemoteUserDataBatch(new Map(), { projectId, assetId });
-        else await drainRemoteUserDataChanges({ projectId }, target);
+        if (assetId) {
+            await saveRemoteUserDataBatch(new Map(), { projectId, assetId });
+            if (epoch !== sessionEpoch) throw new Error("账号已切换，已停止旧会话保存");
+            const current = useAssetStore.getState().assets.find((asset) => asset.id === assetId);
+            if (!current || !sameEntitySnapshot(acknowledgedAssets.get(assetId), current)) throw new Error("当前素材尚未确认同步，请稍后重试");
+        } else await drainRemoteUserDataChanges({ projectId }, target);
     });
     syncPromise = operation;
     let syncFailed = false;
@@ -1918,10 +1923,18 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
         if (adoptedAssetIds.has(dirty.id)) continue;
         const source = mergedAssets.get(dirty.id) ?? dirty;
         const remotePayload = await ensureRemoteResourceReferences(assetForRemoteSync(source), uploaded);
+        if (source.kind === "image" && remotePayload.kind === "image" && source.coverUrl === source.data.dataUrl) remotePayload.coverUrl = remotePayload.data.dataUrl;
         requireCurrentSession();
         await upsertRemoteAsset(remotePayload);
         requireCurrentSession();
-        acknowledgedAssets.set(source.id, source);
+        if (source.pendingLibraryUpload) {
+            const confirmed = { ...source };
+            delete confirmed.pendingLibraryUpload;
+            acknowledgedAssets.set(source.id, confirmed);
+            useAssetStore.setState((state) => ({ assets: state.assets.map((item) => (item === source ? confirmed : item)) }));
+        } else {
+            acknowledgedAssets.set(source.id, source);
+        }
         verifiedAssets.add(source.id);
     }
 }
@@ -2053,6 +2066,9 @@ async function saveRemoteUserDataBatch(uploaded: Map<string, string>, options: {
             }
             failedAssets.set(asset.id, error);
         }
+    }
+    if (dirtyAssets.some((asset) => asset.pendingLibraryUpload && !failedAssets.has(asset.id))) {
+        void appQueryClient.invalidateQueries({ queryKey: ["asset-library"] });
     }
     const errors: unknown[] = dirtyProjects.length ? [] : [...failedAssets.values()];
     for (const { source, editVersions } of dirtyProjects) {
