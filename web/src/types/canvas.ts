@@ -384,7 +384,6 @@ export type CanvasNodeMetadata = {
     transparentBackground?: string;
     count?: number;
     videoCount?: number;
-    textCount?: number;
     seconds?: string;
     vquality?: string;
     generateAudio?: string;
