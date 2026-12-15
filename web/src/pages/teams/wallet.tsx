@@ -262,11 +262,11 @@ export function TeamWalletPane() {
                                 <div>
                                     <strong className="font-semibold">{teamCredits(avail)}</strong>
                                     {share !== null && (
-                                        <span className="team-cost-share" title="占成员已分配可用总额比例">
+                                        <span className="team-cost-share">
                                             <span aria-hidden="true">
                                                 <i style={{ width: `${share * 100}%` }} />
                                             </span>
-                                            {share > 0 && share < 0.001 ? "<0.1%" : sharePercent.format(share)}
+                                            占全员可用额度合计 {share > 0 && share < 0.001 ? "<0.1%" : sharePercent.format(share)}
                                         </span>
                                     )}
                                 </div>
