@@ -18,7 +18,7 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.1.0" || len(pkg.Manifest.Contributes.Providers) != 5 {
+	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.2.0" || len(pkg.Manifest.Contributes.Providers) != 6 {
 		t.Fatalf("unexpected plugin identity or provider count: %#v", pkg.Manifest.Metadata)
 	}
 	assertManifestContractMatchesPackage(t, "tack2ai.yingce-plugin", pkg.ManifestRaw, string(pkg.Files["docs/interface.md"]))
@@ -26,13 +26,17 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 		if provider.BaseURL != "https://ai.tack2ai.cn" || provider.Auth.Type != "bearer" || provider.Auth.Field != "apiKey" || provider.IdempotentCreate {
 			t.Fatalf("unexpected connection contract for %s", provider.ID)
 		}
+		topaz := provider.ID == "tack2ai-video-upscale"
+		if topaz && provider.Create.Headers["X-TD-Contract"] != "td.video-upscale.v1" {
+			t.Fatal("Topaz create is missing its video upscale contract")
+		}
 		for _, operation := range []*ManifestOperation{&provider.Create, provider.Poll, provider.Result, provider.Agent} {
 			if operation == nil {
 				continue
 			}
 			for name := range operation.Headers {
-				if strings.HasPrefix(strings.ToLower(name), "x-td-") {
-					t.Fatalf("%s sends a TD protocol header", provider.ID)
+				if strings.HasPrefix(strings.ToLower(name), "x-td-") && !(topaz && operation == &provider.Create && name == "X-TD-Contract") {
+					t.Fatalf("%s sends an unexpected TD protocol header", provider.ID)
 				}
 			}
 		}
