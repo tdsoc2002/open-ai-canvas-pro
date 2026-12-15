@@ -284,9 +284,9 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
                     quality: node.metadata?.quality,
                     imageResolution: node.metadata?.imageResolution,
                     vquality: node.metadata?.vquality,
-                    videoSeconds: node.metadata?.videoSeconds,
-                    videoGenerateAudio: node.metadata?.videoGenerateAudio,
-                    videoWatermark: node.metadata?.videoWatermark,
+                    videoSeconds: node.metadata?.seconds,
+                    videoGenerateAudio: node.metadata?.generateAudio,
+                    videoWatermark: node.metadata?.watermark,
                 },
             });
             setTaskDetail({
