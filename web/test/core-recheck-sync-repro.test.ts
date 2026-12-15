@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import localforage from "localforage";
 import { apiClient } from "../src/services/api/request";
 import { setActiveUserScope } from "../src/lib/user-scope";
+import { localForageStorageForScope } from "../src/lib/localforage-storage";
+import { canvasContentHash } from "../src/lib/canvas/canvas-content";
 import { initializeRemoteUserDataSession, loadCanvasProjectForEditing, resetRemoteUserDataSync, saveRemoteUserDataNow, syncRemoteUserData } from "../src/services/user-data-sync";
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "../src/stores/canvas/use-canvas-store";
 import { flushAssetStorePersistence, useAssetStore } from "../src/stores/use-asset-store";
@@ -236,6 +238,53 @@ for (const withCopy of [false, true]) {
         expect(remote.nodes.map((item) => item.id)).toEqual(withCopy ? ["original", "libtv-node", "copy"] : ["original", "libtv-node"]);
     });
 }
+
+const pendingImage = {
+    ...node("upscale"),
+    type: CanvasNodeType.Image,
+    updatedAt: "2026-10-15T08:00:00Z",
+    metadata: { serverDelivery: true, taskClientOperationId: "op", taskId: "task", status: "loading" as const },
+};
+const deliveredImage = {
+    ...pendingImage,
+    position: { x: 640, y: 120 },
+    updatedAt: "2026-10-15T08:01:00Z",
+    metadata: {
+        ...pendingImage.metadata,
+        status: "success" as const,
+        taskStatus: "succeeded" as const,
+        storageKey: "resource:image",
+        content: "/api/resources/image/file",
+        assetId: "asset",
+        generationEffectKeys: ["attach-node:task:upscale:0"],
+    },
+};
+
+test("服务端交付后普通保存和拖动都保留图片，离线重读不退回旧占位", async () => {
+    const { updateProject } = useCanvasStore.getState();
+    updateProject("canvas", { nodes: [pendingImage] });
+    await flushCanvasStorePersistence();
+    updateProject("canvas", { nodes: [deliveredImage] });
+    await flushCanvasStorePersistence();
+    const moved = { ...deliveredImage, position: { x: 810, y: 320 } };
+    updateProject("canvas", { nodes: [moved] });
+    await flushCanvasStorePersistence();
+    await useCanvasStore.persist.rehydrate();
+    expect(useCanvasStore.getState().openProject("canvas")?.nodes).toEqual([moved]);
+});
+
+test("重开只恢复同次提交的旧占位，保留较新的拖动和新任务", async () => {
+    const baseline = { ...remote, nodes: [deliveredImage] };
+    const confirmed = { ...baseline, remoteContentHash: await canvasContentHash(baseline) };
+    await localForageStorageForScope(scope).setItem("yingce:canvas-confirmed-baselines", JSON.stringify([confirmed]));
+    const moved = { ...pendingImage, position: { x: 820, y: 60 }, updatedAt: "2026-10-15T08:02:00Z" };
+    const retry = { ...pendingImage, metadata: { ...pendingImage.metadata, taskClientOperationId: "new-op", taskId: "new-task" } };
+    for (const current of [moved, retry, pendingImage]) {
+        useCanvasStore.setState({ projects: [{ ...remote, nodes: [current], title: "本地改名" }] });
+        await initializeRemoteUserDataSession(scope);
+        expect(useCanvasStore.getState().openProject("canvas")).toMatchObject({ title: "本地改名", nodes: [current === pendingImage ? deliveredImage : current] });
+    }
+});
 
 test("reopening a dirty local draft preserves a node added remotely", async () => {
     useCanvasStore.getState().renameProject("canvas", "local edit");

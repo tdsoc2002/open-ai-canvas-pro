@@ -1,5 +1,18 @@
 import { canonicalize } from "json-canonicalize";
+import { attachNodeEffectKey } from "@/services/generation-task-materializer";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
+
+// 轮询时间不会持久化，必须按真实结果和交付标记判定。
+export function deliveredMedia(node: CanvasNodeData | undefined) {
+    const data = node?.metadata;
+    if (node?.type === "batch-table") return !!(data?.serverDelivery && data.status === "success" && data.taskId && data.taskStatus === "succeeded" && data.batchTable?.rows.length && !data.listGeneration);
+    if (!node || data?.status !== "success" || (data.taskStatus && data.taskStatus !== "succeeded") || !data.taskId || !data.assetId) return false;
+    if (node.type === "text") {
+        if (!data.serverDelivery || !data.content) return false;
+    } else if ((node.type !== "image" && node.type !== "video" && node.type !== "audio") || !data.storageKey?.startsWith("resource:")) return false;
+    const keys = data.generationEffectKeys;
+    return Boolean(keys?.includes(attachNodeEffectKey(data.taskId, node.id, 0)) || (data.batchRootId && keys?.includes(attachNodeEffectKey(data.taskId, data.batchRootId, 0))));
+}
 
 const pollingFields: (keyof CanvasNodeMetadata)[] = [
     "taskStatus",

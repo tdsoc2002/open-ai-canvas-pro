@@ -6,7 +6,7 @@ import { ApiError } from "@/services/api/request";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { canvasContentHash, sameCanvasContent } from "@/lib/canvas/canvas-content";
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
-import { rebaseCanvasLocalEdits, retainDeliveredCanvasMedia } from "@/lib/canvas/canvas-sync-rebase";
+import { rebaseCanvasLocalEdits, restoreCachedDeliveryPlaceholders, retainDeliveredCanvasMedia } from "@/lib/canvas/canvas-sync-rebase";
 import { fenceRejectedTaskTimestampMutation, repairLegacyTaskIdFence } from "@/lib/canvas/canvas-task-mutation";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
@@ -308,8 +308,9 @@ function cacheBasedOn(local: CanvasProject, baseline: CanvasProject | undefined)
 
 // 请求可能早于画布主缓存落盘。不能把缺失或仍是旧版的缓存当成用户撤销了已提交的新增节点。
 async function restorePendingCanvasDrafts(projects: CanvasProject[]) {
-    if (!pendingCanvasMutations.size) return projects;
-    const drafts = new Map(projects.map((project) => [project.id, project]));
+    const restored = projects.map((project) => (pendingCanvasMutations.has(project.id) ? project : restoreCachedDeliveryPlaceholders(project, acknowledgedProjects.get(project.id))));
+    if (!pendingCanvasMutations.size) return restored.every((project, index) => project === projects[index]) ? projects : restored;
+    const drafts = new Map(restored.map((project) => [project.id, project]));
     for (const pending of pendingCanvasMutations.values()) {
         const local = drafts.get(pending.projectId);
         const submitted = pending.localPrepared ?? pending.prepared;

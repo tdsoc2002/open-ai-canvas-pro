@@ -4,6 +4,7 @@ import { persist, type PersistStorage, type StorageValue } from "zustand/middlew
 import { nanoid } from "nanoid";
 import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { sameCanvasContent } from "@/lib/canvas/canvas-content";
+import { deliveredMedia } from "@/lib/canvas/canvas-persistent-nodes";
 import { canvasAppearanceForPreset, DEFAULT_CANVAS_BACKGROUND_MODE, NEW_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, readCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { parseCanvasStorageDocument, rebaseCanvasProjects, serializeCanvasStorageDocument, type CanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
@@ -533,6 +534,11 @@ function ordinaryCanvasProjectSnapshot(scope: string, project: CanvasProject, du
         const durableNode = durableNodes.get(node.id);
         const durableKeys = durableNode?.metadata?.generationEffectKeys;
         const localKeys = node.metadata?.generationEffectKeys;
+        // 服务端已将结果和交付标记一起写入画布，不会再有浏览器端的生成事务来确认它。
+        if (sameGenerationEffectKeys(localKeys, durableKeys) || (node.metadata?.serverDelivery && deliveredMedia(node))) {
+            nodes.push(node);
+            continue;
+        }
         if (durableProject && hasUnconfirmedGenerationKey(localKeys, durableKeys)) {
             hasUnconfirmedGeneration = true;
             changed = true;
@@ -553,10 +559,6 @@ function ordinaryCanvasProjectSnapshot(scope: string, project: CanvasProject, du
                 // later replay idempotent and the user must not lose the node.
                 nodes.push(node);
             }
-            continue;
-        }
-        if (sameGenerationEffectKeys(localKeys, durableKeys)) {
-            nodes.push(node);
             continue;
         }
         changed = true;

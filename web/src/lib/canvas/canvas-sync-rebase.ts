@@ -1,28 +1,33 @@
 import { canonicalize } from "json-canonicalize";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { mergeCanvasRichText, mergeCanvasText } from "@/lib/canvas/canvas-text-merge";
-import { attachNodeEffectKey } from "@/services/generation-task-materializer";
+import { deliveredMedia } from "@/lib/canvas/canvas-persistent-nodes";
 
 const equal = (a: unknown, b: unknown) => canonicalize(a) === canonicalize(b);
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const identified = (items: unknown[]): items is { id: string }[] => items.every((item) => record(item) && typeof item.id === "string");
 
-// 轮询时间不会持久化，必须按真实结果和交付标记判定。
-function deliveredMedia(node: CanvasProject["nodes"][number] | undefined) {
-    const data = node?.metadata;
-    if (node?.type === "batch-table") return !!(data?.serverDelivery && data.status === "success" && data.taskId && data.taskStatus === "succeeded" && data.batchTable?.rows.length && !data.listGeneration);
-    if (!node || data?.status !== "success" || (data.taskStatus && data.taskStatus !== "succeeded") || !data.taskId || !data.assetId) return false;
-    if (node.type === "text") {
-        if (!data.serverDelivery || !data.content) return false;
-    } else if ((node.type !== "image" && node.type !== "video" && node.type !== "audio") || !data.storageKey?.startsWith("resource:")) return false;
-    const keys = data.generationEffectKeys;
-    return Boolean(keys?.includes(attachNodeEffectKey(data.taskId, node.id, 0)) || (data.batchRootId && keys?.includes(attachNodeEffectKey(data.taskId, data.batchRootId, 0))));
-}
-
 type NodeMetadata = CanvasProject["nodes"][number]["metadata"];
 
 function sameSubmission(cloud: NodeMetadata, local: NodeMetadata) {
     return Boolean(cloud?.serverDelivery && cloud.taskClientOperationId && cloud.taskClientOperationId === local?.taskClientOperationId);
+}
+
+// 旧缓存可能把已交付的图片整体退回到生成时的占位。只恢复同版本、同一次提交的旧占位，避免把旧坐标当成新拖动。
+export function restoreCachedDeliveryPlaceholders(local: CanvasProject, baseline: CanvasProject | undefined) {
+    if (!baseline?.revision || local.revision !== baseline.revision || !local.nodes.some((node) => node.metadata?.serverDelivery && node.metadata.status === "loading")) return local;
+    const confirmed = new Map(baseline.nodes.map((node) => [node.id, node]));
+    let changed = false;
+    const nodes = local.nodes.map((node) => {
+        const meta = node.metadata;
+        if (node.type !== "image" || !meta?.serverDelivery || meta.status !== "loading") return node;
+        const saved = confirmed.get(node.id);
+        if (saved?.type !== node.type || !sameSubmission(saved.metadata, meta) || (meta.taskId && meta.taskId !== saved.metadata?.taskId) || !deliveredMedia(saved)) return node;
+        if (!(Date.parse(node.updatedAt || "") < Date.parse(saved.updatedAt || ""))) return node;
+        changed = true;
+        return saved;
+    });
+    return changed ? { ...local, nodes } : local;
 }
 
 function selectedBatchResult(edited: CanvasProject["nodes"][number] | undefined, incoming: CanvasProject["nodes"][number], remoteNodes: Map<string, CanvasProject["nodes"][number]>) {
