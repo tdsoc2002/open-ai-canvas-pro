@@ -22,7 +22,7 @@ const pollingFields: (keyof CanvasNodeMetadata)[] = [
 const projections = new WeakMap<CanvasNodeData, CanvasNodeData>();
 const serialized = new WeakMap<CanvasNodeData, string>();
 
-function persistentNode(node: CanvasNodeData) {
+export function canvasPersistentNode(node: CanvasNodeData) {
     const cached = projections.get(node);
     if (cached) return cached;
     const metadata = node.metadata;
@@ -50,7 +50,7 @@ export function canvasPersistentNodes(nodes: CanvasNodeData[], previous: CanvasN
     if (nodes === previous) return nodes;
     const previousById = new Map(previous.map((node) => [node.id, node]));
     const next = nodes.map((node) => {
-        const projected = persistentNode(node);
+        const projected = canvasPersistentNode(node);
         const old = previousById.get(node.id);
         return old && (old === projected || serialize(old) === serialize(projected)) ? old : projected;
     });

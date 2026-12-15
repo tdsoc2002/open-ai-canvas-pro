@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { canvasNodeMaterialSummary, canvasNodeSearchContext, canvasNodeSearchTimes, canvasNodeSearchType, searchCanvasNodes } from "@/lib/canvas/canvas-node-search";
 import { normalizeCanvasNodeTimestamps, stampCanvasNodeChanges, updateCanvasNodes } from "@/lib/canvas/canvas-node-timestamps";
+import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 function node(id: string, patch: Partial<CanvasNodeData> = {}): CanvasNodeData {
@@ -36,6 +37,19 @@ describe("canvas node timestamps", () => {
         const updated = stampCanvasNodeChanges(created, [edited], "2026-08-28T02:00:00.000Z");
         expect(updated[0]?.createdAt).toBe("2026-08-28T01:00:00.000Z");
         expect(updated[0]?.updatedAt).toBe("2026-08-28T02:00:00.000Z");
+    });
+
+    test("task progress stays visible without changing the saved canvas, while prompt edits still persist", () => {
+        const previous = stampCanvasNodeChanges([], [node("image", { metadata: { taskId: "task", status: "loading", taskProgress: 10 } })], "2026-08-28T01:00:00.000Z");
+        const saved = canvasPersistentNodes(previous);
+        const now = "2026-08-28T02:00:00.000Z";
+        const poll = { ...previous[0]!, metadata: { ...previous[0]!.metadata, taskProgress: 50, taskUpdatedAt: now } };
+        const updated = stampCanvasNodeChanges(previous, [poll], now);
+        expect(updated[0]?.metadata?.taskProgress).toBe(50);
+        expect(canvasPersistentNodes(updated, saved)).toBe(saved);
+
+        const edited = stampCanvasNodeChanges(previous, [{ ...poll, metadata: { ...poll.metadata, prompt: "新提示词" } }], now);
+        expect(canvasPersistentNodes(edited, saved)[0]).toMatchObject({ updatedAt: now, metadata: { prompt: "新提示词" } });
     });
 
     test("media hydration does not pretend to be a user edit", () => {

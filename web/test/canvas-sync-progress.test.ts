@@ -1920,6 +1920,17 @@ describe("定向保存与旧 journal 的真实同步集成", () => {
 });
 
 describe("画布云端同步状态收尾", () => {
+    test("自动保存前撤销到云端版本时结束等待，不提交空请求", async () => {
+        fixture.manualTimers = true;
+        const title = live().title;
+        edit({ title: "临时标题" });
+        expect(useSyncProgressStore.getState().syncingProjects.canvas.phase).toBe("pending");
+        edit({ title });
+        await sync.saveRemoteUserDataNow("canvas");
+        expect(fixture.writes).toHaveLength(0);
+        expect(useSyncProgressStore.getState().syncingProjects.canvas).toMatchObject({ phase: "done", pendingChanges: 0, cloudRevision: 7 });
+    });
+
     test("资源地址差异产生空操作时结束同步，后续保存不再重复处理", async () => {
         useCanvasStore.setState({ projects: [withCdnUrl()] });
         await sync.saveRemoteUserDataNow("canvas");

@@ -1,3 +1,4 @@
+import { canvasPersistentNode } from "@/lib/canvas/canvas-persistent-nodes";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 type CanvasNodeTimestampFallback = {
@@ -112,8 +113,9 @@ function canvasNodeMeaningfullyChanged(previous: CanvasNodeData, next: CanvasNod
     ) return true;
     if (previous.metadata === next.metadata) return false;
 
-    const previousMetadata = previous.metadata || {};
-    const nextMetadata = next.metadata || {};
+    // 轮询进度不落盘，也不能通过节点 updatedAt 间接触发保存。
+    const previousMetadata = canvasPersistentNode(previous).metadata || {};
+    const nextMetadata = canvasPersistentNode(next).metadata || {};
     const keys = new Set([...Object.keys(previousMetadata), ...Object.keys(nextMetadata)] as Array<keyof CanvasNodeMetadata>);
     for (const key of keys) {
         if (MEDIA_NODE_TYPES.has(next.type) && HYDRATED_MEDIA_KEYS.has(key)) continue;

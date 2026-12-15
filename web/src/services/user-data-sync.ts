@@ -1963,7 +1963,8 @@ async function saveRemoteUserDataBatch(uploaded: Map<string, string>, options: {
         if (!pendingCanvasMutations.has(source.id) && base && sameCanvasContent(base, source)) {
             // 撤销或移除缺失的本地节点后，草稿可能正好回到已确认版本，无需再发空操作。
             const progress = useSyncProgressStore.getState();
-            if (progress.syncingProjects[source.id]?.errorKind === "resources") {
+            const current = progress.syncingProjects[source.id];
+            if (current?.errorKind === "resources" || (current?.phase === "pending" && !current.errorKind)) {
                 progress.setProjectProgress(source.id, { phase: "done", total: 0, completed: 0, pendingChanges: 0, errorKind: undefined, cloudRevision: base.revision, message: "已保存到云端" });
             }
             continue;
