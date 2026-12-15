@@ -6,10 +6,14 @@ import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 export function deliveredMedia(node: CanvasNodeData | undefined) {
     const data = node?.metadata;
     if (node?.type === "batch-table") return !!(data?.serverDelivery && data.status === "success" && data.taskId && data.taskStatus === "succeeded" && data.batchTable?.rows.length && !data.listGeneration);
-    if (!node || data?.status !== "success" || (data.taskStatus && data.taskStatus !== "succeeded") || !data.taskId || !data.assetId) return false;
+    if (!node || data?.status !== "success" || !data.taskId || !data.assetId) return false;
     if (node.type === "text") {
-        if (!data.serverDelivery || !data.content) return false;
+        if (!data.serverDelivery || !data.content || (data.taskStatus && data.taskStatus !== "succeeded")) return false;
     } else if ((node.type !== "image" && node.type !== "video" && node.type !== "audio") || !data.storageKey?.startsWith("resource:")) return false;
+    else if (data.taskStatus && data.taskStatus !== "succeeded") {
+        // 恢复原件可以完成交付，历史生成任务仍保留失败状态。
+        if (!(data.serverDelivery && data.taskStatus === "failed" && data.taskMediaStage === "completed")) return false;
+    }
     const keys = data.generationEffectKeys;
     return Boolean(keys?.includes(attachNodeEffectKey(data.taskId, node.id, 0)) || (data.batchRootId && keys?.includes(attachNodeEffectKey(data.taskId, data.batchRootId, 0))));
 }

@@ -13,6 +13,10 @@ function sameSubmission(cloud: NodeMetadata, local: NodeMetadata) {
     return Boolean(cloud?.serverDelivery && cloud.taskClientOperationId && cloud.taskClientOperationId === local?.taskClientOperationId);
 }
 
+function failedBeforeSubmission(metadata: NodeMetadata) {
+    return metadata?.serverDelivery && metadata.status === "error" && !metadata.taskId && !metadata.taskStage;
+}
+
 // 旧缓存可能把已交付的图片整体退回到生成时的占位。只恢复同版本、同一次提交的旧占位，避免把旧坐标当成新拖动。
 export function restoreCachedDeliveryPlaceholders(local: CanvasProject, baseline: CanvasProject | undefined) {
     if (!baseline?.revision || local.revision !== baseline.revision || !local.nodes.some((node) => node.metadata?.serverDelivery && node.metadata.status === "loading")) return local;
@@ -46,7 +50,7 @@ export function retainDeliveredCanvasMedia(baseline: CanvasProject | undefined, 
     const completed = baseline.nodes.filter((node) => {
         const local = unfinished.get(node.id);
         if (!node.metadata?.taskId || !local) return false;
-        return (local.taskId === node.metadata.taskId && deliveredMedia(node)) || (local.taskId !== node.metadata.taskId && sameSubmission(node.metadata, local));
+        return ((local.taskId === node.metadata.taskId || failedBeforeSubmission(local)) && deliveredMedia(node)) || (local.taskId !== node.metadata.taskId && sameSubmission(node.metadata, local));
     });
     if (!completed.length) return draft;
     // 旧观察尚不知道新批次，不能把缺少的子图当作用户删除。
@@ -172,7 +176,7 @@ export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remo
         const boundOnServer = submitted && remoteTask && remoteTask !== edited?.metadata?.taskId;
         const staleBinding = !baseline && edited?.metadata?.serverDelivery && edited.metadata.taskId && !submitted;
         const changedOnServer = staleBinding || remoteTask !== oldTask || incoming.metadata?.taskClientOperationId !== old?.metadata?.taskClientOperationId;
-        const taskChangedLocally = delivered && edited && !changedOnServer && !submitted && edited.metadata?.taskId !== remoteTask;
+        const taskChangedLocally = delivered && edited && !changedOnServer && !submitted && !failedBeforeSubmission(edited.metadata) && edited.metadata?.taskId !== remoteTask;
         const observedFailure = !delivered && submitted && remoteTask && edited?.metadata?.taskId === remoteTask && edited.metadata.status === "error" && (edited.metadata.taskStatus === "failed" || edited.metadata.taskStatus === "cancelled");
         const newDelivery = delivered && (!deliveredMedia(old) || old?.metadata?.storageKey !== incoming.metadata?.storageKey || !deliveredMedia(edited));
         if (!boundOnServer && !changedOnServer && !newDelivery && !(remoteTask && remoteTask === node.metadata?.taskId && Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime))) return node;

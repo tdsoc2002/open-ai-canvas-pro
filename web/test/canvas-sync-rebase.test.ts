@@ -129,6 +129,50 @@ test("接单前的占位状态不能清除服务端已确认的任务或已交�
     }
 });
 
+test("已接回的原件可以与失败任务并存，保存节点位置和连线时不回退成失败占位", () => {
+    const base = project();
+    const restored = (id: string) => ({
+        ...base.nodes[0]!,
+        id,
+        type: "image" as const,
+        metadata: {
+            serverDelivery: true,
+            status: "success" as const,
+            taskStatus: "failed" as const,
+            taskMediaStage: "completed" as const,
+            taskId: `task-${id}`,
+            taskClientOperationId: `op-${id}`,
+            storageKey: `resource:${id}`,
+            assetId: id,
+            generationEffectKeys: [`attach-node:task-${id}:${id}:0`],
+        },
+    });
+    const first = restored("first");
+    const second = restored("second");
+    const remote = { ...base, nodes: [first, second] };
+    const draft: CanvasProject = {
+        ...remote,
+        nodes: [
+            { ...first, position: { x: 10, y: 20 }, metadata: { serverDelivery: true, status: "error", taskId: first.metadata.taskId, taskClientOperationId: first.metadata.taskClientOperationId } },
+            { ...second, title: "保留修改", metadata: { serverDelivery: true, status: "error", taskClientOperationId: "unsent-retry" } },
+        ],
+        connections: [{ id: "new-link", fromNodeId: first.id, toNodeId: second.id }],
+    };
+    const expected = [
+        { ...first, position: draft.nodes[0]!.position },
+        { ...second, title: "保留修改" },
+    ];
+    for (const merged of [rebaseCanvasLocalEdits(remote, remote, draft), retainDeliveredCanvasMedia(remote, draft)]) {
+        expect(merged.nodes).toEqual(expected);
+        expect(merged.connections).toEqual(draft.connections);
+    }
+    const activeRetry = { ...second, metadata: { serverDelivery: true, status: "loading" as const, taskClientOperationId: "new-retry" } };
+    const active = rebaseCanvasLocalEdits(remote, remote, { ...remote, nodes: [first, activeRetry] }).nodes[1];
+    expect(active).toMatchObject(activeRetry);
+    expect(active?.metadata?.taskId).toBeUndefined();
+    expect(active?.metadata?.storageKey).toBeUndefined();
+});
+
 test("跨端回写保留文本生成期间的手工输入，空占位以云端正文为准", () => {
     const base = project();
     base.nodes[0]!.metadata = { serverDelivery: true, taskClientOperationId: "op", taskId: "t", status: "loading", content: "" };
