@@ -418,23 +418,16 @@ function VideoDurationControl({ profile, value, theme, disabled, onChange }: { p
         const step = Math.max(1, profile.duration.step || 1);
         const normalized = normalizeDurationValue(value === -1 ? profile.duration.default : value, profile.duration.default, min, max, step);
         return (
-            <>
-                <DurationRangeControl
-                    value={normalized}
-                    min={min}
-                    max={max}
-                    step={step}
-                    theme={theme}
-                    onChange={(next) => {
-                        if (!disabled?.(next)) onChange(next);
-                    }}
-                />
-                {profile.duration.automatic ? (
-                    <OptionPill selected={value === -1} disabled={disabled?.(-1)} theme={theme} onClick={() => onChange(-1)}>
-                        自动时长
-                    </OptionPill>
-                ) : null}
-            </>
+            <DurationRangeControl
+                value={normalized}
+                min={min}
+                max={max}
+                step={step}
+                theme={theme}
+                onChange={(next) => {
+                    if (!disabled?.(next)) onChange(next);
+                }}
+            />
         );
     }
 
