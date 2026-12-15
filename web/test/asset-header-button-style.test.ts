@@ -6,13 +6,13 @@ describe("asset library header buttons", () => {
     test("user pages share control geometry without a light-only outline override", () => {
         const css = readFileSync(resolve(import.meta.dir, "../src/styles/globals.css"), "utf8");
         const theme = getWorkspaceAntThemeConfig();
-        // 用户工作台唯一按钮尺度：34px 常规 / 28px 紧凑，按钮与输入控件共用 8px 圆角。
-        expect(theme.token?.controlHeight).toBe(34);
+        // 按钮与输入控件使用同一套工作台尺寸。
+        expect(theme.token?.controlHeight).toBe(32);
         expect(theme.token?.controlHeightSM).toBe(28);
         expect(theme.components?.Button?.borderRadius).toBe(theme.token?.borderRadius);
         expect(theme.components?.Input?.borderRadius).toBe(theme.token?.borderRadius);
         expect(theme.components?.Select?.borderRadius).toBe(theme.token?.borderRadius);
-        expect(css).toContain("--user-control-height: 34px;");
+        expect(css).toContain("--user-control-height: 32px;");
         expect(css).toContain("--user-radius-button: 8px;");
         // 次要按钮是带 1px 边缘的实体键，明暗主题共用 button-tokens.css 的同一组组件变量，而不是亮色专用覆盖。
         expect(theme.components?.Button?.defaultBg).toBe("var(--button-secondary-bg)");

@@ -58,16 +58,16 @@ describe("乐见极简主题合同", () => {
         expect(joyseeMinimalTheme.copy?.homeHeading).toBe("今天，想创作什么？");
     });
 
-    test("工作区控件统一为参考尺寸，未启用主题仍保留原配置", () => {
+    test("工作区控件跨主题使用统一尺寸", () => {
         const reference = getWorkspaceAntThemeConfig("joysee");
         const original = getWorkspaceAntThemeConfig();
-        expect(reference.token?.controlHeight).toBe(40);
-        expect(reference.token?.controlHeightSM).toBe(32);
-        expect(reference.token?.fontSize).toBe(14);
-        expect(original.token?.controlHeight).toBe(34);
+        expect(reference.token?.controlHeight).toBe(32);
+        expect(reference.token?.controlHeightSM).toBe(28);
+        expect(reference.token?.fontSize).toBe(13);
+        expect(original.token?.controlHeight).toBe(32);
         expect(original.token?.controlHeightSM).toBe(28);
         const css = readFileSync(new URL("../src/themes/joysee-minimal/workspace.css", import.meta.url), "utf8");
-        expect(css).toContain("--button-height-sm: 32px");
+        expect(css).toContain("--button-height-sm: 28px");
         const productCss = readFileSync(new URL("../src/styles/workspace-product.css", import.meta.url), "utf8");
         expect(productCss).toMatch(/\.canvas-collection-preview \{[^}]*aspect-ratio: 16 \/ 9;/);
         expect(css).not.toMatch(/var\(--control-height(?:-sm)?\)/);
@@ -215,7 +215,7 @@ describe("乐见极简主题合同", () => {
         expect(selectors.length).toBeGreaterThan(10);
         expect(css).toContain("prefers-reduced-motion: reduce");
         expect(css).toContain("--joysee-control-height: var(--button-height-lg)");
-        expect(css).toContain("--button-height-sm: 32px");
+        expect(css).toContain("--button-height-sm: 28px");
         expect(css).toContain("--joysee-hit-target: 44px");
         expect(css).not.toMatch(/var\(--control-height(?:-sm)?\)/);
         expect(css).toContain("animation: none");

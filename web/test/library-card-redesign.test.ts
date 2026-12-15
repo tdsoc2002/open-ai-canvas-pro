@@ -83,7 +83,7 @@ describe("skills library", () => {
         expect(page).toContain("管理分类");
         expect(page).toContain("按行业推荐");
         expect(page).toMatch(/<section className="(?:[^"]+ )?skills-results(?: [^"]+)?"/);
-        expect(page).not.toContain("SegmentedControl");
+        expect(page).toContain('<SegmentedControl<"personal" | "platform">');
         expect(page).not.toContain("SkillCurationBrowser");
         expect(page).not.toContain("skills-tabs");
     });

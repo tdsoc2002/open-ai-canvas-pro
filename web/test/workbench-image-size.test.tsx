@@ -56,11 +56,11 @@ describe("图片工作台的参数声明尺寸兜底", () => {
         expect(picker).toContain("16:9 · 2752 × 1536 px");
     });
 
-    test("未开启兜底时 picker 行为保持原样（其他页面不受影响）", () => {
+    test("通用尺寸选择器在缺少预设时仍显示模型声明的比例", () => {
         const profile = declaredProfile();
         const plain = renderToStaticMarkup(<ImageSizePicker profile={profile} size="16:9" imageResolution="2K" onChange={() => {}} />);
-        expect(ratioButtonCount(plain)).toBe(0);
-        expect(plain).toContain("未配置预设尺寸");
+        expect(ratioButtonCount(plain)).toBe(10);
+        expect(plain).not.toContain("未配置预设尺寸");
     });
 
     test("选 16:9 + 2K 后的请求值是声明原值，可直接用于提交与报价", () => {

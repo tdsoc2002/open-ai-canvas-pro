@@ -29,7 +29,7 @@ describe("乐见生成工作台呈现合同", () => {
             expect(html).toContain(`aria-label="${name}生成工作区"`);
             for (const text of ["参数控件", "参考素材", "选择模型"]) expect(html.split(`>${text}<`).length - 1).toBe(1);
             expect(html.split('aria-label="Submit"').length - 1).toBe(1);
-            expect(html).toContain("ant-btn-circle");
+            expect(html).toContain('data-slot="submit-button"');
             expect(html).not.toContain(">Submit<");
             expect(html).toContain(`<h1 class="sr-only">${name}创作</h1>`);
             expect(html).not.toContain("wb-studio-writing-head");
@@ -308,6 +308,7 @@ test("作品卡片显示真实阶段，只在供应商有生成进度时显示�
         openOutput: noop,
         download: noop,
         cancelTask: noop,
+        canCancelTask: () => false,
         retryTask: noop,
         reuse: noop,
         copyPrompt: noop,
@@ -386,15 +387,15 @@ test("图片工作台不显示独立结算栏，仍在提交栏展示可用报�
     expect(html).not.toContain("wb-estimate");
 });
 
-test("必填素材未上传时，仍在禁用的批量提交按钮内展示火苗和积分数字", async () => {
+test("必填素材未上传时，禁用的批量提交按钮旁仍展示火苗和积分数字", async () => {
     const window = new Window();
     try {
         const { document } = window;
         document.body.innerHTML = renderToStaticMarkup(<ComposerFooter estimate={0.36} busy={false} disabledReason="请上传“商品原图”" onSubmit={() => {}} />);
         const footer = document.querySelector("footer")!;
         const button = footer.querySelector("button")!;
-        expect(button.querySelector('[data-slot="submit-cost-icon"][aria-hidden="true"]')).not.toBeNull();
-        expect(button.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("0.36");
+        expect(footer.querySelector('[data-slot="submit-cost-icon"][aria-hidden="true"]')).not.toBeNull();
+        expect(footer.querySelector('[data-slot="submit-cost"]')?.textContent).toBe("0.36");
         expect(button.getAttribute("aria-label")).toBe("Submit (预计消耗 0.36 积分)");
         expect(button.disabled).toBe(true);
     } finally {

@@ -607,8 +607,8 @@ describe("site traffic explicit production wiring", () => {
         expect(onSubmit).not.toContain("isEmpty");
         expect(create.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
         const composer = await source("pages/create/creation-workspace.tsx");
-        expect(composer).toContain("onSubmit={props.onSubmit}");
-        const submit = composer.match(/<SubmitButton\b[\s\S]*?<\/SubmitButton>/)?.[0] ?? "";
+        expect(composer).toMatch(/onSubmit=\{\(\) => \{\s*if \(canSubmit\) props\.onSubmit\(\);/);
+        const submit = composer.match(/<SubmitButton\b[\s\S]*?onClick=\{props\.onSubmit\}/)?.[0] ?? "";
         expect(submit).toContain("disabled={interactionBusy || !canSubmit}");
         expect(submit).toContain("onClick={props.onSubmit}");
     });
