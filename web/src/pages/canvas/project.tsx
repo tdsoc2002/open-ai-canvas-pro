@@ -338,7 +338,7 @@ function CanvasViewportPage() {
     const agentMentionReferences = useMemo(() => buildCanvasAgentMentionReferences(nodes), [nodes]);
 
     const savedProject = useCanvasStore((state) => state.projects.some((project) => project.id === projectId));
-    const { tasks: activeTasks } = useCanvasActiveTasks(projectId, projectLoaded && savedProject);
+    const { tasks: activeTasks, total: activeTaskTotal } = useCanvasActiveTasks(projectId, projectLoaded && savedProject);
     const { focusMode, enterFocusMode, exitFocusMode, toggleFocusMode } = useFocusMode();
     const [focusDockPreference, setFocusDockPreference] = useState<boolean | null>(null);
     const focusDockRevealed = focusDockPreference ?? joyseeEditor;
@@ -3329,7 +3329,7 @@ function CanvasViewportPage() {
                                         membersHost={joyseeEditor ? collaborationControlHost : undefined}
                                     />
 
-                                    <CanvasActiveTaskPanel tasks={activeTasks} onCancelTask={cancelCanvasTask} topInset={focusMode ? "var(--space-3)" : "var(--canvas-topbar-offset)"} />
+                                    <CanvasActiveTaskPanel tasks={activeTasks} total={activeTaskTotal} onCancelTask={cancelCanvasTask} topInset={focusMode ? "var(--space-3)" : "var(--canvas-topbar-offset)"} />
 
                                     {focusMode ? (
                                         <CanvasFocusModeBar

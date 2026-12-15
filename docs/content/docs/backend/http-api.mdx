@@ -836,6 +836,8 @@ MiniMax 视频协议的标准版 `MiniMax-H3` 规格可在「Context-IR 每次�
 
 ## 生成记录分页与详情
 
+`GET /tasks/active-summary?projectId=…` 返回当前空间中指定画布的 `{ total, tasks }`。`total` 是全部排队与运行中的生成任务数，`tasks` 是按最近更新时间排列的至多 5 条摘要。两者均排除 Agent 内部任务，并基于同一次查询。必须提供 `projectId`。
+
 `GET /tasks` 默认返回当前空间的任务摘要数组。传入 `pagination=cursor` 后，成功信封的 `data` 为 `{ tasks, nextCursor? }`。按创建时间、任务 ID 倒序读取，`pageSize` 默认 50，游标模式允许 1 至 100。首屏省略 `cursor`，后续请求沿用原筛选条件，将 `nextCursor` 作为 `cursor` 传入。没有下一页时省略 `nextCursor`。游标无效返回 400。
 
 `projectId` 按画布筛选，`activeOnly=true` 只返回排队或执行中的任务。画布历史通过 `GET /tasks?pagination=cursor&projectId=…&mediaResultsOnly=true` 读取本画布已成功或已有部分归档原件的 `canvas_image` 和 `canvas_video` 任务。需指定画布，不能与 `activeOnly=true`、`videoResultsOnly=true` 或工作台类型同时使用。原有 `videoResultsOnly=true` 仍可单独筛选本画布已成功的视频任务。

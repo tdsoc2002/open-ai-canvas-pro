@@ -83,9 +83,9 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			defer svc.Close()
 			router := gin.New()
 			registerTaskReadRoutes(router.Group("/api"), svc)
-			get := func(query string, want int, data any) {
+			getTask := func(path string, want int, data any) {
 				t.Helper()
-				rec := profileRequest(router, http.MethodGet, "/api/tasks?"+query, "", "history.sample")
+				rec := profileRequest(router, http.MethodGet, path, "", "history.sample")
 				var envelope struct {
 					Code int
 					Data json.RawMessage
@@ -98,6 +98,10 @@ func TestTaskHistoryHTTP(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+			}
+			get := func(query string, want int, data any) {
+				t.Helper()
+				getTask("/api/tasks?"+query, want, data)
 			}
 			var legacy []service.TaskSummary
 			get("projectId=board&pageSize=30", 200, &legacy)
@@ -131,6 +135,44 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			if len(active.Tasks) != 1 || active.Tasks[0].ID != "generating" {
 				t.Fatal("active status filter was lost")
 			}
+
+			const activeCanvas = "/api/tasks/active-summary?projectId=queue"
+			queue := []model.Task{
+				{ID: "agent-step", UserID: "owner", ProjectID: "queue", Status: model.TaskStatusRunning, Operation: "cloud_agent_step", UpdatedAt: start.Add(time.Hour)},
+				{ID: "foreign-queued", UserID: "other", ProjectID: "queue", Status: model.TaskStatusQueued, UpdatedAt: start.Add(time.Hour)},
+				{ID: "cancelled", UserID: "owner", ProjectID: "queue", Status: model.TaskStatusCancelled, UpdatedAt: start.Add(time.Hour)},
+			}
+			for i := range 36 {
+				status := model.TaskStatusQueued
+				if i%2 == 0 {
+					status = model.TaskStatusRunning
+				}
+				queue = append(queue, model.Task{ID: fmt.Sprintf("active-%02d", i), UserID: "owner", ProjectID: "queue", Type: "canvas_image", Status: status, UpdatedAt: start.Add(time.Duration(i) * time.Second)})
+			}
+			if err := tx.Create(&queue).Error; err != nil {
+				t.Fatal(err)
+			}
+			var summary struct {
+				Total int                   `json:"total"`
+				Tasks []service.TaskSummary `json:"tasks"`
+			}
+			getTask(activeCanvas, 200, &summary)
+			if summary.Total != 36 || len(summary.Tasks) != 5 || summary.Tasks[0].ID != "active-35" || summary.Tasks[4].ID != "active-31" {
+				t.Fatalf("unexpected active canvas summary: %+v", summary)
+			}
+			if err := tx.Model(&model.Task{}).Where("id = ?", "active-35").Update("status", model.TaskStatusSucceeded).Error; err != nil {
+				t.Fatal(err)
+			}
+			getTask(activeCanvas, 200, &summary)
+			if summary.Total != 35 || len(summary.Tasks) != 5 || summary.Tasks[4].ID != "active-30" {
+				t.Fatalf("active canvas summary did not replace the finished task: %+v", summary)
+			}
+			getTask("/api/tasks/active-summary?projectId=empty", 200, &summary)
+			if summary.Total != 0 || summary.Tasks == nil || len(summary.Tasks) != 0 {
+				t.Fatalf("unexpected empty canvas summary: %+v", summary)
+			}
+			getTask("/api/tasks/active-summary", 400, nil)
+
 			for _, item := range []any{
 				&model.Task{ID: "photos", UserID: "owner", ProjectID: "gallery", Type: "canvas_image", Status: model.TaskStatusSucceeded, CreatedAt: start,
 					ResultJSON: `{"images":[{"resourceId":"one"},{"url":"https://cdn.invalid/expired"},{"storageKey":"resource:two"},{"resourceId":"archived"},{"resourceId":"foreign"},{"resourceId":"pending"},{"resourceId":"deleted"},{"resourceId":"ambiguous"}]}`},

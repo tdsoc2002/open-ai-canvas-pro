@@ -430,9 +430,11 @@ type TaskHistoryQuery struct {
 	Before           *TaskHistoryCursor
 }
 
+const taskHistoryColumns = "id, project_id, type, workbench_kind, creation_submission_id, status, stage, media_stage, media_recovery_json, progress, prompt, operation, provider, model, input_json, result_json, billing_order_id, provider_request_id, provider_cancel_status, provider_cancel_error, provider_cancel_attempts, provider_cancel_requested_at, provider_cancelled_at, provider_cancel_next_check_at, attempts, started_at, completed_at, created_at, updated_at, agent_run_id, generation_id, approval_id, authorized_charge_microcredits, execution_diagnostic_json, cancellation_source, cancellation_actor_id, cancellation_requested_at"
+
 func (r *Repository) TaskHistoryRows(userID string, options TaskHistoryQuery) ([]model.Task, error) {
 	var tasks []model.Task
-	query := r.db.Select("id", "project_id", "type", "workbench_kind", "creation_submission_id", "status", "stage", "media_stage", "media_recovery_json", "progress", "prompt", "operation", "provider", "model", "input_json", "result_json", "billing_order_id", "provider_request_id", "provider_cancel_status", "provider_cancel_error", "provider_cancel_attempts", "provider_cancel_requested_at", "provider_cancelled_at", "provider_cancel_next_check_at", "attempts", "started_at", "completed_at", "created_at", "updated_at", "agent_run_id", "generation_id", "approval_id", "authorized_charge_microcredits", "execution_diagnostic_json", "cancellation_source", "cancellation_actor_id", "cancellation_requested_at").
+	query := r.db.Select(taskHistoryColumns).
 		Where("user_id = ?", userID)
 	if projectID := strings.TrimSpace(options.ProjectID); projectID != "" {
 		query = query.Where("project_id = ?", projectID)
@@ -459,6 +461,27 @@ func (r *Repository) TaskHistoryRows(userID string, options TaskHistoryQuery) ([
 	}
 	err := query.Order("created_at DESC, id DESC").Limit(options.Limit).Find(&tasks).Error
 	return tasks, err
+}
+
+func (r *Repository) CanvasActiveTaskRows(userID, projectID string, limit int) ([]model.Task, int64, error) {
+	var rows []struct {
+		model.Task
+		ActiveTotal int64
+	}
+	// The count and visible rows must reflect the same snapshot while workers finish tasks.
+	const internalAgentPrefix = "cloud_agent"
+	err := r.db.Model(&model.Task{}).Select(taskHistoryColumns+", COUNT(*) OVER () AS active_total").
+		Where("user_id = ? AND project_id = ? AND status IN ?", userID, projectID, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
+		Where("substr(COALESCE(operation, ''), 1, ?) <> ?", len(internalAgentPrefix), internalAgentPrefix).
+		Order("updated_at DESC, id DESC").Limit(limit).Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, 0, err
+	}
+	tasks := make([]model.Task, 0, len(rows))
+	for _, row := range rows {
+		tasks = append(tasks, row.Task)
+	}
+	return tasks, rows[0].ActiveTotal, nil
 }
 
 // SuccessfulWorkflowTasksForProject 返回需要补偿工作流产物的成功任务。

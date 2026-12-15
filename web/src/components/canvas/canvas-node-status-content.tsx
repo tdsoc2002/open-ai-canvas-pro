@@ -96,25 +96,27 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
         progress: metadata?.taskProgress,
     };
     const workflow = metadata?.imageLayerWorkflow;
-    // 还没拿到任务 ID 时一律视为“提交中”，不展示前端占位用的阶段字符串。
-    const phase: GenerationPhase = taskId ? generationTaskPhase(displayTask) : "submitting";
+    const diagnostic = metadata?.errorDetails ? generationErrorMessage(metadata.errorDetails) : "";
+    const taskPhase = taskId ? generationTaskPhase(displayTask) : "submitting";
+    const statusUnconfirmed = Boolean(diagnostic && (taskPhase === "queued" || taskPhase === "generating"));
+    const phase: GenerationPhase = statusUnconfirmed ? "uncertain" : taskPhase;
+    const waitingForStatus = Boolean(taskId && !metadata?.taskStatus);
     const kind = canvasNodeGenerationKind(node.type);
     const uncertain = phase === "uncertain";
     const activeStep = canvasLoadingStepIndex(phase);
     const hasPreviousVideo = node.type === CanvasNodeType.Video && Boolean(metadata?.content || metadata?.storageKey);
     const previousCover = hasPreviousVideo ? canvasNodeVideoPreviewReference(node) : null;
     const attention = deliveryAttentionLabel(displayTask.mediaStage);
-    const title =
-        attention ||
-        (metadata?.serverDelivery && phase === "finalizing"
-            ? "原件已保存，正在同步画布"
-            : workflow
-              ? workflow.stage === "planning"
-                  ? "正在规划拆层"
-                  : `正在拆层 · 共 ${workflow.total} 张`
-              : metadata?.experimentalLayerPlan?.progress || generationPhaseLabel(phase, kind, metadata?.taskStage));
-    // 恢复监听没能确认状态时会在生成中节点上留下诊断（例如“最近任务中未找到对应记录”），以前完全不可见。
-    const diagnostic = metadata?.errorDetails ? generationErrorMessage(metadata.errorDetails) : "";
+    const title = statusUnconfirmed
+        ? "任务状态待确认"
+        : attention ||
+          (metadata?.serverDelivery && phase === "finalizing"
+              ? "原件已保存，正在同步画布"
+              : workflow
+                ? workflow.stage === "planning"
+                    ? "正在规划拆层"
+                    : `正在拆层 · 共 ${workflow.total} 张`
+                : metadata?.experimentalLayerPlan?.progress || (waitingForStatus ? "正在同步任务状态" : generationPhaseLabel(phase, kind, metadata?.taskStage)));
     const saving = !attention && phase === "saving" ? generationTaskSavingState(metadata?.taskStage) : undefined;
     const startedAt = saving && !diagnostic ? metadata?.taskCreatedAt : undefined;
     const elapsed = useTaskElapsed(startedAt);

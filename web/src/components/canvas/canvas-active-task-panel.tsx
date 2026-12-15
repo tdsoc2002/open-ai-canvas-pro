@@ -13,7 +13,19 @@ import { useActiveTheme } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 
 // 顶栏是绝对定位浮层，面板必须按调用方传入的 topInset 避让；专注模式隐藏顶栏时传小间距。
-export function CanvasActiveTaskPanel({ tasks, align = "right", topInset = "var(--canvas-topbar-offset)", onCancelTask }: { tasks: GenerationTask[]; align?: "left" | "right"; topInset?: string; onCancelTask?: (task: GenerationTask) => void }) {
+export function CanvasActiveTaskPanel({
+    tasks,
+    total,
+    align = "right",
+    topInset = "var(--canvas-topbar-offset)",
+    onCancelTask,
+}: {
+    tasks: GenerationTask[];
+    total: number;
+    align?: "left" | "right";
+    topInset?: string;
+    onCancelTask?: (task: GenerationTask) => void;
+}) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
@@ -70,7 +82,7 @@ export function CanvasActiveTaskPanel({ tasks, align = "right", topInset = "var(
                                 <span className="min-w-0">
                                     <span className="block text-sm font-semibold leading-5">{t("canvasA.activeTasks.title")}</span>
                                     <span className="block truncate text-[var(--fs-label)]" style={{ color: theme.node.muted }} aria-live="polite">
-                                        {t("canvasA.activeTasks.inProgress", { count: tasks.length })}
+                                        {t("canvasA.activeTasks.inProgress", { count: total })}
                                     </span>
                                 </span>
                             </span>

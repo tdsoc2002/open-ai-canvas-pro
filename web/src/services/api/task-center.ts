@@ -207,6 +207,14 @@ export type GenerationTaskPageRequest = {
 };
 
 export type GenerationTaskPage<T = GenerationTask> = { tasks: T[]; nextCursor?: string };
+type CanvasActiveTaskSummary = { total: number; tasks: GenerationTask[] };
+
+export async function getCanvasActiveTaskSummary(projectId: string, signal?: AbortSignal) {
+    const summary = await http.get<CanvasActiveTaskSummary>("/tasks/active-summary", { params: { projectId }, signal });
+    observeGenerationTaskStatuses(summary.tasks);
+    return summary;
+}
+
 type GenerationTaskListOptions = { projectId?: string; activeOnly?: boolean };
 type GenerationTaskListDependencies = {
     listBackend?(limit: number, options?: GenerationTaskListOptions, signal?: AbortSignal): Promise<GenerationTask[]>;
@@ -303,8 +311,9 @@ type GenerationTaskSubscriptionDependencies = {
 };
 
 export function createGenerationTaskSubscriptionService(dependencies: GenerationTaskSubscriptionDependencies) {
+    type Listener = { onTask: (task: GenerationTask) => void; onUnavailable?: (error: unknown) => void };
     type Entry = {
-        listeners: Set<(task: GenerationTask) => void>;
+        listeners: Set<Listener>;
         latest?: GenerationTask;
         observation?: Promise<void>;
         controller?: AbortController;
@@ -316,7 +325,7 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
     const publish = (entry: Entry, task: GenerationTask) => {
         if (entry.scope !== getActiveUserScope() || !entry.listeners.size) return;
         entry.latest = task;
-        for (const listener of entry.listeners) listener(task);
+        for (const listener of entry.listeners) listener.onTask(task);
     };
     const observe = (id: string, entry: Entry) => {
         if (entry.observation || !entry.listeners.size || entry.scope !== getActiveUserScope()) return;
@@ -341,8 +350,9 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
             publish(entry, terminal);
         })()
             .catch((error) => {
-                if (controller.signal.aborted) return;
-                console.warn("生成任务观察中断，将重连原任务", { taskId: id, error });
+                if (controller.signal.aborted || entry.scope !== getActiveUserScope() || isGenerationTaskTerminalError(error)) return;
+                console.warn("生成任务观察中断", { taskId: id, error });
+                for (const listener of entry.listeners) listener.onUnavailable?.(error);
             })
             .finally(() => {
                 entry.observation = undefined;
@@ -357,12 +367,13 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
     };
     let listening = false;
     return {
-        subscribe(ids: readonly string[], listener: (task: GenerationTask) => void) {
+        subscribe(ids: readonly string[], onTask: (task: GenerationTask) => void, onUnavailable?: (error: unknown) => void) {
             if (!listening && typeof window !== "undefined") {
                 window.addEventListener("online", reconnect);
                 listening = true;
             }
             const uniqueIds = [...new Set(ids)];
+            const listener: Listener = { onTask, onUnavailable };
             const ownedEntries = new Map<string, Entry>();
             for (const id of uniqueIds) {
                 const old = entries.get(id);
@@ -372,11 +383,11 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
                     old.listeners.clear();
                     entries.delete(id);
                 }
-                const entry = entries.get(id) ?? { listeners: new Set<(task: GenerationTask) => void>(), failures: 0, scope: getActiveUserScope() };
+                const entry = entries.get(id) ?? { listeners: new Set<Listener>(), failures: 0, scope: getActiveUserScope() };
                 entries.set(id, entry);
                 ownedEntries.set(id, entry);
                 entry.listeners.add(listener);
-                if (entry.latest) listener(entry.latest);
+                if (entry.latest) listener.onTask(entry.latest);
                 observe(id, entry);
             }
             return () => {
@@ -401,8 +412,8 @@ const generationTaskSubscriptionService = createGenerationTaskSubscriptionServic
     waitTask: (id, options) => waitForGenerationTask(id, options),
 });
 
-export function subscribeGenerationTasks(ids: readonly string[], listener: (task: GenerationTask) => void) {
-    return generationTaskSubscriptionService.subscribe(ids, listener);
+export function subscribeGenerationTasks(ids: readonly string[], listener: (task: GenerationTask) => void, onUnavailable?: (error: unknown) => void) {
+    return generationTaskSubscriptionService.subscribe(ids, listener, onUnavailable);
 }
 
 export function appendTaskTextDelta(id: string, content: string) {

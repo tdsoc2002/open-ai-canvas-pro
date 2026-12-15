@@ -4799,6 +4799,39 @@ paths:
           $ref: "#/components/responses/Envelope"
         "400":
           $ref: "#/components/responses/Error"
+  /tasks/active-summary:
+    servers: *workspaceContentServers
+    get:
+      tags: [tasks]
+      summary: 当前画布的活跃生成任务总数与摘要
+      description: 统计当前空间中该画布所有排队与运行的生成任务，并返回最近更新的 5 条。排除 Agent 内部任务。
+      parameters:
+        - in: query
+          name: projectId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 同一次查询得到的活跃总数和任务摘要
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [total, tasks]
+                        properties:
+                          total: { type: integer, format: int64, minimum: 0 }
+                          tasks:
+                            type: array
+                            maxItems: 5
+                            items: { type: object }
+        "400":
+          $ref: "#/components/responses/Error"
   /tasks/{id}:
     servers: *workspaceContentServers
     get:

@@ -131,6 +131,19 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, tasks)
 	})
+	r.GET("/tasks/active-summary", func(c *gin.Context) {
+		ownerKey, err := currentContentKey(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		summary, err := svc.CanvasActiveTasks(ownerKey, c.Query("projectId"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, summary)
+	})
 	r.GET("/tasks/:id", func(c *gin.Context) {
 		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {

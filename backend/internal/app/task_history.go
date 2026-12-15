@@ -15,6 +15,27 @@ type TaskHistoryPage struct {
 	NextCursor string        `json:"nextCursor,omitempty"`
 }
 
+type CanvasActiveTaskSummary struct {
+	Total int64         `json:"total"`
+	Tasks []TaskSummary `json:"tasks"`
+}
+
+func (s *Service) CanvasActiveTasks(userID, projectID string) (*CanvasActiveTaskSummary, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return nil, BadAuthRequest("必须指定画布")
+	}
+	rows, total, err := s.repo.CanvasActiveTaskRows(userID, projectID, 5)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := s.taskListSummaries(userID, rows)
+	if err != nil {
+		return nil, err
+	}
+	return &CanvasActiveTaskSummary{Total: total, Tasks: tasks}, nil
+}
+
 func (s *Service) TaskHistory(userID string, options TaskListOptions, cursor string) (*TaskHistoryPage, error) {
 	if options.Limit < 1 || options.Limit > 100 {
 		return nil, BadAuthRequest("任务页大小必须在 1 到 100 之间")
