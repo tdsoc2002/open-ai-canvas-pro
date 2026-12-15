@@ -377,7 +377,7 @@ func TestResourceDeletionWorkerRemovesObjectAndCompletesOutbox(t *testing.T) {
 	}
 }
 
-func TestExpiredArchivedAssetCleanupDeletesReferencedAssetAndUsesDeletionOutbox(t *testing.T) {
+func TestExpiredArchivedAssetCleanupWaitsForCanvasRelease(t *testing.T) {
 	svc, db, _ := newResourceDeletionTestService(t)
 	old := time.Now().Add(-45 * 24 * time.Hour)
 	resource := model.Resource{
@@ -399,7 +399,21 @@ func TestExpiredArchivedAssetCleanupDeletesReferencedAssetAndUsesDeletionOutbox(
 		}
 	}
 
-	svc.cleanupExpiredArchivedAssets()
+	svc.cleanupExpiredArchivedAssets(nil)
+	if _, err := svc.repo.AssetForUser(asset.UserID, asset.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.repo.ResourceForUser(resource.UserID, resource.ID); err != nil {
+		t.Fatal(err)
+	}
+	var jobs int64
+	if err := db.Model(&model.ResourceDeletionJob{}).Where("resource_id = ?", resource.ID).Count(&jobs).Error; err != nil || jobs != 0 {
+		t.Fatalf("referenced resource queued for deletion: jobs=%d err=%v", jobs, err)
+	}
+	if err := db.Delete(&canvas).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc.cleanupExpiredArchivedAssets(nil)
 	var assetCount, resourceCount, jobCount int64
 	if err := db.Model(&model.Asset{}).Where("id = ?", asset.ID).Count(&assetCount).Error; err != nil {
 		t.Fatal(err)
@@ -411,7 +425,38 @@ func TestExpiredArchivedAssetCleanupDeletesReferencedAssetAndUsesDeletionOutbox(
 		t.Fatal(err)
 	}
 	if assetCount != 0 || resourceCount != 0 || jobCount != 1 {
-		t.Fatalf("referenced archived asset was not force deleted through outbox: asset=%d resource=%d jobs=%d", assetCount, resourceCount, jobCount)
+		t.Fatalf("unreferenced archived asset cleanup: asset=%d resource=%d jobs=%d", assetCount, resourceCount, jobCount)
+	}
+}
+
+func TestExpiredArchivedAssetCleanupKeepsAssetIDAndTaskOutputReferences(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	old := time.Now().Add(-45 * 24 * time.Hour)
+	for _, row := range []any{
+		&model.Asset{ID: "text", UserID: "user-1", Kind: "text", Status: model.AssetVersionStatusArchived, UpdatedAt: old, PayloadJSON: `{}`},
+		&model.CanvasProject{ID: "canvas", UserID: "user-1", PayloadJSON: `{"nodes":[{"metadata":{"assetId":"text"}}]}`},
+		&model.Asset{ID: "image", UserID: "user-1", Kind: "image", Status: model.AssetVersionStatusArchived, UpdatedAt: old, PayloadJSON: `{"data":{"storageKey":"resource:result"}}`},
+		&model.Resource{ID: "result", UserID: "user-1", Provider: "local", ObjectKey: "result.png", Status: model.ResourceStatusReady},
+		&model.Task{ID: "task", UserID: "user-1", Status: model.TaskStatusSucceeded, ResultJSON: `{"storageKey":"resource:result"}`},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc.cleanupExpiredArchivedAssets(nil)
+	for _, id := range []string{"text", "image"} {
+		if _, err := svc.repo.AssetForUser("user-1", id); err != nil {
+			t.Fatalf("referenced asset %s: %v", id, err)
+		}
+	}
+	// 相同归档时间的两条记录都被引用，扫描仍须能从上一页继续。
+	var after *model.Asset
+	for _, id := range []string{"image", "text"} {
+		page, err := svc.repo.FindExpiredArchivedAssets(old, after, 1)
+		if err != nil || len(page) != 1 || page[0].ID != id {
+			t.Fatalf("expected archived asset %s, got %v, err=%v", id, page, err)
+		}
+		after = &page[0]
 	}
 }
 
@@ -432,7 +477,7 @@ func TestExpiredArchivedAssetDeleteSkipsRestoredOrRecentlyArchivedRows(t *testin
 		if err := db.Create(&asset).Error; err != nil {
 			t.Fatal(err)
 		}
-		if stale, err := svc.repo.FindExpiredArchivedAssets(cutoff, 100); err != nil || len(stale) != 1 || stale[0].ID != id {
+		if stale, err := svc.repo.FindExpiredArchivedAssets(cutoff, nil, 100); err != nil || len(stale) != 1 || stale[0].ID != id {
 			t.Fatalf("worker did not see archived candidate: %+v, %v", stale, err)
 		}
 		if err := db.Model(&asset).UpdateColumns(update).Error; err != nil {

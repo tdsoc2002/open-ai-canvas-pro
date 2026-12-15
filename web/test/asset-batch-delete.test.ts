@@ -4,8 +4,19 @@ import { readFileSync } from "node:fs";
 import localforage from "localforage";
 
 import { apiClient } from "@/services/api/request";
-import { cancelPendingLibraryUploads, deleteAssetsWithRemoteSync, initializeRemoteUserDataSession, loadAssetLibraryPage, loadAssetsForExport, loadAssetsForUse, resetRemoteUserDataSync, saveRemoteUserDataNow } from "@/services/user-data-sync";
+import {
+    cancelPendingLibraryUploads,
+    deleteAssetsWithRemoteSync,
+    initializeRemoteUserDataSession,
+    loadAssetLibraryPage,
+    loadAssetsForExport,
+    loadAssetsForUse,
+    resetRemoteUserDataSync,
+    saveRemoteAssetNow,
+    saveRemoteUserDataNow,
+} from "@/services/user-data-sync";
 import { setActiveUserScope } from "@/lib/user-scope";
+import { pendingLibraryChange } from "@/lib/asset-remote-sync";
 import { flushAssetStorePersistence, useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { appQueryClient } from "@/lib/query-client";
@@ -84,7 +95,57 @@ afterEach(async () => {
     }
 });
 
+test("刷新后按编辑前版本重试素材，回执丢失时只确认一次写入", async () => {
+    let remote = asset("draft");
+    useAssetStore.setState({ assets: [remote] });
+    useAssetStore.getState().updateAsset(remote.id, { title: "本地修改", ...pendingLibraryChange(remote) });
+    await flushAssetStorePersistence();
+    await useAssetStore.persist.rehydrate();
+    await initializeRemoteUserDataSession("batch-test-user");
+    let writes = 0;
+    apiClient.defaults.adapter = async (config) => {
+        if (config.method === "put") {
+            writes++;
+            remote = JSON.parse(config.data).asset;
+            throw new Error("回执丢失");
+        }
+        return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { asset: remote }, msg: "ok" } };
+    };
+    await expect(saveRemoteAssetNow(remote.id)).rejects.toThrow();
+    expect(remote.title).toBe("本地修改");
+    expect(remote).not.toHaveProperty("pendingLibraryUpload");
+    expect(remote).not.toHaveProperty("pendingLibraryBaseUpdatedAt");
+    expect(useAssetStore.getState().assets[0].pendingLibraryUpload).toBe(true);
+    await saveRemoteAssetNow(remote.id);
+    expect(writes).toBe(1);
+    expect(useAssetStore.getState().assets[0].pendingLibraryUpload).toBeUndefined();
+});
+
+test("远端版本改变时保留编辑草稿，不覆盖远端", async () => {
+    const original = asset("conflict");
+    const remote = { ...original, title: "其他设备", updatedAt: "2026-10-01T00:00:00.000Z" };
+    useAssetStore.setState({ assets: [{ ...original, ...pendingLibraryChange(original), title: "本地修改" }] });
+    await initializeRemoteUserDataSession("batch-test-user");
+    apiClient.defaults.adapter = async (config) => {
+        expect(config.method).toBe("get");
+        return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { asset: remote }, msg: "ok" } };
+    };
+    await expect(saveRemoteAssetNow(original.id)).rejects.toThrow("云端素材已变化");
+    expect(useAssetStore.getState().assets[0]).toMatchObject({ title: "本地修改", pendingLibraryUpload: true });
+});
+
 describe("素材批量删除", () => {
+    test("待同步文本可以导出，云端记录已删除时也不能把编辑草稿当作新上传取消", async () => {
+        setActiveUserScope("batch-test-user");
+        const original = asset("edited");
+        const draft = { ...original, ...pendingLibraryChange(original), title: "本地编辑" };
+        useAssetStore.setState({ assets: [draft] });
+        apiClient.defaults.adapter = async (config) => ({ config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { assets: [] }, msg: "ok" } });
+        expect(await loadAssetsForExport([draft.id], "batch-test-user")).toEqual([draft]);
+        await expect(cancelPendingLibraryUploads([draft.id])).rejects.toThrow("同步状态已变化");
+        expect(useAssetStore.getState().assets).toEqual([draft]);
+    });
+
     test("混合导出只查询云端项，取消上传不能删除已入库的记录", async () => {
         setActiveUserScope("batch-test-user");
         const pending: Asset = {

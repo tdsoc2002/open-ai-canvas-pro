@@ -19,6 +19,7 @@ export function AssetRenameModal({ asset, onClose, onSaved }: { asset: LibraryAs
             await loadAssetsForUse([asset.id], { refresh: true });
             const current = useAssetStore.getState().assets.find((item) => item.id === asset.id);
             if (!current) throw new Error("素材不存在，请刷新后重试");
+            if (current.pendingLibraryUpload) throw new Error("请先同步素材修改，再重命名");
             await upsertRemoteAsset({ ...current, title: name, updatedAt: new Date().toISOString() });
             useAssetStore.getState().updateAsset(asset.id, { title: name });
             await flushAssetStorePersistence();

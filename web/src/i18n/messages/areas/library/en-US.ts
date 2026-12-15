@@ -289,7 +289,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
             confirmDescription: "All assets in Trash and their files will be permanently deleted. This cannot be undone.",
             confirmOk: "Empty",
             empty: "Empty Trash",
-            retention: "Assets in Trash are permanently removed after {{days}} days. You can restore them anytime or delete them manually to free up space.",
+            retention: "After {{days}} days in Trash, unused assets are automatically deleted. Assets still in use are kept until their references are removed.",
             retentionForever: "Assets in Trash are currently kept forever. You can restore them or delete them permanently anytime.",
             emptyDescription: "Assets from deleted canvases or moved to Trash manually are kept here and can be restored anytime.",
         },

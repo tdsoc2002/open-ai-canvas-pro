@@ -14,6 +14,7 @@ import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics
 
 export function AuthSessionHydrator({ children }: { children: ReactNode }) {
     const hydrated = useUserStore((state) => state.hydrated);
+    const workspaceRecoveryFailed = useUserStore((state) => state.workspaceRecoveryFailed);
     const [recoveryFailed, setRecoveryFailed] = useState<"session" | "workspace" | PageResourceError | null>(null);
     const [retry, setRetry] = useState(0);
 
@@ -87,7 +88,7 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
         };
     }, [retry]);
 
-    if (recoveryFailed) {
+    if (recoveryFailed || workspaceRecoveryFailed) {
         const retryRestore = () => setRetry((value) => value + 1);
         if (recoveryFailed instanceof PageResourceError) return <PageResourceErrorState error={recoveryFailed} onRetry={retryRestore} />;
         return <WorkspaceErrorState title={recoveryFailed === "session" ? "登录状态恢复失败" : "工作区初始化失败"} description="工作区已暂停，请重试。" onRetry={retryRestore} />;

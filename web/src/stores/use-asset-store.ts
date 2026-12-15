@@ -60,6 +60,7 @@ export type ArkCertification = {
 
 type AssetBase<T extends AssetKind> = {
     pendingLibraryUpload?: boolean;
+    pendingLibraryBaseUpdatedAt?: string;
     id: string;
     kind: T;
     title: string;
@@ -494,8 +495,9 @@ export const useAssetStore = create<AssetStore>()(
             name: ASSET_STORE_KEY,
             storage: assetStorage,
             partialize: (state) => ({ assets: state.assets }) as StorageValue<AssetStore>["state"],
-            onRehydrateStorage: () => () => {
-                useAssetStore.setState({ hydrated: true });
+            onRehydrateStorage: () => (state, error) => {
+                if (error) console.warn("素材缓存读取失败", error);
+                if (state) withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ hydrated: true }));
             },
         },
     ),

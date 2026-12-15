@@ -76,6 +76,7 @@ func TestArchivedAssetDeletionRemovesCanvasHistoryReference(t *testing.T) {
 	asset := model.Asset{
 		ID: "archived-history-asset", UserID: "user-1", Title: "回收站历史素材",
 		Status: model.AssetVersionStatusArchived, PayloadJSON: `{"data":{"storageKey":"resource:archived-history-resource"}}`,
+		UpdatedAt: time.Now().Add(-45 * 24 * time.Hour),
 	}
 	snapshot := model.CanvasSnapshot{
 		ID: "archived-history-snapshot", CanvasID: "canvas", UserID: "user-1", Revision: 1,
@@ -88,7 +89,15 @@ func TestArchivedAssetDeletionRemovesCanvasHistoryReference(t *testing.T) {
 		}
 	}
 
-	// 回收站素材的删除不受画布历史快照拦截：历史索引被移除、快照正文保留、物理文件进入 Outbox。
+	// 同一份到期素材，自动清理必须保留历史索引和资源，手动删除才允许解除引用。
+	svc.cleanupExpiredArchivedAssets(nil)
+	if _, err := svc.repo.ResourceForUser(asset.UserID, resource.ID); err != nil {
+		t.Fatal(err)
+	}
+	var refs int64
+	if err := db.Model(&model.CanvasSnapshotResource{}).Where("snapshot_id = ? AND resource_id = ?", snapshot.ID, resource.ID).Count(&refs).Error; err != nil || refs != 1 {
+		t.Fatalf("history reference after automatic cleanup: count=%d err=%v", refs, err)
+	}
 	if err := svc.DeleteUserAsset("user-1", asset.ID); err != nil {
 		t.Fatalf("archived asset deletion failed: %v", err)
 	}

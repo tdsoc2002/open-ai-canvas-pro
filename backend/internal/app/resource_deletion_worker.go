@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 const resourceDeletionLease = 2 * time.Minute
@@ -22,7 +23,7 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 		s.backfillTaskResourceReferences(ctx)
 		s.drainResourceDeletionJobs(32)
 		s.cleanupExpiredTeamAssetPublications()
-		s.runPeriodicResourceCleanup()
+		after := s.runPeriodicResourceCleanup(nil)
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		lastPeriodicCleanup := time.Now()
@@ -35,7 +36,7 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 				s.drainResourceDeletionJobs(32)
 				s.cleanupExpiredTeamAssetPublications()
 				if time.Since(lastPeriodicCleanup) >= time.Hour {
-					s.runPeriodicResourceCleanup()
+					after = s.runPeriodicResourceCleanup(after)
 					lastPeriodicCleanup = time.Now()
 				}
 			}
@@ -43,13 +44,14 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 	})
 }
 
-func (s *Service) runPeriodicResourceCleanup() {
+func (s *Service) runPeriodicResourceCleanup(after *model.Asset) *model.Asset {
 	s.cleanupStaleAnnouncementImageDrafts()
-	s.cleanupExpiredArchivedAssets()
+	next := s.cleanupExpiredArchivedAssets(after)
 	s.cleanupDetachedResources()
 	if err := s.cleanupMediaStaging(); err != nil {
 		slog.Warn("media staging cleanup failed", "error", err)
 	}
+	return next
 }
 
 func (s *Service) backfillTaskResourceReferences(ctx context.Context) {
@@ -191,29 +193,28 @@ func (s *Service) cleanupDetachedUserResources(userID string, candidates []model
 	return nil
 }
 
-func (s *Service) cleanupExpiredArchivedAssets() {
+func (s *Service) cleanupExpiredArchivedAssets(after *model.Asset) *model.Asset {
 	policy, err := s.RuntimePolicy()
 	if err != nil {
-		return
+		return after
 	}
 	retentionDays := policy.Resource.RecycleBinRetentionDays
 	if retentionDays <= 0 {
-		return
+		return nil
 	}
 	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour)
-	expired, err := s.repo.FindExpiredArchivedAssets(cutoff, 100)
+	const batchSize = 100
+	expired, err := s.repo.FindExpiredArchivedAssets(cutoff, after, batchSize)
 	if err != nil {
 		log.Printf("expired archived assets query failed: %v", err)
-		return
+		return after
 	}
 	deleted := 0
 	for _, asset := range expired {
-		// 自动清理与用户手动删除走同一条强校验路径：先检查业务引用，
-		// 再以事务 + Outbox 删除资源记录和物理对象，不能从 repository 旁路。
 		err := (canvasHost{svc: s}).WithStorageLock(func() error {
 			return s.deleteAssetsWithResources(asset.UserID, []string{asset.ID}, false, &cutoff)
 		})
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, repository.ErrResourceCleanupStillReferenced) {
 			continue
 		}
 		if err != nil {
@@ -225,6 +226,11 @@ func (s *Service) cleanupExpiredArchivedAssets() {
 	if deleted > 0 {
 		slog.Info("recycle bin cleanup", "deleted", deleted, "retention_days", retentionDays)
 	}
+	// 仍被引用的素材会长期留在回收站，下一轮继续向后扫描，扫完再从头复查。
+	if len(expired) == batchSize {
+		return &expired[batchSize-1]
+	}
+	return nil
 }
 
 func (s *Service) drainResourceDeletionJobs(limit int) {

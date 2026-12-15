@@ -1,22 +1,21 @@
 import { getFeatureAvailability, type AuthSessionPayload } from "@/services/api/auth";
 import { projectImageParameters, imageParametersForSpec } from "./image-parameters";
 import { getModelCatalog, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog, type PublicLogicalModel } from "@/services/api/logical-models";
-import { localForageStorage } from "@/lib/localforage-storage";
 import { appQueryClient } from "@/lib/query-client";
 import { getTeam } from "@/services/api/teams";
 import { teamKeys } from "./team-query-keys";
 import { workspaceTeamId } from "./workspace-routes";
 import { assertCurrentUserSession, bindWorkspaceMembership, captureUserSession, isUserSessionInvalidated, scopedLocalStorage, setActiveUserScope, withUserScopedPersistenceSuppressed, type UserSessionSnapshot } from "@/lib/user-scope";
-import { CANVAS_STORE_KEY, flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
-import { CANVAS_HISTORY_STORE_KEY, useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
-import { ASSET_STORE_KEY, flushAssetStorePersistence, useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
+import { flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
+import { useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
+import { flushAssetStorePersistence, useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
 import { CONFIG_STORE_KEY, defaultConfig, normalizeConfigSnapshot, useConfigStore, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
-import { CREATION_PREFERENCES_STORE_KEY, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { defaultModelCapabilityConfig, STANDARD_IMAGE_SIZE_VALUES, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { isTextWire } from "@/lib/model-protocols";
 import { imageSizeConfigWithPresets } from "@/lib/image-size-presets";
 import { useUserStore } from "@/stores/use-user-store";
-import { PLUGIN_STORE_KEY, usePluginStore } from "@/stores/use-plugin-store";
+import { usePluginStore } from "@/stores/use-plugin-store";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { initializeRemoteUserDataSession, installRemoteUserDataAutoSync, resetRemoteUserDataSync, withRemoteUserDataSyncExclusive } from "@/services/user-data-sync";
 import { clearResourceAccessCache } from "@/services/api/resources";
@@ -79,10 +78,9 @@ export async function applyUserSession(payload: AuthSessionPayload, expectedSess
     useUserStore.getState().setReferralAvailable(payload.referralAvailable);
     useUserStore.getState().setUserGroup(payload.userGroup);
     installRemoteUserDataAutoSync();
-    try {
-        // 缓存恢复和同步基线必须先于工作区开放，防止生成/编辑抢跑，或被初始化误记为已同步。
-        const teamId = workspaceTeamId;
-        if (teamId && nextUserId) {
+    const teamId = workspaceTeamId;
+    if (teamId && nextUserId) {
+        try {
             // 恢复本地草稿及待同步日志前必须先确认本次成员身份。
             const team = await appQueryClient.fetchQuery({
                 queryKey: [...teamKeys.space(nextUserId, teamId), "detail"],
@@ -92,13 +90,23 @@ export async function applyUserSession(payload: AuthSessionPayload, expectedSess
             });
             if (!isCurrentSession(generation, nextUserId)) return;
             bindWorkspaceMembership(team.membershipId);
+        } catch (error) {
+            // 成员查询失败时由团队路由展示访问错误，不能读取未绑定成员的草稿。
+            if (isCurrentSession(generation, nextUserId)) {
+                console.warn("团队成员身份确认失败", error);
+                useUserStore.getState().setHydrated(true);
+            }
+            return;
         }
+    }
+    try {
         await hydrateUserSessionData(payload, generation);
     } catch (error) {
-        if (isCurrentSession(generation, nextUserId)) console.warn("用户工作区后台初始化失败，基础页面仍可继续", error);
-    } finally {
-        if (isCurrentSession(generation, nextUserId)) useUserStore.getState().setHydrated(true);
+        if (!isCurrentSession(generation, nextUserId)) return;
+        useUserStore.setState({ workspaceRecoveryFailed: true });
+        throw error;
     }
+    if (isCurrentSession(generation, nextUserId)) useUserStore.getState().setHydrated(true);
 }
 
 export function closeTeamWorkspace() {
@@ -127,16 +135,9 @@ function resetUserScopedMemory() {
 async function hydrateUserSessionData(payload: AuthSessionPayload, generation: number) {
     const startedAt = performance.now();
     const userId = payload.user?.id || "";
-    const [canvas, canvasHistory, assets, plugins] = await Promise.allSettled([
-        localForageStorage.getItem(CANVAS_STORE_KEY),
-        localForageStorage.getItem(CANVAS_HISTORY_STORE_KEY),
-        localForageStorage.getItem(ASSET_STORE_KEY),
-        localForageStorage.getItem(PLUGIN_STORE_KEY),
-    ]);
-    if (!isCurrentSession(generation, userId)) return;
+    // 切换前已清空旧内存。画布恢复会重放日志，不能再用恢复前的空快照覆盖结果。
     const persistedConfig = safeScopedStorageGet(CONFIG_STORE_KEY);
-    const persistedCreationPreferences = safeScopedStorageGet(CREATION_PREFERENCES_STORE_KEY);
-    await Promise.allSettled([
+    await Promise.all([
         useCanvasStore.persist.rehydrate(),
         useCanvasHistoryStore.persist.rehydrate(),
         useAssetStore.persist.rehydrate(),
@@ -145,12 +146,8 @@ async function hydrateUserSessionData(payload: AuthSessionPayload, generation: n
         useCreationPreferencesStore.persist.rehydrate(),
     ]);
     if (!isCurrentSession(generation, userId)) return;
-    // Zustand 在目标 scope 没有快照时会保留旧内存，必须显式恢复该 scope 的空状态。
-    if (!hasPersistedValue(canvas)) useCanvasStore.setState({ projects: [] });
-    if (!hasPersistedValue(canvasHistory)) useCanvasHistoryStore.setState({ deletedProjects: [] });
-    if (!hasPersistedValue(assets)) useAssetStore.setState({ assets: [] });
-    if (!hasPersistedValue(plugins)) usePluginStore.setState({ installations: [], runtimeStatuses: {}, pluginStates: {} });
-    if (!persistedCreationPreferences) useCreationPreferencesStore.setState({ preferences: {} });
+    // Zustand 会在内部捕获读取异常。只有成功恢复（含确实没有缓存）才能建立同步基线。
+    if (!useCanvasStore.persist.hasHydrated() || !useAssetStore.persist.hasHydrated()) throw new Error("本地画布或素材读取失败，请重试");
 
     if (userId) {
         await initializeRemoteUserDataSession(userId);
@@ -178,10 +175,6 @@ function isCurrentSession(generation: number, userId: string) {
 
 function isCurrentGeneration(generation: number) {
     return generation === sessionGeneration;
-}
-
-function hasPersistedValue(result: PromiseSettledResult<unknown>) {
-    return result.status === "fulfilled" && result.value !== null && result.value !== undefined;
 }
 
 function safeScopedStorageGet(key: string) {

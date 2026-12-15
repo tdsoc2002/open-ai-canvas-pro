@@ -289,7 +289,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
             confirmDescription: "Toutes les ressources de la corbeille et leurs fichiers seront définitivement supprimés. Action irréversible.",
             confirmOk: "Vider",
             empty: "Vider la corbeille",
-            retention: "Les ressources de la corbeille sont définitivement supprimées après {{days}} jours. Vous pouvez les restaurer à tout moment ou les supprimer manuellement pour libérer de l'espace.",
+            retention: "Après {{days}} jours dans la corbeille, les ressources inutilisées sont automatiquement supprimées. Celles encore utilisées sont conservées tant que des références subsistent.",
             retentionForever: "Les ressources de la corbeille sont actuellement conservées indéfiniment. Vous pouvez les restaurer ou les supprimer définitivement à tout moment.",
             emptyDescription: "Les ressources des canevas supprimés ou placées manuellement dans la corbeille sont conservées ici et peuvent être restaurées à tout moment.",
         },

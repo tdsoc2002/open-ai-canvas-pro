@@ -6,6 +6,7 @@ import type { ModelCatalogResponse } from "../src/services/api/logical-models";
 import { createModelChannel, defaultConfig, useConfigStore } from "../src/stores/use-config-store";
 import { useModelCatalogStore } from "../src/stores/use-model-catalog-store";
 import { useUserStore } from "../src/stores/use-user-store";
+import { useCanvasStore, withCanvasStorePersistenceSuppressed } from "../src/stores/canvas/use-canvas-store";
 
 function catalog(id: string): ModelCatalogResponse {
     return { source: "system", channels: [{ id, name: id, displayName: id, models: [] }] };
@@ -111,6 +112,25 @@ test("账号切换后迟到响应不会混入模型或结束新账号的加载",
     current.resolve(catalog("account-b"));
     await newRequest;
     expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["account-b"]);
+});
+
+test("画布缓存读取失败时暂停初始化，重试后保留恢复出来的画布", async () => {
+    const original = useCanvasStore.getState();
+    const storage = useCanvasStore.persist.getOptions().storage!;
+    const read = spyOn(storage, "getItem").mockRejectedValueOnce(new Error("读取失败"));
+    try {
+        await expect(applyUserSession({ user: null })).rejects.toThrow("本地画布或素材读取失败");
+        expect(useUserStore.getState()).toMatchObject({ hydrated: false, workspaceRecoveryFailed: true });
+        const id = withCanvasStorePersistenceSuppressed(() => useCanvasStore.getState().createDraftProject("恢复草稿"));
+        const project = useCanvasStore.getState().getDraftProject(id)!;
+        read.mockResolvedValueOnce({ state: { ...useCanvasStore.getState(), projects: [project] }, version: 0 });
+        await applyUserSession({ user: null });
+        expect(useUserStore.getState()).toMatchObject({ hydrated: true, workspaceRecoveryFailed: false });
+        expect(useCanvasStore.getState().projects.find((item) => item.id === id)?.title).toBe(project.title);
+    } finally {
+        read.mockRestore();
+        withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState(original));
+    }
 });
 
 test("首次会话缺少配置时，后台失败后仍可重试初始化模型目录", async () => {

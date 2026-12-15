@@ -397,7 +397,7 @@ export async function initializeRemoteUserDataSession(userId: string) {
         );
         remoteUserDataPhase = "ready";
         notifyRemoteUserDataReady();
-        if (pendingCanvasMutations.size) scheduleRemoteUserDataSync();
+        if (pendingCanvasMutations.size || useAssetStore.getState().assets.some((asset) => asset.pendingLibraryUpload)) scheduleRemoteUserDataSync();
     });
 }
 
@@ -697,6 +697,7 @@ function acceptRemoteAssets(remoteAssets: Asset[], refresh = false) {
     const current = new Map(useAssetStore.getState().assets.map((asset) => [asset.id, asset]));
     for (const asset of assets) {
         const local = current.get(asset.id);
+        if (local?.pendingLibraryUpload) continue;
         const baseline = acknowledgedAssets.get(asset.id);
         const dirty = local && !sameEntitySnapshot(baseline, local);
         if (dirty && !refresh) continue;
@@ -772,6 +773,7 @@ async function loadReferencedAssets(ids: Iterable<string>, refresh = false) {
 }
 
 function pendingImageKey(asset: Asset, scope: string) {
+    if (asset.kind === "text") return;
     if (asset.kind !== "image") throw new Error("待同步素材类型异常，请刷新后重新选择");
     const key = asset.data.storageKey;
     if (!key || resourceIdFromStorageKey(key)) return;
@@ -1214,7 +1216,7 @@ export function cancelPendingLibraryUploads(ids: string[]) {
         const remote = await readRemoteAssetBatches(ids);
         assertCurrentUserSession(session);
         const assets = useAssetStore.getState().assets;
-        const pending = new Map(assets.filter((asset) => asset.pendingLibraryUpload).map((asset) => [asset.id, asset]));
+        const pending = new Map(assets.filter((asset) => asset.pendingLibraryUpload && !asset.pendingLibraryBaseUpdatedAt).map((asset) => [asset.id, asset]));
         if (remote.length || ids.some((id) => !pending.has(id) || verifiedAssets.has(id) || acknowledgedAssets.has(id))) {
             throw new Error("素材同步状态已变化，请刷新后重新选择");
         }
@@ -1869,6 +1871,20 @@ async function reconcileCanvasLocalEdits(id: string, retry?: { rejected: Pending
     return project;
 }
 
+async function libraryAssetNeedsWrite(payload: Asset, baseUpdatedAt?: string) {
+    let remote: Asset;
+    try {
+        remote = (await getRemoteAsset(payload.id)).asset;
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404 && !baseUpdatedAt) return true;
+        throw error;
+    }
+    // 写入成功但回执丢失时，按上传后的内容确认，不能把未确认的编辑当成新素材覆盖远端。
+    if (canonicalize(parseAssetRecordList([remote])[0]) === canonicalize(payload)) return false;
+    if (baseUpdatedAt && Date.parse(remote.updatedAt) === Date.parse(baseUpdatedAt)) return true;
+    throw Object.assign(new Error("云端素材已变化，已保留本地修改，请核对后再保存"), { permanent: true });
+}
+
 async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, string>) {
     const epoch = sessionEpoch;
     const requireCurrentSession = () => {
@@ -1878,6 +1894,7 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
     const mergedAssets = new Map<string, Asset>();
     const assetSyncEpoch = sessionEpoch;
     for (const source of dirtyAssets) {
+        if (source.pendingLibraryUpload) continue;
         const baseline = acknowledgedAssets.get(source.id);
         if (!baseline) {
             // 空缓存重建后也可能已有用户编辑；用实际生成默认值三方合并，不能整笔覆盖。
@@ -1965,6 +1982,7 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
 
     if (incrementalSession) {
         for (const source of dirtyAssets) {
+            if (source.pendingLibraryUpload) continue;
             const baseline = acknowledgedAssets.get(source.id);
             if (!baseline || verifiedAssets.has(source.id)) continue;
             const { asset } = await getRemoteAsset(source.id);
@@ -1984,13 +2002,24 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
         const remotePayload = await ensureRemoteResourceReferences(assetForRemoteSync(source), uploaded);
         if (source.kind === "image" && remotePayload.kind === "image" && source.coverUrl === source.data.dataUrl) remotePayload.coverUrl = remotePayload.data.dataUrl;
         requireCurrentSession();
-        await upsertRemoteAsset(remotePayload);
+        const needsWrite = !source.pendingLibraryUpload || (await libraryAssetNeedsWrite(remotePayload, source.pendingLibraryBaseUpdatedAt));
         requireCurrentSession();
+        if (needsWrite) {
+            await upsertRemoteAsset(remotePayload);
+            requireCurrentSession();
+        }
         if (source.pendingLibraryUpload) {
             const confirmed = { ...source };
             delete confirmed.pendingLibraryUpload;
+            delete confirmed.pendingLibraryBaseUpdatedAt;
             acknowledgedAssets.set(source.id, confirmed);
-            useAssetStore.setState((state) => ({ assets: state.assets.map((item) => (item === source ? confirmed : item)) }));
+            useAssetStore.setState((state) => ({
+                assets: state.assets.map((item) => {
+                    if (item === source) return confirmed;
+                    if (item.id === source.id && item.pendingLibraryUpload) return { ...item, pendingLibraryBaseUpdatedAt: source.updatedAt };
+                    return item;
+                }),
+            }));
         } else {
             acknowledgedAssets.set(source.id, source);
         }

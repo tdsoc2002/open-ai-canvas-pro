@@ -24,7 +24,7 @@ export function formatExpirationHint(updatedAt: string, retentionDays: number) {
     const expireTime = updatedTime + retentionDays * 24 * 60 * 60 * 1000;
     const remainingMs = expireTime - Date.now();
     const remainingDays = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
-    if (remainingDays <= 0) return "即将彻底清除";
+    if (remainingDays <= 0) return "已到期，仍被引用时保留";
     if (remainingDays === 1) return "剩余 1 天过期";
     return `剩余 ${remainingDays} 天过期`;
 }
@@ -34,7 +34,7 @@ export function formatExpirationDate(updatedAt: string, retentionDays: number) {
     const updatedTime = new Date(updatedAt).getTime();
     if (!Number.isFinite(updatedTime)) return "";
     const expireDate = new Date(updatedTime + retentionDays * 24 * 60 * 60 * 1000);
-    return `预计于 ${expireDate.getFullYear()}-${String(expireDate.getMonth() + 1).padStart(2, "0")}-${String(expireDate.getDate()).padStart(2, "0")} 彻底清除`;
+    return `保留期至 ${expireDate.getFullYear()}-${String(expireDate.getMonth() + 1).padStart(2, "0")}-${String(expireDate.getDate()).padStart(2, "0")}，到期后仅清理未被引用的素材`;
 }
 
 export function AssetCard({

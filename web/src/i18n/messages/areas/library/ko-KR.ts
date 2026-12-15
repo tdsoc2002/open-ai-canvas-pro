@@ -289,7 +289,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
             confirmDescription: "휴지통의 모든 소재와 해당 파일이 영구 삭제되며 복구할 수 없습니다.",
             confirmOk: "비우기",
             empty: "휴지통 비우기",
-            retention: "휴지통의 소재는 {{days}}일 후 자동으로 영구 삭제됩니다. 언제든지 소재를 복원하거나 직접 영구 삭제해 공간을 확보할 수 있습니다.",
+            retention: "휴지통으로 이동한 지 {{days}}일이 지나면 사용하지 않는 소재가 자동 삭제됩니다. 사용 중인 소재는 참조가 모두 해제될 때까지 보관됩니다.",
             retentionForever: "휴지통의 소재는 현재 영구 보관으로 설정되어 있습니다. 언제든지 복원하거나 직접 영구 삭제할 수 있습니다.",
             emptyDescription: "삭제한 캔버스의 소재나 직접 휴지통으로 옮긴 소재는 여기에 임시 보관되며, 필요할 때 언제든지 복원할 수 있습니다.",
         },

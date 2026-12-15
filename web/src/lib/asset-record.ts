@@ -30,7 +30,7 @@ export function parseAssetRecord(value: unknown): Asset {
     const category = value.category === undefined ? undefined : parseAssetCategory(value.category);
     const data = requireRecord(value.data, "data");
     const base = {
-        ...(value.pendingLibraryUpload === true ? { pendingLibraryUpload: true } : {}),
+        ...(value.pendingLibraryUpload === true ? { pendingLibraryUpload: true, pendingLibraryBaseUpdatedAt: optionalTrimmedString(value, "pendingLibraryBaseUpdatedAt") } : {}),
         id,
         title,
         coverUrl,

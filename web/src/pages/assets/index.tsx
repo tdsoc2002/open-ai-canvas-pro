@@ -34,6 +34,7 @@ import { arkPortraitOverviewQueryKey, getArkPortraitOverview } from "@/services/
 import { useArkLibraryReconcile } from "@/hooks/use-ark-library-reconcile";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { pendingLibraryChange } from "@/lib/asset-remote-sync";
 import { arkLibraryProgressMap } from "@/lib/ark-assets";
 import { ARK_ASSET_CATEGORY, ASSET_ASSIGNABLE_CATEGORY_OPTIONS, ASSET_CATEGORY_LABELS, ASSET_CATEGORY_OPTIONS, defaultAssetCategoryForKind, normalizeAssetCategory } from "@/lib/asset-category";
 import { downloadBrowserMedia } from "@/services/browser-download";
@@ -271,7 +272,11 @@ export default function AssetsPage() {
     const pendingUploads = useMemo(() => filteredAssets.filter((asset) => asset.pendingLibraryUpload), [filteredAssets]);
     const visibleAssets = useMemo(() => {
         if (!useRemotePage) return localVisibleAssets;
-        if (page !== 1 || !pendingUploads.length) return remotePageAssets;
+        if (!pendingUploads.length) return remotePageAssets;
+        if (page !== 1) {
+            const pending = new Map(pendingUploads.map((asset) => [asset.id, asset]));
+            return remotePageAssets.map((asset) => pending.get(asset.id) ?? asset);
+        }
         const pendingIds = new Set(pendingUploads.map((asset) => asset.id));
         return [...pendingUploads, ...remotePageAssets.filter((asset) => !pendingIds.has(asset.id))];
     }, [useRemotePage, remotePageAssets, localVisibleAssets, page, pendingUploads]);
@@ -284,6 +289,7 @@ export default function AssetsPage() {
     };
     const canArchiveSelection = selectedIds.every(canArchive);
     const pendingIds = useMemo(() => new Set(validAssets.filter((asset) => asset.pendingLibraryUpload).map((asset) => asset.id)), [validAssets]);
+    const hasPendingEdit = validAssets.some((asset) => asset.pendingLibraryBaseUpdatedAt && selectedIds.includes(asset.id));
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const selectionMode = selecting || selectedIds.length > 0;
     const totalAssets = useRemotePage ? remoteTotal : filteredAssets.length;
@@ -435,7 +441,7 @@ export default function AssetsPage() {
         let editableAsset = useAssetStore.getState().assets.find((item) => item.id === asset.id);
         // 服务端会直接改写素材（方舟认证通过后移入「方舟认证」分类）；列表里的版本更新时先刷新本机副本，避免拿旧版本编辑。
         const remoteNewer = Boolean(editableAsset && Date.parse(asset.updatedAt) > Date.parse(editableAsset.updatedAt));
-        if (!editableAsset || remoteNewer) {
+        if (!editableAsset || (remoteNewer && !editableAsset.pendingLibraryUpload)) {
             try {
                 // 分页卡片是轻量 DTO，编辑前补齐完整记录，避免保存时覆盖远端 metadata。
                 await loadAssetsForUse([asset.id], remoteNewer ? { refresh: true } : undefined);
@@ -503,6 +509,7 @@ export default function AssetsPage() {
         const keptCertification = certification && !certificationLost ? certification : undefined;
         const restoredCategory = normalizeAssetCategory(certification?.previousCategory, defaultAssetCategoryForKind(values.kind));
         const base = {
+            ...(userId ? pendingLibraryChange(editingAsset ?? undefined) : {}),
             title: values.title.trim(),
             category: certificationLost ? (restoredCategory === ARK_ASSET_CATEGORY ? defaultAssetCategoryForKind(values.kind) : restoredCategory) : keptCertification ? ARK_ASSET_CATEGORY : values.category,
             folderId: values.folderId || undefined,
@@ -521,7 +528,7 @@ export default function AssetsPage() {
         if (values.kind === "text") {
             asset = { ...base, kind: "text", data: { content: (values.content || "").trim() } };
         } else {
-            asset = { ...base, kind: "image", data: imageData, pendingLibraryUpload: Boolean(userId && (!editingAsset || editingAsset.pendingLibraryUpload)) };
+            asset = { ...base, kind: "image", data: imageData };
         }
 
         if (editingAsset) updateAsset(editingAsset.id, asset);
@@ -1023,7 +1030,11 @@ export default function AssetsPage() {
                                 onRestore={canArchiveSelection ? () => void changeAssetStatus(selectedIds, "confirmed") : undefined}
                                 onArchive={canArchiveSelection ? () => setBatchArchiveOpen(true) : undefined}
                                 localDeleteOnly={!canPurge}
-                                onDelete={canPurge || selectedIds.some((id) => pendingIds.has(id)) ? () => setBatchDeletion({ local: selectedIds.filter((id) => pendingIds.has(id)), remote: selectedIds.filter((id) => !pendingIds.has(id)) }) : undefined}
+                                onDelete={
+                                    !hasPendingEdit && (canPurge || selectedIds.some((id) => pendingIds.has(id)))
+                                        ? () => setBatchDeletion({ local: selectedIds.filter((id) => pendingIds.has(id)), remote: selectedIds.filter((id) => !pendingIds.has(id)) })
+                                        : undefined
+                                }
                             />
                         ) : null}
                         {userId && !visibleAssets.length && assetPageQuery.isPending ? (
@@ -1053,12 +1064,12 @@ export default function AssetsPage() {
                                                 onSelect={(selected, range) => selectAsset(asset.id, selected, range)}
                                                 onOpen={() => setPreviewAsset(asset)}
                                                 onEdit={() => void openEdit(asset)}
-                                                onRename={() => setRenamingAsset(asset)}
+                                                onRename={asset.pendingLibraryUpload ? undefined : () => setRenamingAsset(asset)}
                                                 onCopy={copyAssetText}
                                                 onDownload={downloadImage}
                                                 onRestore={canArchive(asset.id) ? () => void changeAssetStatus([asset.id], "confirmed") : undefined}
                                                 onArchive={canArchive(asset.id) ? () => setArchivingAsset(asset) : undefined}
-                                                onDelete={canPurge || asset.pendingLibraryUpload ? () => setDeletingAsset(asset) : undefined}
+                                                onDelete={!asset.pendingLibraryBaseUpdatedAt && (canPurge || asset.pendingLibraryUpload) ? () => setDeletingAsset(asset) : undefined}
                                                 onRetryUpload={asset.pendingLibraryUpload ? () => void retryUpload(asset.id) : undefined}
                                                 syncing={batchWorking}
                                                 folderOptions={folderSelectOptions}

@@ -68,6 +68,7 @@ export const defaultFeatureAvailability: FeatureAvailability = {
 
 type UserStore = {
     hydrated: boolean;
+    workspaceRecoveryFailed: boolean;
     user: LocalUser | null;
     runtimeLimits: RuntimeLimits;
     drawingEngine: CanvasDrawingEngineSetting;
@@ -89,6 +90,7 @@ const defaultRuntimeLimits: RuntimeLimits = { activeTaskLimit: 16, resourceUploa
 
 export const useUserStore = create<UserStore>()((set) => ({
     hydrated: false,
+    workspaceRecoveryFailed: false,
     user: null,
     runtimeLimits: defaultRuntimeLimits,
     drawingEngine: { defaultEngine: DEFAULT_DRAWING_ENGINE },
@@ -101,7 +103,7 @@ export const useUserStore = create<UserStore>()((set) => ({
     setFeatures: (features) => set({ features: features ? { ...defaultFeatureAvailability, ...features } : defaultFeatureAvailability }),
     setReferralAvailable: (available) => set({ referralAvailable: Boolean(available) }),
     setUserGroup: (userGroup) => set({ userGroup: userGroup || null }),
-    setHydrated: (hydrated) => set({ hydrated }),
+    setHydrated: (hydrated) => set({ hydrated, workspaceRecoveryFailed: false }),
     clearSession: () =>
         set({
             user: null,

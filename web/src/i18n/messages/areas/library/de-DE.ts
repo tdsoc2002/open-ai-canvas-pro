@@ -289,7 +289,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
             confirmDescription: "Alle Assets im Papierkorb und ihre Dateien werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
             confirmOk: "Leeren",
             empty: "Papierkorb leeren",
-            retention: "Assets im Papierkorb werden nach {{days}} Tagen automatisch endgültig gelöscht. Sie können sie jederzeit wiederherstellen oder manuell löschen, um Speicherplatz freizugeben.",
+            retention: "Nach {{days}} Tagen im Papierkorb werden ungenutzte Assets automatisch gelöscht. Verwendete Assets bleiben erhalten, bis alle Verweise entfernt wurden.",
             retentionForever: "Assets im Papierkorb werden derzeit dauerhaft aufbewahrt. Sie können sie jederzeit wiederherstellen oder endgültig löschen.",
             emptyDescription: "Assets aus gelöschten Canvas oder manuell in den Papierkorb verschobene Assets werden hier aufbewahrt und können jederzeit wiederhergestellt werden.",
         },

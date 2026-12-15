@@ -288,7 +288,7 @@ export const zhCN = {
             confirmDescription: "清空后所有回收站素材及其文件将被彻底永久删除，不可恢复。",
             confirmOk: "清空",
             empty: "清空回收站",
-            retention: "回收站内的素材将在 {{days}} 天后自动彻底清除。您可以随时还原素材，或手动彻底删除释放空间。",
+            retention: "移入回收站满 {{days}} 天后，系统会自动清理未被引用的素材。仍在使用的素材会保留至引用解除。",
             retentionForever: "回收站内的素材当前设置为永久保留，您可以随时还原素材或手动彻底清除。",
             emptyDescription: "删除画布或手动移入回收站的素材会暂存到这里，可在需要时随时还原。",
         },

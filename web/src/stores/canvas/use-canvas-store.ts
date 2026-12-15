@@ -870,8 +870,9 @@ export const useCanvasStore = create<CanvasStore>()(
                 ({
                     projects: state.projects,
                 }) as StorageValue<CanvasStore>["state"],
-            onRehydrateStorage: () => () => {
-                useCanvasStore.setState({ hydrated: true });
+            onRehydrateStorage: () => (state, error) => {
+                if (error) console.warn("画布缓存读取失败", error);
+                if (state) withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState({ hydrated: true }));
             },
         },
     ),

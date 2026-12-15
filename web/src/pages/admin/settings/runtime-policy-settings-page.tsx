@@ -34,7 +34,7 @@ const resourceFields: PolicyField[] = [
     { group: "resource", name: "canvasCount", label: "画布数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断画布写入。", unit: "个", max: 999_999_999 },
     { group: "resource", name: "taskCount", label: "任务历史数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断任务写入。", unit: "条", max: 999_999_999 },
     { group: "resource", name: "apiCallLogCount", label: "请求日志数量参考值", extra: "仅用于管理员查看用量，不会因达到该数值阻断请求日志写入。", unit: "条", max: 999_999_999 },
-    { group: "resource", name: "recycleBinRetentionDays", label: "回收站自动清理时间", extra: "素材移入回收站后自动彻底删除的天数，0 表示不自动清理。", unit: "天", min: 0, max: 365 },
+    { group: "resource", name: "recycleBinRetentionDays", label: "回收站自动清理时间", extra: "保留期满后仅清理未被引用的素材，0 表示不自动清理。", unit: "天", min: 0, max: 365 },
 ];
 
 const storageFields: PolicyField[] = [

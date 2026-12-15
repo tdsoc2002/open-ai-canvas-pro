@@ -142,7 +142,8 @@ func (r *Repository) ResourceReferenceSnapshot(userID string, excludingAssetID s
 func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, excludingAssetIDs []string, resourceIDs []string) (ResourceReferenceSnapshot, error) {
 	snapshot := ResourceReferenceSnapshot{Documents: []ResourceReferenceDocument{}, Direct: []ResourceDirectReference{}}
 	_, team := model.TeamIDFromContentKey(userID)
-	if len(resourceIDs) == 0 && (!team || len(excludingAssetIDs) == 0) {
+	checkAssetIDs := len(excludingAssetIDs) > 0 && excludingAssetIDs[0] != ""
+	if len(resourceIDs) == 0 && !checkAssetIDs {
 		return snapshot, nil
 	}
 	history, err := r.CanvasHistoryResourceReferences(resourceIDs)
@@ -224,7 +225,7 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 	for _, canvas := range canvases {
 		snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "画布", ID: canvas.ID, Title: canvas.Title, PrimaryJSON: canvas.PayloadJSON})
 	}
-	if team && len(excludingAssetIDs) != 0 {
+	if checkAssetIDs {
 		var snapshots []model.CanvasSnapshot
 		if err := r.db.Select("id, title, payload_json").Where("user_id = ? AND payload_json LIKE ?", userID, `%"assetId"%`).Find(&snapshots).Error; err != nil {
 			return snapshot, err
@@ -243,18 +244,21 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 			message.Kind = "创作对话"
 			snapshot.Documents = append(snapshot.Documents, message)
 		}
-	}
 
-	if team && len(excludingAssetIDs) > 0 && excludingAssetIDs[0] != "" {
-		// Team asset deletion also needs assetId references in the task documents.
+		// 资源索引不包含仅用 assetId 绑定的素材。
 		var tasks []model.Task
-		if err := r.db.Select("id", "prompt", "status", "input_json", "result_json").Where("user_id = ?", userID).Find(&tasks).Error; err != nil {
+		query := r.db.Select("id", "prompt", "status", "input_json", "result_json").Where("user_id = ?", userID)
+		if !team {
+			query = query.Where("(input_json LIKE ? OR result_json LIKE ?)", `%"assetId"%`, `%"assetId"%`)
+		}
+		if err := query.Find(&tasks).Error; err != nil {
 			return snapshot, err
 		}
 		for _, task := range tasks {
 			snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务", ID: task.ID, Title: task.Prompt, PrimaryJSON: task.InputJSON, SecondaryJSON: task.ResultJSON, TaskStatus: task.Status})
 		}
-	} else {
+	}
+	if !team || !checkAssetIDs {
 		references, err := r.taskResourceReferences(userID, resourceIDs)
 		if err != nil {
 			return snapshot, err
@@ -525,7 +529,7 @@ func (r *Repository) DeleteAssetsAndResources(userID string, assetIDs []string, 
 }
 
 func (r *Repository) DeleteExpiredAssetAndResources(userID, assetID string, resourceIDs []string, deletionJobs []model.ResourceDeletionJob, cutoff time.Time) error {
-	return r.deleteAssetsAndResources(userID, []string{assetID}, resourceIDs, deletionJobs, true, &cutoff)
+	return r.deleteAssetsAndResources(userID, []string{assetID}, resourceIDs, deletionJobs, false, &cutoff)
 }
 
 func (r *Repository) deleteAssetsAndResources(userID string, assetIDs []string, resourceIDs []string, deletionJobs []model.ResourceDeletionJob, deleteReferencedResources bool, archiveBefore *time.Time) error {
@@ -584,7 +588,7 @@ func (r *Repository) deleteAssetsAndResources(userID string, assetIDs []string, 
 				return err
 			}
 			for _, reference := range references {
-				if reference.BlocksAssetDelete() {
+				if archiveBefore != nil || reference.BlocksAssetDelete() {
 					return ErrResourceCleanupStillReferenced
 				}
 			}

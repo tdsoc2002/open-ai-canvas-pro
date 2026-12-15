@@ -50,26 +50,17 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 	if archiveBefore != nil && (assetRecords[0].Status != model.AssetVersionStatusArchived || assetRecords[0].UpdatedAt.After(*archiveBefore)) {
 		return gorm.ErrRecordNotFound
 	}
-	// 删除语义（产品约定，勿收紧）：
-	//   - purge=true 是用户在素材库确认后的「彻底删除」（单个 DELETE、批量删除、清空回收站），
-	//     不因画布、任务、项目或画布历史快照仍引用而拒绝；旧引用随之失效，画布保存时由
-	//     由统一 operations 提交前的资源完整性校验修复断链。
-	//   - purge=false 是内部普通删除：回收站（archived）素材同样直接删除，其余素材保留引用保护。
-	//   - 无论哪种，被其他素材复用的资源与物理对象都保留，物理删除一律经 Outbox 异步执行。
-	deleteReferencedResources := purge
+	// 到期清理和团队空间始终检查引用。个人手动彻底删除和内部删除已归档素材沿用原有语义。
 	_, team := model.TeamIDFromContentKey(userID)
+	deleteReferencedResources := archiveBefore == nil && !team && (purge || assetRecords[0].Status == model.AssetVersionStatusArchived)
 	if team {
 		for _, asset := range assetRecords {
 			if asset.Status != model.AssetVersionStatusArchived {
 				return BadAuthRequest("请先归档素材，再执行清理")
 			}
 		}
-		deleteReferencedResources = false
-	} else if !purge {
-		if len(assetRecords) != 1 {
-			return BadAuthRequest("普通删除仅支持单个素材")
-		}
-		deleteReferencedResources = assetRecords[0].Status == model.AssetVersionStatusArchived
+	} else if !purge && len(assetRecords) != 1 {
+		return BadAuthRequest("普通删除仅支持单个素材")
 	}
 	versions, representations, err := s.repo.AssetsResourceRecords(assetIDs)
 	if err != nil {
@@ -120,7 +111,7 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 			}
 		}
 	}
-	if len(ownedIDs) > 0 || team {
+	if len(ownedIDs) > 0 || !deleteReferencedResources {
 		retained, retainedErr := s.repo.OfficialRecommendationResourceIDs()
 		if retainedErr != nil {
 			return retainedErr
@@ -155,7 +146,7 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 		sharedAssetResourceIDs := map[string]struct{}{}
 		for _, reference := range snapshot.Direct {
 			if _, exists := ownedIDSet[reference.ResourceID]; exists {
-				if reference.Kind == "任务" && !reference.BlocksAssetDelete() {
+				if archiveBefore == nil && reference.Kind == "任务" && !reference.BlocksAssetDelete() {
 					continue
 				}
 				if reference.Kind == repository.APICallLogResourceReferenceKind && deleteReferencedResources {
@@ -172,18 +163,19 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 			}
 		}
 		for _, document := range snapshot.Documents {
-			// 已结束任务的输出和日志仅记录生成历史，不构成素材占用。
-			// 仅在素材删除时放行；孤儿清理仍保留尚未入库的任务产物。
-			switch document.TaskStatus {
-			case model.TaskStatusSucceeded, model.TaskStatusFailed, model.TaskStatusCancelled:
-				if document.Kind == "任务日志" || document.Kind == "任务结果" {
-					continue
-				}
-				if document.Kind == "任务" {
-					document.SecondaryJSON = ""
+			// 自动清理也要保留生成历史中的产物。只有手动删除才忽略已结束任务的输出和日志。
+			if archiveBefore == nil {
+				switch document.TaskStatus {
+				case model.TaskStatusSucceeded, model.TaskStatusFailed, model.TaskStatusCancelled:
+					if document.Kind == "任务日志" || document.Kind == "任务结果" {
+						continue
+					}
+					if document.Kind == "任务" {
+						document.SecondaryJSON = ""
+					}
 				}
 			}
-			if team {
+			if !deleteReferencedResources {
 				for _, raw := range []string{document.PrimaryJSON, document.SecondaryJSON} {
 					found, err := referencesWorkspaceAsset(raw, seen)
 					if err != nil {
@@ -222,6 +214,9 @@ func (s *Service) deleteAssetsWithResources(userID string, ids []string, purge b
 		}
 	}
 	if message := resourceOccupiedMessage(usages); message != "" {
+		if archiveBefore != nil {
+			return repository.ErrResourceCleanupStillReferenced
+		}
 		if team {
 			return teamError(409, "team_asset_referenced", message)
 		}

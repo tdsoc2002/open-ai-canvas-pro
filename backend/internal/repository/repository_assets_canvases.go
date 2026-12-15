@@ -76,15 +76,16 @@ func (r *Repository) DeleteAsset(userID string, id string) error {
 	return r.DeleteAssetAndResources(userID, id, nil, nil, false)
 }
 
-func (r *Repository) FindExpiredArchivedAssets(cutoff time.Time, limit int) ([]model.Asset, error) {
+func (r *Repository) FindExpiredArchivedAssets(cutoff time.Time, after *model.Asset, limit int) ([]model.Asset, error) {
 	var assets []model.Asset
 	if limit <= 0 {
 		limit = 100
 	}
-	err := r.db.Where("status = ? AND updated_at <= ? AND user_id NOT LIKE ?", model.AssetVersionStatusArchived, cutoff, model.TeamContentKey("%")).
-		Order("updated_at asc, id asc").
-		Limit(limit).
-		Find(&assets).Error
+	query := r.db.Select("id", "user_id", "updated_at").Where("status = ? AND updated_at <= ? AND user_id NOT LIKE ?", model.AssetVersionStatusArchived, cutoff, model.TeamContentKey("%"))
+	if after != nil {
+		query = query.Where("(updated_at > ? OR (updated_at = ? AND id > ?))", after.UpdatedAt, after.UpdatedAt, after.ID)
+	}
+	err := query.Order("updated_at asc, id asc").Limit(limit).Find(&assets).Error
 	return assets, err
 }
 
