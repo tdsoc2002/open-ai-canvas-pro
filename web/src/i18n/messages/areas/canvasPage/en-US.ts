@@ -293,7 +293,10 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         savedLocalProjectSync: "Saved to local assets; syncing to cloud project assets",
         savedLocalAssetSync: "Saved to local assets; syncing to the cloud",
         addedToProject: "Added to project assets",
-        addedToMyAssets: "Added to My Assets",
+        assetCategoryNotSaved: "Set to “{{category}}”. Not yet saved to the asset library.",
+        saveToLibrary: "Save to library",
+        savedToLibrary: "Saved to the asset library",
+        assetCategoryPending: "Category saved locally. Sync pending.",
         saveAssetFailed: "Failed to save the asset",
     },
     retry: {

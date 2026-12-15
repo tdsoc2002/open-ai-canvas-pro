@@ -293,7 +293,10 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         savedLocalProjectSync: "로컬 에셋에 저장했습니다. 클라우드 프로젝트 에셋을 자동 동기화 중입니다",
         savedLocalAssetSync: "로컬 에셋에 저장했습니다. 클라우드 에셋을 자동 동기화 중입니다",
         addedToProject: "프로젝트 에셋에 추가했습니다",
-        addedToMyAssets: "내 에셋에 추가했습니다",
+        assetCategoryNotSaved: "‘{{category}}’(으)로 설정했지만 아직 에셋 라이브러리에 저장하지 않았습니다.",
+        saveToLibrary: "라이브러리에 저장",
+        savedToLibrary: "에셋 라이브러리에 저장했습니다",
+        assetCategoryPending: "분류를 로컬에 저장했습니다. 동기화 대기 중입니다.",
         saveAssetFailed: "에셋 저장 실패",
     },
     retry: {

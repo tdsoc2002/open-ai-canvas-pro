@@ -293,7 +293,10 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         savedLocalProjectSync: "Enregistré dans les éléments locaux, synchronisation des ressources du projet en cours",
         savedLocalAssetSync: "Enregistré dans les éléments locaux, synchronisation cloud en cours",
         addedToProject: "Ajouté aux ressources du projet",
-        addedToMyAssets: "Ajouté à Mes éléments",
+        assetCategoryNotSaved: "Catégorie « {{category}} » définie. Pas encore enregistré dans la bibliothèque.",
+        saveToLibrary: "Enregistrer dans la bibliothèque",
+        savedToLibrary: "Enregistré dans la bibliothèque",
+        assetCategoryPending: "Catégorie enregistrée localement. Synchronisation en attente.",
         saveAssetFailed: "Échec de l’enregistrement de l’élément",
     },
     retry: {

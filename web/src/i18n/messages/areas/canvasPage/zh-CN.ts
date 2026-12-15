@@ -292,7 +292,10 @@ export const zhCN = {
         savedLocalProjectSync: "已保存到本地素材，云端项目资产正在自动同步",
         savedLocalAssetSync: "已保存到本地素材，云端素材正在自动同步",
         addedToProject: "已加入项目资产",
-        addedToMyAssets: "已加入我的素材",
+        assetCategoryNotSaved: "已设为「{{category}}」，尚未保存到素材库",
+        saveToLibrary: "保存到素材库",
+        savedToLibrary: "已保存到素材库",
+        assetCategoryPending: "分类已保存在本机，尚未同步",
         saveAssetFailed: "素材保存失败",
     },
     retry: {

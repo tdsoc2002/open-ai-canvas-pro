@@ -293,7 +293,10 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         savedLocalProjectSync: "ローカル素材に保存しました。クラウドのプロジェクト素材を自動同期中です",
         savedLocalAssetSync: "ローカル素材に保存しました。クラウド素材を自動同期中です",
         addedToProject: "プロジェクト素材に追加しました",
-        addedToMyAssets: "マイ素材に追加しました",
+        assetCategoryNotSaved: "「{{category}}」に設定しました。素材ライブラリには未保存です。",
+        saveToLibrary: "素材ライブラリに保存",
+        savedToLibrary: "素材ライブラリに保存しました",
+        assetCategoryPending: "分類はローカルに保存され、同期待ちです。",
         saveAssetFailed: "素材の保存に失敗しました",
     },
     retry: {

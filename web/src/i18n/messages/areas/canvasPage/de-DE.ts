@@ -293,7 +293,10 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         savedLocalProjectSync: "Lokal gespeichert, Projekt-Assets werden in der Cloud synchronisiert",
         savedLocalAssetSync: "Lokal gespeichert, Assets werden in der Cloud synchronisiert",
         addedToProject: "Zu den Projekt-Assets hinzugefügt",
-        addedToMyAssets: "Zu „Meine Assets“ hinzugefügt",
+        assetCategoryNotSaved: "Als „{{category}}“ kategorisiert. Noch nicht in der Mediathek gespeichert.",
+        saveToLibrary: "In Mediathek speichern",
+        savedToLibrary: "In der Mediathek gespeichert",
+        assetCategoryPending: "Kategorie lokal gespeichert. Synchronisierung steht aus.",
         saveAssetFailed: "Asset konnte nicht gespeichert werden",
     },
     retry: {

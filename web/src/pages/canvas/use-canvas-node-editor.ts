@@ -1,9 +1,12 @@
 import { translate } from "@/i18n";
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { createElement, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
+import { App, Button } from "antd";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { assetCategoryLabel } from "@/lib/asset-category";
+import { isAssetInLibrary } from "@/lib/asset-library-membership";
+import { useAssetStore } from "@/stores/use-asset-store";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { buildCanvasMediaDownloadFileName, canDownloadCanvasNodeMedia, canvasMediaFileExtension, downloadImageConvertedToFormat, isCanvasMediaCompositePending, preferredImageDownloadFormat, withFileExtension } from "@/lib/canvas/canvas-media-download";
 import { resourceIdFromStorageKey, resourceFileUrl } from "@/services/api/resources";
@@ -254,6 +257,34 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
         [canvasId, nodesRef, setNodes],
     );
 
+    const saveNodeAsset = useCallback(
+        async (node: CanvasNodeData) => {
+            if (node.metadata?.imageLayerGroup?.compositeStatus && node.metadata.imageLayerGroup.compositeStatus !== "ready") {
+                message.warning(translate("canvasPage.nodeEditor.waitCompositeSave"));
+                return;
+            }
+            if (node.type !== CanvasNodeType.Text && node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) return message.error(translate("canvasPage.nodeEditor.typeNotSavable"));
+            if (!node.metadata?.content?.trim() && (node.type === CanvasNodeType.Text || !node.metadata?.storageKey?.trim())) return message.error(translate("canvasPage.nodeEditor.nothingToSave"));
+            try {
+                const scope = getActiveUserScope();
+                const result = await ensureCanvasNodeAsset({ canvasId, domainProjectId, node, source: "canvas-manual" });
+                if (scope !== getActiveUserScope()) return;
+                setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
+                if (domainProjectId) await queryClient.invalidateQueries({ queryKey: ["project", domainProjectId] });
+                if (scope !== getActiveUserScope()) return;
+                if (result.syncPending) {
+                    message.warning("素材已保存在本机，尚未加入素材库，请同步后重试。");
+                    return;
+                }
+                await saveExistingAssetToLibrary(result.assetId, scope, resourceIdFromStorageKey(node.metadata?.storageKey));
+                if (scope === getActiveUserScope()) message.success({ key: `asset-category-${canvasId}-${node.id}`, content: translate("canvasPage.nodeEditor.savedToLibrary") });
+            } catch (error) {
+                message.error(error instanceof Error ? error.message : translate("canvasPage.nodeEditor.saveAssetFailed"));
+            }
+        },
+        [canvasId, domainProjectId, message, queryClient, setNodes],
+    );
+
     const handleConfigNodeChange = useCallback(
         (nodeId: string, patch: Partial<CanvasNodeMetadata>): boolean => {
             const target = nodesRef.current.find((node) => node.id === nodeId);
@@ -268,18 +299,44 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
             });
             if (!patch.assetCategory) return true;
             const node = nodesRef.current.find((item) => item.id === nodeId);
-            if (!node?.metadata?.content?.trim()) return true;
+            if (!node || (!node.metadata?.content?.trim() && !node.metadata?.storageKey?.trim())) return true;
+            const scope = getActiveUserScope();
+            const key = `asset-category-${canvasId}-${nodeId}`;
             const updatedNode = applyNodeConfigPatch(node, patch, config);
             void ensureCanvasNodeAsset({ canvasId, domainProjectId, node: updatedNode, source: "canvas-manual", category: patch.assetCategory })
                 .then(async (result) => {
+                    if (scope !== getActiveUserScope()) return;
                     setNodes((current) => current.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
                     if (domainProjectId) await queryClient.invalidateQueries({ queryKey: ["project", domainProjectId] });
-                    message.success(translate("canvasPage.nodeEditor.assetCategoryUpdated"));
+                    if (scope !== getActiveUserScope()) return;
+                    if (result.syncPending) {
+                        message.warning({ key, content: translate("canvasPage.nodeEditor.assetCategoryPending") });
+                        return;
+                    }
+                    const asset = useAssetStore.getState().assets.find((item) => item.id === result.assetId);
+                    if (asset && !isAssetInLibrary(asset)) {
+                        const onClick = () => {
+                            message.destroy(key);
+                            const current = nodesRef.current.find((item) => item.id === nodeId);
+                            if (scope === getActiveUserScope() && current?.metadata?.assetId === result.assetId) void saveNodeAsset(current);
+                        };
+                        message.info({
+                            key,
+                            duration: 8,
+                            content: [
+                                translate("canvasPage.nodeEditor.assetCategoryNotSaved", { category: assetCategoryLabel(asset.category) }),
+                                createElement(Button, { key: "save", type: "link", size: "small", onClick }, translate("canvasPage.nodeEditor.saveToLibrary")),
+                            ],
+                        });
+                        return;
+                    }
+                    void queryClient.invalidateQueries({ queryKey: ["canvas-workspace-assets"] });
+                    message.success({ key, content: translate("canvasPage.nodeEditor.assetCategoryUpdated") });
                 })
                 .catch((error) => message.error(error instanceof Error ? error.message : translate("canvasPage.nodeEditor.assetCategoryFailed")));
             return true;
         },
-        [canvasId, config, domainProjectId, message, nodesRef, queryClient, setNodes],
+        [canvasId, config, domainProjectId, message, nodesRef, queryClient, saveNodeAsset, setNodes],
     );
 
     const downloadNodeImage = useCallback(
@@ -363,34 +420,6 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
             else message.success(translate("canvasPage.nodeEditor.downloadStarted", { count: started, skipped: skippedNote }));
         },
         [canvasTitle, message],
-    );
-
-    const saveNodeAsset = useCallback(
-        async (node: CanvasNodeData) => {
-            if (node.metadata?.imageLayerGroup?.compositeStatus && node.metadata.imageLayerGroup.compositeStatus !== "ready") {
-                message.warning(translate("canvasPage.nodeEditor.waitCompositeSave"));
-                return;
-            }
-            if (node.type !== CanvasNodeType.Text && node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) return message.error(translate("canvasPage.nodeEditor.typeNotSavable"));
-            if (!node.metadata?.content?.trim() && (node.type === CanvasNodeType.Text || !node.metadata?.storageKey?.trim())) return message.error(translate("canvasPage.nodeEditor.nothingToSave"));
-            try {
-                const scope = getActiveUserScope();
-                const result = await ensureCanvasNodeAsset({ canvasId, domainProjectId, node, source: "canvas-manual" });
-                if (scope !== getActiveUserScope()) return;
-                setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item)));
-                if (domainProjectId) await queryClient.invalidateQueries({ queryKey: ["project", domainProjectId] });
-                if (scope !== getActiveUserScope()) return;
-                if (result.syncPending) {
-                    message.warning("素材已保存在本机，尚未加入素材库，请同步后重试。");
-                    return;
-                }
-                await saveExistingAssetToLibrary(result.assetId, scope, resourceIdFromStorageKey(node.metadata?.storageKey));
-                if (scope === getActiveUserScope()) message.success(translate("canvasPage.nodeEditor.addedToMyAssets"));
-            } catch (error) {
-                message.error(error instanceof Error ? error.message : translate("canvasPage.nodeEditor.saveAssetFailed"));
-            }
-        },
-        [canvasId, domainProjectId, message, queryClient, setNodes],
     );
 
     const handleFontSizeChange = useCallback(
