@@ -44,7 +44,13 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		task, err := s.repo.TaskForUser(run.UserID, id)
+		var task *model.Task
+		var err error
+		if id == mediaID {
+			task, err = cloudAgentMediaTask(s.repo, run.UserID, run.ID, id)
+		} else {
+			task, err = s.repo.TaskForUser(run.UserID, id)
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			continue
 		}
@@ -62,10 +68,10 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 			if run.Status == "cancelled" {
 				source = model.TaskCancellationParentCancelled
 			}
-			if _, err = s.taskLifecycle().cancelTaskWithIntent(ctx, run.UserID, id, model.TaskCancellationIntent{Source: source}); err != nil {
+			if _, err = s.taskLifecycle().cancelTaskWithIntent(ctx, task.UserID, id, model.TaskCancellationIntent{Source: source}); err != nil {
 				// Completion may win the cancellation race. Re-read rather than
 				// treating a truthful terminal result as a permanent cleanup error.
-				latest, readErr := s.repo.TaskForUser(run.UserID, id)
+				latest, readErr := s.repo.TaskForUser(task.UserID, id)
 				if readErr != nil || !cloudAgentTaskTerminal(latest.Status) {
 					return err
 				}
@@ -80,7 +86,7 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 				continue
 			}
 			seen[id] = true
-			task, err := s.repo.TaskForUser(run.UserID, id)
+			task, err := cloudAgentMediaTask(s.repo, run.UserID, run.ID, id)
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				continue
 			}
@@ -94,8 +100,8 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 			if run.Status == "cancelled" {
 				source = model.TaskCancellationParentCancelled
 			}
-			if _, err = s.taskLifecycle().cancelTaskWithIntent(ctx, run.UserID, id, model.TaskCancellationIntent{Source: source}); err != nil {
-				latest, readErr := s.repo.TaskForUser(run.UserID, id)
+			if _, err = s.taskLifecycle().cancelTaskWithIntent(ctx, task.UserID, id, model.TaskCancellationIntent{Source: source}); err != nil {
+				latest, readErr := s.repo.TaskForUser(task.UserID, id)
 				if readErr != nil || !cloudAgentTaskTerminal(latest.Status) {
 					return err
 				}
@@ -130,7 +136,7 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 	var policy RuntimePolicySetting
 	if mediaID != "" && canvasID != "" {
 		var err error
-		mediaTask, err = s.repo.TaskForUser(run.UserID, mediaID)
+		mediaTask, err = cloudAgentMediaTask(s.repo, run.UserID, run.ID, mediaID)
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
@@ -150,7 +156,7 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 			if taskContext := taskClientContext(mediaTask.InputJSON); taskContext != nil {
 				targetNodeID = taskContext.NodeID
 			}
-			if _, err := completeCloudAgentMediaNode(repo, run.UserID, canvasID, targetNodeID, mediaTask, policy); err != nil {
+			if _, err := completeCloudAgentMediaNode(repo, mediaTask.UserID, canvasID, targetNodeID, mediaTask, policy); err != nil {
 				var appErr *AppError
 				if !errors.Is(err, gorm.ErrRecordNotFound) && !(errors.As(err, &appErr) && (appErr.Status == 400 || appErr.Status == 409)) {
 					return err
@@ -160,7 +166,7 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 		}
 		current.CleanupPending = false
 		current.ActiveTaskID, current.MediaTaskID = "", ""
-		if err := repo.ReleaseCloudAgentResourceLeasesByRun(run.UserID, run.ID); err != nil {
+		if err := repo.ReleaseCloudAgentResourceLeasesByRun(run.ID); err != nil {
 			return err
 		}
 		return nil

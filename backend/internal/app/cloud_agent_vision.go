@@ -153,7 +153,11 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 	if state.cloudAgentImageInspectionCalls()+len(nodeIDs) > cloudAgentMaxImageInspectionCallsPerRun {
 		return nil, errCloudAgentImageInspectionBudget
 	}
-	canvas, err := s.repo.CanvasProjectForUser(userID, canvasID)
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, userID)
+	if err != nil {
+		return nil, err
+	}
+	canvas, err := s.repo.CanvasProjectForUser(canvasOwnerID, canvasID)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +187,7 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 			return nil, BadAuthRequest("指定节点不在当前画布")
 		}
 		// 角色卡查看的是其绑定的三视图/形象图；普通节点查看自身图片资源。
-		reference, _, err := cloudAgentMediaReference(s.repo, userID, canvas.ProjectID, node)
+		reference, _, err := cloudAgentMediaReference(s.repo, canvasOwnerID, canvas.ProjectID, node)
 		if err != nil {
 			return nil, err
 		}
@@ -310,6 +314,10 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 	if count == 0 {
 		return nil, nil
 	}
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, userID)
+	if err != nil {
+		return nil, err
+	}
 	limits, err := s.cloudAgentVisionReferences(req)
 	if err != nil {
 		return nil, err
@@ -341,7 +349,7 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 				return nil, BadAuthRequest("看图记录不是账号资源引用，请重新发起本轮对话")
 			}
 			if !seen[key] {
-				resource, readErr := s.repo.ResourceForUser(userID, strings.TrimPrefix(key, "resource:"))
+				resource, readErr := s.repo.ResourceForUser(canvasOwnerID, strings.TrimPrefix(key, "resource:"))
 				if readErr != nil || resource.Status != "ready" || !strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
 					return nil, BadAuthRequest("看图资源不可用、尚未就绪或不属于当前用户")
 				}

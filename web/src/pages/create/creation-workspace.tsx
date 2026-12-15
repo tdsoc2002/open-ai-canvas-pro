@@ -887,7 +887,7 @@ const creationModeItems: { mode: CreationMode; icon: ReactNode; label: string }[
 
 type CreationModeKey = CreationMode | "agent";
 
-const homeModeOptions: { mode: CreationModeKey; icon: ReactNode; label: string }[] = workspaceTeamId ? creationModeItems : [...creationModeItems, { mode: "agent", icon: <Orbit />, label: "Agent" }];
+const homeModeOptions: { mode: CreationModeKey; icon: ReactNode; label: string }[] = [...creationModeItems, { mode: "agent", icon: <Orbit />, label: "Agent" }];
 
 const folderTabLeadingSpring = { type: "spring", stiffness: 540, damping: 42, mass: 0.6 } as const;
 const folderTabTrailingSpring = { type: "spring", stiffness: 280, damping: 32, mass: 0.8 } as const;

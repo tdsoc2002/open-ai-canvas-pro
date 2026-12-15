@@ -23,6 +23,7 @@ type TaskSummary struct {
 	Stage                     string                     `json:"stage"`
 	MediaStage                string                     `json:"mediaStage,omitempty"`
 	CanRecoverMedia           bool                       `json:"canRecoverMedia,omitempty"`
+	CanCancel                 bool                       `json:"canCancel,omitempty"`
 	Progress                  int                        `json:"progress"`
 	Prompt                    string                     `json:"prompt"`
 	Operation                 string                     `json:"operation,omitempty"`

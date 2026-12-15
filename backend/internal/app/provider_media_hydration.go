@@ -116,7 +116,12 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	_, team := model.TeamIDFromContentKey(resource.UserID)
 	useObjectURL := policy.requireURL || (policy.preferURL && !team && resourceUsesObjectStorage(resource))
 	if useObjectURL {
-		signedURL, err := s.providerResourceURL(resource, time.Time{})
+		var signedURL string
+		if team && policy.teamProcessingSignedOrigin {
+			signedURL, err = s.teamProcessingResourceOriginURL(resource)
+		} else {
+			signedURL, err = s.providerResourceURL(resource, time.Time{})
+		}
 		if err != nil {
 			return fmt.Errorf("生成参考素材地址失败：%w", err)
 		}

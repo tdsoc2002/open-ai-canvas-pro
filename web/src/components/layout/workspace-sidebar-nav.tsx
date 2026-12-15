@@ -29,6 +29,7 @@ import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { getPublicWorkspaceFeatures, type WorkspaceNavFeatures } from "@/services/api/auth";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
 import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
+import { availableWorkspaceWorkbenches, workspaceWorkbenches } from "@/lib/workspace-workbench";
 import { canManageGroups, listTeams } from "@/services/api/teams";
 import "./workspace-sidebar-history.css";
 
@@ -66,10 +67,7 @@ function buildNav(features: WorkspaceNavFeatures, t: TFunction, historyUnread: b
         },
         {
             heading: t(joysee ? "nav.sidebar.headingGenerate" : "nav.sidebar.headingGeneration"),
-            items: [
-                ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImageIcon, to: "/toolbox/image" }] : []),
-                ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Film, to: "/toolbox/video" }] : []),
-            ],
+            items: availableWorkspaceWorkbenches(features).map(({ id, path, labelKey, kind }) => ({ id, title: t(labelKey), icon: kind === "image" ? ImageIcon : Film, to: path })),
         },
         {
             heading: t("nav.sidebar.headingResources"),
@@ -306,13 +304,14 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
     const groups: WorkspaceNavGroup[] = teamId
         ? [
-              {
-                  heading: "创作",
-                  items: personalNav
-                      .flatMap((group) => group.items)
-                      .filter((item) => item.id === "canvas" || item.id === "assets" || (features.creditsEnabled && item.id === "home"))
-                      .map((item) => ({ ...item, to: `${base}${item.id === "home" ? "/create" : item.to}` })),
-              },
+              ...personalNav
+                  .map((group) => ({
+                      ...group,
+                      items: group.items
+                          .filter((item) => item.id === "canvas" || item.id === "assets" || (features.creditsEnabled && (item.id === "home" || workspaceWorkbenches.some(({ id }) => id === item.id))))
+                          .map((item) => ({ ...item, to: `${base}${item.id === "home" ? "/create" : item.to}` })),
+                  }))
+                  .filter((group) => group.items.length > 0),
               {
                   heading: managesCompany ? "公司管理" : "空间管理",
                   items: [

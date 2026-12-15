@@ -42,8 +42,12 @@ func (r *Repository) ReleaseCloudAgentResourceLeases(userID, ownerID string) err
 	return r.db.Where("user_id = ? AND owner_id = ?", userID, ownerID).Delete(&model.CloudAgentResourceLease{}).Error
 }
 
-func (r *Repository) ReleaseCloudAgentResourceLeasesByRun(userID, runID string) error {
-	return r.db.Where("user_id = ? AND run_id = ?", userID, runID).Delete(&model.CloudAgentResourceLease{}).Error
+func (r *Repository) ReleaseCloudAgentResourceLeasesByRun(runID string) error {
+	return r.db.Where("run_id = ?", runID).Delete(&model.CloudAgentResourceLease{}).Error
+}
+
+func (r *Repository) ReleaseCloudAgentApprovalLeases(runID, approvalID string) error {
+	return r.db.Where("run_id = ? AND owner_id = ?", runID, approvalID).Delete(&model.CloudAgentResourceLease{}).Error
 }
 
 func (r *Repository) TransferCloudAgentResourceLeases(userID, fromOwner, toOwner, runID string, expiresAt time.Time) error {

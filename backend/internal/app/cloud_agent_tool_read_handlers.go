@@ -19,7 +19,11 @@ func cloudAgentHandleModelList(repo *repository.Repository, userID string, state
 	if service == nil {
 		return nil, BadAuthRequest("模型目录服务不可用")
 	}
-	intent, err := service.cloudAgentModelIntent(userID, state.Request.CanvasID, call.Function.Arguments)
+	canvasOwnerID, err := cloudAgentCanvasOwner(repo, userID)
+	if err != nil {
+		return nil, err
+	}
+	intent, err := service.cloudAgentModelIntent(canvasOwnerID, state.Request.CanvasID, call.Function.Arguments)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +371,14 @@ func cloudAgentHandleTaskGet(repo *repository.Repository, userID string, state *
 	if err := decodeCloudAgentJSONObject(call.Function.Arguments, &args); err != nil {
 		return nil, cloudAgentJSONArgumentError(err)
 	}
-	task, err := repo.TaskForUser(userID, args.TaskID)
+	if state.Request.TeamWorkspace && (state.Request.CanvasID == "" || len(state.Request.ContextScope) == 0) {
+		return nil, BadAuthRequest("读取团队任务需要绑定当前画布")
+	}
+	canvasOwnerID, err := cloudAgentCanvasOwner(repo, userID)
+	if err != nil {
+		return nil, err
+	}
+	task, err := repo.TaskForUser(canvasOwnerID, args.TaskID)
 	if err != nil {
 		return nil, err
 	}

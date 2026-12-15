@@ -26,7 +26,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	}
 	mode := stringValue(req.Input["mode"])
 	if !teamGenerationOperation(mode, req.Type, req.Operation) || req.Input["agentRequests"] != nil || taskInputUsesWorkflowProvider(req.Input) {
-		return nil, BadAuthRequest("当前空间仅开放系统模型的文本、图片和视频生成")
+		return nil, BadAuthRequest("当前团队不支持此模型任务操作")
 	}
 	storageKey := model.TeamContentKey(teamID)
 	canvasID := req.ProjectID
@@ -171,26 +171,55 @@ func (s *Service) validateTeamGenerationMediaTransport(task *model.Task) error {
 	}
 	policy := providerMediaHydrationPolicyFor(ctx, input)
 	for _, group := range []struct {
-		count     int
+		media     []providerMedia
 		transport string
 		mask      bool
 	}{
-		{len(input.ReferenceImages), config.mediaTransport.Image, input.Mask != nil},
-		{len(input.ReferenceVideos), config.mediaTransport.Video, false},
-		{len(input.ReferenceAudios), config.mediaTransport.Audio, false},
+		{input.ReferenceImages, config.mediaTransport.Image, input.Mask != nil},
+		{input.ReferenceVideos, config.mediaTransport.Video, false},
+		{input.ReferenceAudios, config.mediaTransport.Audio, false},
 	} {
-		if group.count == 0 {
+		if len(group.media) == 0 {
 			continue
 		}
 		mediaPolicy, err := referenceMediaPolicy(policy, group.transport, group.mask)
 		if err != nil {
 			return BadAuthRequest(err.Error())
 		}
-		if mediaPolicy.requireURL {
+		if !mediaPolicy.requireURL {
+			continue
+		}
+		if !teamProcessingAllowsSignedOrigin(ctx, task, input) {
 			return BadAuthRequest("当前模型要求公网参考地址，请选择支持团队私有素材的模型")
+		}
+		for _, media := range group.media {
+			id, stored := strings.CutPrefix(media.StorageKey, "resource:")
+			if !stored || id == "" {
+				return BadAuthRequest("处理素材需要先上传到当前团队")
+			}
+			resource, err := s.repo.ResourceForUser(task.UserID, id)
+			if err != nil {
+				return teamNotFound(err)
+			}
+			if _, err := s.teamProcessingResourceOriginURL(resource); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+func teamProcessingAllowsSignedOrigin(ctx context.Context, task *model.Task, input canvasGenerationInput) bool {
+	if _, team := model.TeamIDFromContentKey(task.UserID); !team {
+		return false
+	}
+	switch task.Operation {
+	case imageUpscaleOperation, VideoProcessingOperationEnhance, VideoProcessingOperationDepth:
+		adapter, ok := protocolAdapterForContext(ctx, input.Config.InterfaceType)
+		return ok && adapter.Metadata().Kind.IsProcessing()
+	default:
+		return false
+	}
 }
 
 func teamGenerationOperation(mode, taskType, operation string) bool {
@@ -198,11 +227,16 @@ func teamGenerationOperation(mode, taskType, operation string) bool {
 		return false
 	}
 	switch mode {
-	case "text", "image":
-		return operation == mode
+	case "text":
+		return operation == "text"
+	case "image":
+		switch operation {
+		case "image", "text_to_image", "image_to_image", imageUpscaleOperation:
+			return true
+		}
 	case "video":
 		switch operation {
-		case "text_to_video", "image_to_video", "reference_to_video", "audio_to_video":
+		case "text_to_video", "image_to_video", "reference_to_video", "audio_to_video", VideoProcessingOperationEnhance, VideoProcessingOperationDepth:
 			return true
 		}
 	}
@@ -248,6 +282,13 @@ func (s *Service) teamGenerationInput(owner, mode string, req CreateTaskRequest)
 	if metadata["source"] == "create-page" {
 		context["source"] = "create-page"
 	}
+	if req.workbenchKind == mode && metadata["source"] == "workbench" {
+		for _, key := range []string{"source", "workbenchKind", "workbench", "workbenchToolId", "workbenchToolName", "workbenchToolVersion", "workbenchPresetId", "workbenchPresetName", "workbenchPresetVersion", "workbenchPresetPrompt", "videoStartFrameNodeId", "videoEndFrameNodeId"} {
+			if value, ok := metadata[key]; ok {
+				context[key] = value
+			}
+		}
+	}
 	input := map[string]any{"mode": mode, "prompt": req.Prompt, "config": selected, "metadata": context}
 	for _, field := range []struct{ key, kind string }{{"referenceImages", "image"}, {"referenceVideos", "video"}, {"referenceAudios", "audio"}} {
 		raw := req.Input[field.key]
@@ -290,6 +331,11 @@ func (s *Service) teamGenerationInput(owner, mode string, req CreateTaskRequest)
 	}
 	if mode == "video" {
 		context["videoEditOperation"] = req.Operation
+		if req.Operation == VideoProcessingOperationEnhance {
+			if options, ok := metadata["providerOptions"].(map[string]any); ok {
+				context["providerOptions"] = options
+			}
+		}
 		selected["videoArkPrivateAssetUpload"] = "false"
 	} else if raw := req.Input["mask"]; raw != nil {
 		mask, err := s.teamGenerationReference(owner, "image", raw)
@@ -370,6 +416,9 @@ func (s *Service) authorizeTeamTaskOrder(task *model.Task, teamID string, order 
 		return err
 	}
 	if order.ID != task.BillingOrderID || order.TaskID != task.ID || order.TeamID != teamID || member.ID != order.MembershipID {
+		return repository.ErrTeamWalletForbidden
+	}
+	if membershipID, teamAgent := model.TeamAgentMembershipID(task.UserID); teamAgent && order.MembershipID != membershipID {
 		return repository.ErrTeamWalletForbidden
 	}
 	return nil

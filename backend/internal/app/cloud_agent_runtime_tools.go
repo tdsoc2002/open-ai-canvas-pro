@@ -484,7 +484,7 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 				// Dry admission validates the selected model and prompt limits without a task or charge.
 				mediaPreparation = &creationTaskPreparation{}
 				req.creationPrepare = mediaPreparation
-				preparedTask, err = s.CreateTask(run.UserID, req)
+				preparedTask, err = s.admitCloudAgentMediaTask(run.UserID, req)
 				if err != nil {
 					return s.cloudAgentMediaError(run, state, "admission", false, false, err)
 				}
@@ -511,11 +511,16 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 		return s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
 			var preview cloudAgentApprovalPreview
 			var preparedMedia *cloudAgentPreparedMedia
+			approvalID := fmt.Sprintf("%s-%d-%d", run.ID, state.Step, state.CallIndex)
 			if plan != nil {
-				if err := createCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, plan, nil, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+				canvasOwnerID, err := cloudAgentCanvasOwner(repo, run.UserID)
+				if err != nil {
 					return err
 				}
-				canvas, err := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
+				if err := createCloudAgentMediaNode(repo, canvasOwnerID, state.Request.CanvasID, plan, nil, policy, cloudAgentCanvasEventRecorder(run, state)); err != nil {
+					return err
+				}
+				canvas, err := repo.CanvasProjectForUser(canvasOwnerID, state.Request.CanvasID)
 				if err != nil {
 					return err
 				}
@@ -531,8 +536,11 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 				call.Function.Arguments = string(raw)
 				state.Calls[state.CallIndex] = call
 				preview = cloudAgentMediaApprovalPreview(plan, modelName)
-				preparedMedia, err = prepareCloudAgentMediaApproval(repo, run.UserID, doc, plan, mediaRequest, preparedTask, mediaPreparation.Order)
+				preparedMedia, err = prepareCloudAgentMediaApproval(repo, canvasOwnerID, doc, plan, mediaRequest, preparedTask, mediaPreparation.Order)
 				if err != nil {
+					return err
+				}
+				if err := pinCloudAgentPreparedMedia(repo, canvasOwnerID, run.ID, approvalID, preparedMedia); err != nil {
 					return err
 				}
 			} else {
@@ -543,7 +551,11 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 				if binding.Handler.PagePreview != nil {
 					preview, mutationErr = binding.Handler.PagePreview(repo, run.UserID, state.Request.PageContext, call, s)
 				} else {
-					preview, mutationErr = binding.Handler.Preview(repo, run.UserID, state.Request.CanvasID, call)
+					canvasOwnerID, err := cloudAgentCanvasOwner(repo, run.UserID)
+					if err != nil {
+						return err
+					}
+					preview, mutationErr = binding.Handler.Preview(repo, canvasOwnerID, state.Request.CanvasID, call)
 				}
 				if mutationErr != nil {
 					var argumentErr *cloudAgentArgumentError
@@ -558,12 +570,7 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 					return mutationErr
 				}
 			}
-			state.Approval = &cloudAgentApproval{ID: fmt.Sprintf("%s-%d-%d", run.ID, state.Step, state.CallIndex), Call: call, CallHash: cloudAgentApprovalCallHash(call), Preview: preview, ModelName: modelName, Prepared: preparedMedia}
-			if preparedMedia != nil {
-				if err := pinCloudAgentPreparedMedia(repo, run.UserID, run.ID, state.Approval.ID, preparedMedia); err != nil {
-					return err
-				}
-			}
+			state.Approval = &cloudAgentApproval{ID: approvalID, Call: call, CallHash: cloudAgentApprovalCallHash(call), Preview: preview, ModelName: modelName, Prepared: preparedMedia}
 			// 走到这里说明模型已在回应上一条恢复提示词；新卡片要清掉它，批准后才会写入本次调用的结果，
 			// 否则同一轮第二次及以后的审批都会把上一次的结果再发给模型。
 			state.PiResumePrompt = ""
@@ -664,7 +671,11 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 		case binding.Handler.PageWrite != nil:
 			result, toolErr = binding.Handler.PageWrite(repo, run.UserID, state.Request.PageContext, call, s)
 		case binding.Handler.Write != nil:
-			result, toolErr = binding.Handler.Write(repo, run.UserID, state.Request.CanvasID, call, policy, cloudAgentCanvasEventRecorder(run.ID, state))
+			canvasOwnerID, err := cloudAgentCanvasOwner(repo, run.UserID)
+			if err != nil {
+				return err
+			}
+			result, toolErr = binding.Handler.Write(repo, canvasOwnerID, state.Request.CanvasID, call, policy, cloudAgentCanvasEventRecorder(run, state))
 		default:
 			result, toolErr = cloudAgentReadToolCached(repo, run.UserID, state, call)
 		}

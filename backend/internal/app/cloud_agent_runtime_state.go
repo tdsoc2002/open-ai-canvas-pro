@@ -128,7 +128,7 @@ func validateCloudAgentRuntime(run *model.CloudAgentExecution, state *cloudAgent
 	if err := validateCloudAgentRequest(&state.Request); err != nil {
 		return fmt.Errorf("invalid Agent runtime request: %w", err)
 	}
-	if _, team := model.TeamAgentMembershipID(run.UserID); state.Request.TeamWorkspace != team || team && (state.Request.CanvasID == "" || state.Request.PermissionMode != "read_only") {
+	if _, team := model.TeamAgentMembershipID(run.UserID); state.Request.TeamWorkspace != team || team && state.Request.PageContext != nil {
 		return errors.New("Agent runtime workspace does not match the admitted scope")
 	}
 	if err := validateCloudAgentPolicySnapshotStructure(state.Policy); err != nil {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	"yingce/backend/internal/assets"
@@ -106,20 +107,48 @@ func (s *Service) SetWorkbenchPresetEnabled(actor *model.User, id string, enable
 }
 
 func (s *Service) CreateWorkbenchTask(userID string, req WorkbenchTaskInput, traceID, requestID string) (*model.Task, error) {
-	projectID := strings.TrimSpace(req.EcommerceProjectID)
-	if err := s.requireTaskGenerationFeatures(userID, "", "canvas_"+req.Kind, "", req.Kind, map[string]any{"metadata": map[string]any{"ecommerceProjectId": projectID}}); err != nil {
+	task, err := s.prepareWorkbenchTask(userID, "", req, traceID, requestID)
+	if err != nil {
 		return nil, err
+	}
+	return s.CreateTask(userID, task)
+}
+
+func (s *Service) TeamWorkbenchTask(actorID, teamID string, req WorkbenchTaskInput, traceID, requestID string, quoteOnly bool) (any, error) {
+	task, err := s.prepareWorkbenchTask(actorID, teamID, req, traceID, requestID)
+	if err != nil {
+		return nil, err
+	}
+	return s.TeamWorkspaceTask(actorID, teamID, task, quoteOnly)
+}
+
+func (s *Service) prepareWorkbenchTask(actorID, teamID string, req WorkbenchTaskInput, traceID, requestID string) (CreateTaskRequest, error) {
+	projectID := strings.TrimSpace(req.EcommerceProjectID)
+	owner, err := s.WorkspaceContentKey(actorID, teamID)
+	if err != nil {
+		return CreateTaskRequest{}, err
+	}
+	if teamID != "" && projectID != "" {
+		return CreateTaskRequest{}, BadAuthRequest("团队工作台不能关联个人电商项目")
+	}
+	if err := s.requireTaskGenerationFeatures(owner, "", "canvas_"+req.Kind, "", req.Kind, map[string]any{"metadata": map[string]any{"ecommerceProjectId": projectID}}); err != nil {
+		return CreateTaskRequest{}, err
 	}
 	if req.Kind != WorkbenchKindImage && req.Kind != WorkbenchKindVideo {
-		return nil, BadAuthRequest("工作台类型无效")
+		return CreateTaskRequest{}, BadAuthRequest("工作台类型无效")
 	}
-	resolved, err := s.workbenchDomain().ResolveTask(userID, req)
+	resolved, err := s.workbenchDomain().ResolveTask(owner, req)
 	if err != nil {
-		return nil, err
+		return CreateTaskRequest{}, err
 	}
-	providerConfig, err := s.resolveWorkbenchProviderConfig(userID, req.Kind, resolved.Operation, resolved.Model, resolved.LogicalModelID, resolved.ChannelID, resolved.Parameters, resolved.Input)
+	var providerConfig map[string]any
+	if teamID == "" {
+		providerConfig, err = s.resolveWorkbenchProviderConfig(actorID, req.Kind, resolved.Operation, resolved.Model, resolved.LogicalModelID, resolved.ChannelID, resolved.Parameters, resolved.Input)
+	} else {
+		providerConfig, err = workbenchProviderIntent(req.Kind, resolved.Model, resolved.LogicalModelID, resolved.ChannelID, resolved.Parameters)
+	}
 	if err != nil {
-		return nil, err
+		return CreateTaskRequest{}, err
 	}
 	resolved.Input["config"] = providerConfig
 	if projectID != "" {
@@ -127,10 +156,19 @@ func (s *Service) CreateWorkbenchTask(userID string, req WorkbenchTaskInput, tra
 	}
 	modelName, ok := providerConfig["model"].(string)
 	if !ok || strings.TrimSpace(modelName) == "" {
-		return nil, BadAuthRequest("所选系统模型不可用")
+		return CreateTaskRequest{}, BadAuthRequest("所选系统模型不可用")
 	}
-	resolved.Model = modelName
-	return s.CreateTask(userID, CreateTaskRequest{ProjectID: projectID, Type: resolved.TaskType, Operation: resolved.Operation, Prompt: resolved.Prompt, Model: resolved.Model, LogicalModelID: resolved.LogicalModelID, Input: resolved.Input, TraceID: traceID, RequestID: requestID, workbenchKind: req.Kind})
+	if teamID != "" {
+		resolved.Input, err = normalizeTaskInput(resolved.Input)
+		if err != nil {
+			return CreateTaskRequest{}, err
+		}
+	}
+	task := CreateTaskRequest{ProjectID: projectID, Type: resolved.TaskType, Operation: resolved.Operation, Prompt: resolved.Prompt, Model: modelName, LogicalModelID: resolved.LogicalModelID, Input: resolved.Input, TraceID: traceID, RequestID: requestID, workbenchKind: req.Kind}
+	if teamID != "" {
+		task.MaxChargeMicrocredits, task.IdempotencyKey = req.MaxChargeMicrocredits, req.IdempotencyKey
+	}
+	return task, nil
 }
 
 func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int) ([]TaskSummary, error) {
@@ -140,7 +178,57 @@ func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int
 	return s.TasksWithOptions(userID, TaskListOptions{Limit: limit, ActiveOnly: activeOnly, WorkbenchKind: kind})
 }
 
-func (s *Service) resolveWorkbenchProviderConfig(userID, kind, operation, modelName, logicalModelID, channelID string, parameters map[string]any, input map[string]any) (map[string]any, error) {
+func (s *Service) TeamWorkbenchTasks(actorID, teamID, kind string, activeOnly bool, limit int) ([]TaskSummary, error) {
+	member, err := s.requireTeamMember(actorID, teamID, teamContent)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := s.WorkbenchTasks(model.TeamContentKey(teamID), kind, activeOnly, limit)
+	if err != nil {
+		return nil, err
+	}
+	active := make([]string, 0, len(tasks))
+	for _, task := range tasks {
+		if task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning {
+			active = append(active, task.ID)
+		}
+	}
+	orders, err := s.repo.BillingOrdersByTaskIDs(actorID, active)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tasks {
+		task := &tasks[i]
+		order, ok := orders[task.ID]
+		task.CanCancel = ok && order.TeamID == teamID && order.MembershipID == member.ID && order.ProviderRequestID == "" && task.ProviderRequestID == "" && task.MediaStage == "" && taskStageAllowsUserCancellation(task.Status, task.Stage)
+	}
+	return tasks, nil
+}
+
+func (s *Service) CancelTeamWorkbenchTask(ctx context.Context, actorID, teamID, taskID string) (*model.Task, error) {
+	member, err := s.requireTeamMember(actorID, teamID, teamContent)
+	if err != nil {
+		return nil, err
+	}
+	owner := model.TeamContentKey(teamID)
+	task, err := s.repo.TaskForUser(owner, taskID)
+	if err != nil {
+		return nil, teamNotFound(err)
+	}
+	if task.WorkbenchKind != WorkbenchKindImage && task.WorkbenchKind != WorkbenchKindVideo {
+		return nil, NotFound("工作台任务不存在")
+	}
+	order, err := s.repo.BillingOrder(task.BillingOrderID)
+	if err != nil {
+		return nil, teamNotFound(err)
+	}
+	if order.TeamID != teamID || order.MembershipID != member.ID || order.UserID != actorID || order.TaskID != task.ID {
+		return nil, Forbidden("只有提交任务的团队成员可以取消")
+	}
+	return s.taskLifecycle().cancelTaskWithIntent(ctx, owner, task.ID, model.TaskCancellationIntent{Source: model.TaskCancellationUserRequest, ActorID: actorID})
+}
+
+func workbenchProviderIntent(kind, modelName, logicalModelID, channelID string, parameters map[string]any) (map[string]any, error) {
 	config := map[string]any{"mode": kind}
 	if kind == WorkbenchKindImage {
 		for _, key := range []string{"size", "quality", "imageResolution", "count"} {
@@ -171,6 +259,14 @@ func (s *Service) resolveWorkbenchProviderConfig(userID, kind, operation, modelN
 	}
 	config["channelId"] = channelID
 	config["model"] = modelName
+	return config, nil
+}
+
+func (s *Service) resolveWorkbenchProviderConfig(userID, kind, operation, modelName, logicalModelID, channelID string, parameters map[string]any, input map[string]any) (map[string]any, error) {
+	config, err := workbenchProviderIntent(kind, modelName, logicalModelID, channelID, parameters)
+	if err != nil || logicalModelID != "" {
+		return config, err
+	}
 	input["config"] = config
 	// Match CreateTask's JSON shape so reference counts affect admission and pricing.
 	normalizedInput, err := normalizeTaskInput(input)

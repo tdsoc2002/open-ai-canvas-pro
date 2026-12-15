@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"yingce/backend/internal/service"
@@ -26,8 +27,13 @@ func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"tools": tools})
 	})
+	registerWorkbenchTaskRoutes(r, svc)
+	registerAdminWorkbenchRoutes(r, svc)
+}
+
+func registerWorkbenchTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/workbench/tasks", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		actor, err := currentUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -37,36 +43,61 @@ func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		tasks, err := svc.WorkbenchTasks(user.ID, c.Query("kind"), c.Query("activeOnly") == "true", limit)
+		kind, activeOnly := c.Query("kind"), c.Query("activeOnly") == "true"
+		var tasks []service.TaskSummary
+		if teamID := c.Param("teamId"); teamID != "" {
+			tasks, err = svc.TeamWorkbenchTasks(actor.ID, teamID, kind, activeOnly, limit)
+		} else {
+			tasks, err = svc.WorkbenchTasks(actor.ID, kind, activeOnly, limit)
+		}
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, tasks)
 	})
-	r.POST("/workbench/tasks", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
-			return
+	submit := func(quoteOnly bool) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			user, err := currentUser(c, svc)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			if !quoteOnly {
+				policy, available := loadRuntimePolicy(c, svc)
+				if !available || !enforceRateLimit(c, "tasks:"+user.ID, policy.Request.TaskCreatePerMinute, time.Minute) {
+					return
+				}
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<20)
+			var req service.WorkbenchTaskInput
+			if err := decodeWorkbenchJSON(c, &req); err != nil {
+				fail(c, http.StatusBadRequest, err)
+				return
+			}
+			var task any
+			if teamID := c.Param("teamId"); teamID != "" {
+				task, err = svc.TeamWorkbenchTask(user.ID, teamID, req, TraceID(c), RequestID(c), quoteOnly)
+			} else {
+				task, err = svc.CreateWorkbenchTask(user.ID, req, TraceID(c), RequestID(c))
+			}
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			ok(c, task)
 		}
-		policy, available := loadRuntimePolicy(c, svc)
-		if !available || !enforceRateLimit(c, "tasks:"+user.ID, policy.Request.TaskCreatePerMinute, time.Minute) {
-			return
-		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<20)
-		var req service.WorkbenchTaskInput
-		if err := decodeWorkbenchJSON(c, &req); err != nil {
-			fail(c, http.StatusBadRequest, err)
-			return
-		}
-		task, err := svc.CreateWorkbenchTask(user.ID, req, TraceID(c), RequestID(c))
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, task)
-	})
+	}
+	r.POST("/workbench/tasks", submit(false))
+	if strings.Contains(r.BasePath(), ":teamId") {
+		r.POST("/workbench/tasks/quote", submit(true))
+		r.POST("/workbench/tasks/:id/cancel", teamEndpoint(svc, func(c *gin.Context, actorID string) (any, error) {
+			return svc.CancelTeamWorkbenchTask(c.Request.Context(), actorID, c.Param("teamId"), c.Param("id"))
+		}))
+	}
+}
+
+func registerAdminWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 	admin := r.Group("/admin/workbench/tools")
 	admin.GET("", func(c *gin.Context) {
 		user, err := currentUser(c, svc)

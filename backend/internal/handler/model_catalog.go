@@ -9,8 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterModelCatalogRoutes 注册统一模型目录路由
-func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
+func registerChannelModelQuoteRoute(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/model-catalog/quote", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -22,13 +21,18 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("模型报价请求格式错误"))
 			return
 		}
-		quote, err := svc.QuoteChannelModel(user.ID, req)
+		quote, err := svc.QuoteWorkspaceChannelModel(user.ID, c.Param("teamId"), req)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"quote": quote})
 	})
+}
+
+// RegisterModelCatalogRoutes 注册统一模型目录路由
+func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerChannelModelQuoteRoute(r, svc)
 	r.GET("/model-catalog", func(c *gin.Context) {
 		expectedUser := c.GetHeader("X-Canvas-Expected-User")
 		if sessionCookie(c) == "" && (expectedUser == "" || expectedUser == "guest") {

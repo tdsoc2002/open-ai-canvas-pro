@@ -219,6 +219,35 @@ paths:
       summary: 报价系统文本、图片和视频任务的团队积分上限
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateTaskRequest' } } } }
       responses: { '200': { description: 'data.maxChargeMicrocredits 为按成员模型权限计算的微积分上限' } }
+  /teams/{teamId}/workspace/workbench/tasks:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    get:
+      tags: [teams, workbench]
+      summary: 查询当前团队的图片或视频工作台任务
+      parameters:
+        - { in: query, name: kind, required: true, schema: { type: string, enum: [image, video] } }
+        - { in: query, name: activeOnly, schema: { type: boolean, default: false } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses: { '200': { description: 当前团队的工作台任务。当前成员可取消的任务包含 canCancel。 } }
+    post:
+      tags: [teams, workbench]
+      summary: 在当前团队创建工作台任务
+      description: 必须提交确认的 maxChargeMicrocredits 和 idempotencyKey。使用团队素材及提交成员的团队额度。
+      requestBody: { $ref: '#/paths/~1workbench~1tasks/post/requestBody' }
+      responses: { '200': { description: 返回团队工作台任务 } }
+  /teams/{teamId}/workspace/workbench/tasks/quote:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }]
+    post:
+      tags: [teams, workbench]
+      summary: 计算团队工作台任务的扣费上限
+      requestBody: { $ref: '#/paths/~1workbench~1tasks/post/requestBody' }
+      responses: { '200': { description: data.maxChargeMicrocredits 为本次任务的微积分上限 } }
+  /teams/{teamId}/workspace/workbench/tasks/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamRecordID' }]
+    post:
+      tags: [teams, workbench]
+      summary: 由提交成员取消尚未提交上游的团队工作台任务
+      responses: { '200': { description: 返回取消后的团队工作台任务 } }
   /teams/{teamId}/workspace/tasks/{id}/recover-media:
     parameters: [{ $ref: '#/components/parameters/TeamID' }, { $ref: '#/components/parameters/TeamRecordID' }]
     post:
@@ -4602,6 +4631,8 @@ paths:
                 ecommerceProjectId:
                   type: string
                   description: 电商工作台提交时关联当前用户的电商项目；服务端校验归属，并对新生成应用电商总开关，图片还需生图开关，视频还需电商视频与原视频开关。
+                idempotencyKey: { type: string, maxLength: 160, description: 团队提交时必填的幂等标识 }
+                maxChargeMicrocredits: { type: integer, format: int64, minimum: 0, description: 团队提交时必填的已确认扣费上限 }
                 toolId: { type: string }
                 presetId: { type: string }
                 prompt: { type: string, minLength: 1, maxLength: 32000 }

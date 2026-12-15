@@ -52,11 +52,7 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		capabilities := service.CloudAgentCapabilitySetInfo()
 		permissionModes := []string{"read_only", "request_approval", "auto"}
-		teamWorkspace := c.Param("teamId") != ""
-		if teamWorkspace {
-			permissionModes = []string{"read_only"}
-		}
-		ok(c, gin.H{"version": 2, "permissionModes": permissionModes, "contextScopes": []string{"canvas"}, "skills": skillsEnabled, "writeTools": !teamWorkspace, "billing": "fixed_request", "maxHistoryPairs": 10, "maxHistoryBytes": 64000, "maxSteps": 0, "tools": tools, "capabilitySetVersion": capabilities.Version, "capabilitySetHash": capabilities.Hash, "nodeTypes": capabilities.Nodes})
+		ok(c, gin.H{"version": 2, "permissionModes": permissionModes, "contextScopes": []string{"canvas"}, "skills": skillsEnabled, "writeTools": true, "billing": "fixed_request", "maxHistoryPairs": 10, "maxHistoryBytes": 64000, "maxSteps": 0, "tools": tools, "capabilitySetVersion": capabilities.Version, "capabilitySetHash": capabilities.Hash, "nodeTypes": capabilities.Nodes})
 	})
 	// Usage is scoped to the authenticated user's own Agent runs.
 	r.GET("/agent/skills/usage", requireSkillAccess(svc), func(c *gin.Context) {

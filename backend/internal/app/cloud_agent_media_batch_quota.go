@@ -47,7 +47,7 @@ func (s *Service) finishCloudAgentMediaBatchAtCapacity(ctx context.Context, run 
 			if item.Status != cloudAgentMediaBatchItemSubmitted {
 				continue
 			}
-			task, err := repo.TaskForUser(run.UserID, item.taskID())
+			task, err := cloudAgentMediaTask(repo, run.UserID, run.ID, item.taskID())
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				item.Status = cloudAgentMediaBatchItemFailed
 				continue
@@ -60,7 +60,7 @@ func (s *Service) finishCloudAgentMediaBatchAtCapacity(ctx context.Context, run 
 			if !cloudAgentTaskTerminal(task.Status) {
 				return errCloudAgentMediaBatchWait
 			}
-			_, writeErr := completeCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, item.NodeID, task, policy)
+			_, writeErr := completeCloudAgentMediaNode(repo, task.UserID, state.Request.CanvasID, item.NodeID, task, policy)
 			if writeErr != nil {
 				var appErr *AppError
 				if !errors.Is(writeErr, gorm.ErrRecordNotFound) && !(errors.As(writeErr, &appErr) && (appErr.Status == 400 || appErr.Status == 409)) {
@@ -76,7 +76,7 @@ func (s *Service) finishCloudAgentMediaBatchAtCapacity(ctx context.Context, run 
 			} else {
 				recordTaskWritebackDiagnostic(task, item.NodeID, "succeeded", "", nil)
 			}
-			if err := repo.UpdateTaskExecutionDiagnostic(run.UserID, task.ID, task.ExecutionDiagnosticJSON); err != nil {
+			if err := repo.UpdateTaskExecutionDiagnostic(task.UserID, task.ID, task.ExecutionDiagnosticJSON); err != nil {
 				return err
 			}
 		}
@@ -87,7 +87,7 @@ func (s *Service) finishCloudAgentMediaBatchAtCapacity(ctx context.Context, run 
 		if current.FailureMessage == "" {
 			current.FailureMessage = "Agent 会话存储已满；批次已收尾，未追加日志，任务结果请查看画布或任务中心"
 		}
-		return repo.ReleaseCloudAgentResourceLeases(run.UserID, batch.ID)
+		return repo.ReleaseCloudAgentApprovalLeases(run.ID, batch.ID)
 	})
 	s.storageMu.Unlock()
 	if errors.Is(err, errCloudAgentMediaBatchWait) {

@@ -53,6 +53,10 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		return s.failCloudAgent(run, state, "Agent 累计预算已耗尽")
 	}
 	var prepared *cloudAgentPreparedMedia
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, run.UserID)
+	if err != nil {
+		return err
+	}
 	approvalID, generationID := "", ""
 	if media != nil {
 		prepared = media.Prepared
@@ -66,7 +70,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 			return s.cloudAgentMediaError(run, state, "admission", false, false, creationConflict("缺少已批准的生成准备态，请重新申请审批；未提交任务"))
 		}
 		generationID = prepared.GenerationID
-		refs, refErr := cloudAgentPreparedReferences(s.repo, run.UserID, prepared)
+		refs, refErr := cloudAgentPreparedReferences(s.repo, canvasOwnerID, prepared)
 		if refErr != nil {
 			return s.cloudAgentMediaError(run, state, "admission", false, false, refErr)
 		}
@@ -83,16 +87,22 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 	prepare := &creationTaskPreparation{}
 	req.admission = &taskAdmission{ID: cloudAgentID(run.UserID, fmt.Sprintf("%s:task:%d", run.ID, len(state.TaskIDs))), MaxCharge: remaining, AgentRunID: run.ID, GenerationID: generationID, ApprovalID: approvalID}
 	req.creationPrepare = prepare
-	member, err := cloudAgentWorkspaceMember(s.repo, run.UserID)
-	if err != nil {
-		return err
+	var member *model.TeamMembership
+	var task *model.Task
+	if media != nil {
+		task, err = s.admitCloudAgentMediaTask(run.UserID, req)
+	} else {
+		member, err = cloudAgentWorkspaceMember(s.repo, run.UserID)
+		if err != nil {
+			return err
+		}
+		actorID := run.UserID
+		if member != nil {
+			actorID = member.UserID
+			req.contentOwnerID = run.UserID
+		}
+		task, err = s.CreateTask(actorID, req)
 	}
-	actorID := run.UserID
-	if member != nil {
-		actorID = member.UserID
-		req.contentOwnerID = run.UserID
-	}
-	task, err := s.CreateTask(actorID, req)
 	if err != nil {
 		if media != nil {
 			return s.cloudAgentMediaError(run, state, "admission", false, false, err)
@@ -137,16 +147,15 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		if order == nil || order.Capability != "text" || !repository.SupportsTeamGenerationBilling(order.Capability, order.BillingMode) {
 			return s.failCloudAgent(run, state, "模型不支持团队积分封顶")
 		}
-		canvas, err := s.repo.CanvasProjectMetadataForUser(model.TeamContentKey(member.TeamID), state.Request.CanvasID)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return s.failCloudAgent(run, state, "当前团队画布不可访问")
-		}
-		if err != nil {
-			return err
-		}
 		order.TeamID, order.MembershipID = member.TeamID, member.ID
 		order.Scene, order.BillingAccountID = "team_text", model.TeamMemberCreditAccountID(member.ID)
-		order.TeamCostAttribution = model.TeamOrderAttribution(canvas.ID, canvas.Title, nil)
+		if state.Request.CanvasID != "" {
+			canvas, err := s.repo.CanvasProjectMetadataForUser(canvasOwnerID, state.Request.CanvasID)
+			if err != nil {
+				return s.failCloudAgent(run, state, "当前团队画布不可访问")
+			}
+			order.TeamCostAttribution = model.TeamOrderAttribution(canvas.ID, canvas.Title, nil)
+		}
 	}
 	if prepare.Order != nil {
 		task.BillingOrderID = prepare.Order.ID
@@ -162,7 +171,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 	defer s.storageMu.Unlock()
 	err = s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
 		if media != nil {
-			canvas, err := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
+			canvas, err := repo.CanvasProjectForUser(canvasOwnerID, state.Request.CanvasID)
 			if err != nil {
 				return err
 			}
@@ -170,10 +179,10 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 			if err != nil {
 				return err
 			}
-			if err := validateCloudAgentPreparedAdmission(repo, run.UserID, prepared, task, prepare.Order, doc, media.Args); err != nil {
+			if err := validateCloudAgentPreparedAdmission(repo, canvasOwnerID, prepared, task, prepare.Order, doc, media.Args); err != nil {
 				return err
 			}
-			if err := createCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, media, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+			if err := createCloudAgentMediaNode(repo, canvasOwnerID, state.Request.CanvasID, media, task, policy, cloudAgentCanvasEventRecorder(run, state)); err != nil {
 				return err
 			}
 		}
@@ -182,7 +191,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		}
 		if media != nil && prepared != nil {
 			if approvalID != "" {
-				if err := repo.TransferCloudAgentResourceLeases(run.UserID, approvalID, "task:"+task.ID, task.ID, prepared.Quote.ExpiresAt); err != nil {
+				if err := repo.TransferCloudAgentResourceLeases(canvasOwnerID, approvalID, "task:"+task.ID, task.ID, prepared.Quote.ExpiresAt); err != nil {
 					return err
 				}
 			} else {
@@ -192,7 +201,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 				for id := range prepared.ResourceSignatures {
 					ids = append(ids, id)
 				}
-				if err := repo.UpsertCloudAgentResourceLeases(run.UserID, run.ID, "task:"+task.ID, ids, prepared.Quote.ExpiresAt); err != nil {
+				if err := repo.UpsertCloudAgentResourceLeases(canvasOwnerID, run.ID, "task:"+task.ID, ids, prepared.Quote.ExpiresAt); err != nil {
 					return err
 				}
 			}
@@ -225,8 +234,11 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		}
 		return cloudAgentSave(current, state)
 	})
-	if member != nil && errors.Is(err, repository.ErrInsufficientCredits) {
-		return s.failCloudAgent(run, state, "当前团队可用额度不足")
+	if state.Request.TeamWorkspace && errors.Is(err, repository.ErrInsufficientCredits) {
+		if media == nil {
+			return s.failCloudAgent(run, state, "当前团队可用额度不足")
+		}
+		err = teamError(409, "team_credits_insufficient", "当前团队可用额度不足")
 	}
 	if err != nil && media != nil {
 		// Rollback may have happened after checkpoint edits. Reload before recording
@@ -309,7 +321,7 @@ func (s *Service) cloudAgentMediaError(run *model.CloudAgentExecution, state *cl
 
 func (s *Service) advanceCloudAgentMedia(run *model.CloudAgentExecution, state *cloudAgentRuntime, call cloudAgentCall) error {
 	if state.MediaTaskID != "" {
-		task, err := s.repo.TaskForUser(run.UserID, state.MediaTaskID)
+		task, err := cloudAgentMediaTask(s.repo, run.UserID, run.ID, state.MediaTaskID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return s.cloudAgentMediaError(run, state, "completion", true, true, BadAuthRequest("媒体任务不存在或已失去归属，结果未回写画布"))
 		}
@@ -332,8 +344,8 @@ func (s *Service) advanceCloudAgentMedia(run *model.CloudAgentExecution, state *
 		s.storageMu.Lock()
 		defer s.storageMu.Unlock()
 		return s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
-			before, readErr := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
-			nodeID, writeErr := completeCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, target.NodeID, task, policy)
+			before, readErr := repo.CanvasProjectForUser(task.UserID, state.Request.CanvasID)
+			nodeID, writeErr := completeCloudAgentMediaNode(repo, task.UserID, state.Request.CanvasID, target.NodeID, task, policy)
 			if writeErr != nil {
 				var appErr *AppError
 				if !errors.Is(writeErr, gorm.ErrRecordNotFound) && !(errors.As(writeErr, &appErr) && (appErr.Status == 400 || appErr.Status == 409)) {
@@ -346,7 +358,7 @@ func (s *Service) advanceCloudAgentMedia(run *model.CloudAgentExecution, state *
 				if readErr != nil {
 					return readErr
 				}
-				if err := emitCloudAgentCanvasChange(repo, run.ID, state, cloudAgentMutationInput{UserID: run.UserID, CanvasID: state.Request.CanvasID, BeforeJSON: before.PayloadJSON, Operation: "generate_media_complete"}); err != nil {
+				if err := emitCloudAgentCanvasChange(repo, run.ID, state, cloudAgentMutationInput{UserID: task.UserID, CanvasID: state.Request.CanvasID, BeforeJSON: before.PayloadJSON, Operation: "generate_media_complete"}); err != nil {
 					return err
 				}
 			}
@@ -389,7 +401,7 @@ func (s *Service) advanceCloudAgentMedia(run *model.CloudAgentExecution, state *
 			} else {
 				recordTaskWritebackDiagnostic(task, target.NodeID, "succeeded", "", nil)
 			}
-			if err := repo.UpdateTaskExecutionDiagnostic(run.UserID, task.ID, task.ExecutionDiagnosticJSON); err != nil {
+			if err := repo.UpdateTaskExecutionDiagnostic(task.UserID, task.ID, task.ExecutionDiagnosticJSON); err != nil {
 				return err
 			}
 			// A billed generation failure is a tool result, not a dead run: the
@@ -543,7 +555,7 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 					"reason":     reason,
 					"text":       rejectionText,
 				})
-				if err := repo.ReleaseCloudAgentResourceLeases(userID, approvalID); err != nil {
+				if err := repo.ReleaseCloudAgentApprovalLeases(run.ID, approvalID); err != nil {
 					return err
 				}
 				return cloudAgentSave(current, &state)
@@ -816,7 +828,7 @@ func (s *Service) CancelCloudAgent(ctx context.Context, userID, id string) error
 		state, decodeErr := cloudAgentDecode(run)
 		mediaContinues := false
 		if decodeErr == nil && state.MediaTaskID != "" {
-			if mediaTask, readErr := s.repo.TaskForUser(userID, state.MediaTaskID); readErr == nil {
+			if mediaTask, readErr := cloudAgentMediaTask(s.repo, userID, run.ID, state.MediaTaskID); readErr == nil {
 				mediaContinues = s.cloudAgentMediaContinuesAfterStop(&model.CloudAgentExecution{Status: "cancelled"}, mediaTask)
 			}
 		}

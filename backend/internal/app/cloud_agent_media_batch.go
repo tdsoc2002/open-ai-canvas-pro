@@ -402,12 +402,16 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 	if args.MaxRetries != nil {
 		maxRetries = *args.MaxRetries
 	}
-	if active, countErr := s.repo.ActiveTaskCountForUser(run.UserID); countErr == nil && active >= int64(limit) {
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, run.UserID)
+	if err != nil {
+		return err
+	}
+	if active, countErr := s.repo.ActiveTaskCountForUser(canvasOwnerID); countErr == nil && active >= int64(limit) {
 		return s.cloudAgentMediaError(run, state, "admission", false, false, &cloudAgentMediaAdmissionError{
 			error: BadAuthRequest(fmt.Sprintf("当前已有 %d 个任务在排队或运行，达到同时任务上限；请等它们完成后再申请批次", active)), Reason: "active_task_limit", Retryable: true,
 		})
 	}
-	canvas, err := s.repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
+	canvas, err := s.repo.CanvasProjectForUser(canvasOwnerID, state.Request.CanvasID)
 	if err != nil {
 		return err
 	}
@@ -434,7 +438,7 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 		}
 		preparation := &creationTaskPreparation{}
 		req.creationPrepare = preparation
-		task, err := s.CreateTask(run.UserID, req)
+		task, err := s.admitCloudAgentMediaTask(run.UserID, req)
 		if err != nil {
 			return s.cloudAgentMediaError(run, state, "admission", false, false, cloudAgentMediaBatchItemAdmissionError(index, err))
 		}
@@ -510,7 +514,7 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 		resourceIDs := []string{}
 		seen := map[string]bool{}
 		for _, entry := range prepared {
-			latest, err := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
+			latest, err := repo.CanvasProjectForUser(canvasOwnerID, state.Request.CanvasID)
 			if err != nil {
 				return err
 			}
@@ -520,7 +524,7 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 			}
 			// 前面条目的草稿写入会推进画布；每条都基于事务内最新内容写自己的草稿。
 			entry.plan.Args.SnapshotHash = cloudAgentMediaContentHash(latestDoc)
-			if err := createCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, entry.plan, nil, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+			if err := createCloudAgentMediaNode(repo, canvasOwnerID, state.Request.CanvasID, entry.plan, nil, policy, cloudAgentCanvasEventRecorder(run, state)); err != nil {
 				return err
 			}
 			for _, id := range entry.item.ResourceIDs {
@@ -531,7 +535,7 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 			}
 		}
 		if len(resourceIDs) > 0 {
-			if err := repo.UpsertCloudAgentResourceLeases(run.UserID, run.ID, approvalID, resourceIDs, time.Now().UTC().Add(cloudAgentMediaBatchLeaseLifetime)); err != nil {
+			if err := repo.UpsertCloudAgentResourceLeases(canvasOwnerID, run.ID, approvalID, resourceIDs, time.Now().UTC().Add(cloudAgentMediaBatchLeaseLifetime)); err != nil {
 				return err
 			}
 		}
@@ -759,7 +763,7 @@ func (s *Service) stepCloudAgentMediaBatch(ctx context.Context, userID, runID st
 		if item.Status != cloudAgentMediaBatchItemSubmitted {
 			continue
 		}
-		task, err := s.repo.TaskForUser(userID, item.taskID())
+		task, err := cloudAgentMediaTask(s.repo, userID, runID, item.taskID())
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			err = s.settleCloudAgentMediaBatchItem(run, &state, index, nil)
 			if agentStorageCapacityError(err) && cloudAgentRunTerminal(run.Status) {
@@ -802,7 +806,11 @@ func (s *Service) stepCloudAgentMediaBatch(ctx context.Context, userID, runID st
 	if err != nil {
 		return false, err
 	}
-	if active, err := s.repo.ActiveTaskCountForUser(userID); err != nil {
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, userID)
+	if err != nil {
+		return false, err
+	}
+	if active, err := s.repo.ActiveTaskCountForUser(canvasOwnerID); err != nil {
 		return false, err
 	} else if active >= int64(policy.Task.ActiveTaskLimit) {
 		return false, nil
@@ -824,7 +832,7 @@ func (s *Service) markCloudAgentMediaBatchItemFailed(run *model.CloudAgentExecut
 }
 
 func (s *Service) submitCloudAgentMediaBatchItem(run *model.CloudAgentExecution, state *cloudAgentRuntime, index int, policy RuntimePolicySetting) error {
-	if err := s.RequireSkillAccess(run.UserID); err != nil {
+	if err := s.requireCloudAgentAccess(run.UserID); err != nil {
 		return err
 	}
 	batch := state.MediaBatch
@@ -881,7 +889,7 @@ func (s *Service) submitCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 		ID:        cloudAgentID(run.UserID, fmt.Sprintf("%s:batch:%s:%d:%d", run.ID, batch.ID, index, item.Attempts)),
 		MaxCharge: maxCharge, AgentRunID: run.ID, GenerationID: newID(), ApprovalID: batch.ID,
 	}
-	task, err := s.CreateTask(run.UserID, req)
+	task, err := s.admitCloudAgentMediaTask(run.UserID, req)
 	if err != nil {
 		if strings.Contains(err.Error(), "同时排队或运行的任务") {
 			return errCloudAgentMediaBatchWait
@@ -912,8 +920,8 @@ func (s *Service) submitCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 	}
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
-	return s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
-		canvas, err := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
+	err = s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
+		canvas, err := repo.CanvasProjectForUser(task.UserID, state.Request.CanvasID)
 		if err != nil {
 			return err
 		}
@@ -922,14 +930,14 @@ func (s *Service) submitCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 			return err
 		}
 		plan.Args.SnapshotHash = cloudAgentMediaContentHash(doc)
-		if err := createCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, plan, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+		if err := createCloudAgentMediaNode(repo, task.UserID, state.Request.CanvasID, plan, task, policy, cloudAgentCanvasEventRecorder(run, state)); err != nil {
 			return err
 		}
 		if err := createTaskWithStorageQuotaRepository(repo, task, preparation.Order, policy); err != nil {
 			return err
 		}
 		if len(item.ResourceIDs) > 0 {
-			if err := repo.UpsertCloudAgentResourceLeases(run.UserID, run.ID, "task:"+task.ID, item.ResourceIDs, time.Now().UTC().Add(cloudAgentMediaBatchTaskLease)); err != nil {
+			if err := repo.UpsertCloudAgentResourceLeases(task.UserID, run.ID, "task:"+task.ID, item.ResourceIDs, time.Now().UTC().Add(cloudAgentMediaBatchTaskLease)); err != nil {
 				return err
 			}
 		}
@@ -942,6 +950,21 @@ func (s *Service) submitCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 		s.emitCloudAgentMediaBatchProgress(run.ID, state, index)
 		return cloudAgentSave(current, state)
 	})
+	if state.Request.TeamWorkspace && errors.Is(err, repository.ErrInsufficientCredits) {
+		latest, readErr := s.repo.CloudAgent(run.UserID, run.ID)
+		if readErr != nil {
+			return readErr
+		}
+		if latest.Revision != run.Revision {
+			return repository.ErrCreationConflict
+		}
+		fresh, decodeErr := cloudAgentDecode(latest)
+		if decodeErr != nil {
+			return decodeErr
+		}
+		return s.markCloudAgentMediaBatchItemFailed(latest, &fresh, index, "当前团队可用额度不足，未提交")
+	}
+	return err
 }
 
 func (s *Service) settleCloudAgentMediaBatchItem(run *model.CloudAgentExecution, state *cloudAgentRuntime, index int, task *model.Task) error {
@@ -959,8 +982,8 @@ func (s *Service) settleCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 			s.emitCloudAgentMediaBatchProgress(run.ID, state, index)
 			return cloudAgentSave(current, state)
 		}
-		before, readErr := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
-		nodeID, writeErr := completeCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, item.NodeID, task, policy)
+		before, readErr := repo.CanvasProjectForUser(task.UserID, state.Request.CanvasID)
+		nodeID, writeErr := completeCloudAgentMediaNode(repo, task.UserID, state.Request.CanvasID, item.NodeID, task, policy)
 		if writeErr != nil {
 			var appErr *AppError
 			if !errors.Is(writeErr, gorm.ErrRecordNotFound) && !(errors.As(writeErr, &appErr) && (appErr.Status == 400 || appErr.Status == 409)) {
@@ -971,7 +994,7 @@ func (s *Service) settleCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 			if readErr != nil {
 				return readErr
 			}
-			if err := emitCloudAgentCanvasChange(repo, run.ID, state, cloudAgentMutationInput{UserID: run.UserID, CanvasID: state.Request.CanvasID, BeforeJSON: before.PayloadJSON, Operation: "generate_media_complete"}); err != nil {
+			if err := emitCloudAgentCanvasChange(repo, run.ID, state, cloudAgentMutationInput{UserID: task.UserID, CanvasID: state.Request.CanvasID, BeforeJSON: before.PayloadJSON, Operation: "generate_media_complete"}); err != nil {
 				return err
 			}
 		}
@@ -992,7 +1015,7 @@ func (s *Service) settleCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 			entry.Status, entry.Error = cloudAgentMediaBatchItemFailed, message
 			recordTaskWritebackDiagnostic(task, item.NodeID, "succeeded", "", nil)
 		}
-		if err := repo.UpdateTaskExecutionDiagnostic(run.UserID, task.ID, task.ExecutionDiagnosticJSON); err != nil {
+		if err := repo.UpdateTaskExecutionDiagnostic(task.UserID, task.ID, task.ExecutionDiagnosticJSON); err != nil {
 			return err
 		}
 		s.emitCloudAgentMediaBatchProgress(run.ID, state, index)
@@ -1049,7 +1072,7 @@ func (s *Service) finishCloudAgentMediaBatchPhase(run *model.CloudAgentExecution
 	err := s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
 		batch.Phase = phase
 		if phase == cloudAgentMediaBatchPhaseDone && !cloudAgentMediaBatchRetryable(batch) {
-			if err := repo.ReleaseCloudAgentResourceLeases(run.UserID, batch.ID); err != nil {
+			if err := repo.ReleaseCloudAgentApprovalLeases(run.ID, batch.ID); err != nil {
 				return err
 			}
 		}
@@ -1116,7 +1139,7 @@ func (s *Service) closeCloudAgentMediaBatchAfterStop(ctx context.Context, run *m
 	if batch.inFlight() > 0 {
 		return false, nil
 	}
-	if err := s.repo.ReleaseCloudAgentResourceLeases(run.UserID, batch.ID); err != nil {
+	if err := s.repo.ReleaseCloudAgentApprovalLeases(run.ID, batch.ID); err != nil {
 		return false, err
 	}
 	latest, err := s.repo.CloudAgent(run.UserID, run.ID)
@@ -1180,7 +1203,7 @@ func (s *Service) advanceCloudAgentMediaBatchControl(run *model.CloudAgentExecut
 			}
 			batch.Phase = cloudAgentMediaBatchPhaseDone
 			batch.MaxRetries = 0
-			if err := repo.ReleaseCloudAgentResourceLeases(run.UserID, batch.ID); err != nil {
+			if err := repo.ReleaseCloudAgentApprovalLeases(run.ID, batch.ID); err != nil {
 				return err
 			}
 			s.emitCloudAgentMediaBatchProgress(run.ID, state, changed...)
@@ -1206,6 +1229,10 @@ func (s *Service) advanceCloudAgentMediaBatchControl(run *model.CloudAgentExecut
 	err = s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
 		changed := []int{}
 		if args.Action == "retry" {
+			canvasOwnerID, err := cloudAgentCanvasOwner(repo, run.UserID)
+			if err != nil {
+				return err
+			}
 			for position, request := range args.Items {
 				index := -1
 				if request.Index != nil {
@@ -1227,7 +1254,7 @@ func (s *Service) advanceCloudAgentMediaBatchControl(run *model.CloudAgentExecut
 				if item.Attempts >= batch.MaxRetries {
 					return cloudAgentFieldError(fmt.Sprintf("items[%d]", position), "item_count", "该条目已用完批准的重试次数；需要再跑请重新申请批次")
 				}
-				if err := cloudAgentPrepareMediaBatchRetry(repo, run.UserID, state.Request.CanvasID, run.ID, item, strings.TrimSpace(request.Prompt), policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+				if err := cloudAgentPrepareMediaBatchRetry(repo, canvasOwnerID, state.Request.CanvasID, run.ID, item, strings.TrimSpace(request.Prompt), policy, cloudAgentCanvasEventRecorder(run, state)); err != nil {
 					return err
 				}
 				changed = append(changed, index)

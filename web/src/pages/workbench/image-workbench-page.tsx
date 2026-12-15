@@ -16,6 +16,7 @@ import { normalizeCanvasNodeMentionTokens, type CanvasResourceReference } from "
 import { AGENT_LAUNCHER_COMPACT_VIEWPORT_WIDTH } from "@/lib/canvas/agent-launcher-position";
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
+import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { imagePixelSizeDisplayPresets, imageResolutionUsesQuality } from "@/lib/image-size-presets";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -28,8 +29,21 @@ import { resolveBrowserMediaDownloadHref, startBrowserDownload } from "@/service
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
 import { resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
-import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
-import { capabilitySupportedModes, createWorkbenchTask, listWorkbenchTasks, listWorkbenchTools, resolveWorkbenchResourceURL, type WorkbenchKind, type WorkbenchPromptPreset, type WorkbenchReferenceSlot, type WorkbenchTool } from "@/services/api/workbench";
+import { cancelGenerationTask, cancelTeamWorkbenchTask, confirmTeamGenerationCharge, createGenerationTask, queryGenerationTask, recoverGenerationTaskMedia, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
+import {
+    capabilitySupportedModes,
+    createWorkbenchTask,
+    listWorkbenchTasks,
+    listWorkbenchTools,
+    quoteWorkbenchTask,
+    resolveWorkbenchResourceURL,
+    type CreateWorkbenchTaskInput,
+    type WorkbenchKind,
+    type WorkbenchPromptPreset,
+    type WorkbenchReferenceSlot,
+    type WorkbenchTool,
+} from "@/services/api/workbench";
 import { imagePreferences, useCreationPreferencesStore, videoPreferences } from "@/stores/use-creation-preferences-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -99,6 +113,7 @@ type LocalBatch = {
     submitting: boolean;
     error?: string;
     request: BatchRequest;
+    teamCharges?: number[];
 };
 
 function revokeReferencePreview(reference: WorkbenchReference) {
@@ -151,6 +166,28 @@ function receiptTask(raw: Partial<GenerationTask> & { id: string }, request: Bat
     } as GenerationTask;
 }
 
+function workbenchTaskIntent(request: BatchRequest, outputs: number, batch: CreateWorkbenchTaskInput["batch"]): CreateWorkbenchTaskInput {
+    return {
+        kind: request.kind,
+        toolId: request.toolId,
+        presetId: request.presetId,
+        prompt: request.prompt,
+        model: request.model,
+        ...(request.logicalModelId ? { logicalModelId: request.logicalModelId } : { channelId: request.channelId }),
+        parameters: request.kind === "image" ? { ...request.parameters, count: outputs } : request.parameters,
+        references: request.references.map((reference) => ({ resourceId: reference.resourceId!, kind: reference.kind, role: reference.role, slotKey: reference.slotKey })),
+        batch,
+    };
+}
+
+function canCancelWorkbenchTask(task: GenerationTask) {
+    return !workspaceTeamId || Boolean(task.canCancel);
+}
+
+function canRetryWorkbenchTask(task: GenerationTask) {
+    return !workspaceTeamId || Boolean(task.canRecoverMedia);
+}
+
 function mergeTaskUpdate(previous: GenerationTask | undefined, next: GenerationTask): GenerationTask {
     return previous ? { ...previous, ...next, clientContext: next.clientContext || previous.clientContext } : next;
 }
@@ -173,7 +210,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
     const features = useUserStore((state) => state.features);
-    const showGallery = !features.taskCenterEnabled;
+    const showGallery = Boolean(workspaceTeamId) || !features.taskCenterEnabled;
     const creditsEnabled = features.creditsEnabled;
     const activeTaskLimit = useUserStore((state) => state.runtimeLimits.activeTaskLimit);
     const [searchParams, setSearchParams] = useSearchParams();
@@ -948,6 +985,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         if (submittedPrompt.length > promptMaxChars) return "描述超过当前模型支持的长度";
         const logicalModelId = logicalModelIDForConfig({ ...composerConfig, model: selectedModel });
         const channel = resolveModelChannel(config, selectedModel);
+        if (workspaceTeamId && !logicalModelId && channel?.scope !== "system") return "请选择团队可用的系统模型";
         const videoRequest = kind === "video" && videoProfile ? normalizeVideoValue(videoProfile, { seconds, ratio, resolution: videoQuality }, resolveModelRequestConfig(config, selectedModel).interfaceType) : null;
         const parameters: Record<string, unknown> = imageRequest
             ? {
@@ -984,22 +1022,14 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         };
     };
 
-    const createBatchTask = async (request: BatchRequest, batchPlan: number[], index: number, batchId: string) => {
+    const createBatchTask = async ({ request, plan: batchPlan, id: batchId, teamCharges }: LocalBatch, index: number) => {
         const batch = { id: batchId, index, count: batchPlan.length };
         const outputs = batchPlan[index] || 1;
-        const parameters = request.kind === "image" ? { ...request.parameters, count: outputs } : request.parameters;
-        const referenceSnapshot = request.references.map((reference) => ({ resourceId: reference.resourceId!, kind: reference.kind, role: reference.role, ...(reference.slotKey ? { slotKey: reference.slotKey } : {}) }));
+        const intent = workbenchTaskIntent(request, outputs, batch);
         if (request.route === "workbench") {
             const created = await createWorkbenchTask({
-                kind: request.kind,
-                ...(request.toolId ? { toolId: request.toolId } : {}),
-                ...(request.presetId ? { presetId: request.presetId } : {}),
-                prompt: request.prompt,
-                model: request.model,
-                ...(request.logicalModelId ? { logicalModelId: request.logicalModelId } : { channelId: request.channelId }),
-                parameters,
-                references: referenceSnapshot,
-                batch,
+                ...intent,
+                ...(teamCharges ? { maxChargeMicrocredits: teamCharges[index], idempotencyKey: `${batchId}:${index}` } : {}),
             });
             return receiptTask(created as Partial<GenerationTask> & { id: string }, request, batch);
         }
@@ -1027,7 +1057,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 ),
                 ...(request.toolId ? { workbenchToolId: request.toolId, workbenchToolName: tools.find((item) => item.id === request.toolId)?.name || "" } : {}),
                 ...(request.presetId ? { workbenchPresetId: request.presetId } : {}),
-                workbench: { kind: request.kind, ...(request.toolId ? { toolId: request.toolId } : {}), ...(request.presetId ? { presetId: request.presetId } : {}), parameters, references: referenceSnapshot, batch },
+                workbench: { kind: request.kind, ...(request.toolId ? { toolId: request.toolId } : {}), ...(request.presetId ? { presetId: request.presetId } : {}), parameters: intent.parameters, references: intent.references, batch },
             },
         });
         const created = await createGenerationTask({ ...taskInput, ...(request.videoOperation ? { operation: request.videoOperation } : {}) });
@@ -1046,7 +1076,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 if (!local) return;
                 updateLocalBatch(batchId, (batch) => ({ ...batch, states: batch.states.map((state, itemIndex) => (itemIndex === index ? "submitting" : state)) }));
                 try {
-                    const task = await createBatchTask(local.request, local.plan, index, batchId);
+                    const task = await createBatchTask(local, index);
                     created += 1;
                     updateLocalBatch(batchId, (batch) => ({ ...batch, states: batch.states.map((state, itemIndex) => (itemIndex === index ? "created" : state)), receipts: { ...batch.receipts, [index]: task } }));
                 } catch (error) {
@@ -1086,6 +1116,26 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             return;
         }
         const batchPlan = planWorkbenchBatch(kind, requestedCount, maxOutputsPerTask);
+        let teamCharges: number[] | undefined;
+        if (workspaceTeamId) {
+            setBusy(true);
+            try {
+                const session = captureUserSession();
+                const quotes = await Promise.all([...new Set(batchPlan)].map(async (outputs) => [outputs, (await quoteWorkbenchTask(workbenchTaskIntent(request, outputs, undefined))).maxChargeMicrocredits] as const));
+                const priceBySize = new Map(quotes);
+                teamCharges = batchPlan.map((outputs) => priceBySize.get(outputs)!);
+                const total = teamCharges.reduce((sum, charge) => sum + charge, 0);
+                if (teamCharges.some((charge) => !Number.isSafeInteger(charge) || charge < 0) || !Number.isSafeInteger(total)) throw new Error("未取得有效的积分报价");
+                assertCurrentUserSession(session);
+                if (!confirmTeamGenerationCharge(total)) return;
+                assertCurrentUserSession(session);
+            } catch (error) {
+                message.error(errorMessage(error, "团队积分报价失败"));
+                return;
+            } finally {
+                setBusy(false);
+            }
+        }
         const parameters = kind === "image" ? { ...request.parameters, count: requestedCount } : request.parameters;
         const local: LocalBatch = {
             id: createClientUUID(),
@@ -1100,6 +1150,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             receipts: {},
             submitting: true,
             request,
+            teamCharges,
         };
         setLocalBatches((current) => [local, ...current]);
         setFilter("all");
@@ -1133,10 +1184,12 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const cancelTask = async (task: GenerationTask, notify = true) => {
         markTaskBusy(task.id, true);
         try {
-            applyTaskUpdate(await cancelGenerationTask(task.id));
+            applyTaskUpdate(await (workspaceTeamId ? cancelTeamWorkbenchTask(task.id) : cancelGenerationTask(task.id)));
             if (notify) message.success("任务已取消");
+            return true;
         } catch (error) {
             message.error(errorMessage(error, "取消任务失败"));
+            return false;
         } finally {
             markTaskBusy(task.id, false);
         }
@@ -1145,8 +1198,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const retryTask = async (task: GenerationTask, notify = true) => {
         markTaskBusy(task.id, true);
         try {
-            applyTaskUpdate(await retryGenerationTask(task.id));
-            if (notify) message.success("已重新提交");
+            applyTaskUpdate(await (task.canRecoverMedia ? recoverGenerationTaskMedia(task.id) : retryGenerationTask(task.id)));
+            if (notify) message.success(task.canRecoverMedia ? "已提交恢复保存" : "已重新提交");
             pollKickRef.current();
             return true;
         } catch (error) {
@@ -1276,7 +1329,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     const makeVideo = (output: WorkbenchOutput) => {
         if (!output.resourceId) return;
-        navigate(`/toolbox/video?ref=${encodeURIComponent(output.resourceId)}`);
+        navigate(workspacePath(`/toolbox/video?ref=${encodeURIComponent(output.resourceId)}`));
     };
 
     const copyText = async (text: string) => {
@@ -1288,7 +1341,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         }
     };
 
-    const handlersRef = useRef<GalleryActions | null>(null);
+    const handlersRef = useRef<Omit<GalleryActions, "canCancelTask" | "canRetryTask"> | null>(null);
     handlersRef.current = {
         openOutput: (batch, output) => {
             setViewer({ batchKey: batch.key, outputKey: output.key });
@@ -1307,7 +1360,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 batch.toolName || "",
             ),
         cancelBatch: (batch) => {
-            const active = batch.tasks.filter(isActiveWorkbenchTask);
+            const active = batch.tasks.filter((task) => isActiveWorkbenchTask(task) && canCancelWorkbenchTask(task));
             if (!active.length) return;
             modal.confirm({
                 title: `取消这组 ${active.length} 个未完成的任务？`,
@@ -1316,19 +1369,20 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 cancelText: "返回",
                 okButtonProps: { danger: true },
                 onOk: async () => {
-                    for (const task of active) await cancelTask(task, false);
-                    message.success("已取消未完成的任务");
+                    let cancelled = 0;
+                    for (const task of active) if (await cancelTask(task, false)) cancelled += 1;
+                    if (cancelled) message.success(`已取消 ${cancelled} 个任务`);
                 },
             });
         },
         retryFailed: async (batch) => {
-            const failed = batch.tasks.filter((task) => task.status === "failed" || task.status === "cancelled");
+            const failed = batch.tasks.filter((task) => (task.status === "failed" || task.status === "cancelled") && canRetryWorkbenchTask(task));
             let retried = 0;
             for (const task of failed) {
                 if (!(await retryTask(task, false))) break;
                 retried += 1;
             }
-            if (retried) message.success(`已重新提交 ${retried} 个任务`);
+            if (retried) message.success(workspaceTeamId ? `已提交 ${retried} 个作品的恢复保存` : `已重新提交 ${retried} 个任务`);
         },
         resume: (batch) => {
             const local = localBatchesRef.current.find((item) => `batch:${item.id}` === batch.key);
@@ -1352,6 +1406,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             download: (...args) => handlersRef.current!.download(...args),
             useAsReference: kind === "image" ? (...args) => handlersRef.current!.useAsReference?.(...args) : undefined,
             makeVideo: kind === "image" && features.videoWorkbenchEnabled ? (...args) => handlersRef.current!.makeVideo?.(...args) : undefined,
+            canCancelTask: canCancelWorkbenchTask,
+            canRetryTask: canRetryWorkbenchTask,
             cancelTask: (...args) => handlersRef.current!.cancelTask(...args),
             retryTask: (...args) => handlersRef.current!.retryTask(...args),
             reuse: (...args) => handlersRef.current!.reuse(...args),
@@ -1640,11 +1696,11 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     );
     const kindSwitch = bothKinds ? (
         <nav className="wb-kind-switch" aria-label="切换生成类型">
-            <button type="button" aria-pressed={kind === "image"} className={kind === "image" ? "is-active" : ""} onClick={() => kind !== "image" && navigate("/toolbox/image")}>
+            <button type="button" aria-pressed={kind === "image"} className={kind === "image" ? "is-active" : ""} onClick={() => kind !== "image" && navigate(workspacePath("/toolbox/image"))}>
                 <ImageIcon />
                 {studioLayout ? "图片" : "商品图片"}
             </button>
-            <button type="button" aria-pressed={kind === "video"} className={kind === "video" ? "is-active" : ""} onClick={() => kind !== "video" && navigate("/toolbox/video")}>
+            <button type="button" aria-pressed={kind === "video"} className={kind === "video" ? "is-active" : ""} onClick={() => kind !== "video" && navigate(workspacePath("/toolbox/video"))}>
                 <Clapperboard />
                 {studioLayout ? "视频" : "商品视频"}
             </button>

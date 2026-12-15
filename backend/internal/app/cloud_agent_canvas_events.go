@@ -4,17 +4,20 @@ import (
 	"encoding/json"
 	"reflect"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
 
 // Persist the delta in the same transaction as the canvas and run checkpoint.
 // Clients can project it without fetching the entire canvas for every task.
-func cloudAgentCanvasEventRecorder(runID string, state *cloudAgentRuntime) cloudAgentMutationRecorder {
+func cloudAgentCanvasEventRecorder(run *model.CloudAgentExecution, state *cloudAgentRuntime) cloudAgentMutationRecorder {
 	return func(repo *repository.Repository, input cloudAgentMutationInput) error {
-		if err := cloudAgentMutationRecorderForRun(runID)(repo, input); err != nil {
+		mutation := input
+		mutation.UserID = run.UserID
+		if err := cloudAgentMutationRecorderForRun(run.ID)(repo, mutation); err != nil {
 			return err
 		}
-		return emitCloudAgentCanvasChange(repo, runID, state, input)
+		return emitCloudAgentCanvasChange(repo, run.ID, state, input)
 	}
 }
 

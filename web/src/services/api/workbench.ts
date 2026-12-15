@@ -4,6 +4,7 @@ import type { GenerationTask } from "@/services/api/task-center";
 import { observeGenerationTaskStatus, observeGenerationTaskStatuses } from "@/services/generation-completion-tracker";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { workspaceTeamId } from "@/lib/workspace-routes";
 
 export type WorkbenchKind = "image" | "video";
 
@@ -225,7 +226,11 @@ export function setAdminWorkbenchToolEnabled(id: string, enabled: boolean) {
     return http.post<{ id: string; enabled: boolean }>(`/admin/workbench/tools/${encodeURIComponent(id)}/${enabled ? "publish" : "unpublish"}`).then((result) => result.enabled);
 }
 
-export type WorkbenchTaskIntent = CreateWorkbenchTaskInput;
+export type WorkbenchTaskIntent = CreateWorkbenchTaskInput & { idempotencyKey?: string; maxChargeMicrocredits?: number };
+
+export function quoteWorkbenchTask(input: CreateWorkbenchTaskInput) {
+    return http.post<{ maxChargeMicrocredits: number }>("/workbench/tasks/quote", input);
+}
 
 export async function createWorkbenchTask(input: WorkbenchTaskIntent) {
     const ownerId = useUserStore.getState().user?.id;
@@ -233,7 +238,7 @@ export async function createWorkbenchTask(input: WorkbenchTaskIntent) {
     const task = result && "task" in result ? result.task : result;
     if (!task?.id) throw new Error("任务已提交，但没有返回任务编号");
     observeGenerationTaskStatus(task);
-    useTaskHistoryUnreadStore.getState().mark(ownerId, task.id);
+    if (!workspaceTeamId) useTaskHistoryUnreadStore.getState().mark(ownerId, task.id);
     // 与 createGenerationTask 一致：创建时积分已被预占，钱包余额需要立即刷新。
     window.dispatchEvent(new CustomEvent("wallet:updated"));
     return task;

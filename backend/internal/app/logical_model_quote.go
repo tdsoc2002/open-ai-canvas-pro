@@ -47,10 +47,18 @@ type ChannelModelQuoteRequest struct {
 // QuoteChannelModel uses the same admission/defaults/SKU selection as task
 // creation, without reserving credits or submitting a provider request.
 func (s *Service) QuoteChannelModel(userID string, req ChannelModelQuoteRequest) (*LogicalModelQuote, error) {
+	return s.QuoteWorkspaceChannelModel(userID, "", req)
+}
+
+func (s *Service) QuoteWorkspaceChannelModel(userID, teamID string, req ChannelModelQuoteRequest) (*LogicalModelQuote, error) {
 	if strings.TrimSpace(req.ChannelID) == "" || strings.TrimSpace(req.ModelKey) == "" {
 		return nil, InvalidModelSelection("报价必须指定系统渠道和模型")
 	}
 	if err := validateQuoteIntent(req.Intent); err != nil {
+		return nil, err
+	}
+	owner, err := s.WorkspaceContentKey(userID, teamID)
+	if err != nil {
 		return nil, err
 	}
 	access, err := s.userGroupAccess(userID)
@@ -81,11 +89,11 @@ func (s *Service) QuoteChannelModel(userID string, req ChannelModelQuoteRequest)
 		if intent.Inputs["image"] != 1 || sourceID == "" {
 			return nil, BadAuthRequest("请选择一张已保存的源图片后再报价")
 		}
-		resource, err := s.imageUpscaleSource(userID, sourceID)
+		resource, err := s.imageUpscaleSource(owner, sourceID)
 		if err != nil {
 			return nil, err
 		}
-		upscale, err := s.estimateImageUpscale(userID, resource, protocolID, intent.Options["multiple"])
+		upscale, err := s.estimateImageUpscale(owner, resource, protocolID, intent.Options["multiple"])
 		if err != nil {
 			return nil, err
 		}

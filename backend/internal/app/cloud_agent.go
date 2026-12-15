@@ -415,11 +415,8 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	actorID, canvasOwnerID := userID, userID
 	_, req.TeamWorkspace = model.TeamAgentMembershipID(userID)
 	if req.TeamWorkspace {
-		if req.PermissionMode != "read_only" {
-			return nil, BadAuthRequest("团队 Agent 仅支持只读对话")
-		}
-		if req.CanvasID == "" || req.PageContext != nil || len(req.PinnedSkillIDs) != 0 {
-			return nil, BadAuthRequest("团队 Agent 需要绑定当前团队画布")
+		if req.PageContext != nil || len(req.PinnedSkillIDs) != 0 {
+			return nil, BadAuthRequest("团队 Agent 暂不支持个人短剧上下文或固定个人技能")
 		}
 		member, err := cloudAgentWorkspaceMember(s.repo, userID)
 		if err != nil {
@@ -588,7 +585,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	}
 	// 看图能力取决于本轮渠道模型自己的合同（text.references.maxImages），在建 run 时定格并
 	// 持久化：工具授权每步都从落库状态重建，运行期间不再变化，客户端传入值被忽略。
-	req.VisionEnabled = !req.TeamWorkspace && s.cloudAgentVisionEnabled(req)
+	req.VisionEnabled = s.cloudAgentVisionEnabled(req)
 	req.DramaLinked = !req.TeamWorkspace && len(req.ContextScope) != 0 && dramaLinkedCanvas(s.repo, canvas)
 	req.SkillsEnabled = len(skillPool.Versions) > 0
 	req.MemoryMode = memory.Mode

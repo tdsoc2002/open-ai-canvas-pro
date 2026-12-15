@@ -20,6 +20,16 @@ import (
 
 // The Agent uses the same public catalog as the composer, never a second routing policy.
 func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent) (any, error) {
+	member, err := cloudAgentWorkspaceMember(s.repo, userID)
+	if err != nil {
+		return nil, err
+	}
+	if member != nil {
+		userID = member.UserID
+		if intent != nil && intent.Capability == "audio" {
+			return nil, BadAuthRequest("团队 Agent 目前使用图片和视频生成模型")
+		}
+	}
 	access, err := s.userGroupAccess(userID)
 	if err != nil {
 		return nil, err
@@ -34,7 +44,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 	}
 	items := []map[string]any{}
 	for _, m := range logicalModels {
-		if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) {
+		if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) && (member == nil || m.Capability != "audio") {
 			if !cloudAgentVideoCatalogMatches(intent, m.CapabilitySpec.Operations, "") {
 				continue
 			}
@@ -43,7 +53,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 	}
 	for _, channel := range catalog.Channels {
 		for _, m := range channel.Models {
-			if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) {
+			if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) && (member == nil || m.Capability != "audio") {
 				if intent != nil && intent.Capability == "video" {
 					video, _ := m.CapabilityConfig["video"].(map[string]any)
 					if !cloudAgentVideoCatalogMatches(intent, stringSlice(video["operations"]), stringValue(video["defaultOperation"])) {
@@ -828,13 +838,17 @@ func (s *Service) prepareCloudAgentMedia(run *model.CloudAgentExecution, state *
 		time.Now().Before(state.AutoPreparedMedia.Quote.ExpiresAt) {
 		a.Prepared = state.AutoPreparedMedia
 	}
-	if err := s.fillCloudAgentMediaSnapshotHash(run.UserID, state.Request.CanvasID, &a); err != nil {
+	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, run.UserID)
+	if err != nil {
+		return CreateTaskRequest{}, nil, err
+	}
+	if err := s.fillCloudAgentMediaSnapshotHash(canvasOwnerID, state.Request.CanvasID, &a); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
 	if err := validateCloudAgentMediaShape(a, state); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
-	canvas, doc, refs, err := cloudAgentMediaDocument(s.repo, run.UserID, state.Request.CanvasID, a, state.TransientReferences)
+	canvas, doc, refs, err := cloudAgentMediaDocument(s.repo, canvasOwnerID, state.Request.CanvasID, a, state.TransientReferences)
 	if err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
@@ -857,7 +871,7 @@ func (s *Service) prepareCloudAgentMedia(run *model.CloudAgentExecution, state *
 	if err := validateCloudAgentMediaBudget(a, state); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
-	characters, err := cloudAgentMediaCharacters(s.repo, run.UserID, canvas.ProjectID, doc, a)
+	characters, err := cloudAgentMediaCharacters(s.repo, canvasOwnerID, canvas.ProjectID, doc, a)
 	if err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
@@ -1304,7 +1318,7 @@ func completeCloudAgentMediaNode(repo *repository.Repository, userID, canvasID, 
 				}
 				return stringValue(node["id"]), &cloudAgentMediaWritebackError{error: BadAuthRequest("生成结果没有可用的账号资源，未写入媒体地址"), reason: "result_resource_unavailable"}
 			}
-			meta["content"], meta["storageKey"], meta["status"] = resourceFileURL(id), "resource:"+id, "success"
+			meta["content"], meta["storageKey"], meta["status"] = workspaceResourceFileURL(userID, id), "resource:"+id, "success"
 			// 完成交易已登记的首个产物，与 Agent 回写的首个资源共用身份。
 			assetID := generationMediaAssetID(task.ID, 0)
 			delete(meta, "assetId")

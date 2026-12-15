@@ -60,7 +60,11 @@ func (s *Service) UndoCloudAgentCanvas(userID, runID, stepID, expectedSnapshotHa
 			return creationConflict("待撤销的 Agent 操作已不是当前运行的最新变更")
 		}
 
-		canvas, err := repo.CanvasProjectForUser(userID, mutation.CanvasID)
+		canvasOwnerID, err := cloudAgentCanvasOwner(repo, userID)
+		if err != nil {
+			return err
+		}
+		canvas, err := repo.CanvasProjectForUser(canvasOwnerID, mutation.CanvasID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return NotFound("画布不存在或无权访问")

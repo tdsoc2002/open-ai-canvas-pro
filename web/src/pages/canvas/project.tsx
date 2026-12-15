@@ -3589,7 +3589,7 @@ function CanvasViewportPage() {
                                     setLightingNodeId((current) => (current === node.id ? null : node.id));
                                 }}
                                 onPanorama={openPanoramaConfig}
-                                onPrevis={workspaceTeamId ? undefined : sendImageToPrevisAgent}
+                                onPrevis={sendImageToPrevisAgent}
                                 onViewImage={(node) => setPreviewNodeId(node.id)}
                                 onExtractVideoFrames={openVideoFrameExtractor}
                                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}

@@ -43,6 +43,7 @@ export type GenerationTask = {
     stage?: string;
     mediaStage?: "download" | "upload" | "local_save" | "register" | "completed" | "checkpoint" | "billing" | "checkpoint_missing" | "original_unreadable" | "partial";
     canRecoverMedia?: boolean;
+    canCancel?: boolean;
     prompt: string;
     operation?: string;
     provider?: string;
@@ -163,10 +164,14 @@ export async function confirmTeamGenerationTaskCharge(input: CreateTaskInput, co
     assertCurrentUserSession(session);
     const total = quote.maxChargeMicrocredits * count;
     if (!Number.isSafeInteger(quote.maxChargeMicrocredits) || quote.maxChargeMicrocredits < 0 || !Number.isSafeInteger(total)) throw new Error("未取得有效的积分报价");
-    const amount = formatMicrocreditQuote(total, { roundUp: true });
-    if (!window.confirm(`本次生成将从你的团队额度中扣除最多 ${amount} 积分，继续生成？`)) throw new DOMException("已取消生成", "AbortError");
+    if (!confirmTeamGenerationCharge(total)) throw new DOMException("已取消生成", "AbortError");
     assertCurrentUserSession(session);
     return quote.maxChargeMicrocredits;
+}
+
+export function confirmTeamGenerationCharge(total: number) {
+    const amount = formatMicrocreditQuote(total, { roundUp: true });
+    return window.confirm(`本次生成将从你的团队额度中扣除最多 ${amount} 积分，继续生成？`);
 }
 
 export async function createGenerationTask(input: CreateTaskInput, confirmedTeamCharge?: number) {
@@ -429,7 +434,15 @@ export function recoverGenerationTaskMedia(id: string) {
 }
 
 export function cancelGenerationTask(id: string) {
-    return http.post<GenerationTask>(`/tasks/${encodeURIComponent(id)}/cancel`).then((task) => {
+    return cancelTaskAt(`/tasks/${encodeURIComponent(id)}/cancel`);
+}
+
+export function cancelTeamWorkbenchTask(id: string) {
+    return cancelTaskAt(`/workbench/tasks/${encodeURIComponent(id)}/cancel`);
+}
+
+function cancelTaskAt(path: string) {
+    return http.post<GenerationTask>(path).then((task) => {
         observeGenerationTaskStatus(task);
         window.dispatchEvent(new CustomEvent("canvas:task-cancelled", { detail: { task } }));
         window.dispatchEvent(new CustomEvent("wallet:updated"));

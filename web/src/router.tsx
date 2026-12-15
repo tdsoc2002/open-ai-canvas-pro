@@ -9,6 +9,7 @@ import { RequireSkillAdmin } from "@/components/auth/require-skill-admin";
 import { RequireFeature } from "@/components/auth/require-feature";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { StudioOpening } from "@/pages/projects/studio/studio-opening";
+import { workspaceWorkbenches } from "@/lib/workspace-workbench";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
 import { preloadableLazy } from "@/lib/preloadable-lazy";
 import { AuthDialogRoute } from "@/pages/auth/auth-dialog-route";
@@ -119,6 +120,19 @@ function RootLayout() {
     );
 }
 
+const workbenchPages = { image: ImageWorkbenchPage, video: VideoWorkbenchPage };
+const workbenchRoutes: RouteObject[] = workspaceWorkbenches.map(({ path, feature, kind }) => {
+    const Page = workbenchPages[kind];
+    return {
+        path: path.slice(1),
+        element: (
+            <RequireAuth>
+                <RequireFeature feature={feature}>{deferred(<Page />)}</RequireFeature>
+            </RequireAuth>
+        ),
+    };
+});
+
 /**
  * DEV 专用实验室路由。
  *
@@ -158,22 +172,7 @@ const routes: RouteObject[] = [
             { path: "/", element: deferred(<CreatePage />) },
             { path: "/create", element: deferred(<CreatePage />) },
             { path: "/ecommerce", element: <RequireAuth>{deferred(<EcommercePage />)}</RequireAuth> },
-            {
-                path: "/toolbox/image",
-                element: (
-                    <RequireAuth>
-                        <RequireFeature feature="imageWorkbenchEnabled">{deferred(<ImageWorkbenchPage />)}</RequireFeature>
-                    </RequireAuth>
-                ),
-            },
-            {
-                path: "/toolbox/video",
-                element: (
-                    <RequireAuth>
-                        <RequireFeature feature="videoWorkbenchEnabled">{deferred(<VideoWorkbenchPage />)}</RequireFeature>
-                    </RequireAuth>
-                ),
-            },
+            ...workbenchRoutes,
             {
                 path: "/tasks",
                 element: (
@@ -197,6 +196,7 @@ const routes: RouteObject[] = [
                     { path: "canvas/:id", element: deferred(<CanvasProjectPage />) },
                     { path: "assets", element: deferred(<AssetsPage />) },
                     { path: "create", element: <RequireFeature feature="creditsEnabled">{deferred(<CreatePage />)}</RequireFeature> },
+                    ...workbenchRoutes.map((route) => ({ ...route, element: <RequireFeature feature="creditsEnabled">{route.element}</RequireFeature> })),
                     { path: "members", element: deferred(<TeamMembersPage />) },
                     { path: "groups/:groupId?", element: deferred(<CompanyGroupsPage />) },
                     { path: "wallet", element: <RequireFeature feature="creditsEnabled">{deferred(<TeamWalletPage />)}</RequireFeature> },

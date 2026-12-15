@@ -72,7 +72,7 @@ func (s *Service) updateCloudAgentMediaApproval(repo *repository.Repository, run
 	if err != nil {
 		return err
 	}
-	canvas, err := repo.CanvasProjectForUser(run.UserID, state.Request.CanvasID)
+	canvas, err := repo.CanvasProjectForUser(task.UserID, state.Request.CanvasID)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (s *Service) updateCloudAgentMediaApproval(repo *repository.Repository, run
 	if err != nil {
 		return err
 	}
-	prepared, err := prepareCloudAgentMediaApproval(repo, run.UserID, doc, plan, req, task, preparation.Order)
+	prepared, err := prepareCloudAgentMediaApproval(repo, task.UserID, doc, plan, req, task, preparation.Order)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (s *Service) updateCloudAgentMediaApproval(repo *repository.Repository, run
 		prepared.GenerationID = previous.GenerationID
 		prepared.Hash = creationHash(prepared)
 	}
-	if err := replaceCloudAgentPreparedLeases(repo, run.UserID, run.ID, state.Approval.ID, prepared); err != nil {
+	if err := replaceCloudAgentPreparedLeases(repo, task.UserID, run.ID, state.Approval.ID, prepared); err != nil {
 		return err
 	}
 	state.Calls[state.CallIndex] = call
@@ -136,7 +136,7 @@ func (s *Service) prepareCloudAgentEditedMedia(run *model.CloudAgentExecution, s
 	preparation := &creationTaskPreparation{}
 	req.creationPrepare = preparation
 	req.callerHoldsStorageMu = true
-	task, err := s.CreateTask(run.UserID, *req)
+	task, err := s.admitCloudAgentMediaTask(run.UserID, *req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -288,7 +288,11 @@ func (s *Service) updateCloudAgentMediaBatchApproval(repo *repository.Repository
 		return err
 	}
 	call.Function.Arguments = string(raw)
-	if err := repo.ReplaceCloudAgentResourceLeases(run.UserID, run.ID, state.Approval.ID, resourceIDs, time.Now().UTC().Add(cloudAgentMediaBatchLeaseLifetime)); err != nil {
+	canvasOwnerID, err := cloudAgentCanvasOwner(repo, run.UserID)
+	if err != nil {
+		return err
+	}
+	if err := repo.ReplaceCloudAgentResourceLeases(canvasOwnerID, run.ID, state.Approval.ID, resourceIDs, time.Now().UTC().Add(cloudAgentMediaBatchLeaseLifetime)); err != nil {
 		return err
 	}
 	state.MediaBatch = &batch

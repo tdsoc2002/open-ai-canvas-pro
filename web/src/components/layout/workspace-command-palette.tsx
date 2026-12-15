@@ -1,4 +1,4 @@
-import { Bot, Command, Home, Search, X, type IconComponent } from "@/components/ui/icons";
+import { Bot, Command, Film, Home, Image, Search, X, type IconComponent } from "@/components/ui/icons";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -10,6 +10,8 @@ import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useTranslation } from "react-i18next";
+import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { availableWorkspaceWorkbenches } from "@/lib/workspace-workbench";
 
 type PaletteEntry = {
     id: string;
@@ -34,14 +36,15 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon ?? Home, to };
         };
         return [
-            { id: "home", title: t("shell.palette.home"), icon: Home, to: "/" },
-            ...(features.shortDramaEnabled ? [toolEntry("projects", "/projects")] : []),
-            toolEntry("canvas", "/canvas"),
-            ...(features.taskCenterEnabled ? [toolEntry("tasks", "/tasks")] : []),
-            toolEntry("assets", "/assets"),
-            ...(canUseSkills ? [toolEntry("skills", "/skills")] : []),
-            ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
-            toolEntry("settings", "/settings"),
+            ...(!workspaceTeamId || features.creditsEnabled ? [{ id: "home", title: t("shell.palette.home"), icon: Home, to: workspaceTeamId ? workspacePath("/create") : "/" }] : []),
+            ...(!workspaceTeamId && features.shortDramaEnabled ? [toolEntry("projects", "/projects")] : []),
+            toolEntry("canvas", workspacePath("/canvas")),
+            ...(!workspaceTeamId && features.taskCenterEnabled ? [toolEntry("tasks", "/tasks")] : []),
+            toolEntry("assets", workspacePath("/assets")),
+            ...availableWorkspaceWorkbenches(features, !workspaceTeamId || features.creditsEnabled).map(({ id, labelKey, path, kind }) => ({ id, title: t(labelKey), icon: kind === "image" ? Image : Film, to: workspacePath(path) })),
+            ...(!workspaceTeamId && canUseSkills ? [toolEntry("skills", "/skills")] : []),
+            ...(features.creditsEnabled ? [workspaceTeamId ? toolEntry("wallet", workspacePath("/wallet")) : { ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
+            ...(!workspaceTeamId ? [toolEntry("settings", "/settings")] : []),
             // 与 ⌘/Ctrl+J 相同：打开平台 Agent 面板。
             { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
         ];

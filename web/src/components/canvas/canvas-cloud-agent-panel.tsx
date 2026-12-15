@@ -293,8 +293,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const approvalDetail = approval?.detail;
     // 选择器返回节点对象本身：没有审批或目标节点没变时引用不变，不会触发重渲染。
     const approvalTargetGenerating = useGlobalAgentStore((state) => (approvalDetail ? agentApprovalTargetGenerating(approvalDetail, state.canvas?.canvasNodes, state.canvas?.runningNodeId) : undefined));
-    const [preferredPermissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
-    const permissionMode = teamWorkspace ? "read_only" : preferredPermissionMode;
+    const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
     const [contextScope, setContextScope] = useState<AgentContextKey[]>(["canvas"]);
     const budgetSaveError = () => void appMessage.error("预算未能保存到当前浏览器");
     const [maxCredits, setMaxCredits] = useAgentBudgetPreference(userId ? accountScope : undefined, "maxCredits", budgetSaveError);
@@ -2929,7 +2928,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                         left={<ComposerModelPicker config={config} selectedModel={selectedModel} onModelChange={setModel} thinking={thinking} reasoningMode={reasoningMode} onReasoningModeChange={setReasoningMode} />}
                                         submitAccessory={
                                             <>
-                                                {teamWorkspace ? <span className="agent-permission-label">只读</span> : <AgentPermissionControl permissionMode={permissionMode} onPermissionChange={setPermissionMode} />}
+                                                <AgentPermissionControl permissionMode={permissionMode} onPermissionChange={setPermissionMode} />
                                                 <AgentContextRing view={contextUsageView} theme={theme} />
                                             </>
                                         }
