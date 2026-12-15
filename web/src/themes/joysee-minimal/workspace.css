@@ -4,11 +4,11 @@
     --joysee-hit-target: 44px;
 }
 :root[data-skin="joysee-minimal"] :is(.app-user-workspace, .app-user-overlays) {
-    --button-height: 40px;
-    --button-height-sm: 32px;
-    --button-font-size: 14px;
-    --button-font-size-sm: 14px;
-    --button-gap: var(--space-2);
+    --button-height: 32px;
+    --button-height-sm: 28px;
+    --button-font-size: 13px;
+    --button-font-size-sm: 12px;
+    --button-gap: 6px;
     --button-secondary-bg: var(--card);
     --button-secondary-hover-bg: var(--control-selected-bg);
     --button-secondary-active-bg: var(--control-selected-hover-bg);
@@ -22,7 +22,7 @@
     --button-ghost-active-bg: var(--control-selected-hover-bg);
 }
 :root[data-skin="joysee-minimal"] :is(.app-user-workspace, .app-user-overlays) {
-    --fs-ui: 14px;
+    --fs-ui: 13px;
     --fs-body: 14px;
     --fs-title: 32px;
     --unified-input-radius: var(--input-radius);
@@ -84,8 +84,8 @@
     width: auto;
     min-height: var(--button-height-sm);
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-3);
+    gap: var(--button-gap);
+    padding: var(--space-1) var(--button-padding-x);
     border: 0;
     border-radius: var(--button-radius);
     background: transparent;

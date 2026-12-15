@@ -38,7 +38,7 @@
     gap: var(--space-2);
 }
 .collection-toolbar-controls > .ant-input-affix-wrapper {
-    width: 280px;
+    width: 240px;
     max-width: 100%;
 }
 /* 页面工具栏复用内容库的控件档位，布局由页面决定。 */
@@ -678,8 +678,8 @@
     }
 
     /* 用户工作台按钮：尺寸、圆角、内边距、字重和配色来自 getWorkspaceAntThemeConfig 的 Button token
-       （34px / 28px、8px 圆角、0 12px、13px/500），质感、禁用与光学内边距见 styles/unified-buttons.css。
-       这里只把工作台按钮里的图标统一到 16px（紧凑 14px）与同一描边。 */
+       （32px / 28px、8px 圆角、0 10px、13px/500），质感、禁用与光学内边距见 styles/unified-buttons.css。
+       这里只把工作台按钮里的图标统一到 15px（紧凑 14px）与同一描边。 */
     .app-product-workspace .ant-btn > .ant-btn-icon svg,
     .app-product-overlays .ant-btn > .ant-btn-icon svg {
         width: var(--user-button-icon-size);

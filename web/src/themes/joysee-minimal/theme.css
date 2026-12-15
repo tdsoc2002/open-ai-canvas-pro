@@ -47,6 +47,14 @@
 :root[data-skin="joysee-minimal"] .app-workspace-sidebar {
     --user-page-bg: var(--joysee-navigation);
 }
+@media (width >= 1024px) {
+    :root[data-skin="joysee-minimal"] .app-user-workspace :is(.app-workspace-topbar-start, .app-workspace-topbar-identity) {
+        align-self: stretch;
+    }
+    :root[data-skin="joysee-minimal"] .app-user-workspace .app-workspace-topbar-identity {
+        background: var(--joysee-navigation);
+    }
+}
 :root[data-skin="joysee-minimal"] .app-workspace-sidebar-nav {
     --workspace-nav-active-bg: color-mix(in srgb, var(--joysee-brand) 11%, var(--joysee-navigation));
     --workspace-nav-active-hover-bg: var(--workspace-nav-active-bg);

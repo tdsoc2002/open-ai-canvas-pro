@@ -5,18 +5,18 @@
    不使用渐变、发光、彩色投影或扫光。自定义皮肤会在 <html> 行内写入 --button-primary-*。
    ------------------------------------------------------------------------- */
 :root {
-    --button-height: 34px;
+    --button-height: 32px;
     --button-height-sm: 28px;
-    --button-height-lg: 40px;
-    --button-padding-x: 12px;
+    --button-height-lg: 38px;
+    --button-padding-x: 10px;
     --button-padding-x-sm: 8px;
-    --button-padding-x-lg: 16px;
+    --button-padding-x-lg: 14px;
     --button-gap: 6px;
     --button-font-size: 13px;
     --button-font-size-sm: 12px;
     --button-font-size-lg: 14px;
     --button-font-weight: 500;
-    --button-icon-size: 16px;
+    --button-icon-size: 15px;
     --button-icon-size-sm: 14px;
     --button-icon-stroke: 1.75;
     --button-motion: 150ms cubic-bezier(0.2, 0, 0, 1);
