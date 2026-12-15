@@ -537,12 +537,8 @@ function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: C
     return (
         <div className="thin-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
             <BudgetInput label={props.teamWorkspace ? "团队积分上限" : "积分上限"} hint="必填且大于 0" value={props.maxCredits} onChange={props.onMaxCreditsChange} theme={theme} />
-            {!props.teamWorkspace ? (
-                <>
-                    <BudgetInput label="生成任务上限" hint="0 表示不限；只读模式不执行生成" value={props.maxGenerationTasks} onChange={props.onMaxGenerationTasksChange} theme={theme} />
-                    <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />
-                </>
-            ) : null}
+            <BudgetInput label="生成任务上限" hint="0 表示不限；只读模式不执行生成" value={props.maxGenerationTasks} onChange={props.onMaxGenerationTasksChange} theme={theme} />
+            <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />
         </div>
     );
 }

@@ -279,7 +279,6 @@ const AGENT_NODE_TYPE_LABELS: Record<string, string> = {
     text: "文本节点",
     script: "脚本节点",
     drawing: "绘图节点",
-    config: "工作流节点",
     frame: "画框节点",
     markdown: "Markdown 节点",
     svg: "SVG 节点",

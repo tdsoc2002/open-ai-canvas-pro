@@ -20,7 +20,7 @@ export function agentAttachmentFileKey(file: Pick<File, "name" | "size" | "lastM
 
 /**
  * 附件节点的上传状态签名。画布每次拖动、编辑都会重新发布节点，面板只在签名变化时重渲染。
- * 节点还没出现在画布上（占位图正在读取尺寸）时为 pending。
+ * 节点尚未出现或文件仍在排队时为 pending。
  */
 export function agentAttachmentStatusKey(nodes: readonly CanvasNodeData[] | undefined, nodeIdsCsv: string): string {
     if (!nodeIdsCsv) return "";
@@ -28,7 +28,7 @@ export function agentAttachmentStatusKey(nodes: readonly CanvasNodeData[] | unde
         .split(",")
         .map((id) => {
             const metadata = nodes?.find((node) => node.id === id)?.metadata;
-            if (!nodes?.some((node) => node.id === id)) return `${id}=pending`;
+            if (!nodes?.some((node) => node.id === id) || metadata?.fileUpload === "queued") return `${id}=pending`;
             if (metadata?.fileUpload === "uploading") return `${id}=uploading:${metadata.fileUploadProgress ?? ""}`;
             if (metadata?.fileUpload === "error") return `${id}=error:${encodeURIComponent(metadata.errorDetails || "")}`;
             // storageKey 不是服务端资源，说明只存在本机，Agent 在服务端读不到这张图。

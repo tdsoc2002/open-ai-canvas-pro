@@ -1635,9 +1635,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             return "sent";
         } catch (cause) {
             if (!accountIsCurrent() || currentScope.current !== scope) return "failed";
+            const errorId = `submit-error-${Date.now()}`;
+            let errorTitle = agentSubmissionErrorTitle(cause, accepted, requestSent);
             if (cause instanceof CanvasSyncPendingError) {
-                // 画布仍在同步：还没交给服务端的队列项回到队列并暂停，等用户确认后再发，不反复重试。
-                if (outboxItem && !outboxReleased) updateOutbox(scope, (current) => pauseAgentOutbox(updateAgentOutboxItem(current, outboxItem.id, { status: "queued" }), "sync"));
+                if (outboxItem && !outboxReleased) {
+                    updateOutbox(scope, (current) => pauseAgentOutbox(updateAgentOutboxItem(current, outboxItem.id, { status: "queued", error: cause.message }), "sync"));
+                } else {
+                    setMessages((current) => appendAgentError(current, errorId, cause, errorTitle));
+                }
                 return "skipped";
             }
             if (canvasId) canvasEditLeases.agentRejected(canvasId, cause);
@@ -1662,7 +1667,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             // 待确认记录还持有这条请求（结果不确定）时由它负责原样重试；否则把内容放回原处：
             // 队列项回到队首并暂停；输入框为空才回填，不为空就放进队首，不覆盖用户在等待期间新输入的内容。
             const ownedByPending = !accepted && pendingSubmission.current?.request?.prompt === value;
-            let errorTitle = agentSubmissionErrorTitle(cause, accepted, requestSent);
             if (!accepted && !ownedByPending) {
                 // 回填到输入框的正文同时写进会话草稿：随后的云端同步按草稿恢复输入框，不能把它清掉。
                 let restoredDraft: string | undefined;
@@ -1708,7 +1712,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 // 结果不确定：输入框为空时回填，原样再发会走同一个幂等键。
                 setPrompt(pendingSubmission.current?.displayText || value);
             }
-            setMessages((current) => appendAgentError(current, `submit-error-${activeConversationId}`, cause, errorTitle));
+            setMessages((current) => appendAgentError(current, errorId, cause, errorTitle));
             return "failed";
         } finally {
             submissionRequestRef.current = false;
@@ -2316,7 +2320,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         pageContext || visionMissing || longTextVisible || (running && run && !sameAgentRequestTarget({ canvasId, pageContext }, run)) ? (
             <>
                 {pageContext ? (
-                    <AgentContextChip icon={<FileText className="size-3.5 shrink-0" aria-hidden="true" />} title="小影会读取当前页面的最新分镜，修改前展示审批预览">
+                    <AgentContextChip icon={<FileText className="size-3.5 shrink-0" aria-hidden="true" />} title={`${appearance.agentName}会读取当前页面的最新分镜，修改前展示审批预览`}>
                         {pageLabel || "当前短剧制作台"}
                     </AgentContextChip>
                 ) : null}

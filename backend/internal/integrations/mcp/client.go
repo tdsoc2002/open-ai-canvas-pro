@@ -86,7 +86,7 @@ func connect(ctx context.Context, cfg remoteConfig) (*mcp.ClientSession, error) 
 		return nil, kernel.BadAuthRequest("MCP 仅支持 Streamable HTTP 或 SSE")
 	}
 	// No sampling, roots, elicitation, OAuth browser flow or local process access.
-	client := mcp.NewClient(&mcp.Implementation{Name: "yingce", Version: "1"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "canvas", Version: "1"}, nil)
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
 		return nil, kernel.WrapAppError(502, "MCP 连接失败，请检查服务地址、授权参数和服务状态", err)
