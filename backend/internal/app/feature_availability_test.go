@@ -20,13 +20,13 @@ func TestFeatureAvailabilityDefaultsToDisableFrontendModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if setting.TeamsEnabled || setting.EcommerceEnabled || setting.EcommerceVideoEnabled {
+	if setting.ShortDramaEnabled || setting.TeamsEnabled || setting.EcommerceEnabled || setting.EcommerceVideoEnabled {
 		t.Fatalf("new features must default to disabled: %#v", setting)
 	}
 	if !setting.WelcomeEnabled {
 		t.Fatal("welcome should be enabled by default")
 	}
-	if setting.Configured || !setting.ShortDramaEnabled || !setting.TaskCenterEnabled || !setting.CreditsEnabled || setting.FrontendModelsEnabled || !setting.PluginCenterEnabled {
+	if setting.Configured || !setting.TaskCenterEnabled || !setting.CreditsEnabled || setting.FrontendModelsEnabled || !setting.PluginCenterEnabled {
 		t.Fatalf("FeatureAvailability() = %#v", setting)
 	}
 }
