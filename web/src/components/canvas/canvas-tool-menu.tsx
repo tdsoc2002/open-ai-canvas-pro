@@ -15,14 +15,15 @@ export function CanvasToolMenuOption({ icon, label, featured, checked, endIcon }
     );
 }
 
-export function CanvasToolMenuSurface({ children, columns = 3, spreadGroup, className = "", description, detailEnd }: { children: ReactNode; columns?: number; spreadGroup?: boolean; className?: string; description: string; detailEnd?: ReactNode }) {
+export function CanvasToolMenuSurface({ children, columns = 3, spreadGroup, className = "", description }: { children: ReactNode; columns?: number; spreadGroup?: boolean; className?: string; description?: string }) {
     return (
         <div className={`canvas-tool-menu ${className}`} data-columns={columns} data-spread-group={spreadGroup || undefined}>
             {children}
-            <div className="canvas-tool-menu-detail" aria-hidden="true">
-                <span>{description}</span>
-                {detailEnd}
-            </div>
+            {description ? (
+                <div className="canvas-tool-menu-detail" aria-hidden="true">
+                    <span>{description}</span>
+                </div>
+            ) : null}
         </div>
     );
 }

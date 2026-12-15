@@ -75,7 +75,6 @@ export function PrevisPointMenu({
             <button type="button" role="menuitem" className="pv-point-menu__item" onClick={onAddMarker}>
                 <span className="pv-point-menu__badge">{nextLabel}</span>
                 标记为点 {nextLabel}
-                <small>Agent 可直接说「从 A 到 B」</small>
             </button>
             <button type="button" role="menuitem" className="pv-point-menu__item" onClick={onCopy}>
                 <Copy className="size-3.5" aria-hidden />
@@ -107,9 +106,7 @@ export function PrevisPointMenu({
                         </button>
                     </div>
                 </div>
-            ) : (
-                <div className="pv-point-menu__hint">先选中一个演员，就能让他从当前位置走 / 跑 / 飞到这里。</div>
-            )}
+            ) : null}
             {markers.length ? (
                 <button type="button" role="menuitem" className="pv-point-menu__item is-danger" onClick={onClearMarkers}>
                     <Trash2 className="size-3.5" aria-hidden />

@@ -1196,12 +1196,6 @@
 .pv-point-menu__go:hover {
     background: var(--pd-t1);
 }
-.pv-point-menu__hint {
-    padding: 6px 8px;
-    color: var(--pd-t2);
-    font-size: 11px;
-    line-height: 1.5;
-}
 .pv-marker-label {
     display: inline-flex;
     align-items: center;

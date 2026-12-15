@@ -99,17 +99,12 @@ export function CanvasNineGridPicker({
                     }}
                     onKeyDown={(event) => event.stopPropagation()}
                 >
-                    <CanvasToolMenuSurface
-                        className="canvas-image-preset-menu"
-                        description={inspected.description}
-                        detailEnd={
-                            <span className="canvas-image-preset-ratio">
-                                <Ratio />
-                                {inspected.ratio === "original" ? t("canvasB.nineGrid.sourceRatio") : inspected.ratio}
-                            </span>
-                        }
-                    >
+                    <CanvasToolMenuSurface className="canvas-image-preset-menu">
                         {menu}
+                        <span className="canvas-image-preset-ratio">
+                            <Ratio aria-hidden="true" />
+                            {inspected.ratio === "original" ? t("canvasB.nineGrid.sourceRatio") : inspected.ratio}
+                        </span>
                     </CanvasToolMenuSurface>
                 </div>
             )}

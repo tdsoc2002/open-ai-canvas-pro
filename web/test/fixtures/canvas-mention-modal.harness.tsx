@@ -109,7 +109,9 @@ test("提示词预设回显当前选项，改选四视图只提交一次并收�
         expect(option(1000089).getAttribute("aria-checked")).toBe("true");
         expect(option(85).getAttribute("aria-checked")).toBe("false");
         await act(async () => option(85).focus());
-        expect(document.querySelector(".canvas-tool-menu-detail")!.textContent).toContain(option(85).getAttribute("aria-description")!);
+        const menu = option(85).closest(".canvas-image-preset-menu")!;
+        expect(menu.querySelector(".canvas-image-preset-ratio")!.textContent).toBe("16:9");
+        expect(menu.textContent).not.toContain(option(85).getAttribute("aria-description")!);
         await act(async () => option(85).dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         expect(document.activeElement).toBe(trigger);
         await act(async () => trigger.click());

@@ -37,8 +37,7 @@ import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasNodeAssetCategory } from "@/lib/canvas/canvas-node-asset";
 import { isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
-import { currentMediaVersion, hasMediaVersionHistory, listMediaVersions } from "@/lib/canvas/canvas-media-versions";
-import { formatRelativeTime } from "@/lib/relative-time";
+import { hasMediaVersionHistory, listMediaVersions } from "@/lib/canvas/canvas-media-versions";
 import { resolveAddNodeMenuCommands, type AddNodeMenuContext } from "@/lib/canvas/tool-registry";
 import { useActiveTheme } from "@/stores/use-theme-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
@@ -201,20 +200,14 @@ export function CanvasNodeContextMenu({
     const assetCategory = node ? canvasNodeAssetCategory(node) : "other";
     const hasMultiSelection = selectedCount >= 2;
     const versionCount = listMediaVersions(node).length;
-    const versionCurrent = currentMediaVersion(node);
     const canOpenVersions = Boolean(onOpenVersions && hasMediaVersionHistory(node));
-    const versionDetail = canOpenVersions ? (versionCurrent ? `当前 V${versionCurrent.number} · ${formatRelativeTime(versionCurrent.createdAt)}` : "当前内容未在历史中，可切回旧版本") : "重新生成或替换后保留旧版本";
-    const versionMenuButton = onOpenVersions ? (
-        <MenuButton icon={<History />} label="版本历史" badge={versionCount > 1 ? String(versionCount) : undefined} detail={versionDetail} disabled={!canOpenVersions} onClick={() => runAction(onOpenVersions)} />
-    ) : null;
+    const versionMenuButton = onOpenVersions ? <MenuButton icon={<History />} label="版本历史" badge={versionCount > 1 ? String(versionCount) : undefined} disabled={!canOpenVersions} onClick={() => runAction(onOpenVersions)} /> : null;
     const estimatedHeight = menu.type === "node" ? (hasMultiSelection ? 290 : 360) : menu.type === "canvas" ? (hasMultiSelection ? 350 : 250) : 84;
     const position = getContextMenuPosition(menu, estimatedHeight);
-    const skippedDownloadCount = Math.max(0, selectedCount - downloadableSelectionCount);
     const downloadSelectionButton = hasMultiSelection ? (
         <MenuButton
             icon={<Download />}
             label={downloadableSelectionCount ? `下载 ${downloadableSelectionCount} 个资源` : "下载资源"}
-            detail={!downloadableSelectionCount ? "选区内没有图片、视频或音频" : skippedDownloadCount ? `逐个下载，跳过 ${skippedDownloadCount} 个非媒体节点` : "逐个下载为独立文件"}
             disabled={!onDownloadSelection || !downloadableSelectionCount}
             onClick={() => onDownloadSelection && runAction(onDownloadSelection)}
         />
@@ -247,7 +240,7 @@ export function CanvasNodeContextMenu({
                 <div className="thin-scrollbar flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain [&>*]:shrink-0">
                     {menu.type === "node" && isFrame && frameColorOpen ? (
                         <>
-                            <MenuHeader title="设置背板颜色" description={node?.title} onBack={() => setFrameColorOpen(false)} />
+                            <MenuHeader title="设置背板颜色" onBack={() => setFrameColorOpen(false)} />
                             <MenuSection label="颜色" />
                             <div className="grid grid-cols-4 gap-2 px-2 pb-2">
                                 {FRAME_COLOR_OPTIONS.map((option) => (
@@ -268,7 +261,7 @@ export function CanvasNodeContextMenu({
                         </>
                     ) : menu.type === "node" && isMedia && categoryOpen ? (
                         <>
-                            <MenuHeader title="设置资产分类" description={node?.title || nodeTypeLabel(node)} onBack={() => setCategoryOpen(false)} />
+                            <MenuHeader title="设置资产分类" onBack={() => setCategoryOpen(false)} />
                             <MenuSection label="项目用途" />
                             {assetCategoryOptions.map((option) => (
                                 <MenuButton key={option.value} icon={assetCategory === option.value ? <Check /> : <Tags />} label={option.label} active={assetCategory === option.value} onClick={() => runAction(() => onSetAssetCategory(option.value))} />
@@ -278,7 +271,7 @@ export function CanvasNodeContextMenu({
                         <>
                             {hasMultiSelection ? (
                                 <>
-                                    <MenuButton icon={<LayoutTemplate className="size-4" />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
+                                    <MenuButton icon={<LayoutTemplate className="size-4" />} label="自适应整理画布" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
                                     {downloadSelectionButton}
                                     <MenuDivider />
                                 </>
@@ -299,7 +292,7 @@ export function CanvasNodeContextMenu({
                         <>
                             <MenuHeader title={`已选 ${selectedCount} 个节点`} />
                             <MenuSection label="选区" />
-                            <MenuButton icon={<LayoutTemplate />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
+                            <MenuButton icon={<LayoutTemplate />} label="自适应整理画布" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
                             <MenuDivider />
                             <MenuButton icon={<Copy />} label={`复制 ${selectedCount} 个节点`} shortcut="⌘C" disabled={!onCopySelection} onClick={() => onCopySelection && runAction(onCopySelection)} />
                             {downloadSelectionButton}
@@ -310,7 +303,7 @@ export function CanvasNodeContextMenu({
                         <>
                             {isCharacterReference ? (
                                 <>
-                                    <MenuHeader title="角色卡" description={node?.metadata?.characterName || node?.title} />
+                                    <MenuHeader title={node?.metadata?.characterName || node?.title || "角色卡"} />
                                     <MenuSection label="角色引用" />
                                     <MenuButton icon={<UserRound />} label="查看角色详情" onClick={() => runAction(onEditText)} />
                                     <MenuDivider />
@@ -322,10 +315,10 @@ export function CanvasNodeContextMenu({
                                 </>
                             ) : isMedia ? (
                                 <>
-                                    <MenuHeader title={isImage ? "图片" : "视频"} description={node?.title || nodeTypeLabel(node)} />
+                                    <MenuHeader title={node?.title || nodeTypeLabel(node)} />
                                     <MenuSection label="查看与归档" />
                                     <MenuButton icon={<Maximize2 />} label="进入全景预览" disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
-                                    {onAdoptToDrama ? <MenuButton icon={<CircleCheckBig />} label="采用到短剧" detail={isImage ? "设为设定参考图" : "设为剧情段视频"} disabled={!hasNodeContent} onClick={() => runAction(onAdoptToDrama)} /> : null}
+                                    {onAdoptToDrama ? <MenuButton icon={<CircleCheckBig />} label="采用到短剧" disabled={!hasNodeContent} onClick={() => runAction(onAdoptToDrama)} /> : null}
                                     {versionMenuButton}
                                     <MenuButton icon={<Tags />} label="设置资产分类" chevron onClick={() => setCategoryOpen(true)} />
                                     {isImage ? <MenuButton icon={<CloudUpload />} label="上传到方舟素材库" onClick={() => runAction(onUploadToArkPrivateAsset)} /> : null}
@@ -359,7 +352,7 @@ export function CanvasNodeContextMenu({
                                     {isDrawing ? <MenuButton icon={<Pencil />} label="打开绘图" onClick={() => runAction(onOpenDrawing)} /> : null}
                                     {isAudio ? versionMenuButton : null}
                                     {isText ? <MenuButton icon={<ImageIcon />} label="用文本生图" disabled={!canGenerateFromText} onClick={() => runAction(onGenerateImage)} /> : null}
-                                    {onCreateDramaFromStoryboard ? <MenuButton icon={<Clapperboard />} label="交给短剧自动制作" detail="按分镜原样转录，生成参考图与视频" onClick={() => runAction(onCreateDramaFromStoryboard)} /> : null}
+                                    {onCreateDramaFromStoryboard ? <MenuButton icon={<Clapperboard />} label="交给短剧自动制作" onClick={() => runAction(onCreateDramaFromStoryboard)} /> : null}
                                     <MenuDivider />
                                     <MenuSection label="副本与内容" />
                                     <MenuButton icon={<AtSign />} label="发送到 Agent" disabled={!onSendToAgent} onClick={() => onSendToAgent && runAction(onSendToAgent)} />
@@ -468,8 +461,7 @@ function AddNodeContextMenu({
     );
 }
 
-function MenuHeader({ title, description, onBack }: { title: string; description?: string; onBack?: () => void }) {
-    const theme = canvasThemes[useActiveTheme()];
+function MenuHeader({ title, onBack }: { title: string; onBack?: () => void }) {
     return (
         <div className="mb-1 flex items-center gap-1.5 px-2 pb-1.5 pt-1.5">
             {onBack ? (
@@ -477,15 +469,8 @@ function MenuHeader({ title, description, onBack }: { title: string; description
                     <ArrowLeft className="size-3.5" />
                 </button>
             ) : null}
-            <span className="min-w-0">
-                <span className="block truncate font-semibold leading-5" style={{ fontSize: "var(--fs-ui)" }}>
-                    {title}
-                </span>
-                {description && description !== title ? (
-                    <span className="block truncate leading-4" style={{ color: theme.node.muted, fontSize: "var(--fs-label)" }}>
-                        {description}
-                    </span>
-                ) : null}
+            <span className="min-w-0 truncate font-semibold leading-5" style={{ fontSize: "var(--fs-ui)" }}>
+                {title}
             </span>
         </div>
     );
@@ -513,7 +498,6 @@ function MenuSection({ label }: { label: string }) {
 function MenuButton({
     icon,
     label,
-    detail,
     shortcut,
     badge,
     chevron = false,
@@ -525,7 +509,6 @@ function MenuButton({
 }: {
     icon: ReactNode;
     label: string;
-    detail?: string;
     shortcut?: string;
     badge?: string;
     chevron?: boolean;
@@ -543,7 +526,7 @@ function MenuButton({
     return (
         <button
             type="button"
-            className={`canvas-menu-item group flex w-full items-center gap-2.5 rounded-[var(--r-md)] bg-[var(--menu-item-bg,transparent)] px-2 text-left enabled:hover:bg-[var(--menu-item-hover)] focus-visible:outline-2! focus-visible:outline-offset-[-2px] focus-visible:outline-solid! focus-visible:outline-[color:var(--menu-item-focus)]! disabled:cursor-not-allowed disabled:opacity-40 ${detail ? "min-h-11 py-1.5" : expanded === undefined ? "h-8" : "mb-1 h-9"}`}
+            className={`canvas-menu-item group flex w-full items-center gap-2.5 rounded-[var(--r-md)] bg-[var(--menu-item-bg,transparent)] px-2 text-left enabled:hover:bg-[var(--menu-item-hover)] focus-visible:outline-2! focus-visible:outline-offset-[-2px] focus-visible:outline-solid! focus-visible:outline-[color:var(--menu-item-focus)]! disabled:cursor-not-allowed disabled:opacity-40 ${expanded === undefined ? "h-8" : "mb-1 h-9"}`}
             style={
                 {
                     color,
@@ -559,22 +542,15 @@ function MenuButton({
             onClick={onClick}
         >
             <span
-                className={`canvas-menu-item-icon grid shrink-0 place-items-center [&_svg]:size-4 [&_svg]:stroke-[1.75] ${detail ? "self-start mt-0.5" : ""} ${expanded !== undefined ? "size-6 rounded-[var(--r-xs)] bg-[var(--menu-item-icon-bg)] text-[var(--menu-item-accent)]" : `size-4 ${danger || active ? "" : "opacity-60 group-hover:opacity-100"}`}`}
+                className={`canvas-menu-item-icon grid shrink-0 place-items-center [&_svg]:size-4 [&_svg]:stroke-[1.75] ${expanded !== undefined ? "size-6 rounded-[var(--r-xs)] bg-[var(--menu-item-icon-bg)] text-[var(--menu-item-accent)]" : `size-4 ${danger || active ? "" : "opacity-60 group-hover:opacity-100"}`}`}
             >
                 {icon}
             </span>
-            <span className="min-w-0 flex-1">
-                <span className={`flex items-center gap-1.5 leading-5 ${expanded === undefined ? "font-medium" : "font-semibold"}`} style={{ fontSize: "var(--fs-ui)" }}>
-                    <span className="truncate">{label}</span>
-                    {badge ? (
-                        <span className="rounded-[var(--r-xs)] px-1 font-medium leading-4 tabular-nums" style={{ background: "var(--menu-hover)", color: theme.node.muted, fontSize: "var(--fs-label)" }}>
-                            {badge}
-                        </span>
-                    ) : null}
-                </span>
-                {detail ? (
-                    <span className="block truncate leading-4" style={{ color: theme.node.muted, fontSize: "var(--fs-label)" }}>
-                        {detail}
+            <span className={`flex min-w-0 flex-1 items-center gap-1.5 leading-5 ${expanded === undefined ? "font-medium" : "font-semibold"}`} style={{ fontSize: "var(--fs-ui)" }}>
+                <span className="truncate">{label}</span>
+                {badge ? (
+                    <span className="rounded-[var(--r-xs)] px-1 font-medium leading-4 tabular-nums" style={{ background: "var(--menu-hover)", color: theme.node.muted, fontSize: "var(--fs-label)" }}>
+                        {badge}
                     </span>
                 ) : null}
             </span>

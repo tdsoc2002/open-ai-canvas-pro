@@ -138,7 +138,13 @@
     display: inline-flex;
     flex: none;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--space-1);
+    padding: var(--space-1) var(--space-3);
+    border-top: var(--stroke-1) solid var(--border);
+    color: var(--text-secondary);
+    font-size: var(--fs-caption);
+    line-height: 1.4;
     font-variant-numeric: tabular-nums;
 }
 .canvas-image-preset-ratio svg {

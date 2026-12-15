@@ -11408,7 +11408,6 @@
         background-image: linear-gradient(to bottom, color-mix(in srgb, var(--cn-frame-fill) 90%, transparent), var(--cn-frame-fill));
     }
 
-    /* 连线新建菜单：行高固定，说明只在底部固定高度的说明区切换，悬停不会推动列表。 */
     .canvas-connection-create-option {
         transition: background-color var(--motion-dur-fast-calc) var(--motion-ease-out);
     }
@@ -11422,47 +11421,10 @@
         opacity: 1;
     }
 
-    .canvas-connection-create-detail {
-        flex-shrink: 0;
-        height: calc(var(--space-12) + var(--space-1));
-        padding: var(--space-2) var(--space-4);
-        border-top: 1px solid;
-        display: flex;
-        align-items: center;
-    }
-
-    .canvas-connection-create-detail-text {
-        margin: 0;
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        overflow: hidden;
-        font-size: var(--fs-label);
-        line-height: 1.5;
-        animation: canvas-connection-create-detail-in var(--motion-dur-fast-calc) var(--motion-ease-out);
-    }
-
-    @keyframes canvas-connection-create-detail-in {
-        from {
-            opacity: 0;
-        }
-        to {
-            opacity: 1;
-        }
-    }
-
-    .canvas-connection-create-detail[data-motion="reduced"] .canvas-connection-create-detail-text,
-    .no-motion .canvas-connection-create-detail-text {
-        animation: none;
-    }
-
     @media (prefers-reduced-motion: reduce) {
         .canvas-connection-create-option,
         .canvas-connection-create-icon {
             transition: none;
-        }
-        .canvas-connection-create-detail-text {
-            animation: none;
         }
     }
 

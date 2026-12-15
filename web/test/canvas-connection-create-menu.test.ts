@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const component = readFileSync(new URL("../src/components/canvas/canvas-workspace-overlays.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles/globals.css", import.meta.url), "utf8");
 
-test("connection menu omits the header and provides descriptions for every option", () => {
+test("connection menu omits the header and keeps option descriptions accessible", () => {
     expect(component).not.toContain("引用当前节点");
     expect(component).not.toContain(">创建下一步</span>");
     expect(component).not.toContain("ChevronRight");
@@ -13,6 +13,7 @@ test("connection menu omits the header and provides descriptions for every optio
     const list = component.slice(component.indexOf("const CONNECTION_CREATE_OPTIONS"), component.indexOf("export function CanvasConnectionCreateMenu("));
     const options = list.match(/\{ type: CanvasNodeType\.\w+, title: "[^"]+", description: "[^"]+"/g) || [];
     expect(options).toHaveLength(9);
+    expect(component).toContain("aria-description={disabledReason || description}");
     expect(list).toContain('title: "批量创作表"');
     expect(list).toContain("type: CanvasNodeType.BatchTable");
     expect(component).toContain("onCreate(option.type)");
@@ -29,21 +30,17 @@ test("add-node submenu displays two-column node rows without a resource group", 
     expect(context).toContain("data-canvas-wheel-scroll");
 });
 
-test("hover never changes row height; descriptions live in a fixed-height detail area", () => {
+test("connection menu keeps fixed rows and only shows a tooltip for disabled options", () => {
     const option = component.slice(component.indexOf("function ConnectionCreateOption("), component.indexOf("function clamp("));
     expect(option).not.toContain("motion.button");
-    // 行高固定、行内不再渲染说明，悬停只换高亮。
     expect(option).toContain("flex h-10 w-full");
     expect(option).not.toContain("description}</span>");
     expect(css).not.toContain(".canvas-connection-create-description");
-    const detailRule = css.match(/\.canvas-connection-create-detail \{([^}]+)\}/)?.[1] || "";
-    expect(detailRule).toContain("height:");
-    expect(detailRule).toContain("flex-shrink: 0");
-    expect(css).toContain("-webkit-line-clamp: 2");
-    expect(component).toContain('className="canvas-connection-create-detail" aria-hidden="true"');
+    expect(css).not.toContain(".canvas-connection-create-detail");
+    expect(component).not.toContain("canvas-connection-create-detail");
+    expect(option).toContain("<AntTooltip title={disabledReason}");
     expect(component).toContain("previous?.x === event.clientX && previous.y === event.clientY");
     expect(component).not.toContain("SpotlightSurface");
-    expect(css).toContain('.canvas-connection-create-detail[data-motion="reduced"]');
     expect(component).toContain("aria-disabled={Boolean(disabledReason)}");
     expect(component).toContain("if (!disabledReason) onClick()");
     expect(component).toContain('event.key === "Escape"');

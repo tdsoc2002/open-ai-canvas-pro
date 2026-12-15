@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { ArrowRightLeft, Brush, Image as ImageIcon, Music2, Notes, ScrollText, Table2, Video, Workflow as WorkflowIcon } from "@/components/ui/icons";
 
 import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
+import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { canvasOverlayBounds, observeCanvasOverlayBounds, placeCanvasNodePanel, updateCanvasNodePanelBounds } from "@/lib/canvas/canvas-overlay-layout";
@@ -244,17 +245,13 @@ export function CanvasConnectionCreateMenu({
     onClose: () => void;
 }) {
     const theme = canvasThemes[useActiveTheme()];
-    const reducedMotion = useReducedMotion();
     const menuRef = useRef<HTMLDivElement>(null);
     const [activeOption, setActiveOption] = useState<string | null>(null);
     const lastPointerRef = useRef<Position | null>(null);
     const { bringToFront, zIndex } = useCanvasOverlayLayer("connection-create-menu", "var(--z-modal-overlay)");
     const options = CONNECTION_CREATE_OPTIONS.filter((option) => canCreateDrawing || option.type !== CanvasNodeType.Drawing);
-    const active = options.find((option) => option.title === activeOption);
-    const activeDisabledReason = active ? getDisabledReason(active.type) : "";
     const menuWidth = Math.min(288, viewportSize.width - 24);
-    // 行高 40 + 间距 2，加列表内边距与底部 52px 说明区；只用于首帧定位，随后按实际高度修正。
-    const menuHeight = options.length * 42 + 14 + 52;
+    const menuHeight = options.length * 42 + 14;
     const gap = 12;
     const initialPosition = getConnectionMenuPosition(pending.position, viewport, viewportSize, menuWidth, menuHeight, gap);
 
@@ -316,7 +313,6 @@ export function CanvasConnectionCreateMenu({
             }}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {/* 行高固定，说明统一放在底部说明区：悬停只换高亮和说明文字，列表不移动。 */}
             <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
                 <div className="grid min-w-0 grid-cols-1 gap-0.5">
                     {options.map((option) => (
@@ -332,19 +328,13 @@ export function CanvasConnectionCreateMenu({
                     ))}
                 </div>
             </div>
-            <div className="canvas-connection-create-detail" aria-hidden="true" data-motion={reducedMotion ? "reduced" : "enabled"} style={{ borderColor: theme.toolbar.border, color: theme.node.muted }}>
-                <p key={active ? `${active.title}:${activeDisabledReason}` : "idle"} className="canvas-connection-create-detail-text">
-                    {active && activeDisabledReason ? <span style={{ color: theme.node.text }}>暂不可用 · </span> : null}
-                    {active ? activeDisabledReason || active.description : "选择节点类型，新节点会自动连接当前内容"}
-                </p>
-            </div>
         </motion.div>
     );
 }
 
 function ConnectionCreateOption({ active, icon, title, description, disabledReason, onClick }: { active: boolean; icon: ReactNode; title: string; description: string; disabledReason?: string; onClick: () => void }) {
     const theme = canvasThemes[useActiveTheme()];
-    return (
+    const button = (
         <button
             type="button"
             aria-disabled={Boolean(disabledReason)}
@@ -363,6 +353,13 @@ function ConnectionCreateOption({ active, icon, title, description, disabledReas
             </span>
             <span className="min-w-0 flex-1 truncate text-[var(--fs-tiny)] font-semibold leading-4">{title}</span>
         </button>
+    );
+    return disabledReason ? (
+        <AntTooltip title={disabledReason} trigger={["hover", "focus"]} placement="right">
+            {button}
+        </AntTooltip>
+    ) : (
+        button
     );
 }
 
