@@ -381,7 +381,7 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                 if (domainProjectId) await queryClient.invalidateQueries({ queryKey: ["project", domainProjectId] });
                 if (scope !== getActiveUserScope()) return;
                 if (result.syncPending) {
-                    message.warning("素材已保存在本机，尚未加入我的素材；同步后请重试。");
+                    message.warning("素材已保存在本机，尚未加入素材库，请同步后重试。");
                     return;
                 }
                 await saveExistingAssetToLibrary(result.assetId, scope, resourceIdFromStorageKey(node.metadata?.storageKey));

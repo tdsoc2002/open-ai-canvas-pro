@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { App } from "antd";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
@@ -12,6 +13,7 @@ import { WorkspaceStorageLimitNotice } from "@/components/layout/workspace-stora
 import { WorkspaceWalletHost } from "@/components/layout/workspace-wallet-modal";
 import { GenerationSuccessNotifier } from "@/components/layout/generation-success-notifier";
 import { useWorkspaceDocumentTitle } from "@/hooks/use-workspace-document-title";
+import { settingsPath } from "@/lib/settings-navigation";
 import { cn } from "@/lib/utils";
 import { isSpatialWorkbenchPath, workspacePagePath } from "@/lib/workspace-routes";
 
@@ -22,6 +24,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
     const { pathname } = useLocation();
     const navigate = useNavigate();
+    const { message } = App.useApp();
     const [mobileSidebarExpanded, setMobileSidebarExpanded] = useState(false);
     const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia(MOBILE_SIDEBAR_QUERY).matches);
     const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(readWorkspaceSidebarCollapsed);
@@ -82,11 +85,15 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             const event = rawEvent as CustomEvent<{ to?: string }>;
             if (!event.detail?.to) return;
             event.preventDefault();
+            if (teamWorkspace && event.detail.to === settingsPath("models", true)) {
+                void message.warning("当前模型不可用，请在团队画布中选择可用的系统模型");
+                return;
+            }
             navigate(event.detail.to);
         };
         window.addEventListener("workspace:navigate", handleWorkspaceNavigation);
         return () => window.removeEventListener("workspace:navigate", handleWorkspaceNavigation);
-    }, [navigate]);
+    }, [message, navigate, teamWorkspace]);
 
     return (
         <>

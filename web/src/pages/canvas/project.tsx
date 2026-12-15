@@ -587,7 +587,7 @@ function CanvasViewportPage() {
         }
         return [...ids].sort();
     }, [nodes]);
-    const characterCardsQuery = useQuery({ queryKey: ["characters", "canvas-refresh", canvasCharacterIds], queryFn: () => listCharacters({ ids: canvasCharacterIds }), enabled: projectLoaded && canvasCharacterIds.length > 0 });
+    const characterCardsQuery = useQuery({ queryKey: ["characters", "canvas-refresh", workspaceTeamId, canvasCharacterIds], queryFn: () => listCharacters({ ids: canvasCharacterIds }), enabled: projectLoaded && canvasCharacterIds.length > 0 });
     useEffect(() => {
         if (!projectLoaded || !characterCardsQuery.data) return;
         const assets = characterCardsQuery.data.characters.map((item) => ({ ...item.asset, character: item.character })) as ProjectAsset[];

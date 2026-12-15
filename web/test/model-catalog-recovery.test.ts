@@ -3,7 +3,7 @@ import { applyUserSession, refreshSystemChannels, suspendUserSession } from "../
 import { setActiveUserScope } from "../src/lib/user-scope";
 import { http } from "../src/services/api/request";
 import type { ModelCatalogResponse } from "../src/services/api/logical-models";
-import { defaultConfig, useConfigStore } from "../src/stores/use-config-store";
+import { createModelChannel, defaultConfig, useConfigStore } from "../src/stores/use-config-store";
 import { useModelCatalogStore } from "../src/stores/use-model-catalog-store";
 import { useUserStore } from "../src/stores/use-user-store";
 
@@ -36,6 +36,23 @@ afterEach(() => {
     suspendUserSession();
     useUserStore.getState().setUser(null);
     setActiveUserScope(null);
+});
+
+test("运行中替换配置与恢复旧配置一样只接受系统渠道", () => {
+    const store = useConfigStore.getState();
+    const system = createModelChannel({ id: "platform", scope: "system", models: ["image"] });
+    const custom = createModelChannel({ id: "personal", scope: "user", models: ["image"], apiKey: "fixture" });
+    store.replaceConfig({ ...defaultConfig, channels: [system, custom], taskWorkflowProvider: "runninghub", apiKey: "fixture" });
+    const { config } = useConfigStore.getState();
+    expect(config.channels.map((item) => item.id)).toEqual(["platform"]);
+    expect(config.apiKey).toBe("");
+    expect(config.taskWorkflowProvider).toBe("model");
+    expect(store.isAiConfigReady(config, "platform::image")).toBe(true);
+    expect(store.isAiConfigReady(config, "personal::image")).toBe(false);
+    expect(store.isAiConfigReady({ ...config, channels: [custom] }, "personal::image")).toBe(false);
+    expect(store.isAiConfigReady({ ...config, taskWorkflowProvider: "runninghub" }, "platform::image")).toBe(false);
+    expect(() => store.updateConfig("channels", [custom])).toThrow("当前仅支持系统模型");
+    expect(() => store.updateConfig("apiKey", "fixture")).toThrow("当前仅支持系统模型");
 });
 
 test("目录请求失败保留已加载的配置，重试成功后才更新", async () => {

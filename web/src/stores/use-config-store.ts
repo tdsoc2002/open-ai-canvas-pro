@@ -360,28 +360,26 @@ export function configuredModelMatchesCapability(config: AiConfig, model: string
 }
 
 function isAiConfigReady(config: AiConfig, model: string) {
-    if (config.taskWorkflowProvider === "runninghub") {
-        const key = config.runningHub.apiKey;
-        return Boolean(config.runningHub.enabled && config.runningHub.baseUrl.trim() && key.trim() && config.runningHub.workflowId.trim());
-    }
-    const channel = resolveModelChannel(config, model);
-    return Boolean(model.trim() && channel.baseUrl.trim() && channel.apiKey.trim());
+    if (config.taskWorkflowProvider === "runninghub") return false;
+    const selected = normalizeModelOptionValue(model, config.channels);
+    if (!selected) return false;
+    const channel = resolveModelChannel(config, selected);
+    return channel.scope === "system" && channel.enabled !== false && Boolean(channel.baseUrl.trim() && channel.apiKey.trim());
 }
 
 export const useConfigStore = create<ConfigStore>()(
     persist(
         (set) => ({
             config: defaultConfig,
-            updateConfig: (key, value) =>
-                set((state) => ({
-                    config: {
-                        ...state.config,
-                        [key]: value,
-                    },
-                })),
-            replaceConfig: (config) => set({ config }),
+            updateConfig: (key, value) => {
+                if (["channelMode", "baseUrl", "apiKey", "apiFormat", "channels", "runningHub", "taskWorkflowProvider"].includes(key)) {
+                    throw new Error("当前仅支持系统模型，不能修改个人渠道配置");
+                }
+                set((state) => ({ config: { ...state.config, [key]: value } }));
+            },
+            replaceConfig: (config) => set(normalizeConfigSnapshot({ config })),
             mergeSystemChannels: (channels) => set((state) => normalizeConfigSnapshot({ config: { ...state.config, channels } })),
-            isAiConfigReady: (config, model) => isAiConfigReady(config, model),
+            isAiConfigReady,
         }),
         {
             name: CONFIG_STORE_KEY,
@@ -480,7 +478,7 @@ export function useEffectiveConfig() {
                     const standardBilling = cost.billingMode === "fixed_request" || cost.billingMode === "token";
                     if (cost.capability === "image") return standardBilling || cost.billingMode === "image_usage";
                     if (cost.capability === "video") return standardBilling || cost.billingMode === "per_second";
-                    return cost.capability === "text" && standardBilling;
+                    return (cost.capability === "text" || cost.capability === "audio") && standardBilling;
                 }),
             ),
         }));

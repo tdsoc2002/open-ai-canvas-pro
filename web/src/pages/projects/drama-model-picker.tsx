@@ -55,7 +55,7 @@ export function DramaModelPicker({
     const modelDisabledReason = useCallback(
         (model: string) => {
             const keys = dramaChoiceKeys(config, model);
-            if (!keys.length) return "个人渠道的密钥只保存在浏览器，短剧在服务端无人值守执行，只能使用平台模型";
+            if (!keys.length) return "暂无可用的系统模型";
             if (!catalogQuery.data) return "";
             const matched = matchChoice(model);
             if (matched) return capability === "video" && aspectRatio ? dramaVideoRatioIssue(allowed.get(matched), aspectRatio) : "";

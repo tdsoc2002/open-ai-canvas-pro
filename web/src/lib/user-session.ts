@@ -3,7 +3,10 @@ import { projectImageParameters, imageParametersForSpec } from "./image-paramete
 import { getModelCatalog, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog, type PublicLogicalModel } from "@/services/api/logical-models";
 import { localForageStorage } from "@/lib/localforage-storage";
 import { appQueryClient } from "@/lib/query-client";
-import { assertCurrentUserSession, captureUserSession, isUserSessionInvalidated, scopedLocalStorage, setActiveUserScope, withUserScopedPersistenceSuppressed, type UserSessionSnapshot } from "@/lib/user-scope";
+import { getTeam } from "@/services/api/teams";
+import { teamKeys } from "./team-query-keys";
+import { workspaceTeamId } from "./workspace-routes";
+import { assertCurrentUserSession, bindWorkspaceMembership, captureUserSession, isUserSessionInvalidated, scopedLocalStorage, setActiveUserScope, withUserScopedPersistenceSuppressed, type UserSessionSnapshot } from "@/lib/user-scope";
 import { CANVAS_STORE_KEY, flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { CANVAS_HISTORY_STORE_KEY, useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { ASSET_STORE_KEY, flushAssetStorePersistence, useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
@@ -68,13 +71,7 @@ export async function applyUserSession(payload: AuthSessionPayload, expectedSess
     if (!(await switchUserStorageScope(payload.user?.id, expectedSession, () => isCurrentGeneration(generation)))) return;
     // 切换存储 scope 时 user store 仍保留旧身份；此处只能先检查 generation。
     if (!isCurrentGeneration(generation)) return;
-    withCanvasStorePersistenceSuppressed(() =>
-        withAssetStorePersistenceSuppressed(() =>
-            withUserScopedPersistenceSuppressed(() => {
-                resetUserScopedMemory();
-            }),
-        ),
-    );
+    clearWorkspaceMemory();
     useUserStore.getState().setUser(payload.user);
     useUserStore.getState().setRuntimeLimits(payload.runtimeLimits);
     useUserStore.getState().setDrawingEngine(payload.drawingEngine);
@@ -84,12 +81,36 @@ export async function applyUserSession(payload: AuthSessionPayload, expectedSess
     installRemoteUserDataAutoSync();
     try {
         // 缓存恢复和同步基线必须先于工作区开放，防止生成/编辑抢跑，或被初始化误记为已同步。
+        const teamId = workspaceTeamId;
+        if (teamId && nextUserId) {
+            // 恢复本地草稿及待同步日志前必须先确认本次成员身份。
+            const team = await appQueryClient.fetchQuery({
+                queryKey: [...teamKeys.space(nextUserId, teamId), "detail"],
+                queryFn: ({ signal }) => getTeam(teamId, signal),
+                staleTime: 0,
+                retry: false,
+            });
+            if (!isCurrentSession(generation, nextUserId)) return;
+            bindWorkspaceMembership(team.membershipId);
+        }
         await hydrateUserSessionData(payload, generation);
     } catch (error) {
         if (isCurrentSession(generation, nextUserId)) console.warn("用户工作区后台初始化失败，基础页面仍可继续", error);
     } finally {
         if (isCurrentSession(generation, nextUserId)) useUserStore.getState().setHydrated(true);
     }
+}
+
+export function closeTeamWorkspace() {
+    bindWorkspaceMembership(undefined);
+    resetRemoteUserDataSync();
+    clearResourceAccessCache();
+    clearResourceBlobCache();
+    clearWorkspaceMemory();
+}
+
+function clearWorkspaceMemory() {
+    withCanvasStorePersistenceSuppressed(() => withAssetStorePersistenceSuppressed(() => withUserScopedPersistenceSuppressed(resetUserScopedMemory)));
 }
 
 function resetUserScopedMemory() {
@@ -185,8 +206,7 @@ export function refreshSystemChannels(): Promise<void> {
             const channels = modelCatalogChannels(catalog);
             if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
                 // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
-                const initialSystemConfig = { ...defaultConfig, channels, imageModels: undefined, videoModels: undefined, textModels: undefined, audioModels: undefined };
-                useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: initialSystemConfig }).config);
+                useConfigStore.getState().replaceConfig({ ...defaultConfig, channels });
             } else {
                 useConfigStore.getState().mergeSystemChannels(channels);
             }

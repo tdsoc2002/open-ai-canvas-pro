@@ -309,7 +309,7 @@ export class CreativeAgentController {
             selected = model || this.state.textModel || config.textModel || config.model;
         const next: AiConfig = { ...config, model: selected, count: "1", taskWorkflowProvider: "model" };
         const requestConfig = resolveModelRequestConfig(next, selected);
-        if (!logicalModelIDForConfig(next) && !requestConfig.channelId) throw new Error("智能创作需要系统受管模型，请选择系统模型；自定义渠道和本机模型仍可使用原直接生成入口");
+        if (!logicalModelIDForConfig(next) && !requestConfig.channelId) throw new Error("智能创作需要系统模型，请选择可用的系统模型");
         return next;
     }
     private async preparePlanning(prompt: string) {

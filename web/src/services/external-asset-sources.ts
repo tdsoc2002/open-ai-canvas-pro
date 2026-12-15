@@ -1,6 +1,7 @@
 import "@/lib/plugins/builtin/eagle";
 import { getRegisteredPlugin } from "@/lib/plugins/plugin-registry";
 import { pluginStorageFor } from "@/lib/plugins/plugin-storage";
+import { workspaceTeamId } from "@/lib/workspace-routes";
 import type { Asset } from "@/stores/use-asset-store";
 import { isPluginEffectivelyEnabled, usePluginStore } from "@/stores/use-plugin-store";
 import type { AssetSourceProvider, ExternalAssetItem, PluginInstallation } from "@/lib/plugins/plugin-types";
@@ -28,6 +29,7 @@ export type ExternalAssetSyncResult = {
 };
 
 export function createHostedAssetSources(installations: PluginInstallation[]): HostedAssetSource[] {
+    if (workspaceTeamId) return [];
     return installations.flatMap((installation) => {
         if (!isPluginEffectivelyEnabled(installation.manifest.id, installation.enabled)) return [];
         const plugin = getRegisteredPlugin(installation.manifest.id);
@@ -52,6 +54,7 @@ export function createHostedAssetSources(installations: PluginInstallation[]): H
 }
 
 export async function uploadGeneratedAssetToConfiguredSources(asset: Asset, signal?: AbortSignal): Promise<ExternalAssetSyncResult> {
+    if (workspaceTeamId) return { records: [], uploaded: [], failures: [] };
     const installations = usePluginStore.getState().installations;
     const autoUploadInstallations = installations.filter((installation) => isPluginEffectivelyEnabled(installation.manifest.id, installation.enabled) && isAutoUploadEnabled(installation.config.autoUploadGenerated));
     if (!autoUploadInstallations.length) return { records: readSyncRecords(asset), uploaded: [], failures: [] };

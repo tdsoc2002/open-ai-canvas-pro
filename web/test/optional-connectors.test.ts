@@ -36,13 +36,14 @@ const result = await Bun.build({
 if (!result.success) throw new AggregateError(result.logs, "connector test compilation failed");
 const code = await result.outputs[0].text();
 
-function harness() {
+function harness(pathname = "/") {
     const plugins = new Map<string, any>();
     const module = { exports: {} as typeof import("../src/services/external-asset-sources") & typeof import("../src/lib/plugins/builtin/eagle") };
     const context = {
         module,
         exports: module.exports,
         scope: "owner",
+        window: { location: { pathname } },
         runtimeLoads: 0,
         calls: [] as string[],
         state: { installations: [] as any[], pluginStates: {} as Record<string, { effectiveEnabled: boolean }> },
@@ -74,6 +75,18 @@ test("Eagle metadata and disabled providers do not load the runtime or perform o
     h.context.state.pluginStates[h.installation.manifest.id] = { effectiveEnabled: false };
     await expect(provider.list!({})).rejects.toThrow("未启用");
     expect(h.context.calls).toEqual(["list"]);
+});
+
+test("团队空间不加载外部素材库，也不向已开启自动同步的个人插件写入生成结果", async () => {
+    const h = harness("/teams/team-a/canvas/project");
+    h.installation.enabled = true;
+    h.installation.config.autoUploadGenerated = true;
+    expect(h.api.createHostedAssetSources(h.context.state.installations)).toHaveLength(0);
+    const result = await h.api.uploadGeneratedAssetToConfiguredSources(h.asset);
+    expect(result.uploaded).toHaveLength(0);
+    expect(result.records).toHaveLength(0);
+    expect(h.context.runtimeLoads).toBe(0);
+    expect(h.context.calls).toEqual([]);
 });
 
 test("automatic Eagle uploads require an explicit saved preference", async () => {
