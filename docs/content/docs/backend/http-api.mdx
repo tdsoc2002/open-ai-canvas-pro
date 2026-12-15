@@ -45,16 +45,25 @@ description: 信封、错误码与 OpenAPI
 | 成员 | `GET /teams/:teamId/members` 查询名册，公司所有者和管理员查看公司名册时还可见成员所属小组的名称 `groups` 和对应的 ID `groupIds`，未分组时省略。管理人员可 `DELETE /teams/:teamId/members/:membershipId`，本人可 `POST /teams/:teamId/leave`。公司管理员不能移除其他管理员。所有者和组长必须先完成交接。 |
 | 额度 | 在 `/teams/:teamId` 下，`GET /wallet`、`GET /wallet/ledger` 查询本人团队账；所有者和负责人另见资金池和成员账。`POST /wallet/fund`、`/wallet/withdraw`、`/members/:membershipId/allocate`、`/members/:membershipId/reclaim` 按下方资金权限执行，传正整数 `amountMicrocredits` 和 `idempotencyKey`。相同请求可安全重放；相同键改变参数或余额不足返回 409，冻结额度不能转出。 |
 | 跨空间发布 | `POST /teams/:teamId/asset-publications` 接受 `assetIds`（每批最多 20 项）和 `idempotencyKey`。逐项读取 `data.results`，整批 HTTP 200 不代表全部发布成功。 |
-| 素材和媒体 | 在 `/teams/:teamId/workspace` 下使用现有 `/assets`、`/asset-folders`、`/resources` 和分片上传接口。`GET/HEAD /resources/:id/file` 逐请求鉴权，支持 `Range`。贡献者、所有者和负责人可归档，所有者和负责人能清理已归档且未被使用的素材。 |
-| 素材归档 | 团队素材分页结果的 `archivableIds` 列出当前成员可归档或还原的素材。向 `PATCH /teams/:teamId/workspace/assets/status` 提交 `ids` 和 `status`（`archived` 或 `confirmed`），整批成功后返回 `updatedAt`。 |
+| 素材和媒体 | 在 `/teams/:teamId/workspace` 下使用现有 `/assets`、`/asset-folders`、`/resources` 和分片上传接口。`GET/HEAD /resources/:id/file` 逐请求鉴权，支持 `Range`。分页结果中的 `archivableIds` 为本人可归档或还原的素材，空集合时省略。`PATCH /assets/status` 提交 `ids`（1–1000 个不同 ID）和 `status`（`archived` 或 `confirmed`）。仅贡献者、所有者和负责人可操作，整批成功后返回 `updatedAt`。所有者和负责人能清理已归档且未被使用的素材。 |
 | 自由画布 | 在同一前缀下使用 `/canvas-projects`、`/:id/operations`、`/:id/sync-status`、`/:id/edit-lease` 和 `/:id/realtime`。创建和更新均使用自由画布的 operations 合同，不另设整张画布锁。 |
-| 团队画布分享 | 成员通过 `GET /teams/:teamId/workspace/canvas-projects/:id/share` 获取分享状态。公司所有者或组长通过 POST 开启或更新、DELETE 停用，重新开启会更换令牌。分享页及其资源仅限当前空间成员访问。 |
-| 任务取消 | 团队画布任务列表、活动摘要和详情返回 `canCancel: true` 时，提交成员可调用 `POST /teams/:teamId/workspace/tasks/:id/cancel`。服务端再次检查成员关系、订单和上游提交状态。 |
 | 第三方画布 | 在同一前缀下向 `/canvas-projects/:id/import/libtv` 或 `/canvas-projects/:id/import/tapnow` 提交 `uuid` 或 `shareId`。服务端校验成员身份及目标画布归属，用户确认后通过 operations 保存节点和连线。 |
-| 创作和任务 | 在同一前缀下使用 `/creation-conversations`、`/tasks` 和 `GET /tasks/:id/text-events`，支持系统文本、图片和视频模型，以及图片超分、视频画质增强、去字幕和深度处理。`POST /model-catalog/quote` 按当前空间的源素材预估规格和费用。先 `POST /tasks/quote` 计算 `maxChargeMicrocredits`，再 `POST /tasks` 提交原参数、确认上限和 `idempotencyKey`。多图拆单时确认合计，每项使用独立幂等键和单项上限。超过限额返回 409。产物属于当前团队，订单使用发起成员的团队额度。 |
+| 团队画布分享 | 分享管理使用 `GET/POST/DELETE /canvas-projects/:id/share`。所有者或组长可用 `expiresDays` 设置有效天数（0 为长期）或停用链接。成员可获取有效链接。只读分享页与资源逐请求校验团队功能和当前成员身份。停用或过期后重开会生成新链接。 |
+| 节点工具和技能 | `GET /tools`、`GET /tools/:id` 和任务里的工具引用均按当前空间校验。团队画布只展示公共工具。技能目录、详情、文件、添加和使用设置复用 `/skills` 下的用户接口，安装状态、固定技能和使用记录归属当前成员。技能管理仍使用个人空间的管理员入口。 |
+| 画布资料库 | 当前空间使用 `/style-profiles`、`/characters` 和 `/voice-profiles`。姿势目录与官方素材目录按登录账号读取。使用 `POST /pose-library/use` 将姿势图片保存到当前空间，同一空间内重复使用可复用原图。 |
+| 创作和任务 | 在同一前缀下使用 `/creation-conversations`、`/tasks` 和 `GET /tasks/:id/text-events`，支持系统文本、图片、视频和按次或 Token 计费的音频模型，以及图片超分、视频编辑、续写、画质增强、去字幕和深度处理。`POST /model-catalog/quote` 按当前空间的源素材预估规格和费用。先 `POST /tasks/quote` 计算 `maxChargeMicrocredits`，再 `POST /tasks` 提交原参数、确认上限和 `idempotencyKey`。多图拆单时确认合计，每项使用独立幂等键和单项上限。超过限额返回 409。产物属于当前团队，订单使用发起成员的团队额度。 |
+| 任务操作 | 团队画布任务列表、活动摘要和详情返回 `canCancel: true` 时，提交成员可调用 `POST /tasks/:id/cancel`。服务端再次检查成员关系、订单和上游提交状态。`GET /tasks/:id/logs` 仅限同时具备当前空间访问权的平台管理员。 |
 | Agent | 在同一前缀下使用 `/agent/capabilities`、`/agent/profile`、`/agent/conversations` 和 `/agent/runs`，支持历史、续轮与 `GET /agent/runs/:id/events`。传入当前团队的 `canvasId` 绑定画布，省略时发起空间内的独立对话。可用工具和执行权限由团队 Agent 能力接口提供。 |
 
-团队图片和视频引用使用当前团队已就绪的 `resource:<id>`。需要以 URL 读取原件的超分或视频处理协议通过对象存储源站的短时签名地址交付，原件须保存在厂商可访问的对象存储。浏览器从团队资源路径鉴权读取作品。`POST /tasks/:id/recover-media` 可对当前团队任务重放保存检查点，沿用原任务和订单。
+团队画布恢复本地数据前先读取当前成员身份。浏览器写入工作区时携带 `X-Canvas-Expected-Membership`，服务端对照当前有效成员关系，身份不一致返回 403。退出后重新加入会使用独立的草稿、媒体缓存与待同步队列。
+
+团队画布、Agent、创作页和工作台只能引用当前团队已就绪的 `resource:<id>` 或服务端确认可用的官方素材。引用官方素材不创建个人或团队副本。成员的个人素材和其他团队的私有素材不可直接引用。个人和团队均只使用系统模型，不接受个人自定义渠道或独立工作流。支持视觉输入的文字模型可读取图片、视频并生成表格。`POST /tasks/:id/recover-media` 可对当前团队任务重放保存检查点，沿用原任务和订单。
+
+团队直传、分片合并及个人库共享产生的团队副本均按平台存储配置写入。浏览器预览继续逐请求校验成员身份。模型输入按同一协议选择文件、内嵌内容或 URL。团队原件使用限时源站或鉴权 CDN 地址，不向模型返回永久公开 CDN 地址。仅配置公开 CDN 且强制使用 CDN 时需调整为支持签名的分发配置。
+
+服务器磁盘原件和允许代理的私有源站通过平台限时地址交付。后台服务器访问地址或 `CANVAS_PUBLIC_BASE_URL` 须填写供应商可达的站点根地址，允许 GET、HEAD 和 Range。浏览器不能申请 `provider-input`。模型链接持有者可在有效期内读取指定原件，不能换取缩略图、其他资源或访问描述，响应禁止缓存。报价时检查所需地址能否签发，执行任务时重新签发。腾讯 VOD 素材登记和方舟可信素材自动同步沿用相应供应商的审核及平台配置。
+
+管理员可调用 `POST /admin/resources/team-offload`，传入含 1–100 个不同资源 ID 的 `resourceIds`。仅支持已就绪的团队本地原件，必须启用平台对象存储。返回的 `queued` 为新增迁移任务数。已有补传记录会跳过，后台回读校验通过后再切换存储，原资源 ID 保持不变。
 
 权限、资金及引用冲突应读信封 `reason`，例如 `team_owner_required`、`team_invitation_expired`、`team_credits_insufficient` 和 `team_asset_referenced`。请求规范见 `GET /api/openapi.yaml`。
 
@@ -100,7 +109,7 @@ description: 信封、错误码与 OpenAPI
 
 ## 官方素材扩展
 
-用户浏览和详情使用 `/api/official-assets`，画布通过 `/api/official-assets/:id/reference` 获取引用；管理员管理使用 `/api/admin/official-assets`，发布、下架为对应资源的 PATCH 操作。推荐提交、详情和审核由官方素材推荐路由提供，保留登录及管理员鉴权。角色引用不自动创建个人素材副本。
+用户浏览和详情使用 `/api/official-assets`，媒体条目的 `mimeType` 来自原资源。画布通过 `/api/official-assets/:id/reference` 获取引用；管理员管理使用 `/api/admin/official-assets`，发布、下架为对应资源的 PATCH 操作。推荐提交、详情和审核由官方素材推荐路由提供，保留登录及管理员鉴权。角色引用不自动创建个人素材副本。
 
 ## 系统更新来源
 
