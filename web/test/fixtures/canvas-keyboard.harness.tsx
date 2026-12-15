@@ -22,8 +22,7 @@ async function mount(overrides: Partial<Options> = {}) {
         setSelectedConnectionId: noop,
         setContextMenu: noop,
         setShortcutsOpen: noop,
-        setInfoNodeId: mock(noop),
-        setCropNodeId: noop,
+        setCropNodeId: mock(noop),
         setRegionEditNodeId: noop,
         setAnnotationNodeId: noop,
         saveCanvasProject: noop,
@@ -94,7 +93,7 @@ test("放大弹窗关闭按钮上的 Esc 交给浮层，保留画布选中及编
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(false);
     expect(options.deselectCanvas).not.toHaveBeenCalled();
-    expect(options.setInfoNodeId).not.toHaveBeenCalled();
+    expect(options.setCropNodeId).not.toHaveBeenCalled();
     await escape();
     expect(options.deselectCanvas).toHaveBeenCalledTimes(1);
 });
@@ -103,7 +102,7 @@ test("没有浮层时 Esc 仍取消画布选择", async () => {
     const options = await mount();
     await escape();
     expect(options.deselectCanvas).toHaveBeenCalledTimes(1);
-    expect(options.setInfoNodeId).toHaveBeenCalledWith(null);
+    expect(options.setCropNodeId).toHaveBeenCalledWith(null);
 });
 
 test("已关闭但未卸载的 modal/dropdown 不阻止画布 Esc", async () => {
