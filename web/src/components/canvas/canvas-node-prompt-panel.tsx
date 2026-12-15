@@ -1,12 +1,12 @@
 import { mediaSettingIssues } from "@/lib/media-settings";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
-import { App, InputNumber } from "antd";
+import { App } from "antd";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { FileText, Frame, LayoutList, LoaderCircle, Maximize2, PenLine, PictureInPicture2, Plus, Video, X, type IconComponent } from "@/components/ui/icons";
+import { FileText, Frame, LoaderCircle, Maximize2, Minus, PenLine, PictureInPicture2, Plus, Table2, Video, X, type IconComponent } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -285,6 +285,8 @@ export function CanvasNodePromptPanel({
     const hasVisualReference = inputReferences.some((item) => item.kind === "image" || item.kind === "video" || item.kind === "character");
     const hasAudioReference = inputReferences.some((item) => item.kind === "audio");
     const hasVideoConnection = activeReferences.some((item) => item.nodeId !== node.id && item.kind === "video");
+    const canUseTableMode = mode === "text" && Boolean(onListGenerate) && activeReferences.some((item) => item.nodeId !== node.id && (item.kind === "image" || item.kind === "video"));
+    const isTableMode = canUseTableMode && Boolean(node.metadata?.listMode);
     const videoMode = canvasVideoReferenceMode(node, hasMedia, hasVideoConnection);
     const hasIncompatibleFrameMedia = inputReferences.some((item) => isIncompatibleVideoFrameMedia(item.kind));
     const imageModeLimitIssue = inputReferences.filter((item) => item.kind === "image").length > 1 ? "图生视频只支持一张首帧图片，请移除多余图片或切换模式。" : "";
@@ -593,7 +595,7 @@ export function CanvasNodePromptPanel({
     const submit = () => {
         const text = prompt.trim();
         if (isSubmitDisabled) return false;
-        if (mode === "text" && node.metadata?.listMode && onListGenerate) onListGenerate(node.id, text);
+        if (mode === "text" && isTableMode && onListGenerate) onListGenerate(node.id, text);
         else onGenerate(node.id, mode, text);
         return true;
     };
@@ -848,34 +850,25 @@ export function CanvasNodePromptPanel({
             <div className="canvas-node-composer-output-tools">
                 {mode === "text" ? (
                     <>
-                        <div className="flex items-center gap-[var(--space-half)]" role="group" aria-label="文本输出方式">
-                            <button type="button" aria-pressed={!node.metadata?.listMode} onClick={() => onConfigChange(node.id, { listMode: false })} className="canvas-node-composer-control">
-                                <FileText className="canvas-node-composer-control-icon" aria-hidden />
-                                文本
-                            </button>
-                            <button type="button" aria-pressed={Boolean(node.metadata?.listMode)} onClick={() => onConfigChange(node.id, { listMode: true })} className="canvas-node-composer-control">
-                                <LayoutList className="canvas-node-composer-control-icon" aria-hidden />
-                                列表
-                            </button>
-                        </div>
-                        {!node.metadata?.listMode ? (
-                            <Tooltip title={`文本生成份数（默认 1，可在生成配置中调整）`}>
-                                <InputNumber
-                                    size="small"
-                                    variant="borderless"
-                                    suffix="份"
-                                    min={1}
-                                    max={Math.min(15, batchLimit)}
-                                    value={Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
-                                    onChange={(value) =>
-                                        onConfigChange(node.id, {
-                                            textCount: Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(value) || 1)))),
-                                        })
-                                    }
-                                    aria-label="文本生成份数"
-                                    className="canvas-node-composer-text-count"
-                                />
-                            </Tooltip>
+                        {canUseTableMode ? (
+                            <div className="flex items-center gap-[var(--space-half)]" role="group" aria-label="文本输出方式">
+                                <button type="button" aria-pressed={!isTableMode} onClick={() => onConfigChange(node.id, { listMode: false })} className="canvas-node-composer-control">
+                                    <FileText className="canvas-node-composer-control-icon" aria-hidden />
+                                    文本
+                                </button>
+                                <button type="button" aria-pressed={isTableMode} onClick={() => onConfigChange(node.id, { listMode: true })} className="canvas-node-composer-control">
+                                    <Table2 className="canvas-node-composer-control-icon" aria-hidden />
+                                    表格
+                                </button>
+                            </div>
+                        ) : null}
+                        {!isTableMode ? (
+                            <CanvasTextCountStepper
+                                value={Math.max(1, Math.min(Math.min(15, batchLimit), Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
+                                max={Math.max(1, Math.min(15, batchLimit))}
+                                disabled={Boolean(node.metadata?.locked)}
+                                onChange={(textCount) => onConfigChange(node.id, { textCount })}
+                            />
                         ) : (
                             <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
                                 行数和列结构由模型判断
@@ -1082,5 +1075,67 @@ export function CanvasNodePromptPanel({
                 </AppModal>
             </div>
         </CanvasPromptOptimizerDrawer>
+    );
+}
+
+function CanvasTextCountStepper({ value, max, disabled = false, onChange }: { value: number; max: number; disabled?: boolean; onChange: (value: number) => void }) {
+    const limit = Math.max(1, max);
+    const current = Math.max(1, Math.min(limit, Math.floor(value) || 1));
+    const [draft, setDraft] = useState(String(current));
+    useEffect(() => {
+        setDraft(String(current));
+    }, [current]);
+    const commit = (next: number) => {
+        const clamped = Math.max(1, Math.min(limit, Math.floor(next) || 1));
+        setDraft(String(clamped));
+        if (clamped !== current) onChange(clamped);
+    };
+    return (
+        <div className="canvas-node-composer-text-count" role="group" aria-label="文本生成份数" data-disabled={disabled || undefined}>
+            <button type="button" data-no-press className="canvas-node-composer-text-count-step" disabled={disabled || current <= 1} aria-label="减少生成份数" onClick={() => commit(current - 1)}>
+                <Minus aria-hidden />
+            </button>
+            <label className="canvas-node-composer-text-count-field">
+                <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    disabled={disabled}
+                    aria-label={`文本生成份数，1 到 ${limit} 份`}
+                    value={draft}
+                    style={{ width: `${Math.max(1, draft.length)}ch` }}
+                    onFocus={(event) => event.currentTarget.select()}
+                    onChange={(event) => {
+                        const digits = event.target.value.replace(/\D+/g, "").slice(0, 2);
+                        setDraft(digits);
+                        if (!digits) return;
+                        const parsed = Number(digits);
+                        if (parsed >= 1) {
+                            const clamped = Math.min(limit, parsed);
+                            if (clamped !== parsed) setDraft(String(clamped));
+                            if (clamped !== current) onChange(clamped);
+                        }
+                    }}
+                    onBlur={() => commit(Number(draft) || current)}
+                    onKeyDown={(event) => {
+                        event.stopPropagation();
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                        } else if (event.key === "ArrowUp") {
+                            event.preventDefault();
+                            commit(current + 1);
+                        } else if (event.key === "ArrowDown") {
+                            event.preventDefault();
+                            commit(current - 1);
+                        }
+                    }}
+                />
+                <span>份</span>
+            </label>
+            <button type="button" data-no-press className="canvas-node-composer-text-count-step" disabled={disabled || current >= limit} aria-label="增加生成份数" onClick={() => commit(current + 1)}>
+                <Plus aria-hidden />
+            </button>
+        </div>
     );
 }
