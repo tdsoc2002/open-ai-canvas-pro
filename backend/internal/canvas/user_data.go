@@ -280,6 +280,11 @@ func (s *Service) ApplyUserCanvasOperations(userID, canvasID string, req CanvasO
 	if req.BaseRevision != nil && (*req.BaseRevision < 0 || *req.BaseRevision >= 9007199254740991) {
 		return UserDataSummary{}, kernel.BadAuthRequest("画布基线版本无效")
 	}
+	for i, op := range req.Operations {
+		if op.FolderID != "" && (i != 0 || op.Type != "create_canvas" || len(op.FolderID) > 36) {
+			return UserDataSummary{}, kernel.BadAuthRequest("仅新建画布时可指定有效的文件夹 ID")
+		}
+	}
 	if len(req.EditProofs) > 500 {
 		return UserDataSummary{}, kernel.BadAuthRequest("画布编辑凭据数量超出限制")
 	}
@@ -410,6 +415,12 @@ func (s *Service) ApplyUserCanvasOperations(userID, canvasID string, req CanvasO
 				project.ID, project.CreatedAt, project.Revision, project.UpdatedAt = existing.ID, existing.CreatedAt, existing.Revision, now
 			} else {
 				project.CreatedAt, project.Revision, project.UpdatedAt = now, 0, now
+				if folderID := req.Operations[0].FolderID; folderID != "" {
+					if err := tx.LockCanvasFolder(userID, folderID); err != nil {
+						return canvasFolderWriteError(err, "目标文件夹不存在或无权访问")
+					}
+					project.FolderID = folderID
+				}
 			}
 			var existingPayload string
 			if existing != nil {

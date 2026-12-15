@@ -31,6 +31,7 @@ import { canvasLibraryFolders, listRemoteCanvasProjectsPage, type CanvasLibraryF
 import { useUserStore } from "@/stores/use-user-store";
 import { listProjects } from "@/services/api/projects";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
+import { canvasFolderQuery } from "@/hooks/use-recent-canvas-projects";
 import { resourceFileUrl, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { primeResourceBlobCache } from "@/services/resource-blob-cache";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
@@ -65,7 +66,8 @@ export default function CanvasPage() {
     const mode = searchParams.get("mode");
     const folderId = userId ? searchParams.get("folder") || null : null;
     const folderScope = mode === "recent" ? undefined : (folderId ?? (debouncedKeyword || projectFilter !== "all" ? undefined : "root"));
-    const foldersKey = ["canvas-folders", userId, workspaceTeamId];
+    const folderQuery = canvasFolderQuery(userId);
+    const foldersKey = folderQuery.queryKey;
     const libraryKey = ["canvas-library", userId, workspaceTeamId];
     const refreshMovedCanvases = (ids: string[]) => {
         useCanvasUiStore.getState().removeSelectedProjectIds(ids);
@@ -89,8 +91,7 @@ export default function CanvasPage() {
         setFolderAction(undefined);
     }, [folderId, userId]);
     const foldersQuery = useQuery({
-        queryKey: foldersKey,
-        queryFn: ({ signal }) => canvasLibraryFolders.list(signal),
+        ...folderQuery,
         enabled: Boolean(userId) && sessionHydrated,
     });
     const libraryQuery = useInfiniteQuery({
@@ -131,6 +132,10 @@ export default function CanvasPage() {
 
     const agentMode = mode === "new" || mode === "recent" || mode === "choose";
     const handoffMode = mode === "handoff";
+    const folders = foldersQuery.data?.folders ?? [];
+    const activeFolder = folders.find((folder) => folder.id === folderId);
+    const folderReady = !folderId || (foldersQuery.isSuccess && Boolean(activeFolder));
+    const canCreate = hydrated && sessionHydrated && !openingProjectId && folderReady;
     const forwardedQuery = agentMode || handoffMode || searchParams.get("agent") === "1" ? `?${searchParams.toString()}` : "";
     const preloadProject = useCallback(() => {
         void loadCanvasProjectPage().catch(() => undefined);
@@ -141,14 +146,19 @@ export default function CanvasPage() {
             openingProjectIdRef.current = id;
             setOpeningProjectId(id);
             preloadProject();
-            window.requestAnimationFrame(() => navigate(workspacePath(`/canvas/${id}${forwardedQuery}`), { state: canvasDraftNavigationState(id) }));
+            const state = { ...canvasDraftNavigationState(id), canvasSourceFolderId: activeFolder?.id };
+            window.requestAnimationFrame(() => navigate(workspacePath(`/canvas/${id}${forwardedQuery}`), { state }));
         },
-        [forwardedQuery, navigate, preloadProject],
+        [activeFolder?.id, forwardedQuery, navigate, preloadProject],
     );
+    const openNewDraft = useCallback(() => {
+        if (!canCreate || openingProjectIdRef.current) return;
+        const id = useCanvasStore.getState().createDraftProject(`自由画布 ${projects.length + 1}`, undefined, activeFolder?.id);
+        enterProject(id);
+    }, [activeFolder?.id, canCreate, enterProject, projects.length]);
     const createAndEnter = () => {
         trackSiteTrafficAction("new_canvas");
-        const id = useCanvasStore.getState().createDraftProject(`自由画布 ${projects.length + 1}`);
-        enterProject(id);
+        openNewDraft();
     };
     const filteredProjects = useMemo(() => {
         if (userId) return projects;
@@ -162,8 +172,6 @@ export default function CanvasPage() {
     const visibleProjects = userId ? filteredProjects : filteredProjects.slice(0, loadedProjectCount);
     const canvasCosts = useTeamCanvasCosts(visibleProjects.map((project) => project.id));
     const hasRenderableProjects = visibleProjects.length > 0;
-    const folders = foldersQuery.data?.folders ?? [];
-    const activeFolder = folders.find((folder) => folder.id === folderId);
     const visibleFolders = folderId || projectFilter !== "all" ? [] : folders.filter((folder) => folder.name.toLowerCase().includes(debouncedKeyword.toLowerCase()));
     const canMoveToFolder = foldersQuery.isSuccess && folders.length > 0;
     const canDragToFolder = canMoveToFolder && visibleFolders.length > 0 && !dropMove.isPending;
@@ -487,18 +495,18 @@ export default function CanvasPage() {
         }
     };
 
+    const autoOpen = mode === "new" || mode === "recent" || mode === "handoff";
     useEffect(() => {
-        if (!hydrated || !sessionHydrated || (userId && !libraryQuery.isSuccess) || autoOpenRef.current || (mode !== "new" && mode !== "recent" && mode !== "handoff")) return;
+        if (!autoOpen || !canCreate || (userId && !libraryQuery.isSuccess) || autoOpenRef.current) return;
         autoOpenRef.current = true;
         if (mode === "recent" && projects[0]?.id) {
             enterProject(projects[0].id);
             return;
         }
-        const id = useCanvasStore.getState().createDraftProject(`自由画布 ${projects.length + 1}`);
-        enterProject(id);
-    }, [hydrated, message, mode, projects, sessionHydrated, userId, libraryQuery.isSuccess]);
+        openNewDraft();
+    }, [autoOpen, canCreate, enterProject, mode, openNewDraft, projects, userId, libraryQuery.isSuccess]);
 
-    if (hydrated && !libraryQuery.isError && (mode === "new" || mode === "recent" || mode === "handoff")) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">正在打开画布...</main>;
+    if (autoOpen && hydrated && folderReady && !libraryQuery.isError) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">正在打开画布...</main>;
 
     return (
         <WorkspacePage className="studio-collection-page canvas-list-page">
@@ -525,20 +533,18 @@ export default function CanvasPage() {
                             <Button type="text" icon={<History />} onClick={() => setHistoryOpen(true)}>
                                 创作历史
                             </Button>
+                            {!folderId && userId && (
+                                <Button icon={<FolderPlus />} disabled={!sessionHydrated} onClick={() => setFolderAction({ kind: "create" })}>
+                                    新建文件夹
+                                </Button>
+                            )}
+                            <Button type="primary" disabled={!canCreate} icon={<Plus />} onClick={createAndEnter}>
+                                新建画布
+                            </Button>
                             {!folderId && (
-                                <>
-                                    {userId && (
-                                        <Button icon={<FolderPlus />} disabled={!sessionHydrated} onClick={() => setFolderAction({ kind: "create" })}>
-                                            新建文件夹
-                                        </Button>
-                                    )}
-                                    <Button type="primary" disabled={!hydrated} icon={<Plus />} onClick={createAndEnter}>
-                                        新建画布
-                                    </Button>
-                                    <Button disabled={!hydrated} icon={<FileUp />} onClick={() => inputRef.current?.click()}>
-                                        导入
-                                    </Button>
-                                </>
+                                <Button disabled={!hydrated} icon={<FileUp />} onClick={() => inputRef.current?.click()}>
+                                    导入
+                                </Button>
                             )}
                         </>
                     }
@@ -611,6 +617,8 @@ export default function CanvasPage() {
 
                 {folderId && foldersQuery.isSuccess && !activeFolder ? (
                     <WorkspaceState icon="canvas" title="文件夹不存在" />
+                ) : folderId && foldersQuery.isError ? (
+                    <WorkspaceErrorState compact title="文件夹读取失败" description={foldersQuery.error.message} actionLabel="重试" onRetry={() => void foldersQuery.refetch()} />
                 ) : userId && libraryQuery.isError && !hasRenderableProjects ? (
                     <WorkspaceErrorState compact title="画布列表读取失败" description={libraryQuery.error instanceof Error ? libraryQuery.error.message : "请检查网络后重试。"} actionLabel="重试" onRetry={() => void libraryQuery.refetch()} />
                 ) : !hydrated || (userId && ((folderId && foldersQuery.isPending) || (libraryQuery.isPending && !hasRenderableProjects))) ? (
@@ -670,14 +678,12 @@ export default function CanvasPage() {
                             setProjectFilter("all");
                         }}
                     />
-                ) : folderId ? (
-                    <WorkspaceState icon="canvas" title="文件夹里还没有画布" />
                 ) : (
                     <WorkspaceState
                         icon="canvas"
-                        title="还没有画布"
+                        title={folderId ? "文件夹里还没有画布" : "还没有画布"}
                         action={
-                            <Button type="primary" icon={<Plus />} disabled={!hydrated} title={hydrated ? undefined : "正在恢复本地画布，完成后可新建"} onClick={createAndEnter}>
+                            <Button type="primary" icon={<Plus />} disabled={!canCreate} title={hydrated ? undefined : "正在恢复本地画布，完成后可新建"} onClick={createAndEnter}>
                                 新建画布
                             </Button>
                         }

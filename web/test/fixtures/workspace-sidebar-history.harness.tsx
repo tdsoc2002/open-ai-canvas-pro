@@ -34,6 +34,11 @@ let releasePage: (() => void) | undefined;
 let overlapping = false;
 const projects: CanvasLibrarySummary[] = Array.from({ length: 12 }, (_, index) => ({ id: `canvas-${index + 1}`, title: `画布 ${index + 1}`, createdAt: "2026-11-10T00:00:00Z", updatedAt: "2026-11-10T00:00:00Z", nodeCount: 0, previewNodes: [] }));
 mock.module("@/services/api/user-data", () => ({
+    canvasLibraryFolders: {
+        list: () => {
+            throw new Error("侧栏不应主动加载画布文件夹");
+        },
+    },
     listRemoteCanvasProjectsPage: async (options: { page: number; pageSize: number; signal?: AbortSignal }) => {
         calls.push(options);
         if (holdPage === options.page)
@@ -54,6 +59,7 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const { MemoryRouter, useLocation } = await import("react-router");
 await import("@/i18n");
 const { WorkspaceSidebarHistory } = await import("@/components/layout/workspace-sidebar-history");
+const { useCanvasStore } = await import("@/stores/canvas/use-canvas-store");
 let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 let client: InstanceType<typeof QueryClient>;
@@ -61,17 +67,17 @@ let navigated = 0;
 function Location() {
     const location = useLocation();
     return (
-        <output>
+        <output data-folder={location.state?.canvasSourceFolderId} data-draft-folder={location.state?.canvasDraft?.initialFolderId}>
             {location.pathname}
             {location.search}
         </output>
     );
 }
-async function render(userId = "user-a") {
+async function render(userId = "user-a", path = "/") {
     await act(async () =>
         root.render(
             <QueryClientProvider client={client}>
-                <MemoryRouter>
+                <MemoryRouter initialEntries={[path]}>
                     <WorkspaceSidebarHistory
                         userId={userId}
                         onNavigate={() => {
@@ -135,6 +141,19 @@ afterEach(async () => {
     host.remove();
 });
 afterAll(() => dom.happyDOM.abort());
+
+test("文件夹内的侧栏新建画布保留首次保存位置和返回位置", async () => {
+    useCanvasStore.setState({ hydrated: true });
+    await render("user-a", "/canvas?folder=folder-a");
+    const create = section("画布").querySelector<HTMLButtonElement>("button.workspace-history-action")!;
+    expect(create.disabled).toBe(true);
+    client.setQueryData(["canvas-folders", "user-a", undefined], { folders: [{ id: "folder-a" }] });
+    await eventually(() => expect(create.disabled).toBe(false));
+    await act(async () => create.click());
+    const output = host.querySelector("output")!;
+    expect(output.dataset.folder).toBe("folder-a");
+    expect(output.dataset.draftFolder).toBe("folder-a");
+});
 
 test("两组首屏最多五条，创作对话用视频、图片、文本图标并链接到首页", async () => {
     await render();

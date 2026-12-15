@@ -2701,6 +2701,7 @@ paths:
       description: |
         请求只提交对象级或字段级 operations，不提交整批画布快照。
         create_canvas 的初始字段通过 patch 提交；空白画布可只提交标题，未关联项目的 projectId 可省略或为 null、空字符串。
+        仅 create_canvas 可在 patch 外指定 folderId，在同一事务内校验目录归属并创建画布。目标目录不存在或不属于当前空间时返回 404。
         mutationId 是一次请求的幂等身份；响应丢失、断网、刷新或后台重试时必须复用同一个 mutationId 与原始 operations。
         更新、删除和连接操作要求目标存在并通过对象基线校验；同一字段冲突不会覆盖远端修改。
       requestBody:
@@ -2740,6 +2741,8 @@ paths:
                     type: object
                     required: [type]
                     additionalProperties: true
+                    properties:
+                      folderId: { type: string, maxLength: 36, description: 仅 create_canvas 可指定当前空间的目录 ID }
                     description: create_canvas、create_node、patch_node、remove_node、create_connection、update_connection、remove_connection 或 set_field
       responses:
         "200":
@@ -2749,7 +2752,7 @@ paths:
         "401":
           description: 未登录
         "404":
-          description: 画布不存在或不属于当前用户，且请求未包含显式 create_canvas
+          description: 更新的画布或新建时指定的目录不存在或不属于当前空间
         "409":
           description: 对象并发冲突、同一 mutationId 对应的请求摘要不同或编辑证明失效（reason 为 canvas_edit_lease_conflict）；原事务不会被覆盖
         "428":

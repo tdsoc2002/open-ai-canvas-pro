@@ -973,7 +973,7 @@ MiniMax 视频协议的标准版 `MiniMax-H3` 规格可在「Context-IR 每次�
 | `DELETE /canvas-folders/:id` | 删除目录，在同一个事务中将所含画布移回首页。 |
 | `POST /canvas-folders/move` | 传入 `{ canvasIds, folderId }` 移动 1–200 个画布。`folderId` 为空字符串时移回首页。目标目录或任一画布缺失或不在当前空间时，整批返回 `404`。 |
 
-目录操作独立于画布正文和业务项目关联，也适用于正在编辑的画布。
+在文件夹中新建时，首次保存的 `create_canvas` 操作在 `patch` 外携带 `folderId`。服务端在创建事务内检查当前空间的目录归属，目录不存在或无权访问时返回 `404`，不创建画布。后续编辑不改变目录，移动画布使用 `POST /canvas-folders/move`。
 
 ## 画布保存与 operations 同步
 

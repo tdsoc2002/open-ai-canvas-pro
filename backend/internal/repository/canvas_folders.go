@@ -39,19 +39,26 @@ func (r *Repository) DeleteCanvasFolder(userID, folderID string) error {
 	})
 }
 
+// 与删除目录争用同一行，避免创建或移动画布时写入已删除的目录。
+func (r *Repository) LockCanvasFolder(userID, folderID string) error {
+	folder := r.db.Model(&model.CanvasFolder{}).Where("user_id = ? AND id = ?", userID, folderID).UpdateColumn("name", gorm.Expr("name"))
+	if folder.Error != nil {
+		return folder.Error
+	}
+	if folder.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
 func (r *Repository) MoveCanvasProjectsToFolder(userID, folderID string, canvasIDs []string) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
+	return r.Transaction(func(tx *Repository) error {
 		if folderID != "" {
-			// 与删除目录争用同一行。SQLite 也在读取任何快照前取得写锁。
-			folder := tx.Model(&model.CanvasFolder{}).Where("user_id = ? AND id = ?", userID, folderID).UpdateColumn("name", gorm.Expr("name"))
-			if folder.Error != nil {
-				return folder.Error
-			}
-			if folder.RowsAffected != 1 {
-				return gorm.ErrRecordNotFound
+			if err := tx.LockCanvasFolder(userID, folderID); err != nil {
+				return err
 			}
 		}
-		result := tx.Model(&model.CanvasProject{}).Where("user_id = ? AND id IN ?", userID, canvasIDs).UpdateColumn("folder_id", folderID)
+		result := tx.db.Model(&model.CanvasProject{}).Where("user_id = ? AND id IN ?", userID, canvasIDs).UpdateColumn("folder_id", folderID)
 		if result.Error != nil {
 			return result.Error
 		}

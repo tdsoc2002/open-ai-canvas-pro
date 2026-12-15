@@ -1,10 +1,34 @@
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { workspacePath } from "@/lib/workspace-routes";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { useTeamCanvasCosts } from "./use-team-canvas-costs";
 import { AnimatedIconSwap } from "@/components/ui/animated-icon-swap";
-import { BrandMark, Clapperboard, CloudDownload, CopyPlus, Eraser, Focus, FolderKanban, Home, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "@/components/ui/icons";
+import {
+    ArrowLeft,
+    BrandMark,
+    Clapperboard,
+    CloudDownload,
+    CopyPlus,
+    Eraser,
+    Focus,
+    FolderKanban,
+    Home,
+    LayoutGrid,
+    Workflow,
+    LoaderCircle,
+    Menu,
+    PanelsLeftBottom,
+    Pencil,
+    Plus,
+    Redo2,
+    Save,
+    Search,
+    Share2,
+    Trash2,
+    Undo2,
+    Upload,
+} from "@/components/ui/icons";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { Button, Dropdown } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
@@ -147,6 +171,9 @@ export function CanvasProjectMenu({
 export function CanvasProjectHeading({ menu, title, titleDraft, isTitleEditing, onTitleDraftChange, onStartTitleEditing, onFinishTitleEditing, onCancelTitleEditing, syncIcon, onOpenSearch, projectContext }: CanvasProjectHeadingProps) {
     const theme = canvasThemes[useActiveTheme()];
     const titleRef = useRef<HTMLDivElement>(null);
+    const folderId = useLocation().state?.canvasSourceFolderId;
+    const returnToFolder = typeof folderId === "string" && folderId.length > 0;
+    const backLabel = returnToFolder ? "返回原文件夹" : "返回画布库";
 
     useEffect(() => {
         if (!isTitleEditing) return;
@@ -160,6 +187,15 @@ export function CanvasProjectHeading({ menu, title, titleDraft, isTitleEditing, 
     return (
         <header className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-2 justify-self-start" style={{ color: theme.node.text, "--dock-command-hover": theme.toolbar.itemHover } as CSSProperties}>
             {menu}
+            <CanvasTopBarTooltip label={backLabel}>
+                <Link
+                    to={workspacePath(returnToFolder ? `/canvas?folder=${encodeURIComponent(folderId)}` : "/canvas")}
+                    aria-label={backLabel}
+                    className="canvas-topbar-action grid size-8 shrink-0 place-items-center rounded-full text-inherit focus-visible:ring-2"
+                >
+                    <ArrowLeft className="size-4" />
+                </Link>
+            </CanvasTopBarTooltip>
 
             <div ref={titleRef} className="canvas-topbar-title-block flex min-w-0 flex-auto flex-col items-start overflow-hidden">
                 {isTitleEditing ? (

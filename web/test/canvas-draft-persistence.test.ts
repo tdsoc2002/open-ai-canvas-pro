@@ -147,6 +147,18 @@ test("browser-history refresh intent recreates only the same in-memory draft ID"
     expect(writes).toBe(0);
 });
 
+test("draft keeps its folder through navigation and sends it only on first save", () => {
+    const store = useCanvasStore.getState();
+    const id = store.createDraftProject("分镜", undefined, "folder");
+    const { canvasDraft } = canvasDraftNavigationState(id)!;
+    expect(canvasDraft.initialFolderId).toBe("folder");
+    expect(useCanvasStore.getState().projects).toHaveLength(0);
+    store.materializeDraft(id);
+    const project = store.openProject(id)!;
+    expect(buildCanvasOperations(undefined, project)[0]).toMatchObject({ type: "create_canvas", id, folderId: "folder" });
+    expect(buildCanvasOperations(project, { ...project, title: "分镜一" })).toEqual([{ type: "set_field", field: "title", value: "分镜一", beforeValue: "分镜" }]);
+});
+
 test("concurrent successful operations and first-save retries share one ID and survive rehydrate", async () => {
     const store = useCanvasStore.getState();
     const id = store.createDraftProject("创作");

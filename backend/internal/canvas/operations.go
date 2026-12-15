@@ -35,6 +35,7 @@ var (
 type CanvasOperation struct {
 	Type        string                     `json:"type"`
 	ID          string                     `json:"id,omitempty"`
+	FolderID    string                     `json:"folderId,omitempty"`
 	Node        json.RawMessage            `json:"node,omitempty"`
 	Connection  json.RawMessage            `json:"connection,omitempty"`
 	Field       string                     `json:"field,omitempty"`

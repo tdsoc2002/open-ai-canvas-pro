@@ -1554,6 +1554,7 @@ export function buildCanvasOperations(base: CanvasProject | undefined, next: Can
         operations.push({
             type: "create_canvas",
             id: next.id,
+            folderId: next.initialFolderId,
             patch: {
                 title: next.title,
                 projectId: next.projectId,

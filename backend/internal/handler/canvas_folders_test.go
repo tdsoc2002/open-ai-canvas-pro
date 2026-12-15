@@ -86,8 +86,21 @@ func TestCanvasFoldersHTTPMoveAndDelete(t *testing.T) {
 	call("POST", "/canvas-folders/move", `{"folderId":"","canvasIds":["second"]}`, 200, nil)
 	assertTotal(folderPath, 1)
 	assertTotal(rootPath, 1)
+	createInFolder := func(folderID string, status int) {
+		t.Helper()
+		body := fmt.Sprintf(`{"mutationId":"create-in-folder","operations":[{"type":"create_canvas","folderId":%q,"patch":{"title":"分镜草稿"}}]}`, folderID)
+		call("PATCH", "/canvas-projects/draft/operations", body, status, nil)
+	}
+	createInFolder("foreign-folder", 404)
+	assertTotal(rootPath, 1)
+	createInFolder(created.Folder.ID, 200)
+	createInFolder(created.Folder.ID, 200)
+	assertTotal(folderPath, 2)
+	assertTotal(rootPath, 1)
 	call("DELETE", "/canvas-folders/"+created.Folder.ID, "", 200, nil)
 	assertTotal(folderPath, 0)
-	assertTotal(rootPath, 2)
+	assertTotal(rootPath, 3)
+	createInFolder(created.Folder.ID, 200)
+	assertTotal(rootPath, 3)
 	call("GET", "/canvas-projects/first", "", 200, nil)
 }

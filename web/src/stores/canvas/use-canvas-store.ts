@@ -21,6 +21,7 @@ import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics
 
 export type CanvasProject = {
     id: string;
+    initialFolderId?: string;
     revision?: number;
     remoteContentHash?: string;
     projectId?: string;
@@ -45,7 +46,7 @@ type CanvasStore = {
     hydrated: boolean;
     projects: CanvasProject[];
     drafts: Record<string, { scope: string; project: CanvasProject }>;
-    createDraftProject: (title?: string, id?: string) => string;
+    createDraftProject: (title?: string, id?: string, initialFolderId?: string) => string;
     getDraftProject: (id: string) => CanvasProject | null;
     materializeDraft: (id: string) => void;
     createProject: (title?: string, projectId?: string) => string;
@@ -92,7 +93,7 @@ function emptyCanvasProject(id: string, title: string, projectId?: string): Canv
 // out of persistence until content or an explicit save materializes this ID.
 export function canvasDraftNavigationState(id: string) {
     const project = useCanvasStore.getState().getDraftProject(id);
-    return project ? { canvasDraft: { id, title: project.title, scope: getActiveUserScope() } } : undefined;
+    return project ? { canvasDraft: { id, title: project.title, scope: getActiveUserScope(), initialFolderId: project.initialFolderId } } : undefined;
 }
 type PersistedCanvasState = Pick<CanvasStore, "projects">;
 type QueuedCanvasPersist = {
@@ -765,9 +766,11 @@ export const useCanvasStore = create<CanvasStore>()(
             hydrated: false,
             projects: [],
             drafts: {},
-            createDraftProject: (title = "未命名画布", id = nanoid()) => {
+            createDraftProject: (title = "未命名画布", id = nanoid(), initialFolderId) => {
                 if (get().openProject(id)) return id;
-                set((state) => ({ drafts: { ...state.drafts, [id]: { scope: getActiveUserScope(), project: emptyCanvasProject(id, title) } } }));
+                const project = emptyCanvasProject(id, title);
+                if (initialFolderId) project.initialFolderId = initialFolderId;
+                set((state) => ({ drafts: { ...state.drafts, [id]: { scope: getActiveUserScope(), project } } }));
                 return id;
             },
             getDraftProject: (id) => {

@@ -1,7 +1,14 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
 import { workspaceTeamId } from "@/lib/workspace-routes";
-import { listRemoteCanvasProjectsPage } from "@/services/api/user-data";
+import { canvasLibraryFolders, listRemoteCanvasProjectsPage } from "@/services/api/user-data";
+
+export function canvasFolderQuery(userId: string | undefined) {
+    return queryOptions({
+        queryKey: ["canvas-folders", userId, workspaceTeamId],
+        queryFn: ({ signal }) => canvasLibraryFolders.list(signal),
+    });
+}
 
 export function useRecentCanvasProjects(userId: string | undefined, sessionHydrated: boolean) {
     return useInfiniteQuery({

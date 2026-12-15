@@ -1,11 +1,12 @@
 import { ChevronDown, ChevronRight, ChevronUp, Image as ImageIcon, LoaderCircle, MessageSquare, PanelsTopLeft, Plus, SquarePen, Video } from "@/components/ui/icons";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, NavLink, useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { useCreationSidebarHistory } from "@/hooks/use-creation-sidebar-history";
-import { useRecentCanvasProjects } from "@/hooks/use-recent-canvas-projects";
+import { canvasFolderQuery, useRecentCanvasProjects } from "@/hooks/use-recent-canvas-projects";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
 import type { CanvasLibrarySummary } from "@/services/api/user-data";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
@@ -163,6 +164,11 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     const loadingMore = useRef(false);
     const query = useRecentCanvasProjects(userId, hydrated);
+    const { pathname, search } = useLocation();
+    const folderId = pathname === "/canvas" ? new URLSearchParams(search).get("folder") : null;
+    // 仅使用当前画布库已加载的目录，侧栏不额外发请求。
+    const folders = useQuery({ ...canvasFolderQuery(userId), enabled: false });
+    const folderReady = !folderId || (folders.isSuccess && folders.data.folders.some((folder) => folder.id === folderId));
     // 更新排序的分页可能重叠：保留首次出现的最新摘要，避免重复条目。
     const projects = useMemo(() => {
         const unique = new Map<string, CanvasLibrarySummary>();
@@ -188,9 +194,9 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     };
     const createCanvas = () => {
         trackSiteTrafficAction("new_canvas");
-        const id = useCanvasStore.getState().createDraftProject(t("create.recent.untitledCanvas"));
+        const id = useCanvasStore.getState().createDraftProject(t("create.recent.untitledCanvas"), undefined, folderId || undefined);
         onNavigate();
-        navigate(`/canvas/${id}`, { state: canvasDraftNavigationState(id) });
+        navigate(`/canvas/${id}`, { state: { ...canvasDraftNavigationState(id), canvasSourceFolderId: folderId || undefined } });
     };
     const createLabel = t("create.agentEntry.compactNewCanvas");
     return (
@@ -199,7 +205,7 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
             loading={query.isPending || query.isFetchingNextPage}
             action={
                 <div className="flex shrink-0">
-                    <button type="button" className="workspace-history-action" aria-label={createLabel} title={createLabel} disabled={!hydrated || !canvasHydrated} onClick={createCanvas} onPointerEnter={preload} onFocus={preload}>
+                    <button type="button" className="workspace-history-action" aria-label={createLabel} title={createLabel} disabled={!hydrated || !canvasHydrated || !folderReady} onClick={createCanvas} onPointerEnter={preload} onFocus={preload}>
                         <Plus aria-hidden />
                     </button>
                     <Link to="/canvas" className="workspace-history-action workspace-history-view-all" onClick={onNavigate}>

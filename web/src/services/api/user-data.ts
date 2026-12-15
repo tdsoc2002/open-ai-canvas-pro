@@ -54,7 +54,7 @@ export const canvasLibraryFolders = {
 };
 
 export type CanvasOperation =
-    | { type: "create_canvas"; id: string; patch?: Record<string, unknown> }
+    | { type: "create_canvas"; id: string; folderId?: string; patch?: Record<string, unknown> }
     | { type: "create_node"; node: CanvasProject["nodes"][number] }
     | { type: "patch_node"; id: string; patch: Record<string, unknown>; before?: Record<string, unknown> }
     | { type: "remove_node"; id: string; expected?: CanvasProject["nodes"][number] }

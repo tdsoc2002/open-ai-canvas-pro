@@ -184,7 +184,7 @@ export function useCanvasProjectLifecycle({
         const load = async () => {
             const store = useCanvasStore.getState();
             if (!store.openProject(projectId) && draftIntent?.id === projectId && draftIntent.scope === getActiveUserScope() && typeof draftIntent.title === "string") {
-                store.createDraftProject(draftIntent.title, projectId);
+                store.createDraftProject(draftIntent.title, projectId, draftIntent.initialFolderId);
             }
             const draft = store.getDraftProject(projectId);
             if (draft) {

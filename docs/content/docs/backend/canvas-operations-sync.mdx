@@ -93,7 +93,7 @@ operations 可携带 `editProofs: [{nodeId, sessionId, token}]`，服务端校�
 
 ## 操作类型
 
-- `create_canvas`：只在画布不存在时创建，第一项必须是该操作；初始画布字段放在 `patch` 中，节点和连接通过后续 `create_node`、`create_connection` 操作添加。
+- `create_canvas` 仅在画布不存在时创建，必须放在首项。初始画布字段放在 `patch` 中，节点和连接通过后续 `create_node`、`create_connection` 操作添加。在文件夹内新建时，操作的顶层 `folderId` 指定当前空间的目录。目录校验和画布创建在同一事务中完成，重放已成功的请求不会移动画布。
 - `create_node`：显式新增节点，已有 ID 不会被覆盖。
 - `patch_node`：对已有节点按字段路径更新，节点缺失或字段基线不匹配都会失败。
 - `remove_node`：按完整对象基线删除节点，并删除关联连接。

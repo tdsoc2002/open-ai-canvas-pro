@@ -13,7 +13,7 @@ import { generationErrorMessage } from "@/lib/generation-error";
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { hasRemoteUserDataSyncSession, loadAssetsForUse, saveCanvasNodeBindings, saveRemoteUserDataNow, prepareCanvasForCloudAction } from "@/services/user-data-sync";
 import { canvasAssetHandoffIds } from "@/lib/canvas/canvas-asset-handoff";
 import { useEffectiveConfig } from "@/stores/use-config-store";
@@ -247,7 +247,10 @@ function CanvasViewportPage() {
     const queryClient = useQueryClient();
     const navigate = useNavigate();
     const params = useParams<{ id: string }>();
-    const [searchParams, setSearchParams] = useSearchParams();
+    const { state: navigationState } = useLocation();
+    const [searchParams, updateSearchParams] = useSearchParams();
+    // 切换视图或消费入口参数时仍要保留来源文件夹和未落库的草稿。
+    const setSearchParams = useCallback<typeof updateSearchParams>((next, options) => updateSearchParams(next, { state: navigationState, ...options }), [navigationState, updateSearchParams]);
     const projectId = params.id || "";
     const canvasStorageScope = getActiveUserScope();
     const containerRef = useRef<HTMLDivElement>(null);
