@@ -4,23 +4,36 @@
     flex-direction: column;
 }
 
-.assets-library-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+:root .app-user-workspace .assets-library-page .collection-navigation-header.assets-library-header {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: var(--space-2) var(--space-3);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--user-border);
+    margin-bottom: var(--space-3);
+    padding-bottom: 0;
+    border-bottom: 0;
 }
 
-.assets-library-header .collection-navigation-content {
+:root .app-user-workspace .assets-library-page .assets-library-header > .collection-navigation-content {
+    display: flex;
+    flex: 1 1 260px;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
     min-width: 0;
 }
 
 .assets-library-context {
-    margin-bottom: var(--space-2);
+    flex: none;
+    margin-bottom: 0;
     font-size: var(--fs-body);
     font-weight: 600;
+    white-space: nowrap;
+}
+
+.assets-type-filter {
+    min-width: 0;
 }
 
 .assets-type-filter .collection-filter-options {
@@ -35,8 +48,9 @@
 
 .assets-type-filter .assets-filter-item {
     width: auto;
-    height: var(--user-control-height, 34px);
-    padding-inline: var(--space-3);
+    height: var(--user-control-height, 32px);
+    gap: var(--button-gap, 6px);
+    padding-inline: var(--button-padding-x, 10px);
     font-size: var(--user-button-font-size);
     font-weight: var(--user-button-font-weight);
 }
@@ -48,39 +62,76 @@
 }
 
 .assets-type-filter .assets-filter-item .assets-filter-count {
-    min-width: var(--space-4);
+    min-width: auto;
     height: auto;
     padding: 0;
     background: transparent;
     color: inherit;
+    opacity: 0.72;
     font-size: inherit;
 }
 
-.app-user-workspace .assets-library-page .collection-toolbar {
+:root .app-user-workspace .assets-library-page .assets-library-header > .collection-toolbar {
+    flex: 0 1 auto;
+    max-width: 100%;
     gap: var(--space-2);
-    margin: var(--space-2) 0 var(--space-3);
+    margin: 0;
 }
 
-.assets-library-page .collection-toolbar-actions {
+:root .app-user-workspace .assets-library-page .assets-library-header .collection-toolbar-controls {
+    flex: 0 1 auto;
+}
+
+:root .app-user-workspace .assets-library-page .assets-library-header .collection-toolbar-actions {
     flex-wrap: wrap;
-    margin-inline-start: auto;
+    margin-inline-start: 0;
 }
 
 .assets-library-page .collection-toolbar-controls > .ant-input-affix-wrapper {
-    width: min(100%, 280px);
-    flex: 0 1 280px;
+    width: min(100%, 196px);
+    flex: 0 1 196px;
 }
 
-.assets-library-page .assets-category-select {
-    width: min(100%, 144px);
+.assets-filter-active-dot {
+    width: var(--space-1);
+    height: var(--space-1);
+    border-radius: var(--r-full);
+    background: var(--status-loading);
 }
 
-.assets-library-page .assets-density-select {
-    width: 112px;
+.assets-filter-popover {
+    display: grid;
+    width: min(248px, calc(100vw - 48px));
+    gap: var(--space-3);
+}
+
+.assets-filter-popover-header {
+    display: flex;
+    min-height: var(--user-control-height-sm, 28px);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.assets-filter-popover-field {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.assets-filter-popover .ant-select {
+    width: 100%;
+    height: var(--user-control-height, 32px);
+    border-radius: var(--user-radius-button) !important;
+}
+
+.assets-filter-popover-label {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    font-weight: 500;
 }
 
 .assets-folder-trigger {
-    max-width: min(100%, 168px);
+    max-width: min(100%, 148px);
 }
 
 .assets-folder-trigger > svg[data-icon="chevron-down"] {
@@ -135,8 +186,8 @@
 }
 
 @media (width < 768px) {
-    .assets-library-header {
-        grid-template-columns: minmax(0, 1fr);
+    :root .app-user-workspace .assets-library-page .assets-library-header > :is(.collection-navigation-content, .collection-toolbar) {
+        flex-basis: 100%;
     }
 
     .assets-library-header .assets-header-action-buttons {
@@ -144,11 +195,8 @@
     }
 
     .assets-library-page .collection-toolbar-controls > .ant-input-affix-wrapper {
+        width: 100%;
         flex-basis: 100%;
-    }
-
-    .assets-library-page .collection-toolbar-actions {
-        margin-inline-start: 0;
     }
 }
 

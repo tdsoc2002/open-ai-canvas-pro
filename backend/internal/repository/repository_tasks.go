@@ -59,25 +59,42 @@ func (r *Repository) ActiveTaskCountForProjectIDs(userID string, projectIDs []st
 // 匹配 isVideoTaskType 的两个前缀。仅有保存检查点的视频可占用独立归档名额。
 const videoArchiveCondition = "COALESCE(media_recovery_json, '') <> '' AND (substr(COALESCE(type, ''), 1, 12) = 'canvas_video' OR substr(COALESCE(type, ''), 1, 6) = 'video_')"
 
-func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration) (*model.Task, error) {
-	return r.claimNextTask(owner, leaseDuration, "NOT ("+videoArchiveCondition+")")
+func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration, modelLimits ...model.ModelConcurrencyLimit) (*model.Task, error) {
+	return r.claimNextTask(owner, leaseDuration, "NOT ("+videoArchiveCondition+")", modelLimits)
 }
 
 func (r *Repository) ClaimNextVideoArchive(owner string, leaseDuration time.Duration) (*model.Task, error) {
-	return r.claimNextTask(owner, leaseDuration, videoArchiveCondition)
+	return r.claimNextTask(owner, leaseDuration, videoArchiveCondition, nil)
 }
 
 // 任务领取以数据库租约为真相；PostgreSQL 锁行跳过竞争任务，SQLite 继续依赖条件更新保证单实例原子性。
-func (r *Repository) claimNextTask(owner string, leaseDuration time.Duration, poolCondition string) (*model.Task, error) {
+func (r *Repository) claimNextTask(owner string, leaseDuration time.Duration, poolCondition string, modelLimits []model.ModelConcurrencyLimit) (*model.Task, error) {
 	var task model.Task
 	now := time.Now()
 	leaseExpiresAt := now.Add(leaseDuration)
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		eligible := func(db *gorm.DB) *gorm.DB {
-			return db.Where(poolCondition).Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
+		postgres := r.Dialect() == "postgres"
+		// 旧版直连任务只在协议快照里记录渠道模型，切换版本时仍须计入在途任务。
+		modelID := func(table string) string {
+			raw := table + ".protocol_binding_json"
+			id := "NULLIF(" + table + ".channel_model_id, '')"
+			if postgres {
+				return "COALESCE(" + id + ", NULLIF(" + raw + ", '')::jsonb ->> 'channelModelId', '')"
+			}
+			return "COALESCE(" + id + ", CASE WHEN json_valid(" + raw + ") THEN json_extract(" + raw + ", '$.channelModelId') END, '')"
 		}
-		query := eligible(tx).Order("created_at asc").Limit(1)
-		if r.Dialect() == "postgres" {
+		eligible := func(db *gorm.DB) *gorm.DB {
+			db = db.Where(poolCondition).Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
+			for _, limit := range modelLimits {
+				// 只限制新任务。已接单的异步任务等待回查时仍占用名额。
+				db = db.Where(`(status <> ? OR `+modelID("tasks")+` <> ? OR
+					(SELECT COUNT(*) FROM tasks AS active WHERE active.status = ? AND `+modelID("active")+` = ?) < ?)`,
+					model.TaskStatusQueued, limit.ChannelModelID, model.TaskStatusRunning, limit.ChannelModelID, limit.Concurrency)
+			}
+			return db
+		}
+		query := eligible(tx).Order("created_at asc, id asc").Limit(1)
+		if postgres {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"})
 		}
 		result := query.Find(&task)
@@ -89,7 +106,35 @@ func (r *Repository) claimNextTask(owner string, leaseDuration time.Duration, po
 			return nil
 		}
 		claim := tx.Model(&model.Task{}).Where("id = ?", task.ID)
-		if r.Dialect() != "postgres" {
+		if postgres {
+			if err := tx.Exec("SET LOCAL yingce.task_dispatch = 'v2'").Error; err != nil {
+				return err
+			}
+		}
+		starting := len(modelLimits) > 0 && task.Status == model.TaskStatusQueued
+		if postgres && starting {
+			id := task.ChannelModelID
+			if id == "" && task.ProtocolBindingJSON != "" {
+				var binding struct {
+					ChannelModelID string `json:"channelModelId"`
+				}
+				if err := json.Unmarshal([]byte(task.ProtocolBindingJSON), &binding); err != nil {
+					return err
+				}
+				id = binding.ChannelModelID
+			}
+			for _, limit := range modelLimits {
+				if limit.ChannelModelID != id {
+					continue
+				}
+				// 同模型的 Worker 拿到锁后重查名额，不同模型可以同时领取。
+				if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?)::bigint)", "task-dispatch:model:"+id).Error; err != nil {
+					return err
+				}
+				break
+			}
+		}
+		if !postgres || starting {
 			claim = eligible(claim)
 		}
 		updated := claim.
@@ -118,6 +163,22 @@ func (r *Repository) claimNextTask(owner string, leaseDuration time.Duration, po
 		return nil, err
 	}
 	return &task, nil
+}
+
+func (r *Repository) RequeueTaskForModel(id, owner string) error {
+	result := taskLeaseWriter(r.db.Model(&model.Task{}), owner).
+		Where("id = ? AND status = ? AND COALESCE(provider_request_id, '') = ''", id, model.TaskStatusRunning).
+		Updates(map[string]any{
+			"status": model.TaskStatusQueued, "stage": "等待队列调度", "progress": 5,
+			"lease_owner": "", "lease_expires_at": nil, "next_poll_at": nil, "poll_stage": "", "updated_at": time.Now(),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	return nil
 }
 
 func (r *Repository) RenewTaskLease(id string, owner string, leaseDuration time.Duration) error {

@@ -123,9 +123,9 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--button-gap, 6px);
     min-height: var(--user-control-height);
-    padding: var(--space-1) var(--space-3);
+    padding: var(--space-1) var(--button-padding-x, 10px);
     border: 0;
     border-radius: var(--user-radius-button);
     background: transparent;

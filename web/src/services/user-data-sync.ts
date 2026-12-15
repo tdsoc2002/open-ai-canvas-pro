@@ -1333,20 +1333,25 @@ export async function saveRemoteUserDataNow(input?: string | readonly string[]) 
     await waitForCanvasSync(syncSingleFlight(key, () => performRemoteUserDataSave(input)));
 }
 
+type CanvasSaveTarget = { confirmed: () => boolean; pendingMessage: string };
+
 async function saveAndConfirmCanvas(projectId: string, matches: (project: CanvasProject) => boolean, message: string) {
     const epoch = sessionEpoch;
+    const targetConfirmed = () => {
+        const confirmed = acknowledgedProjects.get(projectId);
+        return epoch === sessionEpoch && !!confirmed && verifiedProjects.has(projectId) && matches(confirmed);
+    };
     // 同画布可能已有一轮保存正在收尾，必须在它之后检查本轮绑定。
     let pending: MissingLocalMediaError | undefined;
     try {
-        await waitForCanvasSync(performRemoteUserDataSave(projectId));
+        await waitForCanvasSync(performRemoteUserDataSave(projectId, undefined, { confirmed: targetConfirmed, pendingMessage: message }));
     } catch (error) {
         // 其他节点缺失本地文件时，已保存部分仍有独立的服务端回执。画布整体仍显示未保存。
         if (!(error instanceof MissingLocalMediaError)) throw error;
         pending = error;
     }
     if (epoch !== sessionEpoch) throw new DOMException("账号已切换", "AbortError");
-    const confirmed = acknowledgedProjects.get(projectId);
-    if (!confirmed || !verifiedProjects.has(projectId) || !matches(confirmed)) {
+    if (!targetConfirmed()) {
         if (pending) throw pending;
         throw new CanvasSyncPendingError(message);
     }
@@ -1421,7 +1426,7 @@ export async function prepareCanvasForCloudAction(id: string) {
     }
 }
 
-async function performRemoteUserDataSave(input?: string | readonly string[], assetId?: string) {
+async function performRemoteUserDataSave(input?: string | readonly string[], assetId?: string, target?: CanvasSaveTarget) {
     const projectId = input;
     const epoch = sessionEpoch;
     if (!activeRemoteUserId) throw new Error("云端同步会话尚未建立，当前内容已保留在本地");
@@ -1433,7 +1438,7 @@ async function performRemoteUserDataSave(input?: string | readonly string[], ass
         requireRemoteUserDataBaseline();
         if (epoch !== sessionEpoch) throw new Error("账号已切换，已停止旧会话保存");
         if (assetId) await saveRemoteUserDataBatch(new Map(), { projectId, assetId });
-        else await drainRemoteUserDataChanges({ projectId });
+        else await drainRemoteUserDataChanges({ projectId }, target);
     });
     syncPromise = operation;
     let syncFailed = false;
@@ -1654,7 +1659,7 @@ async function applyCanvasOperationsReplayingConcurrentWrites(projectId: string,
     }
 }
 
-async function drainRemoteUserDataChanges(options: { projectId?: string | readonly string[] } = {}) {
+async function drainRemoteUserDataChanges(options: { projectId?: string | readonly string[] } = {}, target?: CanvasSaveTarget) {
     const uploaded = new Map<string, string>();
     let reconciliationPassAvailable = true;
     // A continuously edited canvas must yield the shared writer to other work.
@@ -1662,6 +1667,11 @@ async function drainRemoteUserDataChanges(options: { projectId?: string | readon
         syncQueued = false;
         const reconciled = await saveRemoteUserDataBatch(uploaded, options);
         if (!syncQueued) return;
+        // 本次目标已获云端确认，后续编辑仍需自动保存，不能阻塞已确认节点的提交。
+        if (target?.confirmed()) {
+            autoSyncQueued = true;
+            return;
+        }
         // Rebuilding a rejected journal is preparation, not a completed save.
         // Allow it one extra pass so edits during that preparation can finish,
         // while repeated rejection/continuous input still yields the writer.
@@ -1671,7 +1681,7 @@ async function drainRemoteUserDataChanges(options: { projectId?: string | readon
         }
     }
     autoSyncQueued = true;
-    throw new CanvasSyncPendingError("新修改已保留，后台继续保存");
+    throw new CanvasSyncPendingError(target?.pendingMessage ?? "新修改已保留，后台继续保存");
 }
 
 // Only a definitive rejection may discard a journal; unknown network outcomes

@@ -13,20 +13,21 @@ import (
 )
 
 type taskProtocolBinding struct {
-	PluginID          string `json:"pluginId"`
-	Version           string `json:"version"`
-	Digest            string `json:"packageSHA256"`
-	ProviderID        string `json:"providerId"`
-	ChannelID         string `json:"channelId"`
-	ChannelModelID    string `json:"channelModelId"`
-	UpstreamModel     string `json:"upstreamModel"`
-	ProfileModel      string `json:"profileModel"`
-	Capability        string `json:"capability"`
-	CapabilityVersion int64  `json:"capabilityVersion"`
-	PriceVersion      int64  `json:"priceVersion"`
-	CapabilityConfig  string `json:"capabilityConfig"`
-	ConnectionRef     string `json:"connectionRef"`
-	MinimaxH3IR       bool   `json:"minimaxH3IR,omitempty"`
+	PluginID              string                       `json:"pluginId"`
+	Version               string                       `json:"version"`
+	Digest                string                       `json:"packageSHA256"`
+	ProviderID            string                       `json:"providerId"`
+	ChannelID             string                       `json:"channelId"`
+	ChannelModelID        string                       `json:"channelModelId"`
+	UpstreamModel         string                       `json:"upstreamModel"`
+	ProfileModel          string                       `json:"profileModel"`
+	Capability            string                       `json:"capability"`
+	CapabilityVersion     int64                        `json:"capabilityVersion"`
+	PriceVersion          int64                        `json:"priceVersion"`
+	CapabilityConfig      string                       `json:"capabilityConfig"`
+	ConnectionRef         string                       `json:"connectionRef"`
+	MinimaxH3IR           bool                         `json:"minimaxH3IR,omitempty"`
+	VideoEnhancementRates []model.VideoEnhancementRate `json:"videoEnhancementRates,omitempty"`
 }
 
 func (s *Service) protocolConnectionRef(channel *model.ModelChannel) (string, error) {

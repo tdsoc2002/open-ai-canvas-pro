@@ -99,8 +99,8 @@ func (w *taskWorkerCoordinator) start(ctx context.Context) {
 				log.Printf("task dispatch paused: stage=runtime_policy worker_id=%s error=%v", s.workerID, err)
 				return
 			}
-			w.dispatchPool(ctx, slots, setting.WorkerConcurrency, false)
-			w.dispatchPool(ctx, archiveSlots, setting.VideoSaveConcurrency, true)
+			w.dispatchPool(ctx, slots, setting, false)
+			w.dispatchPool(ctx, archiveSlots, setting, true)
 		}
 
 		dispatch()
@@ -120,8 +120,12 @@ func (w *taskWorkerCoordinator) start(ctx context.Context) {
 }
 
 // 归档由每个实例单独限流。两类任务都由同一数据库租约保护，只有普通任务占用集群 Worker 名额。
-func (w *taskWorkerCoordinator) dispatchPool(ctx context.Context, slots chan struct{}, limit int, videoArchive bool) {
+func (w *taskWorkerCoordinator) dispatchPool(ctx context.Context, slots chan struct{}, setting RuntimeTaskPolicy, videoArchive bool) {
 	s := w.service
+	limit := setting.WorkerConcurrency
+	if videoArchive {
+		limit = setting.VideoSaveConcurrency
+	}
 	for range limit - len(slots) {
 		if ctx.Err() != nil || s.IsDraining() {
 			return
@@ -143,11 +147,13 @@ func (w *taskWorkerCoordinator) dispatchPool(ctx context.Context, slots chan str
 
 		claimCtx, cancelClaim := context.WithTimeout(ctx, 5*time.Second)
 		repo := s.repo.WithContext(claimCtx)
-		claim := repo.ClaimNextTask
+		var task *model.Task
+		var err error
 		if videoArchive {
-			claim = repo.ClaimNextVideoArchive
+			task, err = repo.ClaimNextVideoArchive(owner, 45*time.Second)
+		} else {
+			task, err = repo.ClaimNextTask(owner, 45*time.Second, setting.ModelConcurrencyLimits...)
 		}
-		task, err := claim(owner, 45*time.Second)
 		cancelClaim()
 		if err != nil || task == nil {
 			if globalSlot != nil {
@@ -183,8 +189,12 @@ func (w *taskWorkerCoordinator) dispatchPool(ctx context.Context, slots chan str
 
 func (w *taskWorkerCoordinator) processNextTask() error {
 	s := w.service
+	policy, err := s.RuntimePolicy()
+	if err != nil {
+		return err
+	}
 	owner := s.workerID + ":" + newID()
-	task, err := s.repo.ClaimNextTask(owner, 45*time.Second)
+	task, err := s.repo.ClaimNextTask(owner, 45*time.Second, policy.Task.ModelConcurrencyLimits...)
 	if err == nil && task == nil {
 		task, err = s.repo.ClaimNextVideoArchive(owner, 45*time.Second)
 	}
@@ -351,6 +361,9 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 	if err != nil {
 		return terminal.markPreparationFailure(task, "路由准备失败", err, isRouteDispatchUncertain(err), "路由准备失败，上游请求未发出")
 	}
+	if task.Status == model.TaskStatusQueued {
+		return nil
+	}
 	if err := s.taskBilling().MarkBillingRunning(task.BillingOrderID); err != nil {
 		uncertain := task.ProviderRequestID != "" || s.taskBilling().BillingFailureRequiresReview(task.BillingOrderID, task.ID, err)
 		if routeAttempt != nil && (routeAttempt.DispatchState == "accepted" || routeAttempt.DispatchState == "submission_unknown") {
@@ -359,7 +372,7 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 		return terminal.markPreparationFailure(task, "计费准备失败", err, uncertain, "计费准备失败，上游请求未发出")
 	}
 	routeResult, stateErr := s.routeExecutor().execute(ctx, task, routeAttempt)
-	if stateErr != nil {
+	if stateErr != nil || task.Status == model.TaskStatusQueued {
 		return stateErr
 	}
 	select {
@@ -548,8 +561,12 @@ func (s *Service) shouldDeferProviderTask(task model.Task, decryptedInput string
 	if providerRequestID == "" {
 		return false
 	}
+	var input canvasGenerationInput
+	if json.Unmarshal([]byte(decryptedInput), &input) != nil {
+		return false
+	}
 	var channelErr providerChannelReadError
-	if isSubtitleEraseCanvasTask(task) && errors.As(err, &channelErr) {
+	if errors.As(err, &channelErr) && isTencentMPSVideoProtocol(input.Config.InterfaceType) {
 		return !providerTaskWaitExpired(task, time.Now())
 	}
 	deferSignal := errors.Is(err, context.DeadlineExceeded)
@@ -563,10 +580,6 @@ func (s *Service) shouldDeferProviderTask(task model.Task, decryptedInput string
 		}
 	}
 	if !deferSignal {
-		return false
-	}
-	var input canvasGenerationInput
-	if json.Unmarshal([]byte(decryptedInput), &input) != nil {
 		return false
 	}
 	resolved, resolveErr := s.resolveProviderConfig(input.Config, &task)
@@ -589,7 +602,7 @@ func (s *Service) shouldDeferProviderTask(task model.Task, decryptedInput string
 	if input.Mode != "image" && !strings.HasPrefix(task.Type, "canvas_image") {
 		return false
 	}
-	return installed && adapter.Metadata().Poll != "" || !resolved.pinned && (isVolcengineJiMengProtocol(resolved.InterfaceType) || isRunningHubInterface(resolved.InterfaceType))
+	return installed && adapter.Metadata().Poll != "" || !resolved.pinned && isVolcengineJiMengProtocol(resolved.InterfaceType)
 }
 
 func providerTaskWaitExpired(task model.Task, now time.Time) bool {

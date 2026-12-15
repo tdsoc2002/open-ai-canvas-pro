@@ -5,7 +5,7 @@ import { readFileAsDataUrl, readImageMeta, formatBytes } from "@/lib/image-utils
 import { uploadMediaFile } from "@/services/file-storage";
 import { exportAssets, readAssetPackage } from "./asset-transfer";
 import { WorkspacePage, CollectionGrid, PaginationBar } from "@/components/layout/workspace-page";
-import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, AlertTriangle, ShieldCheck, HardDrive } from "@/components/ui/icons";
+import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, AlertTriangle, ShieldCheck, HardDrive, SlidersHorizontal } from "@/components/ui/icons";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
@@ -22,7 +22,7 @@ import { AssetRenameModal } from "./asset-rename-modal";
 import { assetGridCardMinWidth, type AssetGridDensity, assetGridDensityOptions, parseAssetGridDensity } from "./asset-grid-density";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Form, Popconfirm, Button, Checkbox, Dropdown, Input, Space, Tag, Typography, Progress } from "antd";
+import { App, Form, Popconfirm, Popover, Button, Checkbox, Dropdown, Input, Space, Tag, Typography, Progress } from "antd";
 import { createOfficialAssetRecommendation } from "@/services/api/official-asset-recommendations";
 import { ensureAssetAvailableForRecommendation } from "@/services/user-data-sync";
 import { useNavigate } from "react-router";
@@ -40,7 +40,7 @@ import { flushAssetStorePersistence, useAssetStore, type AssetCategory, type Ass
 import { loadAssetLibraryPage, loadAssetsForUse, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
 import { useUserStore } from "@/stores/use-user-store";
 import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAssetsPage, updateAssetFolder, type AssetFolder, moveRemoteAssetsToFolder } from "@/services/api/user-data";
-import { assetCountMap, assetSearchText, readAssetGridDensity, assetKindIcons } from "./asset-library-format";
+import { assetCountMap, assetSearchText, readAssetGridDensity } from "./asset-library-format";
 import { ASSET_GRID_DENSITY_KEY, type LibraryAsset } from "./asset-library-format";
 import { selectAssetIds } from "./asset-library-selection";
 import { TeamAssetShareModal } from "@/components/assets/team-asset-share-modal";
@@ -163,6 +163,7 @@ export default function AssetsPage() {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(40);
     const [gridDensity, setGridDensity] = useState<AssetGridDensity>(readAssetGridDensity);
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [editingAsset, setEditingAsset] = useState<LibraryAsset | null>(null);
     const [renamingAsset, setRenamingAsset] = useState<LibraryAsset | null>(null);
     const [isAssetOpen, setIsAssetOpen] = useState(false);
@@ -748,7 +749,6 @@ export default function AssetsPage() {
                                 className="assets-type-filter"
                                 title={t("library.assets.page.kindFilter")}
                                 options={kindOptions}
-                                icons={assetKindIcons}
                                 value={kindFilter}
                                 counts={kindCounts}
                                 onChange={(value) => {
@@ -757,131 +757,174 @@ export default function AssetsPage() {
                                 }}
                             />
                         </div>
-                        <div className="assets-header-action-buttons">
-                            {viewMode === "trash" ? (
-                                <>
-                                    {userId || trashAssets.length > 0 ? (
-                                        <Popconfirm
-                                            title={t("library.assets.trash.confirmTitle")}
-                                            description={t("library.assets.trash.confirmDescription")}
-                                            onConfirm={() => void emptyTrash()}
-                                            okText={t("library.assets.trash.confirmOk")}
-                                            okButtonProps={{ danger: true }}
-                                            cancelText={t("common.cancel")}
-                                        >
-                                            <Button danger loading={batchWorking} icon={<Trash2 />}>
-                                                {t("library.assets.trash.empty")}
+                        <CollectionToolbar
+                            trailing={
+                                <div className="assets-header-action-buttons">
+                                    {viewMode === "trash" ? (
+                                        <>
+                                            {userId || trashAssets.length > 0 ? (
+                                                <Popconfirm
+                                                    title={t("library.assets.trash.confirmTitle")}
+                                                    description={t("library.assets.trash.confirmDescription")}
+                                                    onConfirm={() => void emptyTrash()}
+                                                    okText={t("library.assets.trash.confirmOk")}
+                                                    okButtonProps={{ danger: true }}
+                                                    cancelText={t("common.cancel")}
+                                                >
+                                                    <Button danger loading={batchWorking} icon={<Trash2 />}>
+                                                        {t("library.assets.trash.empty")}
+                                                    </Button>
+                                                </Popconfirm>
+                                            ) : null}
+                                            <Button
+                                                icon={<RotateCcw />}
+                                                onClick={() => {
+                                                    resetFilters();
+                                                    setViewMode("library");
+                                                    setSelectedIds([]);
+                                                }}
+                                            >
+                                                {t("library.assets.page.backToLibrary")}
                                             </Button>
-                                        </Popconfirm>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Button
+                                                aria-pressed={selectionMode}
+                                                onClick={() => {
+                                                    setSelecting(!selectionMode);
+                                                    setSelectedIds([]);
+                                                    selectionAnchor.current = undefined;
+                                                }}
+                                                disabled={batchWorking}
+                                            >
+                                                {selectionMode ? t("library.assets.page.exitSelection") : t("library.assets.page.batchSelect")}
+                                            </Button>
+                                            <Button type="primary" icon={<Plus />} onClick={openCreate}>
+                                                {t("library.assets.page.create")}
+                                            </Button>
+                                            <Button icon={<Images />} onClick={() => setBatchUploadOpen(true)}>
+                                                {t("library.assets.page.uploadImages")}
+                                            </Button>
+                                            <Dropdown
+                                                trigger={["click"]}
+                                                placement="bottomRight"
+                                                menu={{
+                                                    items: [
+                                                        ...(arkEnabled ? [{ key: "ark", icon: <ShieldCheck />, label: t("library.assets.page.ark"), onClick: () => navigate("/settings?section=ark-assets") }] : []),
+                                                        { key: "eagle", icon: <FolderOpen />, label: t("library.assets.page.eagle"), onClick: () => navigate("/plugins/eagle") },
+                                                        { key: "package", icon: <FileUp />, label: t("library.assets.page.importPackage"), onClick: () => assetInputRef.current?.click() },
+                                                        { key: "model", icon: <Upload />, label: t("library.assets.page.uploadModel"), onClick: () => modelInputRef.current?.click() },
+                                                        { key: "export", icon: <Download />, label: t("library.assets.page.exportAll"), onClick: () => void exportAllAssets() },
+                                                        { type: "divider" },
+                                                        ...(!workspaceTeamId ? [{ key: "storage", icon: <HardDrive />, label: t("library.assets.storage.buy"), onClick: openStoragePurchase }] : []),
+                                                        { key: "trash", icon: <Trash2 />, label: t("library.picker.recycleBin"), onClick: openTrash },
+                                                    ],
+                                                }}
+                                            >
+                                                <Button type="text" aria-label={t("library.assets.page.moreActions")} aria-haspopup="menu" icon={<MoreHorizontal />} />
+                                            </Dropdown>
+                                        </>
+                                    )}
+                                </div>
+                            }
+                        >
+                            <ListSearchInput
+                                value={keyword}
+                                aria-label={t("library.assets.page.searchPlaceholder")}
+                                placeholder={t("library.assets.page.searchPlaceholder")}
+                                onValueChange={(value) => {
+                                    setPage(1);
+                                    setKeyword(value);
+                                }}
+                            />
+                            <AssetFolderFilter
+                                folders={folders}
+                                counts={folderCounts}
+                                value={folderFilter}
+                                onChange={(value) => {
+                                    setFolderFilter(value);
+                                    setPage(1);
+                                }}
+                                onCreate={() => {
+                                    setFolderName("");
+                                    setFolderEditor("new");
+                                }}
+                                onRename={(folder) => {
+                                    setFolderName(folder.name);
+                                    setFolderEditor(folder);
+                                }}
+                                onDelete={removeFolder}
+                            />
+                            <Popover
+                                open={filtersOpen}
+                                onOpenChange={setFiltersOpen}
+                                trigger="click"
+                                placement="bottomRight"
+                                arrow={false}
+                                classNames={{ root: "app-product-overlays" }}
+                                content={
+                                    <section
+                                        className="assets-filter-popover"
+                                        role="dialog"
+                                        aria-label={t("account.layout.list.filter")}
+                                        onKeyDown={(event) => {
+                                            if (event.key !== "Escape") return;
+                                            event.stopPropagation();
+                                            setFiltersOpen(false);
+                                        }}
+                                    >
+                                        <div className="assets-filter-popover-header">
+                                            <strong className="collection-filter-label">{t("account.layout.list.filter")}</strong>
+                                            {hasActiveFilters ? (
+                                                <Button type="text" size="small" icon={<RotateCcw />} onClick={resetFilters}>
+                                                    {t("account.layout.list.reset")}
+                                                </Button>
+                                            ) : null}
+                                        </div>
+                                        <div className="assets-filter-popover-field">
+                                            <span className="assets-filter-popover-label">{t("library.assets.batch.category")}</span>
+                                            <Select
+                                                ariaLabel={t("library.assets.batch.category")}
+                                                className="w-full"
+                                                appearance="soft"
+                                                getPopupContainer={(node) => node.parentElement ?? document.body}
+                                                value={categoryFilter}
+                                                options={categoryOptions.map((option) => ({ ...option, label: option.label + " (" + (categoryCounts.get(option.value) ?? 0) + ")" }))}
+                                                onChange={(value) => {
+                                                    setCategoryFilter(value as AssetCategory | "all");
+                                                    setPage(1);
+                                                }}
+                                            />
+                                        </div>
+                                        <div className="assets-filter-popover-field">
+                                            <span className="assets-filter-popover-label">{t("library.assets.page.density")}</span>
+                                            <Select
+                                                ariaLabel={t("library.assets.page.density")}
+                                                value={gridDensity}
+                                                className="w-full"
+                                                appearance="soft"
+                                                prefix={<LayoutGrid aria-hidden />}
+                                                getPopupContainer={(node) => node.parentElement ?? document.body}
+                                                options={assetGridDensityOptions}
+                                                onChange={(value) => setGridDensity(parseAssetGridDensity(value))}
+                                            />
+                                        </div>
+                                    </section>
+                                }
+                            >
+                                <Button icon={<SlidersHorizontal />} aria-expanded={filtersOpen} aria-haspopup="dialog">
+                                    {t("account.layout.list.filter")}
+                                    {categoryFilter !== "all" ? (
+                                        <>
+                                            <span className="assets-filter-active-dot" aria-hidden />
+                                            <span className="sr-only">{t("account.layout.list.filterActive")}</span>
+                                        </>
                                     ) : null}
-                                    <Button
-                                        icon={<RotateCcw />}
-                                        onClick={() => {
-                                            resetFilters();
-                                            setViewMode("library");
-                                            setSelectedIds([]);
-                                        }}
-                                    >
-                                        {t("library.assets.page.backToLibrary")}
-                                    </Button>
-                                </>
-                            ) : (
-                                <>
-                                    <Button type="primary" icon={<Plus />} onClick={openCreate}>
-                                        {t("library.assets.page.create")}
-                                    </Button>
-                                    <Button icon={<Images />} onClick={() => setBatchUploadOpen(true)}>
-                                        {t("library.assets.page.uploadImages")}
-                                    </Button>
-                                    <Dropdown
-                                        trigger={["click"]}
-                                        placement="bottomRight"
-                                        menu={{
-                                            items: [
-                                                ...(arkEnabled ? [{ key: "ark", icon: <ShieldCheck />, label: t("library.assets.page.ark"), onClick: () => navigate("/settings?section=ark-assets") }] : []),
-                                                { key: "eagle", icon: <FolderOpen />, label: t("library.assets.page.eagle"), onClick: () => navigate("/plugins/eagle") },
-                                                { key: "package", icon: <FileUp />, label: t("library.assets.page.importPackage"), onClick: () => assetInputRef.current?.click() },
-                                                { key: "model", icon: <Upload />, label: t("library.assets.page.uploadModel"), onClick: () => modelInputRef.current?.click() },
-                                                { key: "export", icon: <Download />, label: t("library.assets.page.exportAll"), onClick: () => void exportAllAssets() },
-                                                { type: "divider" },
-                                                ...(!workspaceTeamId ? [{ key: "storage", icon: <HardDrive />, label: t("library.assets.storage.buy"), onClick: openStoragePurchase }] : []),
-                                                { key: "trash", icon: <Trash2 />, label: t("library.picker.recycleBin"), onClick: openTrash },
-                                            ],
-                                        }}
-                                    >
-                                        <Button type="text" aria-label={t("library.assets.page.moreActions")} aria-haspopup="menu" icon={<MoreHorizontal />} />
-                                    </Dropdown>
-                                </>
-                            )}
-                        </div>
-                    </header>
-                    <CollectionToolbar
-                        active={hasActiveFilters}
-                        onReset={resetFilters}
-                        trailing={
-                            <>
-                                <Select
-                                    ariaLabel={t("library.assets.page.density")}
-                                    value={gridDensity}
-                                    className="assets-density-select"
-                                    appearance="soft"
-                                    prefix={<LayoutGrid aria-hidden />}
-                                    options={assetGridDensityOptions}
-                                    onChange={(value) => setGridDensity(parseAssetGridDensity(value))}
-                                />
-                                <Button
-                                    aria-pressed={selectionMode}
-                                    onClick={() => {
-                                        setSelecting(!selectionMode);
-                                        setSelectedIds([]);
-                                        selectionAnchor.current = undefined;
-                                    }}
-                                    disabled={batchWorking}
-                                >
-                                    {selectionMode ? t("library.assets.page.exitSelection") : t("library.assets.page.batchSelect")}
                                 </Button>
-                            </>
-                        }
-                    >
-                        <ListSearchInput
-                            value={keyword}
-                            aria-label={t("library.assets.page.searchPlaceholder")}
-                            placeholder={t("library.assets.page.searchPlaceholder")}
-                            onValueChange={(value) => {
-                                setPage(1);
-                                setKeyword(value);
-                            }}
-                        />
-                        <Select
-                            ariaLabel={t("library.assets.batch.category")}
-                            className="assets-category-select"
-                            appearance="soft"
-                            value={categoryFilter}
-                            options={categoryOptions.map((option) => ({ ...option, label: option.label + " (" + (categoryCounts.get(option.value) ?? 0) + ")" }))}
-                            onChange={(value) => {
-                                setCategoryFilter(value as AssetCategory | "all");
-                                setPage(1);
-                            }}
-                        />
-                        <AssetFolderFilter
-                            folders={folders}
-                            counts={folderCounts}
-                            value={folderFilter}
-                            onChange={(value) => {
-                                setFolderFilter(value);
-                                setPage(1);
-                            }}
-                            onCreate={() => {
-                                setFolderName("");
-                                setFolderEditor("new");
-                            }}
-                            onRename={(folder) => {
-                                setFolderName(folder.name);
-                                setFolderEditor(folder);
-                            }}
-                            onDelete={removeFolder}
-                        />
-                    </CollectionToolbar>
+                            </Popover>
+                        </CollectionToolbar>
+                    </header>
                 </div>
 
                 <div className="collection-content assets-collection-content workspace-pagination-flow">

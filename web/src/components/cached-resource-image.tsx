@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ImgHTMLAttributes, type ReactNode } from "react";
 
-import { getResourceAccess, resolveResourceAccessURL, resourceIdFromStorageKey, type ResourceAccessVariant } from "@/services/api/resources";
+import { getDisplayImageAccess, getResourceAccess, resolveResourceAccessURL, resourceIdFromStorageKey, type ResourceAccessVariant } from "@/services/api/resources";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { resolveImageUrl } from "@/services/image-storage";
 import { prepareCanvasImage } from "@/services/canvas-image-loader";
@@ -70,10 +70,10 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
             let candidate = src;
             if (remoteResource && resourceId) {
                 try {
-                    const access = await getResourceAccess(storageKey, "display", variant);
+                    const access = await getDisplayImageAccess(storageKey, variant, controller.signal);
                     candidate = resolveResourceAccessURL(access.url);
                 } catch (error) {
-                    if (variant !== "thumbnail") throw error;
+                    if (!isCurrent() || variant !== "thumbnail") throw error;
                     const access = await getResourceAccess(storageKey, "display", "original");
                     candidate = resolveResourceAccessURL(access.url);
                 }
@@ -84,6 +84,7 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
             try {
                 await prepareCanvasImage(candidate, controller.signal);
             } catch (error) {
+                if (!isCurrent()) throw error;
                 if (!remoteResource || variant !== "thumbnail") {
                     if (candidate !== src && src) await prepareCanvasImage(src, controller.signal);
                     else throw error;
@@ -115,10 +116,12 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
                 .then((url) => {
                     if (url && url !== cachedSrc) {
                         const controller = new AbortController();
-                        void prepareCanvasImage(url, controller.signal).then(() => setDisplayed({ identity, src: url })).catch(() => {
-                            setFailedIdentity(identity);
-                            onError?.(e);
-                        });
+                        void prepareCanvasImage(url, controller.signal)
+                            .then(() => setDisplayed({ identity, src: url }))
+                            .catch(() => {
+                                setFailedIdentity(identity);
+                                onError?.(e);
+                            });
                         return;
                     }
                     setFailedIdentity(identity);

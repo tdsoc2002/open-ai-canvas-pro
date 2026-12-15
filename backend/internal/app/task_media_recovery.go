@@ -303,9 +303,9 @@ func recoverProtocolOutputs(ctx context.Context, config providerConfig, referenc
 		return nil, false, nil
 	}
 	task := &executing
-	manualSubtitleRecovery := task.Status == model.TaskStatusFailed && strings.HasPrefix(task.LeaseOwner, "manual-recovery:") &&
-		checkpoint.Mode == "video" && isSubtitleEraseCanvasTask(*task)
-	if task.Status != model.TaskStatusRunning && !manualSubtitleRecovery {
+	manualMPSRecovery := task.Status == model.TaskStatusFailed && strings.HasPrefix(task.LeaseOwner, "manual-recovery:") &&
+		checkpoint.Mode == "video" && isCanvasMediaResult(*task) && isTencentMPSVideoProtocol(config.InterfaceType)
+	if task.Status != model.TaskStatusRunning && !manualMPSRecovery {
 		return nil, false, nil
 	}
 	if task.MediaRecoveryJSON != "" {
@@ -595,7 +595,7 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 			if checkpoint.VideoResultTaskID != "" && checkpoint.VideoResultRequest != nil {
 				return nil, &mediaRecoveryError{stage: "download", retryable: true, cause: errors.New("视频归档暂存文件不可读")}
 			}
-			if item.Reference.URL == "" && checkpoint.VideoResultRequest == nil && (checkpoint.SourceTaskID == "" && checkpoint.Manifest == nil) {
+			if item.Reference.URL == "" && checkpoint.VideoResultRequest == nil && (checkpoint.SourceTaskID == "" && checkpoint.Manifest == nil || isTencentMPSProtocol(config.InterfaceType)) {
 				return nil, &mediaRecoveryError{stage: "download", cause: errors.New("暂存原件不可用且上游没有可重新下载的地址")}
 			}
 			item.TempName = "result-" + newID()
@@ -651,6 +651,12 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 				}
 				return nil, &mediaRecoveryError{stage: "download", retryable: retryableMediaRecovery(err), cause: err}
 			}
+		}
+		if checkpoint.Mode == "video" && tencentVODKlingMuteOutput(config) {
+			if err := muteTencentVODKlingVideo(ctx, path); err != nil {
+				return nil, &mediaRecoveryError{stage: "download", retryable: true, cause: err}
+			}
+			item.MIMEType = "video/mp4"
 		}
 		digest, err := mediaFileDigest(path)
 		if err != nil {

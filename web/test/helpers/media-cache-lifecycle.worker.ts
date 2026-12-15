@@ -189,6 +189,44 @@ async function run(scenario: string) {
         assert.deepEqual(revoked, []);
         lease.release();
         assert.deepEqual(revoked, [lease.url]);
+    } else if (scenario === "waveform") {
+        let contexts = 0;
+        let calls = 0;
+        let busy = false;
+        let fail = false;
+        class Decoder {
+            constructor() {
+                contexts++;
+            }
+            async decodeAudioData() {
+                assert.equal(busy, false);
+                busy = true;
+                calls++;
+                await tick();
+                busy = false;
+                if (fail) throw new Error("decode failed");
+                return { numberOfChannels: 1, length: 64, getChannelData: () => new Float32Array(64).fill(0.5) };
+            }
+        }
+        Object.defineProperty(globalThis, "OfflineAudioContext", { value: Decoder });
+        const { loadAudioWaveform } = await import("../../src/lib/canvas/canvas-audio-waveform");
+        const source = { nodeId: "a", storageKey: "resource:sound", content: "" };
+        const other = { ...source, storageKey: "resource:other" };
+        await cache.primeResourceBlobCache(source.storageKey, blob);
+        await cache.primeResourceBlobCache(other.storageKey, blob);
+        const [a, b] = await Promise.all([loadAudioWaveform(source), loadAudioWaveform({ ...source, nodeId: "b" }), loadAudioWaveform(other)]);
+        assert.equal(a, b);
+        assert.equal(a.length, 64);
+        assert.equal(calls, 2);
+        assert.equal(downloadCalls, 0);
+        scope.setActiveUserScope("other");
+        await cache.primeResourceBlobCache(source.storageKey, blob);
+        fail = true;
+        await assert.rejects(loadAudioWaveform(source), /decode failed/);
+        fail = false;
+        assert.notEqual(await loadAudioWaveform(source), a);
+        assert.equal(calls, 4);
+        assert.equal(contexts, 1);
     } else if (scenario === "scope-races") {
         const gate = deferred<unknown>();
         hooks.read = async () => gate.promise;

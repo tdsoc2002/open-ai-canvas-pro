@@ -25,7 +25,7 @@ export { logicalModelIDForConfig };
 
 export type BackendGenerationMode = "text" | "image" | "video" | "audio";
 
-type BackendAudioResult = { dataUrl: string; storageKey?: string; durationMs?: number; bytes?: number; mimeType?: string; format?: string };
+type BackendAudioResult = { dataUrl: string; storageKey?: string; durationMs?: number; bytes?: number; mimeType?: string; format?: string; waveform?: number[]; waveformVersion?: number };
 
 export type BackendGenerationResult = {
     projectAssetImageStatus?: "bound" | "stale";
@@ -415,12 +415,12 @@ export async function prepareBackendGenerationTask(options: BackendGenerationTas
 function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepared: PreparedGenerationReferences): CreateTaskInput {
     const { projectId, mode, prompt, metadata } = options;
     const config = resolvedMediaConfig(options.config, mode);
-    const videoOperation = generationOperation(options);
+    const operation = generationOperation(options);
     const logicalModelId = logicalModelIDForConfig(config);
     return {
         ...(projectId ? { projectId } : {}),
         type: `canvas_${mode}`,
-        operation: mode === "video" ? videoOperation : mode,
+        operation,
         prompt,
         model: config.model,
         ...(logicalModelId ? { logicalModelId } : {}),
@@ -436,7 +436,7 @@ function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepa
             referenceAudios: prepared.referenceAudios,
             mask: prepared.mask,
             metadata: generationMetadata(config, {
-                ...(mode === "video" ? { videoEditOperation: videoOperation } : {}),
+                ...(mode === "video" ? { videoEditOperation: operation } : {}),
                 ...metadata,
                 ...(options.clientOperationId ? { clientOperationId: options.clientOperationId } : {}),
                 ...(options.retryOf ? { retryOf: options.retryOf } : {}),
@@ -463,7 +463,7 @@ function generationMetadata(config: AiConfig, metadata?: Record<string, unknown>
     return { ...metadata, providerOptions: { ...existing, [protocol]: { ...defaults, ...namespace } } };
 }
 
-async function prepareBackendMediaReference(media: ReferenceVideo | ReferenceAudio) {
+export async function prepareBackendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media: T): Promise<T> {
     if (resourceIdFromStorageKey(media.storageKey)) return backendMediaReference(media, { storageKey: media.storageKey });
     const url = media.url || "";
     if (/^https?:\/\//i.test(url)) return backendMediaReference(media, { url });
@@ -514,7 +514,7 @@ function backendImageReference(image: ReferenceImage, override: Partial<Referenc
     };
 }
 
-function backendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media: T, override: Partial<T>): T {
+function backendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media: T, override: Pick<Partial<ReferenceVideo>, "url" | "storageKey" | "type">): T {
     return {
         id: media.id,
         name: media.name,

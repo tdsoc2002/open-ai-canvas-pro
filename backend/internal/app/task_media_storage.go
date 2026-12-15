@@ -306,7 +306,7 @@ func taskMediaDownloadContext(ctx context.Context) (context.Context, *time.Timer
 func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, url, mode string, maxBytes int64) (name, mimeType string, err error) {
 	downloadCtx, stall, stop := taskMediaDownloadContext(ctx)
 	defer stop()
-	url, err = resolveProtocolMediaURL(config.BaseURL, url)
+	url, err = resolveProtocolResultMediaURL(config, url)
 	if err != nil {
 		return "", "", err
 	}
@@ -341,11 +341,11 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 			proxyURL = ch.ProxyURL
 		}
 	}
-	if _, err := ValidateOutboundURLWithProxy(req.URL.String(), proxyURL); err != nil {
+	client, err := providerOutboundClient(req.URL, mediaDownloadMaxDuration, proxyURL)
+	if err != nil {
 		return "", "", err
 	}
-	client := OutboundHTTPClientWithProxy(mediaDownloadMaxDuration, proxyURL)
-	if sameProviderOrigin(config.BaseURL, url) {
+	if config.InterfaceType != tack2aiImageUpscaleProtocol && sameProviderOrigin(config.BaseURL, url) {
 		applyProviderAuth(req, config)
 		ApplyOutboundHeaders(req, config.Headers)
 	}
@@ -457,7 +457,7 @@ var errInvalidArchivedImage = errors.New("图片内容校验失败")
 
 func inspectArchiveImage(file *os.File, mimeType string) (int, int, error) {
 	config, _, err := image.DecodeConfig(file)
-	if err == nil && config.Width > 0 && config.Height > 0 && config.Width <= (20<<20)/config.Height {
+	if err == nil && config.Width > 0 && config.Height > 0 && config.Width <= resourceThumbnailSourcePixels/config.Height {
 		if _, err = file.Seek(0, io.SeekStart); err != nil {
 			return 0, 0, err
 		}

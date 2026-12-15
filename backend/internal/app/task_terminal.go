@@ -248,7 +248,7 @@ func (c *taskTerminalCoordinator) handleSuccessWithSettlement(task *model.Task, 
 		}
 	}
 	settleBilling := func() error {
-		// 视频处理（画质增强等）按秒订单按实际输出时长结算；拿不到时长时返回错误进入待核对。
+		// 视频处理订单按实际输出计量；缺少可结算的用量时进入待核对。
 		if processing, ok := c.outputs.(videoProcessingTaskSettlement); ok && completedTask != nil && capabilityFromTaskType(task.Type) == "video" {
 			if handled, err := processing.settleVideoProcessingBilling(*completedTask, ""); handled || err != nil {
 				return err

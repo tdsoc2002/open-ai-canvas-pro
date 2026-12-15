@@ -97,7 +97,8 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	// 视频处理（kind=processing）以源视频为主体，不要求 prompt；提示词由服务端生成，
 	// 源时长、帧率档和处理参数在这里按资源记录与后台配置重算。
-	processing, err := s.prepareVideoProcessingTask(userID, normalizedInput)
+	contentOwnerID := firstNonEmpty(req.contentOwnerID, userID)
+	processing, err := s.prepareVideoProcessingTask(contentOwnerID, normalizedInput)
 	if err != nil {
 		return nil, err
 	}
@@ -132,12 +133,12 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	contentOwnerID := firstNonEmpty(req.contentOwnerID, userID)
 	routed, normalizedInput, err := s.resolveTaskModelSelection(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled, contentOwnerID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateMediaKitImageUpscaleTask(contentOwnerID, normalizedInput, taskType, req.Operation, logicalModelID); err != nil {
+	imageUpscale, err := s.prepareImageUpscaleTask(contentOwnerID, normalizedInput, taskType, req.Operation, logicalModelID)
+	if err != nil {
 		return nil, err
 	}
 	if stringValue(inputConfigValue(normalizedInput, "interfaceType")) == string(model.ChannelInterfaceTencentVODVS) {
@@ -204,6 +205,8 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	if routed != nil {
 		selected = &routed.ChannelModel
+	} else {
+		task.ChannelModelID = stringValue(inputConfigValue(normalizedInput, "channelModelId"))
 	}
 	task.ProtocolBindingJSON, err = s.captureTaskProtocolBinding(normalizedInput, selected)
 	if err != nil {
@@ -252,7 +255,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		}
 		return taskForOutput(task), nil
 	}
-	billingOrder, err := s.taskBillingOrder(userID, &task, normalizedInput)
+	billingOrder, err := s.taskBillingOrder(userID, &task, normalizedInput, imageUpscale)
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +294,17 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	if billingOrder != nil {
 		task.BillingOrderID = billingOrder.ID
+		if req.ProjectID != "" {
+			metadata, _ := req.Input["metadata"].(map[string]any)
+			ref, refErr := canvasTarget(metadata, billingOrder.Capability)
+			if refErr != nil {
+				return nil, refErr
+			}
+			if ref != nil {
+				billingOrder.TeamCostAttribution = model.TeamOrderAttribution(req.ProjectID, "", metadata)
+				billingOrder.CanvasTarget = ref
+			}
+		}
 	}
 	err = s.createTaskWithinStorageQuota(&task, billingOrder, policy)
 	if err != nil && submissionID != "" {
@@ -448,6 +462,7 @@ func applyRoutedProviderSelection(input map[string]any, routed *RoutedModel) map
 		}
 	}
 	nextConfig["channelId"] = routed.ChannelModel.ChannelID
+	nextConfig["channelModelId"] = routed.ChannelModel.ID
 	nextConfig["model"] = routed.ChannelModel.ModelKey
 	nextConfig["channelModelKey"] = routed.ChannelModel.ModelKey
 	// 协议必须以服务端记录为唯一权威：受管逻辑模型流程的客户端只表达创作参数，不携带
@@ -784,6 +799,7 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 	}
 
 	nextConfig["channelId"] = channel.ID
+	nextConfig["channelModelId"] = channelModel.ID
 	nextConfig["model"] = channelModel.ModelKey
 	nextConfig["channelModelKey"] = channelModel.ModelKey
 	nextConfig["priceTierId"] = priceTier.ID
@@ -900,6 +916,15 @@ func taskInputUsesWorkflowProvider(input map[string]any) bool {
 		return false
 	}
 	return isWorkflowProviderInterface(strings.TrimSpace(fmt.Sprint(config["interfaceType"])))
+}
+
+func isWorkflowProviderInterface(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "runninghub-workflow-image", "runninghub-workflow-video", "runninghub-workflow-audio":
+		return true
+	default:
+		return false
+	}
 }
 
 func compactPersistedValue(value interface{}) interface{} {

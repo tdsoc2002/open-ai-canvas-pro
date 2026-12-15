@@ -174,12 +174,19 @@ function persistedDisplayAccessKey(resourceId: string, variant: ResourceAccessVa
     return `${PERSISTED_DISPLAY_ACCESS_PREFIX}${resourceId}:${variant}`;
 }
 
+function pendingThumbnail(value: ResourceAccess) {
+    return value.fallbackReason === "thumbnail_processing" || value.fallbackReason === "thumbnail_queue_full";
+}
+
 function shouldPersistDisplayAccess(value: ResourceAccess) {
+    // 旧版缩略图记录指向原图，不能在启用真实缩略图后继续复用。
+    if (value.requestedVariant === "thumbnail" && value.actualVariant !== "thumbnail") return false;
     // 只跨页面缓存 OSS/CDN 直连地址；平台本地/代理地址仍只在内存中保留，避免把平台签名凭据落到持久存储。
     return value.delivery === "cdn" || value.delivery === "origin";
 }
 
 function resourceAccessCacheExpiry(value: ResourceAccess, now = Date.now()) {
+    if (pendingThumbnail(value)) return now + (Date.parse(value.refreshAt) - Date.parse(value.issuedAt));
     const expiresAt = value.expiresAt ? new Date(value.expiresAt).getTime() : Number.NaN;
     if (Number.isFinite(expiresAt) && expiresAt <= now + 1_000) return now;
     const refreshAt = value.refreshAt ? new Date(value.refreshAt).getTime() : Number.NaN;
@@ -578,6 +585,46 @@ export async function getResourceAccess(storageKey: string | undefined, purpose:
     return request;
 }
 
+export async function prepareResourceVideoPlayback(id: string, signal: AbortSignal) {
+    const generation = accessGeneration;
+    const scope = getActiveUserScope();
+    const { access } = await http.post<{ access: ResourceAccess }>(`/resources/${encodeURIComponent(id)}/video-playback`, undefined, { signal, timeout: 130_000 });
+    assertResourceRequestCurrent(generation, scope);
+    const entry = { value: access, expiresAt: resourceAccessCacheExpiry(access) };
+    accessCache.set(`${scope}:${id}:display:playback:`, entry);
+    await persistDisplayAccess(scope, id, "playback", entry);
+    return access;
+}
+
+/** 生成中的描述携带原件地址，画布等待预览就绪，避免冷启动时批量下载原图。 */
+export async function getDisplayImageAccess(storageKey: string | undefined, variant: ResourceAccessVariant, signal: AbortSignal) {
+    const generation = accessGeneration;
+    const scope = getActiveUserScope();
+    const started = performance.now();
+    while (true) {
+        signal.throwIfAborted();
+        assertResourceRequestCurrent(generation, scope);
+        const access = await getResourceAccess(storageKey, "display", variant);
+        signal.throwIfAborted();
+        assertResourceRequestCurrent(generation, scope);
+        if (!pendingThumbnail(access) || performance.now() - started >= 20_000) return access;
+        await new Promise<void>((resolve, reject) => {
+            const abort = () => {
+                clearTimeout(timer);
+                reject(signal.reason);
+            };
+            const timer = setTimeout(
+                () => {
+                    signal.removeEventListener("abort", abort);
+                    resolve();
+                },
+                Date.parse(access.refreshAt) - Date.parse(access.issuedAt),
+            );
+            signal.addEventListener("abort", abort, { once: true });
+        });
+    }
+}
+
 /** 模型上游读取资源使用更长 TTL，但仍走统一资源访问合同。 */
 export async function getResourceInputURL(storageKey?: string) {
     return (await getResourceAccess(storageKey, "provider-input")).url;
@@ -600,17 +647,6 @@ export function resolveResourceAccessURL(url: string) {
 
 function resourceCacheKey(id: string) {
     return `${getActiveUserScope()}:${id}`;
-}
-
-export async function prepareResourceVideoPlayback(id: string, signal: AbortSignal) {
-    const generation = accessGeneration;
-    const scope = getActiveUserScope();
-    const { access } = await http.post<{ access: ResourceAccess }>(`/resources/${encodeURIComponent(id)}/video-playback`, undefined, { signal, timeout: 130_000 });
-    assertResourceRequestCurrent(generation, scope);
-    const entry = { value: access, expiresAt: resourceAccessCacheExpiry(access) };
-    accessCache.set(`${scope}:${id}:display:playback:`, entry);
-    await persistDisplayAccess(scope, id, "playback", entry);
-    return access;
 }
 
 export function resourceFileUrl(id: string) {

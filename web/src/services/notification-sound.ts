@@ -1,82 +1,88 @@
-type AudioContextConstructor = typeof AudioContext;
+let chime: HTMLAudioElement | undefined;
+let unlocked = false;
 
-let audioContext: AudioContext | null = null;
-let unlockInstalled = false;
-
-function audioContextConstructor(): AudioContextConstructor | undefined {
-    if (typeof window === "undefined") return undefined;
-    return window.AudioContext || (window as unknown as { webkitAudioContext?: AudioContextConstructor }).webkitAudioContext;
-}
-
-function ensureAudioContext() {
-    if (audioContext) return audioContext;
-    const Context = audioContextConstructor();
-    if (!Context) return null;
-    try {
-        audioContext = new Context();
-    } catch {
-        return null;
+// 在内存中合成一次原来的双音提示。HTMLAudioElement 异步打开输出设备，
+// 不在首次指针事件中同步初始化实时 AudioContext。
+function successChime() {
+    if (chime) return chime;
+    const rate = 16000;
+    const samples = new Int16Array(rate * 0.56);
+    for (const [frequency, offset, length] of [
+        [784, 0.02, 0.32],
+        [1175, 0.13, 0.42],
+    ]) {
+        const start = Math.round(offset * rate);
+        for (let i = 0; i < length * rate; i++) {
+            const t = i / rate;
+            const envelope = t < 0.012 ? t / 0.012 : (length - t) / (length - 0.012);
+            const gain = 0.16 * 0.0001 * Math.pow(9000, envelope);
+            samples[start + i] += Math.round(32767 * gain * Math.sin(2 * Math.PI * frequency * t));
+        }
     }
-    return audioContext;
+    const wav = new Uint8Array(44 + samples.byteLength);
+    const header = new DataView(wav.buffer);
+    const tag = (offset: number, value: string) =>
+        wav.set(
+            [...value].map((c) => c.charCodeAt(0)),
+            offset,
+        );
+    tag(0, "RIFF");
+    header.setUint32(4, 36 + samples.byteLength, true);
+    tag(8, "WAVEfmt ");
+    header.setUint32(16, 16, true);
+    header.setUint16(20, 1, true);
+    header.setUint16(22, 1, true);
+    header.setUint32(24, rate, true);
+    header.setUint32(28, rate * 2, true);
+    header.setUint16(32, 2, true);
+    header.setUint16(34, 16, true);
+    tag(36, "data");
+    header.setUint32(40, samples.byteLength, true);
+    for (let i = 0; i < samples.length; i++) header.setInt16(44 + i * 2, samples[i], true);
+    chime = new Audio("data:audio/wav;base64," + btoa(String.fromCharCode(...wav)));
+    return chime;
 }
 
-/**
- * 浏览器要求用户手势后才能出声。首次点击或按键时预先解锁音频，之后标签页在后台也能播放提示音。
- */
+/** 在用户手势内静音解锁同一个播放元素，后续后台通知也可复用。 */
 export function installNotificationAudioUnlock() {
-    if (unlockInstalled || typeof window === "undefined") return;
-    unlockInstalled = true;
-    const unlock = () => {
-        const context = ensureAudioContext();
-        if (!context) return;
-        void context
-            .resume()
-            .then(() => {
-                if (context.state !== "running") return;
-                window.removeEventListener("pointerdown", unlock, true);
-                window.removeEventListener("keydown", unlock, true);
-            })
-            .catch(() => undefined);
+    if (unlocked || typeof Audio === "undefined") return;
+    let unlocking = false;
+    const remove = () => {
+        window.removeEventListener("pointerup", unlock, true);
+        window.removeEventListener("keydown", unlock, true);
     };
-    window.addEventListener("pointerdown", unlock, true);
+    const unlock = () => {
+        if (unlocking || navigator.userActivation?.isActive === false) return;
+        const audio = successChime();
+        if (!audio.paused) return;
+        unlocking = true;
+        audio.muted = true;
+        void audio.play().then(
+            () => {
+                unlocked = true;
+                remove();
+                if (audio.muted) {
+                    audio.pause();
+                    audio.currentTime = 0;
+                    audio.muted = false;
+                }
+            },
+            () => {
+                unlocking = false;
+                audio.muted = false;
+            },
+        );
+    };
+    window.addEventListener("pointerup", unlock, true);
     window.addEventListener("keydown", unlock, true);
+    return remove;
 }
 
-/** 生成完成提示音：两个上行的柔和正弦音，约 0.5 秒，音量较低，不使用音频文件。 */
 export function playGenerationSuccessSound() {
-    const context = ensureAudioContext();
-    if (!context) return;
-    const play = () => {
-        const start = context.currentTime + 0.02;
-        const master = context.createGain();
-        master.gain.value = 0.16;
-        master.connect(context.destination);
-        [
-            { frequency: 784, at: 0, length: 0.32 },
-            { frequency: 1175, at: 0.11, length: 0.42 },
-        ].forEach(({ frequency, at, length }) => {
-            const oscillator = context.createOscillator();
-            const gain = context.createGain();
-            oscillator.type = "sine";
-            oscillator.frequency.value = frequency;
-            gain.gain.setValueAtTime(0.0001, start + at);
-            gain.gain.exponentialRampToValueAtTime(0.9, start + at + 0.012);
-            gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
-            oscillator.connect(gain);
-            gain.connect(master);
-            oscillator.start(start + at);
-            oscillator.stop(start + at + length + 0.02);
-        });
-    };
-    if (context.state === "running") {
-        play();
-        return;
-    }
-    // 尚未解锁时 resume 会被浏览器拒绝，静默跳过；不能为了出声弹出任何授权提示。
-    void context
-        .resume()
-        .then(() => {
-            if (context.state === "running") play();
-        })
-        .catch(() => undefined);
+    if (typeof Audio === "undefined") return;
+    const audio = successChime();
+    audio.muted = false;
+    audio.currentTime = 0;
+    // 未获得浏览器自动播放许可时不打断用户操作。
+    void audio.play().catch(() => undefined);
 }

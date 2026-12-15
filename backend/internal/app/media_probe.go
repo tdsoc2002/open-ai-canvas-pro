@@ -42,6 +42,7 @@ type mediaProbeInfo struct {
 	Width      int
 	Height     int
 	DurationMs int64
+	FPS        float64
 	Tags       map[string]string
 }
 
@@ -66,7 +67,7 @@ func probeMediaFile(ctx context.Context, path string) (mediaProbeInfo, error) {
 	defer cancel()
 	output, err := hideCommandWindow(exec.CommandContext(ctx, bin,
 		"-v", "error", "-select_streams", "v:0",
-		"-show_entries", "stream=width,height:stream_side_data_list:format=duration:format_tags",
+		"-show_entries", "stream=width,height,avg_frame_rate:stream_side_data_list:format=duration:format_tags",
 		"-of", "json", path)).Output()
 	if err != nil {
 		return mediaProbeInfo{}, fmt.Errorf("媒体探测失败：%w", err)
@@ -79,8 +80,9 @@ func probeMediaFile(ctx context.Context, path string) (mediaProbeInfo, error) {
 func parseMediaProbeOutput(raw []byte) (mediaProbeInfo, error) {
 	var document struct {
 		Streams []struct {
-			Width        int `json:"width"`
-			Height       int `json:"height"`
+			Width        int    `json:"width"`
+			Height       int    `json:"height"`
+			AverageRate  string `json:"avg_frame_rate"`
 			SideDataList []struct {
 				Rotation *float64 `json:"rotation"`
 			} `json:"side_data_list"`
@@ -96,6 +98,12 @@ func parseMediaProbeOutput(raw []byte) (mediaProbeInfo, error) {
 	info := mediaProbeInfo{Tags: document.Format.Tags}
 	if len(document.Streams) > 0 {
 		stream := document.Streams[0]
+		numerator, denominator, _ := strings.Cut(stream.AverageRate, "/")
+		frames, frameErr := strconv.ParseUint(numerator, 10, 32)
+		seconds, secondErr := strconv.ParseUint(denominator, 10, 32)
+		if frameErr == nil && secondErr == nil && seconds > 0 {
+			info.FPS = float64(frames) / float64(seconds)
+		}
 		if stream.Width > 0 && stream.Height > 0 && stream.Width <= mediaProbeMaxDimension && stream.Height <= mediaProbeMaxDimension {
 			info.Width, info.Height = stream.Width, stream.Height
 			for _, side := range stream.SideDataList {
@@ -138,6 +146,16 @@ func mediaProbeTag(tags map[string]string, key string) string {
 // （mediaProbeRemoteHeadBytes），并在读取卡住时由看门狗关闭读取流。
 func (s *Service) probeStoredResourceMedia(ctx context.Context, resource *model.Resource) (mediaProbeInfo, error) {
 	return s.probeStoredMediaBytes(ctx, resource, mediaProbeRemoteHeadBytes)
+}
+
+// 有些容器的帧率和尺寸在文件尾，计费探测需要读取这些原件。
+func (s *Service) probeStoredVideoSpec(ctx context.Context, resource *model.Resource) (mediaProbeInfo, error) {
+	info, err := s.probeStoredResourceMedia(ctx, resource)
+	if resource.Provider == "local" || resource.Size <= mediaProbeRemoteHeadBytes || errors.Is(err, errMediaProbeUnavailable) ||
+		(err == nil && info.FPS > 0 && info.DurationMs > 0 && info.Width > 0 && info.Height > 0) {
+		return info, err
+	}
+	return s.probeStoredMediaBytes(ctx, resource, resource.Size)
 }
 
 func (s *Service) probeStoredMediaBytes(ctx context.Context, resource *model.Resource, maxBytes int64) (mediaProbeInfo, error) {

@@ -55,12 +55,8 @@ func hasExecutableProviderVideoConfig(input map[string]any) bool {
 	if mode != "video" || !ok {
 		return false
 	}
-	interfaceType := stringValue(config["interfaceType"])
-	if isRunningHubInterface(interfaceType) {
-		if stringValue(config["workflowId"]) == "" && stringValue(config["webappId"]) == "" && stringValue(config["model"]) == "" {
-			return false
-		}
-		return stringValue(config["baseUrl"]) != "" && stringValue(config["apiKey"]) != ""
+	if taskInputUsesWorkflowProvider(input) {
+		return false
 	}
 	if stringValue(config["model"]) == "" {
 		return false

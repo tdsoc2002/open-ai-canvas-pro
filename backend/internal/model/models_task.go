@@ -6,6 +6,13 @@ import (
 	"gorm.io/gorm"
 )
 
+const TaskOperationImageUpscale = "image_upscale"
+
+type ModelConcurrencyLimit struct {
+	ChannelModelID string `json:"channelModelId"`
+	Concurrency    int    `json:"concurrency"`
+}
+
 type Task struct {
 	// Only EnsureCloudAgent sets this after creating the execution in the same
 	// transaction. Ordinary task saves must not reset it from a stale snapshot.

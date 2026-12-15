@@ -42,6 +42,7 @@ var storageReadOnlyExemptRoutes = map[string]struct{}{
 	"/agent/conversations/:id/compact":               {},
 	"/teams/:teamId/workspace/agent/runs/:id/cancel": {},
 	"/teams/:teamId/workspace/agent/conversations/:id/compact": {},
+	"/teams/:teamId/workspace/model-catalog/quote":             {},
 	"/dramas/:id/pause": {},
 	// 导出只读取已有资源，超容量只读时仍允许用户把作品带走。
 	"/dramas/:id/episodes/:episodeId/jianying-draft": {},

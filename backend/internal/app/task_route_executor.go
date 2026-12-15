@@ -64,6 +64,9 @@ func (e *taskRouteExecutor) execute(ctx context.Context, task *model.Task, attem
 			break
 		}
 		nextAttempt, routeErr := e.port.nextRouteAttemptAfterFailure(task, attempt, execution.err)
+		if task.Status == model.TaskStatusQueued {
+			return taskRouteExecutionResult{}, nil
+		}
 		if routeErr != nil {
 			_ = e.port.log(task.UserID, task.ID, "warn", "备用路由不可用，保留原始失败", routeErr.Error())
 			break

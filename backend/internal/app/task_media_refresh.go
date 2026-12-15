@@ -19,7 +19,7 @@ func (s *Service) downloadOriginalReference(ctx context.Context, task *model.Tas
 	if cp.VideoResultTaskID != "" && !cp.StandardVideo {
 		limit = maxProtocolVideoArchiveBytes
 	}
-	refreshable := (cp.SourceTaskID != "" || cp.Manifest != nil)
+	refreshable := (cp.SourceTaskID != "" || cp.Manifest != nil) && !isTencentMPSProtocol(config.InterfaceType)
 	if item.Reference.URL != "" {
 		name, mime, err := s.downloadTaskMedia(ctx, config, item.Reference.URL, cp.Mode, limit)
 		if err == nil || !refreshable || !(staleMediaAddress(err) || !persist && retryableOriginalDownload(err)) {

@@ -69,6 +69,10 @@ func TestParseMediaProbeOutput(t *testing.T) {
 	if _, err := parseMediaProbeOutput([]byte("not json")); err == nil {
 		t.Fatal("invalid probe output: want error")
 	}
+	info, err := parseMediaProbeOutput([]byte(`{"streams":[{"width":480,"height":854,"avg_frame_rate":"60000/1001"}]}`))
+	if err != nil || info.FPS != 60_000.0/1001 || videoFPSBand(info.FPS) != "le60" {
+		t.Fatalf("fractional frame rate probe = %+v, error = %v", info, err)
+	}
 }
 
 func TestProbeMediaFileReadsAudioDuration(t *testing.T) {
