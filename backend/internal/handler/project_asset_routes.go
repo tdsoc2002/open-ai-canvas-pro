@@ -321,10 +321,10 @@ func registerProjectAssetRoutes(r *gin.RouterGroup, svc *service.Service) {
 	})
 }
 
-// registerCharacterLibraryRoutes 注册个人角色库接口。角色库由画布和短剧共用，不受短剧功能开关限制。
+// registerCharacterLibraryRoutes 注册空间角色库接口。角色库由画布和短剧共用，不受短剧功能开关限制。
 func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/characters", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -343,7 +343,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 				ids = append(ids, id)
 			}
 		}
-		characters, err := svc.ListCharacters(user.ID, c.Query("q"), page, pageSize, ids)
+		characters, err := svc.ListCharacters(ownerKey, c.Query("q"), page, pageSize, ids)
 		if err != nil {
 			failService(c, err)
 			return
@@ -362,7 +362,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		character, err := svc.CreateCharacter(user.ID, req)
+		character, err := svc.CreateWorkspaceCharacter(user.ID, c.Param("teamId"), req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -370,12 +370,12 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, character)
 	})
 	r.GET("/characters/:assetId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		character, err := svc.Character(user.ID, c.Param("assetId"))
+		character, err := svc.Character(ownerKey, c.Param("assetId"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -383,7 +383,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, character)
 	})
 	r.PATCH("/characters/:assetId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -394,7 +394,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		character, err := svc.UpdateCharacter(user.ID, c.Param("assetId"), req)
+		character, err := svc.UpdateCharacter(ownerKey, c.Param("assetId"), req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -402,7 +402,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, character)
 	})
 	r.PUT("/characters/:assetId/representations", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -413,7 +413,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		character, err := svc.ReplaceCharacterRepresentations(user.ID, c.Param("assetId"), req)
+		character, err := svc.ReplaceCharacterRepresentations(ownerKey, c.Param("assetId"), req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -421,7 +421,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, character)
 	})
 	r.PUT("/characters/:assetId/voice", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -432,7 +432,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		character, err := svc.BindCharacterVoice(user.ID, c.Param("assetId"), req)
+		character, err := svc.BindCharacterVoice(ownerKey, c.Param("assetId"), req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -440,12 +440,12 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, character)
 	})
 	r.DELETE("/characters/:assetId/voice", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		character, err := svc.UnbindCharacterVoice(user.ID, c.Param("assetId"))
+		character, err := svc.UnbindCharacterVoice(ownerKey, c.Param("assetId"))
 		if err != nil {
 			failService(c, err)
 			return

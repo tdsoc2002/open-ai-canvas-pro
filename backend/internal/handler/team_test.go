@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -179,6 +180,22 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 	if len(spaces) != 1 || spaces[0].ID != team.ID || spaces[0].Role != model.TeamMember {
 		t.Fatal(spaces)
 	}
+	stale := httptest.NewRequest(http.MethodPost, "/api"+base+"/workspace/skills/example/add", nil)
+	stale.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: cookies[member]})
+	stale.Header.Set("X-Canvas-Expected-Membership", "former-membership")
+	denied := httptest.NewRecorder()
+	router.ServeHTTP(denied, stale)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("旧成员身份写入未被拒绝: %d", denied.Code)
+	}
+	for _, path := range []string{"/style-profiles", "/characters", "/voice-profiles", "/tools?type=motion", "/skills/added"} {
+		call(member, "GET", base+"/workspace"+path, nil, 200, nil)
+		call(other, "GET", base+"/workspace"+path, nil, 403, nil)
+	}
+	for _, path := range []string{"/canvas-projects/p/import/libtv", "/canvas-projects/p/import/tapnow", "/tasks/t/cancel"} {
+		call(other, "POST", base+"/workspace"+path, gin.H{}, 403, nil)
+	}
+	call(member, "GET", base+"/workspace/tasks/t/logs", nil, 403, nil)
 	call(member, "POST", base+"/invitations", gin.H{"inviteeUserId": other}, 403, nil)
 	if _, err := repository.New(db).AdjustCredits(owner, owner, 10_000_000, "测试团队转入"); err != nil {
 		t.Fatal(err)

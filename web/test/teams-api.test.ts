@@ -120,6 +120,22 @@ describe("team publication and identity boundaries", () => {
         expect(requests[0]).toEqual({ path: "/teams/team%2Fa/members/membership%2Fc/allocate", body: { amountMicrocredits: 1200000, idempotencyKey: "transfer" } });
     });
 
+    test("canvas tools use team storage while shared catalogs stay read-only", () => {
+        for (const path of ["/canvas-projects/p/import/libtv", "/canvas-projects/p/import/tapnow", "/canvas-projects/p/upload-recovery", "/pose-library/use", "/characters", "/style-profiles", "/tasks/t/cancel"]) {
+            expect(workspaceApiPath(path, "a", "post")).toBe(`/teams/a/workspace${path}`);
+        }
+        for (const path of ["/characters/c", "/voice-profiles", "/style-profiles", "/tasks/active-summary", "/tasks/t/logs", "/tools?type=motion", "/tools/12", "/skills/added", "/agent/skills/usage"]) {
+            expect(workspaceApiPath(path, "a")).toBe(`/teams/a/workspace${path}`);
+        }
+        for (const path of ["/pose-library/poses", "/official-assets", "/official-assets/a/reference"]) {
+            expect(workspaceApiPath(path, "a")).toBe(path);
+        }
+        expect(workspaceApiPath("/skills/s/add", "a", "post")).toBe("/teams/a/workspace/skills/s/add");
+        expect(() => workspaceApiPath("/tools", "a", "post")).toThrow();
+        expect(() => workspaceApiPath("/official-assets/a/import", "a", "post")).toThrow();
+        expect(() => workspaceApiPath("/admin/pose-library/items", "a")).toThrow();
+    });
+
     test("removing one workspace cache keeps other teams and users intact", () => {
         const client = new QueryClient();
         const a = [...teamKeys.space("alice", "a"), "assets"];

@@ -40,12 +40,25 @@ func RegisterTeamWorkspaceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	registerTeamRoutes(guarded, svc)
 	registerTeamAssetRoutes(guarded, svc)
 	registerTeamWalletRoutes(guarded, svc)
-	workspace := guarded.Group("/teams/:teamId/workspace")
+	workspace := guarded.Group("/teams/:teamId/workspace", func(c *gin.Context) {
+		// 旧标签页排队的写入不能借用重新加入后的成员身份。
+		if expected := c.GetHeader("X-Canvas-Expected-Membership"); expected != "" {
+			_, member, err := currentWorkspaceContent(c, svc)
+			if err == nil && member.ID != expected {
+				err = service.Forbidden("团队成员身份已变化，请重新打开工作区")
+			}
+			if err != nil {
+				failService(c, err)
+				c.Abort()
+				return
+			}
+		}
+	})
+	registerToolReadRoutes(workspace, svc)
+	registerSkillUsageRoutes(workspace.Group("", requireSkillAccess(svc)), svc)
 	registerChannelModelQuoteRoute(workspace, svc)
-	registerWorkspaceContentRoutes(workspace, svc)
-	registerWorkspaceAssetBatchRoutes(workspace, svc)
-	registerWorkspaceResourceRoutes(workspace, svc)
-	RegisterChunkedUploadRoutes(workspace, svc)
+	registerCanvasWorkspaceRoutes(workspace, svc)
+	registerCanvasShareManagementRoutes(workspace, svc)
 	workspace.PATCH("/assets/status", teamEndpoint(svc, func(c *gin.Context, actor string) (any, error) {
 		var req struct {
 			IDs    []string                 `json:"ids"`
@@ -58,16 +71,7 @@ func RegisterTeamWorkspaceRoutes(api *gin.RouterGroup, svc *service.Service) {
 		return gin.H{"updatedAt": updatedAt}, err
 	}))
 	registerCreationHistoryRoutes(workspace, svc)
-	RegisterCanvasRealtimeRoutes(workspace, svc)
-	RegisterAgentRoutes(workspace, svc)
-	registerLibTVImportRoute(workspace, svc)
-	RegisterTapNowRoutes(workspace, svc)
-	registerCanvasShareManagementRoutes(workspace, svc)
-	registerTaskSubmissionRoutes(workspace, svc)
 	registerWorkbenchTaskRoutes(workspace, svc)
-	registerTaskReadRoutes(workspace, svc)
-	registerTaskTextReadRoutes(workspace, svc)
-	registerTaskMediaRecoveryRoute(workspace, svc)
 }
 
 func registerTeamRoutes(r *gin.RouterGroup, svc *service.Service) {

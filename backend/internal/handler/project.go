@@ -10,16 +10,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterLibraryRoutes 注册画布和短剧共用的个人资料库（画风、声音、角色），不受短剧功能开关限制。
+// RegisterLibraryRoutes 注册画布和短剧共用的空间资料库（画风、声音、角色），不受短剧功能开关限制。
 func RegisterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 	RegisterStyleProfileRoutes(r, svc)
 	r.GET("/voice-profiles", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		profiles, err := svc.ListVoiceProfiles(user.ID)
+		profiles, err := svc.ListVoiceProfiles(ownerKey)
 		if err != nil {
 			failService(c, err)
 			return

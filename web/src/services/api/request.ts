@@ -1,7 +1,7 @@
 import axios, { AxiosHeaders, type AxiosRequestConfig, type AxiosResponse, type RawAxiosRequestHeaders } from "axios";
 
 import { translate } from "@/i18n";
-import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
+import { assertCurrentUserSession, captureUserSession, getActiveMembershipId } from "@/lib/user-scope";
 import { localizedApiErrorMessage } from "@/services/api/error-codes";
 import { workspaceApiPath } from "@/lib/workspace-routes";
 
@@ -155,13 +155,19 @@ async function sendWithSession<T>(config: AxiosRequestConfig, mode?: "public"): 
         if (expectedUser && expectedUser !== snapshot.scope && expectedUser !== snapshot.userId) throw new DOMException("请求所属账号已变化", "AbortError");
         headers.set("X-Canvas-Expected-User", snapshot.userId, true);
     }
+    const url = config.url && workspaceApiPath(config.url, undefined, config.method);
+    if (url && /^\/teams\/[^/]+\/workspace\//.test(url) && config.method?.toLowerCase() !== "get") {
+        const membershipId = getActiveMembershipId();
+        if (!membershipId) throw new DOMException("团队成员身份未确认", "AbortError");
+        headers.set("X-Canvas-Expected-Membership", membershipId, true);
+    }
     const controller = new AbortController();
     const abort = () => controller.abort();
     snapshot.signal.addEventListener("abort", abort, { once: true });
     config.signal?.addEventListener?.("abort", abort, { once: true });
     if (snapshot.signal.aborted || config.signal?.aborted) abort();
     try {
-        const response = await apiClient.request<T>({ ...config, url: config.url && workspaceApiPath(config.url, undefined, config.method), headers, signal: controller.signal });
+        const response = await apiClient.request<T>({ ...config, url, headers, signal: controller.signal });
         assertCurrentUserSession(snapshot, mode === "public");
         return response;
     } catch (error) {

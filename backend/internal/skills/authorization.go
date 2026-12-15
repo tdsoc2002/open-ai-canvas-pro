@@ -31,6 +31,17 @@ func (s *Service) IsAdministrator(userID string) (bool, error) {
 // RequireSkillAccess is the shared boundary for an authenticated user's skill usage.
 // Management operations use RequireAdministrator separately.
 func (s *Service) RequireSkillAccess(userID string) error {
+	// 团队技能状态由成员身份持有。只在校验账号状态时解析真实用户，避免读入个人技能。
+	if id, team := model.TeamAgentMembershipID(userID); team {
+		member, err := s.repo.ActiveTeamAgentMembership(id)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return kernel.Forbidden("你没有访问该空间的权限")
+		}
+		if err != nil {
+			return err
+		}
+		userID = member.UserID
+	}
 	if strings.TrimSpace(userID) == "" {
 		return kernel.Unauthorized("请先登录")
 	}

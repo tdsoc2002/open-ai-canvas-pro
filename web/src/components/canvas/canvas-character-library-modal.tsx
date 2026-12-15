@@ -1,3 +1,4 @@
+import { getActiveUserScope } from "@/lib/user-scope";
 import { App, Button, Input } from "antd";
 import { Image as ImageIcon, Plus, Search, UserRound, Volume2 } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
@@ -48,7 +49,7 @@ export function CanvasCharacterLibraryModal({
         setName("");
     }, [open]);
     const charactersQuery = useQuery({
-        queryKey: ["characters", "library", page, pageSize, debouncedKeyword],
+        queryKey: ["characters", "library", getActiveUserScope(), page, pageSize, debouncedKeyword],
         queryFn: () => listCharacters({ page, pageSize, query: debouncedKeyword || undefined }),
         enabled: open,
         placeholderData: keepPreviousData,

@@ -10,7 +10,6 @@ import (
 )
 
 func RegisterLibTVRoutes(r *gin.RouterGroup, svc *service.Service) {
-	registerLibTVImportRoute(r, svc)
 	r.GET("/admin/settings/libtv", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

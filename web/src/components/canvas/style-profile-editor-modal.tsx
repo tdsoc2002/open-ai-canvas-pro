@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/base/select";
 type EditorSection = "identity" | "prompt" | "execution";
 
 type StyleProfileEditorModalProps = {
+    libraryName: string;
     open: boolean;
     initialProfile: StyleProfileSnapshot | null;
     saving?: boolean;
@@ -17,7 +18,7 @@ type StyleProfileEditorModalProps = {
     onSave: (profile: StyleProfileSnapshot, applyToProject: boolean) => void;
 };
 
-export function StyleProfileEditorModal({ open, initialProfile, saving = false, onClose, onSave }: StyleProfileEditorModalProps) {
+export function StyleProfileEditorModal({ libraryName, open, initialProfile, saving = false, onClose, onSave }: StyleProfileEditorModalProps) {
     const { message, modal } = App.useApp();
     const [section, setSection] = useState<EditorSection>("identity");
     const [draft, setDraft] = useState<StyleProfileSnapshot | null>(initialProfile);
@@ -64,7 +65,9 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                                 </span>
                                 <div>
                                     <h2 className="text-sm font-semibold">风格编辑器</h2>
-                                    <p className="mt-0.5 truncate text-[var(--fs-tiny)] text-foreground/45">{draft.title || "未命名风格"} · 我的风格</p>
+                                    <p className="mt-0.5 truncate text-[var(--fs-tiny)] text-foreground/45">
+                                        {draft.title || "未命名风格"} · {libraryName}
+                                    </p>
                                 </div>
                             </div>
                         </div>
@@ -77,7 +80,7 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                     </nav>
 
                     <div className="style-profile-editor-workspace grid min-h-0 flex-1 lg:grid-cols-3">
-                        <StylePreview profile={draft} />
+                        <StylePreview libraryName={libraryName} profile={draft} />
                         <main id={`style-profile-panel-${section}`} className="thin-scrollbar min-h-0 overflow-y-auto p-4 sm:p-5 lg:col-span-2" role="tabpanel" aria-labelledby={`style-profile-tab-${section}`}>
                             {section === "identity" ? <IdentityFields profile={draft} onChange={update} /> : null}
                             {section === "prompt" ? <PromptFields profile={draft} onChange={update} /> : null}
@@ -90,7 +93,7 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                         <div className="flex shrink-0 flex-wrap justify-end gap-2">
                             <Button onClick={requestClose}>取消</Button>
                             <Button icon={<Save className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(false)}>
-                                保存到我的风格
+                                保存到{libraryName}
                             </Button>
                             <Button type="primary" icon={<Check className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(true)}>
                                 保存并应用
@@ -112,7 +115,7 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
     );
 }
 
-function StylePreview({ profile }: { profile: StyleProfileSnapshot }) {
+function StylePreview({ libraryName, profile }: { libraryName: string; profile: StyleProfileSnapshot }) {
     return (
         <aside className="style-profile-editor-preview thin-scrollbar min-h-0 overflow-y-auto border-b border-border bg-foreground/5 lg:border-b-0 lg:border-r">
             <div className="relative aspect-video overflow-hidden border-b border-border bg-foreground/5">
@@ -123,7 +126,7 @@ function StylePreview({ profile }: { profile: StyleProfileSnapshot }) {
                         <Image className="size-7" />
                     </div>
                 )}
-                <span className="absolute bottom-3 left-3 rounded bg-background/85 px-2 py-1 text-[var(--fs-tiny)] font-medium backdrop-blur">我的风格</span>
+                <span className="absolute bottom-3 left-3 rounded bg-background/85 px-2 py-1 text-[var(--fs-tiny)] font-medium backdrop-blur">{libraryName}</span>
             </div>
             <div className="p-4 sm:p-5">
                 <h3 className="text-base font-semibold">{profile.title || "未命名风格"}</h3>

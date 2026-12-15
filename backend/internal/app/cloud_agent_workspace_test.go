@@ -7,6 +7,34 @@ import (
 	"yingce/backend/internal/model"
 )
 
+func TestTeamAgentSkillLibraryIsPrivateToMembership(t *testing.T) {
+	svc, db := newTeamGenerationTestService(t)
+	skillAdministratorFixture(t, db, "author")
+	skill, err := svc.CreateSkill("author", SkillMutationRequest{SkillName: "分镜方法", Description: "公共分镜技能", Instruction: "# 分镜方法\n\n先确定镜头目标", Tag: "drama"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := model.TeamAgentContentKey("worker-member")
+	if _, err := svc.SetSkillAdded(owner, skill.SkillID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"worker", model.TeamAgentContentKey("owner-member")} {
+		if _, err := svc.cloudAgentBuildSkillPool(id, "", []string{skill.SkillID}); err == nil {
+			t.Fatal("技能安装状态跨空间或成员复用")
+		}
+	}
+	pool, err := svc.cloudAgentBuildSkillPool(owner, "", []string{skill.SkillID})
+	if err != nil || pool.Versions[skill.SkillID] != skill.VersionID {
+		t.Fatal("成员未能固定已安装的技能", err)
+	}
+	if err := db.Model(&model.Skill{}).Where("id = ?", skill.SkillID).Update("is_private", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.cloudAgentBuildSkillPool(owner, "", []string{skill.SkillID}); err == nil {
+		t.Fatal("技能转为私有后仍可固定")
+	}
+}
+
 func TestTeamCloudAgentReadsSharedCanvasAndReservesMemberCredits(t *testing.T) {
 	svc, db := newTeamGenerationTestService(t)
 	svc.legacyCloudAgentRootTask = false

@@ -32,7 +32,7 @@ func (s *Service) CloudAgentSkillCapabilities(userID string) (bool, []string, er
 				tools = append(tools, name)
 			}
 		}
-		return false, tools, nil
+		return true, tools, nil
 	}
 	return true, CloudAgentSupportedToolNames(), nil
 }

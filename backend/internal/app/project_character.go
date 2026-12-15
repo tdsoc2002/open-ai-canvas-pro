@@ -188,6 +188,14 @@ func (s *Service) Character(userID string, assetID string) (CharacterAssetSummar
 }
 
 func (s *Service) CreateCharacter(userID string, req CreateCharacterRequest) (CharacterAssetSummary, error) {
+	return s.CreateWorkspaceCharacter(userID, "", req)
+}
+
+func (s *Service) CreateWorkspaceCharacter(actorID, teamID string, req CreateCharacterRequest) (CharacterAssetSummary, error) {
+	userID, err := s.WorkspaceContentKey(actorID, teamID)
+	if err != nil {
+		return CharacterAssetSummary{}, err
+	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return CharacterAssetSummary{}, BadAuthRequest("角色名称不能为空")
@@ -202,7 +210,7 @@ func (s *Service) CreateCharacter(userID string, req CreateCharacterRequest) (Ch
 	if err != nil {
 		return CharacterAssetSummary{}, err
 	}
-	asset := model.Asset{ID: assetID, UserID: userID, Kind: "entity", Category: model.AssetCategoryCharacter, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: name, PayloadJSON: payload, CreatedAt: now, UpdatedAt: now}
+	asset := model.Asset{ID: assetID, UserID: userID, CreatedBy: actorID, Kind: "entity", Category: model.AssetCategoryCharacter, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: name, PayloadJSON: payload, CreatedAt: now, UpdatedAt: now}
 	version := model.AssetVersion{ID: versionID, AssetID: assetID, Version: 1, Status: model.AssetVersionStatusConfirmed, DefinitionJSON: string(definition), CreatedAt: now, UpdatedAt: now}
 	representations, err := s.characterRepresentationsForResources(userID, newID(), req.ImageResourceID, now)
 	if err != nil {
@@ -613,6 +621,9 @@ func (s *Service) UnbindProjectCharacterVoice(userID string, projectID string, a
 }
 
 func (s *Service) createNextCharacterVersion(projectID string, asset *model.Asset, name string, definitionJSON string, replacementRepresentations []model.AssetRepresentation, replacementVoice *model.CharacterVoiceBinding, dropVoice bool) (model.AssetVersion, error) {
+	if _, team := model.TeamIDFromContentKey(asset.UserID); team && asset.Status == model.AssetVersionStatusArchived {
+		return model.AssetVersion{}, BadAuthRequest("请先恢复已归档的团队角色")
+	}
 	nextAsset, next, representations, voice, err := s.prepareNextCharacterVersion(asset, name, definitionJSON, replacementRepresentations, replacementVoice, dropVoice)
 	if err != nil {
 		return model.AssetVersion{}, err

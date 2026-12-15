@@ -72,9 +72,12 @@ func (s *Service) OpenPoseLibraryFile(actor *model.User, id string, variant Pose
 	return s.poseLibraryDomain().OpenFile(actor, id, variant)
 }
 
-// UsePoseLibraryItems 把选中的姿势原图复制成当前用户的资源，画布节点和生成任务只引用用户自己的资源。
-// 上传幂等键绑定条目与原图摘要：同一用户重复插入同一张图复用已有资源，不重复占用额度。
-func (s *Service) UsePoseLibraryItems(actor *model.User, ids []string) ([]PoseLibraryUseResult, error) {
+// 同一空间内按条目和原图摘要复用资源，目录访问和限流仍按实际成员计算。
+func (s *Service) UsePoseLibraryItems(actor *model.User, teamID string, ids []string) ([]PoseLibraryUseResult, error) {
+	owner, err := s.WorkspaceContentKey(actor.ID, teamID)
+	if err != nil {
+		return nil, err
+	}
 	sources, err := s.poseLibraryDomain().ImagesForUse(actor, ids)
 	if err != nil {
 		return nil, err
@@ -82,14 +85,14 @@ func (s *Service) UsePoseLibraryItems(actor *model.User, ids []string) ([]PoseLi
 	results := make([]PoseLibraryUseResult, 0, len(sources))
 	for _, source := range sources {
 		uploadKey := normalizedResourceUploadKey([]string{"pose-library:" + source.Item.ID + ":" + source.Item.ImageSHA256})
-		existing, err := s.resourceForUploadKey(actor.ID, uploadKey)
+		existing, err := s.resourceForUploadKey(owner, uploadKey)
 		if err != nil {
 			return nil, err
 		}
 		if existing != nil && existing.Status == model.ResourceStatusPending {
 			return nil, resourceUploadInProgress()
 		}
-		resource, err := s.storeFetchedResource(actor.ID, existing, uploadKey, source.FileName, source.Data, source.Item.Width, source.Item.Height, 0)
+		resource, err := s.storeFetchedResource(owner, existing, uploadKey, source.FileName, source.Data, source.Item.Width, source.Item.Height, 0)
 		if err != nil {
 			return nil, err
 		}

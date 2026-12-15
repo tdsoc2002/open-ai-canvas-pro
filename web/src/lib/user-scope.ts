@@ -4,6 +4,7 @@ const ACTIVE_USER_SCOPE_KEY = "yingce:active-user-scope";
 const GUEST_SCOPE = "guest";
 let userScopedPersistenceSuppressionDepth = 0;
 let activeUserScope = GUEST_SCOPE;
+let activeMembershipId: string | undefined;
 let observedStorageScope = GUEST_SCOPE;
 let sessionVersion = 0;
 let sessionInvalidated = false;
@@ -51,6 +52,7 @@ function ensureSessionWindow() {
     advanceSessionVersion();
     sessionInvalidated = false;
     storageHintAvailable = true;
+    activeMembershipId = undefined;
     activeUserScope = browser ? (readStorageScope() ?? GUEST_SCOPE) : GUEST_SCOPE;
     observedStorageScope = activeUserScope;
     if (!browser?.addEventListener) return;
@@ -114,16 +116,30 @@ export function isUserScopedPersistenceSuppressed() {
     return userScopedPersistenceSuppressionDepth > 0;
 }
 
+export function getActiveMembershipId() {
+    ensureSessionWindow();
+    return activeMembershipId;
+}
+
+export function bindWorkspaceMembership(membershipId: string | undefined) {
+    if (activeMembershipId === membershipId) return;
+    advanceSessionVersion();
+    activeMembershipId = membershipId;
+}
+
 export function getActiveUserScope() {
     ensureSessionWindow();
-    return workspaceTeamId ? `${activeUserScope}:team:${workspaceTeamId}` : activeUserScope;
+    return workspaceTeamId ? `${activeUserScope}:team:${workspaceTeamId}:member:${activeMembershipId ?? ""}` : activeUserScope;
 }
 
 export function setActiveUserScope(userId?: string | null, expectedSession?: UserSessionSnapshot) {
     ensureSessionWindow();
     if (expectedSession) assertCurrentUserSession(expectedSession, true);
     const scope = userId || GUEST_SCOPE;
-    if (activeUserScope !== scope || sessionInvalidated) advanceSessionVersion();
+    if (activeUserScope !== scope || sessionInvalidated) {
+        advanceSessionVersion();
+        activeMembershipId = undefined;
+    }
     activeUserScope = scope;
     observedStorageScope = scope;
     sessionInvalidated = false;

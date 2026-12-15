@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "antd";
 import { Link, Outlet, useParams } from "react-router";
 import { ArrowLeft, RefreshCw, ShieldAlert } from "@/components/ui/icons";
+import { getActiveMembershipId } from "@/lib/user-scope";
+import { closeTeamWorkspace } from "@/lib/user-session";
 import { teamKeys } from "@/lib/team-query-keys";
 import { ApiError } from "@/services/api/request";
 import { getTeam } from "@/services/api/teams";
@@ -21,14 +23,21 @@ export default function TeamWorkspacePage() {
         refetchInterval: () => (document.visibilityState === "visible" ? 30_000 : false),
         retry: false,
     });
+    const membershipChanged = teamQuery.isSuccess && teamQuery.data.membershipId !== getActiveMembershipId();
     useEffect(() => {
+        if (membershipChanged) {
+            closeTeamWorkspace();
+            window.location.reload();
+            return;
+        }
         if (!(teamQuery.error instanceof ApiError) || ![401, 403, 404].includes(teamQuery.error.status || 0)) return;
-        void queryClient.cancelQueries({ queryKey: teamKeys.space(userId, teamId) });
-        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] === "teams" && query.queryKey[1] === userId && query.queryKey[3] === teamId && query.queryKey[4] !== "detail" });
+        closeTeamWorkspace();
+        queryClient.removeQueries({ predicate: ({ queryKey: key }) => key[0] !== "teams" || (key[1] === userId && key[3] === teamId && key[4] !== "detail") });
         void queryClient.invalidateQueries({ queryKey: teamKeys.list(userId) });
         void queryClient.invalidateQueries({ queryKey: teamKeys.credits(userId) });
-    }, [queryClient, teamId, teamQuery.error, userId]);
+    }, [membershipChanged, queryClient, teamId, teamQuery.error, userId]);
 
+    if (membershipChanged) return null;
     if (teamQuery.isError)
         return (
             <TeamManagementPage fill>

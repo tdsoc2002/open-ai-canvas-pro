@@ -1,3 +1,4 @@
+import { getActiveUserScope } from "@/lib/user-scope";
 import { App, Button, Input } from "antd";
 import { AudioLines, IdCard, ImageIcon, Mic, Pause, Play } from "@/components/ui/icons";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -129,7 +130,8 @@ function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: Can
     const { t } = useTranslation();
     const { message } = App.useApp();
     const queryClient = useQueryClient();
-    const detailQuery = useQuery({ queryKey: ["character-studio", assetId], queryFn: () => getCharacter(assetId) });
+    const detailKey = ["character-studio", getActiveUserScope(), assetId];
+    const detailQuery = useQuery({ queryKey: detailKey, queryFn: () => getCharacter(assetId) });
     const detail = detailQuery.data;
     const metadata = node.metadata;
     const name = detail?.asset.title || metadata?.characterName || node.title || t("canvasA.characterNode.unnamed");
@@ -166,7 +168,7 @@ function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: Can
             const next = await work();
             const targetOutfitId = nextSelectedOutfitId || selectedOutfitId || activeOutfit?.id;
             if (targetOutfitId) setSelectedOutfitId(targetOutfitId);
-            queryClient.setQueryData(["character-studio", assetId], next);
+            queryClient.setQueryData(detailKey, next);
             void queryClient.invalidateQueries({ queryKey: ["characters"] });
             onUpdated?.(next, targetOutfitId);
             message.success(success);

@@ -1,19 +1,28 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 const space = process.env.TEST_WORKSPACE || "";
 const dom = new Window({ url: `http://localhost${space ? `/teams/${space}` : ""}/create` });
 Object.assign(globalThis, { window: dom, document: dom.document, CustomEvent: dom.CustomEvent });
-const { getActiveUserScope, setActiveUserScope, scopedStorageKey } = await import("@/lib/user-scope");
+const { bindWorkspaceMembership, getActiveUserScope, setActiveUserScope, scopedStorageKey } = await import("@/lib/user-scope");
 const { createGenerationTask } = await import("@/services/api/task-center");
 const { runBackendGenerationTaskBatch } = await import("@/services/api/generation-task");
 const { createModelChannel, defaultConfig, encodeChannelModel } = await import("@/stores/use-config-store");
 const { apiClient, http } = await import("@/services/api/request");
+const membershipId = space ? `membership-${space}` : undefined;
+beforeEach(() => {
+    setActiveUserScope("member");
+    bindWorkspaceMembership(membershipId);
+});
 afterAll(() => dom.happyDOM.abort());
 
+test.skipIf(!space)("未确认团队成员身份时拒绝写入", async () => {
+    bindWorkspaceMembership(undefined);
+    await expect(http.post("/tasks/quote", {})).rejects.toMatchObject({ name: "AbortError" });
+});
+
 test("content stays in its workspace; charging confirmation and replay use the authenticated account", async () => {
-    setActiveUserScope("member");
-    const scope = space ? `member:team:${space}` : "member";
+    const scope = space ? `member:team:${space}:member:${membershipId}` : "member";
     expect(getActiveUserScope()).toBe(scope);
     expect(scopedStorageKey("canvas")).toBe(`canvas:user:${scope}`);
     const prefix = space ? `/teams/${space}/workspace` : "";
@@ -21,6 +30,7 @@ test("content stays in its workspace; charging confirmation and replay use the a
     const submitted: { idempotencyKey: string; maxChargeMicrocredits: number }[] = [];
     apiClient.defaults.adapter = async (config) => {
         expect(config.headers.get("X-Canvas-Expected-User")).toBe("member");
+        if (space && config.method === "post") expect(config.headers.get("X-Canvas-Expected-Membership")).toBe(membershipId);
         const path = config.url!;
         paths.push(path);
         let data: unknown = [];
@@ -51,7 +61,6 @@ test("content stays in its workspace; charging confirmation and replay use the a
 });
 
 test.skipIf(!space)("团队多图复用一次最高费用确认并逐张提交", async () => {
-    setActiveUserScope("member");
     const paths: string[] = [];
     const requested: { maxChargeMicrocredits: number; idempotencyKey: string; input: { mode: string; metadata: { batchIndex: number; batchCount: number } } }[] = [];
     const messages: string[] = [];

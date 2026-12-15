@@ -9,10 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterToolRoutes 注册画布工具 API：查询、收藏、新增、删除。
-func RegisterToolRoutes(r *gin.RouterGroup, svc *service.Service) {
+func registerToolReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/tools", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		owner, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -22,7 +21,7 @@ func RegisterToolRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		result, err := svc.Tools(user.ID, service.ToolListRequest{
+		result, err := svc.Tools(owner, service.ToolListRequest{
 			Page:     page,
 			PageSize: pageSize,
 			Scope:    c.DefaultQuery("scope", "public"),
@@ -38,7 +37,7 @@ func RegisterToolRoutes(r *gin.RouterGroup, svc *service.Service) {
 	})
 
 	r.GET("/tools/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		owner, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -48,14 +47,17 @@ func RegisterToolRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		item, err := svc.ToolDetail(user.ID, toolID)
+		item, err := svc.ToolDetail(owner, toolID)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, item)
 	})
+}
 
+func RegisterToolRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerToolReadRoutes(r, svc)
 	r.POST("/tools", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

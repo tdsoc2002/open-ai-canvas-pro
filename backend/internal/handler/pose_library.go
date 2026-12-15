@@ -37,32 +37,6 @@ func RegisterPoseLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 	})
 	r.GET("/pose-library/items/:id/thumb", func(c *gin.Context) { servePoseLibraryFile(c, svc, service.PoseLibraryFileThumb) })
 	r.GET("/pose-library/items/:id/image", func(c *gin.Context) { servePoseLibraryFile(c, svc, service.PoseLibraryFileImage) })
-	r.POST("/pose-library/use", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		policy, available := loadRuntimePolicy(c, svc)
-		if !available || !enforceRateLimit(c, "pose-library-use:"+user.ID, policy.Request.ResourceImportPerMinute, time.Minute) {
-			return
-		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
-		var req struct {
-			IDs []string `json:"ids"`
-		}
-		if err := c.ShouldBindJSON(&req); err != nil {
-			fail(c, http.StatusBadRequest, err)
-			return
-		}
-		items, err := svc.UsePoseLibraryItems(user, req.IDs)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, gin.H{"items": items})
-	})
-
 	r.GET("/admin/pose-library/items", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -197,6 +171,34 @@ func RegisterPoseLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		ok(c, result)
+	})
+}
+
+func registerPoseLibraryUseRoute(r *gin.RouterGroup, svc *service.Service) {
+	r.POST("/pose-library/use", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		policy, available := loadRuntimePolicy(c, svc)
+		if !available || !enforceRateLimit(c, "pose-library-use:"+user.ID, policy.Request.ResourceImportPerMinute, time.Minute) {
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+		var req struct {
+			IDs []string `json:"ids"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		items, err := svc.UsePoseLibraryItems(user, c.Param("teamId"), req.IDs)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"items": items})
 	})
 }
 

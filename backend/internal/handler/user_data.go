@@ -22,10 +22,14 @@ import (
 const statusClientClosedRequest = 499
 
 func RegisterUserDataRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerWorkspaceDataRoutes(r, svc)
+	registerAccountDataRoutes(r, svc)
+}
+
+func registerWorkspaceDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerWorkspaceAssetBatchRoutes(r, svc)
 	registerWorkspaceContentRoutes(r, svc)
 	registerWorkspaceResourceRoutes(r, svc)
-	registerAccountDataRoutes(r, svc)
 }
 
 func currentContentKey(c *gin.Context, svc *service.Service) (string, error) {

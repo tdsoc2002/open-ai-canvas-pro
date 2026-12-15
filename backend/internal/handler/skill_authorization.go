@@ -23,17 +23,24 @@ func requireSkillAdministration(svc *service.Service) gin.HandlerFunc {
 	}
 }
 
+const skillOwnerKey = "workspaceSkillOwner"
+
 func requireSkillAccess(svc *service.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		actor, err := currentUser(c, svc)
+		var owner string
 		if err == nil {
-			err = svc.RequireSkillAccess(actor.ID)
+			owner, err = svc.CloudAgentWorkspaceKey(actor.ID, c.Param("teamId"))
+		}
+		if err == nil {
+			err = svc.RequireSkillAccess(owner)
 		}
 		if err != nil {
 			failService(c, err)
 			c.Abort()
 			return
 		}
+		c.Set(skillOwnerKey, owner)
 		c.Header("Cache-Control", "private, no-store")
 		c.Next()
 	}

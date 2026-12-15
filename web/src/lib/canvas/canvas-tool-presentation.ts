@@ -1,3 +1,4 @@
+import { workspaceTeamId } from "@/lib/workspace-routes";
 import type { ToolScope } from "@/services/api/tools";
 // 各子 Tab 的独立标签集，与 backend internal/tools/seed/tools.json 的 tags 对齐
 export const SUB_TAB_TAGS: Record<"style" | "motion", Array<{ id: string; label: string }>> = {
@@ -24,11 +25,12 @@ export const SUB_TAB_TAGS: Record<"style" | "motion", Array<{ id: string; label:
 
 type FeedTab = ToolScope;
 
-export const FEED_TABS: Array<{ id: FeedTab; label: string }> = [
-    { id: "public", label: "公共" },
+const personalTabs: Array<{ id: FeedTab; label: string }> = [
     { id: "favorites", label: "收藏" },
     { id: "custom", label: "自定义" },
 ];
+
+export const FEED_TABS: Array<{ id: FeedTab; label: string }> = [{ id: "public", label: "公共" }, ...(workspaceTeamId ? [] : personalTabs)];
 
 export function toAbsoluteUrl(value?: string) {
     const text = (value || "").trim();

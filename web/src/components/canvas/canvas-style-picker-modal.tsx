@@ -6,6 +6,8 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { nanoid } from "nanoid";
 
 import { StyleProfileEditorModal } from "@/components/canvas/style-profile-editor-modal";
+import { getActiveUserScope, scopedLocalStorage } from "@/lib/user-scope";
+import { workspaceTeamId } from "@/lib/workspace-routes";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { createStyleProfileSnapshot, parseStyleProfile, serializeStyleProfile, type StyleProfileSnapshot } from "@/lib/canvas/style-profile";
 import { compileCanvasStylePreset, customCanvasStylePreset, recommendedCanvasStylePresets, type CanvasStylePreset, type ProjectStyleSelection } from "@/lib/canvas/canvas-style-system";
@@ -412,6 +414,7 @@ export function resolveProjectCanvasStyle(presetId?: string, profileJson?: strin
     };
 }
 
+const styleLibraryName = workspaceTeamId ? "团队风格" : "我的风格";
 const STYLE_FAVORITES_KEY = "canvas:style-library:favorites";
 const STYLE_RECENT_KEY = "canvas:style-library:recent";
 
@@ -448,7 +451,8 @@ export function CanvasStylePickerModal({
     const [systemFavoriteIds, setSystemFavoriteIds] = useState<string[]>([]);
     const [recentIds, setRecentIds] = useState<string[]>([]);
     const [editor, setEditor] = useState<StyleEditorState | null>(null);
-    const profilesQuery = useQuery({ queryKey: ["style-profiles"], queryFn: listStyleProfiles, enabled: open });
+    const profilesKey = ["style-profiles", getActiveUserScope()];
+    const profilesQuery = useQuery({ queryKey: profilesKey, queryFn: listStyleProfiles, enabled: open });
 
     useEffect(() => {
         if (!open) return;
@@ -505,24 +509,24 @@ export function CanvasStylePickerModal({
         mutationFn: ({ profile, apply }: { profile: StyleProfileSnapshot; apply: boolean }) =>
             editor?.entityId ? updateStyleProfile(editor.entityId, serializeStyleProfile(profile)).then((result) => ({ ...result, apply })) : createStyleProfile(serializeStyleProfile(profile)).then((result) => ({ ...result, apply })),
         onSuccess: async ({ profile, apply }) => {
-            await queryClient.invalidateQueries({ queryKey: ["style-profiles"] });
+            await queryClient.invalidateQueries({ queryKey: profilesKey });
             const preset = userStylePreset(profile);
             setEditor(null);
             setTab("mine");
-            message.success("风格已保存到“我的风格”");
+            message.success(`风格已保存到“${styleLibraryName}”`);
             if (apply && preset) selectItem({ kind: "user", preset, entity: profile });
         },
         onError: (error) => message.error(error instanceof Error ? error.message : "风格保存失败"),
     });
     const favoriteMutation = useMutation({
         mutationFn: ({ id, favorite }: { id: string; favorite: boolean }) => setStyleProfileFavorite(id, favorite),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["style-profiles"] }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: profilesKey }),
         onError: (error) => message.error(error instanceof Error ? error.message : "收藏状态更新失败"),
     });
     const deleteMutation = useMutation({
         mutationFn: deleteStyleProfile,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["style-profiles"] });
+            queryClient.invalidateQueries({ queryKey: profilesKey });
             message.success("风格已删除");
         },
         onError: (error) => message.error(error instanceof Error ? error.message : "风格删除失败"),
@@ -533,17 +537,17 @@ export function CanvasStylePickerModal({
         const { preset } = item;
         const next = [preset.id, ...recentIds.filter((id) => id !== preset.id)].slice(0, 12);
         setRecentIds(next);
-        localStorage.setItem(STYLE_RECENT_KEY, JSON.stringify(next));
+        styleStorage().setItem(STYLE_RECENT_KEY, JSON.stringify(next));
         if (item.kind === "user")
             void touchStyleProfile(item.entity.id)
-                .then(() => queryClient.invalidateQueries({ queryKey: ["style-profiles"] }))
+                .then(() => queryClient.invalidateQueries({ queryKey: profilesKey }))
                 .catch((error) => message.warning(error instanceof Error ? error.message : "最近使用记录更新失败"));
         onSelect(preset);
     }
     function toggleSystemFavorite(presetId: string) {
         const next = systemFavoriteIds.includes(presetId) ? systemFavoriteIds.filter((id) => id !== presetId) : [presetId, ...systemFavoriteIds];
         setSystemFavoriteIds(next);
-        localStorage.setItem(STYLE_FAVORITES_KEY, JSON.stringify(next));
+        styleStorage().setItem(STYLE_FAVORITES_KEY, JSON.stringify(next));
     }
     function createNewStyle() {
         setEditor({ profile: blankUserStyle() });
@@ -552,7 +556,14 @@ export function CanvasStylePickerModal({
         setEditor({ profile: editableCopy(preset.profile || createStyleProfileSnapshot(preset), undefined, `${preset.title} 副本`, preset.imageUrl) });
     }
     function confirmDelete(entity: UserStyleProfile) {
-        modal.confirm({ title: `删除“${entity.name}”？`, content: "项目中已经保存的快照不会被删除，但该风格将从“我的风格”中移除。", okText: "删除", cancelText: "取消", okButtonProps: { danger: true }, onOk: () => deleteMutation.mutateAsync(entity.id) });
+        modal.confirm({
+            title: `删除“${entity.name}”？`,
+            content: `该风格将从“${styleLibraryName}”中移除。项目中已保存的快照将保留。`,
+            okText: "删除",
+            cancelText: "取消",
+            okButtonProps: { danger: true },
+            onOk: () => deleteMutation.mutateAsync(entity.id),
+        });
     }
 
     return (
@@ -574,7 +585,7 @@ export function CanvasStylePickerModal({
                         <aside className="style-center-sidebar thin-scrollbar min-h-0 overflow-auto border-b p-2 sm:p-3 lg:border-b-0 lg:border-r" style={{ borderColor: theme.node.stroke }}>
                             <nav className="style-center-primary-nav flex gap-1 lg:flex-col" aria-label="风格中心视图">
                                 <StyleCenterNavItem active={tab === "system"} icon={<Palette className="size-3.5" />} label="系统风格" count={systemItems.length} onClick={() => setTab("system")} />
-                                <StyleCenterNavItem active={tab === "mine"} icon={<UserRound className="size-3.5" />} label="我的风格" count={userItems.length} onClick={() => setTab("mine")} />
+                                <StyleCenterNavItem active={tab === "mine"} icon={<UserRound className="size-3.5" />} label={styleLibraryName} count={userItems.length} onClick={() => setTab("mine")} />
                                 <StyleCenterNavItem active={tab === "favorites"} icon={<Star className="size-3.5" />} label="收藏" onClick={() => setTab("favorites")} />
                                 <StyleCenterNavItem active={tab === "recent"} icon={<Clock3 className="size-3.5" />} label="最近使用" onClick={() => setTab("recent")} />
                             </nav>
@@ -652,14 +663,25 @@ export function CanvasStylePickerModal({
                     if (item) selectItem(item);
                 }}
             />
-            <StyleProfileEditorModal open={Boolean(editor)} initialProfile={editor?.profile || null} saving={saveMutation.isPending} onClose={() => setEditor(null)} onSave={(profile, apply) => saveMutation.mutate({ profile, apply })} />
+            <StyleProfileEditorModal
+                libraryName={styleLibraryName}
+                open={Boolean(editor)}
+                initialProfile={editor?.profile || null}
+                saving={saveMutation.isPending}
+                onClose={() => setEditor(null)}
+                onSave={(profile, apply) => saveMutation.mutate({ profile, apply })}
+            />
         </>
     );
 }
 
+function styleStorage() {
+    return workspaceTeamId ? scopedLocalStorage : localStorage;
+}
+
 function readStyleIds(key: string) {
     try {
-        const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+        const parsed = JSON.parse(styleStorage().getItem(key) || "[]");
         return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === "string").slice(0, 100) : [];
     } catch {
         return [];
@@ -719,7 +741,7 @@ function StyleCenterCard({
             </div>
             <div className="flex min-h-0 flex-1 flex-col px-3 pt-3">
                 <div className="flex min-w-0 items-center gap-2 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                    <span className="truncate">{item.kind === "user" ? "我的风格" : preset.category}</span>
+                    <span className="truncate">{item.kind === "user" ? styleLibraryName : preset.category}</span>
                     {active ? (
                         <span className="ml-auto flex shrink-0 items-center gap-1 font-medium" style={{ color: theme.node.activeStroke }}>
                             <Check className="size-3" />
@@ -795,7 +817,7 @@ function StyleCenterNavItem({ active, icon, label, count, onClick }: { active: b
 }
 
 function styleCenterViewTitle(tab: StyleCenterTab, category: string) {
-    if (tab === "mine") return "我的风格";
+    if (tab === "mine") return styleLibraryName;
     if (tab === "favorites") return "收藏风格";
     if (tab === "recent") return "最近使用";
     return category === "全部" ? "全部系统风格" : category;
@@ -810,7 +832,7 @@ function EmptyStyleCenter({ tab, loading, failed, color, onCreate, onBrowse }: {
                     {loading
                         ? "正在加载风格库"
                         : failed && tab !== "system"
-                          ? "我的风格加载失败，请检查登录状态或后端服务"
+                          ? `${styleLibraryName}加载失败，请检查登录状态或后端服务`
                           : tab === "mine"
                             ? "还没有自己的风格"
                             : tab === "favorites"
@@ -840,7 +862,7 @@ export function userStylePreset(entity: UserStyleProfile): CanvasStylePreset | n
     return {
         id: profile.presetId,
         title: profile.title,
-        category: "我的风格",
+        category: styleLibraryName,
         description: profile.description,
         tags: [...profile.tags],
         prompt: profile.prompt,

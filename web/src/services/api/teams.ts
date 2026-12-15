@@ -79,8 +79,10 @@ export function revokeTeamCode(id: string, linkId: string) {
 export function submitTeamCode(code: string, action: "preview" | "join") {
     return http.post<InvitePreview>(`/team-codes/${action}`, { code });
 }
-export function getTeam(teamId: string, signal?: AbortSignal) {
-    return http.get<TeamSummary>(teamPath(teamId), { signal });
+export async function getTeam(teamId: string, signal?: AbortSignal) {
+    const team = await http.get<TeamSummary>(teamPath(teamId), { signal });
+    if (team.id !== teamId || !team.membershipId) throw new Error("无法确认团队成员身份");
+    return team;
 }
 export function listTeamMembers(teamId: string, signal?: AbortSignal) {
     return http.get<TeamMember[]>(`${teamPath(teamId)}/members`, { signal });

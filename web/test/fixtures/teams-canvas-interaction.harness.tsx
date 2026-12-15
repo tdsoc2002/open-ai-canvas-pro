@@ -267,7 +267,7 @@ test("team costs keep the same month, person, canvas and shot when drilling and 
         path = config.url!;
         query = new URLSearchParams(config.params);
         if (config.responseType === "blob") return { config, headers: {}, status: 200, statusText: "OK", data: new Blob(["test"], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) };
-        const summary = { orders: 1, charged: 640001, released: 359999, reserved: 1000000, held: 0, draws: 1, imageDraws: 1, videoDraws: 0, settledDraws: 1, images: 640001, videos: 0, texts: 0, refunds: 0, pending: 0 };
+        const summary = { orders: 1, charged: 640001, released: 359999, reserved: 1000000, held: 0, draws: 1, imageDraws: 1, videoDraws: 0, settledDraws: 1, images: 640001, videos: 0, texts: 0, audios: 0, refunds: 0, pending: 0 };
         if (query.get("canvasId") === "new-project") {
             const zero = Object.fromEntries(Object.keys(summary).map((key) => [key, 0]));
             return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { summary: zero, groups: [], orders: [] } } };
