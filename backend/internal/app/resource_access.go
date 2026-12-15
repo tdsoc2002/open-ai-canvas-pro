@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -75,7 +76,7 @@ func (s *Service) ResourceAccessBatch(userID string, requests []ResourceAccessRe
 		}
 		resource, err := byID[item.ResourceID], readErr
 		if err == nil && resource == nil {
-			resource, err = s.officialResourceForUser(userID, item.ResourceID)
+			resource, err = assets.OfficialResource(s.repo, userID, item.ResourceID)
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			err = NotFound("资源不存在或不可访问")
@@ -114,10 +115,8 @@ func (s *Service) resolveResourceAccessWithStorage(resource *model.Resource, opt
 	if resource == nil {
 		return nil, NotFound("资源不存在")
 	}
-	if _, team := model.TeamIDFromContentKey(resource.UserID); team {
-		if options.Purpose == assets.PurposeProvider {
-			return nil, Forbidden("空间媒体不能生成公开访问地址")
-		}
+	_, team := model.TeamIDFromContentKey(resource.UserID)
+	if team && options.Purpose != assets.PurposeProvider {
 		if resource.Status != model.ResourceStatusReady {
 			return nil, assets.AccessError(409, "resource_not_ready", "资源尚未上传完成")
 		}
@@ -145,6 +144,10 @@ func (s *Service) resolveResourceAccessWithStorage(resource *model.Resource, opt
 		if err != nil {
 			return nil, err
 		}
+		// 团队原件只允许限时交付，禁止把无鉴权的永久 CDN 地址交给模型。
+		if team && setting.Delivery.CDNAuthMode == "public" {
+			setting.CDNBaseURL = ""
+		}
 	} else {
 		// 本地资源无需存储配置，只注入运行时策略，让平台签名地址同样遵循后台配置的有效期。
 		setting.Runtime = s.storageSettingWithRuntimePolicy(ossSettingValue{}).Runtime
@@ -170,7 +173,7 @@ func (s *Service) PrepareResourceDelivery(userID, id string, options ResourceAcc
 	if err != nil {
 		return nil, err
 	}
-	resource, err := s.resourceForUserOrOfficial(userID, id)
+	resource, err := assets.ReferenceResource(s.repo, userID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, NotFound("资源不存在或不可访问")
 	}
@@ -185,7 +188,7 @@ func (s *Service) prepareResourceDelivery(userID string, resource *model.Resourc
 		return nil, Forbidden("资源不可访问")
 	}
 	if resource.UserID != userID {
-		_, err := s.resourceForUserOrOfficial(userID, resource.ID)
+		_, err := assets.ReferenceResource(s.repo, userID, resource.ID)
 		if err != nil {
 			return nil, Forbidden("资源不可访问")
 		}
@@ -227,55 +230,34 @@ func (s *Service) prepareResourceDelivery(userID string, resource *model.Resourc
 	return delivery, nil
 }
 
-// resourceForUserOrOfficial resolves a personal resource or the single shared
-// resource behind a published official asset. Official references deliberately
-// do not create per-user asset rows.
-func (s *Service) resourceForUserOrOfficial(userID, resourceID string) (*model.Resource, error) {
-	resource, err := s.repo.ResourceForUser(userID, resourceID)
-	if err == nil || !errors.Is(err, gorm.ErrRecordNotFound) {
-		return resource, err
-	}
-	return s.officialResourceForUser(userID, resourceID)
-}
+// 前缀用于选择验签域，普通分享签名不能转换为团队模型凭据。
+const (
+	teamProviderSignaturePrefix = "tp."
+	teamProviderSignatureDomain = "team-provider\n"
+)
 
-func (s *Service) officialResourceForUser(userID, resourceID string) (*model.Resource, error) {
-	published, checkErr := s.repo.PublishedOfficialResource(resourceID)
-	if checkErr != nil {
-		return nil, checkErr
-	}
-	if published {
-		return s.repo.Resource(resourceID)
-	}
-	official, officialErr := s.repo.OfficialAssetByResourceID(resourceID)
-	if officialErr != nil {
-		return nil, officialErr
-	}
-	allowed := official.Status == model.OfficialAssetStatusPublished
-	if !allowed {
-		allowed, officialErr = s.repo.OfficialAssetImportedByUser(official.ID, userID)
-	}
-	if officialErr == nil && !allowed {
-		allowed, officialErr = s.repo.RetainedOfficialResourceByUser(userID, resourceID)
-	}
-	if officialErr != nil || !allowed {
-		return nil, gorm.ErrRecordNotFound
-	}
-	return s.repo.Resource(resourceID)
-}
-
-func (s *Service) signedResourceAccessURL(resource *model.Resource, variant assets.ResourceVariant, expires time.Time, public bool) (string, error) {
+func (s *Service) signedResourceAccessURL(resource *model.Resource, variant assets.ResourceVariant, expires time.Time, provider bool) (string, error) {
 	expiry := strconv.FormatInt(expires.Unix(), 10)
-	signature, err := s.signPublicResource(resource.ID+"\n"+string(variant), expiry)
+	subject := resource.ID + "\n" + string(variant)
+	prefix := ""
+	if _, team := model.TeamIDFromContentKey(resource.UserID); team {
+		if !provider || variant != assets.VariantOriginal {
+			return "", Forbidden("空间媒体仅允许为模型签发原件地址")
+		}
+		prefix = teamProviderSignaturePrefix
+		subject = teamProviderSignatureDomain + subject
+	}
+	signature, err := s.signPublicResource(subject, expiry)
 	if err != nil {
 		return "", err
 	}
 	u := &url.URL{Path: "/api/public/resources/" + url.PathEscape(resource.ID) + "/file"}
 	q := u.Query()
 	q.Set("expires", expiry)
-	q.Set("signature", signature)
+	q.Set("signature", prefix+signature)
 	q.Set("variant", string(variant))
 	u.RawQuery = q.Encode()
-	if !public {
+	if !provider {
 		return u.String(), nil
 	}
 	base, err := s.publicResourceBaseURL()
@@ -290,14 +272,22 @@ func (s *Service) PreparePublicResourceDelivery(id, expires, signature string, o
 	if err != nil {
 		return nil, err
 	}
-	if err := s.verifyPublicResourceSignature(id+"\n"+string(options.Variant), expires, signature); err != nil {
+	subject := id + "\n" + string(options.Variant)
+	signature, teamProvider := strings.CutPrefix(signature, teamProviderSignaturePrefix)
+	if teamProvider {
+		if options.Variant != assets.VariantOriginal || options.Purpose != assets.PurposeDisplay || options.DescribeOnly {
+			return nil, Forbidden("模型凭据仅允许读取原件")
+		}
+		subject = teamProviderSignatureDomain + subject
+	}
+	if err := s.verifyPublicResourceSignature(subject, expires, signature); err != nil {
 		return nil, err
 	}
 	resource, err := s.repo.Resource(id)
 	if err != nil {
 		return nil, Forbidden("匿名下载链接无效")
 	}
-	if _, team := model.TeamIDFromContentKey(resource.UserID); team {
+	if _, team := model.TeamIDFromContentKey(resource.UserID); team != teamProvider {
 		return nil, Forbidden("空间媒体需要成员身份")
 	}
 	if options.Variant == assets.VariantThumbnail {

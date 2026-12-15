@@ -13,44 +13,70 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 )
 
-func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationInput, policy providerMediaHydrationPolicy) error {
-	groups := [][]providerMedia{input.ReferenceImages, input.ReferenceVideos, input.ReferenceAudios}
-	tencentEdit := isTencentVODVSConfig(input.Config) && isTencentVODEditOperation(input.videoOperation())
-	for groupIndex, group := range groups {
-		mediaPolicy := policy
-		// 识图规划与 Agent 看图都发送归属校验后的实际像素，避免供应商无法读取签名 URL。
-		// 视频、音频及其他普通生成任务保留原来的协议策略。
-		inlineVision := input.Mode == "text" && ((input.AgentRequests != nil && input.AgentRequests.Canonical != nil) || metadataString(input.Metadata, "edit") == "layer-planning")
-		if groupIndex == 0 && inlineVision {
-			mediaPolicy = providerMediaHydrationPolicy{imageOnly: true}
-			if input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Text != nil {
-				limits := input.Config.CapabilityConfig.Text.References
-				if len(group) > limits.MaxImages {
-					return errors.New("参考图片数量超过当前模型限制")
-				}
-				mediaPolicy.maxBytes = limits.MaxImageBytes
-			}
+type generationMediaGroup struct {
+	media  []providerMedia
+	policy providerMediaHydrationPolicy
+	video  bool
+}
+
+// 报价和执行共用传输选择。识图规划与 Agent 看图需要原始像素，不能被渠道 URL 设置覆盖。
+func (input *canvasGenerationInput) referenceGroups(policy providerMediaHydrationPolicy) ([]generationMediaGroup, error) {
+	transport := input.Config.mediaTransport
+	inlineVision := input.Mode == "text" && ((input.AgentRequests != nil && input.AgentRequests.Canonical != nil) || metadataString(input.Metadata, "edit") == "layer-planning")
+	var groups []generationMediaGroup
+	for _, ref := range []struct {
+		kind  string
+		media []providerMedia
+		mode  string
+	}{
+		{"image", input.ReferenceImages, transport.Image},
+		{"video", input.ReferenceVideos, transport.Video},
+		{"audio", input.ReferenceAudios, transport.Audio},
+	} {
+		if len(ref.media) == 0 {
+			continue
 		}
-		// Agent vision uses its own inline-pixel contract; ordinary generation follows admin policy.
-		if !inlineVision && len(group) > 0 {
-			mode := []string{input.Config.mediaTransport.Image, input.Config.mediaTransport.Video, input.Config.mediaTransport.Audio}[groupIndex]
+		group := generationMediaGroup{media: ref.media, policy: policy, video: ref.kind == "video"}
+		if !inlineVision {
 			var err error
-			mediaPolicy, err = referenceMediaPolicy(mediaPolicy, mode, input.Mask != nil && groupIndex == 0)
+			group.policy, err = referenceMediaPolicy(policy, ref.mode, ref.kind == "image" && input.Mask != nil)
 			if err != nil {
-				return err
+				return nil, err
+			}
+		} else if ref.kind == "image" {
+			group.policy = providerMediaHydrationPolicy{imageOnly: true}
+			if profile := input.Config.CapabilityConfig; profile != nil && profile.Text != nil {
+				limits := profile.Text.References
+				if len(ref.media) > limits.MaxImages {
+					return nil, errors.New("参考图片数量超过当前模型限制")
+				}
+				group.policy.maxBytes = limits.MaxImageBytes
 			}
 		}
-		for index := range group {
-			duration := group[index].DurationMs
-			if err := s.hydrateProviderMedia(userID, &group[index], mediaPolicy); err != nil {
+		groups = append(groups, group)
+	}
+	return groups, nil
+}
+
+func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationInput, policy providerMediaHydrationPolicy) error {
+	groups, err := input.referenceGroups(policy)
+	if err != nil {
+		return err
+	}
+	tencentEdit := isTencentVODVSConfig(input.Config) && isTencentVODEditOperation(input.videoOperation())
+	for _, group := range groups {
+		for index := range group.media {
+			duration := group.media[index].DurationMs
+			if err := s.hydrateProviderMedia(userID, &group.media[index], group.policy); err != nil {
 				return err
 			}
-			if groupIndex == 1 && tencentEdit && duration > 0 {
+			if group.video && tencentEdit && duration > 0 {
 				// Use the source duration measured at admission.
-				group[index].DurationMs = duration
+				group.media[index].DurationMs = duration
 			}
 		}
 	}
@@ -87,7 +113,7 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 		return nil
 	}
 	resourceID := strings.TrimPrefix(media.StorageKey, "resource:")
-	resource, err := s.resourceForUserOrOfficial(userID, resourceID)
+	resource, err := assets.ReferenceResource(s.repo, userID, resourceID)
 	if err != nil {
 		return fmt.Errorf("读取任务参考资源失败：%w", err)
 	}
@@ -113,15 +139,9 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	if policy.imageOnly && policy.preferURL && resourceUsesObjectStorage(resource) {
 		return errTextModelImageLimitNeedsPixels
 	}
-	_, team := model.TeamIDFromContentKey(resource.UserID)
-	useObjectURL := policy.requireURL || (policy.preferURL && !team && resourceUsesObjectStorage(resource))
+	useObjectURL := policy.requireURL || (policy.preferURL && resourceUsesObjectStorage(resource))
 	if useObjectURL {
-		var signedURL string
-		if team && policy.teamProcessingSignedOrigin {
-			signedURL, err = s.teamProcessingResourceOriginURL(resource)
-		} else {
-			signedURL, err = s.providerResourceURL(resource, time.Time{})
-		}
+		signedURL, err := s.providerResourceURL(resource, time.Time{})
 		if err != nil {
 			return fmt.Errorf("生成参考素材地址失败：%w", err)
 		}

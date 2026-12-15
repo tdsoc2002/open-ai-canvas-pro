@@ -921,6 +921,59 @@ func TestQueueTeamResourceOffloadsKeepsExistingJobAndOriginal(t *testing.T) {
 	}
 }
 
+func TestTeamProviderLocalURLOnlyDeliversSignedOriginal(t *testing.T) {
+	t.Setenv("CANVAS_PUBLIC_BASE_URL", "https://canvas.example.com")
+	svc := newResourceTestService(t)
+	owner := model.TeamContentKey("team")
+	resource, _, err := svc.storeResource(owner, "image", "ref.png", "image/png", 7, 1, 1, 0, strings.NewReader("payload"), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := svc.resolveResourceAccess(resource, ResourceAccessOptions{})
+	if err != nil || !strings.HasPrefix(preview.URL, "/api/teams/team/workspace/") || strings.Contains(preview.URL, "signature=") {
+		t.Fatalf("团队预览必须经过成员鉴权: %v", err)
+	}
+	media := providerMedia{StorageKey: "resource:" + resource.ID}
+	if err := svc.hydrateProviderMedia(owner, &media, providerMediaHydrationPolicy{requireURL: true}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(media.URL)
+	if err != nil || u.Host != "canvas.example.com" || media.DataURL != "" {
+		t.Fatal("供应商未获得平台原件地址")
+	}
+	expiry, signature := u.Query().Get("expires"), u.Query().Get("signature")
+	delivery, err := svc.PreparePublicResourceDelivery(resource.ID, expiry, signature, ResourceAccessOptions{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer delivery.Stream.Body.Close()
+	if data, err := io.ReadAll(delivery.Stream.Body); err != nil || string(data) != "payload" {
+		t.Fatal("签名地址未交付原件")
+	}
+	for _, options := range []ResourceAccessOptions{{Variant: assets.VariantThumbnail}, {Purpose: assets.PurposeDownload}, {DescribeOnly: true}, {Purpose: assets.PurposeProvider}} {
+		if _, err := svc.PreparePublicResourceDelivery(resource.ID, expiry, signature, options, ""); err == nil {
+			t.Fatal("模型签名不能改作其他用途")
+		}
+	}
+	ordinary, err := svc.signPublicResource(resource.ID+"\noriginal", expiry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", ordinary, teamProviderSignaturePrefix + ordinary, signature + "x"} {
+		if _, err := svc.PreparePublicResourceDelivery(resource.ID, expiry, invalid, ResourceAccessOptions{}, ""); err == nil {
+			t.Fatal("无效签名或普通分享签名读取了团队原件")
+		}
+	}
+	expired := strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)
+	expiredMAC, err := svc.signPublicResource(teamProviderSignatureDomain+resource.ID+"\noriginal", expired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PreparePublicResourceDelivery(resource.ID, expired, teamProviderSignaturePrefix+expiredMAC, ResourceAccessOptions{}, ""); err == nil {
+		t.Fatal("过期凭据仍可读取原件")
+	}
+}
+
 func TestHydratePreferredURLUsesObjectStorageAndFallsBackLocal(t *testing.T) {
 	svc := newResourceTestService(t)
 	settingJSON, _ := json.Marshal(ossSettingValue{
@@ -945,6 +998,18 @@ func TestHydratePreferredURLUsesObjectStorageAndFallsBackLocal(t *testing.T) {
 	}
 	if media.URL != "https://media.example.com/users/user-1/image/prefer.png" || media.DataURL != "" {
 		t.Fatalf("object media = %#v", media)
+	}
+	team := objectResource
+	team.ID, team.UserID, team.ObjectKey = "team-oss", model.TeamContentKey("team"), "team/ref.png"
+	if err := svc.repo.CreateResource(&team); err != nil {
+		t.Fatal(err)
+	}
+	teamMedia := providerMedia{StorageKey: "resource:" + team.ID}
+	if err := svc.hydrateProviderMedia(team.UserID, &teamMedia, providerMediaHydrationPolicy{preferURL: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(teamMedia.URL, "Signature=") || strings.Contains(teamMedia.URL, "media.example.com") {
+		t.Fatal("团队原件不能使用永久公开 CDN 地址")
 	}
 
 	localDir := filepath.Join(svc.dataDir, "resources", "users", "user-1", "image")

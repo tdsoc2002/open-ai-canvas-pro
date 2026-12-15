@@ -61,9 +61,6 @@ func (s *Service) admitCloudAgentMediaTask(runOwnerID string, req CreateTaskRequ
 		return nil, teamNotFound(err)
 	}
 	req.ProjectID = ""
-	if config, ok := req.Input["config"].(map[string]any); ok && mode == "video" {
-		config["videoArkPrivateAssetUpload"] = "false"
-	}
 	task, err := s.CreateTask(member.UserID, req)
 	if err != nil {
 		return nil, err

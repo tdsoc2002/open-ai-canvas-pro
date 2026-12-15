@@ -288,7 +288,7 @@ async function prepareGenerationReferences({
         }
     }
     // asset:// 仅视频生成可用；Agent Plan Seedream 与 Seedance 共用 /api/plan/v3，不能按 BaseURL 误判。
-    const preferArkAssetUrl = !workspaceTeamId && mode === "video" && usesArkVideoAssetReference(config);
+    const preferArkAssetUrl = mode === "video" && usesArkVideoAssetReference(config);
     const requiresAudioReference = mode === "audio" && (config.audioMode === "unified_edit" || (config.audioMode !== "tts" && referenceAudios.length > 0));
     if (requiresAudioReference && referenceAudios.length === 0) throw new Error("全能配音需要连接参考音频；请检查音频是否已连接，或切换为文本朗读");
     let preparedImages = await Promise.all(referenceImages.map((image) => prepareBackendImageReference(image, preferArkAssetUrl)));
@@ -464,16 +464,25 @@ function generationMetadata(config: AiConfig, metadata?: Record<string, unknown>
 }
 
 export async function prepareBackendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media: T): Promise<T> {
-    if (resourceIdFromStorageKey(media.storageKey)) return backendMediaReference(media, { storageKey: media.storageKey });
     const url = media.url || "";
+    const resourceId = resourceIdFromStorageKey(media.storageKey) || resourceIdFromFileUrl(url);
+    if (resourceId) return backendMediaReference(media, { storageKey: resourceStorageKey(resourceId) });
     if (/^https?:\/\//i.test(url)) return backendMediaReference(media, { url });
+    const scope = getActiveUserScope();
     let blob: Blob | null = null;
     if (media.storageKey) blob = await getMediaBlob(media.storageKey);
     if (!blob && (url.startsWith("blob:") || url.startsWith("data:"))) blob = await (await fetch(url)).blob();
     if (!blob) throw new Error("参考媒体尚未保存，请重新上传后再生成");
     try {
         const kind: "video" | "audio" | "file" = blob.type.startsWith("video/") ? "video" : blob.type.startsWith("audio/") ? "audio" : "file";
-        const resource = await uploadResourceFile(blob, kind, { fileName: media.name, width: "width" in media ? media.width : undefined, height: "height" in media ? media.height : undefined, durationMs: media.durationMs });
+        const resource = await uploadResourceFile(blob, kind, {
+            fileName: media.name,
+            width: "width" in media ? media.width : undefined,
+            height: "height" in media ? media.height : undefined,
+            durationMs: media.durationMs,
+            idempotencyKey: media.storageKey,
+            expectedUserId: scope,
+        });
         return backendMediaReference(media, { storageKey: resourceStorageKey(resource.id), type: resource.mimeType || media.type || blob.type });
     } catch (error) {
         throw new Error(error instanceof Error ? `参考媒体上传失败：${error.message}` : "参考媒体上传失败");
@@ -481,14 +490,16 @@ export async function prepareBackendMediaReference<T extends ReferenceVideo | Re
 }
 
 export async function prepareBackendImageReference(image: ReferenceImage, preferArkAssetUrl = false) {
-    if (preferArkAssetUrl && image.arkAssetId) return backendImageReference(image, { url: `asset://${image.arkAssetId}`, sourceResourceId: resourceIdFromStorageKey(image.storageKey) || undefined });
-    if (resourceIdFromStorageKey(image.storageKey)) return backendImageReference(image, { storageKey: image.storageKey });
+    if (!workspaceTeamId && preferArkAssetUrl && image.arkAssetId) return backendImageReference(image, { url: `asset://${image.arkAssetId}`, sourceResourceId: resourceIdFromStorageKey(image.storageKey) || undefined });
     const sourceUrl = image.url || image.dataUrl;
+    const resourceId = resourceIdFromStorageKey(image.storageKey) || resourceIdFromFileUrl(sourceUrl);
+    if (resourceId) return backendImageReference(image, { storageKey: resourceStorageKey(resourceId) });
     if (/^https?:\/\//i.test(sourceUrl)) return backendImageReference(image, { url: sourceUrl });
+    const scope = getActiveUserScope();
     const blob = image.storageKey ? await getImageBlob(image.storageKey) : sourceUrl ? await (await fetch(sourceUrl)).blob() : null;
     if (!blob) throw new Error("参考图片尚未保存，请重新上传后再生成");
     try {
-        const resource = await uploadResourceFile(blob, "image", { fileName: image.name });
+        const resource = await uploadResourceFile(blob, "image", { fileName: image.name, idempotencyKey: image.storageKey, expectedUserId: scope });
         return backendImageReference(image, { storageKey: resourceStorageKey(resource.id), type: resource.mimeType || image.type || blob.type });
     } catch (error) {
         throw new Error(error instanceof Error ? `参考图片上传失败：${error.message}` : "参考图片上传失败");

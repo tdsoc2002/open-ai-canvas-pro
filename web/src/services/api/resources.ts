@@ -275,16 +275,16 @@ export async function syncResourceToArkPrivateAsset(id: string) {
 export { resourceIdFromStorageKey };
 
 export function isResourceUrl(url?: string) {
-    const base = String(apiBaseURL).replace(/\/+$/, "");
-    const path = url?.split(/[?#]/, 1)[0] || "";
-    return path.startsWith(`${base}/resources/`) && path.endsWith("/file");
+    return Boolean(resourceIdFromFileUrl(url));
 }
 
 export function resourceIdFromFileUrl(url: unknown) {
     if (typeof url !== "string") return;
     const path = url.trim().split(/[?#]/, 1)[0] || "";
     const base = String(apiBaseURL).replace(/\/+$/, "");
-    const relative = path.startsWith(`${base}/`) ? path.slice(base.length) : /^(?:https?:\/\/[^/]+)?\/api(\/.*)$/.exec(path)?.[1];
+    const origin = globalThis.location?.origin;
+    const sameSitePath = origin && path.startsWith(`${origin}/`) ? path.slice(origin.length) : path;
+    const relative = path.startsWith(`${base}/`) ? path.slice(base.length) : /^\/api(\/.*)$/.exec(sameSitePath)?.[1];
     return /^\/(?:teams\/[^/]+\/workspace\/)?resources\/([\w-]{1,80})\/file$/.exec(relative || "")?.[1];
 }
 

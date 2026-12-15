@@ -255,7 +255,6 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 			return nil, err
 		}
 		mediaPolicy := providerMediaHydrationPolicyFor(ctx, input)
-		mediaPolicy.teamProcessingSignedOrigin = teamProcessingAllowsSignedOrigin(ctx, &task, input)
 		mediaOwnerID := userID
 		if input.AgentRequests != nil && len(input.ReferenceImages) > 0 {
 			mediaOwnerID, err = cloudAgentCanvasOwner(s.repo, userID)
@@ -266,10 +265,10 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		if err := s.hydrateGenerationMedia(mediaOwnerID, &input, mediaPolicy); err != nil {
 			return nil, err
 		}
-		if err := s.prepareArkPrivateAssetReferences(ctx, userID, &input); err != nil {
+		if err := s.prepareArkPrivateAssetReferences(ctx, mediaOwnerID, &input); err != nil {
 			return nil, err
 		}
-		if err := s.prepareTencentVODMaterialReferences(ctx, userID, &input); err != nil {
+		if err := s.prepareTencentVODMaterialReferences(ctx, mediaOwnerID, &input); err != nil {
 			return nil, err
 		}
 	}
@@ -325,13 +324,12 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 }
 
 type providerMediaHydrationPolicy struct {
-	teamProcessingSignedOrigin bool
-	forceBase64                bool
-	explicitTransport          string
-	requireURL                 bool
-	preferURL                  bool
-	imageOnly                  bool
-	maxBytes                   int64
+	forceBase64       bool
+	explicitTransport string
+	requireURL        bool
+	preferURL         bool
+	imageOnly         bool
+	maxBytes          int64
 }
 
 func providerMediaHydrationPolicyFor(ctx context.Context, input canvasGenerationInput) providerMediaHydrationPolicy {

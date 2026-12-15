@@ -25,6 +25,9 @@ func publicResourceCacheControl(c *gin.Context, delivery *service.ResourceDelive
 	if delivery == nil || delivery.Resource == nil || !assets.InlineMediaType(delivery.Resource.MimeType) {
 		return "private, no-store"
 	}
+	if _, team := model.TeamIDFromContentKey(delivery.Resource.UserID); team {
+		return "private, no-store"
+	}
 	expiresUnix, err := strconv.ParseInt(strings.TrimSpace(c.Query("expires")), 10, 64)
 	if err != nil {
 		return "private, no-store"

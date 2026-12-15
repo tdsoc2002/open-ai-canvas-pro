@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 
 	"github.com/volcengine/volc-sdk-golang/base"
@@ -49,9 +50,6 @@ func withoutProviderAnalytics(ctx context.Context) context.Context {
 func (s *Service) prepareArkPrivateAssetReferences(ctx context.Context, userID string, input *canvasGenerationInput) error {
 	// 可信素材 asset:// 仅方舟视频协议支持；Agent Plan Seedream 等图片渠道不能上传或改写。
 	if input == nil || input.Mode != "video" || !isArkPrivateAssetVideoConfig(input.Config) {
-		return nil
-	}
-	if _, isTeam := model.TeamIDFromContentKey(userID); isTeam {
 		return nil
 	}
 	hasOwnedReference := false
@@ -122,7 +120,7 @@ func (s *Service) prepareArkPrivateAssetReferences(ctx context.Context, userID s
 		if resourceID == "" {
 			continue
 		}
-		resource, err := s.Resource(userID, resourceID)
+		resource, err := assets.ReferenceResource(s.repo, userID, resourceID)
 		if err != nil {
 			return fmt.Errorf("读取方舟参考素材失败：%w", err)
 		}
@@ -132,7 +130,7 @@ func (s *Service) prepareArkPrivateAssetReferences(ctx context.Context, userID s
 		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(resource.MimeType)), "image/") {
 			return errors.New("方舟可信素材库当前只支持上传图片参考素材")
 		}
-		assetID, err := s.ensureArkPrivateAsset(ctx, userID, resource, settingRecord, &setting)
+		assetID, err := s.ensureArkPrivateAsset(ctx, resource.UserID, resource, settingRecord, &setting)
 		if err != nil {
 			return err
 		}
@@ -159,6 +157,10 @@ func (s *Service) resolveCertifiedArkAssetID(userID, resourceID string, setting 
 		if arkAssetID != "" {
 			return arkAssetID, nil
 		}
+	}
+	// 团队素材中的自填 ID 不能代替平台认证或当前原件的供应商绑定。
+	if _, team := model.TeamIDFromContentKey(userID); team {
+		return "", nil
 	}
 	payloads, err := s.repo.UserImageAssetPayloadsForResource(userID, resourceID)
 	if err != nil || len(payloads) == 0 {
