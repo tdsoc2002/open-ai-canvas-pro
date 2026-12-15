@@ -106,7 +106,7 @@ function TaskOutputActions({ taskId, resourceId }: { taskId: string; resourceId:
         }
     };
     return (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 p-4">
             <TaskOriginalDownload resourceId={resourceId} />
             <Button icon={<BookmarkPlus />} loading={saving} onClick={() => void save()}>
                 {t("library.tasks.detail.saveToLibrary")}
