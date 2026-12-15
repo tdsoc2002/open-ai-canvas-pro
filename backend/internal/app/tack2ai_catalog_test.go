@@ -297,8 +297,8 @@ func TestTack2AICatalogImportsValidatedModelsWithoutOverwriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog.models) != 7 {
-		t.Fatalf("expected all 7 entries in preview, got %v", catalog.models)
+	if len(catalog.models) != 8 {
+		t.Fatalf("expected all 8 entries in preview, got %v", catalog.models)
 	}
 	for id, protocol := range map[string]string{
 		"models/Brand New Image": "tack2ai-image", "future-tier-image": "tack2ai-image", "future-movie": "tack2ai-video",

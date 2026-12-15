@@ -97,9 +97,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai",
   "name": "源点动力",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "源点动力 / 乐见画布",
-  "description": "通过源点动力生成文字、图片、视频和语音，并处理图片超清任务。",
+  "description": "通过源点动力生成文字、图片、视频和语音，并处理图片和视频超分任务。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -2299,6 +2299,147 @@
           "usage": {
             "$ref": "response.usage"
           },
+          "errorPaths": [
+            "error"
+          ],
+          "resultEphemeral": true
+        }
+      },
+      {
+        "id": "tack2ai-video-upscale",
+        "label": "源点动力 Topaz 视频超分",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://ai.tack2ai.cn",
+        "requiresPublicMediaUrls": true,
+        "detachedPolling": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$ref": "request.model"
+                },
+                "topaz-starlight2.6"
+              ]
+            },
+            "message": "当前视频超分协议仅支持 Topaz Starlight 2.6"
+          },
+          {
+            "assert": {
+              "$and": [
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.videos"
+                      }
+                    },
+                    1
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.images"
+                      }
+                    },
+                    0
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.audios"
+                      }
+                    },
+                    0
+                  ]
+                },
+                {
+                  "$ne": [
+                    {
+                      "$trim": {
+                        "$ref": "request.videos.0.value"
+                      }
+                    },
+                    ""
+                  ]
+                }
+              ]
+            },
+            "message": "Topaz 需要一条可公开读取的源视频链接"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/videos",
+          "contentType": "application/json",
+          "headers": {
+            "Idempotency-Key": {
+              "$ref": "request.extra.idempotencyKey"
+            },
+            "X-TD-Contract": "td.video-upscale.v1"
+          },
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "input": {
+              "media": [
+                {
+                  "type": "reference_video",
+                  "url": {
+                    "$ref": "request.videos.0.value"
+                  }
+                }
+              ]
+            },
+            "parameters": {
+              "$omitEmpty": {
+                "scale": {
+                  "$ref": "request.providerOptions.tack2ai-video-upscale.scale"
+                },
+                "enhancement_strength": {
+                  "$ref": "request.providerOptions.tack2ai-video-upscale.enhancement_strength"
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}"
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}/content",
+          "headers": {
+            "Accept": "video/mp4"
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "id"
+          ],
+          "status": {
+            "$ref": "response.status"
+          },
+          "messagePaths": [
+            "error.message"
+          ],
           "errorPaths": [
             "error"
           ],
