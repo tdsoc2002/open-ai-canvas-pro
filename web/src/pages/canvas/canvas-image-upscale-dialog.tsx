@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCanvasToolPreference } from "@/components/canvas/use-canvas-tool-preference";
 import { useQuery } from "@tanstack/react-query";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Select } from "@/components/ui/base/select";
@@ -28,7 +28,7 @@ export function listCanvasImageUpscaleModels(config: AiConfig) {
         if (channel.scope !== "system" || channel.enabled === false) return [];
         const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
         const image = cost?.capabilityConfig?.image;
-        if (image?.processing !== "image_upscale" || !isMediaKitImageUpscaleProtocol(cost?.protocol)) return [];
+        if (cost?.available === false || image?.processing !== "image_upscale" || !isMediaKitImageUpscaleProtocol(cost?.protocol)) return [];
         const multiples = (image.parameters?.find((param) => param.name === "multiple" && param.enabled !== false)?.values ?? []).filter((value): value is number => typeof value === "number");
         const label = cost?.channelLabel?.trim() || modelDisplayName(config, model);
         return multiples.length ? [{ model, multiples, label, channelId: channel.id }] : [];
@@ -38,11 +38,11 @@ export function listCanvasImageUpscaleModels(config: AiConfig) {
 export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: Props) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const models = listCanvasImageUpscaleModels(config);
-    const [selectedModel, setModel] = useState<string>();
-    const [selectedMultiple, setSelectedMultiple] = useState<number>();
+    const [selectedModel, setModel] = useCanvasToolPreference("image-upscale-model");
     const selected = models.find((item) => item.model === selectedModel) ?? models[0];
     const model = selected?.model ?? "";
-    const multiple = selectedMultiple !== undefined && selected?.multiples.includes(selectedMultiple) ? selectedMultiple : selected?.multiples[0];
+    const [selectedMultiple, setSelectedMultiple] = useCanvasToolPreference("image-upscale-value", model);
+    const multiple = selected?.multiples.find((value) => String(value) === selectedMultiple) ?? selected?.multiples[0];
     const source = nodeReferenceImage(node);
     const resourceId = resourceIdFromStorageKey(source?.storageKey) || resourceIdFromFileUrl(source?.url || source?.dataUrl);
     const prepareSource = useQuery({
@@ -131,7 +131,7 @@ export function CanvasImageUpscaleDialog({ node, config, onClose, onConfirm }: P
                             ariaLabel="放大倍数"
                             block
                             value={multiple === undefined ? undefined : String(multiple)}
-                            onChange={(value) => setSelectedMultiple(Number(value))}
+                            onChange={setSelectedMultiple}
                             options={selected.multiples.map((value) => ({ value: String(value), label: `${value}×` }))}
                         />
                     </div>

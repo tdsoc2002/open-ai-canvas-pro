@@ -12,7 +12,7 @@ export function listVideoProcessingModels(config: AiConfig, operation: VideoProc
         if (!channel || channel.scope !== "system" || channel.enabled === false) return false;
         const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
         const video = cost?.capabilityConfig?.video;
-        return cost?.capability === "video" && Boolean(video?.processing) && video?.defaultOperation === operation;
+        return cost?.capability === "video" && cost.available !== false && Boolean(video?.processing) && video?.defaultOperation === operation;
     });
 }
 

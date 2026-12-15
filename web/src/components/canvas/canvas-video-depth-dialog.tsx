@@ -12,6 +12,7 @@ import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-model
 import { modelDisplayName, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { useVideoProcessingModel } from "./use-canvas-tool-preference";
 
 type Props = { node: CanvasNodeData; open: boolean; config: AiConfig; onClose: () => void; onConfirm: (params: VideoDepthParams) => void };
 
@@ -22,7 +23,7 @@ export function CanvasVideoDepthDialog(props: Props) {
 function DepthEditor({ node, config, onClose, onConfirm }: Props) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const models = useMemo(() => listVideoProcessingModels(config, "depth"), [config]);
-    const [model, setModel] = useState(models[0] || "");
+    const [model, setModel] = useVideoProcessingModel("depth", models);
     const [quote, setQuote] = useState<LogicalModelQuote | null>(null);
     const [quoteError, setQuoteError] = useState("");
     const maxSeconds = modelCapabilityConfigFor(config, model).video?.processing?.maxSourceSeconds || MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS;

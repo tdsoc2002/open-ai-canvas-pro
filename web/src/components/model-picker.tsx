@@ -50,7 +50,7 @@ type ModelPickerProps = {
     adaptiveTrigger?: boolean;
     /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
     videoDraftMode?: boolean;
-    onVideoDraftModeChange?: (enabled: boolean) => void;
+    onVideoDraftModeChange?: (enabled: boolean, model: string) => void;
 };
 
 function videoDraftOptionLabel(modelLabel: string) {
@@ -314,7 +314,7 @@ export function ModelPicker({
                 onSelect={() => {
                     if (!model) return;
                     onChange(model);
-                    onVideoDraftModeChange?.(false);
+                    onVideoDraftModeChange?.(false, model);
                     closePickerAndRestoreFocus();
                 }}
             />
@@ -336,7 +336,7 @@ export function ModelPicker({
                     onSelect={() => {
                         if (!model) return;
                         onChange(model);
-                        onVideoDraftModeChange(true);
+                        onVideoDraftModeChange(true, model);
                         closePickerAndRestoreFocus();
                     }}
                 />
@@ -597,9 +597,7 @@ export function ModelPickerOption({
     const reason = disabledReason || (cost?.available === false ? "当前不可用" : "");
     const rawChannelLabel = cost?.channelLabel?.trim() || "";
     const routeFallback =
-        hasDuplicateName && !cost?.tags?.length && rawChannelLabel && rawChannelLabel.toLowerCase() !== modelKey.toLowerCase() && rawChannelLabel.toLowerCase() !== name.toLowerCase() && !/^[a-z0-9._:/-]+$/i.test(rawChannelLabel)
-            ? rawChannelLabel
-            : "";
+        hasDuplicateName && !cost?.tags?.length && rawChannelLabel && rawChannelLabel.toLowerCase() !== modelKey.toLowerCase() && rawChannelLabel.toLowerCase() !== name.toLowerCase() && !/^[a-z0-9._:/-]+$/i.test(rawChannelLabel) ? rawChannelLabel : "";
     const subtitle = reason || cost?.description?.trim() || routeFallback;
     const etaLabel = formatEstimatedGenerationTime(cost?.availability?.estimatedDurationMs);
     const hasCapability = Boolean(capabilityTag && capabilityItems.length);

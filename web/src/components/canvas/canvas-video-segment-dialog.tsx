@@ -13,6 +13,7 @@ import type { CanvasNodeData } from "@/types/canvas";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { CanvasToolComposer } from "./canvas-tool-composer";
+import { useCanvasToolPreference } from "./use-canvas-tool-preference";
 
 export type CanvasVideoSegmentItem = { id: string; startMs: number; endMs: number; sourceNodeId?: string; sourceStorageKey?: string; sourceUrl?: string };
 type VideoSegmentOperation = "reference_to_video" | "inpaint";
@@ -33,8 +34,9 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
     const [start, setStart] = useState(0);
     const [end, setEnd] = useState(0);
     const [prompt, setPrompt] = useState("");
-    const [model, setModel] = useState("");
-    const [operation, setOperation] = useState<VideoSegmentOperation>("reference_to_video");
+    const [preferredOperation, setOperation] = useCanvasToolPreference("video-segment-operation");
+    const operation = videoUseOptions.find((item) => item.value === preferredOperation)?.value ?? "reference_to_video";
+    const [model, setModel] = useCanvasToolPreference(`video-segment-${operation}-model`);
     const submitted = useRef(false);
     useEffect(() => {
         if (!open) return;
@@ -46,8 +48,6 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
         setEnd(0);
         setDuration(0);
         setPrompt("");
-        setModel("");
-        setOperation("reference_to_video");
         void resolveVideoMediaUrl(node.metadata?.storageKey, node.metadata?.content || "")
             .then((source) => {
                 if (active) {
@@ -75,7 +75,7 @@ export function CanvasVideoSegmentDialog({ node, open, mode, config, onClose, on
         [config, operation, requirements],
     );
     const modelFilter = useCallback((candidate: string) => models.includes(candidate), [models]);
-    const preferredModel = model || config.videoModel || config.model;
+    const preferredModel = model && models.includes(model) ? model : config.videoModel || config.model;
     const selectedModel = models.includes(preferredModel) ? preferredModel : "";
     const editing = operation === "inpaint";
     const usageLabel = editing ? "视频编辑" : "参考视频生成";

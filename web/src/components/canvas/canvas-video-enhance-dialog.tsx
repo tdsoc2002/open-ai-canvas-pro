@@ -14,6 +14,7 @@ import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-model
 import { modelDisplayName, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { useCanvasToolPreference, useVideoProcessingModel } from "./use-canvas-tool-preference";
 
 type Props = {
     node: CanvasNodeData;
@@ -30,14 +31,14 @@ const bitrateLevelOptions: Array<{ label: string; value: VideoEnhanceBitrateLeve
 ];
 
 export function CanvasVideoEnhanceDialog(props: Props) {
-    // 以节点为 key 重新挂载，避免沿用上一个视频的选项。
+    // 切换节点时重置源视频和报价，输出偏好按模型恢复。
     return props.open ? <EnhanceEditor key={props.node.id} {...props} /> : null;
 }
 
 function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const models = useMemo(() => listVideoProcessingModels(config, "enhance"), [config]);
-    const [model, setModel] = useState(models[0] || "");
+    const [model, setModel] = useVideoProcessingModel("enhance", models);
     const profile = useMemo(() => videoEnhanceProfile(config, model), [config, model]);
     const sourceShortEdge = Math.min(node.metadata?.naturalWidth || 0, node.metadata?.naturalHeight || 0);
     const resolutionOptions = profile.resolutions.map((value) => {
@@ -47,21 +48,23 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
         return { value, label: formatVideoResolutionLabel(value), disabled, title: disabled ? "低于源视频分辨率" : undefined };
     });
     const defaultResolution = resolutionOptions.find((item) => item.value === profile.defaultResolution && !item.disabled)?.value || resolutionOptions.find((item) => !item.disabled)?.value || "";
-    const [resolution, setResolution] = useState(defaultResolution);
+    const [preferredResolution, setResolution] = useCanvasToolPreference("video-enhance-resolution", model);
+    const resolution = resolutionOptions.find((item) => item.value === preferredResolution && !item.disabled)?.value ?? defaultResolution;
     const userSelectFps = profile.processing.fpsPolicy === "user_select";
     const fpsOptions = profile.processing.fpsOptions || [];
-    const [fps, setFps] = useState<number | undefined>(fpsOptions[0]);
-    const [bitrateLevel, setBitrateLevel] = useState<VideoEnhanceBitrateLevel>("medium");
+    const [preferredFps, setFps] = useCanvasToolPreference("video-enhance-fps", model);
+    const fps = fpsOptions.find((value) => String(value) === preferredFps) ?? fpsOptions[0];
+    const [preferredLevel, setBitrateLevel] = useCanvasToolPreference("video-enhance-bitrate", model);
+    const bitrateLevel = bitrateLevelOptions.find((item) => item.value === preferredLevel)?.value ?? "medium";
+    const [preferredBitrate, setBitrate] = useCanvasToolPreference("video-enhance-kbps", model);
+    const kbps = Number(preferredBitrate);
+    const bitrate = Number.isInteger(kbps) && kbps >= 10 && kbps <= 150000 ? kbps : null;
     const [advancedOpen, setAdvancedOpen] = useState(false);
-    const [bitrate, setBitrate] = useState<number | null>(null);
     const [quote, setQuote] = useState<LogicalModelQuote | null>(null);
 
     useEffect(() => {
-        setResolution(defaultResolution);
-        setFps(fpsOptions[0]);
-        // 切换模型时重置依赖模型配置的选项。
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [model]);
+        if (bitrate) setAdvancedOpen(true);
+    }, [model, bitrate]);
 
     const sourceError = videoEnhanceSourceError(node, profile.maxSourceSeconds);
     const params: VideoEnhanceParams = {
@@ -143,7 +146,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                     </OptionRow>
                     <OptionRow label="输出帧率">
                         {userSelectFps ? (
-                            <SegmentedControl ariaLabel="输出帧率" block value={fps ? String(fps) : undefined} onChange={(value) => setFps(Number(value))} options={fpsOptions.map((value) => ({ value: String(value), label: `${value} fps` }))} />
+                            <SegmentedControl ariaLabel="输出帧率" block value={fps ? String(fps) : undefined} onChange={setFps} options={fpsOptions.map((value) => ({ value: String(value), label: `${value} fps` }))} />
                         ) : (
                             <span className="text-sm text-muted-foreground">保持原视频帧率</span>
                         )}
@@ -169,7 +172,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                                     value={bitrate}
                                     suffix="kbps"
                                     placeholder="留空使用码率档位"
-                                    onChange={(value) => setBitrate(typeof value === "number" ? value : null)}
+                                    onChange={(value) => setBitrate(typeof value === "number" ? String(value) : "")}
                                 />
                                 <span className="text-xs text-muted-foreground">填写后优先于码率档位</span>
                             </div>

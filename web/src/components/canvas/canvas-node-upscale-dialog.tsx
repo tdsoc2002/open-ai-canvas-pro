@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCanvasToolPreference } from "./use-canvas-tool-preference";
 import { Radio, Select } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { MAX_UPSCALE_LONG_EDGE, resolveUpscaleSize, type ImageUpscaleAlgorithm, type ImageUpscaleParams } from "@/lib/canvas/image-operation-plan";
@@ -14,9 +14,11 @@ export function CanvasNodeUpscaleDialog(props: UpscaleDialogProps) {
 
 function ResizeEditor({ dataUrl, onClose, onConfirm }: UpscaleDialogProps) {
     const { size, error } = useImageToolSource(dataUrl);
-    const [chosen, setChosen] = useState<number | null>(null);
-    const [algorithm, setAlgorithm] = useState<ImageUpscaleAlgorithm>("high");
+    const [preferredAlgorithm, setAlgorithm] = useCanvasToolPreference("image-resize-algorithm");
+    const algorithm: ImageUpscaleAlgorithm = preferredAlgorithm === "bilinear" || preferredAlgorithm === "nearest" ? preferredAlgorithm : "high";
+    const [preferredEdge, setChosen] = useCanvasToolPreference("image-resize-edge", algorithm);
     const edge = size ? Math.max(size.width, size.height) : 0;
+    const chosen = pixelTargets.find((pixels) => pixels > edge && String(pixels) === preferredEdge);
     const target = chosen ?? pixelTargets.find((pixels) => pixels > edge) ?? MAX_UPSCALE_LONG_EDGE;
     const output = size ? resolveUpscaleSize(size.width, size.height, target) : null;
     const ready = Boolean(size && target > edge);
@@ -30,7 +32,7 @@ function ResizeEditor({ dataUrl, onClose, onConfirm }: UpscaleDialogProps) {
                 <div className="flex flex-col gap-5">
                     <label className="flex flex-col gap-2 text-sm">
                         目标长边
-                        <Select aria-label="目标长边" value={target} onChange={setChosen} options={pixelTargets.map((pixels) => ({ value: pixels, label: `${pixels} px`, disabled: pixels <= edge }))} />
+                        <Select aria-label="目标长边" value={target} onChange={(value) => setChosen(String(value))} options={pixelTargets.map((pixels) => ({ value: pixels, label: `${pixels} px`, disabled: pixels <= edge }))} />
                     </label>
                     <fieldset className="space-y-2">
                         <legend className="mb-2 text-sm">插值方式</legend>

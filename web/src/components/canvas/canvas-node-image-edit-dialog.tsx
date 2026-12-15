@@ -5,6 +5,8 @@ import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { AiConfig } from "@/stores/use-config-store";
 import { defaultImageParamsForModel } from "@/lib/model-selection";
+import { availableCanvasModel } from "@/lib/canvas/canvas-tool-preferences";
+import { useCanvasToolPreference } from "./use-canvas-tool-preference";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { CanvasToolComposer } from "./canvas-tool-composer";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
@@ -27,13 +29,14 @@ export function CanvasNodeImageEditDialog({
     preset?: "remove-background" | null;
 }) {
     const [prompt, setPrompt] = useState(preset === "remove-background" ? "移除图片背景，保留主体完整轮廓、细节和边缘，输出透明背景。" : "");
-    const [generationConfig, setGenerationConfig] = useState<AiConfig>(config);
+    const [preferredModel, selectModel] = useCanvasToolPreference(preset === "remove-background" ? "remove-background-model" : "image-edit-model");
+    const model = availableCanvasModel(config, "image", preferredModel) || config.imageModel || config.model;
+    const generationConfig = { ...config, ...(model === config.imageModel ? {} : defaultImageParamsForModel(config, model)), model, imageModel: model };
     const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
 
     useEffect(() => {
         if (open) setPrompt(preset === "remove-background" ? "移除图片背景，保留主体完整轮廓、细节和边缘，输出透明背景。" : "");
-        if (open) setGenerationConfig(config);
-    }, [config, open, dataUrl]);
+    }, [preset, open, dataUrl]);
 
     return (
         <AppModal open={open && Boolean(dataUrl)} onCancel={onClose} footer={null} width={860} title={preset === "remove-background" ? "去除背景" : "图片编辑"}>
@@ -75,7 +78,7 @@ export function CanvasNodeImageEditDialog({
                                 showConfiguredModelName
                                 placeholder="选择编辑模型"
                                 showSelectedPrice={false}
-                                onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}
+                                onChange={selectModel}
                             />
                         </div>
                         <div className="canvas-node-composer-send-tools">

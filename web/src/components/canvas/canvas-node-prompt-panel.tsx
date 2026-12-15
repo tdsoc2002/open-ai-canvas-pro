@@ -84,6 +84,8 @@ import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-model
 import { ConnectedReferenceShelf, ReferenceToolsPopover } from "./canvas-node-prompt-references";
 import { PromptModalResizeHandle, PromptResizeHandle, clampExpandedModalSize, clampPromptHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
 import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
+import { generationOptionsForModel, rememberGenerationChoice } from "@/lib/canvas/canvas-generation-preferences";
+import { writeCanvasToolPreference } from "@/lib/canvas/canvas-tool-preferences";
 
 export { buildNodeConfig } from "./canvas-node-prompt-config";
 
@@ -536,15 +538,26 @@ export function CanvasNodePromptPanel({
         referenceInputRef.current?.click();
     };
 
+    const changeGenerationSetting = (patch: Partial<CanvasNodeMetadata>) => {
+        rememberGenerationChoice(mode, config.model, patch);
+        onConfigChange(node.id, patch);
+    };
+
     const changeModel = (model: string) => {
-        if (model === config.model || (videoMode && isRunning)) return;
+        if (videoMode && isRunning) return;
+        if (model === config.model) {
+            rememberGenerationChoice(mode, model);
+            return;
+        }
         const targetProfile = videoMode ? modelCapabilityConfigFor(config, model).video : undefined;
         const next = videoMode && targetProfile ? canvasVideoModeForModelSwitch(targetProfile, videoMode, availableInputSummary, videoFrameOptions.length) : undefined;
         if (videoMode && !next) return;
         const editOperation = next === "edit" ? canvasVideoModelEditOperation(targetProfile, videoOperation) : undefined;
         const modePatch = next && (next !== videoMode || (editOperation && editOperation !== videoOperation)) ? videoModePatch(next, targetProfile) : {};
+        rememberGenerationChoice(mode, model);
         onConfigChange(node.id, {
             model,
+            ...generationOptionsForModel(globalConfig, mode, model),
             ...modePatch,
             ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
         });
@@ -833,7 +846,8 @@ export function CanvasNodePromptPanel({
                     videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}
                     onVideoDraftModeChange={
                         mode === "video"
-                            ? (enabled) => {
+                            ? (enabled, model) => {
+                                  if (videoDraftCapabilityFor(config, model)) writeCanvasToolPreference("generate-video-draft", String(enabled), model);
                                   if (enabled === Boolean(node.metadata?.videoDraftMode)) return;
                                   onConfigChange(node.id, {
                                       videoDraftMode: enabled,
@@ -873,7 +887,7 @@ export function CanvasNodePromptPanel({
                         composerTrigger
                         placement={expanded ? "bottomRight" : "bottomLeft"}
                         getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
-                        onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
+                        onConfigChange={(key, value) => changeGenerationSetting(key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
                         onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                         onOpenChange={expanded ? undefined : onImageSettingsOpenChange}
                     />
@@ -893,7 +907,7 @@ export function CanvasNodePromptPanel({
                             composerTrigger
                             placement={expanded ? "bottomRight" : "bottomLeft"}
                             getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
-                            onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
+                            onConfigChange={(key, value) => changeGenerationSetting(videoConfigPatch(key, value))}
                         />
                     )
                 ) : mode === "audio" ? (
@@ -904,7 +918,7 @@ export function CanvasNodePromptPanel({
                         placement={expanded ? "bottomRight" : "bottomLeft"}
                         getPopupContainer={expanded ? (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ant-modal") ?? document.body : undefined}
                         onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
-                        onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
+                        onConfigChange={(key, value) => changeGenerationSetting(audioConfigPatch(key, value))}
                     />
                 ) : null}
             </div>

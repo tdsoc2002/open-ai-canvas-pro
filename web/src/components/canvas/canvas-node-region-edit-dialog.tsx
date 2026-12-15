@@ -5,7 +5,7 @@ import { Frame, Redo2, RotateCcw, SquareDashed, Undo2, X } from "@/components/ui
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { ModelPicker } from "@/components/model-picker";
-import { defaultImageParamsForModel } from "@/lib/model-selection";
+import { useCanvasImageToolSettings } from "./use-canvas-image-tool-settings";
 import { loadRasterImage } from "@/lib/image-raster";
 import type { PixelSize } from "@/lib/canvas/image-operation-plan";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -43,7 +43,7 @@ export type CanvasImageRegionEditPayload = {
     annotatedDataUrl: string;
     /** 透明像素为可编辑区域；仅在模型支持蒙版时提交。 */
     maskDataUrl: string;
-    generationConfig?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "quality" | "count" | "transparentBackground">>;
+    generationConfig?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "imageResolution" | "imageParameters" | "quality" | "count" | "transparentBackground">>;
 };
 
 type RegionEditorProps = {
@@ -101,10 +101,7 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
     const [dragging, setDragging] = useState(false);
     const [prompt, setPrompt] = useState("");
     const [error, setError] = useState("");
-    const [settings, setSettings] = useState(() => {
-        const model = config.imageModel || config.model;
-        return { ...config, model, imageModel: model };
-    });
+    const { settings, selectModel, changeSetting } = useCanvasImageToolSettings("region-edit", config);
     const size = source?.size || null;
 
     useEffect(() => {
@@ -290,8 +287,8 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
             setError(failure instanceof Error ? failure.message : "区域标注导出失败");
             return;
         }
-        const { model, quality, count, transparentBackground } = settings;
-        onConfirm({ prompt: trimmedPrompt, regions: orderedRegions, size, annotatedDataUrl, maskDataUrl, generationConfig: { model, imageModel: model, size: settings.size, quality, count, transparentBackground } });
+        const { model, quality, imageResolution, imageParameters, count, transparentBackground } = settings;
+        onConfirm({ prompt: trimmedPrompt, regions: orderedRegions, size, annotatedDataUrl, maskDataUrl, generationConfig: { model, imageModel: model, size: settings.size, quality, imageResolution, imageParameters, count, transparentBackground } });
     };
 
     const percentStyle = (rect: Omit<ImageEditRegion, "index">): CSSProperties =>
@@ -502,10 +499,10 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
                                     variant="creation"
                                     showSelectedPrice={false}
                                     showConfiguredModelName
-                                    onChange={(model) => setSettings((previous) => ({ ...previous, ...defaultImageParamsForModel(previous, model), imageModel: model, model }))}
+                                    onChange={selectModel}
                                 />
                             </div>
-                            <CanvasImageSettingsPopover config={settings} composerTrigger placement="bottomLeft" buttonClassName="canvas-node-composer-settings-trigger" onConfigChange={(key, value) => setSettings((previous) => ({ ...previous, [key]: value }))} />
+                            <CanvasImageSettingsPopover config={settings} composerTrigger placement="bottomLeft" buttonClassName="canvas-node-composer-settings-trigger" onConfigChange={changeSetting} />
                             <div className="canvas-node-composer-send-tools">
                                 <SubmitButton className="canvas-node-generate-button" size="small" shape="default" label="生成区域修改" disabled={!canSubmit} onClick={submit} />
                             </div>

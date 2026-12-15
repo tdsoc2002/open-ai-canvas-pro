@@ -9,6 +9,8 @@ import { ModelPicker } from "@/components/model-picker";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { PromptOptimizationMode, PromptOptimizationResult, PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
 import type { AiConfig } from "@/stores/use-config-store";
+import { availableCanvasModel } from "@/lib/canvas/canvas-tool-preferences";
+import { useCanvasToolPreference } from "./use-canvas-tool-preference";
 
 type CanvasPromptOptimizerDrawerProps = {
     open: boolean;
@@ -104,8 +106,10 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
     const abortRef = useRef<AbortController | null>(null);
     const chatRef = useRef<HTMLDivElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
-    const [mode, setMode] = useState<PromptOptimizationMode>("expand");
-    const [activeOptimizerModel, setActiveOptimizerModel] = useState("");
+    const [preferredModel, setActiveOptimizerModel] = useCanvasToolPreference(`prompt-optimizer-${generationMode}-model`);
+    const activeOptimizerModel = availableCanvasModel(config, "text", preferredModel) || optimizerModel;
+    const [preferredMode, setMode] = useCanvasToolPreference(`prompt-optimizer-${generationMode}-mode`, activeOptimizerModel);
+    const mode = modeOptions.find((option) => option.value === preferredMode)?.value ?? "expand";
     const [draftPrompt, setDraftPrompt] = useState(prompt);
     const [submittedPrompt, setSubmittedPrompt] = useState("");
     const [selectedReferenceIds, setSelectedReferenceIds] = useState<string[]>([]);
@@ -144,7 +148,6 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
         abortRef.current?.abort();
         setDraftPrompt(prompt);
         setSubmittedPrompt(prompt.trim());
-        setActiveOptimizerModel(optimizerModel);
         setSelectedReferenceIds(references.filter((reference) => reference.active).map((reference) => reference.id));
         setResult(null);
         setSelectedPrompt("");

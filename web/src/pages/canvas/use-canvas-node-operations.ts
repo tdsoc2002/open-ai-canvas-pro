@@ -19,6 +19,7 @@ import { cloneCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { isDrawingEngineAvailable, type CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { useUserStore } from "@/stores/use-user-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
+import { withNewNodePreferences } from "@/lib/canvas/canvas-generation-preferences";
 import { workflowProviderPluginEnabled } from "@/lib/plugins/builtin/workflows";
 import { usePluginStore } from "@/stores/use-plugin-store";
 
@@ -169,7 +170,7 @@ export function useCanvasNodeOperations({
             const workflowTitle = type === CanvasNodeType.Config && selectedWorkflowProvider === "runninghub" ? translate("canvasPage.connection.runningHubWorkflow") : undefined;
             const metadata: CanvasNodeMetadata | undefined =
                 type === CanvasNodeType.Drawing ? { drawingEngine: defaultDrawingEngine } : type === CanvasNodeType.Config ? { generationMode: "image", workflowProvider: selectedWorkflowProvider || "model" } : undefined;
-            const node = createCanvasNode(type, position || getCanvasCenter(), metadata);
+            const node = withNewNodePreferences(createCanvasNode(type, position || getCanvasCenter(), metadata), effectiveConfig);
             if (workflowTitle) node.title = workflowTitle;
             commitNodes([...nodesRef.current, node]);
             selectNodes(new Set([node.id]));
@@ -185,7 +186,7 @@ export function useCanvasNodeOperations({
             )
                 setDialogNodeId(node.id);
         },
-        [commitNodes, defaultDrawingEngine, effectiveConfig.runningHub.enabled, effectiveConfig.runningHub.workflows.length, getCanvasCenter, message, nodesRef, runtimeStatuses, selectNodes, setDialogNodeId, tldrawLicenseKey],
+        [commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, message, nodesRef, runtimeStatuses, selectNodes, setDialogNodeId, tldrawLicenseKey],
     );
 
     const createFolder = useCallback(

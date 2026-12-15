@@ -12,7 +12,7 @@ import { connectedNodeCenterFromEdgeDrop } from "@/lib/canvas/canvas-connected-n
 import { canvasConnectionError, connectionInputSummary } from "@/lib/canvas/canvas-connection-policy";
 import { resolveCanvasConnectionTarget, type CanvasConnectionDropTarget as ConnectionDropTarget } from "@/lib/canvas/canvas-connection-hit";
 import { CANVAS_WHEEL_POPUP_SELECTOR } from "@/lib/canvas/canvas-wheel-intent";
-import { audioModelForConnectionInput } from "@/lib/model-selection";
+import { preferredConnectedAudioModel, withNewNodePreferences } from "@/lib/canvas/canvas-generation-preferences";
 import { attachNodeToStoryboardRow, createCanvasNode, normalizeConnection, storyboardPromptTemplateMetadata, storyboardRowFromHandle, storyboardRowVideoPrompt } from "@/lib/canvas/canvas-project-domain";
 import { attachVideoFrameConnection } from "@/lib/canvas/canvas-video-reference-mode";
 import { canvasImageNodeDimensions, followsReferenceImageSize } from "@/lib/canvas/canvas-reference-image-size";
@@ -356,7 +356,15 @@ export function useCanvasConnectionController({
                 : batchSourceNodeIds.length
                   ? pending.position
                   : connectedNodeCenterFromEdgeDrop(pending.position, spec, pending.connection.handleType);
-            const newNode = createCanvasNode(nodeType, position, metadata);
+            const baseNode = createCanvasNode(nodeType, position, metadata);
+            let audioModel: string | undefined;
+            if (nodeType === CanvasNodeType.Audio) {
+                const nodes = [...nodesRef.current, baseNode];
+                const probe = normalizeConnection(pending.connection.nodeId, baseNode.id, nodes, pending.connection.handleType);
+                const input = probe ? connectionInputSummary(baseNode.id, nodes, connectionsRef.current, probe) : { textCount: 0, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 };
+                audioModel = preferredConnectedAudioModel(config, input);
+            }
+            const newNode = withNewNodePreferences(baseNode, config, audioModel);
             // 从图片或视频拖出的新媒体节点按来源比例占位；生成时未选尺寸也按参考媒体的比例。
             const referenceSize = nodeType === CanvasNodeType.Image && !batchSourceNodeIds.length ? canvasImageNodeDimensions(sourceNode) : undefined;
             const referenceNodeSize = referenceSize
@@ -369,12 +377,6 @@ export function useCanvasConnectionController({
                 newNode.position = { x: newNode.position.x, y: newNode.position.y + newNode.height / 2 - referenceNodeSize.height / 2 };
                 newNode.width = referenceNodeSize.width;
                 newNode.height = referenceNodeSize.height;
-            }
-            if (nodeType === CanvasNodeType.Audio) {
-                const probe = normalizeConnection(pending.connection.nodeId, newNode.id, [...nodesRef.current, newNode], pending.connection.handleType);
-                const input = probe ? connectionInputSummary(newNode.id, [...nodesRef.current, newNode], connectionsRef.current, probe) : undefined;
-                const model = input ? audioModelForConnectionInput(config, input) : audioModelForConnectionInput(config, { textCount: 0, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 });
-                if (model) newNode.metadata = { ...newNode.metadata, model, generationMode: "audio" };
             }
             if (nodeType === CanvasNodeType.Config && selectedWorkflowProvider) newNode.title = translate("canvasPage.connection.runningHubWorkflow");
             if (storyboardRow) newNode.title = translate("canvasPage.storyboard.shotVideoTitle", { shot: storyboardRow.shotNumber });
@@ -520,7 +522,7 @@ export function useCanvasConnectionController({
             const connection = normalizeConnection(pending.connection.nodeId, basePendingNode.id, [...nodesRef.current, basePendingNode], pending.connection.handleType);
             if (!connection) return translate("canvasPage.connection.typeIncompatible");
             // 新建音频节点还没有模型，按这条连线的输入挑一个接得住的音频模型再校验。
-            const pendingAudioModel = nodeType === CanvasNodeType.Audio ? audioModelForConnectionInput(config, connectionInputSummary(basePendingNode.id, [...nodesRef.current, basePendingNode], connectionsRef.current, connection)) : "";
+            const pendingAudioModel = nodeType === CanvasNodeType.Audio ? preferredConnectedAudioModel(config, connectionInputSummary(basePendingNode.id, [...nodesRef.current, basePendingNode], connectionsRef.current, connection)) : "";
             const pendingNode: CanvasNodeData = pendingAudioModel ? { ...basePendingNode, metadata: { model: pendingAudioModel, generationMode: "audio" } } : basePendingNode;
             const pendingNodes = [...nodesRef.current, pendingNode];
             return canvasConnectionError(config, pendingNodes, connectionsRef.current, connection);

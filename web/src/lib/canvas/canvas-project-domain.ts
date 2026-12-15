@@ -295,6 +295,7 @@ const NODE_MODEL_GENERATION_PARAMS: ReadonlyArray<keyof CanvasNodeMetadata> = [
     "vquality",
     "generateAudio",
     "watermark",
+    "audioMode",
     "audioVoice",
     "audioFormat",
     "audioSpeed",

@@ -9,6 +9,7 @@ import { Check, Clapperboard, Clock, Expand, Film, Frame, Grid3X3, Image as Imag
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { StoryboardAssetsCell } from "@/components/canvas/storyboard-assets-cell";
 import { ModelPicker } from "@/components/model-picker";
+import { writeCanvasToolPreference } from "@/lib/canvas/canvas-tool-preferences";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { type CanvasStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
@@ -403,7 +404,11 @@ export function CanvasStoryboardPromptPanel({
                         placeholder="选择文本模型"
                         showSelectedPrice={false}
                         showConfiguredModelName
-                        onChange={(model) => !readOnly && onModelChange(model)}
+                        onChange={(model) => {
+                            if (readOnly) return;
+                            writeCanvasToolPreference("script-model", model);
+                            onModelChange(model);
+                        }}
                         onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                     />
                 </div>

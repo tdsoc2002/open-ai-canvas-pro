@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { X, Play } from "@/components/ui/icons";
@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { ModelPicker } from "@/components/model-picker";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { defaultImageParamsForModel } from "@/lib/model-selection";
+import { useCanvasImageToolSettings } from "./use-canvas-image-tool-settings";
 import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
 import type { CameraControlOptions } from "@/lib/canvas/camera-prompt-library";
 import { useActiveTheme } from "@/stores/use-theme-store";
@@ -24,26 +24,15 @@ type BatchGenerationSettingsDialogProps = {
     onConfirm: (settings: BatchGenerationSettings) => void;
 };
 
-export function BatchGenerationSettingsDialog({ open, config, rowCount, concurrency, onClose, onConfirm }: BatchGenerationSettingsDialogProps) {
+export function BatchGenerationSettingsDialog(props: BatchGenerationSettingsDialogProps) {
+    return props.open ? <BatchSettingsEditor {...props} /> : null;
+}
+
+function BatchSettingsEditor({ open, config, rowCount, concurrency, onClose, onConfirm }: BatchGenerationSettingsDialogProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
-    const [generationConfig, setGenerationConfig] = useState<AiConfig>(config);
+    const { settings: generationConfig, selectModel: handleModelChange, changeSetting: handleConfigChange } = useCanvasImageToolSettings("batch-image", config);
     const [cameraControl, setCameraControl] = useState<CameraControlOptions | undefined>(undefined);
-
-    useEffect(() => {
-        if (open) {
-            setGenerationConfig(config);
-            setCameraControl(undefined);
-        }
-    }, [config, open]);
-
-    const handleConfigChange = (key: "quality" | "imageResolution" | "imageParameters" | "size" | "transparentBackground" | "count", value: string) => {
-        setGenerationConfig((current) => ({ ...current, [key]: value }));
-    };
-
-    const handleModelChange = (model: string) => {
-        setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }));
-    };
 
     const imageModel = generationConfig.imageModel || generationConfig.model;
 

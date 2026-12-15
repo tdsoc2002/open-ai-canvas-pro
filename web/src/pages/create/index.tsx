@@ -35,7 +35,7 @@ import { creationHistoryAPI } from "@/services/api/creation-history";
 import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY, type HistorySyncStatus } from "@/services/creation-history-sync";
 import { creationHistoryMedia, restoreHistoryMedia } from "@/services/creation-history-media";
 import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
-import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { imagePreferences, useCreationPreferencesStore, videoPreferences } from "@/stores/use-creation-preferences-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { useThemePack } from "@/themes/use-theme-pack";
@@ -282,6 +282,9 @@ export default function CreatePage() {
         [activeId, conversations],
     );
     const preferredModel = mode === "text" ? config.textModel : mode === "image" ? config.imageModel : config.videoModel;
+    const transparentBackground = useCreationPreferencesStore((state) => imagePreferences(state.preferences, preferredModel)?.transparentBackground) ?? config.transparentBackground;
+    const videoGenerateAudio = useCreationPreferencesStore((state) => videoPreferences(state.preferences, preferredModel)?.videoGenerateAudio) ?? config.videoGenerateAudio;
+    const videoWatermark = useCreationPreferencesStore((state) => videoPreferences(state.preferences, preferredModel)?.videoWatermark) ?? config.videoWatermark;
     const hasPrompt = Boolean(prompt.trim());
     const modelRequirements = useMemo<ModelRequirements>(() => {
         const imageCount = attachments.filter(isImageAttachment).length;
@@ -303,28 +306,28 @@ export default function CreatePage() {
             imageSize: mode === "image" ? ratio : undefined,
             options:
                 mode === "image"
-                    ? (imageParameterRequest(modelCapabilityConfigFor(config, preferredModel).image!, { ...config, size: ratio, imageResolution, quality, count, imageParameters }) ?? {
+                    ? (imageParameterRequest(modelCapabilityConfigFor(config, preferredModel).image!, { ...config, size: ratio, imageResolution, quality, count, imageParameters, transparentBackground }) ?? {
                           size: ratio,
                           imageResolution,
                           quality,
                           count: Number(count),
-                          transparentBackground: config.transparentBackground === "true",
+                          transparentBackground: transparentBackground === "true",
                       })
                     : mode === "video"
                       ? { size: ratio, videoSeconds: Number(seconds), vquality: videoQuality }
                       : {},
         };
-    }, [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, videoQuality]);
+    }, [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, transparentBackground, mode, quality, ratio, seconds, videoQuality]);
     const selectedModel = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
     const videoReferenceIssue = mode === "video" && selectedModel ? modelCompatibilityError(config, selectedModel, modelRequirements) : "";
     const generationConfig = useMemo(
         () =>
             mode === "video"
-                ? creationVideoConfig(config, selectedModel, { ratio, seconds, videoQuality })
+                ? creationVideoConfig({ ...config, videoGenerateAudio, videoWatermark }, selectedModel, { ratio, seconds, videoQuality })
                 : mode === "image"
-                  ? { ...config, model: selectedModel, imageModel: selectedModel, size: ratio, quality, imageResolution, imageParameters, count }
+                  ? { ...config, model: selectedModel, imageModel: selectedModel, size: ratio, quality, imageResolution, imageParameters, transparentBackground, count }
                   : config,
-        [config, mode, ratio, seconds, selectedModel, videoQuality, quality, imageResolution, imageParameters, count],
+        [config, mode, ratio, seconds, selectedModel, videoQuality, quality, imageResolution, imageParameters, transparentBackground, videoGenerateAudio, videoWatermark, count],
     );
     const imageProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).image!, [config, selectedModel]);
     const videoProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).video!, [config, selectedModel]);
@@ -391,24 +394,14 @@ export default function CreatePage() {
     useEffect(() => {
         if (!composerPreferencesHydrated || composerPreferencesInitialized) return;
         const saved = useCreationPreferencesStore.getState().preferences;
-        const nextMode = saved.mode || defaultCreationMode;
-        setMode(nextMode);
-        if (nextMode === "image" && saved.image) {
-            if (saved.image.ratio) setRatio(saved.image.ratio);
-            if (saved.image.quality) setQuality(saved.image.quality);
-            if (saved.image.count) setCount(saved.image.count);
-        }
-        if (nextMode === "video" && saved.video) {
-            if (saved.video.ratio) setRatio(saved.video.ratio);
-            if (saved.video.seconds) setSeconds(saved.video.seconds);
-            if (saved.video.videoQuality) setVideoQuality(saved.video.videoQuality);
-        }
+        setMode(saved.mode || defaultCreationMode);
         setComposerPreferencesInitialized(true);
     }, [composerPreferencesHydrated, composerPreferencesInitialized]);
 
     useEffect(() => {
         if (!composerPreferencesHydrated || !composerPreferencesInitialized || mode !== "image") return;
-        const saved = useCreationPreferencesStore.getState().preferences.image;
+        const saved = imagePreferences(useCreationPreferencesStore.getState().preferences, selectedModel);
+        const preferredCount = saved?.count || config.count;
         // 优先恢复用户上次选择；只有当前模型不支持该值时，normalizeImageValue 才回退到模型默认值。
         const normalized = normalizeImageValue(
             imageProfile,
@@ -417,7 +410,7 @@ export default function CreatePage() {
                 quality: saved?.quality || imageProfile.quality.default,
                 imageResolution: saved?.imageResolution,
                 imageParameters: saved?.imageParameters,
-                count: saved?.count || count,
+                count: preferredCount,
             },
             resolveModelRequestConfig(config, selectedModel).interfaceType,
         );
@@ -426,12 +419,12 @@ export default function CreatePage() {
         setImageResolution(normalized.imageResolution || imageProfile.resolution.default);
         setImageParameters(normalized.imageParameters || "{}");
         // 恢复上次张数时按账号同时任务数 clamp，不再被单模型 maxOutputs(=1) 压回 1。
-        setCount(String(Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(saved?.count || count)) || 1))));
+        setCount(String(Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(preferredCount)) || 1))));
     }, [composerPreferencesHydrated, composerPreferencesInitialized, mode, selectedModel, imageProfile]);
 
     useEffect(() => {
         if (!composerPreferencesHydrated || !composerPreferencesInitialized || mode !== "video") return;
-        const saved = useCreationPreferencesStore.getState().preferences.video;
+        const saved = videoPreferences(useCreationPreferencesStore.getState().preferences, selectedModel);
         // 恢复旧消息或偏好时使用与最终提交相同的目标协议适配。
         const normalized = creationVideoSettings(config, selectedModel, saved);
         setSeconds(normalized.seconds);
@@ -794,28 +787,28 @@ export default function CreatePage() {
 
     const setComposerRatio = (value: string) => {
         setRatio(value);
-        if (mode === "image") rememberImageSettings({ ratio: value });
-        if (mode === "video") rememberVideoSettings({ ratio: value });
+        if (mode === "image") rememberImageSettings(selectedModel, { ratio: value });
+        if (mode === "video") rememberVideoSettings(selectedModel, { ratio: value });
     };
     const setComposerSeconds = (value: string) => {
         setSeconds(value);
-        if (mode === "video") rememberVideoSettings({ seconds: value });
+        if (mode === "video") rememberVideoSettings(selectedModel, { seconds: value });
     };
     const setComposerQuality = (value: string) => {
         setQuality(value);
-        if (mode === "image") rememberImageSettings({ quality: value });
+        if (mode === "image") rememberImageSettings(selectedModel, { quality: value });
     };
     const setComposerImageResolution = (value: string) => {
         setImageResolution(value);
-        if (mode === "image") rememberImageSettings({ imageResolution: value });
+        if (mode === "image") rememberImageSettings(selectedModel, { imageResolution: value });
     };
     const setComposerVideoQuality = (value: string) => {
         setVideoQuality(value);
-        if (mode === "video") rememberVideoSettings({ videoQuality: value });
+        if (mode === "video") rememberVideoSettings(selectedModel, { videoQuality: value });
     };
     const setComposerCount = (value: string) => {
         setCount(value);
-        if (mode === "image") rememberImageSettings({ count: value });
+        if (mode === "image") rememberImageSettings(selectedModel, { count: value });
     };
 
     const externalLibraryItems = useMemo<AssetLibraryPickerItem[]>(
@@ -1614,8 +1607,8 @@ export default function CreatePage() {
         setQuality(nextSettings.quality);
         setVideoQuality(nextSettings.videoQuality);
         setCount(nextSettings.count);
-        if (nextMode === "image") rememberImageSettings({ ratio: nextSettings.ratio, quality: nextSettings.quality, count: nextSettings.count });
-        if (nextMode === "video") rememberVideoSettings({ ratio: nextSettings.ratio, seconds: nextSettings.seconds, videoQuality: nextSettings.videoQuality });
+        if (nextMode === "image") rememberImageSettings(item.model || config.imageModel, { ratio: nextSettings.ratio, quality: nextSettings.quality, count: nextSettings.count });
+        if (nextMode === "video") rememberVideoSettings(item.model || config.videoModel, { ratio: nextSettings.ratio, seconds: nextSettings.seconds, videoQuality: nextSettings.videoQuality });
     };
 
     const retryFailedMessage = async (item: CreationMessage, index: number) => {
@@ -1763,9 +1756,9 @@ export default function CreatePage() {
         imageParameters,
         setImageParameters: (value: string) => {
             setImageParameters(value);
-            rememberImageSettings({ model: selectedModel, imageParameters: value });
+            rememberImageSettings(selectedModel, { imageParameters: value });
         },
-        setTransparentBackground: (value: string) => useConfigStore.getState().updateConfig("transparentBackground", value),
+        setTransparentBackground: (value: string) => rememberImageSettings(selectedModel, { transparentBackground: value }),
         setVideoQuality: setComposerVideoQuality,
         count,
         setCount: setComposerCount,

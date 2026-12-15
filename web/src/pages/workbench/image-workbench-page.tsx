@@ -30,7 +30,7 @@ import { quoteModel } from "@/services/api/logical-models";
 import { resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { capabilitySupportedModes, createWorkbenchTask, listWorkbenchTasks, listWorkbenchTools, resolveWorkbenchResourceURL, type WorkbenchKind, type WorkbenchPromptPreset, type WorkbenchReferenceSlot, type WorkbenchTool } from "@/services/api/workbench";
-import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { imagePreferences, useCreationPreferencesStore, videoPreferences } from "@/stores/use-creation-preferences-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 
@@ -201,7 +201,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const preferencesHydrated = useCreationPreferencesStore((state) => state.hydrated);
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
     const rememberVideoSettings = useCreationPreferencesStore((state) => state.rememberVideoSettings);
-    const [settingsReady, setSettingsReady] = useState(false);
     const [ratio, setRatio] = useState(kind === "image" ? "1:1" : "16:9");
     const [quality, setQuality] = useState("auto");
     const [imageResolution, setImageResolution] = useState("auto");
@@ -239,6 +238,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     // 与创作页同一份可选目录。系统渠道模型通常没有 logicalModelId，不能据此滤成空列表。
     const models = useMemo(() => selectableModelsByCapability(config, capability), [capability, config]);
     const selectedModel = models.includes(configuredModel) ? configuredModel : models[0] || "";
+    const videoGenerateAudio = useCreationPreferencesStore((state) => videoPreferences(state.preferences, selectedModel)?.videoGenerateAudio) ?? config.videoGenerateAudio;
+    const videoWatermark = useCreationPreferencesStore((state) => videoPreferences(state.preferences, selectedModel)?.videoWatermark) ?? config.videoWatermark;
     const profile = useMemo(() => modelCapabilityConfigFor(config, selectedModel), [config, selectedModel]);
     const imageProfile = profile.image;
     const videoProfile = profile.video;
@@ -275,9 +276,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const composerConfig = useMemo(
         () =>
             kind === "video" && selectedModel
-                ? creationVideoConfig(config, selectedModel, { ratio, seconds, videoQuality })
+                ? creationVideoConfig({ ...config, videoGenerateAudio, videoWatermark }, selectedModel, { ratio, seconds, videoQuality })
                 : { ...config, model: selectedModel, imageModel: selectedModel, size: ratio, quality, imageResolution, count: String(plan[0] || 1) },
-        [config, imageResolution, kind, plan, quality, ratio, seconds, selectedModel, videoQuality],
+        [config, imageResolution, kind, plan, quality, ratio, seconds, selectedModel, videoQuality, videoGenerateAudio, videoWatermark],
     );
 
     const loadDirectory = useCallback(
@@ -306,44 +307,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     // ---------- 设置恢复：保留兼容值，按所选模型自动适配 ----------
     useEffect(() => {
-        if (!preferencesHydrated || settingsReady || !imageProfile || !videoProfile) return;
-        const saved = useCreationPreferencesStore.getState().preferences;
-        if (kind === "image") {
-            const normalized = normalizeImageValue(
-                imageProfile,
-                {
-                    size: saved.image?.ratio || imageProfile.size.default,
-                    quality: saved.image?.quality || imageProfile.quality.default,
-                    imageResolution: saved.image?.imageResolution,
-                    count: "1",
-                },
-                resolveModelRequestConfig(config, selectedModel).interfaceType,
-            );
-            setRatio(normalized.size);
-            setQuality(normalized.quality);
-            setImageResolution(normalized.imageResolution || imageProfile.resolution.default || "auto");
-            // 批量数量可以超过模型单次张数（会拆成多个任务），不能用单任务上限收敛。
-            setCount(Math.max(1, Math.floor(Number(saved.image?.count)) || 1));
-        } else {
-            const normalized = normalizeVideoValue(
-                videoProfile,
-                {
-                    seconds: saved.video?.seconds || String(videoProfile.duration.default),
-                    ratio: saved.video?.ratio || videoProfile.defaultRatio,
-                    resolution: saved.video?.videoQuality || videoProfile.defaultResolution,
-                },
-                resolveModelRequestConfig(config, selectedModel).interfaceType,
-            );
-            setSeconds(normalized.seconds);
-            setRatio(normalized.ratio);
-            setVideoQuality(normalized.resolution.replace(/p$/i, ""));
-        }
-        setSettingsReady(true);
-    }, [imageProfile, kind, preferencesHydrated, settingsReady, videoProfile]);
-
-    useEffect(() => {
-        if (!settingsReady || kind !== "image" || !imageProfile) return;
-        const saved = useCreationPreferencesStore.getState().preferences.image;
+        if (!preferencesHydrated || kind !== "image" || !imageProfile) return;
+        const saved = imagePreferences(useCreationPreferencesStore.getState().preferences, selectedModel);
         const normalized = normalizeImageValue(
             imageProfile,
             {
@@ -357,12 +322,13 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setRatio(normalized.size);
         setQuality(normalized.quality);
         setImageResolution(normalized.imageResolution || imageProfile.resolution.default || "auto");
+        setCount(Math.max(1, Math.floor(Number(saved?.count)) || 1));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [imageProfile, kind, selectedModel, settingsReady]);
+    }, [imageProfile, kind, selectedModel, preferencesHydrated]);
 
     useEffect(() => {
-        if (!settingsReady || kind !== "video" || !videoProfile) return;
-        const saved = useCreationPreferencesStore.getState().preferences.video;
+        if (!preferencesHydrated || kind !== "video" || !videoProfile) return;
+        const saved = videoPreferences(useCreationPreferencesStore.getState().preferences, selectedModel);
         const normalized = normalizeVideoValue(
             videoProfile,
             {
@@ -375,7 +341,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setSeconds(normalized.seconds);
         setRatio(normalized.ratio);
         setVideoQuality(normalized.resolution.replace(/p$/i, ""));
-    }, [kind, selectedModel, settingsReady, videoProfile]);
+        setCount(Math.max(1, Math.floor(Number(saved?.count)) || 1));
+    }, [kind, selectedModel, preferencesHydrated, videoProfile]);
 
     // ---------- 报价：按拆分后的每个任务分别报价再求和 ----------
     const imageRequest = useMemo(() => {
@@ -913,20 +880,21 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     // ---------- 参数 ----------
     const updateImageSettings = (size: string, nextQuality?: string, nextResolution?: string) => {
         setRatio(size);
-        rememberImageSettings({ ratio: size });
+        rememberImageSettings(selectedModel, { ratio: size });
         if (nextQuality) {
             setQuality(nextQuality);
-            rememberImageSettings({ quality: nextQuality });
+            rememberImageSettings(selectedModel, { quality: nextQuality });
         }
         if (nextResolution) {
             setImageResolution(nextResolution);
-            rememberImageSettings({ imageResolution: nextResolution });
+            rememberImageSettings(selectedModel, { imageResolution: nextResolution });
         }
     };
 
-    const changeCount = (value: number) => {
+    const changeCount = (value: number, model = selectedModel) => {
         setCount(value);
-        if (kind === "image") rememberImageSettings({ count: String(value) });
+        if (kind === "image") rememberImageSettings(model, { count: String(value) });
+        else rememberVideoSettings(model, { count: String(value) });
     };
 
     const resetComposer = () => {
@@ -937,8 +905,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setPreset(null);
         setPresetPending(null);
         setPrompt("");
-        setCount(1);
-        if (kind === "image") rememberImageSettings({ count: "1" });
+        changeCount(1);
         setRatio(kind === "image" ? imageProfile?.size.default || "1:1" : videoProfile?.defaultRatio || "16:9");
         setQuality(imageProfile?.quality.default || "auto");
         setImageResolution(imageProfile?.resolution.default || "auto");
@@ -1211,6 +1178,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const restoredTool = snapshot.toolId ? tools.find((item) => item.id === snapshot.toolId) || null : null;
         const restoredPreset = restoredTool && snapshot.presetId ? restoredTool.presets.find((item) => item.id === snapshot.presetId) || null : null;
         const parameters = snapshot.parameters;
+        const restoredModel = first.model ? models.find((item) => item === first.model || modelOptionName(item) === first.model) : undefined;
+        const targetModel = restoredModel || selectedModel;
         if (kind === "image") {
             const restoredRatio = typeof parameters.size === "string" ? parameters.size : ratio;
             const restoredQuality = typeof parameters.quality === "string" ? parameters.quality : quality;
@@ -1218,7 +1187,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             setRatio(restoredRatio);
             setQuality(restoredQuality);
             setImageResolution(restoredResolution);
-            rememberImageSettings({ ratio: restoredRatio, quality: restoredQuality, imageResolution: restoredResolution });
+            rememberImageSettings(targetModel, { ratio: restoredRatio, quality: restoredQuality, imageResolution: restoredResolution });
         } else {
             const restoredSeconds = parameters.seconds != null ? String(parameters.seconds) : seconds;
             const restoredRatio = typeof parameters.ratio === "string" ? parameters.ratio : ratio;
@@ -1226,13 +1195,16 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             setSeconds(restoredSeconds);
             setRatio(restoredRatio);
             setVideoQuality(restoredQuality);
-            rememberVideoSettings({ seconds: restoredSeconds, ratio: restoredRatio, videoQuality: restoredQuality });
-            if (typeof parameters.generateAudio === "boolean") updateConfig("videoGenerateAudio", String(parameters.generateAudio));
-            if (typeof parameters.watermark === "boolean") updateConfig("videoWatermark", String(parameters.watermark));
+            rememberVideoSettings(targetModel, {
+                seconds: restoredSeconds,
+                ratio: restoredRatio,
+                videoQuality: restoredQuality,
+                ...(typeof parameters.generateAudio === "boolean" ? { videoGenerateAudio: String(parameters.generateAudio) } : {}),
+                ...(typeof parameters.watermark === "boolean" ? { videoWatermark: String(parameters.watermark) } : {}),
+            });
         }
         const total = Math.max(1, batch.counts.total || batch.tasks.length);
-        changeCount(Math.min(batchLimit, total));
-        const restoredModel = first.model ? models.find((item) => item === first.model || modelOptionName(item) === first.model) : undefined;
+        changeCount(Math.min(batchLimit, total), targetModel);
         if (restoredModel) {
             updateConfig(kind === "image" ? "imageModel" : "videoModel", restoredModel);
             updateConfig("model", restoredModel);
@@ -1437,7 +1409,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const videoRatios = kind === "video" && videoProfile ? videoRatioOptions(videoProfile.ratios) : [];
     const changeVideoRatio = (value: string) => {
         setRatio(value);
-        rememberVideoSettings({ ratio: value });
+        rememberVideoSettings(selectedModel, { ratio: value });
     };
 
     const imageSizeField = imageProfile?.parameters?.find((field) => field.name === "size");
@@ -1478,7 +1450,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         wrap={studioLayout}
                         onChange={(value) => {
                             setQuality(value);
-                            rememberImageSettings({ quality: value });
+                            rememberImageSettings(selectedModel, { quality: value });
                         }}
                     />
                 ) : null}
@@ -1492,7 +1464,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         options={videoProfile.resolutions.toSorted(compareVideoResolutions).map((value) => ({ value: value.replace(/p$/i, ""), label: value }))}
                         onChange={(value) => {
                             setVideoQuality(value);
-                            rememberVideoSettings({ videoQuality: value });
+                            rememberVideoSettings(selectedModel, { videoQuality: value });
                         }}
                     />
                 ) : null}
@@ -1522,17 +1494,17 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         options={durationOptions}
                         onChange={(value) => {
                             setSeconds(value);
-                            rememberVideoSettings({ seconds: value });
+                            rememberVideoSettings(selectedModel, { seconds: value });
                         }}
                     />
                 ) : null}
                 <SwitchRow
                     items={[
                         ...(videoProfile.generateAudio.supported
-                            ? [{ key: "audio", label: "生成音频", detail: "同步生成环境音或配乐", checked: config.videoGenerateAudio === "true", onChange: (value: boolean) => updateConfig("videoGenerateAudio", String(value)) }]
+                            ? [{ key: "audio", label: "生成音频", detail: "同步生成环境音或配乐", checked: videoGenerateAudio === "true", onChange: (value: boolean) => rememberVideoSettings(selectedModel, { videoGenerateAudio: String(value) }) }]
                             : []),
                         ...(videoProfile.watermark.supported
-                            ? [{ key: "watermark", label: "添加水印", detail: "投放素材建议关闭", checked: config.videoWatermark === "true", onChange: (value: boolean) => updateConfig("videoWatermark", String(value)) }]
+                            ? [{ key: "watermark", label: "添加水印", detail: "投放素材建议关闭", checked: videoWatermark === "true", onChange: (value: boolean) => rememberVideoSettings(selectedModel, { videoWatermark: String(value) }) }]
                             : []),
                     ]}
                 />

@@ -14,6 +14,8 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { useCanvasPromptPreferencesStore } from "@/stores/canvas/use-canvas-prompt-preferences-store";
 import { CanvasPromptFontSizeControl } from "./canvas-prompt-font-size-control";
 import { CanvasToolComposer } from "./canvas-tool-composer";
+import { availableCanvasModel } from "@/lib/canvas/canvas-tool-preferences";
+import { useCanvasToolPreference } from "./use-canvas-tool-preference";
 
 export type CanvasImageLayerDecompositionPayload = {
     prompt: string;
@@ -47,23 +49,16 @@ export function CanvasNodeLayerDecompositionDialog({
 }) {
     const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
     const [measuredSize, setMeasuredSize] = useState<{ width: number; height: number }>();
-    const [generationConfig, setGenerationConfig] = useState<AiConfig>(config);
-    const [plannerModel, setPlannerModel] = useState("");
+    const [preferredModel, selectModel] = useCanvasToolPreference("layer-extraction-model");
+    const [preferredPlanner, setPlannerModel] = useCanvasToolPreference("layer-planner-model");
     const [regions, setRegions] = useState<Array<[number, number, number, number]>>([]);
     const [drawing, setDrawing] = useState<{ x: number; y: number } | null>(null);
     const [draft, setDraft] = useState<[number, number, number, number] | null>(null);
     const fontSize = useCanvasPromptPreferencesStore((state) => state.fontSize);
     const imageFrameRef = useRef<HTMLDivElement>(null);
-    const configRef = useRef(config);
-    configRef.current = config;
 
     useEffect(() => {
         if (!open) return;
-        const current = configRef.current;
-        const models = [current.imageModel, current.model, ...selectableModelsByCapability(current, "image")];
-        const model = models.find((value) => supportsLayerDecomposition(current, value || "")) || models.find((value) => supportsExperimentalLayerExtraction(current, value || "")) || "";
-        setGenerationConfig({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) });
-        setPlannerModel([current.textModel, ...selectableModelsByCapability(current, "text")].find((value) => value && !imageLayerPlannerError(current, value)) || "");
         setPrompt(DEFAULT_PROMPT);
         setMeasuredSize(undefined);
         setRegions([]);
@@ -71,8 +66,12 @@ export function CanvasNodeLayerDecompositionDialog({
         setDraft(null);
     }, [dataUrl, open]);
 
-    const selectedModel = generationConfig.imageModel || generationConfig.model;
-    const supported = supportsLayerDecomposition(config, selectedModel) || supportsExperimentalLayerExtraction(config, selectedModel);
+    const models = [config.imageModel, config.model, ...selectableModelsByCapability(config, "image")];
+    const supportsExtraction = (model: string) => supportsLayerDecomposition(config, model) || supportsExperimentalLayerExtraction(config, model);
+    const remembered = availableCanvasModel(config, "image", preferredModel);
+    const selectedModel = remembered && supportsExtraction(remembered) ? remembered : models.find((value) => supportsLayerDecomposition(config, value)) || models.find((value) => supportsExperimentalLayerExtraction(config, value)) || "";
+    const plannerModel = [availableCanvasModel(config, "text", preferredPlanner), config.textModel, ...selectableModelsByCapability(config, "text")].find((value) => value && !imageLayerPlannerError(config, value)) || "";
+    const supported = supportsExtraction(selectedModel);
     const plannerError = imageLayerPlannerError(config, plannerModel);
     const outputSize = imageLayerOutputSize(config, selectedModel, sourceSize || measuredSize);
     const outputSizeError = supported && !outputSize ? "所选模型没有支持原图比例的尺寸，或源图尺寸尚未读取；请更换模型或重新打开图片" : "";
@@ -211,9 +210,9 @@ export function CanvasNodeLayerDecompositionDialog({
                                     showConfiguredModelName
                                     showSelectedPrice={false}
                                     placeholder="选择图层拆分模型"
-                                    modelFilter={(model) => supportsLayerDecomposition(config, model) || supportsExperimentalLayerExtraction(config, model)}
+                                    modelFilter={supportsExtraction}
                                     onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                                    onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))}
+                                    onChange={selectModel}
                                 />
                                 {!supported ? (
                                     <p role="alert" className="text-xs text-red-500">
@@ -239,14 +238,13 @@ export function CanvasNodeLayerDecompositionDialog({
                                     const selectedPrompt = regions.length
                                         ? `${scopePrompt}\n\n重点处理用户框选的区域。选区坐标（图像 0-1000 坐标系）：${regions.map((region, index) => `区域${index + 1} <bbox>${region.join(" ")}</bbox>`).join("；")}`
                                         : scopePrompt;
-                                    const models = [config.imageModel, config.model, ...selectableModelsByCapability(config, "image")];
                                     onConfirm({
                                         prompt: selectedPrompt,
                                         plannerModel,
                                         regions,
                                         independentMaterials: false,
                                         backgroundRemovalModel: models.find((value) => supportsExperimentalLayerExtraction(config, value || "") && !supportsLayerDecomposition(config, value || "")),
-                                        generationConfig: { model: selectedModel, imageModel: selectedModel, size: outputSize, quality: generationConfig.quality },
+                                        generationConfig: { model: selectedModel, imageModel: selectedModel, size: outputSize, quality: defaultImageParamsForModel(config, selectedModel).quality },
                                     });
                                 }}
                             />
