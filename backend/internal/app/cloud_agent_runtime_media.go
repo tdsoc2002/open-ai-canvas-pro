@@ -43,6 +43,9 @@ func cloudAgentMediaCall(call cloudAgentCall) cloudAgentCall {
 func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *cloudAgentRuntime, req CreateTaskRequest, media *cloudAgentMediaPlan) error {
 	orders, err := s.repo.BillingOrdersByTaskIDs(run.UserID, state.TaskIDs)
 	if err != nil {
+		if media == nil {
+			return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, "billing", err)
+		}
 		return err
 	}
 	remaining := int64(math.Floor(state.Request.Budget.MaxCredits * float64(CreditScale)))
@@ -50,12 +53,22 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		remaining -= order.AmountMicrocredits
 	}
 	if remaining < 0 {
+		if media == nil {
+			return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, "billing", kernel.QuotaExceeded("Agent 累计预算已耗尽"))
+		}
 		return s.failCloudAgent(run, state, "Agent 累计预算已耗尽")
 	}
 	var prepared *cloudAgentPreparedMedia
-	canvasOwnerID, err := cloudAgentCanvasOwner(s.repo, run.UserID)
+	canvasOwnerID := run.UserID
+	member, err := cloudAgentWorkspaceMember(s.repo, run.UserID)
 	if err != nil {
+		if media == nil {
+			return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, "project", err)
+		}
 		return err
+	}
+	if member != nil {
+		canvasOwnerID = model.TeamContentKey(member.TeamID)
 	}
 	approvalID, generationID := "", ""
 	if media != nil {
@@ -87,15 +100,10 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 	prepare := &creationTaskPreparation{}
 	req.admission = &taskAdmission{ID: cloudAgentID(run.UserID, fmt.Sprintf("%s:task:%d", run.ID, len(state.TaskIDs))), MaxCharge: remaining, AgentRunID: run.ID, GenerationID: generationID, ApprovalID: approvalID}
 	req.creationPrepare = prepare
-	var member *model.TeamMembership
 	var task *model.Task
 	if media != nil {
 		task, err = s.admitCloudAgentMediaTask(run.UserID, req)
 	} else {
-		member, err = cloudAgentWorkspaceMember(s.repo, run.UserID)
-		if err != nil {
-			return err
-		}
 		actorID := run.UserID
 		if member != nil {
 			actorID = member.UserID
@@ -107,7 +115,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		if media != nil {
 			return s.cloudAgentMediaError(run, state, "admission", false, false, err)
 		}
-		return s.failCloudAgent(run, state, cloudAgentSafeToolError(err))
+		return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, prepare.phase, err)
 	}
 	var input map[string]any
 	if err = json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
@@ -142,17 +150,17 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		return err
 	}
 	task.InputJSON = string(raw)
-	if member != nil {
+	if media == nil && member != nil {
 		order := prepare.Order
 		if order == nil || order.Capability != "text" || !repository.SupportsTeamGenerationBilling(order.Capability, order.BillingMode) {
-			return s.failCloudAgent(run, state, "模型不支持团队积分封顶")
+			return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, "billing", BadAuthRequest("模型不支持团队积分封顶"))
 		}
 		order.TeamID, order.MembershipID = member.TeamID, member.ID
 		order.Scene, order.BillingAccountID = "team_text", model.TeamMemberCreditAccountID(member.ID)
 		if state.Request.CanvasID != "" {
 			canvas, err := s.repo.CanvasProjectMetadataForUser(canvasOwnerID, state.Request.CanvasID)
 			if err != nil {
-				return s.failCloudAgent(run, state, "当前团队画布不可访问")
+				return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, "project", err)
 			}
 			order.TeamCostAttribution = model.TeamOrderAttribution(canvas.ID, canvas.Title, nil)
 		}
@@ -236,7 +244,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 	})
 	if state.Request.TeamWorkspace && errors.Is(err, repository.ErrInsufficientCredits) {
 		if media == nil {
-			return s.failCloudAgent(run, state, "当前团队可用额度不足")
+			return cloudAgentStepAdmissionFailure(run.ID, state.Step+1, "billing", teamError(409, "team_credits_insufficient", "当前团队可用额度不足"))
 		}
 		err = teamError(409, "team_credits_insufficient", "当前团队可用额度不足")
 	}

@@ -193,6 +193,11 @@ func (s *Service) wakeCloudAgentScheduler() {
 
 func (s *Service) advanceCloudAgent(run *model.CloudAgentExecution) (err error) {
 	defer func() {
+		var admission *cloudAgentStepAdmissionError
+		if errors.As(err, &admission) {
+			s.failPiRunner(run.ID, run.UserID, admission)
+			return
+		}
 		if errors.Is(err, errCloudAgentCheckpoint) {
 			message := "Agent 运行状态保存失败，本轮已停止；已有任务结果保留在任务中心"
 			var checkpointErr *cloudAgentCheckpointError

@@ -30,6 +30,7 @@ type taskAdmission struct {
 // 这是常规模型生成任务的写入口：客户端只提交创作意图，模型、渠道、协议和计价信息必须由服务端目录重新解析，
 // 以保证“可展示的模型”与“实际执行及扣费的模型”来自同一份有效配置。
 func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task, error) {
+	req.creationPrepare.enter("input")
 	if req.admission == nil && (strings.HasPrefix(req.Operation, "cloud_agent") || req.Input["cloudAgent"] != nil) {
 		return nil, BadAuthRequest("Agent 任务必须通过 Agent 接口创建")
 	}
@@ -129,6 +130,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 
 	logicalModelID := strings.TrimSpace(req.LogicalModelID)
+	req.creationPrepare.enter("model_selection")
 	frontendEnabled, err := s.FeatureEnabled(FeatureFrontendModels)
 	if err != nil {
 		return nil, err
@@ -172,6 +174,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if containsInlineMediaDataURL(normalizedInput) {
 		return nil, BadAuthRequest("任务输入不能包含内嵌媒体，请先上传到资源存储")
 	}
+	req.creationPrepare.enter("capacity")
 	policy, err := s.RuntimePolicy()
 	if err != nil {
 		return nil, err
@@ -208,6 +211,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	} else {
 		task.ChannelModelID = stringValue(inputConfigValue(normalizedInput, "channelModelId"))
 	}
+	req.creationPrepare.enter("protocol")
 	task.ProtocolBindingJSON, err = s.captureTaskProtocolBinding(normalizedInput, selected)
 	if err != nil {
 		return nil, err
@@ -232,6 +236,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		task.Model = routed.LogicalModel.Code
 		task.Provider = "managed"
 	}
+	req.creationPrepare.enter("project")
 	if err := s.ensureTaskProjectActive(userID, req.ProjectID); err != nil {
 		return nil, err
 	}
@@ -255,6 +260,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		}
 		return taskForOutput(task), nil
 	}
+	req.creationPrepare.enter("billing")
 	billingOrder, err := s.taskBillingOrder(userID, &task, normalizedInput, imageUpscale)
 	if err != nil {
 		return nil, err
@@ -273,6 +279,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		}
 	}
 	if req.creationPrepare != nil {
+		req.creationPrepare.phase = "encode"
 		encoded, encodeErr := json.Marshal(normalizedInput)
 		if encodeErr != nil {
 			return nil, encodeErr

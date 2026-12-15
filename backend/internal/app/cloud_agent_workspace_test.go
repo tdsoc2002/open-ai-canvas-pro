@@ -1,13 +1,116 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
+
+func TestTeamAgentStepAdmissionAfterCanvasRead(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		failure    error
+		failures   int
+		wantReason string
+	}{
+		{"temporary", context.DeadlineExceeded, 1, ""},
+		{"permanent", BadAuthRequest("任务队列已满"), 1, "invalid_argument"},
+		{"exhausted", context.DeadlineExceeded, cloudAgentModelStepRetries + 1, string(agentModelFailureTimeout)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, db := newTeamGenerationTestService(t)
+			s.legacyCloudAgentRootTask = false
+			s.cloudAgentModelRetryBase = time.Millisecond
+			req := agentTestRequest()
+			if err := db.Create(&model.CanvasProject{ID: req.CanvasID, UserID: model.TeamContentKey("team"), PayloadJSON: `{"nodes":[],"connections":[]}`}).Error; err != nil {
+				t.Fatal(err)
+			}
+			owner, err := s.CloudAgentWorkspaceKey("worker", "team")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := s.CreateCloudAgentRun(owner, req, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			messages := []map[string]any{{"role": "user", "content": req.Prompt}}
+			interjectionModelStep(t, s, db, owner, run.ID, messages, `{"toolCalls":[{"id":"read-1","type":"function","function":{"name":"canvas_get_state","arguments":"{}"}}]}`)
+			record, err := s.repo.CloudAgent(owner, run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, err := cloudAgentDecode(record)
+			if err != nil || len(state.Calls) != 1 {
+				t.Fatalf("missing read call: %v", err)
+			}
+			if _, err := s.executeCloudAgentRuntimeTool(t.Context(), owner, run.ID, state.Calls[0]); err != nil {
+				t.Fatal(err)
+			}
+
+			// 只在第二步预检查询活动任务数量时注入错误。
+			injected := 0
+			if err := db.Callback().Query().Before("gorm:query").Register("test:step_admission", func(tx *gorm.DB) {
+				_, task := tx.Statement.Model.(*model.Task)
+				_, count := tx.Statement.Dest.(*int64)
+				if task && count && injected < tc.failures {
+					injected++
+					tx.AddError(tc.failure)
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantReason == "" {
+				interjectionModelStep(t, s, db, owner, run.ID, messages, `{"text":"继续","toolCalls":[]}`)
+			} else {
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				_, err = s.cloudAgentPiModel(ctx, owner, run.ID, interjectionModelPayload(t, messages))
+				var admission *cloudAgentStepAdmissionError
+				if !errors.As(err, &admission) || admission.reason != tc.wantReason || admission.step != 2 || admission.phase != "capacity" {
+					t.Fatalf("unexpected failure: %v", err)
+				}
+				if tc.name == "permanent" && (admission.retryable || !strings.Contains(err.Error(), "任务队列已满")) {
+					t.Fatalf("unexpected rejection: %+v", admission)
+				}
+			}
+			record, err = s.repo.CloudAgent(owner, run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, err = cloudAgentDecode(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reads, failed := 0, 0
+			for _, event := range state.Events {
+				if event.Type == "tool_completed" {
+					reads++
+				}
+				if event.Type == "run_failed" {
+					failed++
+					if event.Payload["phase"] != "capacity" || event.Payload["taskSubmitted"] != false || event.Payload["reason"] != tc.wantReason {
+						t.Fatalf("missing admission diagnostic: %+v", event.Payload)
+					}
+				}
+			}
+			wantTasks, wantFailed := 1, 1
+			if tc.wantReason == "" {
+				wantTasks, wantFailed = 2, 0
+			}
+			orders, err := s.repo.BillingOrdersByTaskIDs(owner, state.TaskIDs)
+			// 任务历史还包含不计费的根任务。
+			if err != nil || injected != tc.failures || reads != 1 || failed != wantFailed || len(state.TaskIDs) != wantTasks+1 || len(orders) != wantTasks {
+				t.Fatalf("injected=%d reads=%d failures=%d tasks=%d orders=%d err=%v", injected, reads, failed, len(state.TaskIDs), len(orders), err)
+			}
+		})
+	}
+}
 
 func TestTeamAgentConcurrentRuntimeEvents(t *testing.T) {
 	svc, db := newTeamGenerationTestService(t)

@@ -126,6 +126,17 @@ func (s *Service) cloudAgentPiModel(ctx context.Context, userID, runID string, p
 			return result, nil
 		}
 		lastErr = err
+		var admission *cloudAgentStepAdmissionError
+		if errors.As(err, &admission) {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if !retryable || attempt == cloudAgentModelStepRetries {
+				s.failPiRunner(runID, userID, admission)
+				return nil, admission
+			}
+			continue
+		}
 		if !retryable {
 			if agentModelErrorReason(err) == agentModelFailureSubmission {
 				s.failPiRunner(runID, userID, err)
@@ -326,6 +337,11 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			state.ReadLoopCount = 0
 		}
 		err = s.enqueueCloudAgentTask(run, &state, req, nil)
+		var admission *cloudAgentStepAdmissionError
+		if errors.As(err, &admission) {
+			// 从已落库的工具回执重建同一步，不重放工具，也不重试已入队的任务。
+			return nil, admission.retryable && ctx.Err() == nil, admission
+		}
 		if errors.Is(err, repository.ErrCreationConflict) {
 			state.ActiveTaskID = ""
 			if softReadGuard {

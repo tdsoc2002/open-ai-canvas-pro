@@ -198,7 +198,11 @@ func (s *Service) failPiRunner(runID, userID string, cause error) {
 				state.LastError = cause.Error()
 				cloudAgentDropInterjections(runID, "本轮已结束："+truncateRunes(cause.Error(), 120), &state)
 				payload := map[string]any{"text": cause.Error()}
-				if agentModelErrorReason(cause) == agentModelFailureSubmission {
+				var admission *cloudAgentStepAdmissionError
+				if errors.As(cause, &admission) {
+					payload["phase"], payload["step"], payload["taskSubmitted"] = admission.phase, admission.step, false
+					payload["reason"], payload["code"], payload["retryable"] = admission.reason, admission.code, admission.retryable
+				} else if agentModelErrorReason(cause) == agentModelFailureSubmission {
 					payload["reason"], payload["taskId"] = string(agentModelFailureSubmission), state.ActiveTaskID
 				}
 				state.event(runID, "run_failed", payload)

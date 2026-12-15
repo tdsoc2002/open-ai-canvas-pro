@@ -6,12 +6,68 @@
 package app
 
 import (
+	"database/sql/driver"
 	"errors"
+	"fmt"
+	"log"
 	"strings"
 	"unicode/utf8"
 
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 )
+
+// 文本任务预检尚未写入任务或冻结积分。只携带安全诊断跨越运行时边界。
+type cloudAgentStepAdmissionError struct {
+	step                   int
+	phase, reason, message string
+	code                   int
+	retryable              bool
+}
+
+func (e *cloudAgentStepAdmissionError) Error() string { return e.message }
+
+func cloudAgentStepAdmissionFailure(runID string, step int, phase string, cause error) *cloudAgentStepAdmissionError {
+	failure := &cloudAgentStepAdmissionError{step: step, phase: phase, code: kernel.CodeInternal, reason: "model_step_admission_failed"}
+	detail := map[string]string{
+		"input":           "请检查输入和引用素材",
+		"model_selection": "请检查模型是否可用以及是否支持当前输入",
+		"capacity":        "请检查任务队列和存储空间",
+		"protocol":        "请检查模型渠道的协议配置",
+		"project":         "请检查项目状态和访问权限",
+		"billing":         "请检查模型计价和本轮积分预算",
+	}[phase]
+	var appErr *AppError
+	if errors.As(cause, &appErr) {
+		failure.retryable = appErr.Retryable || appErr.Status == kernel.CodeTooManyRequests || appErr.Status == kernel.CodeUnavailable || appErr.Status == kernel.CodeTimeout
+		if appErr.Code != 0 {
+			failure.code = appErr.Code
+		} else if appErr.Status != 0 {
+			failure.code = appErr.Status
+		}
+		if appErr.Reason != "" {
+			failure.reason = string(appErr.Reason)
+		}
+		if cloudAgentSafeUserMessage(appErr.Message) {
+			detail = appErr.Message
+		}
+	} else {
+		switch reason := agentModelErrorReason(cause); reason {
+		case agentModelFailureTimeout, agentModelFailureReset, agentModelFailureRefused, agentModelFailureEOF, agentModelFailureTransient:
+			failure.reason, failure.retryable = string(reason), true
+		}
+		if errors.Is(cause, driver.ErrBadConn) {
+			failure.reason, failure.retryable = "database_connection_lost", true
+		}
+		if failure.retryable {
+			failure.code = kernel.CodeUnavailable
+			detail = "服务连接暂时异常，请稍后重试"
+		}
+	}
+	log.Printf("[Agent] model step admission failed run=%s step=%d phase=%s type=%T code=%d reason=%s retryable=%t", runID, step, phase, cause, failure.code, failure.reason, failure.retryable)
+	failure.message = fmt.Sprintf("第 %d 步文本任务未提交，%s", step, firstNonEmpty(detail, "请稍后重试"))
+	return failure
+}
 
 // Only expose known failure categories; raw provider errors can contain URLs and credentials.
 func cloudAgentModelFailure(task *model.Task) (string, string) {
