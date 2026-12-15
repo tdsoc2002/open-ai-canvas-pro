@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Slider } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { motion, useReducedMotion } from "motion/react";
-import { Camera, RotateCcw, Send, X } from "@/components/ui/icons";
+import { ArrowUp, Camera, RotateCcw, X } from "@/components/ui/icons";
 
 import { CanvasAngleScene } from "@/components/canvas/canvas-angle-scene";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
@@ -157,7 +157,7 @@ export function CanvasNodeAnglePanel({ dataUrl, onClose, onConfirm }: { dataUrl:
                     style={{ background: theme.node.activeStroke, color: theme.node.panel }}
                     onClick={() => onConfirm(params)}
                 >
-                    <Send className="size-3.5" />
+                    <ArrowUp className="size-3.5" />
                     生成新角度
                 </motion.button>
             </div>

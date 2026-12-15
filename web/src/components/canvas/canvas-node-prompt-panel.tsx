@@ -10,7 +10,6 @@ import { FileText, Frame, LoaderCircle, Maximize2, Minus, PenLine, PictureInPict
 import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
-import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, useEffectiveConfig } from "@/stores/use-config-store";
 import { canonicalGenerationMetadata, nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
 import { PROMPT_EDITOR_VIEWPORT_MARGIN } from "@/lib/canvas/canvas-prompt-editor-size";
@@ -789,8 +788,8 @@ export function CanvasNodePromptPanel({
                 shape="default"
                 size="small"
                 cost={formattedCredits}
-                costIcon={<WorkspaceCreditGiftMark className="is-compact" />}
                 costPending={costPending}
+                costTitle={quoteDescription}
                 disabled={isSubmitDisabled}
                 aria-busy={costPending}
                 label={actionLabel}

@@ -567,6 +567,7 @@ export function ComposerFooter({ model, estimate, roundEstimateUp = false, busy,
         <SubmitButton
             className="wb-submit"
             cost={cost}
+            costTitle={description}
             label={description ? `Submit (${description})` : "Submit"}
             title={disabledReason ? undefined : description}
             aria-busy={busy || undefined}
@@ -584,7 +585,7 @@ export function ComposerFooter({ model, estimate, roundEstimateUp = false, busy,
             ) : null}
             {disabledReason ? (
                 <Tooltip title={disabledReason}>
-                    <span className="wb-submit-wrap">{button}</span>
+                    <div className="wb-submit-wrap">{button}</div>
                 </Tooltip>
             ) : (
                 button

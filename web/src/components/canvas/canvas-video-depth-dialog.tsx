@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FlameFilled } from "@/components/ui/icons";
+import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Select } from "@/components/ui/base/select";
@@ -46,6 +46,8 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
     }, [creditsEnabled, quoteRequest]);
 
     const cost = creditsEnabled && quote ? formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true }) : undefined;
+    const quoteTitle = creditsEnabled && quote ? modelQuoteDescription(quote) : undefined;
+    const costPending = Boolean(creditsEnabled && !quote && !quoteError && quoteRequest);
     return (
         <AppModal
             open
@@ -53,18 +55,18 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
             title="相对深度视频"
             width={520}
             onCancel={onClose}
-            okText={cost === undefined ? "开始处理" : <span className="tabular-nums">开始处理 · {cost}</span>}
+            okText="开始处理"
             okButtonProps={{
                 disabled: !ready || (creditsEnabled && (!quote || Boolean(quoteError))),
-                icon: cost === undefined ? undefined : <FlameFilled data-slot="submit-cost-icon" aria-hidden />,
-                title: creditsEnabled && quote ? modelQuoteDescription(quote) : undefined,
+                title: quoteTitle,
                 "aria-label": cost === undefined ? undefined : `开始处理（${cost} 积分）`,
             }}
             onOk={() => ready && onConfirm({ model })}
             footer={(_, { OkBtn, CancelBtn }) => (
                 <div className="flex items-center justify-between gap-3">
-                    <span className="text-left text-xs text-muted-foreground">{creditsEnabled && !quote ? quoteError || (quoteRequest ? "正在计算积分…" : "源视频时长未知，无法报价") : ""}</span>
-                    <div className="flex shrink-0 gap-2">
+                    <span className="text-left text-xs text-muted-foreground">{creditsEnabled && !quote && !costPending ? quoteError || "源视频时长未知，无法报价" : ""}</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <SubmitCostBadge cost={cost} costPending={costPending} title={quoteTitle} />
                         <CancelBtn />
                         <OkBtn />
                     </div>

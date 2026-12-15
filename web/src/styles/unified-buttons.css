@@ -88,16 +88,46 @@
     stroke-width: var(--button-icon-stroke);
 }
 
-:root .ant-btn .ant-btn-icon > [data-slot="submit-cost-icon"] {
-    width: var(--button-icon-size);
-    height: var(--button-icon-size);
-    font-size: var(--button-icon-size);
+.submit-button-group {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--button-gap);
 }
 
-:root .ant-btn.ant-btn-sm .ant-btn-icon > [data-slot="submit-cost-icon"] {
+.submit-cost-badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-half);
+    color: color-mix(in srgb, var(--cn-text, var(--foreground)) 82%, transparent);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.submit-cost-badge [data-slot="submit-cost"] {
+    display: inline-flex;
+    align-items: center;
+}
+
+.submit-cost-badge-icon {
+    display: inline-flex;
     width: var(--button-icon-size-sm);
     height: var(--button-icon-size-sm);
-    font-size: var(--button-icon-size-sm);
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    color: oklch(0.7 0.185 45);
+}
+
+.submit-cost-badge-icon > svg,
+.submit-cost-badge-icon > [data-slot="submit-cost-icon"] {
+    width: 100%;
+    height: 100%;
 }
 
 /* 光学内边距：图标自带留白，图标一侧比文字一侧少 2px，两侧看起来才等宽。

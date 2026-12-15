@@ -674,7 +674,7 @@
     width: 100%;
     height: 100%;
 }
-:root[data-skin="joysee-minimal"] [data-slot="submit-button"] .joysee-credit-mark.is-compact {
+:root[data-skin="joysee-minimal"] :is([data-slot="submit-button"], [data-slot="submit-cost-badge"]) .joysee-credit-mark.is-compact {
     width: calc(var(--space-3) + var(--space-half));
     height: calc(var(--space-3) + var(--space-half));
     color: inherit;

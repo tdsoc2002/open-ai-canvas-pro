@@ -10,7 +10,6 @@ import { Button, Dropdown, Popover } from "antd";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
 import { Check } from "@/components/ui/icons";
-import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -802,25 +801,21 @@ export function CreationComposer(props: ComposerProps) {
                 </div>
                 <div className="creation-chat-submit-tools">
                     {props.compact ? <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} /> : null}
-                    <span className="relative inline-flex">
-                        <SubmitButton
-                            className={props.compact ? "creation-home-submit" : undefined}
-                            shape="default"
-                            size="small"
-                            cost={cost}
-                            costIcon={<WorkspaceCreditGiftMark className="is-compact" />}
-                            costPending={costPending}
-                            disabled={interactionBusy || !canSubmit}
-                            loading={showWorkingSpinner}
-                            onClick={props.onSubmit}
-                            aria-busy={showWorkingSpinner || costPending}
-                            label={props.compact && !showWorkingSpinner ? compactSubmitLabel : actionLabel}
-                            title={submitIssue || (quoteDescription ?? (!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel))}
-                        >
-                            {props.compact && props.mode === "text" && cost === undefined && !costPending && !showWorkingSpinner ? compactSubmitText : null}
-                        </SubmitButton>
-                        {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}
-                    </span>
+                    <SubmitButton
+                        className={props.compact ? "creation-home-submit" : undefined}
+                        shape="default"
+                        size="small"
+                        cost={cost}
+                        costPending={costPending}
+                        costTitle={quoteDescription}
+                        buttonOverlay={showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}
+                        disabled={interactionBusy || !canSubmit}
+                        loading={showWorkingSpinner}
+                        onClick={props.onSubmit}
+                        aria-busy={showWorkingSpinner || costPending}
+                        label={props.compact && !showWorkingSpinner ? compactSubmitLabel : actionLabel}
+                        title={submitIssue || (quoteDescription ?? (!canSubmit && !showWorkingSpinner ? "Enter a prompt to submit" : actionLabel))}
+                    />
                 </div>
             </footer>
             {props.mode === "image" || props.mode === "video" ? (

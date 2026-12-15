@@ -13233,7 +13233,6 @@
 
     :is(.canvas-node-composer-content .canvas-node-generate-button, .creation-chat-submit-tools [data-slot="submit-button"]).ant-btn {
         --composer-submit-height: var(--canvas-composer-footer-control-height, var(--space-7));
-        --button-icon-size-sm: var(--space-3);
         --button-primary-shadow: none;
         --button-primary-active-shadow: none;
         min-width: var(--composer-submit-height);
@@ -13246,9 +13245,9 @@
         line-height: var(--lh-heading) !important;
     }
 
-    :is(.canvas-node-composer-content .canvas-node-generate-button, .creation-chat-submit-tools [data-slot="submit-button"]) [data-slot="submit-cost"] {
-        display: inline-flex;
-        align-items: center;
+    :is(.canvas-node-composer-content .canvas-node-generate-button, .creation-chat-submit-tools [data-slot="submit-button"]).ant-btn.ant-btn-icon-only {
+        width: var(--composer-submit-height) !important;
+        padding-inline: 0 !important;
     }
 
     .canvas-node-composer-content {
@@ -13306,7 +13305,7 @@
         .canvas-node-composer-send-tools {
             flex: none;
             min-height: var(--canvas-composer-footer-control-height);
-            gap: var(--button-gap);
+            gap: var(--space-half);
         }
 
         .canvas-node-composer-footer .canvas-node-composer-model-trigger {

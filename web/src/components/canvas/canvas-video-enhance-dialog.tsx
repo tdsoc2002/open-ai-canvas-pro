@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { InputNumber } from "antd";
-import { ChevronDown, FlameFilled } from "@/components/ui/icons";
+import { ChevronDown } from "@/components/ui/icons";
+import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
@@ -96,6 +97,8 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const cost = creditsEnabled && quote ? formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true }) : undefined;
     const quoteText = creditsEnabled && quote ? modelQuoteDescription(quote) : undefined;
 
+    const quoteTitle = quote?.billingMode === "per_second" && quoteText ? `${quoteText}；按源视频时长预扣，完成后按实际输出时长结算，多退少补` : quoteText;
+
     return (
         <AppModal
             open
@@ -103,21 +106,18 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
             title="视频画质增强"
             width={520}
             onCancel={onClose}
-            okText={cost === undefined ? "开始增强" : <span className="tabular-nums">开始增强 · {cost}</span>}
+            okText="开始增强"
             okButtonProps={{
                 disabled: !ready,
-                icon: cost === undefined ? undefined : <FlameFilled data-slot="submit-cost-icon" aria-hidden />,
-                title: quote?.billingMode === "per_second" && quoteText ? `${quoteText}；按源视频时长预扣，完成后按实际输出时长结算，多退少补` : quoteText,
+                title: quoteTitle,
                 "aria-label": cost === undefined ? undefined : `开始增强（${cost} 积分）`,
             }}
             onOk={() => ready && onConfirm(params)}
             footer={(_, { OkBtn, CancelBtn }) => (
-                <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 text-left text-xs text-muted-foreground">{cost === undefined && creditsEnabled && ready ? "正在计算积分…" : ""}</span>
-                    <div className="flex shrink-0 gap-2">
-                        <CancelBtn />
-                        <OkBtn />
-                    </div>
+                <div className="flex items-center justify-end gap-2">
+                    <SubmitCostBadge cost={cost} costPending={cost === undefined && creditsEnabled && ready} title={quoteTitle} />
+                    <CancelBtn />
+                    <OkBtn />
                 </div>
             )}
         >
