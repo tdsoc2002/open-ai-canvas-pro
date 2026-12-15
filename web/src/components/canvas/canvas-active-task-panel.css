@@ -1,0 +1,311 @@
+/* 画布右上角「生成任务」浮层（方案 2：精工浮雕 · 律动明度卡）：3 根动态脉冲竖条、内凹计时槽、白底微浮雕图标块与运行/排队主次分层。 */
+
+.tactile-task-panel-width {
+    width: min(312px, calc(100vw - 24px));
+}
+
+.tactile-task-card {
+    --tt-card: #ffffff;
+    --tt-row: #f6f6f8;
+    --tt-row-hover: #efeff3;
+    --tt-tile: #ffffff;
+    --tt-line: rgba(17, 24, 39, 0.075);
+    --tt-ink: #161619;
+    --tt-ink-2: #52525b;
+    --tt-muted: #8b8b95;
+    --tt-pill-bg: #18181b;
+    --tt-pill-fg: #ffffff;
+    overflow: hidden;
+    padding: 10px;
+    border: var(--stroke-1) solid var(--tt-line);
+    border-radius: var(--r-2xl);
+    background: var(--tt-card);
+    color: var(--tt-ink);
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.06),
+        0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+.tactile-task-card[data-canvas-dark="true"] {
+    --tt-card: #19191d;
+    --tt-row: #222227;
+    --tt-row-hover: #2a2a30;
+    --tt-tile: #2c2c33;
+    --tt-line: rgba(255, 255, 255, 0.085);
+    --tt-ink: #f4f4f6;
+    --tt-ink-2: #b4b4bd;
+    --tt-muted: #7b7b86;
+    --tt-pill-bg: #f4f4f6;
+    --tt-pill-fg: #141417;
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.4),
+        0 20px 44px rgba(0, 0, 0, 0.52);
+}
+
+.tactile-task-header {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 4px 6px;
+    border-radius: var(--r-md);
+    text-align: left;
+    transition: background-color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.tactile-task-header:hover {
+    background: var(--tt-row);
+}
+
+.tactile-task-header:focus-visible {
+    outline: var(--focus-ring-width) solid var(--control-focus-ring);
+    outline-offset: 2px;
+}
+
+/* 3 根动态渲染律动竖条（合成层 scaleY 动画，零重排） */
+.tactile-eq {
+    display: inline-flex;
+    height: 14px;
+    align-items: center;
+    gap: 2px;
+}
+
+.tactile-eq > i {
+    display: block;
+    width: 2px;
+    height: 13px;
+    border-radius: 2px;
+    background: var(--tt-ink);
+    transform-origin: center;
+    will-change: transform;
+}
+
+.tactile-eq > i:nth-child(1) {
+    animation: tactile-eq-1 0.92s ease-in-out infinite;
+}
+
+.tactile-eq > i:nth-child(2) {
+    animation: tactile-eq-2 0.92s ease-in-out 0.16s infinite;
+}
+
+.tactile-eq > i:nth-child(3) {
+    animation: tactile-eq-3 0.92s ease-in-out 0.32s infinite;
+}
+
+.tactile-time-well {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding-inline: 8px;
+    border-radius: 6px;
+    background: var(--tt-row);
+    color: var(--tt-ink-2);
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.tactile-task-list {
+    max-height: min(68vh, 460px);
+    overflow-y: auto;
+    padding-top: 4px;
+}
+
+/* 焦点运行项：明度分层灰底槽 + 白底微浮雕图标块 + 墨色实心状态标 */
+.tactile-item-active {
+    margin-top: 4px;
+    border-radius: 11px;
+    background: var(--tt-row);
+    transition: background-color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.tactile-item-active:hover {
+    background: var(--tt-row-hover);
+}
+
+.tactile-item-active-trigger {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 11px;
+    text-align: left;
+}
+
+.tactile-item-active-trigger:focus-visible {
+    outline: var(--focus-ring-width) solid var(--control-focus-ring);
+    outline-offset: -2px;
+}
+
+.tactile-relief-tile {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--tt-tile);
+    color: var(--tt-ink);
+    box-shadow:
+        0 2px 5px rgba(0, 0, 0, 0.06),
+        0 0 0 1px var(--tt-line);
+}
+
+.tactile-relief-thumb {
+    display: block;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.tactile-pill-ink {
+    display: inline-flex;
+    height: 19px;
+    flex: none;
+    align-items: center;
+    padding-inline: 7px;
+    border-radius: 5px;
+    background: var(--tt-pill-bg);
+    color: var(--tt-pill-fg);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.tactile-progress-rail {
+    height: 2px;
+    margin-top: 6px;
+    overflow: hidden;
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--tt-ink) 10%, transparent);
+}
+
+.tactile-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tt-ink);
+}
+
+/* 排队项：单行紧凑次级层次，不再平铺大卡片刷屏 */
+.tactile-item-queued {
+    margin-top: 3px;
+    border-radius: 9px;
+    transition: background-color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.tactile-item-queued:hover,
+.tactile-item-queued[data-expanded="true"] {
+    background: var(--tt-row);
+}
+
+.tactile-item-queued-trigger {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 6px 10px;
+    border-radius: 9px;
+    color: var(--tt-muted);
+    font-size: var(--fs-caption);
+    text-align: left;
+}
+
+.tactile-item-queued-trigger:focus-visible {
+    outline: var(--focus-ring-width) solid var(--control-focus-ring);
+    outline-offset: -2px;
+}
+
+.tactile-task-detail {
+    margin: 0 10px;
+    padding: 8px 0 10px;
+    border-top: var(--stroke-1) solid var(--tt-line);
+    color: var(--tt-muted);
+    font-size: var(--fs-label);
+}
+
+.tactile-task-prompt {
+    margin-top: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--tt-ink) 4.5%, transparent);
+    color: var(--tt-ink-2);
+    line-height: 1.5;
+}
+
+.tactile-task-cancel-btn {
+    display: inline-flex;
+    height: 26px;
+    margin-top: var(--space-2);
+    align-items: center;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    border: var(--stroke-1) solid color-mix(in srgb, var(--tt-danger) 28%, transparent);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--tt-danger) 10%, transparent);
+    color: var(--tt-danger);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    transition: background-color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.tactile-task-cancel-btn:hover {
+    background: color-mix(in srgb, var(--tt-danger) 17%, transparent);
+}
+
+@keyframes tactile-eq-1 {
+    0%,
+    100% {
+        transform: scaleY(0.38);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+@keyframes tactile-eq-2 {
+    0%,
+    100% {
+        transform: scaleY(0.92);
+    }
+    50% {
+        transform: scaleY(0.32);
+    }
+}
+
+@keyframes tactile-eq-3 {
+    0%,
+    100% {
+        transform: scaleY(0.52);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tactile-eq > i {
+        animation: none;
+    }
+    .tactile-eq > i:nth-child(1) {
+        transform: scaleY(0.55);
+    }
+    .tactile-eq > i:nth-child(2) {
+        transform: scaleY(1);
+    }
+    .tactile-eq > i:nth-child(3) {
+        transform: scaleY(0.7);
+    }
+}
+
+.no-motion .tactile-eq > i {
+    animation: none;
+}

@@ -1,36 +1,130 @@
-/* 生成完成通知：成功圆圈弹入、对勾描绘、外圈扩散一次；缩略图稍后浮现。只消费状态色与动效 token。 */
+/* 生成完成通知（方案 2：精工浮雕 · Tactile Relief）：纯白/深墨实底、2px 浮雕衬边缩略框、翠绿状态点与墨色胶囊按钮。 */
 
 /*
- * 通知壳不拦截指针：antd 关闭动画偶发不结束（opacity 已为 0 但节点长时间残留 DOM），
- * 壳层若保持可命中会挡住下方「新建画布」等控件。壳层放行后，按钮自身恢复可交互。
+ * 保持 AntD 6 .ant-notification-notice 原生 position: absolute，避免挂载期在 0px 弹性容器内被压缩测高。
+ * 同时保持壳层 pointer-events: none，防止关闭动画残留节点拦截下方控件点击。
  */
-.generation-success-notice {
+.ant-notification-notice.generation-success-notice {
+    --gs-tile: #ffffff;
+    --gs-line: rgba(17, 24, 39, 0.075);
+    --gs-pill-bg: #18181b;
+    --gs-pill-hover-bg: #2a2a2e;
+    --gs-pill-fg: #ffffff;
+    width: min(312px, calc(100vw - 24px));
+    padding: 0 !important;
+    border: var(--stroke-1) solid var(--gs-line) !important;
+    border-radius: var(--r-2xl) !important;
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.06),
+        0 12px 32px rgba(15, 23, 42, 0.08) !important;
     pointer-events: none;
 }
 
-.generation-success-notice :is(button, a) {
+.dark .ant-notification-notice.generation-success-notice {
+    --gs-tile: #2c2c33;
+    --gs-line: rgba(255, 255, 255, 0.1);
+    --gs-pill-bg: #f4f4f6;
+    --gs-pill-hover-bg: #e4e4e7;
+    --gs-pill-fg: #141417;
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.4),
+        0 20px 44px rgba(0, 0, 0, 0.52) !important;
+}
+
+.ant-notification-notice.generation-success-notice :is(button, a, .ant-notification-notice-close) {
     pointer-events: auto;
+}
+
+.ant-notification-notice.generation-success-notice .ant-notification-notice-section,
+.ant-notification-notice.generation-success-notice .ant-notification-notice-description {
+    margin: 0;
+    padding: 0 !important;
+}
+
+.ant-notification-notice.generation-success-notice .ant-notification-notice-close {
+    z-index: 3;
+    top: 7px;
+    inset-inline-end: 7px;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--r-xs);
+    opacity: 0.42;
+    transition:
+        opacity var(--motion-dur-instant) var(--motion-ease-out),
+        background-color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.ant-notification-notice.generation-success-notice .ant-notification-notice-close:hover {
+    opacity: 0.9;
+}
+
+.generation-success-card {
+    position: relative;
+    overflow: hidden;
+    padding: 11px 12px;
+    border-radius: var(--r-2xl);
+}
+
+.generation-success-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* 左侧 2px 立体浮雕相纸衬框 */
+.generation-success-mat {
+    flex: none;
+    padding: 2px;
+    border-radius: 11px;
+    background: var(--gs-tile);
+    box-shadow:
+        0 3px 10px rgba(0, 0, 0, 0.1),
+        0 0 0 1px var(--gs-line);
+    animation: generation-success-thumb var(--motion-dur-slow) var(--motion-ease-out) 40ms both;
+}
+
+.generation-success-notice-thumb {
+    display: block;
+    width: 46px;
+    height: 46px;
+    border-radius: 9px;
+    background: var(--surface-card);
+    object-fit: cover;
+}
+
+.generation-success-tile {
+    display: grid;
+    width: 46px;
+    height: 46px;
+    flex: none;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--gs-tile);
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.07),
+        0 0 0 1px var(--gs-line);
 }
 
 .generation-success-mark {
     position: relative;
     display: inline-grid;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     place-items: center;
     color: var(--status-success);
 }
 
 .generation-success-mark svg {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     overflow: visible;
 }
 
 .generation-success-mark circle {
     fill: color-mix(in srgb, var(--status-success) 14%, transparent);
     stroke: currentColor;
-    stroke-width: 1.6;
+    stroke-width: 1.75;
     transform-origin: center;
     animation: generation-success-pop var(--motion-dur-slow) var(--motion-ease-overshoot) both;
 }
@@ -38,70 +132,102 @@
 .generation-success-mark path {
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 2.2;
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-dasharray: 1;
     stroke-dashoffset: 1;
-    animation: generation-success-check var(--motion-dur-slow) var(--motion-ease-out) 180ms forwards;
+    animation: generation-success-check var(--motion-dur-slow) var(--motion-ease-out) 160ms forwards;
 }
 
-.generation-success-mark::after {
-    position: absolute;
-    inset: 0;
-    border: 2px solid color-mix(in srgb, var(--status-success) 45%, transparent);
-    border-radius: var(--r-full);
-    content: "";
-    opacity: 0;
-    pointer-events: none;
-    animation: generation-success-ring 720ms var(--motion-ease-out) 220ms;
+.generation-success-copy {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    gap: 2px;
+    padding-inline-end: var(--space-3);
 }
 
-.generation-success-notice-body {
+.generation-success-heading {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-3);
+    gap: 6px;
+    color: var(--foreground);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    line-height: 1.35;
 }
 
-.generation-success-notice-thumb {
-    width: 44px;
-    height: 44px;
+.generation-success-dot {
+    width: 6px;
+    height: 6px;
     flex: none;
-    border-radius: var(--r-md);
-    background: var(--surface-card);
-    object-fit: cover;
-    animation: generation-success-thumb var(--motion-dur-slow) var(--motion-ease-out) 120ms both;
+    border-radius: var(--r-full);
+    background: var(--status-success);
+    animation: generation-success-pop var(--motion-dur-slow) var(--motion-ease-overshoot) both;
 }
 
-.generation-success-notice-copy {
-    display: grid;
+.generation-success-heading-text {
     min-width: 0;
-    gap: 2px;
-    font-size: var(--fs-caption);
-    line-height: 1.5;
-}
-
-.generation-success-notice-copy strong,
-.generation-success-notice-copy span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.generation-success-notice-copy strong {
-    color: var(--foreground);
-    font-weight: 500;
+.generation-success-subject {
+    overflow: hidden;
+    color: color-mix(in srgb, var(--foreground) 72%, transparent);
+    font-size: var(--fs-caption);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.generation-success-notice-copy span {
+.generation-success-meta {
+    overflow: hidden;
     color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 右侧墨色实心「查看」按钮 */
+.generation-success-ink-cta {
+    display: inline-flex;
+    height: 28px;
+    flex: none;
+    align-self: flex-end;
+    margin-bottom: 1px;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--gs-pill-bg);
+    color: var(--gs-pill-fg);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    line-height: 1;
+    transition: background-color var(--motion-dur-instant) var(--motion-ease-out);
+}
+
+.generation-success-ink-cta:hover {
+    background: var(--gs-pill-hover-bg);
+}
+
+.generation-success-ink-cta:focus-visible {
+    outline: var(--focus-ring-width) solid var(--control-focus-ring);
+    outline-offset: 2px;
 }
 
 @keyframes generation-success-pop {
     from {
         opacity: 0;
-        transform: scale(0.4);
+        transform: scale(0.42);
     }
     to {
         opacity: 1;
@@ -115,21 +241,10 @@
     }
 }
 
-@keyframes generation-success-ring {
-    0% {
-        opacity: 0.9;
-        transform: scale(1);
-    }
-    100% {
-        opacity: 0;
-        transform: scale(1.9);
-    }
-}
-
 @keyframes generation-success-thumb {
     from {
         opacity: 0;
-        transform: translateY(4px) scale(0.96);
+        transform: translateY(3px) scale(0.95);
     }
     to {
         opacity: 1;
@@ -140,8 +255,8 @@
 @media (prefers-reduced-motion: reduce) {
     .generation-success-mark circle,
     .generation-success-mark path,
-    .generation-success-mark::after,
-    .generation-success-notice-thumb {
+    .generation-success-dot,
+    .generation-success-mat {
         animation: none;
     }
     .generation-success-mark path {
@@ -151,8 +266,8 @@
 
 .no-motion .generation-success-mark circle,
 .no-motion .generation-success-mark path,
-.no-motion .generation-success-mark::after,
-.no-motion .generation-success-notice-thumb {
+.no-motion .generation-success-dot,
+.no-motion .generation-success-mat {
     animation: none;
 }
 

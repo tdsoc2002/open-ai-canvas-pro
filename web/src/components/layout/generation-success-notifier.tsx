@@ -1,12 +1,14 @@
-import { App, Button } from "antd";
-import { CheckCircle2 } from "@/components/ui/icons";
+import { App } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { translate } from "@/i18n";
+import { currentLocale, translate } from "@/i18n";
 import { generationNoticeKind, generationNoticePromptExcerpt, generationNoticeThumbnail } from "@/lib/generation-notice";
+import { taskBillingLabel } from "@/lib/generation-task-billing";
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { parseBackendGenerationResult } from "@/services/api/generation-task";
 import { ApiError } from "@/services/api/request";
+import { resourceFileUrl } from "@/services/api/resources";
 import { queryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { forgetGenerationTask, staleActiveGenerationTaskIds, subscribeGenerationTaskSuccess } from "@/services/generation-completion-tracker";
 import { installNotificationAudioUnlock, playGenerationSuccessSound } from "@/services/notification-sound";
@@ -24,6 +26,25 @@ const WATCH_INTERVAL_MS = 10_000;
 const WATCH_STALE_MS = 12_000;
 const WATCH_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 const WATCH_LIMIT = 8;
+const NOTICE_DURATION_SEC = 6;
+
+function resolveCompletedTaskThumbnail(task: GenerationTask): string {
+    const direct = generationNoticeThumbnail(task);
+    if (direct) return direct;
+    if (task.resultJson) {
+        try {
+            const parsed = parseBackendGenerationResult(task);
+            const fromImage = parsed.images?.[0]?.dataUrl;
+            if (fromImage) return fromImage;
+            const fromVideoPoster = parsed.video?.videoPreview?.content;
+            if (fromVideoPoster) return fromVideoPoster;
+        } catch {
+            // ignore malformed resultJson and fall through to archivedOutputs
+        }
+    }
+    const archivedImageId = task.previewKind !== "video" ? task.archivedOutputs?.find((item) => item.mediaType === "image")?.resourceId : "";
+    return archivedImageId ? resourceFileUrl(archivedImageId) : "";
+}
 
 /**
  * 生成完成提醒：页面可见时右上角弹出带动效的通知并播放提示音；标签页在后台时先出声并在标签上计数，
@@ -40,7 +61,10 @@ export function GenerationSuccessNotifier() {
     const taskCenterEnabledRef = useRef(taskCenterEnabled);
     taskCenterEnabledRef.current = taskCenterEnabled;
 
-    useEffect(() => installNotificationAudioUnlock(), []);
+    const soundEnabled = useNotificationPreferencesStore((state) => state.generationNotice && state.generationSound);
+    useEffect(() => {
+        if (userId && soundEnabled) return installNotificationAudioUnlock();
+    }, [userId, soundEnabled]);
 
     useEffect(() => {
         if (!userId) return;
@@ -58,40 +82,46 @@ export function GenerationSuccessNotifier() {
             const current = pathnameRef.current;
             const taskCenterPath = !workspaceTeamId && taskCenterEnabledRef.current ? "/tasks" : "";
             const target = canvasId ? workspacePath(`/canvas/${encodeURIComponent(canvasId)}`) : taskCenterPath;
-            const showAction = target && current !== target && (!canvasId || !current.startsWith(`${target}/`));
+            const showAction = Boolean(target && current !== target && (!canvasId || !current.startsWith(`${target}/`)));
             const kind = generationNoticeKind(first);
-            const title = tasks.length > 1 ? translate(away ? "shell.generationNotice.awayDone" : "shell.generationNotice.batchDone", { count: tasks.length }) : translate(`shell.generationNotice.done.${kind || "image"}`);
+            const titleText = tasks.length > 1 ? translate(away ? "shell.generationNotice.awayDone" : "shell.generationNotice.batchDone", { count: tasks.length }) : translate(`shell.generationNotice.done.${kind || "image"}`);
+
+            const thumbnail = resolveCompletedTaskThumbnail(first);
+            const assetTitle = tasks.length === 1 ? first.clientContext?.assetTitle?.trim() || "" : "";
             const excerpt = tasks.length === 1 ? generationNoticePromptExcerpt(first.prompt) : "";
-            const thumbnail = generationNoticeThumbnail(first);
+            const subjectLine = tasks.length === 1 ? assetTitle || excerpt || canvasTitle : canvasTitle;
+
+            const durationText = tasks.length === 1 ? completedDurationText(first.startedAt || first.createdAt, first.completedAt) : "";
+            const creditsEnabled = useUserStore.getState().features.creditsEnabled;
+            const billingText = creditsEnabled && tasks.length === 1 && first.billing ? taskBillingLabel(first.billing) : "";
+            const extraCanvasText = tasks.length === 1 && canvasTitle && subjectLine !== canvasTitle && !durationText && !billingText ? canvasTitle : "";
+            const metaLine = [durationText, billingText, extraCanvasText].filter(Boolean).join(" · ");
+
             const key = `generation-success:${first.id}`;
             notification.open({
                 key,
                 className: "generation-success-notice",
                 role: "status",
-                duration: 6,
-                icon: <GenerationSuccessMark />,
-                title,
-                description:
-                    canvasTitle || excerpt || thumbnail ? (
-                        <span className="generation-success-notice-body">
-                            {thumbnail ? <NoticeThumbnail src={thumbnail} /> : null}
-                            <span className="generation-success-notice-copy">
-                                {canvasTitle ? <strong>{canvasTitle}</strong> : null}
-                                {excerpt ? <span>{excerpt}</span> : null}
-                            </span>
-                        </span>
-                    ) : undefined,
-                actions: showAction ? (
-                    <Button
-                        size="small"
-                        onClick={() => {
-                            notification.destroy(key);
-                            navigate(target);
-                        }}
-                    >
-                        {translate(canvasId ? "shell.generationNotice.viewCanvas" : "shell.generationNotice.viewTasks")}
-                    </Button>
-                ) : undefined,
+                duration: NOTICE_DURATION_SEC,
+                pauseOnHover: true,
+                title: null,
+                description: (
+                    <TactileSuccessCard
+                        thumbnail={thumbnail}
+                        title={titleText}
+                        subject={subjectLine}
+                        meta={metaLine}
+                        actionLabel={showAction ? translate(canvasId ? "shell.generationNotice.viewCanvas" : "shell.generationNotice.viewTasks") : ""}
+                        onAction={
+                            showAction
+                                ? () => {
+                                      notification.destroy(key);
+                                      navigate(target);
+                                  }
+                                : undefined
+                        }
+                    />
+                ),
             });
         };
 
@@ -145,16 +175,68 @@ export function GenerationSuccessNotifier() {
     return null;
 }
 
+function TactileSuccessCard({ thumbnail, title, subject, meta, actionLabel, onAction }: { thumbnail: string; title: string; subject: string; meta: string; actionLabel: string; onAction?: () => void }) {
+    const [failedSrc, setFailedSrc] = useState("");
+    const showThumb = Boolean(thumbnail) && failedSrc !== thumbnail;
+    return (
+        <div className="generation-success-card">
+            <div className="generation-success-row">
+                {showThumb ? (
+                    <span className="generation-success-mat" aria-hidden="true">
+                        <img className="generation-success-notice-thumb" src={thumbnail} alt="" width={46} height={46} onError={() => setFailedSrc(thumbnail)} />
+                    </span>
+                ) : (
+                    <span className="generation-success-tile" aria-hidden="true">
+                        <GenerationSuccessMark />
+                    </span>
+                )}
+                <div className="generation-success-copy">
+                    <div className="generation-success-heading">
+                        <span className="generation-success-dot" aria-hidden="true" />
+                        <span className="generation-success-heading-text" title={title}>
+                            {title}
+                        </span>
+                    </div>
+                    {subject ? (
+                        <div className="generation-success-subject" title={subject}>
+                            {subject}
+                        </div>
+                    ) : null}
+                    {meta ? (
+                        <div className="generation-success-meta" title={meta}>
+                            {meta}
+                        </div>
+                    ) : null}
+                </div>
+                {actionLabel && onAction ? (
+                    <button type="button" className="generation-success-ink-cta" onClick={onAction}>
+                        {actionLabel}
+                    </button>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
 function GenerationSuccessMark() {
     return (
         <span className="generation-success-mark" aria-hidden="true">
-            <CheckCircle2 />
+            <svg viewBox="0 0 24 24" focusable="false">
+                <circle cx="12" cy="12" r="9.25" />
+                <path pathLength={1} d="M8.3 12.3l2.5 2.5 5-5.2" />
+            </svg>
         </span>
     );
 }
 
-function NoticeThumbnail({ src }: { src: string }) {
-    const [failed, setFailed] = useState(false);
-    if (failed) return null;
-    return <img className="generation-success-notice-thumb" src={src} alt="" width={44} height={44} onError={() => setFailed(true)} />;
+function completedDurationText(startedAt?: string, completedAt?: string) {
+    if (!startedAt || !completedAt) return "";
+    const start = new Date(startedAt).getTime();
+    const end = new Date(completedAt).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return "";
+    const totalSeconds = Math.max(1, Math.round((end - start) / 1_000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    const compact = minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, "0")}s` : `${totalSeconds}s`;
+    return currentLocale().startsWith("zh") ? `耗时 ${compact}` : compact;
 }
