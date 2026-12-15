@@ -153,6 +153,57 @@ func TestTeamWorkspaceTaskQuoteExecutionAndReplay(t *testing.T) {
 	}
 }
 
+func TestTeamCanvasSubmissionAndCancellation(t *testing.T) {
+	svc, db := newTeamGenerationTestService(t)
+	owner := model.TeamContentKey("team")
+	req := creationTextRequest()
+	req.ProjectID, req.Operation, req.IdempotencyKey = "canvas", "text", "operation"
+	req.Input["metadata"] = map[string]any{"nodeId": "node", "clientOperationId": "operation", "serverDelivery": true}
+	payload := `{"id":"canvas","nodes":[{"id":"node","type":"text","metadata":{"status":"loading","serverDelivery":true,"taskClientOperationId":"operation"}}],"connections":[],"chatSessions":[]}`
+	if err := db.Create(&model.CanvasProject{ID: req.ProjectID, UserID: owner, Title: "board", Revision: 1, PayloadJSON: payload}).Error; err != nil {
+		t.Fatal(err)
+	}
+	quote, err := svc.TeamWorkspaceTask("worker", "team", req, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	charge := quote.(map[string]int64)["maxChargeMicrocredits"]
+	req.MaxChargeMicrocredits = &charge
+	result, err := svc.TeamWorkspaceTask("worker", "team", req, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := result.(*model.Task)
+	if task.UserID != owner || !task.CanCancel {
+		t.Fatal("团队任务未正确绑定画布或提交人")
+	}
+	for _, actor := range []string{"worker", "user"} {
+		_, member, err := svc.WorkspaceContent(actor, "team")
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := svc.CanvasActiveTasks(owner, req.ProjectID, member)
+		if err != nil || len(active.Tasks) != 1 || active.Tasks[0].CanCancel != (actor == "worker") {
+			t.Fatalf("%s 活动任务取消权限错误: %+v %v", actor, active, err)
+		}
+		detail, err := svc.WorkspaceTask(owner, task.ID, member)
+		if err != nil || detail.CanCancel != (actor == "worker") {
+			t.Fatalf("%s 任务详情取消权限错误: %v", actor, err)
+		}
+	}
+	if _, err := svc.CancelWorkspaceTask(t.Context(), "user", "team", task.ID); err == nil {
+		t.Fatal("其他成员可以取消任务")
+	}
+	cancelled, err := svc.CancelWorkspaceTask(t.Context(), "worker", "team", task.ID)
+	if err != nil || cancelled.Status != model.TaskStatusCancelled || cancelled.CancellationActorID != "worker" {
+		t.Fatal("提交成员取消失败", err)
+	}
+	account, err := svc.repo.CreditAccountByID(model.TeamMemberCreditAccountID("worker-member"))
+	if err != nil || account.AvailableMicrocredits != 2_000_000 || account.ReservedMicrocredits != 0 {
+		t.Fatal("未退还成员的预扣额度", err)
+	}
+}
+
 func TestTeamWorkspaceMediaUsesTeamAllowanceAndStorage(t *testing.T) {
 	for _, example := range []struct {
 		mode, operation, billingMode string

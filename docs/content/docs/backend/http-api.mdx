@@ -49,6 +49,7 @@ description: 信封、错误码与 OpenAPI
 | 素材归档 | 团队素材分页结果的 `archivableIds` 列出当前成员可归档或还原的素材。向 `PATCH /teams/:teamId/workspace/assets/status` 提交 `ids` 和 `status`（`archived` 或 `confirmed`），整批成功后返回 `updatedAt`。 |
 | 自由画布 | 在同一前缀下使用 `/canvas-projects`、`/:id/operations`、`/:id/sync-status`、`/:id/edit-lease` 和 `/:id/realtime`。创建和更新均使用自由画布的 operations 合同，不另设整张画布锁。 |
 | 团队画布分享 | 成员通过 `GET /teams/:teamId/workspace/canvas-projects/:id/share` 获取分享状态。公司所有者或组长通过 POST 开启或更新、DELETE 停用，重新开启会更换令牌。分享页及其资源仅限当前空间成员访问。 |
+| 任务取消 | 团队画布任务列表、活动摘要和详情返回 `canCancel: true` 时，提交成员可调用 `POST /teams/:teamId/workspace/tasks/:id/cancel`。服务端再次检查成员关系、订单和上游提交状态。 |
 | 第三方画布 | 在同一前缀下向 `/canvas-projects/:id/import/libtv` 或 `/canvas-projects/:id/import/tapnow` 提交 `uuid` 或 `shareId`。服务端校验成员身份及目标画布归属，用户确认后通过 operations 保存节点和连线。 |
 | 创作和任务 | 在同一前缀下使用 `/creation-conversations`、`/tasks` 和 `GET /tasks/:id/text-events`，支持系统文本、图片和视频模型，以及图片超分、视频画质增强、去字幕和深度处理。`POST /model-catalog/quote` 按当前空间的源素材预估规格和费用。先 `POST /tasks/quote` 计算 `maxChargeMicrocredits`，再 `POST /tasks` 提交原参数、确认上限和 `idempotencyKey`。多图拆单时确认合计，每项使用独立幂等键和单项上限。超过限额返回 409。产物属于当前团队，订单使用发起成员的团队额度。 |
 | Agent | 在同一前缀下使用 `/agent/capabilities`、`/agent/profile`、`/agent/conversations` 和 `/agent/runs`，支持历史、续轮与 `GET /agent/runs/:id/events`。传入当前团队的 `canvasId` 绑定画布，省略时发起空间内的独立对话。可用工具和执行权限由团队 Agent 能力接口提供。 |

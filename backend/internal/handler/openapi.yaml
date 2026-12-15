@@ -256,6 +256,14 @@ paths:
       tags: [teams]
       summary: 公司所有者或组长停用团队画布分享
       responses: { '200': { description: 链接已停用 }, '403': { $ref: '#/components/responses/Error' } }
+  /teams/{teamId}/workspace/tasks/{id}/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/TeamID' }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [teams, tasks]
+      summary: 提交成员取消尚未向上游提交的团队画布任务
+      responses: { '200': { description: 返回任务当前状态 }, '403': { $ref: '#/components/responses/Error' } }
   /teams/{teamId}/workspace/tasks/quote:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     post:

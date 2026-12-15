@@ -39,6 +39,7 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"GET /api/teams/:teamId/wallet":                                       false,
 		"POST /api/teams/:teamId/asset-publications":                          false,
 		"POST /api/teams/:teamId/workspace/agent/runs/lookup":                 false,
+		"POST /api/teams/:teamId/workspace/tasks/:id/cancel":                  false,
 		"POST /api/teams/:teamId/workspace/tasks/quote":                       false,
 		"POST /api/teams/:teamId/workspace/canvas-projects/:id/import/libtv":  false,
 		"PATCH /api/teams/:teamId/workspace/assets/status":                    false,

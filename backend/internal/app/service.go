@@ -158,6 +158,7 @@ type CreateTaskRequest struct {
 }
 
 type TaskListOptions struct {
+	Member                 *model.TeamMembership
 	Limit                  int
 	ProjectID              string
 	ActiveOnly             bool
@@ -304,8 +305,12 @@ func (s *Service) TasksWithOptions(userID string, options TaskListOptions) ([]Ta
 	return page.Tasks, nil
 }
 
-func (s *Service) taskListSummaries(userID string, tasks []model.Task) ([]TaskSummary, error) {
-	orders, err := s.repo.BillingOrdersByTaskIDs(userID, taskBillingTaskIDs(tasks))
+func (s *Service) taskListSummaries(userID string, tasks []model.Task, member *model.TeamMembership) ([]TaskSummary, error) {
+	billingUser := userID
+	if member != nil {
+		billingUser = member.UserID
+	}
+	orders, err := s.repo.BillingOrdersByTaskIDs(billingUser, taskBillingTaskIDs(tasks))
 	if err != nil {
 		return nil, err
 	}
@@ -322,16 +327,35 @@ func (s *Service) taskListSummaries(userID string, tasks []model.Task) ([]TaskSu
 		return nil, err
 	}
 	for index := range tasks {
-		if strings.TrimSpace(tasks[index].ProviderRequestID) != "" {
-			continue
+		task := &tasks[index]
+		task.UserID = userID
+		order, submitted := orders[task.ID]
+		if member != nil && submitted && !memberSubmittedTask(member, task, &order) {
+			delete(orders, task.ID)
+			submitted = false
 		}
-		if order, ok := orders[tasks[index].ID]; ok && strings.TrimSpace(order.ProviderRequestID) != "" {
-			tasks[index].ProviderRequestID = strings.TrimSpace(order.ProviderRequestID)
-			continue
+		if strings.TrimSpace(task.ProviderRequestID) == "" {
+			task.ProviderRequestID = providerRequestIDs[task.ID]
+			if submitted && strings.TrimSpace(order.ProviderRequestID) != "" {
+				task.ProviderRequestID = strings.TrimSpace(order.ProviderRequestID)
+			}
 		}
-		tasks[index].ProviderRequestID = providerRequestIDs[tasks[index].ID]
+		task.CanCancel = member != nil && submitted && teamTaskCancellable(task)
 	}
 	return taskSummariesForOutputWithBilling(tasks, orders), nil
+}
+
+func (s *Service) WorkspaceTask(ownerKey, id string, member *model.TeamMembership) (*model.Task, error) {
+	task, err := s.Task(ownerKey, id)
+	if err != nil || member == nil || !isCanvasGeneration(*task) || !teamTaskCancellable(task) {
+		return task, err
+	}
+	order, err := s.repo.BillingOrder(task.BillingOrderID)
+	if err != nil {
+		return nil, err
+	}
+	task.CanCancel = memberSubmittedTask(member, task, order) && order.ProviderRequestID == ""
+	return task, nil
 }
 
 func (s *Service) Task(userID string, id string) (*model.Task, error) {

@@ -162,7 +162,7 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 		if task.Status == model.TaskStatusCancelled {
 			return taskForOutput(*task), nil
 		}
-		return nil, fmt.Errorf("任务当前状态为 %s，无法取消", task.Status)
+		return nil, BadAuthRequest(fmt.Sprintf("任务当前状态为 %s，无法取消", task.Status))
 	}
 
 	// 先从账单和请求日志补齐上游 ID，再做条件更新。取消与 worker 完成之间
@@ -194,7 +194,7 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 		if latest.Status == model.TaskStatusCancelled {
 			return taskForOutput(*latest), nil
 		}
-		return nil, errors.New("任务状态已变化，请刷新后重试")
+		return nil, BadAuthRequest("任务状态已变化，请刷新后重试")
 	}
 
 	task.Status = model.TaskStatusCancelled

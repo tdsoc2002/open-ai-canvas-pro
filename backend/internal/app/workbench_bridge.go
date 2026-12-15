@@ -172,10 +172,14 @@ func (s *Service) prepareWorkbenchTask(actorID, teamID string, req WorkbenchTask
 }
 
 func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int) ([]TaskSummary, error) {
+	return s.workbenchTasks(userID, kind, activeOnly, limit, nil)
+}
+
+func (s *Service) workbenchTasks(userID, kind string, activeOnly bool, limit int, member *model.TeamMembership) ([]TaskSummary, error) {
 	if kind != WorkbenchKindImage && kind != WorkbenchKindVideo {
 		return nil, BadAuthRequest("工作台类型无效")
 	}
-	return s.TasksWithOptions(userID, TaskListOptions{Limit: limit, ActiveOnly: activeOnly, WorkbenchKind: kind})
+	return s.TasksWithOptions(userID, TaskListOptions{Limit: limit, ActiveOnly: activeOnly, WorkbenchKind: kind, Member: member})
 }
 
 func (s *Service) TeamWorkbenchTasks(actorID, teamID, kind string, activeOnly bool, limit int) ([]TaskSummary, error) {
@@ -183,29 +187,21 @@ func (s *Service) TeamWorkbenchTasks(actorID, teamID, kind string, activeOnly bo
 	if err != nil {
 		return nil, err
 	}
-	tasks, err := s.WorkbenchTasks(model.TeamContentKey(teamID), kind, activeOnly, limit)
-	if err != nil {
-		return nil, err
-	}
-	active := make([]string, 0, len(tasks))
-	for _, task := range tasks {
-		if task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning {
-			active = append(active, task.ID)
-		}
-	}
-	orders, err := s.repo.BillingOrdersByTaskIDs(actorID, active)
-	if err != nil {
-		return nil, err
-	}
-	for i := range tasks {
-		task := &tasks[i]
-		order, ok := orders[task.ID]
-		task.CanCancel = ok && order.TeamID == teamID && order.MembershipID == member.ID && order.ProviderRequestID == "" && task.ProviderRequestID == "" && task.MediaStage == "" && taskStageAllowsUserCancellation(task.Status, task.Stage)
-	}
-	return tasks, nil
+	return s.workbenchTasks(model.TeamContentKey(teamID), kind, activeOnly, limit, member)
 }
 
 func (s *Service) CancelTeamWorkbenchTask(ctx context.Context, actorID, teamID, taskID string) (*model.Task, error) {
+	return s.cancelTeamTask(ctx, actorID, teamID, taskID, true)
+}
+
+func (s *Service) CancelWorkspaceTask(ctx context.Context, actorID, teamID, taskID string) (*model.Task, error) {
+	if teamID == "" {
+		return s.CancelTask(ctx, actorID, taskID)
+	}
+	return s.cancelTeamTask(ctx, actorID, teamID, taskID, false)
+}
+
+func (s *Service) cancelTeamTask(ctx context.Context, actorID, teamID, taskID string, workbench bool) (*model.Task, error) {
 	member, err := s.requireTeamMember(actorID, teamID, teamContent)
 	if err != nil {
 		return nil, err
@@ -215,14 +211,18 @@ func (s *Service) CancelTeamWorkbenchTask(ctx context.Context, actorID, teamID, 
 	if err != nil {
 		return nil, teamNotFound(err)
 	}
-	if task.WorkbenchKind != WorkbenchKindImage && task.WorkbenchKind != WorkbenchKindVideo {
-		return nil, NotFound("工作台任务不存在")
+	if workbench {
+		if task.WorkbenchKind != WorkbenchKindImage && task.WorkbenchKind != WorkbenchKindVideo {
+			return nil, NotFound("工作台任务不存在")
+		}
+	} else if !isCanvasGeneration(*task) {
+		return nil, NotFound("画布任务不存在")
 	}
 	order, err := s.repo.BillingOrder(task.BillingOrderID)
 	if err != nil {
 		return nil, teamNotFound(err)
 	}
-	if order.TeamID != teamID || order.MembershipID != member.ID || order.UserID != actorID || order.TaskID != task.ID {
+	if !memberSubmittedTask(member, task, order) {
 		return nil, Forbidden("只有提交任务的团队成员可以取消")
 	}
 	return s.taskLifecycle().cancelTaskWithIntent(ctx, owner, task.ID, model.TaskCancellationIntent{Source: model.TaskCancellationUserRequest, ActorID: actorID})

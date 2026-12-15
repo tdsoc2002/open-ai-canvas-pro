@@ -36,6 +36,19 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
 }
 
 func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
+	r.POST("/tasks/:id/cancel", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		task, err := svc.CancelWorkspaceTask(c.Request.Context(), user.ID, c.Param("teamId"), c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, task)
+	})
 	submit := func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -78,7 +91,7 @@ func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
 
 func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/tasks", func(c *gin.Context) {
-		ownerKey, err := currentContentKey(c, svc)
+		ownerKey, member, err := currentWorkspaceContent(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -89,6 +102,7 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		options := service.TaskListOptions{
+			Member:     member,
 			Limit:      pageSize,
 			ProjectID:  c.Query("projectId"),
 			ActiveOnly: c.Query("activeOnly") == "true",
@@ -132,12 +146,12 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, tasks)
 	})
 	r.GET("/tasks/active-summary", func(c *gin.Context) {
-		ownerKey, err := currentContentKey(c, svc)
+		ownerKey, member, err := currentWorkspaceContent(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		summary, err := svc.CanvasActiveTasks(ownerKey, c.Query("projectId"))
+		summary, err := svc.CanvasActiveTasks(ownerKey, c.Query("projectId"), member)
 		if err != nil {
 			failService(c, err)
 			return
@@ -145,12 +159,12 @@ func registerTaskReadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, summary)
 	})
 	r.GET("/tasks/:id", func(c *gin.Context) {
-		ownerKey, err := currentContentKey(c, svc)
+		ownerKey, member, err := currentWorkspaceContent(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		task, err := svc.Task(ownerKey, c.Param("id"))
+		task, err := svc.WorkspaceTask(ownerKey, c.Param("id"), member)
 		if err != nil {
 			failService(c, err)
 			return
@@ -290,19 +304,6 @@ func registerPersonalTaskLifecycleRoutes(r *gin.RouterGroup, svc *service.Servic
 			return
 		}
 		ok(c, result)
-	})
-	r.POST("/tasks/:id/cancel", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		task, err := svc.CancelTask(c.Request.Context(), user.ID, c.Param("id"))
-		if err != nil {
-			fail(c, http.StatusBadRequest, err)
-			return
-		}
-		ok(c, task)
 	})
 	r.POST("/tasks/:id/text-replay-complete", func(c *gin.Context) {
 		user, err := currentUser(c, svc)

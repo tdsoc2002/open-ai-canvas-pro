@@ -20,7 +20,7 @@ type CanvasActiveTaskSummary struct {
 	Tasks []TaskSummary `json:"tasks"`
 }
 
-func (s *Service) CanvasActiveTasks(userID, projectID string) (*CanvasActiveTaskSummary, error) {
+func (s *Service) CanvasActiveTasks(userID, projectID string, member *model.TeamMembership) (*CanvasActiveTaskSummary, error) {
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, BadAuthRequest("必须指定画布")
@@ -29,7 +29,7 @@ func (s *Service) CanvasActiveTasks(userID, projectID string) (*CanvasActiveTask
 	if err != nil {
 		return nil, err
 	}
-	tasks, err := s.taskListSummaries(userID, rows)
+	tasks, err := s.taskListSummaries(userID, rows, member)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (s *Service) TaskHistory(userID string, options TaskListOptions, cursor str
 		}
 		page.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
 	}
-	page.Tasks, err = s.taskListSummaries(userID, rows)
+	page.Tasks, err = s.taskListSummaries(userID, rows, options.Member)
 	if err != nil {
 		return nil, err
 	}

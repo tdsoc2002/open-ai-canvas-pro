@@ -141,6 +141,7 @@ func taskSummaryForOutput(task model.Task) TaskSummary {
 		Status:                    task.Status,
 		Stage:                     task.Stage,
 		MediaStage:                task.MediaStage,
+		CanCancel:                 task.CanCancel,
 		CanRecoverMedia:           task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed && task.MediaStage != "partial",
 		Progress:                  task.Progress,
 		Prompt:                    truncateRunes(task.Prompt, 500),

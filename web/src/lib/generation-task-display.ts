@@ -1,3 +1,4 @@
+import { workspaceTeamId } from "@/lib/workspace-routes";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
 
 export const statusLabel: Record<TaskStatus, string> = {
@@ -8,7 +9,7 @@ export const statusLabel: Record<TaskStatus, string> = {
     cancelled: "已取消",
 };
 
-type GenerationTaskDisplayTarget = Pick<GenerationTask, "status" | "stage" | "mediaStage" | "progress" | "providerRequestId" | "providerCancelStatus">;
+type GenerationTaskDisplayTarget = Pick<GenerationTask, "status" | "stage" | "mediaStage" | "progress" | "providerRequestId" | "providerCancelStatus" | "canCancel">;
 
 const cancellablePreSubmissionStages = new Set(["queued", "等待队列调度", "后端接管任务", "正在准备创作"]);
 
@@ -20,6 +21,7 @@ const cancellablePreSubmissionStages = new Set(["queued", "等待队列调度", 
  * 活动面板、详情弹窗和任务列表出现不一致。
  */
 export function canCancelGenerationTask(task: GenerationTaskDisplayTarget) {
+    if (workspaceTeamId && !task.canCancel) return false;
     if (task.status !== "queued" && task.status !== "running") return false;
     if (task.providerRequestId || task.providerCancelStatus || task.mediaStage) return false;
     const stage = (task.stage || "").trim().toLowerCase();

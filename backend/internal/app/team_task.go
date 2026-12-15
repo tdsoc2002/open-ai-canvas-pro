@@ -13,6 +13,15 @@ import (
 	"yingce/backend/internal/repository"
 )
 
+func memberSubmittedTask(member *model.TeamMembership, task *model.Task, order *model.BillingOrder) bool {
+	return order.ID == task.BillingOrderID && order.TaskID == task.ID && order.TeamID == member.TeamID && order.MembershipID == member.ID && order.UserID == member.UserID
+}
+
+func teamTaskCancellable(task *model.Task) bool {
+	return (isCanvasGeneration(*task) || task.WorkbenchKind == WorkbenchKindImage || task.WorkbenchKind == WorkbenchKindVideo) &&
+		(task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning) && task.BillingOrderID != "" && task.ProviderCancelStatus == "" && !taskUpstreamSubmitted(task)
+}
+
 func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskRequest, quoteOnly bool) (any, error) {
 	if err := s.RequireFeature(FeatureTeams); err != nil {
 		return nil, err
@@ -60,7 +69,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 			if saved.SubmissionHash != digest {
 				return nil, BadAuthRequest("同一提交标识不能修改生成参数")
 			}
-			return s.Task(storageKey, id)
+			return s.WorkspaceTask(storageKey, id, member)
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
@@ -139,13 +148,14 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	}
 	if err := s.createTaskWithinStorageQuota(task, order, policy); err != nil {
 		if saved, lookupErr := s.repo.TaskForUser(storageKey, id); lookupErr == nil && saved.SubmissionHash == digest {
-			return s.Task(storageKey, id)
+			return s.WorkspaceTask(storageKey, id, member)
 		}
 		if errors.Is(err, repository.ErrInsufficientCredits) {
 			return nil, teamError(409, "team_credits_insufficient", "当前团队可用额度不足")
 		}
 		return nil, teamWalletError(err)
 	}
+	task.CanCancel = teamTaskCancellable(task)
 	return taskForOutput(*task), nil
 }
 
