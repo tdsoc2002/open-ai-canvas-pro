@@ -43,7 +43,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             toolEntry("assets", workspacePath("/assets")),
             ...availableWorkspaceWorkbenches(features, !workspaceTeamId || features.creditsEnabled).map(({ id, labelKey, path, kind }) => ({ id, title: t(labelKey), icon: kind === "image" ? Image : Film, to: workspacePath(path) })),
             ...(!workspaceTeamId && canUseSkills ? [toolEntry("skills", "/skills")] : []),
-            ...(features.creditsEnabled ? [workspaceTeamId ? toolEntry("wallet", workspacePath("/wallet")) : { ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
+            ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
             ...(!workspaceTeamId ? [toolEntry("settings", "/settings")] : []),
             // 与 ⌘/Ctrl+J 相同：打开平台 Agent 面板。
             { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
