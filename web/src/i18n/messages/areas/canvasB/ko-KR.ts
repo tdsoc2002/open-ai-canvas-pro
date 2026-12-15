@@ -177,6 +177,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         productThreeViewDesc: "제품의 정면, 측면, 후면을 같은 축척으로 비교합니다",
         cropLabel: "자르기",
         cropDesc: "선택한 영역만 남겨 새 이미지를 생성합니다",
+        superResolveLabel: "AI 업스케일",
         upscaleLabel: "크기 조정",
         upscaleDesc: "보간 방식의 픽셀 확대이며 AI 초해상도가 아닙니다",
         annotationDesc: "표시를 추가해 새 이미지로 저장합니다",

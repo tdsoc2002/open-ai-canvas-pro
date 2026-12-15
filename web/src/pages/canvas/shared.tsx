@@ -445,7 +445,6 @@ export default function SharedCanvasPage() {
                 onCrop={unauthorized}
                 onSplit={unauthorized}
                 onUpscale={unauthorized}
-                onSuperResolve={unauthorized}
                 onAngle={unauthorized}
                 onLighting={unauthorized}
                 onPanorama={unauthorized}

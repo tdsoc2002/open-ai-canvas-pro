@@ -154,3 +154,33 @@ func TestVolcengineMediaKitEnhanceVideoParsesResponses(t *testing.T) {
 		t.Fatalf("failed = %#v, err = %v", failed, err)
 	}
 }
+
+func TestVolcengineMediaKitImageEnhancement(t *testing.T) {
+	const source = "https://cdn.example/source.png"
+	const output = "https://cdn.example/enhanced.png"
+	for _, version := range []string{"standard", "professional", "max"} {
+		t.Run(version, func(t *testing.T) {
+			adapter := officialPackageAdapter(t, "volcengine-mediakit-image-enhance.yingce-plugin", "volcengine-mediakit-enhance-image-"+version)
+			spec, err := adapter.BuildCreate(t.Context(), RequestContext{Request: GenerationRequest{
+				Capability:      CapabilityImage,
+				Images:          []MediaReference{{URL: source}},
+				ImageParameters: map[string]any{"multiple": 1.5},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := manifestTestBody(t, spec)
+			if spec.Method != "POST" || spec.Path != "/api/v1/tools-sync/enhance-image" || body["image_url"] != source || body["tool_version"] != version || body["multiple"] != 1.5 {
+				t.Fatalf("create request: %s %s %#v", spec.Method, spec.Path, body)
+			}
+			result, err := adapter.ParseCreate(t.Context(), []byte(`{"success":true,"task_id":"enhance-1","result":{"image_url":"`+output+`"}}`))
+			if err != nil || result.Status != StatusSucceeded || result.TaskID != "enhance-1" || result.Result == nil || len(result.Result.Images) != 1 || result.Result.Images[0].URL != output {
+				t.Fatalf("expected a synchronous image result: %+v, err=%v", result, err)
+			}
+			failed, err := adapter.ParseCreate(t.Context(), []byte(`{"success":false,"error":{"code":"AbilityError","message":"invalid size"}}`))
+			if err != nil || failed.Status != StatusFailed || failed.Message != "invalid size" {
+				t.Fatalf("expected an upstream failure: %+v, err=%v", failed, err)
+			}
+		})
+	}
+}

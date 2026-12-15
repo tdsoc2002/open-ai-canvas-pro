@@ -92,6 +92,7 @@ export type ImageResponseFormat = "auto" | "b64_json" | "url";
 export const DEFAULT_VIDEO_PROMPT_MAX_CHARS = 8000;
 
 export type ImageCapabilityConfig = {
+    processing?: "image_upscale";
     parameters?: import("./image-parameters").ImageParameter[];
     references: {
         promptMaxChars: number;
@@ -254,6 +255,19 @@ export function normalizeLegacyImageResolutionConfig(protocol: ModelProtocol | u
     if (image.parameters) return projectImageParameters(image, image.parameters);
     image = { ...image, resolutionUsesQuality: protocol === "gemini-image" };
     // Seedream 5.0 的档位是 1K / 1.5K / 2K，既不由 quality 承载，也不含 4K。
+    if (isMediaKitImageUpscaleProtocol(protocol)) {
+        return {
+            ...image,
+            processing: "image_upscale",
+            references: { ...image.references, maxImages: 1, maskSupported: false, maxImageBytes: 10_000_000 },
+            size: { parameter: "none", values: [], default: "auto", allowCustom: false },
+            quality: { supported: false, values: [], default: "auto" },
+            transparentBackground: { supported: false, default: false },
+            responseFormat: { supported: false, default: "auto" },
+            outputFormat: { supported: false },
+            maxOutputs: 1,
+        };
+    }
     if (protocol === "km-kemei-seedream") {
         return {
             ...image,
@@ -317,6 +331,12 @@ const defaultImageSizes = [
     "3840x2160",
     "2160x3840",
 ];
+
+const MEDIAKIT_IMAGE_UPSCALE_PROTOCOLS = ["volcengine-mediakit-enhance-image-standard", "volcengine-mediakit-enhance-image-professional", "volcengine-mediakit-enhance-image-max"];
+
+export function isMediaKitImageUpscaleProtocol(protocol?: ModelProtocol) {
+    return protocol !== undefined && MEDIAKIT_IMAGE_UPSCALE_PROTOCOLS.includes(protocol);
+}
 
 export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = ""): ImageCapabilityConfig {
     const image: ImageCapabilityConfig = {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Brush, Camera, Copy, Crop, Eraser, FileText, Globe2, Grid2x2, Layers3, Lock, LockOpen, Maximize2, PencilLine, Scaling, SlidersHorizontal, Smile, SquareDashed, Sun, Upload } from "@/components/ui/icons";
+import { Brush, Camera, Copy, Crop, Eraser, FileText, Globe2, Grid2x2, ImageUpscale, Layers3, Lock, LockOpen, Maximize2, PencilLine, Scaling, SlidersHorizontal, Smile, SquareDashed, Sun, Upload } from "@/components/ui/icons";
 
 import type { CanvasNodeData } from "@/types/canvas";
 import { CANVAS_IMAGE_PRESETS } from "@/lib/canvas/canvas-image-presets";
@@ -42,7 +42,7 @@ type ImageToolHandlers = {
     onPortraitTexture: (node: CanvasNodeData) => void;
     onCrop: (node: CanvasNodeData) => void;
     onUpscale: (node: CanvasNodeData) => void;
-    onSuperResolve: (node: CanvasNodeData) => void;
+    onSuperResolve?: (node: CanvasNodeData) => void;
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
@@ -61,6 +61,7 @@ type ImageToolDefinition = {
     section?: string;
     description?: string;
     active?: (node: CanvasNodeData) => boolean;
+    available?: (node: CanvasNodeData, handlers: ImageToolHandlers) => boolean;
     run: (node: CanvasNodeData, handlers: ImageToolHandlers) => void;
 };
 
@@ -188,6 +189,15 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         run: (node, handlers) => handlers.onUpscale(node),
     },
     {
+        id: "superResolve",
+        label: "canvasB.imageTools.superResolveLabel",
+        icon: () => <ImageUpscale className="size-3.5" />,
+        group: "primary",
+        order: 7,
+        available: (node, handlers) => Boolean(handlers.onSuperResolve && (node.metadata?.storageKey || node.metadata?.content)),
+        run: (node, handlers) => handlers.onSuperResolve?.(node),
+    },
+    {
         id: "annotation",
         section: "canvasB.imageTools.sectionSplitMark",
         description: "canvasB.imageTools.annotationDesc",
@@ -270,17 +280,19 @@ const imageToolDefinitions: ImageToolDefinition[] = [
 ];
 
 export function buildImageToolbarTools(node: CanvasNodeData, handlers: ImageToolHandlers) {
-    return imageToolDefinitions.map((tool) => ({
-        id: tool.id,
-        label: translate(tool.label),
-        icon: tool.icon(node),
-        group: tool.group,
-        order: tool.order,
-        section: tool.section ? translate(tool.section) : undefined,
-        description: tool.description ? translate(tool.description) : undefined,
-        active: tool.active?.(node),
-        onClick: () => tool.run(node, handlers),
-    }));
+    return imageToolDefinitions
+        .filter((tool) => tool.available?.(node, handlers) ?? true)
+        .map((tool) => ({
+            id: tool.id,
+            label: translate(tool.label),
+            icon: tool.icon(node),
+            group: tool.group,
+            order: tool.order,
+            section: tool.section ? translate(tool.section) : undefined,
+            description: tool.description ? translate(tool.description) : undefined,
+            active: tool.active?.(node),
+            onClick: () => tool.run(node, handlers),
+        }));
 }
 
 export type NineGridMenuItem = {

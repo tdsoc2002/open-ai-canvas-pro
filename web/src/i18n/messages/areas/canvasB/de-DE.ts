@@ -177,6 +177,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         productThreeViewDesc: "Vorder-, Seiten- und Rückansicht in gleichem Maßstab",
         cropLabel: "Zuschneiden",
         cropDesc: "Ausgewählten Bereich als neues Bild behalten",
+        superResolveLabel: "KI-Hochskalierung",
         upscaleLabel: "Größe ändern",
         upscaleDesc: "Pixelvergrößerung per Interpolation, keine KI-Superauflösung",
         annotationDesc: "Markierungen hinzufügen und als neues Bild speichern",

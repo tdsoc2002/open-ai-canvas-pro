@@ -49,7 +49,7 @@ import { videoEnhanceTaskInput, type VideoEnhanceParams } from "@/lib/canvas/can
 import { videoDepthTaskInput, type VideoDepthParams } from "@/lib/canvas/canvas-video-depth";
 import { listVideoProcessingModels, videoProcessingSourceReference, type VideoProcessingOperation } from "@/lib/canvas/canvas-video-processing";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
-import { buildGenerationConfig, buildImageGenerationMetadata, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask } from "@/lib/canvas/canvas-project-generation";
+import { buildGenerationConfig, buildImageGenerationMetadata, createGenerationRetryContext, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask } from "@/lib/canvas/canvas-project-generation";
 import { canvasImageNodeDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { canvasVideoReferenceSize, fitImageNodeSize, fitNodeSize, imageNodeSizeFromRatio, nodeSizeFromRatio, preserveImageNodeSize, VIDEO_NODE_MAX_SIZE, videoNodeSizeFromDimensions } from "@/lib/canvas/canvas-node-size";
 import { compositeEmotionImage, emotionGenerationSizeFor, emotionProviderMask, normalizeEmotionPromptForProvider, resolveEmotionEditPlan, supportsEmotionEdit } from "@/lib/canvas/canvas-emotion";
@@ -77,6 +77,7 @@ import { calibrateImageLayerPlan } from "@/services/canvas-image-layer-source";
 import { prepareImageLayerPlanningReference, readImageLayerPlanningHistory } from "@/services/canvas-image-layer-planning";
 import { resolveImageRequestSize } from "@/services/api/image-validation";
 import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
+import type { ReferenceImage } from "@/types/image";
 import type { GenerationTask } from "@/services/api/task-center";
 
 function normalizeRegionEditQuality(quality: string | undefined, size: string | undefined) {
@@ -93,7 +94,7 @@ function normalizeRegionEditQuality(quality: string | undefined, size: string | 
     return pixels <= 2_000_000 ? "1k" : pixels <= 4_300_000 ? "2k" : pixels <= 8_294_400 ? "4k" : quality || "auto";
 }
 import { defaultConfig, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
-import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type ContextMenuState } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type ContextMenuState } from "@/types/canvas";
 import type { StartCanvasUploadStatus } from "./use-canvas-upload";
 import { translate } from "@/i18n";
 
@@ -2021,6 +2022,124 @@ export function useCanvasMediaTools({
         ],
     );
 
+    const processImageUpscale = useCallback(
+        async (node: CanvasNodeData, params: NonNullable<CanvasNodeMetadata["imageUpscale"]>, retryNode?: CanvasNodeData, preparedSource?: ReferenceImage) => {
+            const source = preparedSource || nodeReferenceImage(node);
+            if (!source) {
+                message.error("找不到 AI 超分的源图片");
+                return;
+            }
+            const childId = retryNode?.id ?? nanoid();
+            const prompt = "AI 超分";
+            const sourceDimensions = canvasImageNodeDimensions(node);
+            const upscaleSize = sourceDimensions ? fitImageNodeSize(sourceDimensions.width, sourceDimensions.height) : { width: node.width, height: node.height };
+            const generationConfig: AiConfig = {
+                ...effectiveConfig,
+                model: params.model,
+                imageModel: params.model,
+                size: "auto",
+                count: "1",
+                imageParameters: JSON.stringify({ multiple: params.multiple }),
+                taskWorkflowProvider: "model",
+            };
+            setRunningNodeId(childId);
+            if (retryNode) {
+                setNodes((current) =>
+                    current.map((item) => {
+                        if (item.id !== childId) return item;
+                        const pinned = Boolean(item.metadata?.manualSize || item.metadata?.freeResize || item.metadata?.locked);
+                        return {
+                            ...item,
+                            ...(pinned
+                                ? {}
+                                : {
+                                      width: upscaleSize.width,
+                                      height: upscaleSize.height,
+                                      position: { x: item.position.x + item.width / 2 - upscaleSize.width / 2, y: item.position.y + item.height / 2 - upscaleSize.height / 2 },
+                                  }),
+                            metadata: { ...resetGenerationTaskMetadata(item.metadata, "loading"), size: "auto" },
+                        };
+                    }),
+                );
+            } else {
+                setNodes((current) => [
+                    ...current,
+                    {
+                        id: childId,
+                        type: CanvasNodeType.Image,
+                        title: `${node.title || translate("canvasPage.common.image")} · ${params.multiple}× 超分`,
+                        position: { x: node.position.x + node.width + 96, y: node.position.y },
+                        width: upscaleSize.width,
+                        height: upscaleSize.height,
+                        metadata: {
+                            prompt,
+                            status: NODE_STATUS_LOADING,
+                            ...buildImageGenerationMetadata("edit", generationConfig, 1, [source]),
+                            imageUpscale: params,
+                            taskCreatedAt: new Date().toISOString(),
+                        },
+                    },
+                ]);
+                setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
+                setSelectedNodeIds(new Set([childId]));
+                setSelectedConnectionId(null);
+            }
+            const controller = startGenerationRequest(childId, node.id, childId);
+            let taskId: string | undefined;
+            try {
+                const previousTaskId = retryNode?.metadata?.taskId;
+                const retryContext = previousTaskId ? await createGenerationRetryContext(previousTaskId, retryNode?.metadata?.attemptGroupId) : {};
+                await runBoundCanvasTask(
+                    { projectId, nodesRef, connectionsRef, setNodes },
+                    {
+                        projectId,
+                        nodeId: childId,
+                        mode: "image",
+                        prompt,
+                        config: generationConfig,
+                        referenceImages: [source],
+                        signal: controller.signal,
+                        metadata: { imageUpscale: params },
+                        ...retryContext,
+                    },
+                    {
+                        bindTask: (task) => {
+                            taskId = task.id;
+                            bindGenerationTask(childId, task);
+                        },
+                        consumeTask: (task) => applyGenerationTaskResult(childId, task),
+                    },
+                );
+            } catch (error) {
+                if (controller.signal.aborted || isGenerationCanceled(error)) return;
+                const details = generationErrorMessage(error);
+                message.error(details);
+                if (!isCanvasGenerationDurableAckError(error)) {
+                    setNodes((current) => current.map((item) => (item.id === childId && item.metadata?.taskId === taskId ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: details } } : item)));
+                }
+            } finally {
+                finishGenerationRequest(childId, controller);
+                setRunningNodeId(null);
+            }
+        },
+        [
+            applyGenerationTaskResult,
+            bindGenerationTask,
+            nodesRef,
+            connectionsRef,
+            effectiveConfig,
+            finishGenerationRequest,
+            message,
+            projectId,
+            setConnections,
+            setNodes,
+            setRunningNodeId,
+            setSelectedConnectionId,
+            setSelectedNodeIds,
+            startGenerationRequest,
+        ],
+    );
+
     const openVideoProcessing = useCallback(
         (node: CanvasNodeData, operation: VideoProcessingOperation) => {
             if (!node.metadata?.storageKey && !node.metadata?.content) {
@@ -2110,6 +2229,7 @@ export function useCanvasMediaTools({
         videoProcessingDialog,
         setVideoProcessingDialog,
         openVideoProcessing,
+        processImageUpscale,
         processVideoNode,
         angleNodeId,
         lightingNodeId,

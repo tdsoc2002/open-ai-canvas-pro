@@ -146,6 +146,7 @@ import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
 import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectMediaDialogs } from "./canvas-project-media-dialogs";
 import { CanvasProjectSelectionToolbar } from "./canvas-project-selection-toolbar";
+import { CanvasImageUpscaleDialog, listCanvasImageUpscaleModels } from "./canvas-image-upscale-dialog";
 import { CanvasProjectStatusDialogs } from "./canvas-project-status-dialogs";
 import { CanvasProjectWorldLayers } from "./canvas-project-world-layers";
 import { CanvasNodeActionContext, type CanvasNodeActionContextValue } from "@/components/canvas/canvas-node-action-context";
@@ -981,6 +982,7 @@ function CanvasViewportPage() {
         videoProcessingDialog,
         setVideoProcessingDialog,
         openVideoProcessing,
+        processImageUpscale,
         processVideoNode,
     } = useCanvasMediaTools({
         projectId,
@@ -1636,6 +1638,7 @@ function CanvasViewportPage() {
     const segmentNode = segmentDialogNodeId ? nodeById.get(segmentDialogNodeId) || null : null;
     const videoProcessingNode = videoProcessingDialog ? nodeById.get(videoProcessingDialog.nodeId) || null : null;
     const videoProcessingModels = useMemo(() => ({ enhance: listVideoProcessingModels(effectiveConfig, "enhance"), depth: listVideoProcessingModels(effectiveConfig, "depth") }), [effectiveConfig]);
+    const imageUpscaleAvailable = useMemo(() => listCanvasImageUpscaleModels(effectiveConfig).length > 0, [effectiveConfig]);
     const textEditorNode = textEditorNodeId ? nodeById.get(textEditorNodeId) || null : null;
     const characterReferenceNode = characterReferenceNodeId ? nodeById.get(characterReferenceNodeId) || null : null;
     const drawingNode = drawingNodeId ? nodeById.get(drawingNodeId) || null : null;
@@ -2223,6 +2226,7 @@ function CanvasViewportPage() {
     );
 
     const handleRetryNode = useCanvasGenerationRetry({
+        processImageUpscale,
         projectId,
         domainProjectId: currentProject?.projectId,
         addedSkills,
@@ -3587,7 +3591,7 @@ function CanvasViewportPage() {
                                 onCrop={(node) => setCropNodeId(node.id)}
                                 onSplit={(node, params) => void splitImageNode(node, params)}
                                 onUpscale={(node) => setUpscaleNodeId(node.id)}
-                                onSuperResolve={(node) => setSuperResolveNodeId(node.id)}
+                                onSuperResolve={imageUpscaleAvailable ? (node) => setSuperResolveNodeId(node.id) : undefined}
                                 onAngle={(node) => {
                                     setDialogNodeId(null);
                                     setAngleNodeId((current) => (current === node.id ? null : node.id));
@@ -4035,6 +4039,19 @@ function CanvasViewportPage() {
                                 config={effectiveConfig}
                             />
 
+                            {superResolveNode ? (
+                                <CanvasImageUpscaleDialog
+                                    key={superResolveNode.id}
+                                    node={superResolveNode}
+                                    config={effectiveConfig}
+                                    onClose={() => setSuperResolveNodeId(null)}
+                                    onConfirm={(params, source) => {
+                                        setSuperResolveNodeId(null);
+                                        void processImageUpscale(superResolveNode, params, undefined, source);
+                                    }}
+                                />
+                            ) : null}
+
                             <CanvasProjectStatusDialogs
                                 theme={theme}
                                 task={taskDetail}
@@ -4042,8 +4059,6 @@ function CanvasViewportPage() {
                                 taskLoading={taskDetailLoading}
                                 onCloseTask={() => setTaskDetail(null)}
                                 onCancelTask={cancelCanvasTask}
-                                superResolveNode={superResolveNode}
-                                onCloseSuperResolve={() => setSuperResolveNodeId(null)}
                                 previewNode={previewNode}
                                 onClosePreview={() => setPreviewNodeId(null)}
                                 clearConfirmOpen={clearConfirmOpen}

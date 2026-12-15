@@ -34,8 +34,6 @@ type CanvasProjectStatusDialogsProps = {
     taskLoading: boolean;
     onCloseTask: () => void;
     onCancelTask?: (task: GenerationTask) => void;
-    superResolveNode: CanvasNodeData | null;
-    onCloseSuperResolve: () => void;
     previewNode: CanvasNodeData | null;
     onClosePreview: () => void;
     clearConfirmOpen: boolean;
@@ -43,21 +41,7 @@ type CanvasProjectStatusDialogsProps = {
     onConfirmClear: () => void;
 };
 
-export function CanvasProjectStatusDialogs({
-    theme,
-    task,
-    taskLogs,
-    taskLoading,
-    superResolveNode,
-    previewNode,
-    clearConfirmOpen,
-    onCloseTask,
-    onCancelTask,
-    onCloseSuperResolve,
-    onClosePreview,
-    onCancelClear,
-    onConfirmClear,
-}: CanvasProjectStatusDialogsProps) {
+export function CanvasProjectStatusDialogs({ theme, task, taskLogs, taskLoading, previewNode, clearConfirmOpen, onCloseTask, onCancelTask, onClosePreview, onCancelClear, onConfirmClear }: CanvasProjectStatusDialogsProps) {
     const config = useEffectiveConfig();
     const isAdmin = useUserStore((state) => state.user?.role === "admin");
     return (
@@ -117,10 +101,6 @@ export function CanvasProjectStatusDialogs({
                         ) : null}
                     </div>
                 ) : null}
-            </Modal>
-
-            <Modal title="AI 超分" open={Boolean(superResolveNode?.metadata?.content)} centered footer={null} onCancel={onCloseSuperResolve}>
-                <div className="py-8 text-center text-base font-medium">暂未实现</div>
             </Modal>
 
             <AppModal

@@ -76,6 +76,16 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 		OutputFormat:          ParameterSupport{Supported: true},
 		MaxOutputs:            15,
 	}
+	if _, mediaKit := mediaKitImageUpscaleLimits(protocol); mediaKit {
+		image.Processing = imageUpscaleOperation
+		image.References = ImageReferenceConfig{PromptMaxChars: image.References.PromptMaxChars, MaxImages: 1, MaxImageBytes: mediaKitImageUpscaleMaxBytes}
+		image.Size = ImageSizeConfig{Parameter: "none"}
+		image.Quality = ImageQualityConfig{}
+		image.TransparentBackground = VideoBooleanConfig{}
+		image.ResponseFormat, image.OutputFormat = ParameterSupport{}, ParameterSupport{}
+		image.MaxOutputs = 1
+		return image
+	}
 	switch model.ChannelInterfaceType(protocol) {
 	case model.ChannelInterfaceOpenAIImage:
 		// OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，

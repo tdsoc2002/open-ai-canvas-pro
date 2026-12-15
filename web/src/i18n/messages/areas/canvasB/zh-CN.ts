@@ -175,6 +175,7 @@ export const zhCN = {
         productThreeViewDesc: "同一产品正、侧、背三面，同尺度对齐结构和材质",
         cropLabel: "裁剪",
         cropDesc: "保留所选区域，生成新图片",
+        superResolveLabel: "AI 超分",
         upscaleLabel: "调整尺寸",
         upscaleDesc: "插值放大像素尺寸，不是 AI 超分",
         annotationDesc: "添加标记，另存为新图片",

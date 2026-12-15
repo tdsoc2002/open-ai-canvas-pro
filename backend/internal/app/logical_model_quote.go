@@ -24,6 +24,7 @@ type LogicalModelQuote struct {
 	VideoUnitPriceMicrocredits *int64 `json:"videoUnitPriceMicrocredits,omitempty"`
 	// ReferenceVideo 仅在视频请求挂了参考视频时返回。
 	ReferenceVideo *QuoteReferenceVideo `json:"referenceVideo,omitempty"`
+	ImageUpscale   *ImageUpscaleQuote   `json:"imageUpscale,omitempty"`
 }
 
 type VideoInputImagesQuote struct {
@@ -37,9 +38,10 @@ type ImageQuote struct {
 }
 
 type ChannelModelQuoteRequest struct {
-	ChannelID string             `json:"channelId"`
-	ModelKey  string             `json:"modelKey"`
-	Intent    ModelRequestIntent `json:"intent"`
+	ChannelID             string             `json:"channelId"`
+	ModelKey              string             `json:"modelKey"`
+	Intent                ModelRequestIntent `json:"intent"`
+	SourceImageResourceID string             `json:"sourceImageResourceId,omitempty"`
 }
 
 // QuoteChannelModel uses the same admission/defaults/SKU selection as task
@@ -69,7 +71,28 @@ func (s *Service) QuoteChannelModel(userID string, req ChannelModelQuoteRequest)
 	if err != nil {
 		return nil, err
 	}
-	return quoteFromOrder("", order, estimate)
+	quote, err := quoteFromOrder("", order, estimate)
+	if err != nil {
+		return nil, err
+	}
+	protocolID := stringValue(config["interfaceType"])
+	if _, mediaKit := mediaKitImageUpscaleLimits(protocolID); mediaKit {
+		sourceID := strings.TrimSpace(req.SourceImageResourceID)
+		if intent.Inputs["image"] != 1 || sourceID == "" {
+			return nil, BadAuthRequest("请选择一张已保存的源图片后再报价")
+		}
+		resource, err := s.imageUpscaleSource(userID, sourceID)
+		if err != nil {
+			return nil, err
+		}
+		upscale, err := s.estimateImageUpscale(userID, resource, protocolID, intent.Options["multiple"])
+		if err != nil {
+			return nil, err
+		}
+		upscale.ReservedAmountMicrocredits = order.ReservedAmountMicrocredits
+		quote.ImageUpscale = upscale
+	}
+	return quote, nil
 }
 
 func validateQuoteIntent(intent ModelRequestIntent) error {

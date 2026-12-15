@@ -561,6 +561,7 @@ export type CanvasNodeMetadata = {
     };
     sessionId?: string;
     /** 视频画质增强任务参数；重试按这里重建请求，而不是沿用源节点的生成配置。 */
+    imageUpscale?: { sourceNodeId: string; model: string; multiple: number };
     videoEnhance?: {
         sourceNodeId: string;
         model: string;

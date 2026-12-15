@@ -177,6 +177,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         productThreeViewDesc: "製品の正面・側面・背面を同一縮尺で比較",
         cropLabel: "トリミング",
         cropDesc: "選択範囲を残して新しい画像を生成します",
+        superResolveLabel: "AI アップスケール",
         upscaleLabel: "サイズ変更",
         upscaleDesc: "補間によるピクセル拡大（AI 超解像ではありません）",
         annotationDesc: "マークを追加して新しい画像として保存します",

@@ -177,6 +177,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         productThreeViewDesc: "Front, side and rear elevations at one scale with matching materials",
         cropLabel: "Crop",
         cropDesc: "Keep the selected area as a new image",
+        superResolveLabel: "AI Upscale",
         upscaleLabel: "Resize",
         upscaleDesc: "Interpolated pixel upscaling, not AI super-resolution",
         annotationDesc: "Add markups and save as a new image",

@@ -1,0 +1,300 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "volcengine-mediakit-image-enhance",
+  "name": "火山 MediaKit 图片画质增强",
+  "version": "1.0.0",
+  "author": "Volcengine / 乐见画布",
+  "description": "火山 MediaKit 图像画质增强，提供标准版、专业版和大模型增强版。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "MediaKit API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "volcengine-mediakit-enhance-image-standard",
+        "label": "火山 MediaKit 图片增强（标准版）",
+        "kind": "processing",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "multiple",
+            "label": "放大倍数",
+            "type": "number",
+            "values": [
+              1.5,
+              2
+            ],
+            "required": true,
+            "binding": "providerOptions.volcengine-mediakit-enhance-image-standard.multiple"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "火山 MediaKit 图片增强需要一张源图片"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools-sync/enhance-image",
+          "contentType": "application/json",
+          "body": {
+            "image_url": {
+              "$ref": "request.images.0.url"
+            },
+            "tool_version": "standard",
+            "multiple": {
+              "$ref": "request.providerOptions.volcengine-mediakit-enhance-image-standard.multiple"
+            }
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "task_id"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.success"
+                  },
+                  true
+                ]
+              },
+              "then": "succeeded",
+              "else": "failed"
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "messagePaths": [
+            "error.message",
+            "error.code"
+          ],
+          "resultUrlPaths": [
+            "result.image_url"
+          ],
+          "resultKind": "image",
+          "resultEphemeral": true
+        }
+      },
+      {
+        "id": "volcengine-mediakit-enhance-image-professional",
+        "label": "火山 MediaKit 图片增强（专业版）",
+        "kind": "processing",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "multiple",
+            "label": "放大倍数",
+            "type": "number",
+            "values": [
+              1.5,
+              2
+            ],
+            "required": true,
+            "binding": "providerOptions.volcengine-mediakit-enhance-image-professional.multiple"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "火山 MediaKit 图片增强需要一张源图片"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools-sync/enhance-image",
+          "contentType": "application/json",
+          "body": {
+            "image_url": {
+              "$ref": "request.images.0.url"
+            },
+            "tool_version": "professional",
+            "multiple": {
+              "$ref": "request.providerOptions.volcengine-mediakit-enhance-image-professional.multiple"
+            }
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "task_id"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.success"
+                  },
+                  true
+                ]
+              },
+              "then": "succeeded",
+              "else": "failed"
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "messagePaths": [
+            "error.message",
+            "error.code"
+          ],
+          "resultUrlPaths": [
+            "result.image_url"
+          ],
+          "resultKind": "image",
+          "resultEphemeral": true
+        }
+      },
+      {
+        "id": "volcengine-mediakit-enhance-image-max",
+        "label": "火山 MediaKit 图片增强（大模型增强版）",
+        "kind": "processing",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "multiple",
+            "label": "放大倍数",
+            "type": "number",
+            "values": [
+              1.5,
+              2
+            ],
+            "required": true,
+            "binding": "providerOptions.volcengine-mediakit-enhance-image-max.multiple"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "火山 MediaKit 图片增强需要一张源图片"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools-sync/enhance-image",
+          "contentType": "application/json",
+          "body": {
+            "image_url": {
+              "$ref": "request.images.0.url"
+            },
+            "tool_version": "max",
+            "multiple": {
+              "$ref": "request.providerOptions.volcengine-mediakit-enhance-image-max.multiple"
+            }
+          }
+        },
+        "response": {
+          "taskIdPaths": [
+            "task_id"
+          ],
+          "status": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$ref": "response.success"
+                  },
+                  true
+                ]
+              },
+              "then": "succeeded",
+              "else": "failed"
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "messagePaths": [
+            "error.message",
+            "error.code"
+          ],
+          "resultUrlPaths": [
+            "result.image_url"
+          ],
+          "resultKind": "image",
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# 火山 MediaKit 图片画质增强\n\n1. 在插件中心启用「火山 MediaKit 图片画质增强」。\n2. 在现有的火山 MediaKit 系统渠道中添加图片模型，选择标准版、专业版或大模型增强版协议。三种版本可共用视频工具的 MediaKit API Key。\n3. 为各模型配置每次售价和可用范围。启用后可在画布的图片画质增强弹窗选择模型和 1.5×、2× 倍率。\n\n火山按所选版本和成功处理的图片张数计费。标准版、专业版、大模型增强版的上游按量单价分别为 0.006、0.036、0.24 元/张。平台售价由系统渠道的价格配置决定。 [火山图像工具计费](https://docs.volcengine.com/docs/intelligent-processing/image-tool-billing?lang=zh)\n\n---\n\n# 接口说明\n\n插件通过 `POST /api/v1/tools-sync/enhance-image` 同步提交一张图片，使用 MediaKit Bearer API Key。选择协议决定 `tool_version`，所选倍率写入 `multiple`。源文件须是火山可读的 PNG、JPEG 或 WebP，大小最多 10 MB。报价和提交均按原图实际尺寸校验所选版本的尺寸上限。\n\n成功时从 `result.image_url` 获取结果并由画布归档。 [接口文档](https://docs.volcengine.com/docs/intelligent-processing/enhance-image?lang=zh) · [版本输入输出限制](https://docs.volcengine.com/docs/intelligent-processing/enhance-image-guide?lang=zh)\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"volcengine-mediakit-image-enhance\",\n  \"name\": \"火山 MediaKit 图片画质增强\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Volcengine / 乐见画布\",\n  \"description\": \"火山 MediaKit 图像画质增强，提供标准版、专业版和大模型增强版。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"MediaKit API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"volcengine-mediakit-enhance-image-standard\",\n        \"label\": \"火山 MediaKit 图片增强（标准版）\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://mediakit.cn-beijing.volces.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"multiple\",\n            \"label\": \"放大倍数\",\n            \"type\": \"number\",\n            \"values\": [\n              1.5,\n              2\n            ],\n            \"required\": true,\n            \"binding\": \"providerOptions.volcengine-mediakit-enhance-image-standard.multiple\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"火山 MediaKit 图片增强需要一张源图片\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/tools-sync/enhance-image\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"image_url\": {\n              \"$ref\": \"request.images.0.url\"\n            },\n            \"tool_version\": \"standard\",\n            \"multiple\": {\n              \"$ref\": \"request.providerOptions.volcengine-mediakit-enhance-image-standard.multiple\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"task_id\"\n          ],\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$ref\": \"response.success\"\n                  },\n                  true\n                ]\n              },\n              \"then\": \"succeeded\",\n              \"else\": \"failed\"\n            }\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"error.code\"\n          ],\n          \"resultUrlPaths\": [\n            \"result.image_url\"\n          ],\n          \"resultKind\": \"image\",\n          \"resultEphemeral\": true\n        }\n      },\n      {\n        \"id\": \"volcengine-mediakit-enhance-image-professional\",\n        \"label\": \"火山 MediaKit 图片增强（专业版）\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://mediakit.cn-beijing.volces.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"multiple\",\n            \"label\": \"放大倍数\",\n            \"type\": \"number\",\n            \"values\": [\n              1.5,\n              2\n            ],\n            \"required\": true,\n            \"binding\": \"providerOptions.volcengine-mediakit-enhance-image-professional.multiple\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"火山 MediaKit 图片增强需要一张源图片\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/tools-sync/enhance-image\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"image_url\": {\n              \"$ref\": \"request.images.0.url\"\n            },\n            \"tool_version\": \"professional\",\n            \"multiple\": {\n              \"$ref\": \"request.providerOptions.volcengine-mediakit-enhance-image-professional.multiple\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"task_id\"\n          ],\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$ref\": \"response.success\"\n                  },\n                  true\n                ]\n              },\n              \"then\": \"succeeded\",\n              \"else\": \"failed\"\n            }\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"error.code\"\n          ],\n          \"resultUrlPaths\": [\n            \"result.image_url\"\n          ],\n          \"resultKind\": \"image\",\n          \"resultEphemeral\": true\n        }\n      },\n      {\n        \"id\": \"volcengine-mediakit-enhance-image-max\",\n        \"label\": \"火山 MediaKit 图片增强（大模型增强版）\",\n        \"kind\": \"processing\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://mediakit.cn-beijing.volces.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"multiple\",\n            \"label\": \"放大倍数\",\n            \"type\": \"number\",\n            \"values\": [\n              1.5,\n              2\n            ],\n            \"required\": true,\n            \"binding\": \"providerOptions.volcengine-mediakit-enhance-image-max.multiple\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"火山 MediaKit 图片增强需要一张源图片\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/tools-sync/enhance-image\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"image_url\": {\n              \"$ref\": \"request.images.0.url\"\n            },\n            \"tool_version\": \"max\",\n            \"multiple\": {\n              \"$ref\": \"request.providerOptions.volcengine-mediakit-enhance-image-max.multiple\"\n            }\n          }\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"task_id\"\n          ],\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$ref\": \"response.success\"\n                  },\n                  true\n                ]\n              },\n              \"then\": \"succeeded\",\n              \"else\": \"failed\"\n            }\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"error.code\"\n          ],\n          \"resultUrlPaths\": [\n            \"result.image_url\"\n          ],\n          \"resultKind\": \"image\",\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

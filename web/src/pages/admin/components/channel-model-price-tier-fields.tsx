@@ -1,6 +1,6 @@
 import { Alert, Button, Form, Input, InputNumber, Segmented, Switch, type FormInstance } from "antd";
 import { Trash2 } from "@/components/ui/icons";
-import type { ModelCapabilityConfig } from "@/lib/model-capabilities";
+import { isMediaKitImageUpscaleProtocol, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { modelProtocolSupportsTokenBilling, type ModelProtocol } from "@/lib/model-protocols";
 import type { ModelCapabilityChoice as EditableCapability } from "@/components/model-protocol-picker";
 import type { ChannelModelFormValues as FormValues } from "./channel-model-editor-form";
@@ -182,7 +182,7 @@ export function PriceTierFields({
                                     className="w-full"
                                     options={[
                                         { label: "按次", value: "fixed_request" },
-                                        ...(isImage ? [{ label: "图片用量", value: "image_usage" }] : []),
+                                        ...(isImage && !isMediaKitImageUpscaleProtocol(protocol) ? [{ label: "图片用量", value: "image_usage" }] : []),
                                         { label: "按秒", value: "per_second", disabled: !isDurationPriced },
                                         ...(isVideo && (h3Rate !== undefined || billingMode === "minimax_h3") ? [{ label: "MiniMax H3", value: "minimax_h3" }] : []),
                                         { label: isVideo ? "视频 Token" : "Token", value: "token", disabled: !tokenEnabled },

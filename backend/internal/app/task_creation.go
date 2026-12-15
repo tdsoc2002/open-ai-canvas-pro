@@ -137,6 +137,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
+	if err := s.validateMediaKitImageUpscaleTask(contentOwnerID, normalizedInput, taskType, req.Operation, logicalModelID); err != nil {
+		return nil, err
+	}
 	if stringValue(inputConfigValue(normalizedInput, "interfaceType")) == string(model.ChannelInterfaceTencentVODVS) {
 		metadata, _ := normalizedInput["metadata"].(map[string]any)
 		operation := strings.TrimSpace(req.Operation)

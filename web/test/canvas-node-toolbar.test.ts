@@ -187,4 +187,16 @@ describe("canvas node toolbar model", () => {
         expect(tools.find((tool) => tool.id === "previs")?.group).toBe("camera");
         expect(tools.find((tool) => tool.id === "previs")?.description).toContain("Agent");
     });
+
+    test("AI upscale opens for the original image when the processing action is available", () => {
+        const node: CanvasNodeData = { id: "source", type: CanvasNodeType.Image, title: "图片", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { storageKey: "resource:source" } };
+        const opened: CanvasNodeData[] = [];
+        const handlers = { onSuperResolve: (image: CanvasNodeData) => opened.push(image) } as never;
+
+        const action = buildImageToolbarTools(node, handlers).find((tool) => tool.id === "superResolve");
+        expect(action?.group).toBe("primary");
+        action?.onClick();
+        expect(opened).toEqual([node]);
+        expect(buildImageToolbarTools({ ...node, metadata: {} }, handlers).some((tool) => tool.id === "superResolve")).toBe(false);
+    });
 });

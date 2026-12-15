@@ -64,6 +64,7 @@ type TextReferenceConfig struct {
 }
 
 type ImageCapabilityConfig struct {
+	Processing string                            `json:"processing,omitempty"`
 	Parameters []protocolcontract.ImageParameter `json:"parameters"`
 	References ImageReferenceConfig              `json:"references"`
 	Size       ImageSizeConfig                   `json:"size"`
@@ -334,6 +335,13 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 			return nil, BadAuthRequest("请配置图片模型能力参数")
 		}
 		image := *input.Image
+		image.Processing = ""
+		if _, mediaKit := mediaKitImageUpscaleLimits(protocol); mediaKit {
+			image.Processing = imageUpscaleOperation
+			image.References.MaxImages, image.References.MaskSupported = 1, false
+			image.References.MaxImageBytes = mediaKitImageUpscaleMaxBytes
+			image.MaxOutputs = 1
+		}
 		image.Size.Values = slices.Clip(image.Size.Values)
 		if image.Parameters == nil {
 			normalizeLegacyImageResolutionConfig(protocol, &image)
@@ -349,6 +357,15 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 			}
 		} else if err := protocolcontract.ValidateImageParameters(image.Parameters); err != nil {
 			return nil, BadAuthRequest(err.Error())
+		}
+		if image.Processing == imageUpscaleOperation {
+			index := slices.IndexFunc(image.Parameters, func(field protocolcontract.ImageParameter) bool {
+				return field.Name == "multiple" && field.IsEnabled() && len(field.Values) > 0
+			})
+			if index < 0 {
+				return nil, BadAuthRequest("图片超分需至少启用一个放大倍数")
+			}
+			image.Parameters = []protocolcontract.ImageParameter{image.Parameters[index]}
 		}
 		if image.Parameters != nil {
 			projectImageParameters(&image)
@@ -634,7 +651,12 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 			return spec, BadAuthRequest("渠道图片模型尚未配置能力参数")
 		}
 		image := config.Image
-		addInputConstraint(spec.Inputs, "image", 0, image.References.MaxImages)
+		if image.Processing == imageUpscaleOperation {
+			spec.Operations = []string{imageUpscaleOperation}
+			addInputConstraint(spec.Inputs, "image", 1, 1)
+		} else {
+			addInputConstraint(spec.Inputs, "image", 0, image.References.MaxImages)
+		}
 		if image.References.MaskSupported {
 			addInputConstraint(spec.Inputs, "mask", 0, 1)
 		}

@@ -67,6 +67,7 @@ type UseCanvasGenerationRetryOptions = {
     connectionsRef: { current: CanvasConnection[] };
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setRunningNodeId: Dispatch<SetStateAction<string | null>>;
+    processImageUpscale: (source: CanvasNodeData, params: NonNullable<CanvasNodeMetadata["imageUpscale"]>, retryNode: CanvasNodeData) => Promise<void>;
     startGenerationRequest: (targetNodeId: string, originNodeId: string, runningId?: string, controller?: AbortController) => AbortController;
     finishGenerationRequest: (targetNodeId: string, controller: AbortController) => void;
     bindGenerationTask: (targetNodeId: string, task: GenerationTask) => void;
@@ -86,6 +87,7 @@ export function useCanvasGenerationRetry({
     connectionsRef,
     setNodes,
     setRunningNodeId,
+    processImageUpscale,
     startGenerationRequest,
     finishGenerationRequest,
     bindGenerationTask,
@@ -306,6 +308,13 @@ export function useCanvasGenerationRetry({
                 } finally {
                     finishGenerationRequest(node.id, controller);
                 }
+                return;
+            }
+            if (node.metadata?.imageUpscale) {
+                const params = node.metadata.imageUpscale;
+                const source = nodesRef.current.find((item) => item.id === params.sourceNodeId);
+                if (source) await processImageUpscale(source, params, node);
+                else message.error("找不到 AI 超分的源图片");
                 return;
             }
             // 处理节点按保存的参数重建请求，不能落入普通视频生成。
@@ -767,7 +776,24 @@ export function useCanvasGenerationRetry({
                 setRunningNodeId(null);
             }
         },
-        [addedSkills, applyGenerationTaskResult, assets, bindGenerationTask, connectionsRef, domainProjectId, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, nodesRef, projectId, setNodes, setRunningNodeId, startGenerationRequest],
+        [
+            addedSkills,
+            applyGenerationTaskResult,
+            assets,
+            bindGenerationTask,
+            connectionsRef,
+            domainProjectId,
+            effectiveConfig,
+            finishGenerationRequest,
+            isAiConfigReady,
+            message,
+            nodesRef,
+            processImageUpscale,
+            projectId,
+            setNodes,
+            setRunningNodeId,
+            startGenerationRequest,
+        ],
     );
 }
 

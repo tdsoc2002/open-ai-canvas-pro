@@ -177,6 +177,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         productThreeViewDesc: "Face, profil et dos du produit à la même échelle",
         cropLabel: "Recadrer",
         cropDesc: "Conserver la zone sélectionnée dans une nouvelle image",
+        superResolveLabel: "Agrandissement IA",
         upscaleLabel: "Redimensionner",
         upscaleDesc: "Agrandissement par interpolation, pas de super-résolution IA",
         annotationDesc: "Ajouter des annotations et enregistrer comme nouvelle image",

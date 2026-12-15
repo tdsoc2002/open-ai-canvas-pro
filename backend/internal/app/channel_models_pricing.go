@@ -398,6 +398,9 @@ func normalizeChannelModelTierSelector(capability string, input ChannelModelPric
 }
 
 func validateChannelModelTierPricing(capability string, protocol model.ChannelInterfaceType, billingMode string, input ChannelModelPriceTierRequest) error {
+	if _, mediaKit := mediaKitImageUpscaleLimits(string(protocol)); mediaKit && billingMode != "fixed_request" {
+		return BadAuthRequest("火山 MediaKit 图片增强模型按次计费")
+	}
 	if price := input.MinimaxH3IRPriceMicrocredits; price != nil {
 		native := protocol == model.ChannelInterfaceMiniMaxVideo && billingMode == model.BillingModeMinimaxH3
 		gateway := protocol == "tack2ai-video" && (billingMode == "fixed_request" || billingMode == "per_second" || billingMode == model.BillingModeMinimaxH3)
