@@ -22,6 +22,18 @@ test("资产卡片封面保留勾选，内容区提供名称、直接编辑和�
     expect(document.querySelector(".assets-cover button[aria-haspopup]")).toBeNull();
 });
 
+test("文本素材有封面时渲染图片，无封面时显示正文摘要", () => {
+    const renderCover = (coverUrl: string) => {
+        const { document } = new Window();
+        document.body.innerHTML = renderToStaticMarkup(<AssetCover asset={{ ...asset, coverUrl }} selected={false} onSelect={() => {}} onOpen={() => {}} />);
+        return document.querySelector(".assets-cover-link")!;
+    };
+    const covered = renderCover("/api/teams/team/workspace/resources/cover/file");
+    expect(covered.querySelector("img")?.alt).toBe(asset.title);
+    expect(covered.querySelector(".assets-cover-text")).toBeNull();
+    expect(renderCover("").querySelector(".assets-cover-text")?.textContent).toBe("正文");
+});
+
 test("资产页详情使用居中弹窗，预览与信息分区并保留方舟入口", () => {
     const page = readFileSync(new URL("../src/pages/assets/index.tsx", import.meta.url), "utf8");
     const panels = readFileSync(new URL("../src/pages/assets/asset-library-panels.tsx", import.meta.url), "utf8");

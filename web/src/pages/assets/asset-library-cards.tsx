@@ -209,7 +209,7 @@ export function AssetCover({
                 ) : asset.kind === "entity" ? (
                     <CharacterAssetCover asset={asset} />
                 ) : asset.kind === "text" ? (
-                    <TextCover asset={asset} />
+                    <AssetMediaPreview asset={asset} alt={asset.title} className="assets-cover-media" fallback={<TextCover asset={asset} />} />
                 ) : asset.kind === "model" ? (
                     <ModelCover asset={asset} />
                 ) : (
