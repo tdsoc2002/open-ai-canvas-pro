@@ -274,6 +274,24 @@
 }
 
 /* 团队鉴权无权限 / 失败兜底卡片 */
+.team-canvas-connection-warning {
+    position: fixed;
+    z-index: var(--z-toast);
+    top: var(--space-3);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: max-content;
+    max-width: calc(100% - var(--space-6));
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--team-surface);
+    color: var(--team-ink);
+    box-shadow: var(--elevation-overlay);
+}
+
 .team-access-guard {
     display: grid;
     place-items: center;

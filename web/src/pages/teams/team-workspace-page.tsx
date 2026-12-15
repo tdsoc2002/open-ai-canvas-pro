@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "antd";
-import { Link, Outlet, useParams } from "react-router";
+import { Link, Outlet, useMatch, useParams } from "react-router";
 import { ArrowLeft, RefreshCw, ShieldAlert } from "@/components/ui/icons";
 import { getActiveMembershipId } from "@/lib/user-scope";
 import { closeTeamWorkspace } from "@/lib/user-session";
@@ -13,6 +13,7 @@ import { TeamIconTile, TeamManagementPage } from "./team-management-page";
 
 export default function TeamWorkspacePage() {
     const { teamId = "" } = useParams();
+    const canvas = useMatch("/teams/:teamId/canvas/:id");
     const userId = useUserStore((state) => state.user?.id) || "";
     const queryClient = useQueryClient();
     const teamQuery = useQuery({
@@ -23,22 +24,26 @@ export default function TeamWorkspacePage() {
         refetchInterval: () => (document.visibilityState === "visible" ? 30_000 : false),
         retry: false,
     });
-    const membershipChanged = teamQuery.isSuccess && teamQuery.data.membershipId !== getActiveMembershipId();
+    const membershipId = getActiveMembershipId();
+    const membershipChanged = teamQuery.isSuccess && teamQuery.data.membershipId !== membershipId;
+    const accessDenied = teamQuery.error instanceof ApiError && [401, 403, 404].includes(teamQuery.error.status || 0);
+    const disconnected = teamQuery.isError ? teamQuery.error instanceof ApiError && teamQuery.error.retryable && !accessDenied : teamQuery.isPaused;
+    const keepCanvas = canvas && membershipId && teamQuery.data?.membershipId === membershipId && disconnected;
     useEffect(() => {
         if (membershipChanged) {
             closeTeamWorkspace();
             window.location.reload();
             return;
         }
-        if (!(teamQuery.error instanceof ApiError) || ![401, 403, 404].includes(teamQuery.error.status || 0)) return;
+        if (!accessDenied) return;
         closeTeamWorkspace();
         queryClient.removeQueries({ predicate: ({ queryKey: key }) => key[0] !== "teams" || (key[1] === userId && key[3] === teamId && key[4] !== "detail") });
         void queryClient.invalidateQueries({ queryKey: teamKeys.list(userId) });
         void queryClient.invalidateQueries({ queryKey: teamKeys.credits(userId) });
-    }, [membershipChanged, queryClient, teamId, teamQuery.error, userId]);
+    }, [accessDenied, membershipChanged, queryClient, teamId, userId]);
 
     if (membershipChanged) return null;
-    if (teamQuery.isError)
+    if (teamQuery.isError && !keepCanvas)
         return (
             <TeamManagementPage fill>
                 <div className="team-access-guard">
@@ -111,5 +116,17 @@ export default function TeamWorkspacePage() {
             </TeamManagementPage>
         );
 
-    return <Outlet key={`${userId}:${teamId}:${teamQuery.data.membershipId}:${teamQuery.data.role}`} context={teamQuery.data} />;
+    return (
+        <>
+            <Outlet key={`${userId}:${teamId}:${teamQuery.data.membershipId}:${teamQuery.data.role}`} context={teamQuery.data} />
+            {keepCanvas && (
+                <div className="team-canvas-connection-warning" role="status">
+                    团队连接中断，画布更改可能尚未同步
+                    <Button size="small" loading={teamQuery.isFetching} onClick={() => void teamQuery.refetch()}>
+                        重试连接
+                    </Button>
+                </div>
+            )}
+        </>
+    );
 }
