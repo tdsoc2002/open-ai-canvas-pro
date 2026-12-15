@@ -14050,7 +14050,6 @@
         cursor: grab !important;
     }
 
-    /* 静止期用最终倍率重新排版 DOM，避免 Windows Chromium 复用交互期的低分辨率合成纹理。 */
     .canvas-world-layer {
         transform-origin: 0 0;
     }
@@ -14061,8 +14060,8 @@
         transform-origin: 0 0;
     }
 
-    [data-canvas-viewport-interacting="true"] .canvas-world-layer {
-        will-change: transform;
+    [data-canvas-world-overview] > .canvas-world-raster-layer {
+        transform: none;
     }
 
     [data-canvas-viewport-interacting="true"] :where(.canvas-connection-comet, .canvas-connection-draft) {

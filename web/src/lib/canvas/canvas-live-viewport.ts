@@ -1,4 +1,5 @@
 import type { SelectionBox, ViewportTransform } from "@/types/canvas";
+import { canvasOverviewMode } from "./canvas-node-lod";
 
 export const CANVAS_VIEWPORT_PREVIEW_EVENT = "canvas:viewport-preview";
 export const CANVAS_GRAPHICS_VIEWPORT_PREVIEW_EVENT = "canvas:graphics-viewport-preview";
@@ -76,6 +77,12 @@ function applyCanvasGridViewport(gridLayer: HTMLElement, viewport: ViewportTrans
     gridLayer.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
 }
 
+export function canvasWorldTransform(viewport: ViewportTransform, committedScale: number) {
+    const { x, y, k } = viewport;
+    if (canvasOverviewMode(committedScale, false)) return `matrix(${k}, 0, 0, ${k}, ${x}, ${y})`;
+    return `translate3d(${x}px, ${y}px, 0) scale(${k / committedScale})`;
+}
+
 export function applyCanvasLiveViewport(container: HTMLDivElement | null, viewport: ViewportTransform, notify = true) {
     if (!container) return;
     const committedScale = Number(container.style.getPropertyValue("--canvas-committed-scale")) || viewport.k;
@@ -89,10 +96,10 @@ export function applyCanvasLiveViewport(container: HTMLDivElement | null, viewpo
     if (!elements.gridLayer?.isConnected) elements.gridLayer = container.querySelector<HTMLElement>("[data-canvas-grid-layer]");
     const worldLayer = elements.worldLayer;
     if (worldLayer) {
-        // 平移期间直接更新合成层，避免修改容器继承变量导致所有节点重新计算样式。
+        // 全景用一次二维变换绘制节点，避免在大面积世界层上复用嵌套缩放的合成瓦片。
         worldLayer.style.transformOrigin = "0 0";
-        worldLayer.style.transform = `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.k / committedScale})`;
-        const willChange = container.dataset.canvasViewportInteracting === "true" ? "transform" : "";
+        worldLayer.style.transform = canvasWorldTransform(viewport, committedScale);
+        const willChange = container.dataset.canvasViewportInteracting === "true" && !canvasOverviewMode(committedScale, false) ? "transform" : "";
         if (worldLayer.style.willChange !== willChange) worldLayer.style.willChange = willChange;
     }
     if (elements.gridLayer) applyCanvasGridViewport(elements.gridLayer, viewport);

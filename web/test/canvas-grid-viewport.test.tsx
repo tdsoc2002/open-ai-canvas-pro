@@ -96,5 +96,11 @@ describe("canvas screen-space background", () => {
         expect(world.style.willChange).toBe("");
         expect(previews).toEqual([viewports[0]]);
         expect(scrolls).toBe(1);
+
+        properties.set("--canvas-committed-scale", "0.12");
+        container.dataset.canvasViewportInteracting = "true";
+        applyCanvasLiveViewport(container as unknown as HTMLDivElement, { x: -250, y: 80, k: 0.15 });
+        expect(world.style.transform).toBe("matrix(0.15, 0, 0, 0.15, -250, 80)");
+        expect(world.style.willChange).toBe("");
     });
 });

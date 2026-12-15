@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { resolveCanvasAppearance, resolveCanvasGridColor, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
+import { canvasOverviewMode } from "@/lib/canvas/canvas-node-lod";
 import { resolveCanvasPointerIntent } from "@/lib/canvas/canvas-selection";
 import { CANVAS_MAX_SCALE } from "@/lib/canvas/canvas-viewport";
 import { isDiscreteCanvasWheel } from "@/lib/canvas/canvas-wheel";
 import { canvasWheelBelongsToViewport, canvasWheelIntentTarget, createCanvasWheelIntent } from "@/lib/canvas/canvas-wheel-intent";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
-import { applyCanvasLiveViewport, CANVAS_GRID_BLEED, canvasGridMetrics, setCanvasGestureActive, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
+import { applyCanvasLiveViewport, CANVAS_GRID_BLEED, canvasGridMetrics, canvasWorldTransform, setCanvasGestureActive, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { useActiveTheme } from "@/stores/use-theme-store";
 import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
 import { CANVAS_ZOOM_IDLE_MS, CanvasVideoFocusContext, useCanvasVideoFocus } from "./use-canvas-video-focus";
@@ -568,7 +569,13 @@ export function CanvasViewport({
                 <CanvasGrid appearance={appearance} mode={backgroundMode} viewport={viewport} />
             </div>
             {graphicsLayer}
-            <div data-canvas-world-layer data-popover-anchor-container className="canvas-world-layer absolute origin-top-left" style={{ transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0)` }}>
+            <div
+                data-canvas-world-layer
+                data-canvas-world-overview={canvasOverviewMode(viewport.k, false) || undefined}
+                data-popover-anchor-container
+                className="canvas-world-layer absolute origin-top-left"
+                style={{ transform: canvasWorldTransform(viewport, viewport.k) }}
+            >
                 <div data-canvas-world-raster-layer data-popover-anchor-container className="canvas-world-raster-layer absolute origin-top-left">
                     <CanvasVideoFocusContext value={videoFocus}>{children}</CanvasVideoFocusContext>
                 </div>
