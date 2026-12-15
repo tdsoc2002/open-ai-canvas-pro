@@ -690,7 +690,17 @@ function TaskHistory() {
                     ) : null}
                 </div>
             </WorkspacePage>
-            <AppModal className="library-modal" width={520} title={t("library.tasks.create.title")} open={createOpen} onCancel={() => setCreateOpen(false)} onOk={submitTask} confirmLoading={creating} okText={t("library.tasks.create.submit")} destroyOnHidden={false}>
+            <AppModal
+                className="library-modal"
+                width={520}
+                title={t("library.tasks.create.title")}
+                open={createOpen}
+                onCancel={() => setCreateOpen(false)}
+                onOk={submitTask}
+                confirmLoading={creating}
+                okText={t("library.tasks.create.submit")}
+                destroyOnHidden={false}
+            >
                 <Form form={form} layout="vertical" initialValues={{ operation: "text_to_video" }}>
                     <Form.Item name="operation" label={t("library.tasks.create.operation")} rules={[{ required: true, message: t("library.tasks.create.operationRequired") }]}>
                         <Select appearance="field" options={operationOptions} />

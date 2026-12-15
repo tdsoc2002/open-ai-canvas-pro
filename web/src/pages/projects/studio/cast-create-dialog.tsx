@@ -42,14 +42,7 @@ export function CastCreateDialog({ projectId, initialKind, onClose, onCreated }:
             <div className="drama-cast-form">
                 <div className="drama-field">
                     <span className="drama-field-label">设定类型</span>
-                    <SegmentedControl<DramaCastKind>
-                        ariaLabel="设定类型"
-                        block
-                        value={kind}
-                        disabled={create.isPending}
-                        onChange={setKind}
-                        options={(["character", "scene", "prop"] as const).map((value) => ({ value, label: CAST_KIND_LABEL[value] }))}
-                    />
+                    <SegmentedControl<DramaCastKind> ariaLabel="设定类型" block value={kind} disabled={create.isPending} onChange={setKind} options={(["character", "scene", "prop"] as const).map((value) => ({ value, label: CAST_KIND_LABEL[value] }))} />
                 </div>
                 <label className="drama-field">
                     <span className="drama-field-label">名称</span>

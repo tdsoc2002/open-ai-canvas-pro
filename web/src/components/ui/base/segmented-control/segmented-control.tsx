@@ -168,11 +168,7 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
                             SIZE_CLASS[size].item,
                             SIZE_CLASS[size].thumb,
                             block ? "flex-1" : "",
-                            option.disabled
-                                ? "cursor-not-allowed font-medium text-muted-foreground/40"
-                                : selected
-                                  ? "cursor-default font-semibold text-foreground"
-                                  : "font-medium text-muted-foreground hover:bg-foreground/4 hover:text-foreground",
+                            option.disabled ? "cursor-not-allowed font-medium text-muted-foreground/40" : selected ? "cursor-default font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-foreground/4 hover:text-foreground",
                         ].join(" ")}
                     >
                         {option.icon}
