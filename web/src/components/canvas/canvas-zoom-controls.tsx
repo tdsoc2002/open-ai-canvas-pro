@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatedIconSwap } from "@/components/ui/animated-icon-swap";
 import { ChevronDown, Eye, EyeOff, Focus, HelpCircle, LayoutGrid, LocateFixed, LocateOff, Map, Minus, Plus, RotateCcw } from "@/components/ui/icons";
 import { aceternityMotion } from "@/lib/aceternity-motion";
@@ -362,7 +362,7 @@ const ZoomPrecisionDialog = forwardRef<
         id: string;
         children: ReactNode;
         onBlur: (event: FocusEvent<HTMLDivElement>) => void;
-        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+        onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
     }
 >(function ZoomPrecisionDialog({ id, children, onBlur, onKeyDown }, ref) {
     const isPresent = useIsPresent();
