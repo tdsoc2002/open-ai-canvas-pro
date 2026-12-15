@@ -1,3 +1,4 @@
+import { matchModelBrandSeries } from "@/lib/model-logo-id";
 import { groupModelsByDisplayName, isDirectSystemModel, type DisplayModelGroup } from "@/lib/model-selection";
 import { modelIcon, modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 
@@ -11,22 +12,6 @@ export type ModelPickerGroup = {
 
 export { isDirectSystemModel } from "@/lib/model-selection";
 
-const textModelBrands = [
-    { icon: "DeepSeek", label: "DeepSeek", name: /^(?:deepseek|深度求索)(?=$|[\s._-]|\d)/i },
-    { icon: "Hunyuan", label: "腾讯混元", name: /^(?:腾讯\s*混元|混元|hunyuan)(?=$|[\s._-]|\d)/i, iconAliases: ["tencent"] },
-    { icon: "ChatGLM", label: "智谱 GLM", name: /^(?:智谱\s*glm|智谱|chatglm|glm|zhipu)(?=$|[\s._-]|\d)/i, iconAliases: ["zhipu"] },
-    { icon: "Kimi", label: "Kimi", name: /^(?:kimi|moonshot(?:ai)?|月之暗面)(?=$|[\s._-]|\d)/i, iconAliases: ["moonshot"] },
-    { icon: "Minimax", label: "MiniMax", name: /^(?:minimax|abab)(?=$|[\s._-]|\d)/i },
-    { icon: "Stepfun", label: "阶跃星辰", name: /^(?:阶跃星辰|stepfun|step)(?=$|[\s._-]|\d)/i },
-    { icon: "XiaomiMiMo", label: "小米 MiMo", name: /^(?:小米\s*mimo|小米|mimo)(?=$|[\s._-]|\d)/i },
-    { icon: "Qwen", label: "通义千问", name: /^(?:通义千问|千问|qwen)(?=$|[\s._-]|\d)/i, iconAliases: ["alibaba"] },
-    { icon: "Doubao", label: "豆包", name: /^(?:豆包|doubao)(?=$|[\s._-]|\d)/i, iconAliases: ["bytedance"] },
-    { icon: "OpenAI", label: "OpenAI", name: /^(?:openai|chatgpt|gpt|o[134])(?=$|[\s._-]|\d)/i },
-    { icon: "Claude", label: "Claude", name: /^(?:claude|anthropic)(?=$|[\s._-]|\d)/i, iconAliases: ["anthropic"] },
-    { icon: "Gemini", label: "Gemini", name: /^(?:gemini|gemma|google)(?=$|[\s._-]|\d)/i, iconAliases: ["google"] },
-    { icon: "Grok", label: "Grok", name: /^(?:grok|xai)(?=$|[\s._-]|\d)/i, iconAliases: ["xai"] },
-];
-
 export function groupAgentModelsByBrand(config: AiConfig, groups: ModelPickerGroup[]) {
     const brands = new Map<string, Omit<ModelPickerGroup, "kind">>();
     const other = { key: "other", label: "其他模型", icon: "", models: [] as DisplayModelGroup[] };
@@ -34,20 +19,15 @@ export function groupAgentModelsByBrand(config: AiConfig, groups: ModelPickerGro
         for (const option of group.models) {
             const model = option.models[0];
             const modelName = modelOptionName(model);
-            const displayName = group.kind === "product" ? group.label : option.label;
-            const icon = modelIcon(config, model).toLowerCase();
-            const brand =
-                textModelBrands.find((item) => item.name.test(displayName)) ??
-                textModelBrands.find((item) => item.name.test(modelName.slice(modelName.lastIndexOf("/") + 1))) ??
-                textModelBrands.find((item) => item.icon.toLowerCase() === icon || item.iconAliases?.includes(icon));
+            const brand = matchModelBrandSeries(option.label, modelName, modelIcon(config, model));
             if (!brand) {
                 other.models.push(option);
                 continue;
             }
-            let category = brands.get(brand.icon);
+            let category = brands.get(brand.key);
             if (!category) {
-                category = { key: brand.icon, label: brand.label, icon: brand.icon, models: [] };
-                brands.set(brand.icon, category);
+                category = { key: brand.key, label: brand.label, icon: brand.icon, models: [] };
+                brands.set(brand.key, category);
             }
             category.models.push(option);
         }
@@ -79,7 +59,35 @@ export function modelChannelLabel(config: AiConfig, value: string) {
     return cost?.channelLabel?.trim() || channel.name || "未命名渠道";
 }
 
-// 一级仅决定展示分组；二级保留独立调用 ID 和售价。
+function isHumanRouteLabel(label: string, modelKey: string) {
+    if (!label || label.toLowerCase() === modelKey.toLowerCase()) return false;
+    return !/^[a-z0-9._:/-]+$/i.test(label);
+}
+
+function appendProductGroupOption(groups: Map<string, ModelPickerGroup>, groupKey: string, groupLabel: string, groupIcon: string, option: DisplayModelGroup) {
+    let group = groups.get(groupKey);
+    if (!group) {
+        group = { key: groupKey, label: groupLabel, icon: groupIcon, kind: "product", models: [] };
+        groups.set(groupKey, group);
+    } else if (!group.icon && groupIcon) {
+        group.icon = groupIcon;
+    }
+    // 同系列内相同型号的多条线路紧邻排列，保持首次出现的型号顺序。
+    let lastSameIndex = -1;
+    for (let index = group.models.length - 1; index >= 0; index -= 1) {
+        if (group.models[index].label === option.label) {
+            lastSameIndex = index;
+            break;
+        }
+    }
+    if (lastSameIndex >= 0) {
+        group.models.splice(lastSameIndex + 1, 0, option);
+    } else {
+        group.models.push(option);
+    }
+}
+
+// 一级按品牌/模型系列归类；二级展开该系列下的具体版本与独立调用线路。
 export function groupModelsForPicker(config: AiConfig, options: string[], presentation?: "workbench-image"): ModelPickerGroup[] {
     const groups = new Map<string, ModelPickerGroup>();
     for (const channel of config.channels) {
@@ -89,27 +97,46 @@ export function groupModelsForPicker(config: AiConfig, options: string[], presen
             const model = modelOptionName(value);
             const cost = channel.modelCosts?.find((item) => item.model === model);
             const name = cost?.displayName?.trim();
-            const label = presentation === "workbench-image" ? workbenchImageProductName(model, name) : name || "未分类";
-            const key = JSON.stringify(["product", label]);
-            let group = groups.get(key);
-            if (!group) {
-                group = { key, label, icon: modelIcon(config, value), kind: "product", models: [] };
-                groups.set(key, group);
-            }
-            const channelLabel = modelChannelLabel(config, value);
-            const routeLabel = presentation === "workbench-image" && channelLabel.toLowerCase() === model.toLowerCase() ? channel.name.trim() || channelLabel : channelLabel;
-            group.models.push({ key: value, label: routeLabel, models: [value] });
+            const productLabel = presentation === "workbench-image" ? workbenchImageProductName(model, name) : name || "未分类";
+            const configuredIcon = cost?.icon?.trim();
+            const series = productLabel === "未分类" ? undefined : matchModelBrandSeries(productLabel, model, configuredIcon);
+            const groupLabel = series?.label ?? productLabel;
+            const groupKey = JSON.stringify(["product", series ? series.key : productLabel]);
+            const groupIcon = configuredIcon || series?.icon || modelIcon(config, value);
+            const channelLabel = cost?.channelLabel?.trim() || "";
+            const optionLabel =
+                series && productLabel.toLowerCase() === series.label.toLowerCase() && isHumanRouteLabel(channelLabel, model)
+                    ? channelLabel.toLowerCase().startsWith(productLabel.toLowerCase())
+                        ? channelLabel
+                        : `${productLabel} ${channelLabel}`
+                    : productLabel;
+            appendProductGroupOption(groups, groupKey, groupLabel, groupIcon, { key: value, label: optionLabel, models: [value] });
         }
         const otherModels = models.filter((value) => !isDirectSystemModel(config, value));
         if (otherModels.length) {
-            const key = JSON.stringify(["channel", channel.id]);
-            groups.set(key, {
-                key,
-                label: channel.scope === "system" ? "可用模型" : channel.name || "未命名渠道",
-                icon: modelIcon(config, otherModels[0]),
-                kind: "channel",
-                models: groupModelsByDisplayName(config, otherModels),
-            });
+            const groupedOthers = groupModelsByDisplayName(config, otherModels);
+            if (channel.scope === "system") {
+                for (const option of groupedOthers) {
+                    const sampleValue = option.models[0];
+                    const sampleKey = modelOptionName(sampleValue);
+                    const sampleCost = channel.modelCosts?.find((item) => item.model === sampleKey);
+                    const configuredIcon = sampleCost?.icon?.trim();
+                    const series = option.label === "未分类" ? undefined : matchModelBrandSeries(option.label, sampleKey, configuredIcon);
+                    const groupLabel = series?.label ?? option.label;
+                    const groupKey = JSON.stringify(["product", series ? series.key : option.label]);
+                    const groupIcon = configuredIcon || series?.icon || modelIcon(config, sampleValue);
+                    appendProductGroupOption(groups, groupKey, groupLabel, groupIcon, option);
+                }
+            } else {
+                const key = JSON.stringify(["channel", channel.id]);
+                groups.set(key, {
+                    key,
+                    label: channel.name || "未命名渠道",
+                    icon: modelIcon(config, otherModels[0]),
+                    kind: "channel",
+                    models: groupedOthers,
+                });
+            }
         }
     }
     return Array.from(groups.values());

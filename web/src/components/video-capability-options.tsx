@@ -250,7 +250,7 @@ export function VideoCapabilityOptions({
     disabled: boolean;
     update: (patch: Partial<VideoCapabilityConfig>) => void;
 }) {
-    const allowedRatios = profile.modeLimits && [...new Set(Object.values(profile.modeLimits).flatMap((limit) => limit.ratios))];
+    const allowedRatios = profile.modeLimits && [...new Set(Object.values(profile.modeLimits).flatMap((limit) => limit.ratios || []))];
     return (
         <div className="grid gap-4 divide-y divide-border rounded-lg border border-border p-4 [&>fieldset+fieldset]:pt-4">
             <OptionSet

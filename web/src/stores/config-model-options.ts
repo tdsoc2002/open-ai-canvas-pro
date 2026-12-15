@@ -1,6 +1,6 @@
 // 渠道模型选项的编码、解析与展示：channelId + 模型名组合成选择值，按能力过滤可选模型。
 
-import { bundledModelLogos } from "@/lib/model-logo-id";
+import { inferModelBrandIcon } from "@/lib/model-logo-id";
 import { type AiConfig, type ModelChannel, resolveModelChannel } from "./use-config-store";
 
 export const CHANNEL_MODEL_SEPARATOR = "::";
@@ -54,9 +54,9 @@ export function modelIcon(config: AiConfig, value: string) {
     const cost = channel.modelCosts?.find((item) => item.model === model);
     const configuredIcon = cost?.icon?.trim();
     if (configuredIcon) return configuredIcon;
-    if (channel.scope !== "system" || cost?.capability !== "video") return "";
-    const productName = cost.displayName?.trim() ?? "";
-    return bundledModelLogos.find((logo) => logo.productName.test(productName))?.id ?? "";
+    const productName = cost?.displayName?.trim() ?? "";
+    if (productName === "未分类") return "";
+    return inferModelBrandIcon(productName, model);
 }
 
 export function modelOptionLabel(config: AiConfig, value: string) {

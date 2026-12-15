@@ -136,7 +136,7 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
             const profile = videoProfileForOperation(video, operation);
             if (visualInputCount > profile.references.maxImages) return `${videoOperationLabel(operation)}最多支持 ${profile.references.maxImages} 张图片`;
             const ratio = requirements.options?.size;
-            if (typeof ratio === "string" && ratio && limit.ratios.length && !profile.ratios.includes(ratio)) return `${videoOperationLabel(requirements.videoOperation)}不支持 ${ratio} 画幅`;
+            if (typeof ratio === "string" && ratio && limit.ratios?.length && !profile.ratios.includes(ratio)) return `${videoOperationLabel(requirements.videoOperation)}不支持 ${ratio} 画幅`;
         }
     }
     const logicalSpecs = logicalCost?.logicalCapabilityProfiles?.length ? logicalCost.logicalCapabilityProfiles : logicalCost?.logicalCapabilitySpec ? [logicalCost.logicalCapabilitySpec] : [];

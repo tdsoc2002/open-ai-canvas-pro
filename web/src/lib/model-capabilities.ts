@@ -238,12 +238,24 @@ export function normalizeModelCapabilityConfig(config: ModelCapabilityConfig): M
         video: config.video
             ? resolveWorkflowVideoScreenSpec({
                   ...config.video,
-                  ratios: normalizeCapabilityStrings(config.video.ratios),
-                  defaultRatio: normalizeCapabilityString(config.video.defaultRatio),
-                  resolutions: normalizeCapabilityStrings(config.video.resolutions),
-                  defaultResolution: normalizeCapabilityString(config.video.defaultResolution),
-                  operations: normalizeCapabilityStrings(config.video.operations),
-                  defaultOperation: normalizeCapabilityString(config.video.defaultOperation),
+                  modeLimits: config.video.modeLimits
+                      ? Object.fromEntries(
+                            Object.entries(config.video.modeLimits).map(([mode, limit]) => [
+                                mode,
+                                {
+                                    ...limit,
+                                    inputRoles: Array.isArray(limit.inputRoles) ? normalizeCapabilityStrings(limit.inputRoles) : undefined,
+                                    ratios: Array.isArray(limit.ratios) ? normalizeCapabilityStrings(limit.ratios) : [],
+                                },
+                            ]),
+                        )
+                      : undefined,
+                  ratios: normalizeCapabilityStrings(config.video.ratios || []),
+                  defaultRatio: normalizeCapabilityString(config.video.defaultRatio || ""),
+                  resolutions: normalizeCapabilityStrings(config.video.resolutions || []),
+                  defaultResolution: normalizeCapabilityString(config.video.defaultResolution || ""),
+                  operations: normalizeCapabilityStrings(config.video.operations || []),
+                  defaultOperation: normalizeCapabilityString(config.video.defaultOperation || ""),
               })
             : undefined,
     };
@@ -508,7 +520,7 @@ export function officialVideoCapabilityPreset(protocol?: ModelProtocol, model = 
     if (modes) {
         video.modeLimits = modes;
         video.operations = Object.keys(modes);
-        video.ratios = [...new Set(Object.values(modes).flatMap((mode) => mode.ratios))];
+        video.ratios = [...new Set(Object.values(modes).flatMap((mode) => mode.ratios || []))];
         if (!video.operations.includes(video.defaultOperation)) video.defaultOperation = video.operations[0];
         if (!video.ratios.includes(video.defaultRatio)) video.defaultRatio = video.ratios[0] || "";
     }
@@ -524,7 +536,7 @@ export function officialVideoCapabilityPreset(protocol?: ModelProtocol, model = 
 export function videoProfileForOperation(profile: VideoCapabilityConfig, operation = profile.defaultOperation): VideoCapabilityConfig {
     const limits = profile.modeLimits?.[operation];
     if (!limits) return profile;
-    const ratios = profile.ratios.filter((ratio) => limits.ratios.includes(ratio));
+    const ratios = limits.ratios?.length ? profile.ratios.filter((ratio) => limits.ratios.includes(ratio)) : profile.ratios;
     return {
         ...profile,
         references: { ...profile.references, maxImages: Math.min(profile.references.maxImages, limits.maxImages) },

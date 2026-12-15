@@ -1,21 +1,17 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronLeft, CircleHelp, ImageIcon, Music2, Video } from "@/components/ui/icons";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronLeft, ImageIcon, Music2, Video } from "@/components/ui/icons";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { Popover } from "antd";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 import { observeMovablePopupAnchor } from "@/lib/movable-popup-anchor";
 
 import { imageQualityLabel } from "@/lib/image-quality";
-import { buildImagePriceTable } from "@/lib/image-price-table";
 import { formatCreditQuote, formatMicrocreditQuote } from "@/lib/credit-format";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor } from "@/lib/model-capabilities";
-import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, videoPriceTierSummaryLabel, type ModelPriceTier } from "@/lib/model-pricing";
+import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription, videoPriceResolutionLabel, type ModelPriceTier } from "@/lib/model-pricing";
 import { compatibleModelInGroup, configuredModelDisplayName, modelCompatibilityError, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
 import { groupAgentModelsByBrand, groupModelsForPicker, isDirectSystemModel, modelChannelLabel } from "@/lib/model-picker-groups";
-import { isSeedanceVideoModel } from "@/lib/seedance-video";
-import { compareVideoResolutions, formatVideoResolutionLabel, videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { cn } from "@/lib/utils";
 import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/use-theme-store";
@@ -24,7 +20,7 @@ import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { ModelLogo } from "@/components/model-logo";
 import { ModelTags } from "@/components/model-tags";
 import { referenceCapabilityTag } from "@/lib/model-tags";
-import { quoteModel, type LogicalModelQuote, type ModelQuoteRequest } from "@/services/api/logical-models";
+import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
 
 type ModelPickerProps = {
     config: AiConfig;
@@ -77,7 +73,6 @@ export function ModelPicker({
     placeholder = "选择模型",
     onMissingConfig,
     showSelectedPrice = true,
-    showOptionPrices = showSelectedPrice,
     variant = "creation",
     layout,
     groupWorkbenchImages = false,
@@ -99,7 +94,6 @@ export function ModelPicker({
     const rawTheme = useActiveTheme();
     const theme = (canvasThemes[rawTheme as keyof typeof canvasThemes] ?? canvasThemes.dark) as CanvasTheme;
     const [open, setOpen] = useState(false);
-    const [optionPriceTime, setOptionPriceTime] = useState<Date>();
     const popoverRef = usePopoverAnchorAlign(open);
     const [availableHeight, setAvailableHeight] = useState(380);
     const [availableWidth, setAvailableWidth] = useState(0);
@@ -125,7 +119,6 @@ export function ModelPicker({
     const workbenchImage = groupWorkbenchImages && capability === "image";
     const optionGroups = useMemo(() => groupModelsForPicker(config, options, workbenchImage ? "workbench-image" : undefined), [config, options, workbenchImage]);
     const compact = layout === "agent-compact";
-    const showCurrentOptionPrices = compact && capability === "text" && showOptionPrices && creditsEnabled;
     const menuGroups = useMemo(() => (compact ? groupAgentModelsByBrand(config, optionGroups) : optionGroups), [compact, config, optionGroups]);
     const storedCurrent = value?.trim() || "";
     // 参数档位会在选中模型后由调用方归一到其能力配置，不能因为旧模型留下的参数而禁止切换。
@@ -133,13 +126,13 @@ export function ModelPicker({
     const resolvedCurrent = isDirectSystemModel(config, storedCurrent) ? storedCurrent : resolveCompatibleModel(config, storedCurrent, selectionRequirements) || storedCurrent;
     // 旧画布可能保存过已下架或前端历史内置模型；它们不能重新进入当前可选目录。
     const current = options.includes(resolvedCurrent) ? resolvedCurrent : "";
-    const currentPrice = modelMenuPrice(config, current, capability, false, requirements);
+    const currentPrice = modelMenuPrice(config, current, capability, requirements);
     const quoteRequest = useMemo(() => modelQuoteRequest(config, current, capability, requirements), [capability, config, current, requirements]);
     const [routeQuote, setRouteQuote] = useState<LogicalModelQuote | undefined>();
     const creationVariant = variant === "creation";
     const compactGroup = compact ? menuGroups.find((group) => group.key === activeGroupKey) : undefined;
-    const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.key === current)) : undefined;
-    const selectedProductLabel = workbenchImage ? selectedProduct?.label : selectedProduct?.models.find((item) => item.key === current)?.label;
+    const selectedProduct = current ? optionGroups.find((group) => group.kind === "product" && group.models.some((item) => item.models.includes(current))) : undefined;
+    const selectedProductLabel = selectedProduct?.models.find((item) => item.models.includes(current))?.label;
     const selectedVideoDraft = videoDraftMode && current && videoDraftCapabilityFor(config, current);
     const selectedOptionName = selectedVideoDraft ? videoDraftOptionLabel(selectedProductLabel ?? pickerModelDisplayName(config, current, showConfiguredModelName)) : selectedProductLabel;
     const currentOptionLabel = selectedOptionName ?? (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder);
@@ -225,34 +218,16 @@ export function ModelPicker({
             const target = event.target;
             if (!(target instanceof Node)) return;
             if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-            if (target instanceof Element && target.closest("[data-model-tariff-owner]")?.getAttribute("data-model-tariff-owner") === pickerId) return;
             setOpen(false);
         };
         window.addEventListener("pointerdown", closeOnOutsidePointer, true);
         return () => window.removeEventListener("pointerdown", closeOnOutsidePointer, true);
-    }, [open, pickerId]);
+    }, [open]);
 
     useLayoutEffect(() => {
         if (!open) return;
         popoverRef.current?.forceAlign();
     }, [activeGroupKey, availableHeight, open, popupOffsetY, popoverRef, preferBelow]);
-
-    useEffect(() => {
-        if (!open || !showCurrentOptionPrices) return;
-        let timer: number;
-        const schedulePriceRefresh = () => {
-            timer = window.setTimeout(
-                () => {
-                    setOptionPriceTime(new Date());
-                    schedulePriceRefresh();
-                },
-                60_000 - (Date.now() % 60_000),
-            );
-        };
-        setOptionPriceTime(new Date());
-        schedulePriceRefresh();
-        return () => window.clearTimeout(timer);
-    }, [open, showCurrentOptionPrices]);
 
     const setPickerOpen = (nextOpen: boolean) => {
         if (nextOpen && !options.length && !catalogPending) onMissingConfig?.();
@@ -318,7 +293,7 @@ export function ModelPicker({
         const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : event.key === "ArrowUp" ? Math.max(0, activeIndex - 1) : Math.min(buttons.length - 1, activeIndex + 1);
         focusPickerOption(buttons[nextIndex]);
     };
-    const renderModelOption = (modelGroup: DisplayModelGroup) => {
+    const renderModelOption = (modelGroup: DisplayModelGroup, label = modelGroup.label, hasDuplicateName = false) => {
         const selected = modelGroup.models.includes(current);
         const usable = modelDisabledReason ? modelGroup.models.filter((item) => !modelDisabledReason(item)) : modelGroup.models;
         const model = usable.length ? compatibleModelInGroup(config, usable, selectionRequirements, selected ? current : undefined) : undefined;
@@ -331,16 +306,11 @@ export function ModelPicker({
                 model={displayModel}
                 capability={capability}
                 showConfiguredModelName={showConfiguredModelName}
-                label={modelGroup.label}
+                label={label}
+                hasDuplicateName={hasDuplicateName}
                 showTags={!compact}
-                showPrice={showOptionPrices && creditsEnabled}
-                priceAt={showCurrentOptionPrices ? optionPriceTime : undefined}
-                quoteUserId={open && !catalogPending && model && (matchCurrentRequirements || model === current) ? userId : undefined}
-                requirements={requirements}
                 disabledReason={disabledReason}
                 selected={selected && !selectedVideoDraft}
-                owner={pickerId}
-                popoverClassName={popoverClassName}
                 onSelect={() => {
                     if (!model) return;
                     onChange(model);
@@ -358,15 +328,11 @@ export function ModelPicker({
                     model={displayModel}
                     capability={capability}
                     showConfiguredModelName={showConfiguredModelName}
-                    label={videoDraftOptionLabel(modelGroup.label)}
+                    label={videoDraftOptionLabel(label)}
+                    hasDuplicateName={hasDuplicateName}
                     showTags={!compact}
-                    showPrice={showOptionPrices && creditsEnabled}
-                    quoteUserId={open && !catalogPending && model && (matchCurrentRequirements || model === current) ? userId : undefined}
-                    requirements={requirements}
                     disabledReason={disabledReason}
                     selected={selected && videoDraftMode}
-                    owner={pickerId}
-                    popoverClassName={popoverClassName}
                     onSelect={() => {
                         if (!model) return;
                         onChange(model);
@@ -411,7 +377,7 @@ export function ModelPicker({
                             </span>
                         </button>
                         <section aria-label={`${compactGroup.label}模型列表`} className="canvas-model-picker-compact-list">
-                            {compactGroup.models.map((modelGroup) => renderModelOption(modelGroup))}
+                            {renderModelOptionList(compactGroup.models, renderModelOption)}
                         </section>
                     </>
                 ) : compact || activeGroupKey === null ? (
@@ -433,7 +399,7 @@ export function ModelPicker({
                                     }}
                                 >
                                     <span className="canvas-model-picker-brand-icon">
-                                        <ModelLogo icon={group.icon} size={20} />
+                                        <ModelLogo icon={group.icon} size={16} />
                                     </span>
                                     <span className="canvas-model-picker-brand-copy">
                                         <span className="flex items-center gap-2 min-w-0">
@@ -463,7 +429,7 @@ export function ModelPicker({
                                         onClick={() => setActiveGroupKey(group.key)}
                                     >
                                         <span className="canvas-model-picker-brand-icon">
-                                            <ModelLogo icon={group.icon} size={20} />
+                                            <ModelLogo icon={group.icon} size={16} />
                                         </span>
                                         <span className="canvas-model-picker-brand-copy">
                                             <span className="flex items-center gap-2 min-w-0">
@@ -482,7 +448,7 @@ export function ModelPicker({
                             .filter((group) => group.key === activeGroupKey)
                             .map((group) => (
                                 <section key={group.key} aria-label={group.label} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
-                                    <div className="canvas-model-picker-options">{group.models.map((modelGroup) => renderModelOption(modelGroup))}</div>
+                                    <div className="canvas-model-picker-options">{renderModelOptionList(group.models, renderModelOption)}</div>
                                 </section>
                             ))}
                     </div>
@@ -525,9 +491,9 @@ export function ModelPicker({
                     container: (!inSpatialWorkspace
                         ? {}
                         : {
-                              "--model-picker-surface": theme.node.panel,
+                              "--model-picker-surface": "var(--background)",
                               "--model-picker-ink": theme.node.text,
-                              "--model-picker-edge": theme.toolbar.border,
+                              "--model-picker-edge": "var(--border)",
                           }) as CSSProperties,
                 }}
             >
@@ -584,21 +550,24 @@ function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
     return config.models.length ? `暂无匹配的${label}模型` : "当前没有可用模型，请联系管理员或检查模型配置";
 }
 
+function renderModelOptionList(models: DisplayModelGroup[], renderItem: (modelGroup: DisplayModelGroup, label?: string, hasDuplicateName?: boolean) => ReactNode) {
+    const labelCounts = new Map<string, number>();
+    for (const item of models) {
+        labelCounts.set(item.label, (labelCounts.get(item.label) ?? 0) + 1);
+    }
+    return models.map((modelGroup) => renderItem(modelGroup, modelGroup.label, (labelCounts.get(modelGroup.label) ?? 0) > 1));
+}
+
 export function ModelPickerOption({
     config,
     model,
     capability,
     showConfiguredModelName = false,
     label,
+    hasDuplicateName = false,
     showTags = true,
-    showPrice,
-    priceAt,
-    quoteUserId,
-    requirements,
     disabledReason,
     selected = false,
-    owner,
-    popoverClassName,
     onSelect,
 }: {
     config: AiConfig;
@@ -606,19 +575,15 @@ export function ModelPickerOption({
     capability?: ModelCapability;
     showConfiguredModelName?: boolean;
     label?: string;
+    hasDuplicateName?: boolean;
     showTags?: boolean;
-    showPrice?: boolean;
-    priceAt?: Date;
-    quoteUserId?: string;
-    requirements?: ModelRequirements;
     disabledReason?: string;
     selected?: boolean;
-    owner: string;
-    popoverClassName?: string;
     onSelect: () => void;
 }) {
     const channel = resolveModelChannel(config, model);
-    const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
+    const modelKey = modelOptionName(model);
+    const cost = channel.modelCosts?.find((item) => item.model === modelKey);
     const profiles = modelCapabilityConfigFor(config, model);
     const videoReferences = capability === "video" ? profiles.video?.references : undefined;
     const references = videoReferences ?? (capability === "text" ? profiles.text?.references : capability === "image" ? profiles.image?.references : undefined);
@@ -630,87 +595,77 @@ export function ModelPickerOption({
     ].filter((item): item is { key: string; label: string; count: number; Icon: typeof ImageIcon } => typeof item.count === "number" && Number.isFinite(item.count) && item.count > 0);
     const name = label || pickerModelDisplayName(config, model, showConfiguredModelName);
     const reason = disabledReason || (cost?.available === false ? "当前不可用" : "");
-    const price = showPrice ? modelMenuPrice(config, model, capability, true, undefined, priceAt) : undefined;
-    const tariffLabel = price === null ? "价格未配置" : price?.kind === "fixed" ? `${formatCreditQuote(price.value, { fixed: true })} 积分/${price.unit}` : price ? price.label || "按量预估" : undefined;
-    const seedance = capability === "video" && channel.scope === "system" && [cost?.model, cost?.displayName, cost?.protocol].some((item) => item && isSeedanceVideoModel(item));
-    const estimateRequest = quoteUserId && price && seedance && !reason ? modelQuoteRequest(config, model, capability, requirements) : undefined;
-    const hasPrice = Boolean(estimateRequest || tariffLabel);
+    const rawChannelLabel = cost?.channelLabel?.trim() || "";
+    const routeFallback =
+        hasDuplicateName && !cost?.tags?.length && rawChannelLabel && rawChannelLabel.toLowerCase() !== modelKey.toLowerCase() && rawChannelLabel.toLowerCase() !== name.toLowerCase() && !/^[a-z0-9._:/-]+$/i.test(rawChannelLabel)
+            ? rawChannelLabel
+            : "";
+    const subtitle = reason || cost?.description?.trim() || routeFallback;
     const etaLabel = formatEstimatedGenerationTime(cost?.availability?.estimatedDurationMs);
+    const hasCapability = Boolean(capabilityTag && capabilityItems.length);
 
     return (
-        <div className="canvas-model-picker-option-row" data-selected={selected || undefined} data-has-help={price ? "" : undefined}>
+        <div className="canvas-model-picker-option-row" data-selected={selected || undefined}>
             <button type="button" data-model-picker-item aria-pressed={selected} disabled={Boolean(disabledReason)} className="canvas-model-picker-option disabled:cursor-not-allowed disabled:opacity-45" onClick={onSelect}>
-                <span className="canvas-model-picker-option-top">
+                <span className="canvas-model-picker-option-icon" aria-hidden="true">
+                    <ModelLogo icon={modelIcon(config, model)} size={18} />
+                </span>
+                <span className="canvas-model-picker-option-body">
                     <span className="canvas-model-picker-option-identity">
                         <span className="canvas-model-picker-option-name" title={name}>
                             {name}
                         </span>
                         {showTags ? <ModelTags tags={cost?.tags} /> : null}
                     </span>
-                    {capabilityTag || selected ? (
-                        <span className="canvas-model-picker-option-top-end">
-                            {capabilityTag && capabilityItems.length ? (
-                                <AntTooltip
-                                    mouseEnterDelay={0.15}
-                                    placement="topRight"
-                                    arrow={false}
-                                    classNames={{ root: "canvas-model-picker-capability-tooltip" }}
-                                    title={
-                                        <div className="canvas-model-picker-capability-card">
-                                            <span className="canvas-model-picker-capability-heading">{capability === "text" ? "输入上限" : "参考上限"}</span>
-                                            <span className="canvas-model-picker-capability-list">
-                                                {capabilityItems.map(({ key, label: itemLabel, count, Icon }) => (
-                                                    <span key={key} className="canvas-model-picker-capability-item">
-                                                        <Icon aria-hidden="true" />
-                                                        <span>{itemLabel}</span>
-                                                        <strong>{count}</strong>
-                                                    </span>
-                                                ))}
-                                            </span>
-                                        </div>
-                                    }
-                                >
-                                    <span className="canvas-model-picker-capability" aria-label={capabilityTag.text}>
-                                        {capabilityItems.map(({ key, Icon }) => (
-                                            <Icon key={key} aria-hidden="true" />
-                                        ))}
-                                    </span>
-                                </AntTooltip>
-                            ) : null}
-                            {selected ? (
-                                <span className="canvas-model-picker-selected-badge" aria-hidden="true">
-                                    <Check />
-                                    已选
-                                </span>
-                            ) : null}
+                    {subtitle ? (
+                        <span className="canvas-model-picker-description" title={subtitle}>
+                            {subtitle}
                         </span>
                     ) : null}
                 </span>
-                {reason || hasPrice || etaLabel ? (
-                    <span className="canvas-model-picker-option-meta">
-                        {reason ? (
-                            <span className="canvas-model-picker-description" title={reason}>
-                                {reason}
-                            </span>
-                        ) : null}
-                        {hasPrice ? (
-                            <span className="canvas-model-picker-option-price">
-                                {quoteUserId && estimateRequest ? (
-                                    <SeedanceTariffRates userId={quoteUserId} request={estimateRequest} resolutions={profiles.video?.resolutions ?? []} />
-                                ) : (
-                                    <ModelTariffLabel label={tariffLabel} title={price && price.kind !== "fixed" ? price.title : undefined} wrapTiers />
-                                )}
-                            </span>
+                {hasCapability || etaLabel || selected ? (
+                    <span className="canvas-model-picker-option-end">
+                        {hasCapability ? (
+                            <AntTooltip
+                                mouseEnterDelay={0.15}
+                                placement="topRight"
+                                arrow={false}
+                                classNames={{ root: "canvas-model-picker-capability-tooltip" }}
+                                title={
+                                    <div className="canvas-model-picker-capability-card">
+                                        <span className="canvas-model-picker-capability-heading">{capability === "text" ? "输入上限" : "参考上限"}</span>
+                                        <span className="canvas-model-picker-capability-list">
+                                            {capabilityItems.map(({ key, label: itemLabel, count, Icon }) => (
+                                                <span key={key} className="canvas-model-picker-capability-item">
+                                                    <Icon aria-hidden="true" />
+                                                    <span>{itemLabel}</span>
+                                                    <strong>{count}</strong>
+                                                </span>
+                                            ))}
+                                        </span>
+                                    </div>
+                                }
+                            >
+                                <span className="canvas-model-picker-capability" aria-label={capabilityTag?.text}>
+                                    {capabilityItems.map(({ key, Icon }) => (
+                                        <Icon key={key} aria-hidden="true" />
+                                    ))}
+                                </span>
+                            </AntTooltip>
                         ) : null}
                         {etaLabel ? (
                             <span className="canvas-model-picker-option-eta" title="按近期已完成任务的实际生成耗时中位数估算">
                                 {etaLabel}
                             </span>
                         ) : null}
+                        {selected ? (
+                            <span className="canvas-model-picker-selected-badge" aria-hidden="true">
+                                <Check />
+                            </span>
+                        ) : null}
                     </span>
                 ) : null}
             </button>
-            {price ? <ModelTariffHelp label={name} price={price} tiers={price.kind === "tiers" ? cost?.logicalPriceTiers : undefined} capability={capability} priceAt={priceAt} owner={owner} popoverClassName={popoverClassName} /> : null}
         </div>
     );
 }
@@ -719,67 +674,13 @@ function formatEstimatedGenerationTime(durationMs?: number) {
     if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs <= 0) return undefined;
     const rawSeconds = Math.max(1, Math.round(durationMs / 1000));
     const roundedSeconds = rawSeconds >= 15 ? Math.round(rawSeconds / 5) * 5 : rawSeconds;
-    if (roundedSeconds < 60) return `预计 ${roundedSeconds} 秒`;
-    return `预计 ${Math.max(1, Math.round(rawSeconds / 60))} 分钟`;
+    if (roundedSeconds < 60) return `${roundedSeconds}s`;
+    return `${Math.max(1, Math.round(rawSeconds / 60))}min`;
 }
 
 type ModelMenuPrice = { kind: "tiers"; label: string; title: string } | { kind: "estimate"; label?: string; title?: string } | { kind: "fixed"; value: number; unit: "次" | "秒" };
 
-function SeedanceTariffRates({ userId, request, resolutions }: { userId: string; request: ModelQuoteRequest; resolutions: string[] }) {
-    const tiers = [...new Set(resolutions.map(videoResolutionComparisonKey).filter(Boolean))].sort(compareVideoResolutions);
-    if (tiers.length < 2) return <SeedanceTariffRate userId={userId} request={request} resolution={tiers[0] ? formatVideoResolutionLabel(tiers[0]) : undefined} />;
-
-    const quotes = tiers.map((resolution) => {
-        const intent = { ...request.intent, options: { ...request.intent.options, vquality: resolution } };
-        return <SeedanceTariffRate key={resolution} userId={userId} request={{ ...request, intent }} resolution={formatVideoResolutionLabel(resolution)} />;
-    });
-    return (
-        <span className="model-picker-tariff-resolutions">
-            <ModelTariffRows items={quotes} />
-        </span>
-    );
-}
-
-function ModelTariffRows({ items }: { items: ReactElement[] }) {
-    if (items.length < 3) return items;
-
-    const firstRowCount = Math.ceil(items.length / 2);
-    return (
-        <>
-            <span className="model-picker-tariff-row">{items.slice(0, firstRowCount)}</span>
-            <span className="model-picker-tariff-row">{items.slice(firstRowCount)}</span>
-        </>
-    );
-}
-
-function SeedanceTariffRate({ userId, request, resolution }: { userId: string; request: ModelQuoteRequest; resolution?: string }) {
-    const { data, isPending, isFetching, isError } = useQuery({
-        queryKey: ["model-picker-quote", userId, request],
-        queryFn: ({ signal }) => quoteModel(request, signal),
-        staleTime: 0,
-        retry: false,
-        refetchOnWindowFocus: false,
-    });
-    if (isPending || isFetching) return <ModelTariffLabel label={resolution ? `${resolution} …` : "加载单价…"} />;
-    const quote = data?.quote;
-    const fixed = quote?.billingMode === "fixed_request";
-    const price = fixed ? quote.amountMicrocredits : quote?.videoUnitPriceMicrocredits;
-    if (isError || price === undefined) return <ModelTariffLabel label={resolution ? `${resolution} 暂不可用` : "单价暂不可用"} />;
-
-    const amount = formatMicrocreditQuote(price, { fixed: true });
-    const unit = fixed ? "次" : "秒";
-    return (
-        <span className="model-picker-tariff" title={`${amount} 积分/${unit}`}>
-            <span>
-                {resolution ? `${resolution} ` : null}
-                <strong>{amount}</strong>
-                <span className="model-picker-tariff-unit">/{unit}</span>
-            </span>
-        </span>
-    );
-}
-
-function ModelTariffLabel({ label, title, wrapTiers }: { label?: string; title?: string; wrapTiers?: boolean }) {
+function ModelTariffLabel({ label, title }: { label?: string; title?: string }) {
     if (!label) return null;
     const parts = label.split(" · ").map((text) => ({ text, price: /^(.+ )?(<?[\d,.]+(?:-<?[\d,.]+)?) (积分.*|\/M Token)$/.exec(text) }));
     const sharedUnit = parts.length > 1 && parts.every(({ price }) => price?.[1] && price[3] === "积分/秒");
@@ -796,90 +697,12 @@ function ModelTariffLabel({ label, title, wrapTiers }: { label?: string; title?:
     );
     return (
         <span className="model-picker-tariff" data-shared-unit={sharedUnit || undefined} title={title}>
-            {sharedUnit && wrapTiers ? <ModelTariffRows items={items} /> : items}
+            {items}
         </span>
     );
 }
 
-function ModelTariffHelp({ label, price, tiers, capability, priceAt, owner, popoverClassName }: { label: string; price: ModelMenuPrice; tiers?: ModelPriceTier[]; capability?: ModelCapability; priceAt?: Date; owner: string; popoverClassName?: string }) {
-    const [open, setOpen] = useState(false);
-    const imageTable = capability === "image" && tiers?.length ? buildImagePriceTable(tiers) : undefined;
-    const otherTiers = imageTable?.remaining ?? tiers;
-    const detailsId = useId();
-    const helpRef = useRef<HTMLButtonElement>(null);
-    const focusDetails = useCallback((element: HTMLDivElement | null) => element?.focus({ preventScroll: true }), []);
-    const closeOnEscape = (event: KeyboardEvent) => {
-        if (!open || event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        helpRef.current?.focus({ preventScroll: true });
-    };
-    return (
-        <Popover
-            open={open}
-            onOpenChange={setOpen}
-            trigger="click"
-            placement="bottomRight"
-            destroyOnHidden
-            classNames={{ root: popoverClassName }}
-            content={
-                <div id={detailsId} ref={focusDetails} data-model-tariff-owner={owner} className="model-picker-tariff-details" tabIndex={-1} role="region" aria-label="模型积分价目" onKeyDown={closeOnEscape}>
-                    {imageTable?.rows.length ? (
-                        <table className="model-picker-image-price-matrix" aria-label="画质与分辨率积分单价">
-                            <thead>
-                                <tr>
-                                    <th scope="col">画质</th>
-                                    {imageTable.resolutions.map((resolution) => (
-                                        <th key={resolution} scope="col">
-                                            {resolution}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {imageTable.rows.map((row) => (
-                                    <tr key={row.key}>
-                                        <th scope="row">{row.label}</th>
-                                        {row.prices.map((amount, index) => (
-                                            <td key={imageTable.resolutions[index]}>{amount}</td>
-                                        ))}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    ) : null}
-                    {otherTiers?.length ? (
-                        <table aria-label="积分价目">
-                            <thead>
-                                <tr>
-                                    <th scope="col">规格</th>
-                                    <th scope="col">价格</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {otherTiers.map((tier, index) => (
-                                    <tr key={index}>
-                                        <th scope="row">{tierSpecificationLabel(tier)}</th>
-                                        <td>{priceTierSummaryLabel([tier], capability, false, priceAt)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    ) : !imageTable?.rows.length ? (
-                        <p>{price.kind === "fixed" ? `${formatCreditQuote(price.value, { fixed: true })} 积分/${price.unit}` : price.title || price.label || "按实际用量结算"}</p>
-                    ) : null}
-                </div>
-            }
-        >
-            <button ref={helpRef} type="button" className="model-picker-tariff-help" aria-label={`查看${label}的积分价目`} aria-expanded={open} aria-controls={open ? detailsId : undefined} onKeyDown={closeOnEscape}>
-                <CircleHelp aria-hidden="true" />
-            </button>
-        </Popover>
-    );
-}
-
-function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapability, summary = false, requirements?: ModelRequirements, priceAt?: Date): ModelMenuPrice | null | undefined {
+function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapability, requirements?: ModelRequirements): ModelMenuPrice | null | undefined {
     if (!model) return undefined;
     const channel = resolveModelChannel(config, model);
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
@@ -887,10 +710,10 @@ function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapab
     if (cost.pricePolicy === "channel") {
         const tiers = cost.logicalPriceTiers || [];
         if (!tiers.length) return null;
-        const matched = summary ? tiers : priceTiersForCurrentSelection(tiers, capability, config, requirements);
-        if (!summary && !matched.length) return { kind: "tiers", label: "当前规格无报价", title: "请调整参数，或选择支持当前规格的渠道" };
-        const label = summary && capability === "video" ? videoPriceTierSummaryLabel(matched) : priceTierSummaryLabel(matched, capability, true, priceAt);
-        return channelTierPriceSummary(label, tiers, capability, priceAt);
+        const matched = priceTiersForCurrentSelection(tiers, capability, config, requirements);
+        if (!matched.length) return { kind: "tiers", label: "当前规格无报价", title: "请调整参数，或选择支持当前规格的渠道" };
+        const label = priceTierSummaryLabel(matched, capability, true);
+        return channelTierPriceSummary(label, tiers, capability);
     }
     if (cost.billingMode === "image_usage") return { kind: "estimate", label: "按图片输入张数及实际输出像素计费" };
     if (cost.billingMode === "minimax_h3") return { kind: "estimate", label: "按 H3 视频与输入素材用量计费" };
