@@ -9899,19 +9899,26 @@
     }
 
     .style-center-favorite-action {
-        border: var(--stroke-1) solid color-mix(in srgb, var(--color-neutral-0) 12%, transparent);
-        background: color-mix(in srgb, var(--color-neutral-950) 70%, transparent);
-        color: color-mix(in srgb, var(--color-neutral-0) 78%, transparent);
-        backdrop-filter: blur(var(--space-2));
-        transition:
-            background-color var(--motion-dur-fast) var(--motion-ease-out),
-            color var(--motion-dur-fast) var(--motion-ease-out);
+        border: var(--stroke-1) solid var(--border);
+        background: var(--popover);
+        transition: background-color var(--motion-dur-fast) var(--motion-ease-out);
     }
 
-    .style-center-favorite-action:hover,
-    .style-center-favorite-action.is-active {
-        background: color-mix(in srgb, var(--color-neutral-950) 84%, transparent);
-        color: var(--color-neutral-0);
+    .style-center-favorite-action > svg {
+        color: var(--popover-foreground);
+        transition: color var(--motion-dur-fast) var(--motion-ease-out);
+    }
+
+    .style-center-favorite-action:hover {
+        border-color: currentColor;
+    }
+
+    .style-center-favorite-action[aria-pressed="true"] {
+        background: var(--foreground);
+    }
+
+    .style-center-favorite-action[aria-pressed="true"] > svg {
+        color: var(--background);
     }
 
     .style-center-icon-action {

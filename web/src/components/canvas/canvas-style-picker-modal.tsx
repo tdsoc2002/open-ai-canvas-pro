@@ -731,12 +731,13 @@ function StyleCenterCard({
                 </button>
                 <button
                     type="button"
-                    className={`style-center-favorite-action absolute right-2 top-2 grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2 ${favorite ? "is-active" : ""}`}
+                    className="style-center-favorite-action absolute right-2 top-2 grid size-8 place-items-center rounded-md outline-none focus-visible:ring-2"
                     onClick={onFavorite}
+                    aria-pressed={favorite}
                     aria-label={favorite ? "取消收藏" : "收藏"}
                     title={favorite ? "取消收藏" : "收藏"}
                 >
-                    <Star className="size-3.5" fill={favorite ? "currentColor" : "none"} />
+                    <Star className="size-4" strokeWidth={2} fill={favorite ? "currentColor" : "none"} />
                 </button>
             </div>
             <div className="flex min-h-0 flex-1 flex-col px-3 pt-3">
