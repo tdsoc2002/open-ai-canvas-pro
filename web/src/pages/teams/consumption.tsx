@@ -5,6 +5,7 @@ import { Alert, App, Button, Checkbox, DatePicker, Dropdown, Select, Space, Tabl
 import dayjs from "dayjs";
 import {
     ArrowRight,
+    AudioLines,
     BarChart3,
     CalendarDays,
     ChartNoAxesCombined,
@@ -54,7 +55,7 @@ const viewIcons: Record<CostView, IconComponent> = {
     days: CalendarDays,
     orders: ReceiptText,
 };
-const capabilities: Record<string, string> = { image: "图片", video: "视频", text: "文本" };
+const capabilities: Record<string, string> = { image: "图片", video: "视频", text: "文本", audio: "音频" };
 const statuses: Record<string, string> = { settled: "已结算", refunded: "已退回", running: "生成中", reserved: "已冻结", uncertain: "待核对" };
 const tasks: Record<string, string> = { succeeded: "成功", failed: "失败", cancelled: "已取消", queued: "排队中", running: "生成中" };
 const dateFormat = "YYYY-MM-DD";
@@ -94,6 +95,7 @@ function ConsumptionSummary({ summary }: { summary: TeamCostTotals }) {
         { key: "images" as const, label: "图片", amount: summary.images },
         { key: "videos" as const, label: "视频", amount: summary.videos },
         { key: "texts" as const, label: "文本", amount: summary.texts },
+        { key: "audios" as const, label: "音频", amount: summary.audios },
     ];
 
     return (
@@ -246,6 +248,11 @@ function LedgerSummaryStrip({ summary }: { summary: TeamCostTotals }) {
                     <span className="inline-flex items-center gap-1">
                         <i className="team-dot" data-kind="texts" aria-hidden="true" />文 {compactPoints(summary.texts)}
                     </span>
+                    {summary.audios > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                            <i className="team-dot" data-kind="audios" aria-hidden="true" />音 {compactPoints(summary.audios)}
+                        </span>
+                    )}
                 </div>
             </div>
             <div className="team-ledger-stat">
@@ -408,6 +415,7 @@ type DailyBucket = {
     images: number;
     videos: number;
     texts: number;
+    audios: number;
     draws: number;
     orders: number;
 };
@@ -427,6 +435,7 @@ function buildDailySeries(daysGroups: TeamCostGroup[], from: string | undefined,
             images: hit?.images ?? 0,
             videos: hit?.videos ?? 0,
             texts: hit?.texts ?? 0,
+            audios: hit?.audios ?? 0,
             draws: hit?.draws ?? 0,
             orders: hit?.orders ?? 0,
         };
@@ -516,6 +525,11 @@ function DailyTrendPanel({ series, onSelectDay }: { series: DailyBucket[]; onSel
                                         <i className="team-dot" data-kind="texts" aria-hidden="true" />文 <b>{compactPoints(inspected.texts)}</b>
                                     </span>
                                 )}
+                                {inspected.audios > 0 && (
+                                    <span>
+                                        <i className="team-dot" data-kind="audios" aria-hidden="true" />音 <b>{compactPoints(inspected.audios)}</b>
+                                    </span>
+                                )}
                                 <span>
                                     抽卡 <b>{inspected.draws}</b> 次
                                 </span>
@@ -570,6 +584,7 @@ function DailyTrendPanel({ series, onSelectDay }: { series: DailyBucket[]; onSel
                                                     {item.images > 0 && <i className="team-trend-seg" data-kind="images" style={{ height: `${(item.images / item.charged) * 100}%` }} />}
                                                     {item.videos > 0 && <i className="team-trend-seg" data-kind="videos" style={{ height: `${(item.videos / item.charged) * 100}%` }} />}
                                                     {item.texts > 0 && <i className="team-trend-seg" data-kind="texts" style={{ height: `${(item.texts / item.charged) * 100}%` }} />}
+                                                    {item.audios > 0 && <i className="team-trend-seg" data-kind="audios" style={{ height: `${(item.audios / item.charged) * 100}%` }} />}
                                                 </>
                                             ) : metric === "draws" && item.draws > 0 ? (
                                                 <i className="team-trend-seg" data-kind="draws" style={{ height: "100%" }} />
@@ -625,6 +640,16 @@ function ModalityDonutPanel({ summary, activeCapability, onToggleCapability }: {
             draws: 0,
             color: "var(--team-kind-texts)",
             offset: summary.images + summary.videos,
+        },
+        {
+            capability: "audio",
+            tone: "audios" as const,
+            label: "音频生成",
+            icon: AudioLines,
+            amount: summary.audios,
+            draws: 0,
+            color: "var(--team-kind-audios)",
+            offset: summary.images + summary.videos + summary.texts,
         },
     ];
 
@@ -683,7 +708,7 @@ function ModalityDonutPanel({ summary, activeCapability, onToggleCapability }: {
                     {modalities.map(({ capability, tone, label, icon, amount, draws }) => {
                         const share = summary.charged > 0 ? amount / summary.charged : 0;
                         const selected = activeCapability === capability;
-                        const avg = draws > 0 ? `${compactPoints(amount / draws)}/抽` : capability === "text" ? "按 Token 计费" : "暂无抽卡";
+                        const avg = draws > 0 ? `${compactPoints(amount / draws)}/抽` : capability === "text" || capability === "audio" ? "按请求或 Token 计费" : "暂无抽卡";
                         return (
                             <button
                                 key={capability}
@@ -745,6 +770,7 @@ function formatRankCostDetail(row: TeamCostGroup) {
     if (row.images > 0) parts.push(`图片 ${compactPoints(row.images)}`);
     if (row.videos > 0) parts.push(`视频 ${compactPoints(row.videos)}`);
     if (row.texts > 0) parts.push(`文本 ${compactPoints(row.texts)}`);
+    if (row.audios > 0) parts.push(`音频 ${compactPoints(row.audios)}`);
     if (parts.length > 0) return parts.join(" · ");
     if (row.held > 0) return `冻结 ${compactPoints(row.held)}`;
     return "实扣 0.00";
@@ -812,6 +838,7 @@ function TopCanvasesPanel({
                                             {row.images > 0 && <span className="team-seg-fill" data-kind="images" style={{ width: `${(row.images / row.charged) * barScale * 100}%` }} />}
                                             {row.videos > 0 && <span className="team-seg-fill" data-kind="videos" style={{ width: `${(row.videos / row.charged) * barScale * 100}%` }} />}
                                             {row.texts > 0 && <span className="team-seg-fill" data-kind="texts" style={{ width: `${(row.texts / row.charged) * barScale * 100}%` }} />}
+                                            {row.audios > 0 && <span className="team-seg-fill" data-kind="audios" style={{ width: `${(row.audios / row.charged) * barScale * 100}%` }} />}
                                         </>
                                     )}
                                 </div>
@@ -985,7 +1012,7 @@ function orderColumns(filter: TeamCostFilter): TableColumnsType<TeamCostOrder> {
             title: "类型 / 模型",
             width: 164,
             render: (_, r) => {
-                const dotKind = r.capability === "image" ? "images" : r.capability === "video" ? "videos" : "texts";
+                const dotKind = r.capability === "image" ? "images" : r.capability === "video" ? "videos" : r.capability === "audio" ? "audios" : "texts";
                 return (
                     <div className="break-all">
                         <span className="inline-flex items-center gap-1.5 font-medium">
@@ -1273,7 +1300,7 @@ export default function TeamConsumptionPage({ mode }: { mode?: "overview" | "det
             sorter: (a, b) => a.draws - b.draws,
         },
         { title: "每抽实扣", width: 94, align: "right", render: (_, r) => (r.draws ? points((r.images + r.videos) / r.draws) : "—") },
-        ...(["images", "videos", "texts", "held"] as const).map((key, i) => ({ title: ["图片", "视频", "文本", "仍冻结"][i], dataIndex: key, align: "right" as const, width: 88, render: points })),
+        ...(["images", "videos", "texts", "audios", "held"] as const).map((key, i) => ({ title: ["图片", "视频", "文本", "音频", "仍冻结"][i], dataIndex: key, align: "right" as const, width: 88, render: points })),
         {
             title: "订单数",
             width: 122,

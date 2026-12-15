@@ -36,6 +36,7 @@ type TeamCostTotals struct {
 	Images        int64 `json:"images"`
 	Videos        int64 `json:"videos"`
 	Texts         int64 `json:"texts"`
+	Audios        int64 `json:"audios"`
 }
 
 // 汇总、分组、订单要读同一时点的数据，避免导出期间在途订单结算造成各页金额不同。
@@ -120,7 +121,8 @@ const (
 		COALESCE(SUM(o.refunded_amount_microcredits),0) AS released,
 		COALESCE(SUM(CASE WHEN o.capability='image' THEN ` + costCharged + ` ELSE 0 END),0) AS images,
 		COALESCE(SUM(CASE WHEN o.capability='video' THEN ` + costCharged + ` ELSE 0 END),0) AS videos,
-		COALESCE(SUM(CASE WHEN o.capability='text' THEN ` + costCharged + ` ELSE 0 END),0) AS texts`
+		COALESCE(SUM(CASE WHEN o.capability='text' THEN ` + costCharged + ` ELSE 0 END),0) AS texts,
+		COALESCE(SUM(CASE WHEN o.capability='audio' THEN ` + costCharged + ` ELSE 0 END),0) AS audios`
 )
 
 func (f TeamCostFilter) timeColumn() string {

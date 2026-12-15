@@ -41,7 +41,7 @@ func avgCell(v, n int64) costCell {
 }
 
 var costStatusLabels = map[string]string{"settled": "已结算", "refunded": "已退回", "running": "生成中", "reserved": "已冻结", "uncertain": "待核对"}
-var costCapabilityLabels = map[string]string{"image": "图片", "video": "视频", "text": "文本"}
+var costCapabilityLabels = map[string]string{"image": "图片", "video": "视频", "text": "文本", "audio": "音频"}
 var costTaskLabels = map[string]string{"succeeded": "成功", "failed": "失败", "cancelled": "已取消", "queued": "排队中", "running": "生成中"}
 
 func costLabelFor(labels map[string]string, key string) string {
@@ -87,7 +87,7 @@ var costGroupColumns = map[string][]string{
 	"folders":  {"团队", "当前文件夹", "文件夹ID", "团队ID"},
 	"days":     {"日期"},
 }
-var costMetricColumns = []string{"实扣积分", "仍冻结积分", "图片抽数", "视频抽数", "抽卡次数", "已结算抽卡", "每抽实扣", "图片积分", "视频积分", "文本积分", "订单数", "全退单数", "在途单数", "预冻结积分", "退回积分", "已结算图片均价", "已结算视频均价"}
+var costMetricColumns = []string{"实扣积分", "仍冻结积分", "图片抽数", "视频抽数", "抽卡次数", "已结算抽卡", "每抽实扣", "图片积分", "视频积分", "文本积分", "音频积分", "订单数", "全退单数", "在途单数", "预冻结积分", "退回积分", "已结算图片均价", "已结算视频均价"}
 
 func costGroupRow(view string, r repository.TeamCostGroup) []costCell {
 	var cells []costCell
@@ -115,7 +115,7 @@ func costGroupRow(view string, r repository.TeamCostGroup) []costCell {
 	}
 	return append(cells,
 		pointsCell(r.Charged), pointsCell(r.Held), countCell(r.ImageDraws), countCell(r.VideoDraws), countCell(r.Draws), countCell(r.SettledDraws), avgCell(r.Images+r.Videos, r.Draws),
-		pointsCell(r.Images), pointsCell(r.Videos), pointsCell(r.Texts), countCell(r.Orders), countCell(r.Refunds), countCell(r.Pending), pointsCell(r.Reserved), pointsCell(r.Released),
+		pointsCell(r.Images), pointsCell(r.Videos), pointsCell(r.Texts), pointsCell(r.Audios), countCell(r.Orders), countCell(r.Refunds), countCell(r.Pending), pointsCell(r.Reserved), pointsCell(r.Released),
 		avgCell(r.Images, r.SettledImages), avgCell(r.Videos, r.SettledVideos))
 }
 

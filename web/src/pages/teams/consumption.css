@@ -40,6 +40,7 @@
     --team-kind-videos: var(--team-cat-1);
     --team-kind-images: var(--team-cat-2);
     --team-kind-texts: var(--team-cat-3);
+    --team-kind-audios: var(--team-cat-7);
     --team-tone-success: var(--team-cat-4);
     --team-tone-success-ink: #2b8250;
     --team-tone-warning: var(--team-cat-3);
@@ -400,6 +401,10 @@
     background: color-mix(in srgb, var(--team-kind-texts) 14%, var(--team-surface));
     color: var(--team-tone-warning-ink);
 }
+.team-modality-row .team-icon-tile[data-tone="audios"] {
+    background: color-mix(in srgb, var(--team-kind-audios) 14%, var(--team-surface));
+    color: var(--team-kind-audios);
+}
 
 /* 核心 KPI 指标卡网格 */
 .team-kpi-grid {
@@ -570,6 +575,9 @@
 .team-seg-fill[data-kind="texts"] {
     --seg-color: var(--team-kind-texts);
 }
+.team-seg-fill[data-kind="audios"] {
+    --seg-color: var(--team-kind-audios);
+}
 .team-seg-fill[data-kind="success"] {
     --seg-color: var(--team-tone-success);
 }
@@ -649,6 +657,9 @@
 }
 .team-dot[data-kind="texts"] {
     --dot-color: var(--team-kind-texts);
+}
+.team-dot[data-kind="audios"] {
+    --dot-color: var(--team-kind-audios);
 }
 .team-dot[data-kind="success"] {
     --dot-color: var(--team-tone-success);
@@ -1125,6 +1136,9 @@
 }
 .team-trend-seg[data-kind="texts"] {
     --seg-color: var(--team-kind-texts);
+}
+.team-trend-seg[data-kind="audios"] {
+    --seg-color: var(--team-kind-audios);
 }
 .team-trend-seg[data-kind="draws"] {
     --seg-color: var(--team-accent);

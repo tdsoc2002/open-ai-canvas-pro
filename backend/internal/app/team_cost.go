@@ -103,7 +103,7 @@ func (s *Service) teamCostFilter(actor, team string, q TeamCostQuery) (repositor
 		return f, BadAuthRequest("无效的结算状态")
 	}
 	switch f.Capability {
-	case "", "image", "video", "text":
+	case "", "image", "video", "text", "audio":
 	default:
 		return f, BadAuthRequest("无效的生成类型")
 	}

@@ -301,7 +301,7 @@ func billingAccountQuery(tx *gorm.DB, order model.BillingOrder) *gorm.DB {
 
 func SupportsTeamGenerationBilling(capability, mode string) bool {
 	switch capability {
-	case "text":
+	case "text", "audio":
 		return mode == "fixed_request" || mode == "token"
 	case "image":
 		return mode == "fixed_request" || mode == "token" || mode == imagebilling.Mode

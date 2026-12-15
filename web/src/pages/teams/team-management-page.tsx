@@ -9,7 +9,7 @@ import "./consumption.css";
 
 const teamTableTheme = { components: { Table: { headerBg: "color-mix(in srgb, var(--muted) 55%, var(--card))", headerSplitColor: "transparent" } } };
 
-export type TeamIconTone = "brand" | "images" | "videos" | "texts" | "info" | "success" | "warning" | "neutral";
+export type TeamIconTone = "brand" | "images" | "videos" | "texts" | "audios" | "info" | "success" | "warning" | "neutral";
 
 function stringHue(seed: string) {
     let hash = 0;

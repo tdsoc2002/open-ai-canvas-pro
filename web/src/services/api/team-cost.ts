@@ -35,6 +35,7 @@ export type TeamCostTotals = {
     images: number;
     videos: number;
     texts: number;
+    audios: number;
 };
 export type TeamCostGroup = TeamCostTotals & {
     teamId?: string;

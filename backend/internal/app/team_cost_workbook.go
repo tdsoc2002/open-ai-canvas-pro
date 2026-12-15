@@ -92,7 +92,7 @@ func (b *costWorkbook) costSummary(f repository.TeamCostFilter, t repository.Tea
 			{labelCell("订单总数"), countCell(t.Orders), labelCell("订单明细每单一行。任务重放不会新增订单。")},
 			{labelCell("图片抽数"), countCell(t.ImageDraws), labelCell("每个图片订单记一次。一次点击拆出多个订单时分开计数。")},
 			{labelCell("视频抽数"), countCell(t.VideoDraws), labelCell("每个视频订单记一次。全退和在途保留抽数。")},
-			{labelCell("已结算抽卡"), countCell(t.SettledDraws), labelCell("不等于最终采用的作品数。文本按费用入账，不算图片或视频抽卡。")},
+			{labelCell("已结算抽卡"), countCell(t.SettledDraws), labelCell("不等于最终采用的作品数。文本和音频按费用入账，不计入抽卡次数。")},
 			{labelCell("抽卡试算"), labelCell("编辑黄色单元格"), labelCell("单价预填同镜头、同类型的已结算均价，可覆盖。复制试算表最后的空白行可规划新镜头。")},
 			{labelCell("预计总占用"), labelCell("实扣 + 冻结 + 预计新增"), labelCell("仅对当前筛选范围试算，整项目规划请先选择全部时间。未关联镜头的费用见镜头成本表。")},
 			{labelCell("空间 ID"), labelCell(strings.Join(f.TeamIDs, "、")), labelCell("项目和镜头按 ID 区分。订单保留下单时名称，汇总尽量采用当前画布名。")},
