@@ -59,7 +59,8 @@ import {
     type AgentProfileView,
     type AgentRun,
 } from "@/services/api/agent";
-import { agentApprovalMatchesSettings, agentApprovalTargetGenerating } from "@/lib/canvas/agent-media-approval";
+import { agentApprovalTargetGenerating } from "@/lib/canvas/agent-media-approval";
+import { ApiError } from "@/services/api/request";
 import { appendAgentPromptPrefill, resolveAgentPromptPrefill } from "@/lib/canvas/agent-prompt-prefill";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { AgentMediaSettings } from "@/services/api/agent";
@@ -1175,6 +1176,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 }
                 setMessages((current) => (current.some((item) => item.id === `stream-error-${run.id}`) ? current.filter((item) => item.id !== `stream-error-${run.id}`) : current));
                 setContextUsage((current) => reduceAgentContextUsage(current, event));
+                if (event.type === "approval_decided" && approvalRequestRef.current && approvalRequestRef.current === event.payload.approvalId) {
+                    approvalRequestRef.current = null;
+                    setApprovalSubmitting(false);
+                }
                 applyAgentEvent(event, setMessages, setRun, setApproval);
                 canvasSyncRef.current?.receive(event);
                 // 采用到短剧改的是短剧数据而不是画布：刷新短剧侧栏、过期标记与制作台缓存。
@@ -1865,25 +1870,36 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
 
     // 审批卡暂时不能提交的原因。卡片据此禁用按钮并说明，不再把它显示成“正在提交”：
     // 连接断开时没有请求在路上，转圈会让人以为审批卡死了。
-    const approvalBlockedReason = otherAgentRunning ? "画布上有别的 Agent 在运行，它结束后才能确认" : connectionStatus === "disconnected" ? "连接已断开，重新连接后才能确认" : connectionStatus !== "connected" ? "正在连接服务端，连上后即可确认" : undefined;
+    const approvalBlockedReason = otherAgentRunning
+        ? "画布上有别的 Agent 在运行，它结束后才能确认"
+        : connectionStatus === "disconnected"
+          ? "连接已断开，重新连接后才能确认"
+          : connectionStatus !== "connected"
+            ? "正在连接服务端，连上后即可确认"
+            : approval?.checking
+              ? "正在核对审批结果"
+              : undefined;
 
     const submitApproval = async (decision: "approve" | "reject", mediaSettings?: AgentMediaSettings) => {
         if (!run || !approval || approvalBlockedReason || approvalRequestRef.current === approval.approvalId) return;
         const runId = run.id;
         const approvalId = approval.approvalId;
         const scope = conversationScope;
+        const isCurrentApproval = () => accountIsCurrent() && currentScope.current === scope && cloudRunTransitionRef.current === runId && approvalRequestRef.current === approvalId;
         approvalRequestRef.current = approvalId;
+        setApproval((current) => (current?.approvalId === approvalId ? { ...current, submissionError: undefined } : current));
         // 拒绝会结束本轮：排队消息暂停，不在拒绝后自动开新一轮。
         if (decision === "reject") pauseOutbox("rejected");
         setApprovalSubmitting(true);
+        let submitted = false;
         try {
             if (decision === "approve" && run.canvasId) {
                 await prepareCanvasForCloudAction(run.canvasId);
-                if (!accountIsCurrent() || currentScope.current !== scope) return;
             }
-            if (!accountIsCurrent() || currentScope.current !== scope) return;
+            if (!isCurrentApproval()) return;
+            submitted = true;
             await decideAgentApproval(runId, approvalId, decision, approval.reason, AbortSignal.timeout(15_000), mediaSettings);
-            if (accountIsCurrent() && currentScope.current === scope) {
+            if (isCurrentApproval()) {
                 setApproval((current) => (current?.approvalId === approvalId ? null : current));
                 setRun((current) =>
                     current?.id === runId && current.status === "waiting_approval" && (!current.approval || current.approval.approvalId === approvalId)
@@ -1892,40 +1908,41 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 );
             }
         } catch (cause) {
-            if (!accountIsCurrent() || currentScope.current !== scope) return;
+            if (!isCurrentApproval()) return;
             if (cause instanceof CanvasSyncPendingError) {
                 // 画布修改还没存到服务端，审批请求没有发出；卡片保留，告诉用户稍后再点。
                 void appMessage.warning("画布还在保存，审批没有提交；稍后再点一次「同意执行」");
                 return;
             }
-            // A timed-out response is ambiguous: query the durable decision before
-            // asking the user to retry. The backend treats identical decisions idempotently.
+            if (!submitted) {
+                void appMessage.error(cause instanceof Error ? cause.message : "画布同步失败，审批没有提交");
+                return;
+            }
+            // 超时不代表审批失败。核对状态只属于这张卡，不能持久化为跨轮聊天错误。
+            setApproval((current) => (current?.approvalId === approvalId ? { ...current, checking: true } : current));
             try {
                 const snapshot = await getAgentRun(runId, AbortSignal.timeout(5_000));
-                if (!accountIsCurrent() || currentScope.current !== scope) return;
-                if (snapshot.run.approval?.approvalId !== approvalId || snapshot.run.approval?.decision || snapshot.run.status !== "waiting_approval") {
-                    // 另一端已经处理审批：读取实际状态，不自动重发当前端的决定。
-                    setRun(snapshot.run);
-                    setApproval(approvalStateFromRun(snapshot.run));
+                if (!isCurrentApproval()) return;
+                const decided = snapshot.run.events?.some((event) => event.type === "approval_decided" && event.payload.approvalId === approvalId);
+                if (decided || snapshot.run.approval?.approvalId !== approvalId || snapshot.run.approval.decision || snapshot.run.status !== "waiting_approval") {
+                    setRun((current) => (current?.id === runId && (current.revision ?? 0) <= (snapshot.run.revision ?? 0) ? snapshot.run : current));
+                    const next = approvalStateFromRun(snapshot.run);
+                    setApproval((current) => (current?.approvalId === approvalId ? (next?.approvalId === approvalId ? null : next) : current));
                     setConnectionEpoch((value) => value + 1);
                     setCloudRefreshEpoch((value) => value + 1);
                     return;
                 }
-                const decided = snapshot.run.events?.some(
-                    (event) => event.type === "approval_decided" && event.payload.approvalId === approvalId && event.payload.decision === decision && (!mediaSettings || agentApprovalMatchesSettings(event.payload.arguments, mediaSettings)),
-                );
-                if (decided) {
-                    setApproval((current) => (current?.approvalId === approvalId ? null : current));
-                    setRun(snapshot.run);
-                    return;
-                }
+                const submissionError = cause instanceof ApiError && !cause.retryable ? cause.message : "服务端仍在等待审批，请再次确认。";
+                setApproval((current) => (current?.approvalId === approvalId ? { ...current, checking: false, submissionError } : current));
             } catch {
-                // Preserve the pending approval so the same decision can be retried.
+                // 补查也超时，重新订阅以获取最新快照，不重发审批。
+                if (isCurrentApproval()) setConnectionEpoch((value) => value + 1);
             }
-            setMessages((current) => appendAgentError(current, `approval-error-${Date.now()}`, cause, "审批未确认，请重试"));
         } finally {
-            if (approvalRequestRef.current === approvalId) approvalRequestRef.current = null;
-            if (accountIsCurrent() && currentScope.current === scope) setApprovalSubmitting(false);
+            if (approvalRequestRef.current === approvalId) {
+                approvalRequestRef.current = null;
+                if (accountIsCurrent() && currentScope.current === scope) setApprovalSubmitting(false);
+            }
         }
     };
 

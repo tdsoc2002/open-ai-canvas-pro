@@ -86,6 +86,10 @@ export async function loadCloudAgentConversations(scope = getActiveUserScope()):
         throw new Error("Agent 对话历史已损坏");
     }
     if (!isConversationDocument(parsed)) throw new Error("Agent 对话历史格式无效");
+    // 旧版把请求超时保存成了聊天错误，恢复会话时仅以服务端审批状态为准。
+    for (const conversation of parsed.conversations) {
+        conversation.messages = conversation.messages.filter((message) => message.role !== "error" || !message.id.startsWith("approval-error-"));
+    }
     return parsed;
 }
 

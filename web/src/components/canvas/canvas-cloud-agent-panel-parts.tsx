@@ -1157,7 +1157,7 @@ export function ApprovalCard({
                     <ShieldCheck className="size-4" />
                 </span>
                 <h3>{action.title}</h3>
-                <span className="canvas-agent-approval-badge">{targetGenerating ? "已在节点中生成" : "等待你的确认"}</span>
+                <span className="canvas-agent-approval-badge">{targetGenerating ? "已在节点中生成" : approval.checking ? "核对中" : "等待你的确认"}</span>
             </div>
             <p className="canvas-agent-approval-description" style={{ color: theme.node.muted }}>
                 {action.description}
@@ -1206,9 +1206,13 @@ export function ApprovalCard({
                 <p className="canvas-agent-approval-description" role="status" style={{ color: theme.node.muted }}>
                     你已在节点《{targetGenerating.title || "未命名节点"}》上直接提交了生成，Agent 不会重复提交；本次审批会自动关闭。
                 </p>
-            ) : blockedReason && !submitting ? (
+            ) : blockedReason && (!submitting || approval.checking) ? (
                 <p className="canvas-agent-approval-description" role="status" style={{ color: theme.node.muted }}>
                     {blockedReason}
+                </p>
+            ) : approval.submissionError ? (
+                <p className="canvas-agent-approval-description" role="alert">
+                    {approval.submissionError}
                 </p>
             ) : null}
             <div className="canvas-agent-approval-actions">
@@ -1229,7 +1233,7 @@ export function ApprovalCard({
                     }}
                 >
                     {submitting ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
-                    {submitting ? "正在提交" : targetGenerating ? "已在节点中生成" : "同意执行"}
+                    {submitting && !approval.checking ? "正在提交" : targetGenerating ? "已在节点中生成" : "同意执行"}
                 </button>
             </div>
         </section>

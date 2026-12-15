@@ -30,6 +30,7 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const agent = await import("@/services/api/agent");
+const realGetAgentRun = agent.getAgentRun;
 const history = await import("@/services/cloud-agent-conversations");
 const awaitImportHistory = await import("@/services/cloud-agent-history");
 // mock.module 会改写已导入模块的导出，先留住真实的目录读取。
@@ -51,6 +52,7 @@ const subscriptions: Array<{ id: string; after: number; event: (event: AgentEven
 const sent: string[] = [];
 const sendInputs: Array<Record<string, any>> = [];
 let sendFailure: Error | undefined;
+let approvalTimeout = false;
 let capabilitiesOverride: (() => Promise<unknown>) | undefined;
 let sendOverride: (() => Promise<{ run: AgentRun }>) | undefined;
 let deleteOverride: ((id: string) => Promise<{ deleted: boolean }>) | undefined;
@@ -122,7 +124,12 @@ mock.module("@/services/api/agent", () => ({
     },
     decideAgentApproval: async () => {
         generated++;
+        if (approvalTimeout) throw new DOMException("timeout", "TimeoutError");
         throw new Error("测试禁止审批");
+    },
+    getAgentRun: async (...args: Parameters<typeof agent.getAgentRun>) => {
+        if (approvalTimeout) throw new DOMException("timeout", "TimeoutError");
+        return realGetAgentRun(...args);
     },
 }));
 mock.module("@/services/cloud-agent-conversations", () => ({
@@ -317,6 +324,7 @@ async function mount(
     sent.length = 0;
     sendInputs.length = 0;
     sendFailure = undefined;
+    approvalTimeout = false;
     capabilitiesOverride = undefined;
     sendOverride = undefined;
     deleteOverride = undefined;
@@ -429,6 +437,30 @@ test("发送时按当前技能目录移除在另一端卸载的固定技能", as
             await settle();
         });
         expect(sendInputs[0]?.pinnedSkillIds).toEqual([kept.skillId]);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("审批和补查超时只在当前卡片核对，收到对应决定后不残留聊天错误", async () => {
+    const waiting = makeRun("desktop", "waiting_approval");
+    waiting.approval = { approvalId: "approval-one", call: { id: "call", function: { name: "canvas_apply_ops", arguments: "{}" } } };
+    const mounted = await mount(chat("new-phone", null), [chat("server", waiting)]);
+    try {
+        approvalTimeout = true;
+        await act(async () => {
+            conversationUI.onApprove();
+            await settle();
+        });
+        expect(conversationUI.approvalBlockedReason).toBe("正在核对审批结果");
+        expect(generated).toBe(1);
+        const decision = (approvalId: string, seq: number) => subscriptions.at(-1)!.event({ eventId: "decision-" + seq, runId: waiting.id, seq, type: "approval_decided", payload: { approvalId, decision: "approve" }, createdAt: waiting.updatedAt });
+        await act(async () => decision("previous", 5));
+        expect(conversationUI.approval?.approvalId).toBe("approval-one");
+        await act(async () => decision("approval-one", 6));
+        expect(conversationUI.approval).toBeNull();
+        expect(conversationUI.messages.some((item: { role: string }) => item.role === "error")).toBe(false);
+        expect(generated).toBe(1);
     } finally {
         await mounted.close();
     }

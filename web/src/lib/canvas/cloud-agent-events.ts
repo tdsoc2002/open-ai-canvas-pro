@@ -13,7 +13,7 @@ import { agentErrorPresentation } from "@/lib/canvas/agent-error-presentation";
 import { mergeAgentMediaBatchProgress } from "@/lib/canvas/cloud-agent-media-batch";
 
 /** 待用户处理的 Agent 审批（面板状态与事件归约共用）。 */
-export type ApprovalState = { approvalId: string; detail: Record<string, unknown>; reason: string };
+export type ApprovalState = { approvalId: string; detail: Record<string, unknown>; reason: string; checking?: boolean; submissionError?: string };
 
 const CANVAS_MUTATION_TOOLS = new Set([
     "canvas_apply_ops",
@@ -94,7 +94,10 @@ export function applyAgentEvent(
         return;
     }
     if (event.type === "approval_decided") {
-        setApproval(null);
+        setApproval((current) => (current?.approvalId === payload.approvalId ? null : current));
+        setRun((current) =>
+            current?.id === event.runId && current.status === "waiting_approval" && current.approval?.approvalId === payload.approvalId ? { ...current, approval: undefined, status: payload.decision === "reject" ? "rejected" : "running" } : current,
+        );
         if (payload.decision === AGENT_APPROVAL_SUPERSEDED_BY_NODE) {
             setMessages((current) =>
                 appendUniqueMessage(current, {
