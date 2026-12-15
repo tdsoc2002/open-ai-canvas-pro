@@ -16,6 +16,7 @@ type WalletHistoryEntry struct {
 	Note                 string              `json:"note,omitempty"`
 	CreatedAt            time.Time           `json:"createdAt"`
 	BillingOrderID       string              `json:"billingOrderId,omitempty"`
+	TaskID               string              `json:"taskId,omitempty"`
 	BillingStatus        model.BillingStatus `json:"billingStatus,omitempty"`
 	ReservedMicrocredits int64               `json:"reservedMicrocredits"`
 	ChargedMicrocredits  int64               `json:"chargedMicrocredits"`
@@ -27,7 +28,7 @@ type WalletHistoryEntry struct {
 func (r *Repository) WalletHistory(userID string, entryType string, limit int, offset int) ([]WalletHistoryEntry, int64, error) {
 	ledger := r.db.Model(&model.CreditLedgerEntry{}).
 		Select(`credit_ledger_entries.id, credit_ledger_entries.type, amount_microcredits, model, scene, note, credit_ledger_entries.created_at,
-			'' AS billing_order_id, '' AS billing_status, 0 AS reserved_microcredits,
+			'' AS billing_order_id, '' AS task_id, '' AS billing_status, 0 AS reserved_microcredits,
 			0 AS charged_microcredits, 0 AS refunded_microcredits, COALESCE(payment_orders.provider_id, '') AS payment_provider_id`).
 		Joins("LEFT JOIN payment_orders ON payment_orders.id = credit_ledger_entries.payment_order_id AND payment_orders.user_id = credit_ledger_entries.user_id").
 		Where("credit_ledger_entries.account_id = ? AND billing_order_id = ? AND type <> ?", model.PersonalCreditAccountID(userID), "", model.CreditLedgerReserve)
@@ -38,7 +39,7 @@ func (r *Repository) WalletHistory(userID string, entryType string, limit int, o
 				WHERE billing_order_id = billing_orders.id AND user_id = billing_orders.user_id AND type = 'consume'
 				ORDER BY created_at DESC, id DESC LIMIT 1
 			), '') ELSE error END AS note,
-			created_at, id AS billing_order_id, status AS billing_status,
+			created_at, id AS billing_order_id, COALESCE(task_id, '') AS task_id, status AS billing_status,
 			reserved_amount_microcredits AS reserved_microcredits,
 			actual_amount_microcredits AS charged_microcredits,
 			refunded_amount_microcredits AS refunded_microcredits, '' AS payment_provider_id`).

@@ -1,134 +1,187 @@
-/* 积分中心 · 充值：按“积分 / 存储空间”分类展示，结算栏固定在底部。
-   外壳沿用 .workspace-wallet-*；类型色只用于字形与图标底，不做整卡染色。 */
+/* 积分中心充值页沿用弹窗的黑白灰配色。 */
 .wallet-topup {
-    --wallet-topup-credits-ink: var(--status-warning);
-    --wallet-topup-storage-ink: var(--status-loading);
-    --wallet-topup-card-surface: var(--user-surface-muted);
-    --wallet-topup-card-hover: var(--user-surface-hover);
-    --wallet-topup-selected-stroke: var(--library-selected-stroke, color-mix(in srgb, var(--user-accent) 52%, transparent));
+    --wallet-sub-panel: color-mix(in srgb, var(--wallet-accent) 4%, var(--wallet-stage-bg));
+    --wallet-segment-track: color-mix(in srgb, var(--wallet-accent) 7%, var(--wallet-stage-bg));
+    --wallet-pill-active: var(--wallet-stage-bg);
+    --wallet-pill-border: var(--user-border);
+    --wallet-card-bg: var(--wallet-stage-bg);
+    --wallet-card-hover: var(--wallet-sub-panel);
+    --wallet-card-featured-bg: linear-gradient(160deg, var(--wallet-sub-panel), var(--wallet-card-bg) 56%);
+    --wallet-card-selected-bg: var(--wallet-segment-track);
+    --wallet-card-border: var(--user-border);
+    --wallet-card-border-hover: var(--wallet-accent-border);
+    --wallet-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    --wallet-card-hover-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.12);
+    --wallet-price-pill-bg: var(--wallet-sub-panel);
+    --wallet-price-pill-border: var(--user-border);
+    --wallet-storage-bg: var(--wallet-sub-panel);
+    --wallet-storage-hover: var(--wallet-segment-track);
+    --wallet-selected-ring: var(--wallet-accent);
+    --wallet-check-bg: var(--wallet-accent);
+    --wallet-check-fg: var(--wallet-stage-bg);
+    --wallet-cta-bg: var(--wallet-accent);
+    --wallet-cta-hover: color-mix(in srgb, var(--wallet-accent) 86%, var(--wallet-stage-bg));
+    --wallet-cta-fg: var(--wallet-stage-bg);
+    --wallet-footer-bg: var(--wallet-sub-panel);
+}
+
+.dark .wallet-topup {
+    --wallet-pill-active: var(--wallet-nav-active-bg);
+    --wallet-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --wallet-card-hover-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .workspace-wallet-content.wallet-topup {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 0;
+    margin: 0;
     overflow: hidden;
 }
 
-.wallet-topup .is-credits {
-    --wallet-topup-kind-ink: var(--wallet-topup-credits-ink);
-}
-
-.wallet-topup .is-storage {
-    --wallet-topup-kind-ink: var(--wallet-topup-storage-ink);
-}
-
-.wallet-topup-kind-icon {
-    display: inline-grid;
-    width: 28px;
-    height: 28px;
+/* =========================================================================
+   1. 清爽通栏顶条 + 分段胶囊切换
+   ========================================================================= */
+.wallet-darkroom-header {
     flex-shrink: 0;
-    place-items: center;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--wallet-topup-kind-ink, var(--user-ink)) 14%, transparent);
-    color: var(--wallet-topup-kind-ink, var(--user-ink));
+    border-bottom: 1px solid var(--user-border);
 }
 
-.wallet-topup-kind-icon svg {
-    width: 15px;
-    height: 15px;
-    stroke-width: 1.9;
+.wallet-topup-filter-bar {
+    display: flex;
+    height: 54px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 56px 0 24px;
 }
 
-.wallet-topup-kind-icon.is-small {
-    width: 22px;
-    height: 22px;
-    border-radius: 8px;
+.wallet-darkroom-filters {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid var(--user-border);
+    border-radius: 10px;
+    background: var(--wallet-segment-track);
+    padding: 3px;
 }
 
-.wallet-topup-kind-icon.is-small svg {
-    width: 13px;
-    height: 13px;
+.wallet-darkroom-filters button {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    padding: 0 13px;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    font-weight: 450;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        border-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out);
 }
 
+.wallet-darkroom-filters button:hover:not(.is-active) {
+    color: var(--user-ink);
+}
+
+.wallet-darkroom-filters button:focus-visible {
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: -2px;
+}
+
+.wallet-darkroom-filters button.is-active {
+    border-color: var(--wallet-pill-border);
+    background: var(--wallet-pill-active);
+    color: var(--user-ink);
+    font-weight: 550;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+/* =========================================================================
+   2. 分组标题与柔和延伸分割线
+   ========================================================================= */
 .wallet-topup-groups {
     display: grid;
     flex: 1;
     min-height: 0;
     align-content: start;
-    gap: var(--space-3);
+    gap: 18px;
     overflow: auto;
     overscroll-behavior: contain;
+    padding: 16px 24px 18px;
 }
 
 .wallet-topup-group {
+    display: grid;
     min-width: 0;
-    border: 1px solid var(--user-border);
-    border-radius: var(--radius-xl);
-    padding: var(--space-3) var(--space-4);
+    gap: 10px;
 }
 
 .wallet-topup-group-head {
     display: flex;
+    width: 100%;
     min-width: 0;
-    align-items: flex-start;
-    gap: var(--space-2);
-}
-
-.wallet-topup-group-head:not(:last-child) {
-    margin-bottom: var(--space-3);
+    align-items: center;
+    gap: 10px;
 }
 
 .wallet-topup-group-head h3 {
     margin: 0;
-    color: var(--user-ink);
-    font-size: var(--fs-body);
-    font-weight: 600;
-}
-
-.wallet-topup-group-empty {
-    border-radius: var(--radius-md);
-    background: var(--wallet-topup-card-surface);
-    padding: var(--space-2) var(--space-3);
     color: var(--user-ink-muted);
     font-size: 12px;
+    font-weight: 550;
+    letter-spacing: 0.01em;
 }
 
-.wallet-topup-unavailable[data-slot="callout"] {
-    align-items: center;
-    gap: var(--space-3);
-    border-color: var(--user-border);
-    border-radius: var(--radius-xl);
-    background: var(--user-surface-muted);
-    padding: var(--space-3) var(--space-4);
+.wallet-topup-group-rule {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--user-border) 0%, transparent 92%);
 }
 
+/* =========================================================================
+   3. 套餐卡片网格（无横割线、无伪信号格，呼吸感双岛排版）
+   ========================================================================= */
 .wallet-topup-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 11px;
 }
 
-/* 卡片三行：类型字形 + 名称 / 权益数值 / 限购标签 + 价格。 */
+.wallet-topup-grid.is-storage {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+}
+
 .wallet-topup-card {
-    display: grid;
+    position: relative;
+    display: flex;
     min-width: 0;
-    gap: 8px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--wallet-topup-card-surface);
-    padding: 8px 12px;
+    flex-direction: column;
+    justify-content: space-between;
+    border: 1px solid var(--wallet-card-border);
+    border-radius: 13px;
+    background: var(--wallet-card-bg);
     color: var(--user-ink);
     text-align: left;
-    outline: 1px solid transparent;
-    outline-offset: -1px;
+    cursor: pointer;
+    box-shadow: var(--wallet-card-shadow);
     transition:
-        background-color 180ms ease,
-        outline-color 180ms ease;
+        transform var(--motion-dur-fast) var(--motion-ease-out),
+        background var(--motion-dur-fast) var(--motion-ease-out),
+        border-color var(--motion-dur-fast) var(--motion-ease-out),
+        box-shadow var(--motion-dur-fast) var(--motion-ease-out);
 }
 
-.wallet-topup-card:hover:not(:disabled) {
-    background: var(--wallet-topup-card-hover);
+.wallet-topup-card:hover:not(:disabled):not(.is-selected) {
+    transform: translateY(-1px);
+    border-color: var(--wallet-card-border-hover);
+    background: var(--wallet-card-hover);
+    box-shadow: var(--wallet-card-hover-shadow);
 }
 
 .wallet-topup-card:focus-visible {
@@ -136,106 +189,268 @@
     outline-offset: 2px;
 }
 
+.wallet-topup-card.is-featured:not(.is-selected) {
+    border-color: var(--wallet-accent-border);
+    background: var(--wallet-card-featured-bg);
+}
+
+.wallet-topup-card.is-featured:hover:not(:disabled):not(.is-selected) {
+    border-color: color-mix(in srgb, var(--wallet-selected-ring) 56%, transparent);
+}
+
 .wallet-topup-card.is-selected {
-    background: var(--wallet-topup-card-hover);
-    outline-color: var(--wallet-topup-selected-stroke);
+    border-color: var(--wallet-selected-ring);
+    background: var(--wallet-card-selected-bg);
+    box-shadow:
+        inset 0 0 0 1px var(--wallet-selected-ring),
+        0 10px 24px -12px rgba(0, 0, 0, 0.48);
 }
 
 .wallet-topup-card:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.44;
 }
 
-.wallet-topup-card-head {
+/* 积分规格卡片 */
+.wallet-darkroom-credit-card {
+    min-height: 98px;
+    padding: 14px 15px 13px;
+}
+
+/* 单独筛选「积分套餐」时舒展卡片高度，消除下半屏空洞感 */
+.wallet-topup.is-single-credits .wallet-topup-groups {
+    padding-top: 22px;
+}
+
+.wallet-topup.is-single-credits .wallet-topup-grid {
+    gap: 13px;
+}
+
+.wallet-topup.is-single-credits .wallet-darkroom-credit-card {
+    min-height: 122px;
+    padding: 17px 17px 15px;
+}
+
+.wallet-darkroom-card-top {
     display: flex;
+    width: 100%;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.wallet-darkroom-card-amount {
+    display: inline-flex;
     min-width: 0;
-    align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px;
 }
 
-.wallet-topup-card-name {
-    min-width: 0;
-    flex: 1;
-    overflow: hidden;
-    color: var(--user-ink-muted);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.wallet-topup-card-check {
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
-    color: var(--user-accent);
-}
-
-.wallet-topup-card-value {
+.wallet-darkroom-card-amount strong {
     color: var(--user-ink);
-    font-size: 16px;
-    font-weight: 600;
+    font-size: 21px;
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
 }
 
-.wallet-topup-card-foot {
+.wallet-darkroom-card-unit {
+    color: var(--user-ink-muted);
+    font-size: 11.5px;
+    font-weight: 450;
+    line-height: 1;
+}
+
+.wallet-darkroom-card-tag {
+    flex-shrink: 0;
+    border: 1px solid var(--wallet-accent-border);
+    border-radius: var(--r-full);
+    background: var(--wallet-accent-soft);
+    padding: 2px 7px;
+    color: var(--wallet-accent);
+    font-size: 10.5px;
+    font-weight: 550;
+    line-height: 1.35;
+}
+
+.wallet-darkroom-card-check {
+    display: inline-grid;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: var(--r-full);
+    background: var(--wallet-check-bg);
+    color: var(--wallet-check-fg);
+}
+
+.wallet-darkroom-card-check.is-compact {
+    width: 16px;
+    height: 16px;
+}
+
+.wallet-darkroom-card-check svg {
+    width: 11px;
+    height: 11px;
+    stroke-width: 2.6;
+}
+
+.wallet-darkroom-card-check.is-compact svg {
+    width: 10px;
+    height: 10px;
+}
+
+.wallet-darkroom-card-foot {
     display: flex;
-    min-width: 0;
+    width: 100%;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    margin-top: 14px;
 }
 
-.wallet-topup-card-meta {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    gap: 4px;
-    overflow: hidden;
-}
-
-.wallet-topup-chip {
+.wallet-darkroom-price-pill {
     display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--wallet-topup-kind-ink, var(--user-ink)) 12%, transparent);
-    padding: 1px 8px;
+    height: 25px;
+    align-items: baseline;
+    gap: 1.5px;
+    border: 1px solid var(--wallet-price-pill-border);
+    border-radius: var(--r-full);
+    background: var(--wallet-price-pill-bg);
+    padding: 3px 10px 0;
     color: var(--user-ink);
-    font-size: 11px;
-    line-height: 18px;
-}
-
-.wallet-topup-chip.is-muted {
-    background: var(--user-surface);
-    color: var(--user-ink-muted);
-}
-
-.wallet-topup-card-price {
-    flex-shrink: 0;
-    color: var(--user-ink);
-    font-size: 14px;
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        border-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out);
 }
 
-.wallet-topup-card-price small {
-    margin-right: 2px;
+.wallet-darkroom-price-pill em,
+.wallet-darkroom-card-price em {
     color: var(--user-ink-muted);
     font-size: 11px;
+    font-style: normal;
     font-weight: 500;
 }
 
-/* 存储套餐区展示当前用量、超额提示与生效中的扩容。 */
+.wallet-darkroom-price-pill b {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.wallet-topup-card.is-featured .wallet-darkroom-price-pill,
+.wallet-topup-card.is-selected .wallet-darkroom-price-pill {
+    border-color: var(--wallet-accent-border);
+    background: var(--wallet-accent-soft);
+    color: var(--wallet-accent);
+}
+
+.wallet-topup-card.is-featured .wallet-darkroom-price-pill em,
+.wallet-topup-card.is-selected .wallet-darkroom-price-pill em {
+    color: var(--wallet-accent);
+}
+
+.wallet-darkroom-card-note {
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    font-size: 11px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 存储扩容卡片 */
+.wallet-darkroom-storage-card {
+    min-height: 76px;
+    border-radius: 12px;
+    background: var(--wallet-storage-bg);
+    padding: 12px 13px 11px;
+    box-shadow: none;
+}
+
+.wallet-darkroom-storage-card:hover:not(:disabled):not(.is-selected) {
+    background: var(--wallet-storage-hover);
+}
+
+.wallet-darkroom-storage-top {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.wallet-darkroom-storage-top strong {
+    color: var(--user-ink);
+    font-size: 15.5px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.wallet-darkroom-storage-foot {
+    display: flex;
+    width: 100%;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.wallet-darkroom-card-price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 1.5px;
+    color: var(--user-ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.wallet-darkroom-card-price.is-storage b {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.wallet-topup-card.is-selected .wallet-darkroom-card-price.is-storage,
+.wallet-topup-card.is-selected .wallet-darkroom-card-price.is-storage em {
+    color: var(--wallet-accent);
+}
+
+.wallet-darkroom-storage-foot small {
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wallet-topup-group-empty {
+    border: 1px dashed var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--wallet-sub-panel);
+    padding: var(--space-3);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.wallet-topup-unavailable[data-slot="callout"] {
+    align-items: center;
+    gap: var(--space-3);
+    border-color: var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--wallet-sub-panel);
+    padding: var(--space-3) var(--space-4);
+}
+
+/* 存储超额告警与生效中扩容 */
 .wallet-topup-storage {
     display: grid;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-2);
 }
 
 .wallet-topup-storage-split {
@@ -244,43 +459,21 @@
     font-variant-numeric: tabular-nums;
 }
 
-.wallet-topup-storage-track {
-    flex: 1 1 80px;
-    height: var(--space-1);
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--user-border);
-}
-
-.wallet-topup-storage-track > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--user-accent);
-}
-
-.wallet-topup-storage-track.is-warn > span {
-    background: var(--status-warning);
-}
-
-.wallet-topup-storage-track.is-critical > span {
-    background: var(--status-error);
-}
-
 .wallet-topup-storage-alert {
     display: flex;
     align-items: center;
-    gap: 8px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
-    padding: 8px 12px;
+    gap: var(--space-2);
+    border: 1px solid var(--wallet-accent-border);
+    border-radius: var(--r-lg);
+    background: var(--wallet-accent-soft);
+    padding: var(--space-2) var(--space-3);
     color: var(--user-ink);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.5;
 }
 
 .wallet-topup-storage-alert.is-read-only {
-    background: color-mix(in srgb, var(--status-error) 10%, transparent);
+    font-weight: 600;
 }
 
 .wallet-topup-storage-alert > svg {
@@ -294,97 +487,174 @@
     flex: 1;
 }
 
-/* 生效中的扩容：一行横排标签，超出部分在 title 中给出。 */
 .wallet-topup-grants {
     display: flex;
     min-width: 0;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .wallet-topup-grants li {
-    border-radius: 8px;
-    background: var(--wallet-topup-card-surface);
-    padding: 1px 8px;
+    border: 1px solid var(--user-border);
+    border-radius: 6px;
+    background: var(--wallet-sub-panel);
+    padding: 2px 8px;
     color: var(--user-ink-muted);
-    font-size: 11px;
+    font-size: var(--fs-label);
     font-variant-numeric: tabular-nums;
     line-height: 18px;
     white-space: nowrap;
 }
 
-/* 结算栏：售价 + 支付方式 + 主操作。 */
+/* =========================================================================
+   4. 右侧舞台底部停靠式结算栏（香槟钛金高对比主按钮）
+   ========================================================================= */
 .wallet-topup-checkout {
     display: flex;
+    min-height: 60px;
     flex-shrink: 0;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--user-surface-muted);
-    padding: 8px 8px 8px 12px;
+    justify-content: space-between;
+    gap: 12px 16px;
+    border-top: 1px solid var(--user-border);
+    background: var(--wallet-footer-bg);
+    padding: 11px 24px;
 }
 
 .wallet-topup-checkout-summary {
     display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.wallet-topup-checkout-summary > span:not(.wallet-topup-kind-icon) {
-    display: grid;
     min-width: 0;
-    flex: 1;
+    align-items: center;
+    gap: 10px;
 }
 
-.wallet-topup-checkout-summary strong {
-    overflow: hidden;
-    color: var(--user-ink);
-    font-size: 13px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.wallet-topup-checkout-summary small {
-    color: var(--user-ink-muted);
+.wallet-topup-checkout-pill {
+    display: inline-flex;
+    height: 22px;
+    align-items: center;
+    border: 1px solid var(--wallet-accent-border);
+    border-radius: var(--r-full);
+    background: var(--wallet-accent-soft);
+    padding: 0 9px;
+    color: var(--wallet-accent);
     font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
 }
 
-.wallet-topup-checkout-summary b {
-    color: var(--user-ink);
-    font-size: 16px;
-    font-weight: 600;
+.wallet-topup-checkout-summary b.wallet-topup-checkout-price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--wallet-accent);
+    font-size: 19px;
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.wallet-topup-checkout-summary b.wallet-topup-checkout-price small {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-label);
+    font-weight: 400;
+}
+
+.wallet-topup-checkout-clear {
+    border: 0;
+    background: transparent;
+    padding: 2px 4px;
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.wallet-topup-checkout-clear:hover:not(:disabled) {
+    color: var(--user-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .wallet-topup-checkout-hint {
     color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.wallet-topup-checkout-actions {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.wallet-topup-no-provider {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--user-ink-muted);
     font-size: 12px;
 }
 
-/* 跨币种实付预估：售价下方的小字，与售价右对齐。 */
-.wallet-topup-checkout-summary b.wallet-topup-checkout-price {
-    display: grid;
-    justify-items: end;
-}
-
-.wallet-topup-checkout-summary b.wallet-topup-checkout-price small {
-    font-weight: 400;
+.wallet-topup-no-provider svg {
+    width: 13.5px;
+    height: 13.5px;
+    flex-shrink: 0;
+    opacity: 0.72;
 }
 
 .wallet-topup-checkout .workspace-wallet-providers {
     flex: 0 1 auto;
 }
 
+.wallet-topup-checkout .workspace-wallet-providers button {
+    min-height: 36px;
+    border-radius: 9px;
+}
+
+.wallet-topup-checkout .workspace-wallet-providers button > span {
+    filter: grayscale(1);
+}
+
+.wallet-topup-checkout .workspace-wallet-providers button.is-selected {
+    border-color: var(--wallet-accent-border);
+    background: var(--wallet-accent-soft);
+    color: var(--user-ink);
+}
+
 .wallet-topup-checkout .workspace-wallet-providers button:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+}
+
+.wallet-topup-checkout .wallet-topup-submit.ant-btn.ant-btn-primary {
+    height: 36px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--wallet-cta-bg);
+    padding-inline: 20px;
+    color: var(--wallet-cta-fg);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.36),
+        0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+.wallet-topup-checkout .wallet-topup-submit.ant-btn.ant-btn-primary:not(:disabled):hover {
+    background: var(--wallet-cta-hover);
+    color: var(--wallet-cta-fg);
+}
+
+.wallet-topup-checkout .wallet-topup-submit.ant-btn.ant-btn-primary:disabled {
+    background: color-mix(in srgb, var(--user-ink) 8%, transparent);
+    color: color-mix(in srgb, var(--user-ink) 32%, transparent);
+    box-shadow: none;
 }
 
 /* 素材页容量条上的入口按钮。 */
@@ -405,14 +675,40 @@
     outline-offset: 2px;
 }
 
-@media (max-width: 720px) {
-    .wallet-topup-checkout .ant-btn {
+@media (max-width: 900px) {
+    .wallet-topup-grid,
+    .wallet-topup-grid.is-storage {
+        grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .wallet-topup-filter-bar {
+        height: 48px;
+        padding: 0 16px;
+    }
+
+    .wallet-topup-groups {
+        padding: 14px 16px 16px;
+    }
+}
+
+@media (max-width: 680px) {
+    .wallet-topup-checkout-actions {
         width: 100%;
+        justify-content: space-between;
+    }
+
+    .wallet-topup-checkout .wallet-topup-submit.ant-btn {
+        width: 100%;
+        justify-content: center;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .wallet-topup-card {
+    .wallet-topup-card,
+    .wallet-darkroom-price-pill,
+    .wallet-darkroom-filters button {
         transition: none;
     }
 }

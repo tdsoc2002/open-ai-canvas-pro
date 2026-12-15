@@ -1,22 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Skeleton } from "antd";
-import { ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, HardDrive, History, RefreshCw, TicketCheck, WalletCards } from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, History, RefreshCw, TicketCheck, WalletCards } from "@/components/ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import { topupProductValue, WalletTopupPanel, type TopupCategory } from "@/components/layout/workspace-wallet-topup";
-import { WalletHistoryRow } from "@/components/layout/workspace-wallet-history-row";
+import { WalletExpenseTable, WalletHistoryRow } from "@/components/layout/workspace-wallet-history-row";
 import { usePaymentOrderFlow } from "@/components/payment/use-payment-order-flow";
 import { PaymentOrdersPanel, paymentOrdersQueryKey } from "@/components/payment/payment-orders-panel";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { formatCredits } from "@/constant/credits";
+import { formatCreditDisplay } from "@/constant/credits";
 import { useAccountFileStorageUsage } from "@/hooks/use-account-file-storage-usage";
+import { useWalletBalance } from "@/hooks/use-wallet-balance";
+import { currentLocale } from "@/i18n";
 import { accountFileStorageUsageQueryKey, accountStorageMeter, formatStorageDuration } from "@/lib/account-storage-usage";
 import { estimatePaymentCharge, paymentOptionsFromProviders, type PaymentOption } from "@/lib/payment-options";
 import { formatPaymentAmount, getPaymentSettings, listPaymentProviders, listTopupProducts, type PaymentOrder, type PaymentOrderCheckout, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import { listMyStorageGrants } from "@/services/api/storage-grants";
-import { getWallet, redeemCredits, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
+import { getWallet, redeemCredits, totalAvailableMicrocredits, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
 import { openWorkspaceWallet, WORKSPACE_WALLET_OPEN_EVENT, type WorkspaceWalletOpenDetail } from "@/lib/workspace-wallet";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -96,6 +98,7 @@ export function WorkspaceWalletModal({
     const { message } = App.useApp();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const userId = useUserStore((state) => state.user?.id);
     const redeemPurchaseUrl = useAppearanceStore((state) => state.appearance.redeemPurchaseUrl);
     const [tab, setTab] = useState<WalletModalTab>("topup");
     const [focusKind, setFocusKind] = useState<TopupProductKind | undefined>();
@@ -115,8 +118,8 @@ export function WorkspaceWalletModal({
     const requestSequence = useRef(0);
     const redeemTabRef = useRef<HTMLButtonElement>(null);
     const storageQuery = useAccountFileStorageUsage(open);
-    const storageMeter = accountStorageMeter(storageQuery.data);
     const grantsQuery = useQuery({ queryKey: storageGrantsQueryKey, queryFn: listMyStorageGrants, enabled: open });
+    const walletBalance = useWalletBalance(userId, open && creditsEnabled);
 
     const selectedProducts = useMemo(() => products.filter((item) => selectedProductIds.includes(item.id)), [products, selectedProductIds]);
     const selectedCurrency = selectedProducts[0]?.currency;
@@ -125,7 +128,6 @@ export function WorkspaceWalletModal({
     const selectedCharge = selectedCurrency && selectedOption ? estimatePaymentCharge(selectedTotal, selectedCurrency, selectedOption.settlementCurrency, usdCnyRate) : null;
     const activeTab: WalletModalTab = creditsEnabled || tab === "orders" ? tab : "topup";
     const historyType = activeTab === "income" ? "income" : "expenses";
-    const wallet = walletResult?.data;
     const historyWallet = walletResult?.type === historyType ? walletResult.data : undefined;
 
     const reloadWallet = async (targetPage = page, targetType: WalletHistoryType = historyType) => {
@@ -274,33 +276,32 @@ export function WorkspaceWalletModal({
         if (await payment.start(checkout.request)) setSelectedProductIds([]);
     };
 
-    const focusProducts = (kind: TopupProductKind) => {
-        setTab("topup");
-        setFocusKind(kind);
-    };
+    useEffect(() => {
+        setWalletResult(null);
+        setWalletError("");
+    }, [userId]);
 
-    const account = wallet?.account;
-    const available = account ? account.availableMicrocredits + (account.imageAvailableMicrocredits || 0) + (account.videoAvailableMicrocredits || 0) : 0;
-    const reserved = account ? account.reservedMicrocredits + (account.imageReservedMicrocredits || 0) + (account.videoReservedMicrocredits || 0) : 0;
-    const hasRestrictedCredits = Boolean(account && ((account.imageAvailableMicrocredits || 0) > 0 || (account.videoAvailableMicrocredits || 0) > 0));
     const totalPages = Math.max(1, Math.ceil((historyWallet?.total || 0) / 20));
     const title = creditsEnabled ? t("nav.tools.wallet") : t("account.wallet.titleStorage");
+    const scopedWallet = walletResult && (!userId || walletResult.data.account.userId === userId) ? walletResult.data : undefined;
+    const latestAccount = scopedWallet?.account ?? walletBalance.account;
+    const availableMicrocredits = scopedWallet ? totalAvailableMicrocredits(scopedWallet.account) : walletBalance.availableMicrocredits;
+    const reservedMicrocredits = latestAccount?.reservedMicrocredits ?? 0;
+    const locale = currentLocale();
+    const isZh = locale.startsWith("zh");
+    const storageMeter = accountStorageMeter(storageQuery.data);
+    const hasStorageUsage = Boolean(storageQuery.data && storageQuery.data.totalBytes > 0);
+    const storageFillPercent = storageQuery.data && storageQuery.data.usedBytes > 0 ? Math.max(3, storageMeter.percent) : 0;
 
     return (
         <>
             <AppModal
                 flush
                 open={open}
-                title={
-                    <span className="workspace-wallet-title">
-                        <WalletCards aria-hidden="true" />
-                        {title}
-                    </span>
-                }
-                styles={{ header: { margin: 0, background: "transparent" } }}
+                title={null}
                 footer={null}
                 centered
-                width="min(1080px, calc(100vw - 28px))"
+                width="min(clamp(960px, 62vw, 1160px), calc(100vw - 28px))"
                 onCancel={() => {
                     setCheckout(null);
                     onClose();
@@ -308,55 +309,7 @@ export function WorkspaceWalletModal({
                 rootClassName="workspace-wallet-modal"
             >
                 <div className="workspace-wallet-shell">
-                    <header className="workspace-wallet-header">
-                        <div>
-                            <span className="workspace-wallet-kicker">
-                                <Coins />
-                                {creditsEnabled ? t("nav.tools.wallet") : t("account.wallet.topupCenter")}
-                            </span>
-                            <h2>{creditsEnabled ? t("account.wallet.title") : t("account.wallet.titleStorage")}</h2>
-                            {creditsEnabled ? null : <p>{t("account.wallet.descriptionStorage")}</p>}
-                        </div>
-                        <div className="workspace-wallet-stats">
-                            {creditsEnabled ? (
-                                <div className="workspace-wallet-balance">
-                                    <span>{t("shell.account.availableCredits")}</span>
-                                    <strong>{wallet ? formatCredits(available) : "--"}</strong>
-                                    <small>
-                                        {hasRestrictedCredits && account
-                                            ? [
-                                                  `通用 ${formatCredits(account.availableMicrocredits)}`,
-                                                  (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageAvailableMicrocredits || 0)}` : null,
-                                                  (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoAvailableMicrocredits || 0)}` : null,
-                                              ]
-                                                  .filter(Boolean)
-                                                  .join(" · ")
-                                            : t("account.wallet.reserved", { amount: wallet ? formatCredits(reserved) : "--" })}
-                                    </small>
-                                </div>
-                            ) : null}
-                            <button type="button" className="workspace-wallet-balance is-storage" aria-label={t("account.wallet.viewStorage")} onClick={() => focusProducts("storage")}>
-                                <span>
-                                    <HardDrive className="inline size-3 align-[-1px]" aria-hidden="true" /> {t("account.wallet.storage")}
-                                </span>
-                                <strong>{storageQuery.data ? `${storageMeter.usedLabel} / ${storageMeter.totalLabel}` : "--"}</strong>
-                                <span className="wallet-topup-storage-track" aria-hidden="true">
-                                    <span style={{ width: `${storageMeter.percent}%` }} />
-                                </span>
-                                <small>
-                                    {storageMeter.state === "read_only"
-                                        ? t("account.wallet.storageReadOnly")
-                                        : storageMeter.state === "grace"
-                                          ? t("account.wallet.storageGrace")
-                                          : storageMeter.purchasedLabel
-                                            ? t("account.wallet.storagePurchased", { size: storageMeter.purchasedLabel })
-                                            : t("account.layout.storage.remaining", { size: storageMeter.remainingLabel })}
-                                </small>
-                            </button>
-                        </div>
-                    </header>
-
-                    <div className="workspace-wallet-tabs" role="tablist" aria-label={t("nav.tools.wallet")}>
+                    <div className="workspace-wallet-tabs" role="tablist" aria-orientation="vertical" aria-label={t("nav.tools.wallet")}>
                         <button type="button" role="tab" aria-selected={activeTab === "topup"} onClick={() => setTab("topup")}>
                             <WalletCards />
                             {t("account.wallet.tabTopup")}
@@ -383,6 +336,40 @@ export function WorkspaceWalletModal({
                         ) : null}
                     </div>
 
+                    <div className="workspace-wallet-sidebar-brand">
+                        <span className="workspace-wallet-brand-mark" aria-hidden="true">
+                            <WalletCards />
+                        </span>
+                        <strong>{title}</strong>
+                    </div>
+
+                    {creditsEnabled || hasStorageUsage ? (
+                        <div className="workspace-wallet-sidebar-account">
+                            {creditsEnabled ? (
+                                <div className="workspace-wallet-sidebar-credits">
+                                    <div className="workspace-wallet-sidebar-credits-head">
+                                        <span className="workspace-wallet-sidebar-label">{isZh ? "可用积分" : "Available"}</span>
+                                        {reservedMicrocredits > 0 ? <small className="workspace-wallet-sidebar-reserved">{t("account.wallet.reserved", { amount: formatCreditDisplay(reservedMicrocredits, locale) })}</small> : null}
+                                    </div>
+                                    <strong>{availableMicrocredits !== null ? formatCreditDisplay(availableMicrocredits, locale) : "--"}</strong>
+                                </div>
+                            ) : null}
+                            {hasStorageUsage ? (
+                                <div className={`workspace-wallet-sidebar-storage is-${storageMeter.tone}${creditsEnabled ? " has-divider" : ""}`}>
+                                    <div className="workspace-wallet-sidebar-storage-head">
+                                        <span>{isZh ? "存储容量" : t("account.wallet.storage")}</span>
+                                        <span className="workspace-wallet-sidebar-storage-nums">
+                                            {storageMeter.usedLabel} / {storageMeter.totalLabel}
+                                        </span>
+                                    </div>
+                                    <div className="workspace-wallet-sidebar-track" aria-hidden="true">
+                                        <span style={{ width: `${storageFillPercent}%` }} />
+                                    </div>
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
+
                     {activeTab === "orders" ? (
                         <PaymentOrdersPanel onOpen={(id) => void payment.showOrder(id)} />
                     ) : activeTab === "topup" ? (
@@ -394,6 +381,7 @@ export function WorkspaceWalletModal({
                             focusKind={focusKind}
                             selectedProducts={selectedProducts}
                             onToggleProduct={toggleProduct}
+                            onClearSelection={() => setSelectedProductIds([])}
                             selectedOptionKey={selectedOptionKey}
                             onSelectOption={setSelectedOptionKey}
                             creating={payment.creating}
@@ -415,25 +403,24 @@ export function WorkspaceWalletModal({
                         />
                     ) : activeTab === "redeem" ? (
                         <div className="workspace-wallet-content is-redeem">
-                            <section className="workspace-wallet-section is-redeem">
-                                <div className="workspace-wallet-section-heading">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <h3>{t("account.wallet.redeemTitle")}</h3>
-                                        {redeemPurchaseUrl ? (
-                                            <a className="workspace-wallet-redeem-link" href={redeemPurchaseUrl} target="_blank" rel="noopener noreferrer">
-                                                {t("account.wallet.redeemGet")}
-                                            </a>
-                                        ) : null}
+                            <div className="workspace-wallet-history-toolbar">
+                                <h3>{t("account.wallet.redeemTitle")}</h3>
+                                {redeemPurchaseUrl ? (
+                                    <a className="workspace-wallet-redeem-link" href={redeemPurchaseUrl} target="_blank" rel="noopener noreferrer">
+                                        {t("account.wallet.redeemGet")}
+                                    </a>
+                                ) : null}
+                            </div>
+                            <div className="workspace-wallet-stage-body">
+                                <section className="workspace-wallet-section is-redeem">
+                                    <div className="workspace-wallet-redeem-row">
+                                        <Input size="large" value={code} maxLength={32} placeholder={t("account.wallet.redeemPlaceholder")} onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} onPressEnter={() => void redeem()} />
+                                        <Button type="primary" size="large" loading={redeeming} disabled={code.trim().length !== 32} onClick={() => void redeem()}>
+                                            {t("account.wallet.redeemSubmit")}
+                                        </Button>
                                     </div>
-                                    <TicketCheck />
-                                </div>
-                                <div className="workspace-wallet-redeem-row">
-                                    <Input size="large" value={code} maxLength={32} placeholder={t("account.wallet.redeemPlaceholder")} onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} onPressEnter={() => void redeem()} />
-                                    <Button size="large" loading={redeeming} disabled={code.trim().length !== 32} onClick={() => void redeem()}>
-                                        {t("account.wallet.redeemSubmit")}
-                                    </Button>
-                                </div>
-                            </section>
+                                </section>
+                            </div>
                         </div>
                     ) : (
                         <div className="workspace-wallet-content is-history">
@@ -456,13 +443,19 @@ export function WorkspaceWalletModal({
                                 ) : walletLoading && !historyWallet ? (
                                     <Skeleton active paragraph={{ rows: 6 }} />
                                 ) : historyWallet?.entries.length ? (
-                                    <div className="workspace-wallet-ledger">
-                                        {historyWallet.entries.map((entry) => (
-                                            <WalletHistoryRow key={`${entry.type}:${entry.id}`} entry={entry} />
-                                        ))}
-                                    </div>
+                                    activeTab === "income" ? (
+                                        <div className="workspace-wallet-ledger">
+                                            {historyWallet.entries
+                                                .filter((entry) => entry.type !== "billing")
+                                                .map((entry) => (
+                                                    <WalletHistoryRow key={`${entry.type}:${entry.id}`} entry={entry} />
+                                                ))}
+                                        </div>
+                                    ) : (
+                                        <WalletExpenseTable entries={historyWallet.entries} />
+                                    )
                                 ) : (
-                                    <div className="workspace-wallet-empty">
+                                    <div className="workspace-wallet-empty h-full">
                                         <History />
                                         <strong>{t(activeTab === "income" ? "account.wallet.incomeEmpty" : "account.wallet.historyEmpty")}</strong>
                                     </div>

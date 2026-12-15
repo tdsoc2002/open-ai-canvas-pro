@@ -46,6 +46,7 @@ export type WalletBillingEntry = {
     id: string;
     type: "billing";
     billingOrderId: string;
+    taskId?: string;
     billingStatus: "reserved" | "running" | "settled" | "refunded" | "uncertain";
     reservedMicrocredits: number;
     chargedMicrocredits: number;
@@ -187,7 +188,7 @@ export type CreditCostPricing = {
 export type ImagePricing = {
     inputPriceMicrocredits: number;
     freeInputImages: number;
-    outputTiers: Array<{ maxPixels: number; unitPriceMicrocredits: number }>;
+    outputTiers: Array<{ maxPixels: number; maxShortEdge?: number; unitPriceMicrocredits: number }>;
 };
 
 // 系统渠道模型的写入合同。标量价格只用于兼容旧管理请求；新的后台界面只提交 priceTiers。

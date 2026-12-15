@@ -38,6 +38,7 @@ func TestWalletHistoryGroupsOrdersBeforePagination(t *testing.T) {
 			} {
 				order := model.BillingOrder{
 					ID: test.id, UserID: test.user, IdempotencyKey: test.id, Model: "text-model", Capability: "text", Scene: "text",
+					TaskID:      "task-" + test.id,
 					BillingMode: "token", AmountMicrocredits: test.reserved, ReservedAmountMicrocredits: test.reserved,
 					OutputTokenPriceMicrocredits: 1_000_000, MultiplierBasisPoints: 10_000,
 					Status: model.BillingStatusReserved, CreatedAt: created,
@@ -82,6 +83,9 @@ func TestWalletHistoryGroupsOrdersBeforePagination(t *testing.T) {
 					t.Fatalf("page %d = %+v, total %d, error %v", offset, page, total, err)
 				}
 				entry := page[0]
+				if entry.Type == "billing" && entry.TaskID != "task-"+entry.ID {
+					t.Fatalf("billing history task ID = %q for %s", entry.TaskID, entry.ID)
+				}
 				if _, duplicate := entries[entry.ID]; duplicate {
 					t.Fatalf("order split across pages: %s", entry.ID)
 				}
@@ -116,7 +120,7 @@ func TestWalletHistoryGroupsOrdersBeforePagination(t *testing.T) {
 				if err != nil || total != filter.count || int64(len(page)) != total {
 					t.Fatalf("%s = %+v, total %d, error %v", filter.kind, page, total, err)
 				}
-				if filter.kind == "income" && (page[0].Type != string(model.CreditLedgerPaymentTopup) || page[0].AmountMicrocredits != 1_000_000) {
+				if filter.kind == "income" && (page[0].Type != string(model.CreditLedgerPaymentTopup) || page[0].AmountMicrocredits != 1_000_000 || page[0].TaskID != "") {
 					t.Fatalf("topup changed: %+v", page[0])
 				}
 				if filter.kind == "refund" && page[0].ID != "refunded" {

@@ -233,7 +233,7 @@ function PaymentStatus({ order, now }: { order: PaymentOrder; now: number }) {
 function paymentFooter(order: PaymentOrder | null, loading: boolean, close: () => void, cancel: () => Promise<void>, query: () => Promise<void>, retry: () => Promise<void>) {
     if (order && ["created", "pending", "closing"].includes(order.status))
         return [
-            <Button key="cancel" danger disabled={loading} onClick={() => void cancel()}>
+            <Button key="cancel" disabled={loading} onClick={() => void cancel()}>
                 {translate("account.payment.closeOrder")}
             </Button>,
             <Button key="query" type="primary" loading={loading} onClick={() => void query()}>
@@ -242,7 +242,7 @@ function paymentFooter(order: PaymentOrder | null, loading: boolean, close: () =
         ];
     if (order?.status === "create_failed")
         return [
-            <Button key="cancel" danger disabled={loading} onClick={() => void cancel()}>
+            <Button key="cancel" disabled={loading} onClick={() => void cancel()}>
                 {translate("account.payment.closeOrder")}
             </Button>,
             <Button key="retry" type="primary" loading={loading} onClick={() => void retry()}>
