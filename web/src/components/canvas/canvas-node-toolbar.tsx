@@ -465,7 +465,7 @@ export function CanvasNodeToolbar({
                     <NodeDockToolButton key={tool.id} tool={tool} iconOnly={compact || !isVideo || tool.id !== "download"} />
                 ))}
                 {moreTools.length ? (
-                    <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly />
+                    <NodeDockMenuButton mediaMenu={isMedia} menuId="more" label="更多" icon={<Ellipsis className="size-3.5" />} tools={moreTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} iconOnly />
                 ) : null}
             </div>
         </div>
@@ -506,7 +506,7 @@ function NodeDockMenuButton({
     openMenuId,
     onOpenChange,
     mediaMenu,
-    placement = "bottom",
+    placement = "bottomLeft",
     iconOnly = false,
     split,
 }: {
@@ -517,7 +517,7 @@ function NodeDockMenuButton({
     openMenuId: string | null;
     onOpenChange: (menuId: string, open: boolean) => void;
     mediaMenu: boolean;
-    placement?: "bottom" | "bottomRight" | "top" | "topRight";
+    placement?: "bottomLeft" | "bottom" | "bottomRight" | "topLeft" | "top" | "topRight";
     iconOnly?: boolean;
     split?: { node: CanvasNodeData; onSplit: (node: CanvasNodeData, params: ImageSplitParams) => void };
 }) {
