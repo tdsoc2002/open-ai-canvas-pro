@@ -166,16 +166,25 @@ func selectModelRelease(registry *protocol.Registry, id, digest string, chooseCu
 	if len(releases) == 0 && digest == "" {
 		return protocol.ProviderRelease{Registry: registry}, nil
 	}
-	for _, release := range releases {
-		if !release.Selectable {
-			continue
+	var currentFallback *protocol.ProviderRelease
+	for index := range releases {
+		release := releases[index]
+		if release.SHA256 == digest && digest != "" {
+			if release.Selectable {
+				return release, nil
+			}
+			// 显式指向本机已知但已停用/撤下的归档版本时，拒绝回退执行。
+			return protocol.ProviderRelease{}, BadAuthRequest("请为协议 " + id + " 选择可用的插件发行版本")
 		}
-		// An empty digest means the model follows the instance's current
-		// selectable release. A non-empty digest remains an explicit pin to
-		// that package, including an archived release.
-		if release.SHA256 == digest || digest == "" && release.Current {
-			return release, nil
+		if release.Selectable && release.Current && currentFallback == nil {
+			copied := release
+			currentFallback = &copied
 		}
+	}
+	// 当数据库记录的旧插件摘要在当前实例从未归档（如跨环境共享库或官方插件升级后），
+	// 若该协议插件当前已启用，则回退到当前可用发行版，避免存量模型整批不可用。
+	if currentFallback != nil {
+		return *currentFallback, nil
 	}
 	return protocol.ProviderRelease{}, BadAuthRequest("请为协议 " + id + " 选择可用的插件发行版本")
 }

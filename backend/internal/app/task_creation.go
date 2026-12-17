@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 
+	"yingce/backend/internal/imagebilling"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 
@@ -135,7 +136,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	routed, normalizedInput, err := s.resolveTaskModelSelection(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled, contentOwnerID)
+	routed, selectedChannelModel, normalizedInput, err := s.resolveTaskModelSelectionWithModel(userID, normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled, contentOwnerID)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +210,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if routed != nil {
 		selected = &routed.ChannelModel
 	} else {
+		selected = selectedChannelModel
 		task.ChannelModelID = stringValue(inputConfigValue(normalizedInput, "channelModelId"))
 	}
 	req.creationPrepare.enter("protocol")
@@ -270,7 +272,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 			return nil, BadAuthRequest("模型调用报价超过本轮 Agent 积分上限，尚未创建任务或扣费")
 		}
 		switch billingOrder.BillingMode {
-		case "fixed_request", "per_second", "token", model.BillingModeMinimaxH3:
+		case "fixed_request", "per_second", "token", model.BillingModeMinimaxH3, imagebilling.Mode:
 			billingOrder.ChargeLimitSet = true
 			billingOrder.ChargeLimitMicrocredits = billingOrder.AmountMicrocredits
 			task.AuthorizedChargeMicrocredits = billingOrder.AmountMicrocredits
@@ -336,7 +338,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	s.recordActivity(userID, "task", 1)
+	go s.recordActivity(userID, "task", 1)
 	_ = s.log(userID, task.ID, "info", "任务已进入队列", "")
 	if req.admission == nil {
 		// 用户直接在节点上生成时，关闭 Agent 对同一节点仍在等待的生成审批。
@@ -396,47 +398,52 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 
 // resolveTaskModelSelection 根据请求选择系统渠道模型或逻辑模型。
 func (s *Service) resolveTaskModelSelection(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool, contentOwner ...string) (*RoutedModel, map[string]any, error) {
+	routed, _, resolved, err := s.resolveTaskModelSelectionWithModel(userID, input, logicalModelID, taskType, operation, frontendEnabled, contentOwner...)
+	return routed, resolved, err
+}
+
+func (s *Service) resolveTaskModelSelectionWithModel(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool, contentOwner ...string) (*RoutedModel, *model.ChannelModel, map[string]any, error) {
 	if frontendEnabled && !taskInputUsesSystemChannel(input) {
 		if logicalModelID == "" {
-			return nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
+			return nil, nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
 		}
 		access, err := s.userGroupAccess(userID)
 		if err != nil {
-			return nil, input, err
+			return nil, nil, input, err
 		}
 		intent := ModelRequestIntentFromTaskInput(input, taskType, operation)
 		metadata, _ := input["metadata"].(map[string]any)
 		routed, err := s.resolveLogicalModel(access, logicalModelID, intent, metadataString(metadata, "videoDraftRouteId"))
 		if err != nil {
-			return nil, input, err
+			return nil, nil, input, err
 		}
 		if routed.ChannelModel.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODEditOperation(operation) {
 			options := maps.Clone(intent.Options)
 			if err := s.applyTencentVODEditBillingSettings(options, input, firstNonEmpty(contentOwner...)); err != nil {
-				return nil, input, err
+				return nil, nil, input, err
 			}
 			intent.Options = options
 			routed, err = s.resolveLogicalModel(access, logicalModelID, intent, routed.Route.ID)
 			if err != nil {
-				return nil, input, err
+				return nil, nil, input, err
 			}
 			input["capabilityOptions"] = maps.Clone(routed.Intent.Options)
 		}
 		if normalizeCapability(routed.Intent.Capability) == "image" && routed.Intent.Options != nil {
 			input["capabilityOptions"] = maps.Clone(routed.Intent.Options)
 		}
-		return routed, applyRoutedProviderSelection(input, routed), nil
+		return routed, nil, applyRoutedProviderSelection(input, routed), nil
 	}
 
 	if logicalModelID != "" {
-		return nil, input, ModelCatalogMismatch("模型目录已更新，请重新选择")
+		return nil, nil, input, ModelCatalogMismatch("模型目录已更新，请重新选择")
 	}
 	access, err := s.userGroupAccess(userID)
 	if err != nil {
-		return nil, input, err
+		return nil, nil, input, err
 	}
-	resolvedInput, err := s.resolveSystemChannelModelSelection(access, input, taskType, operation, contentOwner...)
-	return nil, resolvedInput, err
+	resolvedInput, channelModel, err := s.resolveSystemChannelModelSelectionWithModel(access, input, taskType, operation, contentOwner...)
+	return nil, channelModel, resolvedInput, err
 }
 
 func applyRoutedProviderSelection(input map[string]any, routed *RoutedModel) map[string]any {
@@ -621,38 +628,43 @@ func rejectPersonalTaskProvider(input map[string]any) error {
 // 客户端只负责表达创作参数；模型协议、能力合同、价格档和上游模型标识必须从服务端记录重建，
 // 避免出现“按一个规格校验/计费，却按另一个规格执行”的跨阶段漂移。
 func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, input map[string]any, taskType string, operation string, contentOwner ...string) (map[string]any, error) {
+	resolved, _, err := s.resolveSystemChannelModelSelectionWithModel(access, input, taskType, operation, contentOwner...)
+	return resolved, err
+}
+
+func (s *Service) resolveSystemChannelModelSelectionWithModel(access *userGroupAccess, input map[string]any, taskType string, operation string, contentOwner ...string) (map[string]any, *model.ChannelModel, error) {
 	config, ok := input["config"].(map[string]any)
 	if !ok {
-		return input, InvalidModelSelection("缺少模型配置")
+		return input, nil, InvalidModelSelection("缺少模型配置")
 	}
 
 	channelID := strings.TrimSpace(stringValue(config["channelId"]))
 	modelKey := strings.TrimPrefix(strings.TrimSpace(stringValue(config["model"])), "models/")
 
 	if channelID == "" || modelKey == "" {
-		return input, InvalidModelSelection("必须指定系统渠道和模型")
+		return input, nil, InvalidModelSelection("必须指定系统渠道和模型")
 	}
 
 	channel, err := s.repo.SystemChannel(channelID)
 	if err != nil {
-		return input, InvalidModelSelection("指定的渠道不存在")
+		return input, nil, InvalidModelSelection("指定的渠道不存在")
 	}
 	if !channel.Enabled || channel.Scope != model.ChannelScopeSystem {
-		return input, InvalidModelSelection("指定的渠道不可用")
+		return input, nil, InvalidModelSelection("指定的渠道不可用")
 	}
 	if err := access.requireChannel(channelID); err != nil {
-		return input, err
+		return input, nil, err
 	}
 
 	channelModel, err := s.repo.ChannelModelByKey(channelID, modelKey)
 	if err != nil {
-		return input, InvalidModelSelection("指定的模型不存在")
+		return input, nil, InvalidModelSelection("指定的模型不存在")
 	}
 	if !channelModel.Enabled {
-		return input, InvalidModelSelection("指定的模型已停用")
+		return input, nil, InvalidModelSelection("指定的模型已停用")
 	}
 	if channelModel.Protocol == "" {
-		return input, InvalidModelSelection("指定的模型未配置请求协议")
+		return input, nil, InvalidModelSelection("指定的模型未配置请求协议")
 	}
 
 	nextConfig := make(map[string]any, len(config)+6)
@@ -677,12 +689,16 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 
 	capabilityConfig, err := normalizedChannelModelCapability(channelModel, s.protocolRegistry())
 	if err != nil {
-		return input, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
+		var appErr *AppError
+		if errors.As(err, &appErr) {
+			return input, nil, appErr
+		}
+		return input, nil, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
 	}
 	if legacyImageResolutionProtocol(string(channelModel.Protocol)) && capabilityConfig != nil && capabilityConfig.Image != nil && capabilityConfig.Image.Resolution.Supported {
 		legacyQuality := strings.ToLower(strings.TrimSpace(metadataString(nextConfig, "quality")))
 		if legacyQuality != "" && legacyQuality != "<nil>" && legacyQuality != "auto" && legacyQuality != "any" && !containsCapabilityString(capabilityConfig.Image.Resolution.Values, legacyQuality) {
-			return input, ModelCapabilityNotSupported("所选模型不支持当前图片分辨率：" + legacyQuality)
+			return input, nil, ModelCapabilityNotSupported("所选模型不支持当前图片分辨率：" + legacyQuality)
 		}
 	}
 	legacyImageResolutionTier := normalizeLegacyImageResolutionRequest(string(channelModel.Protocol), capabilityConfig, nextConfig)
@@ -699,14 +715,18 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 	if normalizeCapability(channelModel.Capability) != "audio" {
 		spec, specErr := CapabilitySpecFromModelCapabilityConfig(capabilityConfig, channelModel.Capability)
 		if specErr != nil {
-			return input, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
+			var appErr *AppError
+			if errors.As(specErr, &appErr) {
+				return input, nil, appErr
+			}
+			return input, nil, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
 		}
 		capabilitySpec = &spec
 	}
 	applyChannelCapabilityDefaults(nextConfig, channelModel.Capability, capabilityConfig)
 	if channelModel.Protocol == model.ChannelInterfaceTencentVODVS && isTencentVODEditOperation(operation) {
 		if err := s.applyTencentVODEditBillingSettings(nextConfig, input, firstNonEmpty(contentOwner...)); err != nil {
-			return input, err
+			return input, nil, err
 		}
 	}
 	if capabilityConfig != nil && capabilityConfig.Image != nil && capabilityConfig.Image.Parameters != nil {
@@ -723,7 +743,7 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 		}
 		resolved, parameterErr := resolveImageParameterValues(parameters, values)
 		if parameterErr != nil {
-			return input, parameterErr
+			return input, nil, parameterErr
 		}
 		nextConfig["imageParameters"] = resolved
 		for _, p := range parameters {
@@ -755,14 +775,14 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 		}
 	}
 	if normalizeCapability(intent.Capability) != normalizeCapability(channelModel.Capability) {
-		return input, ModelCapabilityNotSupported("所选模型与任务能力不匹配")
+		return input, nil, ModelCapabilityNotSupported("所选模型与任务能力不匹配")
 	}
 	if normalizeCapability(channelModel.Capability) != "audio" {
 		if capabilitySpec == nil {
-			return input, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
+			return input, nil, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
 		}
 		if match := MatchCapability(*capabilitySpec, intent); !match.Matched {
-			return input, modelCapabilityMismatchError(match)
+			return input, nil, modelCapabilityMismatchError(match)
 		}
 	}
 
@@ -801,7 +821,7 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 		priceTier = channelModelPriceTierForIntent(*channelModel, intent, pricingSpecs...)
 	}
 	if priceTier == nil || !ValidatePriceTierPrice(priceTier, channelModel.Capability, channelModel.Protocol) {
-		return input, ModelPriceNotConfigured("指定的模型未配置当前规格的有效价格")
+		return input, nil, ModelPriceNotConfigured("指定的模型未配置当前规格的有效价格")
 	}
 
 	nextConfig["channelId"] = channel.ID
@@ -813,7 +833,7 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 	nextConfig["interfaceType"] = string(channelModel.Protocol)
 	nextConfig["protocolRelease"], nextConfig["priceRevision"], nextConfig["profileRevision"] = channelModel.ProtocolRelease, channelModel.PriceVersion, channelModel.CapabilityVersion
 	nextConfig["apiFormat"] = channelAPIFormatForProtocol(channel.APIFormat, channelModel.Protocol)
-	return input, nil
+	return input, channelModel, nil
 }
 
 // applyChannelCapabilityDefaults 只采用管理员保存的能力默认值，且仅填补客户端未表达的参数。
