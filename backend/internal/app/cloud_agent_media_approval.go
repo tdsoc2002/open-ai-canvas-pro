@@ -355,8 +355,13 @@ func validateCloudAgentResolvedMediaOptions(requested, resolvedInput map[string]
 			continue
 		}
 		// 比例按预设换成像素（16:9 → 1824x1024）是同一个画幅，不是改了规格；审批卡展示的就是
-		// 解析后的像素值。反方向（像素换回比例）会丢掉像素档位，仍按不一致处理。
-		if key == "size" && (cloudAgentMediaSizeSameFrame(requestedValue, stringValue(resolvedOptions[key])) || cloudAgentMediaSizeSameFrame(requestedValue, stringValue(resolvedConfig[key]))) {
+		// 解析后的像素值。若像素被换回比例且同时显式保留了 imageResolution 档位（如 1024x1024 + 1k → 1:1 + 1k），
+		// 同样未丢失像素档位，按同画幅放行；否则仍按不一致处理。
+		if key == "size" && (cloudAgentMediaSizeSameFrame(requestedValue, stringValue(resolvedOptions[key])) ||
+			cloudAgentMediaSizeSameFrame(requestedValue, stringValue(resolvedConfig[key])) ||
+			(stringValue(resolvedInput["mode"]) == "image" && stringValue(resolvedOptions["imageResolution"]) != "" &&
+				(cloudAgentMediaSizeSameFrame(stringValue(resolvedOptions[key]), requestedValue) ||
+					cloudAgentMediaSizeSameFrame(stringValue(resolvedConfig[key]), requestedValue)))) {
 			continue
 		}
 		if key == "quality" && requestedValue != "" {

@@ -199,6 +199,8 @@ func cloudAgentUserFailureMessage(runID string, cause error) string {
 	}
 	if message := cloudAgentInnermostMessage(cause); cloudAgentReadableMessage(message) {
 		return message
+	} else if strings.EqualFold(message, "step budget exhausted") {
+		return "本轮 Agent 已达到最大步骤上限，已完成的画布修改与生成任务已保留；如需继续，请发送后续消息"
 	}
 	log.Printf("[Agent] internal failure run=%s: %v", runID, cause)
 	return "Agent 执行中断，请重新发送消息；如反复出现，请把诊断号 " + runID + " 反馈给管理员"

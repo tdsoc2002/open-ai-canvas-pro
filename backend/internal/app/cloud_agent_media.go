@@ -61,7 +61,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 						continue
 					}
 				}
-				items = append(items, map[string]any{"name": m.DisplayName, "capability": m.Capability, "selection": map[string]any{"channelId": channel.ID, "channelModelKey": m.ModelKey}, "priceLabel": m.PriceLabel, "priceTiers": m.PriceTiers, "options": m.CapabilityConfig, "defaults": m.DefaultOptions})
+				items = append(items, map[string]any{"name": m.DisplayName, "capability": m.Capability, "selection": map[string]any{"channelId": channel.ID, "channelModelKey": m.ModelKey}, "priceLabel": m.PriceLabel, "priceTiers": compactCloudAgentChannelPriceTiers(m.PriceTiers), "options": compactCloudAgentModelOptions(m.CapabilityConfig), "defaults": m.DefaultOptions})
 			}
 		}
 	}
@@ -73,10 +73,78 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 		}
 		item["generationArguments"] = arguments
 	}
-	return map[string]any{
+	result := map[string]any{
 		"source": catalog.Source, "models": items, "intent": intent,
 		"generationGuidance": "复制 generationArguments，补 prompt 和 referenceNodeIds 即可；续用草稿传 nodeId，新节点 ID/标题/连线交执行器。规格默认省略；用户本轮要求改变时传支持值与 configurationChange，其他已有配置继承。不要传 parameters、binding、count 或 image_to_image。",
-	}, nil
+	}
+	// model_list 是工具返回事件，必须严格留在单事件 128KiB 上限内，避免整轮因 payload 过大无法读取目录。
+	if raw, err := json.Marshal(result); err == nil && len(raw) > 96<<10 {
+		for _, item := range items {
+			delete(item, "priceTiers")
+		}
+	}
+	return result, nil
+}
+
+func compactCloudAgentModelOptions(raw map[string]any) map[string]any {
+	if len(raw) == 0 {
+		return raw
+	}
+	cloned := maps.Clone(raw)
+	image, ok := cloned["image"].(map[string]any)
+	if !ok {
+		return cloned
+	}
+	imageCopy := maps.Clone(image)
+	if size, ok := imageCopy["size"].(map[string]any); ok {
+		sizeCopy := maps.Clone(size)
+		delete(sizeCopy, "presets")
+		if stringValue(sizeCopy["parameter"]) == "aspect_ratio" {
+			if values := stringSlice(sizeCopy["values"]); len(values) > 0 {
+				ratios := make([]string, 0, len(values))
+				for _, value := range values {
+					if !strings.Contains(strings.ToLower(value), "x") {
+						ratios = append(ratios, value)
+					}
+				}
+				if len(ratios) > 0 {
+					sizeCopy["values"] = ratios
+				}
+			}
+		}
+		imageCopy["size"] = sizeCopy
+	}
+	cloned["image"] = imageCopy
+	return cloned
+}
+
+func compactCloudAgentChannelPriceTiers(tiers []PublicChannelModelPriceTier) []map[string]any {
+	if len(tiers) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(tiers))
+	for _, tier := range tiers {
+		entry := map[string]any{"billingMode": tier.BillingMode}
+		if len(tier.Selector) > 0 {
+			entry["selector"] = tier.Selector
+		} else if tier.Resolution != "" && tier.Resolution != "*" {
+			entry["resolution"] = tier.Resolution
+		}
+		if tier.VideoSeconds > 0 {
+			entry["videoSeconds"] = tier.VideoSeconds
+		}
+		if tier.UnitPriceMicrocredits > 0 {
+			entry["unitPriceMicrocredits"] = tier.UnitPriceMicrocredits
+		}
+		if tier.OutputTokenPriceMicrocredits > 0 {
+			entry["outputTokenPriceMicrocredits"] = tier.OutputTokenPriceMicrocredits
+		}
+		if tier.ImagePricing != nil {
+			entry["imagePricing"] = tier.ImagePricing
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // Resolve actual canvas resources before filtering the shared catalog. Counts
