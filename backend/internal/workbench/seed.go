@@ -114,7 +114,11 @@ func builtinToolConfig(entry builtinToolSeed, index int) (json.RawMessage, json.
 		if strings.Contains(name, "视频") {
 			mediaType = KindVideo
 		}
-		contract.Slots = append(contract.Slots, ReferenceSlot{Key: key, Name: name, MediaTypes: []string{mediaType}, ResourceKind: "asset", MinCount: minCount, MaxCount: 4, Required: i == 0})
+		maxCount := 4
+		if entry.Kind == KindVideo && mediaType == KindImage && (strings.Contains(name, "首帧") || strings.Contains(name, "尾帧")) {
+			maxCount = 1
+		}
+		contract.Slots = append(contract.Slots, ReferenceSlot{Key: key, Name: name, MediaTypes: []string{mediaType}, ResourceKind: "asset", MinCount: minCount, MaxCount: maxCount, Required: i == 0})
 	}
 	capability, err := json.Marshal(map[string]any{
 		"supportedModes": []string{entry.Kind}, "searchKeywords": []string{entry.Name, entry.CategoryID, entry.Focus},

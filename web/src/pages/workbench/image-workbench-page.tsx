@@ -19,6 +19,7 @@ import { createClientUUID } from "@/lib/client-id";
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { imagePixelSizeDisplayPresets, imageResolutionUsesQuality } from "@/lib/image-size-presets";
+import { videoImageRolesForModel } from "@/lib/video-image-roles";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, preserveVideoSettings as normalizeVideoValue, mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
@@ -58,12 +59,13 @@ import {
     workbenchParameterSummary,
     workbenchTaskOutputs,
     workbenchTaskSnapshot,
+    type WorkbenchTaskSnapshot,
     type WorkbenchOutput,
     type WorkbenchTaskGroup,
 } from "./workbench-batches";
 import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
-import { missingWorkbenchInput, workbenchImageQuoteRequest, workbenchPromptRequired, workbenchVideoInputIssue, workbenchVideoOperation } from "./workbench-input";
+import { missingWorkbenchInput, workbenchImageQuoteRequest, workbenchPromptRequired, workbenchVideoImageRole, workbenchVideoInputIssue, workbenchVideoOperation, workbenchVideoRetryIssue } from "./workbench-input";
 import { isModelIdLike, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
@@ -135,22 +137,6 @@ function mediaLabel(kind: MediaKind) {
     return kind === "image" ? "图片" : kind === "video" ? "视频" : "音频";
 }
 
-/** 视频的首帧、尾帧各只能有一个；新设为首帧/尾帧时把原来的降为普通参考。 */
-function withUniqueFrameRole(references: WorkbenchReference[], targetId: string, role: WorkbenchReference["role"]) {
-    return references.map((item) => {
-        if (item.id === targetId) return { ...item, role };
-        if (role !== "reference" && item.role === role) return { ...item, role: "reference" as const };
-        return item;
-    });
-}
-
-/** 视频图片素材的默认用途：首帧/尾帧槽位或无槽位时先占首帧，其余作为参考。 */
-function defaultVideoRole(slot: WorkbenchReferenceSlot | undefined, existing: WorkbenchReference[]): WorkbenchReference["role"] {
-    const name = slot?.name || "";
-    if (name.includes("尾帧") && !existing.some((item) => item.role === "last_frame")) return "last_frame";
-    if ((!slot || name.includes("首帧")) && !existing.some((item) => item.role === "first_frame")) return "first_frame";
-    return "reference";
-}
 
 function receiptTask(raw: Partial<GenerationTask> & { id: string }, request: BatchRequest, batch: { id: string; index: number; count: number }): GenerationTask {
     const now = new Date().toISOString();
@@ -280,6 +266,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const profile = useMemo(() => modelCapabilityConfigFor(config, selectedModel), [config, selectedModel]);
     const imageProfile = profile.image;
     const videoProfile = profile.video;
+    const allowedImageRoles = kind === "video" && videoProfile ? videoImageRolesForModel(videoProfile) : [];
     const maxOutputsPerTask = kind === "image" ? Math.max(1, imageProfile?.maxOutputs || 1) : 1;
     const batchLimit = workbenchBatchLimit(kind, maxOutputsPerTask, activeTaskLimit);
     const requestedCount = Math.min(batchLimit, Math.max(1, Math.floor(count) || 1));
@@ -717,9 +704,12 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const kept: WorkbenchReference[] = [];
         const dropped: WorkbenchReference[] = [];
         for (const reference of referencesRef.current) {
+            const previousSlot = tool?.inputContract?.slots.find((item) => item.key === reference.slotKey);
+            const previousSlotRole = workbenchVideoImageRole(previousSlot?.name, []);
+            const assignedBySlot = previousSlotRole !== "reference" && previousSlotRole === reference.role;
             if (!slots.length) {
                 const sameKind = kept.filter((item) => item.kind === reference.kind).length;
-                if (sameKind < referenceLimits[reference.kind]) kept.push({ ...reference, slotKey: undefined });
+                if (sameKind < referenceLimits[reference.kind]) kept.push({ ...reference, slotKey: undefined, role: assignedBySlot ? "reference" : reference.role });
                 else dropped.push(reference);
                 continue;
             }
@@ -730,7 +720,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 continue;
             }
             used.set(slot.key, (used.get(slot.key) || 0) + 1);
-            kept.push({ ...reference, slotKey: slot.key });
+            const role = assignedBySlot && previousSlotRole !== workbenchVideoImageRole(slot.name, []) ? "reference" : reference.role;
+            kept.push({ ...reference, slotKey: slot.key, role });
         }
         dropped.forEach(revokeReferencePreview);
         setReferences(kept);
@@ -820,7 +811,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     continue;
                 }
             }
-            const role = kind === "video" && item.kind === "image" ? defaultVideoRole(slot, [...referencesRef.current, ...pending]) : "reference";
+            const slotRole = kind === "video" && item.kind === "image" ? workbenchVideoImageRole(slot?.name, [...referencesRef.current, ...pending]) : "reference";
+            const role = allowedImageRoles.includes(slotRole) ? slotRole : "reference";
             accepted.push({
                 file: item.file,
                 reference: {
@@ -897,7 +889,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         void addFiles(files);
     };
 
-    // “做成视频”从图片页带着资源 ID 过来：放进首帧位置，然后清掉地址参数。
+    // “做成视频”只携带资源 ID，图片用途由用户在视频工作台选择。
     const handoffRef = useRef(false);
     useEffect(() => {
         const resourceId = searchParams.get("ref")?.trim() || "";
@@ -909,7 +901,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setSearchParams(params, { replace: true });
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(resourceId)) return;
         void addResourceReferences([{ resourceId, kind: "image", name: "商品图" }]).then((accepted) => {
-            if (accepted.length) message.success("已放入商品首帧，描述镜头后即可生成视频");
+            if (accepted.length) message.success("已加入参考图，可点击图片上的「参考」更改用途");
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [directoryLoading, kind, searchParams, tool]);
@@ -959,7 +951,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const settingsError = mediaSettingIssues(composerConfig, kind, selectedModel)
         .map((item) => item.message)
         .join("；");
-    const videoInputIssue = kind === "video" && selectedModel ? workbenchVideoInputIssue(composerConfig, selectedModel, references, Boolean(prompt.trim())) : "";
+    const videoInputIssue = kind === "video" && selectedModel ? workbenchVideoInputIssue(composerConfig, selectedModel, references, Boolean(prompt.trim()), tool) : "";
     const disabledReason = settingsError
         ? settingsError
         : !selectedModel
@@ -1195,9 +1187,43 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         }
     };
 
+    const videoRetryIssue = (model: string | undefined, snapshot: WorkbenchTaskSnapshot | BatchRequest | null, originalPrompt: string) => {
+        const originalTool = snapshot?.toolId ? tools.find((item) => item.id === snapshot.toolId) ?? null : null;
+        if (!model || !models.includes(model) || snapshot?.kind !== "video" || (snapshot.toolId && !originalTool)) return "无法确认原任务的模型或场景配置。";
+        if (!isAiConfigReady(config, model)) return "原模型配置不完整。";
+        return workbenchVideoRetryIssue(config, model, originalTool, snapshot, originalPrompt);
+    };
+
+    const resumeBatch = (batchId: string) => {
+        const local = localBatchesRef.current.find((item) => item.id === batchId);
+        if (!local || local.submitting || busy) return;
+        const indices = local.states.flatMap((state, index) => (state === "failed" || state === "pending" ? [index] : []));
+        if (!indices.length) return;
+        // 按原批次的模型、参数和素材检查当前限制，不使用此时编辑器中的新选择。
+        if (local.request.kind === "video") {
+            const issue = videoRetryIssue(local.request.generationConfig.model, local.request, local.request.prompt);
+            if (issue) {
+                message.warning(`${issue} 请调整参数后重新提交。`);
+                return;
+            }
+        }
+        void runBatchSubmission(local.id, indices);
+    };
+
     const retryTask = async (task: GenerationTask, notify = true) => {
         markTaskBusy(task.id, true);
         try {
+            if (kind === "video" && !task.canRecoverMedia) {
+                const detail = details[task.id]?.inputJson ? details[task.id] : await queryGenerationTask(task.id);
+                const snapshot = workbenchTaskSnapshot(detail);
+                const originalModel = detail.model || task.model;
+                const matching = models.filter((item) => item === originalModel || modelOptionName(item) === originalModel);
+                const issue = videoRetryIssue(matching.length === 1 ? matching[0] : undefined, snapshot, detail.prompt || task.prompt || "");
+                if (issue) {
+                    message.warning(`${issue} 请先复用参数调整素材后再生成。`);
+                    return false;
+                }
+            }
             applyTaskUpdate(await (task.canRecoverMedia ? recoverGenerationTaskMedia(task.id) : retryGenerationTask(task.id)));
             if (notify) message.success(task.canRecoverMedia ? "已提交恢复保存" : "已重新提交");
             pollKickRef.current();
@@ -1386,9 +1412,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         },
         resume: (batch) => {
             const local = localBatchesRef.current.find((item) => `batch:${item.id}` === batch.key);
-            if (!local || local.submitting || busy) return;
-            const indices = local.states.flatMap((state, index) => (state === "failed" || state === "pending" ? [index] : []));
-            if (indices.length) void runBatchSubmission(local.id, indices);
+            if (local) resumeBatch(local.id);
         },
         dismiss: (batch) => setLocalBatches((current) => current.filter((item) => `batch:${item.id}` !== batch.key || item.submitting)),
         visible: (batchKey) =>
@@ -1573,6 +1597,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             references={references}
             referenceLimits={referenceLimits}
             maxTotalItems={kind === "video" ? videoProfile?.references.maxTotalItems : undefined}
+            videoProfile={kind === "video" ? videoProfile : undefined}
             compactUpload={studioLayout}
             onPick={(slotKey) => {
                 setUploadSlotKey(slotKey);
@@ -1581,7 +1606,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             onDropFiles={(files, slotKey) => void addFiles(files, slotKey)}
             onOpenLibrary={(slotKey) => setAssetPicker({ slotKey })}
             onRemove={removeReference}
-            onRoleChange={(reference, role) => setReferences((current) => withUniqueFrameRole(current, reference.id, role))}
+            onRoleChange={(reference, role) => setReferences((current) => current.map((item) => (item.id === reference.id ? { ...item, role } : item)))}
             onClear={clearReferences}
         />
     );
@@ -1621,6 +1646,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     value={selectedModel}
                     capability={capability}
                     requirements={pickerRequirements}
+                    matchCurrentRequirements={kind !== "video"}
                     variant="creation"
                     fullWidth
                     className="creation-model-picker wb-model-picker"
@@ -1647,6 +1673,11 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const partialBatch = showGallery ? undefined : localBatches.find((batch) => batch.error && batch.states.includes("created"));
     const submitContent = (
         <>
+            {videoInputIssue && disabledReason === videoInputIssue ? (
+                <div className="wb-inline-error" role="status">
+                    {videoInputIssue}
+                </div>
+            ) : null}
             {partialBatch ? (
                 <div className="wb-inline-error" role="status">
                     <span>部分任务未提交：{partialBatch.error}</span>
@@ -1654,12 +1685,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         label="Submit remaining tasks"
                         size="small"
                         disabled={busy}
-                        onClick={() =>
-                            void runBatchSubmission(
-                                partialBatch.id,
-                                partialBatch.states.flatMap((state, index) => (state === "failed" ? [index] : [])),
-                            )
-                        }
+                        onClick={() => resumeBatch(partialBatch.id)}
                     />
                 </div>
             ) : null}

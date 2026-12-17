@@ -1,4 +1,7 @@
-import { Button, Dropdown, Progress, Select, Switch } from "antd";
+import { Button, Progress, Select, Switch } from "antd";
+import { VideoImageRolePicker } from "@/components/video-image-role-picker";
+import { videoImageRolesForModel } from "@/lib/video-image-roles";
+import type { VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { ArrowRight, Check, ChevronDown, ChevronUp, Clapperboard, FolderOpen, ImagePlus, Images, Megaphone, Mic, Palette, PenLine, ScanSearch, ShoppingBag, UserRound, X } from "@/components/ui/icons";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 
@@ -130,12 +133,7 @@ function slotRequirementText(slot: WorkbenchReferenceSlot) {
     return slot.required || slot.minCount > 0 ? `${media} · 必填` : `${media} · 可选`;
 }
 
-function roleLabel(role: WorkbenchReference["role"]) {
-    return role === "first_frame" ? "首帧" : role === "last_frame" ? "尾帧" : "参考";
-}
-
-function ReferenceThumb({ reference, kind, onRemove, onRoleChange }: { reference: WorkbenchReference; kind: WorkbenchKind; onRemove: () => void; onRoleChange: (role: WorkbenchReference["role"]) => void }) {
-    const canChooseRole = kind === "video" && reference.kind === "image";
+function ReferenceThumb({ reference, videoProfile, onRemove, onRoleChange }: { reference: WorkbenchReference; videoProfile?: VideoCapabilityConfig; onRemove: () => void; onRoleChange: (role: WorkbenchReference["role"]) => void }) {
     return (
         <div className={cn("wb-ref", reference.error && "is-error")} title={reference.error || reference.name}>
             <span className="wb-ref-media">
@@ -162,26 +160,7 @@ function ReferenceThumb({ reference, kind, onRemove, onRoleChange }: { reference
             <button type="button" className="wb-ref-remove" data-icon-only aria-label={`移除${reference.name}`} onClick={onRemove}>
                 <X />
             </button>
-            {canChooseRole ? (
-                <Dropdown
-                    trigger={["click"]}
-                    menu={{
-                        selectable: true,
-                        selectedKeys: [reference.role],
-                        items: [
-                            { key: "first_frame", label: "作为首帧" },
-                            { key: "last_frame", label: "作为尾帧" },
-                            { key: "reference", label: "作为参考图" },
-                        ],
-                        onClick: ({ key }) => onRoleChange(key as WorkbenchReference["role"]),
-                    }}
-                >
-                    <button type="button" className="wb-ref-role" aria-label={`素材用途：${roleLabel(reference.role)}，点击更改`}>
-                        {roleLabel(reference.role)}
-                        <ChevronDown />
-                    </button>
-                </Dropdown>
-            ) : null}
+            {videoProfile && reference.kind === "image" ? <VideoImageRolePicker profile={videoProfile} className="wb-ref-role" role={reference.role} onChange={onRoleChange} /> : null}
         </div>
     );
 }
@@ -192,7 +171,7 @@ function hasDraggedFiles(event: DragEvent) {
 
 /** 一组素材（一个输入槽位或无槽位的参考区）：整行都可以拖入文件。 */
 function ReferenceGroup({
-    kind,
+    videoProfile,
     items,
     limit,
     label,
@@ -203,7 +182,7 @@ function ReferenceGroup({
     onRemove,
     onRoleChange,
 }: {
-    kind: WorkbenchKind;
+    videoProfile?: VideoCapabilityConfig;
     items: WorkbenchReference[];
     limit: number;
     label: string;
@@ -235,7 +214,7 @@ function ReferenceGroup({
             }}
         >
             {items.map((reference) => (
-                <ReferenceThumb key={reference.id} reference={reference} kind={kind} onRemove={() => onRemove(reference)} onRoleChange={(role) => onRoleChange(reference, role)} />
+                <ReferenceThumb key={reference.id} reference={reference} videoProfile={videoProfile} onRemove={() => onRemove(reference)} onRoleChange={(role) => onRoleChange(reference, role)} />
             ))}
             {full ? null : items.length ? (
                 <Tooltip title={label}>
@@ -264,6 +243,7 @@ function ReferenceGroup({
 
 export function ReferenceSection({
     kind,
+    videoProfile,
     tool,
     references,
     referenceLimits,
@@ -277,6 +257,7 @@ export function ReferenceSection({
     onClear,
 }: {
     kind: WorkbenchKind;
+    videoProfile?: VideoCapabilityConfig;
     tool: WorkbenchTool | null;
     references: WorkbenchReference[];
     referenceLimits: Record<WorkbenchReference["kind"], number>;
@@ -298,7 +279,7 @@ export function ReferenceSection({
     ) : null;
     const renderGroup = (items: WorkbenchReference[], options: { slotKey?: string; limit: number; label: string; detail?: string }) => (
         <ReferenceGroup
-            kind={kind}
+            videoProfile={videoProfile}
             items={items}
             limit={options.limit}
             label={options.label}
@@ -312,7 +293,7 @@ export function ReferenceSection({
     );
     if (!slots.length) {
         const unslottedLimit = referenceLimits.image + referenceLimits.video + referenceLimits.audio;
-        if (unslottedLimit <= 0) {
+        if (unslottedLimit <= 0 && (kind !== "video" || !references.length)) {
             return (
                 <ComposerSection title={kind === "image" ? "商品素材" : "参考素材"} hint="当前模型不接受参考素材">
                     {null}
@@ -328,7 +309,11 @@ export function ReferenceSection({
                 : `${references.length} / ${unslottedLimit} · ${mediaHint}`;
         return (
             <ComposerSection title={kind === "image" ? "商品素材" : "参考素材"} hint={hint} aside={clearAction} className={kind === "video" ? "wb-video-reference-counts" : undefined}>
-                {renderGroup(references, { limit: unslottedLimit, label: kind === "image" ? "上传商品图" : "上传参考素材", detail: kind === "video" && !compactUpload ? "图片可设为首帧或尾帧" : undefined })}
+                {renderGroup(references, {
+                    limit: unslottedLimit,
+                    label: kind === "image" ? "上传商品图" : "上传参考素材",
+                    detail: kind === "video" && !compactUpload && (!videoProfile || videoImageRolesForModel(videoProfile).includes("last_frame")) ? "图片可设为首帧或尾帧" : undefined,
+                })}
             </ComposerSection>
         );
     }
