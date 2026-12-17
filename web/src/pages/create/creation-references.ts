@@ -41,17 +41,17 @@ export function reconcileCreationAttachmentLimit(attachments: CreationAttachment
     return { attachments: nextAttachments, removedReferences };
 }
 
-export function reconcileCreationAttachmentLimits(attachments: CreationAttachment[], references: CreationReference[], limits: CreationReferenceLimits) {
+export function reconcileCreationAttachmentLimits(attachments: CreationAttachment[], references: CreationReference[], limits: CreationReferenceLimits, existingCount = 0) {
     const remaining = {
         image: Math.max(0, Math.floor(limits.maxImages)),
         video: Math.max(0, Math.floor(limits.maxVideos)),
         audio: Math.max(0, Math.floor(limits.maxAudios)),
     };
-    const nextAttachments = attachments.filter((attachment) => {
+    // 换模型后可以暂时超限。只限制新加入的素材，原有素材由用户决定是否移除。
+    const nextAttachments = attachments.filter((attachment, index) => {
         const kind = creationAttachmentKind(attachment);
-        if (kind === "file" || remaining[kind] <= 0) return false;
-        remaining[kind] -= 1;
-        return true;
+        if (kind === "file") return index < existingCount;
+        return remaining[kind]-- > 0 || index < existingCount;
     });
     if (nextAttachments.length === attachments.length) return { attachments, removedReferences: [] as CreationReference[] };
 

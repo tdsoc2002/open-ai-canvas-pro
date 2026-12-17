@@ -23,6 +23,7 @@ import { useAuthEntry } from "@/hooks/use-auth-entry";
 import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
 import { LEGACY_TEXT_THINKING_CONFIG, isThinkingLevel, resolveThinkingLevel, thinkingLevelsFor, type ThinkingLevel, type ThinkingRequest } from "@/lib/text-thinking";
 import { modelCapabilityConfigFor, videoDurationAllowed, videoDurationOptions } from "@/lib/model-capabilities";
+import { videoImageRoleIssue } from "@/lib/video-image-roles";
 import { preserveImageSettings as normalizeImageValue, mediaSettingIssues } from "@/lib/media-settings";
 import { inferVideoOperation, modelCompatibilityError, modelGroupReferenceLimits, resolveCompatibleModel, mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
 import type { BackendGenerationResult } from "@/services/api/generation-task";
@@ -287,11 +288,14 @@ export default function CreatePage() {
     const videoWatermark = useCreationPreferencesStore((state) => videoPreferences(state.preferences, preferredModel)?.videoWatermark) ?? config.videoWatermark;
     const hasPrompt = Boolean(prompt.trim());
     const modelRequirements = useMemo<ModelRequirements>(() => {
-        const imageCount = attachments.filter(isImageAttachment).length;
+        const { referenceImages } = splitCreationAttachments(attachments);
+        const imageCount = referenceImages.length;
+        const videoImageRoles = mode === "video" ? referenceImages.map(({ role }) => (!role || role === "reference" ? "reference_image" : role)) : undefined;
         const input = {
             textCount: hasPrompt ? 1 : 0,
             imageCount,
-            referenceImageCount: mode === "video" && imageCount > 1 ? imageCount : 0,
+            referenceImageCount: videoImageRoles?.filter((role) => role === "reference_image").length ?? 0,
+            videoImageRoles,
             videoCount: attachments.filter(isVideoAttachment).length,
             videoDurationsMs: mode === "video" ? attachments.filter(isVideoAttachment).map((attachment) => ("durationMs" in attachment ? (attachment.durationMs ?? 0) : 0)) : undefined,
             audioCount: attachments.filter((attachment) => creationAttachmentKind(attachment) === "audio").length,
@@ -300,7 +304,7 @@ export default function CreatePage() {
         const videoOperation = mode === "video" ? inferVideoOperation(input) : undefined;
         return {
             capability: mode,
-            input: { ...input, videoImageRoles: videoOperation ? Array<string>(imageCount).fill(videoOperation === "image_to_video" ? "first_frame" : "reference_image") : undefined },
+            input,
             videoOperation,
             videoSeconds: mode === "video" ? seconds : undefined,
             imageSize: mode === "image" ? ratio : undefined,
@@ -319,7 +323,6 @@ export default function CreatePage() {
         };
     }, [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, transparentBackground, mode, quality, ratio, seconds, videoQuality]);
     const selectedModel = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
-    const videoReferenceIssue = mode === "video" && selectedModel ? modelCompatibilityError(config, selectedModel, modelRequirements) : "";
     const generationConfig = useMemo(
         () =>
             mode === "video"
@@ -331,6 +334,11 @@ export default function CreatePage() {
     );
     const imageProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).image!, [config, selectedModel]);
     const videoProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).video!, [config, selectedModel]);
+    const videoReferenceIssue = useMemo(() => {
+        if (mode !== "video" || !selectedModel) return "";
+        if (attachments.some((item) => creationAttachmentKind(item) === "file")) return "视频生成不支持文档，请移除文档后再提交。";
+        return videoImageRoleIssue(videoProfile, splitCreationAttachments(attachments).referenceImages) || modelCompatibilityError(config, selectedModel, modelRequirements);
+    }, [mode, selectedModel, attachments, videoProfile, config, modelRequirements]);
     const textThinkingConfig = useMemo(() => (mode === "text" ? modelCapabilityConfigFor(config, selectedModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG : undefined), [config, mode, selectedModel]);
     const textThinkingLevels = useMemo(() => thinkingLevelsFor(textThinkingConfig), [textThinkingConfig]);
     // 记住的档位已不被模型支持时按后端同一规则就近取档；没记住时用模型默认值。
@@ -433,11 +441,12 @@ export default function CreatePage() {
     }, [composerPreferencesHydrated, composerPreferencesInitialized, mode, selectedModel, videoProfile]);
 
     useEffect(() => {
-        const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(attachments, mentionReferences, videoReferenceLimits) : reconcileCreationAttachmentLimit(attachments, mentionReferences, maxReferences);
+        if (mode === "video") return;
+        const reconciled = reconcileCreationAttachmentLimit(attachments, mentionReferences, maxReferences);
         if (reconciled.attachments === attachments) return;
         setAttachments(reconciled.attachments);
         if (reconciled.removedReferences.length) setPrompt((current) => removeCreationReferenceTokens(current, reconciled.removedReferences));
-    }, [attachments, maxReferences, mentionReferences, mode, videoReferenceLimits]);
+    }, [attachments, maxReferences, mentionReferences, mode]);
 
     useEffect(() => {
         if (!userSessionHydrated) return;
@@ -934,7 +943,7 @@ export default function CreatePage() {
             }
             if (!completed.length) return;
             const candidates = [...attachmentsRef.current, ...completed.map(({ attachment }) => attachment)];
-            const reconciled = context.videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], context.videoReferenceLimits) : reconcileCreationAttachmentLimit(candidates, [], context.maxReferences);
+            const reconciled = context.videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], context.videoReferenceLimits, attachmentsRef.current.length) : reconcileCreationAttachmentLimit(candidates, [], context.maxReferences);
             attachmentsRef.current = reconciled.attachments;
             setAttachments(reconciled.attachments);
             if (reconciled.attachments.length < candidates.length) toast.warning(t("create.page.referenceLimitExceeded"));
@@ -969,8 +978,11 @@ export default function CreatePage() {
             return;
         }
         setAttachments((current) => {
-            const candidates = [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
-            const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
+            const candidates =
+                mode === "video"
+                    ? [...current, ...next.filter((candidate) => !current.some((item) => item.id === candidate.id))]
+                    : [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
+            const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits, current.length) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
             if (reconciled.attachments.length < candidates.length) toast.warning(t("create.page.referenceLimitExceeded"));
             return reconciled.attachments;
         });
@@ -1073,7 +1085,7 @@ export default function CreatePage() {
         if (creationAttachmentKind(target) !== "image" || creationAttachmentKind(replacement) !== "image") throw new Error(t("create.page.replaceImageOnly"));
         if (target.id === replacement.id) return false;
 
-        const result = replaceCreationAttachmentReference(promptRef.current, currentAttachments, targetAttachmentId, replacement);
+        const result = replaceCreationAttachmentReference(promptRef.current, currentAttachments, targetAttachmentId, "role" in target && target.role ? { ...replacement, role: target.role } : replacement);
         promptRef.current = result.prompt;
         attachmentsRef.current = result.attachments;
         setPrompt(result.prompt);
@@ -1185,7 +1197,8 @@ export default function CreatePage() {
         const settings = { ratio, seconds, quality, videoQuality, count };
         const references = selectedCreationReferences(text, mentionReferences);
         // 后端对图片和视频使用不同的参考字段；这里先拆分，避免媒体类型在写入任务时被误判。
-        const { referenceImages, referenceVideos, referenceAudios } = splitCreationAttachments(attachments);
+        const { referenceImages: images, referenceVideos, referenceAudios } = splitCreationAttachments(attachments);
+        const referenceImages = mode === "video" ? images.map((image) => ({ ...image, role: image.role ?? ("reference" as const) })) : images.map((image) => ({ ...image, role: undefined }));
         const videoOperation = modelRequirements.videoOperation;
         const skillReferences = hasSkillLibraryAccess() ? references.flatMap((reference) => (reference.skill ? [reference.skill] : [])) : [];
         let runtime: CreationRuntime;
@@ -1385,7 +1398,15 @@ export default function CreatePage() {
                         referenceVideos,
                         referenceAudios,
                         signal: requestLifecycle.signal,
-                        metadata: { source: "create-page", conversationId: activeConversation.id, messageId: assistantMessage.id, videoEditOperation: videoOperation, ...referenceMetadata },
+                        metadata: {
+                            source: "create-page",
+                            conversationId: activeConversation.id,
+                            messageId: assistantMessage.id,
+                            videoEditOperation: videoOperation,
+                            videoStartFrameNodeId: referenceImages.find((image) => image.role === "first_frame")?.id,
+                            videoEndFrameNodeId: referenceImages.find((image) => image.role === "last_frame")?.id,
+                            ...referenceMetadata,
+                        },
                         onTaskUpdate: bindTask,
                         ...retryContext,
                     }),

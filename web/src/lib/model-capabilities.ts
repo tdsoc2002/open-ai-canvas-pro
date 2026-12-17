@@ -618,6 +618,8 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         references: { promptMaxChars: 32000, maxImages: 0, maxImageBytes: 0, maxVideos: 0, maxVideoBytes: 0 },
     };
     const preset = officialVideoCapabilityPreset(protocol, model) ?? (protocol === "volcengine-ark-seedance-25" ? officialVideoCapabilityPreset(protocol) : undefined);
+    // 与腾讯 VOD 的图片用途校验保持一致，单尾帧例外仍由模型的 allowLastFrameOnly 决定。
+    if (preset && protocol === "tencent-vod-vs") preset.references.framePolicy ??= { requireFirstFrame: true, exclusiveFrames: true };
     if (preset) return { version: 1, text, image: defaultImageCapabilityConfig(protocol, model), video: preset };
     const video: VideoCapabilityConfig = {
         references: {
@@ -650,6 +652,8 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
             .replace("2-5", "2.5");
         const extended = version === "2.5";
         const seconds = extended ? 30 : 15;
+        // Seedance 的 VOD 目录未下发帧策略，提交前沿用 VOD 对关键帧与参考素材的互斥要求。
+        video.references.framePolicy = { requireFirstFrame: true, exclusiveFrames: true };
         video.references.maxImages = extended ? 30 : 9;
         video.references.maxVideos = video.references.maxAudios = extended ? 10 : 3;
         video.references.maxTotalVideoDurationSeconds = video.references.maxTotalAudioDurationSeconds = seconds;

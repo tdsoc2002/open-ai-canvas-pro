@@ -58,6 +58,14 @@ describe("creation references", () => {
         expect(result.removedReferences.map((reference) => reference.attachmentId)).toEqual(["image-2", "audio-1"]);
     });
 
+    test("切换到容量较小的模型后，添加新素材不清除已有帧和超限素材", () => {
+        const first = { ...imageAttachment("a"), role: "first_frame" as const };
+        const last = { ...imageAttachment("b"), role: "last_frame" as const };
+        const audio = mediaAttachment("audio", "audio/mpeg");
+        const result = reconcileCreationAttachmentLimits([first, last, imageAttachment("c"), audio], [], { maxImages: 1, maxVideos: 0, maxAudios: 1 }, 2);
+        expect(result.attachments).toEqual([first, last, audio]);
+    });
+
     test("视频参考内容在各类型均未超限时保留原数组", () => {
         const attachments = [imageAttachment("image"), mediaAttachment("video", "video/mp4"), mediaAttachment("audio", "audio/mpeg")];
         const result = reconcileCreationAttachmentLimits(attachments, buildCreationMentionReferences([], attachments), { maxImages: 1, maxVideos: 1, maxAudios: 1 });

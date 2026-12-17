@@ -70,6 +70,7 @@ import { creationAttachmentKind, creationUploadAccept, type CreationAttachment, 
 import { countOptions, modeLabels, qualityOptions, type CreationShotRailEntry } from "./creation-types";
 import { creationMessageNeedsResultSync } from "./creation-conversations";
 import "./creation-product.css";
+import { VideoImageRolePicker } from "@/components/video-image-role-picker";
 import { CreationAttachmentThumbnail, CreationMediaPreviewModal } from "./creation-workspace-messages";
 
 export { CreationHistoryDrawer } from "./creation-workspace-history";
@@ -641,6 +642,15 @@ export function CreationComposer(props: ComposerProps) {
                                                 }}
                                             >
                                                 <CreationAttachmentThumbnail item={item} onPreview={previewAttachment} onRemove={props.onRemoveAttachment} />
+                                                {props.mode === "video" && trackState.isExpanded && creationAttachmentKind(item) === "image" ? (
+                                                    <VideoImageRolePicker
+                                                        profile={props.videoProfile}
+                                                        className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center rounded-b-[var(--r-sm)] bg-[var(--creation-surface)] py-0.5 text-xs backdrop-blur-sm"
+                                                        role={"role" in item ? item.role : undefined}
+                                                        disabled={interactionBusy}
+                                                        onChange={(role) => props.onReorderAttachments(props.attachments.map((attachment) => (attachment.id === item.id ? { ...attachment, role } : attachment)))}
+                                                    />
+                                                ) : null}
                                             </Reorder.Item>
                                         ))}
                                         {!visibleAttachments.length && props.attachments.length ? <li className="creation-reference-filter-empty">该类型暂无参考内容</li> : null}
@@ -751,6 +761,7 @@ export function CreationComposer(props: ComposerProps) {
                         onChange={props.onModelChange}
                         capability={props.mode}
                         requirements={props.modelRequirements}
+                        matchCurrentRequirements={props.mode !== "video"}
                         className="creation-model-picker"
                         placeholder={`选择${modeLabels[props.mode]}模型`}
                         showSelectedPrice={false}
