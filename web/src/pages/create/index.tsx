@@ -978,10 +978,7 @@ export default function CreatePage() {
             return;
         }
         setAttachments((current) => {
-            const candidates =
-                mode === "video"
-                    ? [...current, ...next.filter((candidate) => !current.some((item) => item.id === candidate.id))]
-                    : [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
+            const candidates = mode === "video" ? [...current, ...next.filter((candidate) => !current.some((item) => item.id === candidate.id))] : [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
             const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits, current.length) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
             if (reconciled.attachments.length < candidates.length) toast.warning(t("create.page.referenceLimitExceeded"));
             return reconciled.attachments;

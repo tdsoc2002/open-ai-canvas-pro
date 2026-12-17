@@ -137,7 +137,6 @@ function mediaLabel(kind: MediaKind) {
     return kind === "image" ? "图片" : kind === "video" ? "视频" : "音频";
 }
 
-
 function receiptTask(raw: Partial<GenerationTask> & { id: string }, request: BatchRequest, batch: { id: string; index: number; count: number }): GenerationTask {
     const now = new Date().toISOString();
     return {
@@ -1188,7 +1187,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     };
 
     const videoRetryIssue = (model: string | undefined, snapshot: WorkbenchTaskSnapshot | BatchRequest | null, originalPrompt: string) => {
-        const originalTool = snapshot?.toolId ? tools.find((item) => item.id === snapshot.toolId) ?? null : null;
+        const originalTool = snapshot?.toolId ? (tools.find((item) => item.id === snapshot.toolId) ?? null) : null;
         if (!model || !models.includes(model) || snapshot?.kind !== "video" || (snapshot.toolId && !originalTool)) return "无法确认原任务的模型或场景配置。";
         if (!isAiConfigReady(config, model)) return "原模型配置不完整。";
         return workbenchVideoRetryIssue(config, model, originalTool, snapshot, originalPrompt);
@@ -1681,12 +1680,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             {partialBatch ? (
                 <div className="wb-inline-error" role="status">
                     <span>部分任务未提交：{partialBatch.error}</span>
-                    <SubmitButton
-                        label="Submit remaining tasks"
-                        size="small"
-                        disabled={busy}
-                        onClick={() => resumeBatch(partialBatch.id)}
-                    />
+                    <SubmitButton label="Submit remaining tasks" size="small" disabled={busy} onClick={() => resumeBatch(partialBatch.id)} />
                 </div>
             ) : null}
             <ComposerFooter model={modelInFooter ? modelContent : undefined} estimate={estimateDisplay} roundEstimateUp={studioLayout} busy={busy} disabledReason={disabledReason} onSubmit={() => void submit()} />
