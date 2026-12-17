@@ -105,9 +105,13 @@ func TestTeamOrganizationMigration(t *testing.T) {
 
 func TestTeamInviteLinksKeepOldDigest(t *testing.T) {
 	withTeamMigrationDB(t, func(t *testing.T, db *gorm.DB) {
-		if err := db.Exec(`CREATE TABLE team_invite_codes (
+		expiresAtType := "timestamp"
+		if db.Dialector.Name() == "postgres" {
+			expiresAtType = "timestamptz"
+		}
+		if err := db.Exec(fmt.Sprintf(`CREATE TABLE team_invite_codes (
 			team_id varchar(36) PRIMARY KEY, digest varchar(64) NOT NULL,
-			issuer_id varchar(36) NOT NULL, expires_at timestamp NOT NULL)`).Error; err != nil {
+			issuer_id varchar(36) NOT NULL, expires_at %s NOT NULL)`, expiresAtType)).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := db.Exec("CREATE UNIQUE INDEX idx_team_invite_codes_digest ON team_invite_codes (digest)").Error; err != nil {
@@ -135,9 +139,9 @@ func verifyOrganizationMigration(t *testing.T, db *gorm.DB) {
 	if err := MigrateSchema(db); err != nil {
 		t.Fatal(err)
 	}
-	// 在隔离库还原 117 版团队表，从 118 开始重新执行迁移。
+	// 只回退 118 改过的团队结构，保留后续迁移的账本记录。
 	for _, stmt := range []string{
-		"DELETE FROM schema_migrations WHERE version >= 118",
+		"DELETE FROM schema_migrations WHERE version = 118",
 		"DROP TABLE team_invite_codes",
 		"ALTER TABLE teams DROP COLUMN created_by",
 		"ALTER TABLE teams DROP COLUMN type",
