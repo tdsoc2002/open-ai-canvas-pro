@@ -85,21 +85,21 @@ test("视频编辑只有一个可用模型时，面板与提交使用同一型�
     const editProfile = defaultModelCapabilityConfig("tencent-vod-vs", models[1]).video!;
     expect(canvasVideoModesForModel(referenceProfile)).not.toContain("edit");
     expect(canvasVideoModesForModel(editProfile)).toContain("edit");
-    expect(canvasVideoModeForModelSwitch(editProfile, "edit", input, 1)).toBe("edit");
-    const nextMode = canvasVideoModeForModelSwitch(referenceProfile, "edit", input, 1);
-    expect(nextMode).toBe("all");
-    const reference = applyNodeConfigPatch(node, { model: referenceModel, videoReferenceMode: nextMode, videoEditOperation: "reference_to_video" }, config);
+    expect(canvasVideoModeForModelSwitch(editProfile, "edit", input)).toBe("edit");
+    expect(canvasVideoModeForModelSwitch(referenceProfile, "edit", input)).toBe("edit");
+    const reference = applyNodeConfigPatch(node, { model: referenceModel, videoReferenceMode: "all", videoEditOperation: "reference_to_video" }, config);
     expect(buildGenerationConfig(config, reference, "video")).toMatchObject({ model: referenceModel, videoSeconds: "8", size: "9:16" });
     expect(buildNodeConfig(config, reference, "video", { capability: "video", videoOperation: "reference_to_video" }).model).toBe(referenceModel);
 });
 
-test("视频模型没有全能参考时，优先用素材可用的模式，再用模型默认模式", () => {
+test("带素材切换模型时不按张数猜测用途，无素材时允许使用默认模式", () => {
     const profile = { ...defaultModelCapabilityConfig().video!, operations: ["text_to_video", "image_to_video"], defaultOperation: "text_to_video" };
     const input = { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 };
     expect(canvasVideoModesForModel(profile)).toEqual(["text", "image", "frames"]);
-    expect(canvasVideoModeForModelSwitch(profile, "all", input, 1)).toBe("image");
-    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 2 }, 2)).toBe("frames");
-    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 0, videoCount: 1 }, 0)).toBe("text");
+    expect(canvasVideoModeForModelSwitch(profile, "all", input)).toBe("all");
+    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 2 })).toBe("all");
+    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 0, videoCount: 1 })).toBe("all");
+    expect(canvasVideoModeForModelSwitch(profile, "all", { ...input, imageCount: 0 })).toBe("text");
 });
 
 test("源点动力目录分别声明首帧和首尾帧，素材数量上限不决定模式", () => {

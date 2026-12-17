@@ -65,7 +65,7 @@ describe("画布视频提示词模式与实际任务", () => {
         });
     });
 
-    test("首尾帧节点连入视频时切换为全能参考，已有图片作为普通参考发送", () => {
+    test("首尾帧节点拒绝视频连线并保留原有帧设置", () => {
         const image = { ...videoNode({ storageKey: "resource:first" }), id: "first", type: CanvasNodeType.Image };
         const clip = { ...videoNode({ storageKey: "resource:clip", durationMs: 4000 }), id: "clip" };
         const target = videoNode({ videoReferenceMode: "frames", videoEditOperation: "image_to_video", videoStartFrameNodeId: image.id, videoEndFrameNodeId: "disconnected" });
@@ -73,25 +73,11 @@ describe("画布视频提示词模式与实际任务", () => {
         const existing = [{ id: "image-edge", fromNodeId: image.id, toNodeId: target.id }];
         const connection = { id: "video-edge", fromNodeId: clip.id, toNodeId: target.id };
 
-        expect(canvasConnectionError(config, nodes, existing, connection)).toBe("");
-        const updatedNodes = attachVideoFrameConnection(nodes, existing, connection);
-        const updatedTarget = updatedNodes[2];
-        expect(updatedTarget.metadata?.videoReferenceMode).toBe("all");
-        expect(updatedTarget.metadata?.videoStartFrameNodeId).toBeUndefined();
-        expect(updatedTarget.metadata?.videoEndFrameNodeId).toBeUndefined();
-        const context = buildNodeGenerationContext(target.id, updatedNodes, [...existing, connection], "镜头拉远", [], true);
-        expect(context.referenceImages.map((item) => item.id)).toEqual([image.id]);
-        expect(context.referenceVideos.map((item) => item.id)).toEqual([clip.id]);
-        expect(buildVideoGenerationMetadata(updatedTarget, context, config).videoEditOperation).toBe("reference_to_video");
-
-        const existingVideoContext = buildNodeGenerationContext(target.id, nodes, [...existing, connection], "镜头拉远", [], true);
-        expect(canvasVideoReferenceMode(target, true, true)).toBe("all");
-        expect(existingVideoContext.referenceVideos.map((item) => item.id)).toEqual([clip.id]);
-        expect(buildVideoGenerationMetadata(target, existingVideoContext, config)).toMatchObject({
-            videoEditOperation: "reference_to_video",
-            videoStartFrameNodeId: undefined,
-            videoEndFrameNodeId: undefined,
-        });
+        expect(canvasConnectionError(config, nodes, existing, connection)).toContain("只接受图片");
+        expect(attachVideoFrameConnection(nodes, existing, connection)).toBe(nodes);
+        expect(canvasVideoReferenceMode(target, true, true)).toBe("frames");
+        expect(target.metadata?.videoStartFrameNodeId).toBe(image.id);
+        expect(target.metadata?.videoEndFrameNodeId).toBe("disconnected");
     });
 
     test("兼容旧画布已保存的帧节点，且尾帧可留空", async () => {

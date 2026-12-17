@@ -49,7 +49,7 @@ export function canvasVideoReferenceMode(node: CanvasNodeData | undefined, hasMe
     if (node?.type !== CanvasNodeType.Video) return undefined;
     const { videoReferenceMode, videoEditOperation, videoStartFrameNodeId, videoEndFrameNodeId } = node.metadata ?? {};
     if (videoEditOperation && !["text_to_video", "reference_to_video", "image_to_video", "audio_to_video", "extend", ...VIDEO_EDIT_OPERATIONS].includes(videoEditOperation)) return undefined;
-    if (videoReferenceMode && EXPLICIT_VIDEO_MODES.has(videoReferenceMode)) return hasVideoReference && isVideoFrameReferenceMode(videoReferenceMode) ? "all" : videoReferenceMode;
+    if (videoReferenceMode && EXPLICIT_VIDEO_MODES.has(videoReferenceMode)) return videoReferenceMode;
     if (videoEditOperation === "extend") return "extend";
     if (videoEditOperation && VIDEO_EDIT_OPERATIONS.includes(videoEditOperation)) return "edit";
     if (usesProjectedVideoReferences(node)) return "all";
@@ -108,18 +108,9 @@ export function canvasVideoModesForModel(profile?: VideoCapabilityConfig): Canva
     return modes;
 }
 
-export function canvasVideoModeForModelSwitch(profile: VideoCapabilityConfig, current: CanvasVideoReferenceMode, input: ModelInputSummary, connectedImages: number) {
+export function canvasVideoModeForModelSwitch(profile: VideoCapabilityConfig, current: CanvasVideoReferenceMode, input: ModelInputSummary) {
     const modes = canvasVideoModesForModel(profile);
-    if (modes.includes(current)) return current;
-    if (modes.includes("all")) return "all";
-
-    const { imageCount, videoCount, audioCount, characterCount } = input;
-    if (!videoCount && !audioCount && !characterCount && imageCount === connectedImages) {
-        if (imageCount === 2 && modes.includes("frames")) return "frames";
-        if (imageCount === 1 && modes.includes("image")) return "image";
-        if (imageCount === 0 && modes.includes("text")) return "text";
-    }
-    if (videoCount > 0 && audioCount === 0 && modes.includes("edit")) return "edit";
+    if (modes.includes(current) || input.imageCount || input.videoCount || input.audioCount || input.characterCount) return current;
     return modes.find((mode) => videoReferenceOperation(mode, false) === profile.defaultOperation) ?? modes[0];
 }
 
@@ -156,16 +147,6 @@ export function attachVideoFrameConnection(nodes: CanvasNodeData[], connections:
     const source = nodes.find((node) => node.id === connection.fromNodeId);
     const target = nodes.find((node) => node.id === connection.toNodeId);
     if (!source || !target || target.type !== CanvasNodeType.Video) return nodes;
-    if (isVideoReferenceConnectionSource(source) && isVideoFrameReferenceMode(canvasVideoReferenceMode(target, false))) {
-        const patch: Partial<CanvasNodeMetadata> = {
-            videoReferenceMode: "all",
-            videoEditOperation: "reference_to_video",
-            videoStartFrameNodeId: undefined,
-            videoEndFrameNodeId: undefined,
-            videoMiddleFrameNodeIds: undefined,
-        };
-        return nodes.map((node) => (node.id === target.id ? { ...node, metadata: { ...node.metadata, ...patch } } : node));
-    }
     const isMediaSource = source.type === CanvasNodeType.Image || source.type === CanvasNodeType.Video || source.type === CanvasNodeType.Audio;
     if (!isMediaSource) return nodes;
     const mode = target.metadata?.videoReferenceMode;

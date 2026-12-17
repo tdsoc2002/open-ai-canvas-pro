@@ -534,7 +534,7 @@ export function CanvasNodePromptPanel({
             return;
         }
         const targetProfile = videoMode ? modelCapabilityConfigFor(config, model).video : undefined;
-        const next = videoMode && targetProfile ? canvasVideoModeForModelSwitch(targetProfile, videoMode, availableInputSummary, videoFrameOptions.length) : undefined;
+        const next = videoMode && targetProfile ? canvasVideoModeForModelSwitch(targetProfile, videoMode, availableInputSummary) : undefined;
         if (videoMode && !next) return;
         const editOperation = next === "edit" ? canvasVideoModelEditOperation(targetProfile, videoOperation) : undefined;
         const modePatch = next && (next !== videoMode || (editOperation && editOperation !== videoOperation)) ? videoModePatch(next, targetProfile) : {};
