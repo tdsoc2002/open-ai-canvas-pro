@@ -303,13 +303,17 @@ async function prepareGenerationReferences({
 }
 
 const FACE_DETECTION_CACHE_LIMIT = 512;
-const FACE_DETECTION_TIMEOUT_MS = 12_000;
+const FACE_DETECTION_TIMEOUT_MS = 3_000;
 const videoReferenceFaceCache = new Map<string, boolean>();
 
 function usesPortraitAssetVideoRouting(config: AiConfig) {
     if (logicalModelIDForConfig(config)) return true;
-    const interfaceType = resolveModelRequestConfig(config, config.model).interfaceType;
-    if (interfaceType === "tencent-vod-vs") return true;
+    const requestConfig = resolveModelRequestConfig(config, config.model);
+    if (requestConfig.interfaceType === "tencent-vod-vs") {
+        // 仅 Seedance 系列走腾讯 VOD AIGC 虚拟人像登记；HappyWan / Kling 等模型不走该路径，避免提交前白白阻塞人脸检测。
+        const modelKey = `${modelOptionName(config.model)} ${requestConfig.model || ""}`.toLowerCase();
+        return modelKey.includes("seedance");
+    }
     return usesArkVideoAssetReference(config);
 }
 
