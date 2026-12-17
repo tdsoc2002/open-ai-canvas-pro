@@ -31,6 +31,7 @@ COPY --from=web-build /app/web/dist /opt/canvas-release
 COPY docker/canvas-web-entrypoint.sh /usr/local/bin/canvas-web-entrypoint
 RUN chmod +x /usr/local/bin/canvas-web-entrypoint
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/canvas-security-headers.conf /etc/nginx/canvas-security-headers.conf
 
 ENTRYPOINT ["/usr/local/bin/canvas-web-entrypoint"]
 
