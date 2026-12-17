@@ -125,6 +125,8 @@ description: 信封、错误码与 OpenAPI
 
 ## 创作对话同步
 
+视频消息的图片附件可用 `attachments[].role` 保存用途，取值为 `reference`、`first_frame` 或 `last_frame`。没有记录用途的图片按普通参考处理，不按图片数量推断帧位置。
+
 - `GET /creation-conversations?after=<id>`：当前账号摘要（含永久删除标记），按 ID 升序每页 100 条；`next=""` 表示结束。列表缺项不是删除命令。
 - `GET /creation-conversations/:id`：一致性快照，含整体 revision、metadataRevision、逐条消息的 revision 和 deleted。
 - `POST /creation-conversations/:id/sync`：`{metadata?:{revision,title,canvasId?},messages?:[{id,revision,data?,deleted?}],delete?:boolean}`。成功结果的 conflicts 列出采用云端版本的 metadata 或消息 ID；冲突不阻止不同消息追加，非法字段或越权则整批回滚。

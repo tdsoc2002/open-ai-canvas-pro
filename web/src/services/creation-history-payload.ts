@@ -6,6 +6,7 @@ const messageFields =
         " ",
     );
 const referenceFields = "id name type storageKey previewStorageKey bytes width height durationMs nodeId kind label title text active sourceType assetId category mentionToken attachmentId toolId toolType toolIcon".split(" ");
+const videoImageFields = [...referenceFields, "role"];
 function pick(value: Record<string, unknown>, keys: string[]) {
     return Object.fromEntries(keys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]]));
 }
@@ -13,9 +14,10 @@ function pick(value: Record<string, unknown>, keys: string[]) {
 // Compare the durable contract, never signed/display URLs or provider configuration snapshots.
 export function historyMessagePayload(message: CreationMessage): Record<string, unknown> {
     const payload = pick(message as unknown as Record<string, unknown>, messageFields);
-    for (const field of ["attachments", "references"] as const) {
-        if (message[field]) payload[field] = message[field]!.map((item) => pick(item as unknown as Record<string, unknown>, referenceFields));
+    if (message.attachments) {
+        payload.attachments = message.attachments.map((item) => pick(item as unknown as Record<string, unknown>, message.mode === "video" && item.type.startsWith("image/") ? videoImageFields : referenceFields));
     }
+    if (message.references) payload.references = message.references.map((item) => pick(item as unknown as Record<string, unknown>, referenceFields));
     if (message.settings) payload.settings = pick(message.settings, ["ratio", "seconds", "quality", "videoQuality", "count"]);
     return payload;
 }

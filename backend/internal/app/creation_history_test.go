@@ -221,6 +221,37 @@ func TestCreationHistoryMediaTaskOwnershipAndNoCascade(t *testing.T) {
 	}
 }
 
+func TestCreationHistoryVideoImageRole(t *testing.T) {
+	message := historyMessage("m1", "test", 0)
+	message.Data["mode"] = "video"
+	message.Data["role"] = "user"
+	image := map[string]any{"type": "image/png", "storageKey": "resource:r1"}
+	message.Data["attachments"] = []any{image}
+	for _, role := range []string{"first_frame", "last_frame", "reference"} {
+		image["role"] = role
+		raw, _, _, err := historyPayload(message.Data, message.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stored struct {
+			Attachments []struct{ Role string }
+		}
+		if err := json.Unmarshal([]byte(raw), &stored); err != nil || len(stored.Attachments) != 1 || stored.Attachments[0].Role != role {
+			t.Fatalf("lost image role %q: %v", role, err)
+		}
+	}
+	for _, invalid := range []any{"middle_frame", true, nil} {
+		image["role"] = invalid
+		if _, _, _, err := historyPayload(message.Data, message.ID); err == nil {
+			t.Fatalf("accepted invalid role %v", invalid)
+		}
+	}
+	image["type"], image["role"] = "video/mp4", "first_frame"
+	if _, _, _, err := historyPayload(message.Data, message.ID); err == nil {
+		t.Fatal("accepted a frame role on a video attachment")
+	}
+}
+
 func TestCreationHistoryRejectsTransientAndCredentialPayloads(t *testing.T) {
 	s, _ := historyTestService(t)
 	for _, bad := range []map[string]any{{"resultUrls": []any{"blob:local"}}, {"config": map[string]any{"apiKey": "test-only"}}, {"attachments": []any{map[string]any{"storageKey": "image:local", "url": "data:image/png;base64,AA=="}}}, {"references": []any{map[string]any{"storageKey": "resource:r1", "skill": map[string]any{"config": "x"}}}}} {

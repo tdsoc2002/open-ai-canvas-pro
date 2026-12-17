@@ -550,6 +550,26 @@ describe("创作历史离线队列与修订合并", () => {
         expect(b.value()).toHaveLength(0);
     });
 
+    test("视频图片用途跨设备同步，修改用途会触发消息更新", async () => {
+        const remote = server();
+        const a = device(remote);
+        await a.load();
+        const make = (role: "first_frame" | "last_frame"): CreationMessage => ({
+            ...message("m"),
+            role: "user",
+            mode: "video",
+            attachments: [{ id: "image", name: "a", type: "image/png", storageKey: "resource:r1", dataUrl: "", previewUrl: "", role }],
+        });
+        for (const role of ["first_frame", "last_frame"] as const) {
+            await a.save([conversation("c", [make(role)])]);
+            await a.sync.sync();
+            const b = device(remote);
+            await b.load();
+            await b.sync.sync();
+            expect(b.value()[0].messages[0].attachments?.[0]).toMatchObject({ role, storageKey: "resource:r1" });
+        }
+    });
+
     test("云端 payload 不包含临时地址、嵌套配置或渠道密钥", () => {
         const payload = historyMessagePayload({
             ...message("m"),

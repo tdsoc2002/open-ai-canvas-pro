@@ -140,6 +140,13 @@ func historyPayload(input map[string]any, id string) (string, []string, time.Tim
 					return "", nil, time.Time{}, BadAuthRequest("无效的消息引用")
 				}
 				for field, v := range record {
+					if field == "role" && key == "attachments" && input["mode"] == "video" && strings.HasPrefix(historyString(record["type"]), "image/") {
+						role, ok := v.(string)
+						if !ok || (role != "reference" && role != "first_frame" && role != "last_frame") {
+							return "", nil, time.Time{}, BadAuthRequest("无效的视频图片用途")
+						}
+						continue
+					}
 					if !strings.Contains(" "+fields+" ", " "+field+" ") {
 						return "", nil, time.Time{}, BadAuthRequest("消息引用包含临时地址或未支持的字段")
 					}
