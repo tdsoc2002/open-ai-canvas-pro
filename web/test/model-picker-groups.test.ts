@@ -58,6 +58,27 @@ test("Seedance 和 Wan 视频组使用供应商品牌图标，后台设置的图
     expect(groupModelsForPicker(config, [config.model])[0].icon).toBe("Jimeng");
 });
 
+test("腾讯 VOD 的分组和型号使用同一产品图标，保留后台指定的图标", () => {
+    const config = fixture();
+    const cost = config.channels[1].modelCosts![0];
+    cost.protocol = "tencent-vod-vs";
+    cost.icon = "";
+    for (const [name, icon] of [
+        ["Seedance", "vod:Seedance"],
+        ["HappyWan", "vod:HappyWan"],
+        ["可灵 Kling", "vod:Kling"],
+        ["海螺 Hailuo", "vod:MiniMax"],
+        ["MAGI", "vod:MAGI"],
+        ["万相 Wan", "vod:Wan"],
+    ]) {
+        cost.displayName = name;
+        expect(modelIcon(config, config.model)).toBe(icon);
+        expect(groupModelsForPicker(config, [config.model])[0].icon).toBe(icon);
+    }
+    cost.icon = "Jimeng";
+    expect(modelIcon(config, config.model)).toBe("Jimeng");
+});
+
 test("同一品牌的不同一级展示名独立分组，未配置二级时沿用模型 ID", () => {
     const channels = systemChannelModelChannels([
         {

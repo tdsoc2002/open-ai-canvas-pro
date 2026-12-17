@@ -56,7 +56,7 @@ export function modelIcon(config: AiConfig, value: string) {
     if (configuredIcon) return configuredIcon;
     const productName = cost?.displayName?.trim() ?? "";
     if (productName === "未分类") return "";
-    return inferModelBrandIcon(productName, model);
+    return inferModelBrandIcon(productName, model, cost?.protocol);
 }
 
 export function modelOptionLabel(config: AiConfig, value: string) {

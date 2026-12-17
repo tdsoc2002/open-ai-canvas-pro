@@ -68,9 +68,22 @@ export function matchModelBrandSeries(displayName?: string, modelKey?: string, c
     return undefined;
 }
 
-export function inferModelBrandIcon(displayName?: string, modelKey?: string): string {
+// VOD 视频产品使用各自官网的图标，避免覆盖同厂商的文本、图片模型。
+export const vodProductLogos = new Map([
+    ["vod:Seedance", "/icons/seedance.png"],
+    ["vod:HappyWan", "/icons/happywan.svg"],
+    ["vod:Kling", "/icons/kling.png"],
+    ["vod:MiniMax", "/icons/hailuo.png"],
+    ["vod:MAGI", "/icons/magi.svg"],
+    ["vod:Wan", "/icons/wan.png"],
+]);
+
+export function inferModelBrandIcon(displayName?: string, modelKey?: string, protocol?: string): string {
     if (displayName?.trim() === "未分类") return "";
-    return matchModelBrandSeries(displayName, modelKey)?.icon ?? "";
+    const brand = matchModelBrandSeries(displayName, modelKey);
+    if (!brand) return "";
+    const productId = `vod:${brand.key}`;
+    return protocol === "tencent-vod-vs" && vodProductLogos.has(productId) ? productId : brand.icon;
 }
 
 // 目录手写 ID 与品牌组件的大小写可能不同；未直接命中目录时尝试按品牌系列别名解析。

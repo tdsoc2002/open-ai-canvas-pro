@@ -5,7 +5,7 @@ import { AudioLines, Check, Cpu, Film, Grid2X2, Image, Layers3, MessageSquare, S
 import { toc } from "@lobehub/icons/es/toc";
 
 import { cn } from "@/lib/utils";
-import { createModelLogoResolver } from "@/lib/model-logo-id";
+import { createModelLogoResolver, vodProductLogos } from "@/lib/model-logo-id";
 import { createModelLogoOption, MODEL_LOGO_CATEGORIES, MODEL_LOGO_FEATURED, type ModelLogoCategory } from "@/lib/model-logo-catalog";
 import { AppModal } from "@/components/ui/product/app-modal";
 
@@ -51,7 +51,8 @@ function loadIcon(icon?: string) {
 }
 
 export function ModelLogo({ icon: rawIcon, size = 18, className }: { icon?: string; size?: number; className?: string }) {
-    const icon = resolveIconId(rawIcon);
+    const logo = rawIcon && vodProductLogos.get(rawIcon);
+    const icon = logo ? undefined : resolveIconId(rawIcon);
     const [Icon, setIcon] = useState<LobeIconComponent | undefined>(() => (icon ? iconRegistry.get(icon) : undefined));
     useEffect(() => {
         let cancelled = false;
@@ -67,6 +68,7 @@ export function ModelLogo({ icon: rawIcon, size = 18, className }: { icon?: stri
             cancelled = true;
         };
     }, [icon]);
+    if (logo) return <img src={logo} alt="" width={size} height={size} className={cn("shrink-0 rounded-[20%] object-contain", className)} draggable={false} />;
     if (!Icon) return <Cpu className={cn("shrink-0 text-foreground/45", className)} size={size} aria-hidden />;
     return <Icon size={size} className={cn("shrink-0", className)} aria-hidden />;
 }
