@@ -8,6 +8,33 @@ import (
 	"yingce/backend/internal/model"
 )
 
+func TestTencentVODHailuoH3MixedRates(t *testing.T) {
+	for _, tc := range []struct {
+		key, resolution                 string
+		output, video, image, freeCount int64
+	}{
+		{"hailuo-h3", "768P", 500_000, 500_000, 200_000, 5},
+		{"hailuo-h3-max", "480P", 330_000, 370_000, 500_000, 2},
+		{"hailuo-h3-max", "768P", 500_000, 970_000, 500_000, 2},
+		{"hailuo-h3-highspeed", "480P", 260_000, 260_000, 200_000, 5},
+		{"hailuo-h3-highspeed", "768P", 400_000, 400_000, 200_000, 5},
+		{"hailuo-h3-lite", "480P", 160_000, 160_000, 130_000, 5},
+		{"hailuo-h3-lite", "768P", 260_000, 260_000, 130_000, 5},
+	} {
+		rates, ok := minimaxH3Rate(tc.key, tc.resolution)
+		if !ok {
+			t.Fatalf("missing rate for %s %s", tc.key, tc.resolution)
+		}
+		for _, extra := range []int64{0, 1} {
+			got, err := rates.amount(5, 2_000, tc.freeCount+extra, tc.output, 10_000, true)
+			want := 5*tc.output + 2*tc.video + extra*tc.image
+			if err != nil || got != want {
+				t.Fatalf("%s %s, %d extra images: got %d, want %d; error: %v", tc.key, tc.resolution, extra, got, want, err)
+			}
+		}
+	}
+}
+
 func TestTack2AIMinimaxH3MixedRates(t *testing.T) {
 	for _, tc := range []struct {
 		resolution string

@@ -38,21 +38,21 @@ type minimaxH3Rates struct {
 func minimaxH3Rate(providerModel, resolution string) (minimaxH3Rates, bool) {
 	var rates minimaxH3Rates
 	switch strings.ToLower(strings.TrimSpace(providerModel)) + ":" + normalizeChannelModelTierResolution(resolution) {
-	case "minimax-h3:768p":
+	case "minimax-h3:768p", "hailuo-h3:768p":
 		rates = minimaxH3Rates{50, 50, 20, 5}
 	case "minimax-h3:1440p":
 		rates = minimaxH3Rates{80, 80, 20, 5}
-	case "minimax-h3-highspeed:768p":
+	case "minimax-h3-highspeed:768p", "hailuo-h3-highspeed:768p":
 		rates = minimaxH3Rates{40, 40, 20, 5}
-	case "minimax-h3-highspeed:480p":
+	case "minimax-h3-highspeed:480p", "hailuo-h3-highspeed:480p":
 		rates = minimaxH3Rates{26, 26, 20, 5}
-	case "minimax-h3-lite:768p":
+	case "minimax-h3-lite:768p", "hailuo-h3-lite:768p":
 		rates = minimaxH3Rates{26, 26, 13, 5}
-	case "minimax-h3-lite:480p":
+	case "minimax-h3-lite:480p", "hailuo-h3-lite:480p":
 		rates = minimaxH3Rates{16, 16, 13, 5}
-	case "minimax-h3-max:768p":
+	case "minimax-h3-max:768p", "hailuo-h3-max:768p":
 		rates = minimaxH3Rates{50, 97, 50, 2}
-	case "minimax-h3-max:480p":
+	case "minimax-h3-max:480p", "hailuo-h3-max:480p":
 		rates = minimaxH3Rates{33, 37, 50, 2}
 	case "minimax h3:480p":
 		rates = minimaxH3Rates{5, 5, 5, 5}

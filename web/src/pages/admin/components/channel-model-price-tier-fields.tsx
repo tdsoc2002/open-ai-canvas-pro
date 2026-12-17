@@ -232,7 +232,7 @@ export function PriceTierFields({
                         </div>
                         {billingMode === "minimax_h3" ? (
                             <div className="admin-price-tier-helper" role="note">
-                                <span>{h3Rate === undefined ? "请选择 H3 上游型号支持的具体分辨率。" : `每次任务前 ${h3Model.toLowerCase() === "minimax-h3-max" ? 2 : 5} 张输入图免费。超额图片和输入视频按费率比例随输出单价计费。`}</span>
+                                <span>{h3Rate === undefined ? "请选择 H3 上游型号支持的具体分辨率。" : `每次任务前 ${["minimax-h3-max", "hailuo-h3-max"].includes(h3Model.toLowerCase()) ? 2 : 5} 张输入图免费。超额图片和输入视频按费率比例随输出单价计费。`}</span>
                                 {currency === "CNY" && h3Rate !== undefined ? (
                                     <Button
                                         size="small"

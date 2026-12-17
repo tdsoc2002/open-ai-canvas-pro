@@ -336,11 +336,18 @@ export function priceTierAmountsComplete(capability: ModelCapabilityChoice | und
 }
 
 export function minimaxH3OutputReferenceRate(providerModel: string, resolution: string | undefined) {
+    const highspeed = { "480p": 0.26, "768p": 0.4 };
+    const lite = { "480p": 0.16, "768p": 0.26 };
+    const max = { "480p": 0.33, "768p": 0.5 };
     const rates: Record<string, Record<string, number>> = {
         "minimax-h3": { "768p": 0.5, "1440p": 0.8 },
-        "minimax-h3-highspeed": { "480p": 0.26, "768p": 0.4 },
-        "minimax-h3-lite": { "480p": 0.16, "768p": 0.26 },
-        "minimax-h3-max": { "480p": 0.33, "768p": 0.5 },
+        "hailuo-h3": { "768p": 0.5 },
+        "minimax-h3-highspeed": highspeed,
+        "hailuo-h3-highspeed": highspeed,
+        "minimax-h3-lite": lite,
+        "hailuo-h3-lite": lite,
+        "minimax-h3-max": max,
+        "hailuo-h3-max": max,
         "minimax h3": { "480p": 0.05, "768p": 0.08, "1080p": 0.11, "1440p": 0.13 },
     };
     const quality = resolution?.trim().toLowerCase();
