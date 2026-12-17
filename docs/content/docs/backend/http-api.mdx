@@ -1267,8 +1267,18 @@ VS 2.5 的全能参考发送 `omni_reference_task_type=reference` 并使用选�
 | 模型 | 请求协议与后台上游型号 | VOD 模型参数 | 支持规格 |
 | --- | --- | --- | --- |
 | HappyWan 1.0 | `tencent-vod-vs` · `happywan-1.0` | `Happywan` / `1.0` | 文生、首尾帧、图/视频/音频参考，2–45 秒，480P–4K |
+| 万相 3.0 / Prime | `tencent-vod-vs` · `wan3.0-video` / `wan3.0-video-prime` | `Wan` / `3.0` 或 `3.0-prime` | 文生、首帧、首尾帧、多模态参考，2–30 秒，参考视频和输出合计最多 30 秒，480P–1080P 及超分 2K、4K |
 | 可灵视频 4.0 | `tencent-vod-vs` · `kling-video-v4` | `Kling` / `4.0` | 文生、图生与首尾帧，3–30 秒，720P–4K，可开关声音 |
+| 可灵 4.5 Preview | `tencent-vod-vs` · `kling-video-v4.5-preview` | `Kling` / `4.5-preview` | 480P、1080P，3–45 秒，文生、首帧、尾帧、首尾帧，图生省略画幅 |
+| 海螺 H3 | `tencent-vod-vs` · `hailuo-h3` | `Hailuo` / `H3` | 原生 768P，4–15 秒，文生、首帧、首尾帧、多模态参考，按 `minimax_h3` 混合计费 |
+| 海螺 H3 Max | `tencent-vod-vs` · `hailuo-h3-max` | `Hailuo` / `H3-Max` | 480P、768P，5–15 秒，文生、首帧和首尾帧，按 `minimax_h3` 计费 |
+| 海螺 H3 Highspeed / Lite | `tencent-vod-vs` · `hailuo-h3-highspeed` / `hailuo-h3-lite` | `Hailuo` / `H3-Highspeed` 或 `H3-Lite` | 480P、768P，4–15 秒，文生、首帧、首尾帧和多模态参考，按 `minimax_h3` 混合计费 |
+| MAGI-2 | `tencent-vod-vs` · `magi-2` | `MAGI` / `2.0` | 4–30 秒，1080P、2K、4K，文生、图/视频/音频混合参考，文件用途固定为 `Reference` |
 | Nano Banana 3 | `tencent-vod-og` · `gemini-nano-banana-3` | `GG` / `4.0` | 文生、图生与多图参考，1K、2K、4K、8K，最多 14 张参考图，每任务一张 |
+
+可灵 4.5 Preview 使用同一个模型标识，通过 `config.vquality` 选择 `480P` 或 `1080P`，默认 `1080P`。两档均直接提交生成请求，无需样片参数，按所选分辨率和时长计费。
+
+在后台为支持单尾帧的 VOD 型号开启「仅尾帧生成」后，模型能力会声明 `video.references.allowLastFrameOnly=true`。在首尾帧模式只传一张图片时，将它的 ID 填入 `metadata.videoEndFrameNodeId` 并留空首帧，服务端按 `LastFrame` 提交。单尾帧不可混用普通参考图、中间帧、视频或音频。
 
 HappyWan 在影策使用明确的生成秒数报价。Nano Banana 3 使用 `OutputConfig.AspectRatio` 和 `OutputConfig.Resolution`，可选透明 PNG。需要指定思考深度时，`metadata.providerOptions.tencent-vod-og.thinkingLevel` 可填写 `minimal`、`medium` 或 `high`。
 

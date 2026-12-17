@@ -133,6 +133,7 @@ export type VideoCapabilityConfig = {
     draft?: { resolution: string; finalResolutions: string[]; referenceOnly?: boolean };
     references: {
         middleFrames?: boolean;
+        allowLastFrameOnly?: boolean;
         framePolicy?: { requireFirstFrame?: boolean; exclusiveFrames?: boolean; operations?: string[] };
         maxTotalItems?: number;
         promptMaxChars: number;
@@ -784,6 +785,7 @@ export function pluginWorkflowCapabilityConfig(protocol: ModelProtocol, workflow
 
 export function modelCapabilityConfigFor(
     config: {
+        videoDraftMode?: boolean;
         channels: Array<{ id: string; models: string[]; interfaceType?: ModelProtocol; modelCosts?: Array<{ model: string; capabilityConfig?: ModelCapabilityConfig; protocol?: ModelProtocol }> }>;
     },
     model: string,
@@ -798,6 +800,10 @@ export function modelCapabilityConfigFor(
     const capabilityConfig = normalizeModelCapabilityConfig(cost.capabilityConfig);
     const text = capabilityConfig.text ? { ...fallback.text!, ...capabilityConfig.text, references: { ...fallback.text!.references, ...capabilityConfig.text.references } } : fallback.text;
     const video = capabilityConfig.video ? { ...fallback.video!, ...capabilityConfig.video, references: { ...fallback.video!.references, ...capabilityConfig.video.references } } : fallback.video;
+    if (video?.draft && (cost.protocol ?? channel?.interfaceType) === "tencent-vod-vs" && !config.videoDraftMode) {
+        video.resolutions = video.draft.finalResolutions;
+        if (!video.resolutions.includes(video.defaultResolution)) video.defaultResolution = video.resolutions[0];
+    }
     const configuredImage = capabilityConfig.image;
     const configuredImageProfile = configuredImage
         ? (() => {

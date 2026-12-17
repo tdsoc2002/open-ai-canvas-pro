@@ -10,6 +10,7 @@ import (
 
 const tencentVODHappyWanPrimeModel = "happywan-1.0-prime"
 const tencentVODHappyWanMaxDuration = 45
+const tencentVODKling45Model = "kling-video-v4.5-preview"
 
 func isTencentVODKling4ReferenceModel(key string) bool {
 	switch strings.ToLower(strings.TrimSpace(key)) {
@@ -24,18 +25,41 @@ func isTencentVODHappyWan(key string) bool {
 	return key == "happywan-1.0" || key == tencentVODHappyWanPrimeModel
 }
 
+func tencentVODWanReferenceLimit(configured *int) *int {
+	if configured != nil && *configured > 0 && *configured < 15 {
+		return configured
+	}
+	return ptr(15)
+}
+
 func tencentVODAdditionalVideoModel(key string) (name, version string) {
 	switch strings.ToLower(strings.TrimSpace(key)) {
 	case "happywan-1.0":
 		return "Happywan", "1.0"
 	case tencentVODHappyWanPrimeModel:
 		return "Happywan", "1.0-prime"
+	case "wan3.0-video":
+		return "Wan", "3.0"
+	case "wan3.0-video-prime":
+		return "Wan", "3.0-prime"
 	case "kling-video-v4":
 		return "Kling", "4.0"
 	case "kling-video-v4-omni":
 		return "Kling", "4.0-Omni"
 	case "kling-video-v4-flash":
 		return "Kling", "4.0-Flash"
+	case tencentVODKling45Model:
+		return "Kling", "4.5-preview"
+	case "magi-2":
+		return "MAGI", "2.0"
+	case "hailuo-h3":
+		return "Hailuo", "H3"
+	case "hailuo-h3-max":
+		return "Hailuo", "H3-Max"
+	case "hailuo-h3-highspeed":
+		return "Hailuo", "H3-Highspeed"
+	case "hailuo-h3-lite":
+		return "Hailuo", "H3-Lite"
 	default:
 		return "", ""
 	}
@@ -43,6 +67,7 @@ func tencentVODAdditionalVideoModel(key string) (name, version string) {
 
 func prepareTencentVODAdditionalVideoRequest(config *providerConfig, request *protocol.GenerationRequest, name, version string) error {
 	profile := officialVideoPreset(string(model.ChannelInterfaceTencentVODVS), request.Model)
+	resolution := strings.ToUpper(firstNonEmpty(request.Resolution, profile.DefaultResolution))
 	prompt := strings.TrimSpace(request.Prompt)
 	if prompt == "" {
 		return InvalidModelSelection("请填写腾讯 VOD 视频提示词")
@@ -54,9 +79,13 @@ func prepareTencentVODAdditionalVideoRequest(config *providerConfig, request *pr
 	if !videoDurationAllowed(profile.Duration, request.Duration) {
 		return InvalidModelSelection(fmt.Sprintf("当前腾讯 VOD 模型仅支持 %d–%d 秒", profile.Duration.Min, profile.Duration.Max))
 	}
-	resolution := strings.ToUpper(firstNonEmpty(request.Resolution, profile.DefaultResolution))
 	if !containsCapabilityString(profile.Resolutions, resolution) {
 		return InvalidModelSelection("当前腾讯 VOD 模型不支持所选分辨率")
+	}
+	// 国内站 Wan 3.0 两个版本都拒绝国际站预设中的 adaptive。
+	if config.BaseURL == tencentVODBaseURL && name == "Wan" && (version == "3.0" || version == "3.0-prime") {
+		profile.Ratios = []string{"16:9", "9:16", "4:3", "3:4", "1:1", "21:9"}
+		profile.DefaultRatio = "16:9"
 	}
 	ratio := firstNonEmpty(request.AspectRatio, profile.DefaultRatio)
 	if !containsCapabilityString(profile.Ratios, ratio) {
@@ -72,9 +101,7 @@ func prepareTencentVODAdditionalVideoRequest(config *providerConfig, request *pr
 		}
 		roles[index] = image.Role
 	}
-	usesKling := name == "Kling"
-	allowMiddleFrames := usesKling && version != "4.0-Flash"
-	usages, _, err := tencentVODImageUsages(operation, roles, len(request.Videos), len(request.Audios), false, allowMiddleFrames)
+	usages, hasFrame, err := tencentVODImageUsages(operation, roles, len(request.Videos), len(request.Audios), false, strings.ToLower(strings.TrimSpace(request.Model)), config.CapabilityConfig)
 	if err != nil {
 		return err
 	}
@@ -102,10 +129,12 @@ func prepareTencentVODAdditionalVideoRequest(config *providerConfig, request *pr
 			files = append(files, file)
 		}
 	}
-	output := tencentVODOutput{
-		StorageMode: "Temporary", Duration: request.Duration, Resolution: resolution, AspectRatio: ratio,
+	output := tencentVODOutput{StorageMode: "Temporary", Resolution: resolution}
+	output.Duration, output.AspectRatio = request.Duration, ratio
+	if hasFrame && ((name == "Kling" && version == "4.5-preview") || name == "Hailuo") {
+		output.AspectRatio = ""
 	}
-	if usesKling {
+	if profile.GenerateAudio.Supported {
 		output.AudioGeneration = "Disabled"
 		if request.GenerateAudio {
 			output.AudioGeneration = "Enabled"

@@ -73,6 +73,63 @@ func TestTencentVODPrepareDirectRequest(t *testing.T) {
 	}
 }
 
+func TestTencentVODWan3(t *testing.T) {
+	const provider = string(model.ChannelInterfaceTencentVODVS)
+	for key, version := range map[string]string{"wan3.0-video": "3.0", "wan3.0-video-prime": "3.0-prime"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODInternationalBaseURL, tencentVODAppID: 123, InterfaceType: provider, Model: key, VideoSeconds: "20"}
+			req := protocol.GenerationRequest{Model: key, Prompt: "海面日出", Operation: "text_to_video", Duration: 5}
+			if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+				t.Fatal(err)
+			}
+			wire := req.Extra["tencentVod"].(tencentVODRequest)
+			if wire.ModelName != "Wan" || wire.ModelVersion != version || wire.Output.Resolution != "1080P" || wire.Output.AspectRatio != "adaptive" || wire.Output.Duration != 5 {
+				t.Fatalf("unexpected Wan request: %#v", wire)
+			}
+			profile := DefaultModelCapabilityConfigForModel(provider, key).Video
+			input := canvasGenerationInput{
+				Config: cfg, Prompt: req.Prompt, Metadata: map[string]any{"videoOperation": "reference_to_video"},
+				ReferenceVideos: []providerMedia{{DurationMs: 6000}, {DurationMs: 4000}},
+				ReferenceAudios: []providerMedia{{DurationMs: 15000}},
+			}
+			if err := validateVideoTask(profile, input); err != nil {
+				t.Fatal(err)
+			}
+			input.ReferenceVideos[1].DurationMs++
+			if err := validateVideoTask(profile, input); err == nil || !strings.Contains(err.Error(), "30 秒") {
+				t.Fatalf("expected combined duration rejection, got %v", err)
+			}
+		})
+	}
+}
+
+func TestTencentVODWan3DomesticRatios(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	for _, key := range []string{"wan3.0-video", "wan3.0-video-prime"} {
+		req := protocol.GenerationRequest{Model: key, Prompt: "海面日出", Operation: "text_to_video", Duration: 5}
+		for _, ratio := range []string{"", "16:9", "9:16", "4:3", "3:4", "1:1", "21:9"} {
+			req.AspectRatio = ratio
+			if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+				t.Fatalf("ratio %q: %v", ratio, err)
+			}
+			wire := req.Extra["tencentVod"].(tencentVODRequest)
+			if wire.Output.AspectRatio != firstNonEmpty(ratio, "16:9") {
+				t.Fatalf("ratio %q sent as %q", ratio, wire.Output.AspectRatio)
+			}
+		}
+		req.Operation, req.AspectRatio = "reference_to_video", "adaptive"
+		req.Videos = []protocol.MediaReference{{URL: "https://media.example.com/clip.mp4", Role: "reference_video"}}
+		if err := prepareTencentVODRequest(&cfg, &req); err == nil {
+			t.Fatalf("domestic %s accepted adaptive", key)
+		}
+		req.AspectRatio = "9:16"
+		if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+			t.Fatalf("fixed ratio with a reference video: %v", err)
+		}
+	}
+}
+
 func TestTencentVODHappyWanModelNameByEndpoint(t *testing.T) {
 	for _, tc := range []struct{ endpoint, wantName string }{
 		{tencentVODBaseURL, "HappyWan"},
@@ -151,6 +208,192 @@ func TestTencentVODHappyWanSettlementReadsCompletedTaskParameters(t *testing.T) 
 	task.InputJSON = publicTaskInputJSON(`{"mode":"video","config":{"videoSeconds":"5"}}`)
 	if _, handled, _ := svc.VideoProcessingOutputDurationMs(task); handled {
 		t.Fatal("fixed output duration should continue to use its requested duration")
+	}
+}
+
+func TestTencentVODHailuoH3(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	req := protocol.GenerationRequest{
+		Model: "hailuo-h3", Prompt: "镜头拉远", Operation: "image_to_video", Duration: 4,
+		Images: []protocol.MediaReference{{URL: "https://media.example.com/first.jpg", Role: "first_frame"}},
+	}
+	if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+		t.Fatal(err)
+	}
+	wire := req.Extra["tencentVod"].(tencentVODRequest)
+	if wire.ModelName != "Hailuo" || wire.ModelVersion != "H3" || wire.Output.Resolution != "768P" || wire.Output.AspectRatio != "" {
+		t.Fatalf("unexpected H3 request: %#v", wire)
+	}
+	for _, resolution := range []string{"1080P", "2K", "4K"} {
+		req.Resolution = resolution
+		if err := prepareTencentVODRequest(&cfg, &req); err == nil {
+			t.Fatalf("accepted H3 upscale %s", resolution)
+		}
+	}
+}
+
+func TestTencentVODHailuoH3Variants(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	for _, tc := range []struct {
+		key, version string
+		minSeconds   int
+	}{
+		{"hailuo-h3-max", "H3-Max", 5},
+		{"hailuo-h3-highspeed", "H3-Highspeed", 4},
+		{"hailuo-h3-lite", "H3-Lite", 4},
+	} {
+		req := protocol.GenerationRequest{
+			Model: tc.key, Prompt: "镜头拉远", Duration: tc.minSeconds, Resolution: "480P",
+			Operation: "image_to_video", Images: []protocol.MediaReference{{URL: "https://media.example.com/first.jpg", Role: "first_frame"}},
+		}
+		if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+			t.Fatal(err)
+		}
+		wire := req.Extra["tencentVod"].(tencentVODRequest)
+		if wire.ModelName != "Hailuo" || wire.ModelVersion != tc.version || wire.Output.Resolution != "480P" || wire.Output.AspectRatio != "" {
+			t.Fatalf("unexpected %s request: %#v", tc.key, wire)
+		}
+		req.Resolution = "1080P"
+		if err := prepareTencentVODRequest(&cfg, &req); err == nil {
+			t.Fatalf("%s accepted upscale", tc.key)
+		}
+		req.Resolution, req.Operation, req.AspectRatio = "768P", "reference_to_video", "3:4"
+		req.Images[0].Role = "reference_image"
+		req.Videos = []protocol.MediaReference{{URL: "https://media.example.com/video.mp4"}}
+		err := prepareTencentVODRequest(&cfg, &req)
+		if tc.version == "H3-Max" {
+			if err == nil {
+				t.Fatal("H3-Max accepted multimodal references")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire = req.Extra["tencentVod"].(tencentVODRequest)
+		if wire.Output.AspectRatio != "3:4" || len(wire.Files) != 2 || wire.Files[0].Usage != "Reference" || wire.Files[1].Usage != "Reference" {
+			t.Fatalf("unexpected %s reference request: %#v", tc.key, wire)
+		}
+	}
+}
+
+func TestTencentVODKling45Resolutions(t *testing.T) {
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	for _, resolution := range []string{"480P", "1080P"} {
+		req := protocol.GenerationRequest{
+			Model: tencentVODKling45Model, Prompt: "镜头拉远", Duration: 5, AspectRatio: "16:9",
+			Resolution: resolution, GenerateAudio: true,
+		}
+		if err := prepareTencentVODRequest(&cfg, &req); err != nil {
+			t.Fatal(err)
+		}
+		wire := req.Extra["tencentVod"].(tencentVODRequest)
+		if wire.ModelVersion != "4.5-preview" || wire.Output.Resolution != resolution || wire.Output.Duration != 5 || wire.Prompt != req.Prompt || wire.ExtInfo != "" {
+			t.Fatalf("unexpected Kling %s request: %#v", resolution, wire)
+		}
+	}
+}
+
+func TestTencentVODConfiguredLastFrameOnly(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	const provider = string(model.ChannelInterfaceTencentVODVS)
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	for _, tc := range []struct {
+		key     string
+		enabled bool
+	}{
+		{tencentVODKling45Model, true}, {tencentVODKling45Model, false},
+		{"wan3.0-video", true}, {"wan3.0-video-prime", true}, {"wan3.0-video", false},
+		{"hailuo-h3", true}, {"hailuo-h3-max", true}, {"hailuo-h3", false},
+		{"kling-video-v4", false}, {"kling-video-v4-omni", false},
+		{"hailuo-h3-lite", false}, {"hailuo-h3-highspeed", false},
+	} {
+		key := tc.key
+		settings := DefaultModelCapabilityConfigForModel(provider, key)
+		settings.Video.References.AllowLastFrameOnly = tc.enabled
+		profile, err := NormalizeModelCapabilityConfigForModel("video", provider, key, settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		profile.Video.References.FramePolicy = &protocol.VideoFramePolicy{RequireFirstFrame: true, ExclusiveFrames: true}
+		cfg.CapabilityConfig = profile
+		for _, op := range []string{"image_to_video", "first_last_frame"} {
+			input := canvasGenerationInput{
+				Metadata:        map[string]any{"videoEditOperation": op, "videoEndFrameNodeId": "tail"},
+				ReferenceImages: []providerMedia{{ID: "tail", URL: "https://media.example.com/end.jpg"}},
+			}
+			issue := videoReferenceCombinationIssue(profile.Video, input)
+			req := protocol.GenerationRequest{Model: key, Operation: op, Duration: 5, Prompt: "落到尾帧", Images: protocolVideoImageReferences(input)}
+			err := prepareTencentVODRequest(&cfg, &req)
+			if !tc.enabled {
+				if issue == "" || err == nil {
+					t.Fatalf("%s accepted a standalone end frame in %s", key, op)
+				}
+				continue
+			}
+			if issue != "" || err != nil {
+				t.Fatalf("%s %s rejected tail: %s %v", key, op, issue, err)
+			}
+			wire := req.Extra["tencentVod"].(tencentVODRequest)
+			if len(wire.Files) != 1 || wire.Files[0].Usage != "LastFrame" || (wire.ModelName != "Wan" && wire.Output.AspectRatio != "") {
+				t.Fatalf("unexpected tail request: %#v", wire)
+			}
+			req.Images = append(req.Images, protocol.MediaReference{URL: "https://media.example.com/ref.jpg", Role: "reference_image"})
+			if err := prepareTencentVODRequest(&cfg, &req); err == nil {
+				t.Fatalf("%s accepted a standalone end frame mixed with a reference", key)
+			}
+		}
+	}
+}
+
+func TestTencentVODKling45AndMagi2(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODInternationalBaseURL, tencentVODAppID: 123}
+	first := protocol.MediaReference{URL: "https://media.example.com/first.jpg", Role: "first_frame"}
+	last := protocol.MediaReference{URL: "https://media.example.com/last.jpg", Role: "last_frame"}
+	kling := protocol.GenerationRequest{
+		Model: "kling-video-v4.5-preview", Prompt: "镜头拉远", Operation: "first_last_frame",
+		Duration: 45, GenerateAudio: true, Images: []protocol.MediaReference{first, last},
+	}
+	if err := prepareTencentVODRequest(&cfg, &kling); err != nil {
+		t.Fatal(err)
+	}
+	wire := kling.Extra["tencentVod"].(tencentVODRequest)
+	if wire.ModelName != "Kling" || wire.ModelVersion != "4.5-preview" || wire.Output.Duration != 45 || wire.Output.Resolution != "1080P" ||
+		wire.Output.AspectRatio != "" || wire.Output.AudioGeneration != "Enabled" || len(wire.Files) != 2 || wire.Files[0].Usage != "FirstFrame" || wire.Files[1].Usage != "LastFrame" {
+		t.Fatalf("unexpected Kling 4.5 request: %#v", wire)
+	}
+	kling.Resolution = "480P"
+	if err := prepareTencentVODRequest(&cfg, &kling); err != nil {
+		t.Fatal(err)
+	}
+	wire = kling.Extra["tencentVod"].(tencentVODRequest)
+	if wire.Output.Resolution != "480P" || wire.Output.AspectRatio != "" || len(wire.Files) != 2 || wire.ExtInfo != "" {
+		t.Fatalf("unexpected Kling 480P frame request: %#v", wire)
+	}
+	magi := protocol.GenerationRequest{
+		Model: "magi-2", Prompt: "跟随角色", Operation: "reference_to_video", Duration: 30, Resolution: "4K",
+		Images: []protocol.MediaReference{{URL: first.URL, Role: "reference_image"}},
+		Videos: []protocol.MediaReference{{URL: "https://media.example.com/motion.mp4"}},
+		Audios: []protocol.MediaReference{{URL: "https://media.example.com/voice.mp3"}},
+	}
+	if err := prepareTencentVODRequest(&cfg, &magi); err != nil {
+		t.Fatal(err)
+	}
+	wire = magi.Extra["tencentVod"].(tencentVODRequest)
+	if wire.ModelName != "MAGI" || wire.ModelVersion != "2.0" || wire.Output.Resolution != "4K" || wire.Output.AudioGeneration != "" || len(wire.Files) != 3 {
+		t.Fatalf("unexpected MAGI request: %#v", wire)
+	}
+	for index, category := range []string{"Image", "Video", "Audio"} {
+		if wire.Files[index].Category != category || wire.Files[index].Usage != "Reference" {
+			t.Fatalf("unexpected MAGI reference: %#v", wire.Files[index])
+		}
+	}
+	magi.Images, magi.Videos, magi.Audios = []protocol.MediaReference{first}, nil, nil
+	if err := prepareTencentVODRequest(&cfg, &magi); err == nil {
+		t.Fatal("accepted a first frame as a MAGI reference")
 	}
 }
 

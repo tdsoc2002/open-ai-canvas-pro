@@ -455,6 +455,11 @@ func validateVideoReferenceCombination(profile *VideoCapabilityConfig, input can
 	return nil
 }
 
+func isSingleVideoEndFrame(operation string, roles []string, otherMedia int) bool {
+	return (operation == "image_to_video" || operation == "first_last_frame") &&
+		len(roles) == 1 && roles[0] == "last_frame" && otherMedia == 0
+}
+
 func videoReferenceCombinationIssue(profile *VideoCapabilityConfig, input canvasGenerationInput) string {
 	operation := input.videoOperation()
 	roles := protocolVideoImageRoles(input)
@@ -477,6 +482,7 @@ func videoReferenceCombinationIssue(profile *VideoCapabilityConfig, input canvas
 	}
 	frames := first + last + middle
 	otherMedia := len(input.ReferenceVideos) + len(input.ReferenceAudios)
+	lastOnly := profile.References.AllowLastFrameOnly && isSingleVideoEndFrame(operation, roles, otherMedia)
 	framePolicy := profile.References.FramePolicy
 	if first > 1 || last > 1 {
 		return "首帧和尾帧各只能指定一张图片"
@@ -488,7 +494,7 @@ func videoReferenceCombinationIssue(profile *VideoCapabilityConfig, input canvas
 		if operation != "" && len(framePolicy.Operations) > 0 && !containsCapabilityString(framePolicy.Operations, operation) {
 			return "当前模式不支持关键帧，请取消关键帧设置或切换模式"
 		}
-		if framePolicy.RequireFirstFrame && first == 0 {
+		if framePolicy.RequireFirstFrame && first == 0 && !lastOnly {
 			return "已指定中间帧或尾帧，请先添加首帧图片"
 		}
 		if framePolicy.ExclusiveFrames && len(roles)-frames+otherMedia > 0 {
@@ -508,7 +514,7 @@ func videoReferenceCombinationIssue(profile *VideoCapabilityConfig, input canvas
 			return "图生视频需要一张首帧图片，多张普通参考图请使用全能参考"
 		}
 	}
-	if operation == "first_last_frame" && (first != 1 || last != 1) {
+	if operation == "first_last_frame" && !lastOnly && (first != 1 || last != 1) {
 		return "首尾帧模式需要分别指定首帧和尾帧图片"
 	}
 	if (operation == "reference_to_video" || operation == "multi_ref" || operation == "audio_to_video") && len(roles)+otherMedia == 0 && len(providerOptions) == 0 {
@@ -575,22 +581,37 @@ func validateRegularVideoTask(profile *VideoCapabilityConfig, input canvasGenera
 			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest("参考图片文件超过当前模型大小限制"))
 		}
 	}
+	videoLimit, audioLimit := profile.References.MaxTotalVideoDuration, profile.References.MaxTotalAudioDuration
+	var vodModel string
+	if input.Config.InterfaceType == string(model.ChannelInterfaceTencentVODVS) {
+		vodModel, _ = tencentVODAdditionalVideoModel(firstNonEmpty(input.Config.ProviderModelKey, profile.providerModel, input.Config.Model))
+	}
+	if vodModel == "Wan" {
+		videoLimit = tencentVODWanReferenceLimit(videoLimit)
+		audioLimit = tencentVODWanReferenceLimit(audioLimit)
+	}
 	var totalVideoMs int64
 	for _, media := range input.ReferenceVideos {
+		if vodModel == "Wan" && media.DurationMs < 1000 {
+			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest("万相 3.0 每段参考视频都需要提供时长，且至少为 1 秒"))
+		}
 		if profile.References.MaxVideoBytes > 0 && media.Bytes > profile.References.MaxVideoBytes {
 			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest("参考视频文件超过当前模型大小限制"))
 		}
-		if !addReferenceDuration(&totalVideoMs, media.DurationMs, profile.References.MaxTotalVideoDuration) {
-			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest(fmt.Sprintf("参考视频总时长不能超过 %d 秒", *profile.References.MaxTotalVideoDuration)))
+		if !addReferenceDuration(&totalVideoMs, media.DurationMs, videoLimit) {
+			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest(fmt.Sprintf("参考视频总时长不能超过 %d 秒", *videoLimit)))
 		}
 	}
 	var totalAudioMs int64
 	for _, media := range input.ReferenceAudios {
+		if vodModel == "Wan" && media.DurationMs < 1000 {
+			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest("万相 3.0 每段参考音频都需要提供时长，且至少为 1 秒"))
+		}
 		if profile.References.MaxAudioBytes > 0 && media.Bytes > profile.References.MaxAudioBytes {
 			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest("参考音频文件超过当前模型大小限制"))
 		}
-		if !addReferenceDuration(&totalAudioMs, media.DurationMs, profile.References.MaxTotalAudioDuration) {
-			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest(fmt.Sprintf("参考音频总时长不能超过 %d 秒", *profile.References.MaxTotalAudioDuration)))
+		if !addReferenceDuration(&totalAudioMs, media.DurationMs, audioLimit) {
+			return newModelCapabilityArgumentError("referenceNodeIds", "unsupported_value", BadAuthRequest(fmt.Sprintf("参考音频总时长不能超过 %d 秒", *audioLimit)))
 		}
 	}
 	seconds, err := strconv.Atoi(strings.TrimSpace(input.Config.VideoSeconds))
@@ -599,6 +620,9 @@ func validateRegularVideoTask(profile *VideoCapabilityConfig, input canvasGenera
 	}
 	if !videoDurationAllowed(profile.Duration, seconds) {
 		return newModelCapabilityArgumentError("durationSeconds", "unsupported_value", BadAuthRequest(fmt.Sprintf("视频时长 %d 秒不在当前模型支持范围内（%s）", seconds, videoDurationAllowedLabel(profile.Duration))))
+	}
+	if vodModel == "Wan" && totalVideoMs > int64(30-seconds)*1000 {
+		return newModelCapabilityArgumentError("durationSeconds", "invalid_combination", BadAuthRequest("万相 3.0 参考视频与生成视频的总时长不能超过 30 秒"))
 	}
 	limit, hasLimit := profile.ModeLimits[operation]
 	if input.Config.Size != "" && (!hasLimit || len(limit.Ratios) > 0) && (!videoRatioAllowed(profile.Ratios, input.Config.Size) || hasLimit && !containsCapabilityString(limit.Ratios, input.Config.Size)) {

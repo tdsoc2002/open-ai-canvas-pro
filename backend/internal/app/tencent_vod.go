@@ -117,9 +117,9 @@ type tencentVODRequest struct {
 
 type tencentVODOutput struct {
 	StorageMode     string `json:"StorageMode"`
-	Duration        int    `json:"Duration"`
+	Duration        int    `json:"Duration,omitempty"`
 	Resolution      string `json:"Resolution"`
-	AspectRatio     string `json:"AspectRatio"`
+	AspectRatio     string `json:"AspectRatio,omitempty"`
 	AudioGeneration string `json:"AudioGeneration,omitempty"`
 	LogoAdd         string `json:"LogoAdd,omitempty"`
 	Seed            *int64 `json:"Seed,omitempty"`
@@ -193,7 +193,7 @@ func prepareTencentVODRequest(config *providerConfig, request *protocol.Generati
 	if len(request.Images) > maxImages || len(request.Videos) > maxVideos || len(request.Audios) > maxAudios {
 		return InvalidModelSelection("参考素材数量超过该腾讯 VOD VS 模型的限制")
 	}
-	files, hasFrame, err := tencentVODFiles(request, maxSeconds, taskType)
+	files, hasFrame, err := tencentVODFiles(request, maxSeconds, taskType, config.CapabilityConfig)
 	if err != nil {
 		return err
 	}
@@ -321,23 +321,25 @@ func tencentVODOptions(request *protocol.GenerationRequest, version string) (*in
 	if len(additional) == 0 {
 		return seed, taskType, "", nil
 	}
-	inner, err := json.Marshal(additional)
-	if err != nil {
-		return nil, "", "", err
-	}
-	outer, err := json.Marshal(map[string]string{"AdditionalParameters": string(inner)})
-	if err != nil {
-		return nil, "", "", err
-	}
-	return seed, taskType, string(outer), nil
+	extInfo, err := tencentVODExtInfo(additional)
+	return seed, taskType, extInfo, err
 }
 
-func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskType string) ([]tencentVODFile, bool, error) {
+func tencentVODExtInfo(additional map[string]any) (string, error) {
+	inner, err := json.Marshal(additional)
+	if err != nil {
+		return "", err
+	}
+	outer, err := json.Marshal(map[string]string{"AdditionalParameters": string(inner)})
+	return string(outer), err
+}
+
+func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskType string, capabilities *ModelCapabilityConfig) ([]tencentVODFile, bool, error) {
 	imageRoles := make([]string, len(request.Images))
 	for index, image := range request.Images {
 		imageRoles[index] = image.Role
 	}
-	imageUsages, hasFrame, err := tencentVODImageUsages(request.Operation, imageRoles, len(request.Videos), len(request.Audios), taskType == "edit", false)
+	imageUsages, hasFrame, err := tencentVODImageUsages(request.Operation, imageRoles, len(request.Videos), len(request.Audios), taskType == "edit", "", capabilities)
 	if err != nil {
 		return nil, false, err
 	}
@@ -381,12 +383,16 @@ func tencentVODFiles(request *protocol.GenerationRequest, maxSeconds int, taskTy
 }
 
 // 任务创建时媒体可能只有资源 ID，首尾帧与参考素材的组合无需等到解析出上游 URL 才能校验。
-func tencentVODImageUsages(operation string, roles []string, videoCount, audioCount int, editing, allowMiddleFrames bool) ([]string, bool, error) {
+func tencentVODImageUsages(operation string, roles []string, videoCount, audioCount int, editing bool, modelKey string, capabilities *ModelCapabilityConfig) ([]string, bool, error) {
 	if editing && videoCount != 1 {
 		return nil, false, InvalidModelSelection("视频编辑需要且只能使用一段待编辑视频")
 	}
 	usages := make([]string, len(roles))
 	otherReferences := videoCount + audioCount
+	if !editing && capabilities != nil && capabilities.Video != nil && capabilities.Video.References.AllowLastFrameOnly && isSingleVideoEndFrame(operation, roles, otherReferences) {
+		return []string{"LastFrame"}, true, nil
+	}
+	allowMiddleFrames := modelKey == "kling-video-v4" || modelKey == "kling-video-v4-omni"
 	first, middle, last, references := 0, 0, 0, otherReferences
 	for index, role := range roles {
 		if role == "" {

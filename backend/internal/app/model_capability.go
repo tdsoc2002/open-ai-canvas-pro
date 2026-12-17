@@ -192,6 +192,7 @@ type VideoScreenSpecConfig struct {
 
 type VideoReferenceConfig struct {
 	MiddleFrames          bool                               `json:"middleFrames,omitempty"`
+	AllowLastFrameOnly    bool                               `json:"allowLastFrameOnly,omitempty"`
 	FramePolicy           *protocolcontract.VideoFramePolicy `json:"framePolicy,omitempty"`
 	MaxTotalItems         *int                               `json:"maxTotalItems,omitempty"`
 	PromptMaxChars        int                                `json:"promptMaxChars"`
@@ -441,6 +442,9 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 	resolvedVideo := *video
 	resolvedVideo.Duration.Automatic = protocol == string(model.ChannelInterfaceTencentVODVS) && isTencentVODHappyWan(modelName)
 	resolvedVideo.References.MiddleFrames = protocol == string(model.ChannelInterfaceTencentVODVS) && (modelName == "kling-video-v4" || modelName == "kling-video-v4-omni")
+	if protocol != string(model.ChannelInterfaceTencentVODVS) || !slices.Contains(resolvedVideo.Operations, "image_to_video") || !slices.Contains(resolvedVideo.Operations, "first_last_frame") {
+		resolvedVideo.References.AllowLastFrameOnly = false
+	}
 	if protocol == string(model.ChannelInterfaceTencentVODVS) && slices.Contains(resolvedVideo.Operations, "extend") {
 		resolvedVideo.Operations = slices.DeleteFunc(slices.Clone(resolvedVideo.Operations), func(operation string) bool { return operation == "extend" })
 		if resolvedVideo.DefaultOperation == "extend" && len(resolvedVideo.Operations) > 0 {
