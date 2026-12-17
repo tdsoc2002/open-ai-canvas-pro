@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
 import { buildVideoGenerationMetadata } from "@/lib/canvas/canvas-project-generation";
+import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { attachVideoFrameConnection, canvasVideoReferenceMode } from "@/lib/canvas/canvas-video-reference-mode";
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import type { Asset } from "@/stores/use-asset-store";
@@ -27,6 +28,20 @@ async function prepare(metadata: CanvasNodeMetadata, imageIds: string[], prompt 
 }
 
 describe("画布视频提示词模式与实际任务", () => {
+    test("首尾帧模式只为声明单尾帧能力的模型保留独立尾帧", () => {
+        const source = videoNode({ videoReferenceMode: "frames", videoEndFrameNodeId: "end" });
+        const image = { ...source, id: "end", type: CanvasNodeType.Image, metadata: { storageKey: "resource:end", content: "https://media.example/end.png" } };
+        const nodes = [image, source];
+        const edges = [{ id: "to-end", fromNodeId: image.id, toNodeId: source.id }];
+        const profile = defaultModelCapabilityConfig("tencent-vod-vs", "kling-video-v4.5-preview").video!;
+        const build = () => buildNodeGenerationContext(source.id, nodes, edges, "镜头拉远", [], true, profile);
+        expect(build).toThrow("请选择首帧图片");
+        profile.references = { ...profile.references, allowLastFrameOnly: true };
+        const context = build();
+        expect(context.referenceImages.map((item) => item.id)).toEqual(["end"]);
+        expect(buildVideoGenerationMetadata(source, context)).toMatchObject({ videoEditOperation: "image_to_video", videoStartFrameNodeId: undefined, videoEndFrameNodeId: "end" });
+    });
+
     test("视频提示词面板根据参考素材切换模式，并支持选择和拖动首尾帧", () => {
         const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-video-frame-slots.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
         expect(result.exitCode, new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr)).toBe(0);

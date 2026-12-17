@@ -424,7 +424,8 @@ export function useCanvasGenerationRetry({
             try {
                 const promptOnly = retryMode === "video";
                 const contextAssets = await loadPromptMentionedAssets(retryContextPrompt);
-                const baseContext = buildNodeGenerationContext(sourceNode.id, nodesRef.current, connectionsRef.current, retryContextPrompt, contextAssets, promptOnly);
+                const videoProfile = retryMode === "video" ? modelCapabilityConfigFor(generationConfig, generationConfig.model).video : undefined;
+                const baseContext = buildNodeGenerationContext(sourceNode.id, nodesRef.current, connectionsRef.current, retryContextPrompt, contextAssets, promptOnly, videoProfile);
                 rawContext =
                     hasSavedImageMetadata && !baseContext.characterReferences.length
                         ? null

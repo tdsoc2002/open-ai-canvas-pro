@@ -136,10 +136,11 @@ export function canvasVideoModelModeIssue(config: AiConfig, model: string, { mod
     return modelCompatibilityError(config, model, { capability: "video", input, videoOperation: operation });
 }
 
-export function canvasVideoFrameIssue(metadata: CanvasNodeMetadata | undefined, imageIds: readonly string[], mode?: CanvasVideoReferenceMode) {
+export function canvasVideoFrameIssue(metadata: CanvasNodeMetadata | undefined, imageIds: readonly string[], mode?: CanvasVideoReferenceMode, profile?: VideoCapabilityConfig) {
     const start = metadata?.videoStartFrameNodeId;
     const end = mode === "image" || metadata?.videoReferenceMode === "image" ? undefined : metadata?.videoEndFrameNodeId;
-    if (!start && (!end || isVideoFrameReferenceMode(metadata?.videoReferenceMode))) return "请选择首帧图片";
+    const lastOnly = mode === "frames" && profile?.references.allowLastFrameOnly && end && !metadata?.videoMiddleFrameNodeIds?.length;
+    if (!start && !lastOnly && (!end || isVideoFrameReferenceMode(metadata?.videoReferenceMode))) return "请选择首帧图片";
     if (start && !imageIds.includes(start)) return "首帧图片已断开，请重新选择";
     if (end && !imageIds.includes(end)) return "尾帧图片已断开，请重新选择或移除尾帧";
     if (start && start === end) return "首帧和尾帧不能使用同一张图片";

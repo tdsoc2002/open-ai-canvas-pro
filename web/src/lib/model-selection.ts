@@ -216,7 +216,8 @@ function videoReferenceCombinationIssue(profile: VideoCapabilityConfig, operatio
     if (policy?.requireFirstFrame && operation === "image_to_video" && !frames) return "图生视频需要一张首帧图片，多张普通参考图请使用全能参考。";
     if (policy && frames > 0) {
         if (policy.operations?.length && !policy.operations.includes(operation)) return "当前模式不支持关键帧，请取消关键帧设置或切换模式。";
-        if (policy.requireFirstFrame && !first) return "已指定中间帧或尾帧，请先添加首帧图片。";
+        const lastOnly = profile.references.allowLastFrameOnly && (operation === "image_to_video" || operation === "first_last_frame") && last === 1 && roles.length === 1 && !otherMedia;
+        if (policy.requireFirstFrame && !first && !lastOnly) return "已指定中间帧或尾帧，请先添加首帧图片。";
         if (policy.exclusiveFrames && roles.length - frames + otherMedia > 0) return "当前模型的首尾帧不能与普通参考素材混用，请调整素材或切换模式。";
     }
     const allowed = profile.modeLimits?.[operation]?.inputRoles;

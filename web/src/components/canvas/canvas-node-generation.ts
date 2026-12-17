@@ -1,4 +1,5 @@
 import type { AiTextMessage } from "@/services/api/image";
+import type { VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { imageReferenceLabel } from "@/lib/image-reference-prompt";
 import { seedanceReferenceLabel } from "@/lib/seedance-video";
 import type { ReferenceImage } from "@/types/image";
@@ -88,8 +89,8 @@ export type NodeGenerationInput = {
     character?: CharacterGenerationReference;
 };
 
-export function buildNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[], prompt: string, assets: Asset[], promptOnly = false): NodeGenerationContext {
-    let context = buildRawNodeGenerationContext(nodeId, nodes, connections, prompt, assets, promptOnly);
+export function buildNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[], prompt: string, assets: Asset[], promptOnly = false, videoProfile?: VideoCapabilityConfig): NodeGenerationContext {
+    let context = buildRawNodeGenerationContext(nodeId, nodes, connections, prompt, assets, promptOnly, videoProfile);
     const source = nodes.find((node) => node.id === nodeId);
     if (source && getNodeGenerationMode(source) === "audio" && source.metadata?.audioMode !== "tts") {
         const references = buildOrderedCanvasResourceReferences(
@@ -102,7 +103,7 @@ export function buildNodeGenerationContext(nodeId: string, nodes: CanvasNodeData
     return context;
 }
 
-function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[], prompt: string, assets: Asset[], promptOnly = false): NodeGenerationContext {
+function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[], prompt: string, assets: Asset[], promptOnly = false, videoProfile?: VideoCapabilityConfig): NodeGenerationContext {
     const pendingConversion = findPendingMediaConversionInput(nodeId, nodes, connections);
     if (pendingConversion) {
         const status = pendingConversion.metadata?.mediaConversion?.status;
@@ -139,6 +140,7 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
             sourceNode?.metadata,
             connectedInputs.filter((input) => input.image).map((input) => input.nodeId),
             videoMode,
+            videoProfile,
         );
         if (issue) throw new Error(issue);
     }

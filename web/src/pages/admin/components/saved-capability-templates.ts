@@ -67,6 +67,7 @@ const shapes: Record<SavedCapabilityTemplate["capability"], Shape> = {
         references: {
             promptMaxChars: "number",
             minImages: "number",
+            allowLastFrameOnly: "boolean",
             maxImages: "number",
             maxImageBytes: "number",
             maxVideos: "number",

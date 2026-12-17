@@ -78,7 +78,14 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
     const updateDuration = (patch: Partial<VideoCapabilityConfig["duration"]>) => update({ duration: { ...profile.duration, ...patch } });
     const fixedDurationFields = <VideoDurationOptions duration={profile.duration} output={output} disabled={disabled} update={updateDuration} />;
     const preset = model.trim() ? officialVideoCapabilityPreset(protocol, model, definition) : undefined;
-    const operationFields = <VideoOperationOptions profile={profile} suggested={preset?.operations} excludedOperation={protocol === "tencent-vod-vs" ? "extend" : undefined} disabled={disabled} update={update} />;
+    const operationFields = (
+        <>
+            <VideoOperationOptions profile={profile} suggested={preset?.operations} excludedOperation={protocol === "tencent-vod-vs" ? "extend" : undefined} disabled={disabled} update={update} />
+            {protocol === "tencent-vod-vs" && profile.operations.includes("image_to_video") && profile.operations.includes("first_last_frame") && (
+                <ParameterField label="仅尾帧生成" supported={!!profile.references.allowLastFrameOnly} disabled={disabled} onChange={(allowLastFrameOnly) => updateReferences({ allowLastFrameOnly })} />
+            )}
+        </>
+    );
     const applyPreset =
         preset && !disabled ? (
             <button type="button" className="text-xs font-medium underline underline-offset-2 focus-visible:ring-2" onClick={() => onChange?.({ ...value, version: 1, video: preset })}>

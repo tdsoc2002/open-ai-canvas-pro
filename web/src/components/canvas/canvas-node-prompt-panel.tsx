@@ -406,6 +406,7 @@ export function CanvasNodePromptPanel({
               node.metadata,
               videoFrameOptions.map((item) => item.nodeId),
               videoMode,
+              videoProfile,
           )
         : "";
     const missingVideoInputIssue =
