@@ -10,28 +10,40 @@ import (
 )
 
 func applyTack2AIH3VideoContract(spec *protocol.RequestSpec, request protocol.GenerationRequest, irEnabled bool) error {
+	return applyTack2AIVideoV1Contract(spec, request, true, irEnabled)
+}
+
+func applyTack2AIVideoV1Contract(spec *protocol.RequestSpec, request protocol.GenerationRequest, includeIR bool, irEnabled bool) error {
 	original := protocolBodyObject(spec.Body)
 	if original == nil || spec.Path != "/v1/videos" {
-		return errors.New("源点动力 H3 的视频提交入口不匹配")
+		return errors.New("源点动力的视频提交入口不匹配")
 	}
 	mode := stringValue(request.Extra["tack2aiVideoMode"])
 	if mode == "" {
 		if len(request.Inputs) != 0 {
-			return errors.New("源点动力 H3 缺少参考素材的生成模式，请同步模型能力")
+			return errors.New("源点动力视频模型缺少参考素材的生成模式，请同步模型能力")
 		}
 		mode = "text_to_video"
 	}
-	parameters := map[string]any{"context_ir_enabled": irEnabled}
+	parameters := map[string]any{}
+	if includeIR {
+		parameters["context_ir_enabled"] = irEnabled
+	}
 	output := protocolBodyObject(original["metadata"])
 	if spec.Headers["X-TD-Contract"] == "td.video.v1" {
 		output = protocolBodyObject(original["parameters"])
 	}
-	if watermark, ok := output["aigc_watermark"].(bool); ok {
-		parameters["aigc_watermark"] = watermark
+	for _, key := range []string{"aigc_watermark", "watermark", "generate_audio", "audio"} {
+		if val, ok := output[key].(bool); ok {
+			parameters[key] = val
+		}
 	}
 	body := map[string]any{
 		"model": request.Model, "mode": mode, "prompt": original["prompt"],
-		"duration": request.Duration, "resolution": request.Resolution, "parameters": parameters,
+		"duration": request.Duration, "resolution": request.Resolution,
+	}
+	if len(parameters) > 0 {
+		body["parameters"] = parameters
 	}
 	ratio := firstNonEmpty(stringValue(request.Extra["tack2aiVideoRatio"]), request.AspectRatio)
 	if spec.Headers["X-TD-Contract"] == "td.video.v1" {
@@ -46,7 +58,7 @@ func applyTack2AIH3VideoContract(spec *protocol.RequestSpec, request protocol.Ge
 		media := make([]map[string]string, 0, len(inputs))
 		for _, item := range inputs {
 			if item.URL == "" {
-				return errors.New("源点动力 H3 的参考素材需要可访问的 URL")
+				return errors.New("源点动力视频模型的参考素材需要可访问的 URL")
 			}
 			media = append(media, map[string]string{"type": item.Role, "url": item.URL})
 		}

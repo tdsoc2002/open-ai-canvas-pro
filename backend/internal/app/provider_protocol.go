@@ -173,11 +173,14 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 			return finishDeclarativeTextCreate(ctx, input, adapter, request, spec, policy)
 		}
 		nativeIR := input.Config.minimaxH3IR
-		if isTack2AIH3(adapter.Metadata().ID, request.Model) && input.Config.ChannelID != "" {
-			if err := applyTack2AIH3VideoContract(&spec, request, input.Config.minimaxH3IR); err != nil {
+		isH3 := isTack2AIH3(adapter.Metadata().ID, request.Model)
+		if adapter.Metadata().ID == "tack2ai-video" && input.Config.ChannelID != "" && (isH3 || (input.VideoCapability != nil && input.VideoCapability.Tack2AI != nil)) {
+			if err := applyTack2AIVideoV1Contract(&spec, request, isH3, input.Config.minimaxH3IR); err != nil {
 				return nil, err
 			}
-			nativeIR = false
+			if isH3 {
+				nativeIR = false
+			}
 		}
 		if nativeIR {
 			request.Prompt, err = enhanceMinimaxH3Prompt(ctx, input.Config, adapter, request, spec, policy)
