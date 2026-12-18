@@ -35,7 +35,7 @@ import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { creationHistoryAPI } from "@/services/api/creation-history";
 import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY, type HistorySyncStatus } from "@/services/creation-history-sync";
 import { creationHistoryMedia, restoreHistoryMedia } from "@/services/creation-history-media";
-import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { configuredModelMatchesCapability, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { imagePreferences, useCreationPreferencesStore, videoPreferences } from "@/stores/use-creation-preferences-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
@@ -323,6 +323,7 @@ export default function CreatePage() {
         };
     }, [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, transparentBackground, mode, quality, ratio, seconds, videoQuality]);
     const selectedModel = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
+    const textModelIssue = userId && mode === "text" && !configuredModelMatchesCapability(config, selectedModel, mode) ? t("create.page.configureModel", { mode: modeLabels[mode] }) : undefined;
     const generationConfig = useMemo(
         () =>
             mode === "video"
@@ -1157,8 +1158,8 @@ export default function CreatePage() {
             releaseSubmitGate();
             return;
         }
-        if (!selectedModel) {
-            toast.warning(t("create.page.configureModel", { mode: modeLabels[mode] }));
+        if (!selectedModel || textModelIssue) {
+            toast.warning(textModelIssue || t("create.page.configureModel", { mode: modeLabels[mode] }));
             releaseRetryLock();
             releaseSubmitGate();
             return;
@@ -1768,6 +1769,7 @@ export default function CreatePage() {
         onModeChange: selectMode,
         model: selectedModel,
         modelRequirements,
+        textModelIssue,
         videoReferenceIssue,
         imageProfile,
         videoProfile,

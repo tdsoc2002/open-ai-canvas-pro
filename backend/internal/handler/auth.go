@@ -121,7 +121,7 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 		var req service.LoginRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
-			fail(c, http.StatusBadRequest, err)
+			fail(c, http.StatusBadRequest, errors.New("登录请求格式错误"))
 			return
 		}
 		policy, available := loadRuntimePolicy(c, svc)

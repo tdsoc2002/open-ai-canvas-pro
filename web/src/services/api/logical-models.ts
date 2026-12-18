@@ -265,6 +265,12 @@ export function getModelCatalog() {
     return http.get<ModelCatalogResponse>("/model-catalog");
 }
 
+export type GuestCatalogModel = { id: string; displayName: string; icon: string; capability: CapabilitySpec["capability"] };
+
+export function getGuestModelCatalog() {
+    return http.get<{ source: "guest"; models: GuestCatalogModel[] }>("/model-catalog");
+}
+
 export function quoteLogicalModel(id: string, intent: ModelRequestIntent, signal?: AbortSignal) {
     return http.post<{ quote: LogicalModelQuote }>(`/models/${encodeURIComponent(id)}/quote`, intent, { signal });
 }

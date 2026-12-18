@@ -202,6 +202,7 @@ type ComposerProps = {
     onModeChange: (mode: CreationMode) => void;
     model: string;
     modelRequirements: ModelRequirements;
+    textModelIssue?: string;
     videoReferenceIssue?: string;
     videoProfile: VideoCapabilityConfig;
     imageProfile: ImageCapabilityConfig;
@@ -327,10 +328,11 @@ export function CreationComposer(props: ComposerProps) {
     const settingsError = mediaSettingIssues(props.config, props.mode, props.model)
         .map((item) => item.message)
         .join("；");
-    const submitIssue = settingsError || props.videoReferenceIssue;
+    const modelOrReferenceIssue = props.textModelIssue || props.videoReferenceIssue;
+    const userId = useUserStore((state) => state.user?.id);
+    const submitIssue = userId ? settingsError || modelOrReferenceIssue : undefined;
     const canSubmit = Boolean(props.prompt.trim()) && !interactionBusy && !submitIssue;
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
-    const userId = useUserStore((state) => state.user?.id);
     const priceChannel = resolveModelChannel(props.config, props.model);
     // 实际提交单数与 index.tsx 的 taskCount 同样 clamp。
     const imageTaskCount = Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(props.count)) || 1));
@@ -356,9 +358,9 @@ export function CreationComposer(props: ComposerProps) {
         requirements: props.modelRequirements,
     });
     const generationCredits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, props.mode === "image" ? imageTaskCount : 1) : credits;
-    const formattedCredits = creditsEnabled && generationCredits != null ? formatCreditQuote(generationCredits, { roundUp: routeQuote?.billingMode === "image_usage" }) : undefined;
+    const formattedCredits = userId && creditsEnabled && generationCredits != null ? formatCreditQuote(generationCredits, { roundUp: routeQuote?.billingMode === "image_usage" }) : undefined;
     const costPending = Boolean(quoteRequest) && quoteQuery.isPending && formattedCredits === undefined;
-    const estimatedCredits = !userId || routeQuote?.estimated;
+    const estimatedCredits = routeQuote?.estimated;
     const cost = formattedCredits;
     const quoteDescription = routeQuote && cost !== undefined ? (props.mode === "image" && imageTaskCount > 1 ? `共 ${cost} 积分，单张报价：${modelQuoteDescription(routeQuote)}` : modelQuoteDescription(routeQuote)) : undefined;
     const showWorkingSpinner = interactionBusy || (props.generationActive && !canSubmit);
@@ -683,9 +685,9 @@ export function CreationComposer(props: ComposerProps) {
                     ) : null}
                 </div>
             </div>
-            {props.videoReferenceIssue ? (
+            {modelOrReferenceIssue ? (
                 <p role="status" className="px-3 pb-2 text-[var(--fs-label)] text-muted-foreground">
-                    {props.videoReferenceIssue}
+                    {modelOrReferenceIssue}
                 </p>
             ) : null}
             <footer className="creation-chat-dock">
@@ -760,6 +762,9 @@ export function CreationComposer(props: ComposerProps) {
                         value={props.model}
                         onChange={props.onModelChange}
                         capability={props.mode}
+                        onRestoreGuestCapability={(capability) => {
+                            if (capability !== "audio") props.onModeChange(capability);
+                        }}
                         requirements={props.modelRequirements}
                         matchCurrentRequirements={props.mode !== "video"}
                         className="creation-model-picker"
@@ -768,7 +773,7 @@ export function CreationComposer(props: ComposerProps) {
                         showOptionPrices
                         variant="creation"
                     />
-                    {props.mode === "video" ? (
+                    {userId && props.mode === "video" ? (
                         <CanvasVideoSettingsPopover
                             config={props.config}
                             compact
@@ -785,11 +790,11 @@ export function CreationComposer(props: ComposerProps) {
                                 </button>
                             )}
                         />
-                    ) : props.mode === "image" && imageSettingsSupported ? (
+                    ) : userId && props.mode === "image" && imageSettingsSupported ? (
                         <ImageSettingsMenu {...props} />
                     ) : null}
-                    {props.mode === "video" ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
-                    {props.mode === "text" ? (
+                    {userId && props.mode === "video" ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
+                    {userId && props.mode === "text" ? (
                         <>
                             <Tooltip title={interactionBusy ? "生成中，此开关将在下次发送时生效" : props.textStreaming ? "流式输出已开启" : "流式输出已关闭"}>
                                 <button type="button" className="creation-chat-control" aria-pressed={props.textStreaming} disabled={interactionBusy} onClick={() => props.setTextStreaming(!props.textStreaming)}>

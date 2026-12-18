@@ -7,6 +7,7 @@ package app
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,8 @@ import (
 	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
+
+	"gorm.io/gorm"
 )
 
 func (s *Service) AdminAPICallLogs(actor *model.User, query APICallLogQuery) (*APICallLogPage, error) {
@@ -202,6 +205,9 @@ func (s *Service) AdminAPICallLog(actor *model.User, id string) (*model.ApiCallL
 		return nil, err
 	}
 	log, err := s.repo.APICallLog(strings.TrimSpace(id))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, NotFound("请求日志不存在")
+	}
 	if err != nil {
 		return nil, err
 	}

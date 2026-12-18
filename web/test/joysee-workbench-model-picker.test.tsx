@@ -31,7 +31,7 @@ test("默认、小源与工作台按一级展示名分类，选项和按钮显�
     const host = dom.document.createElement("div");
     dom.document.body.append(host);
     const root = createRoot(host as unknown as Element);
-    const initialFeatures = useUserStore.getState().features;
+    const { user: initialUser, hydrated: initialHydrated, features: initialFeatures } = useUserStore.getState();
     const tier = (quality: string, imageResolution: string, price: number): ModelPriceTier => ({
         selector: { quality, imageResolution },
         resolution: "*",
@@ -103,7 +103,11 @@ test("默认、小源与工作台按一级展示名分类，选项和按钮显�
         if (mode === "agent") await act(() => dom.document.querySelector<HTMLButtonElement>('.canvas-model-picker-brand[aria-current="true"]')!.click());
     };
     try {
-        useUserStore.setState({ features: { ...initialFeatures, creditsEnabled: true } });
+        useUserStore.setState({
+            user: { id: "picker-member", username: "picker-member", displayName: "测试会员", role: "user", status: "active" },
+            hydrated: true,
+            features: { ...initialFeatures, creditsEnabled: true },
+        });
         for (const mode of ["default", "agent", "workbench"] as const) {
             await render(mode);
             expect(host.querySelector("button")?.textContent).toBe("T-image-2");
@@ -123,7 +127,7 @@ test("默认、小源与工作台按一级展示名分类，选项和按钮显�
         expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
     } finally {
         await act(() => root.unmount());
-        useUserStore.setState({ features: initialFeatures });
+        useUserStore.setState({ user: initialUser, hydrated: initialHydrated, features: initialFeatures });
         await dom.happyDOM.abort();
         for (const [key, descriptor] of original) {
             if (descriptor) Object.defineProperty(globalThis, key, descriptor);

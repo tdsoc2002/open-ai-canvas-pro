@@ -704,13 +704,32 @@ func userGroupSaveAudit(actor *model.User, group *model.UserGroup, channelIDs []
 	return newAdminAuditEvent(actor, "user_group.update", "user_group", group.ID, "更新用户分组", metadata)
 }
 
-// ModelCatalogForGuest 只开放默认分组的脱敏目录，不能用作任务或报价的身份上下文。
-func (s *Service) ModelCatalogForGuest() (*ModelCatalogResponse, error) {
+// ModelCatalogForGuest 只发布默认分组下可用的产品模型，同一产品的多条渠道合并展示。
+func (s *Service) ModelCatalogForGuest() (*GuestModelCatalogResponse, error) {
 	group, err := s.resolvedUserGroup(model.DefaultUserGroupCode)
 	if err != nil {
 		return nil, err
 	}
-	return s.ModelCatalog(&userGroupAccess{group: group}, nil)
+	channels, err := s.publicSystemChannelCatalog(&userGroupAccess{group: group}, nil)
+	if err != nil {
+		return nil, err
+	}
+	response := &GuestModelCatalogResponse{Source: "guest", Models: []GuestCatalogModel{}}
+	seen := make(map[string]bool)
+	for _, channel := range channels {
+		for _, item := range channel.Models {
+			if !item.Available {
+				continue
+			}
+			name := firstNonEmpty(strings.TrimSpace(item.DisplayName), "未分类")
+			id := item.Capability + ":" + name
+			if !seen[id] {
+				seen[id] = true
+				response.Models = append(response.Models, GuestCatalogModel{ID: id, DisplayName: name, Icon: item.Icon, Capability: item.Capability})
+			}
+		}
+	}
+	return response, nil
 }
 
 // ModelCatalogForUser 是 HTTP 目录入口：按登录用户的分组过滤渠道并换算价格。

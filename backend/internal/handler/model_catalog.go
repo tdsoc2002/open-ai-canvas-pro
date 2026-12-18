@@ -34,6 +34,7 @@ func registerChannelModelQuoteRoute(r *gin.RouterGroup, svc *service.Service) {
 func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerChannelModelQuoteRoute(r, svc)
 	r.GET("/model-catalog", func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
 		expectedUser := c.GetHeader("X-Canvas-Expected-User")
 		if sessionCookie(c) == "" && (expectedUser == "" || expectedUser == "guest") {
 			catalog, err := svc.ModelCatalogForGuest()

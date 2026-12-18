@@ -3,8 +3,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
-
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,14 @@ func registerAdminAPILogRoutes(r *gin.RouterGroup, svc *service.Service) {
 		if err != nil {
 			fail(c, http.StatusBadRequest, err)
 			return
+		}
+		if values, present := c.GetQueryArray("limit"); present {
+			size, err := strconv.Atoi(values[0])
+			if err != nil || size < 1 || size > 100 {
+				fail(c, http.StatusBadRequest, errors.New("limit 必须是 1–100 之间的整数"))
+				return
+			}
+			limit = size
 		}
 		result, err := svc.AdminMediaDeliveries(user, page, limit)
 		if err != nil {

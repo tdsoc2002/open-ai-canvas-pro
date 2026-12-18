@@ -408,34 +408,25 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		if _, paged := c.GetQuery("page"); paged || hasUserAssetPageFilters(c) {
-			page, pageSize, pageErr := parsePaginationQuery(c, 40)
-			if pageErr != nil {
-				fail(c, http.StatusBadRequest, pageErr)
-				return
-			}
-			var folderID *string
-			if value, present := c.GetQuery("folderId"); present {
-				folderID = &value
-			}
-			assets, pageErr := svc.UserAssetsPage(ownerKey, page, pageSize, service.UserAssetPageFilter{
-				Member: member,
-				Kind:   c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
-				Uncategorized: c.Query("uncategorized") == "1", Status: c.Query("status"), Query: c.Query("q"),
-			})
-			if pageErr != nil {
-				failService(c, pageErr)
-				return
-			}
-			ok(c, assets)
+		page, pageSize, err := parsePaginationQuery(c, 40)
+		if err != nil {
+			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		assets, err := svc.UserAssetSummaries(ownerKey)
+		var folderID *string
+		if value, present := c.GetQuery("folderId"); present {
+			folderID = &value
+		}
+		assets, err := svc.UserAssetsPage(ownerKey, page, pageSize, service.UserAssetPageFilter{
+			Member: member,
+			Kind:   c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
+			Uncategorized: c.Query("uncategorized") == "1", Status: c.Query("status"), Query: c.Query("q"),
+		})
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		ok(c, gin.H{"assets": assets})
+		ok(c, assets)
 	})
 	r.GET("/asset-folders", func(c *gin.Context) {
 		ownerKey, err := currentContentKey(c, svc)
@@ -761,15 +752,6 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"id": c.Param("id")})
 	})
-}
-
-func hasUserAssetPageFilters(c *gin.Context) bool {
-	for _, key := range []string{"pageSize", "kind", "category", "folderId", "uncategorized", "status", "q"} {
-		if _, present := c.GetQuery(key); present {
-			return true
-		}
-	}
-	return false
 }
 
 func okCanvasProject(c *gin.Context, project json.RawMessage) {

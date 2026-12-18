@@ -27,6 +27,18 @@ type ModelCatalogResponse struct {
 	Channels []PublicChannelCatalog `json:"channels"`
 }
 
+type GuestModelCatalogResponse struct {
+	Source string              `json:"source"`
+	Models []GuestCatalogModel `json:"models"`
+}
+
+type GuestCatalogModel struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+	Icon        string `json:"icon"`
+	Capability  string `json:"capability"`
+}
+
 // PublicModelAvailability is the historical signal shown next to a model
 // without changing the binary current availability decision above it.
 // Rate24h is nil for no-data or insufficient-sample windows.

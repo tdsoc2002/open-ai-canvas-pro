@@ -180,12 +180,16 @@ func TestChannelCostHTTPAuthorizationAndPublicProjection(t *testing.T) {
 		}
 		guest := call("", method, path, payload)
 		if method == http.MethodGet {
-			if guest.Code != http.StatusOK || !strings.Contains(guest.Body.String(), `"modelKey":"text-model"`) {
+			if w.Header().Get("Cache-Control") != "private, no-store" || guest.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal("session-dependent catalog must not be cached")
+			}
+			const lite = `"data":{"source":"guest","models":[{"id":"text:文本模型","displayName":"文本模型","icon":"","capability":"text"}]}`
+			if guest.Code != http.StatusOK || !strings.Contains(guest.Body.String(), lite) {
 				t.Fatalf("guest catalog: %d %s", guest.Code, guest.Body.String())
 			}
-			for _, field := range []string{"costPricing", "123456", "apiKey", "baseUrl"} {
-				if strings.Contains(guest.Body.String(), field) {
-					t.Fatalf("guest catalog leaked %s", field)
+			for _, field := range []string{`"modelKey":"text-model"`, `"capabilityConfig":`, `"priceTiers":`} {
+				if !strings.Contains(w.Body.String(), field) {
+					t.Fatalf("member catalog missing %s", field)
 				}
 			}
 		} else if guest.Code != http.StatusUnauthorized {
@@ -199,7 +203,7 @@ func TestChannelCostHTTPAuthorizationAndPublicProjection(t *testing.T) {
 	guestRequest.Header.Set("X-Canvas-Expected-User", "guest")
 	guestResponse := httptest.NewRecorder()
 	router.ServeHTTP(guestResponse, guestRequest)
-	if guestResponse.Code != http.StatusOK || !strings.Contains(guestResponse.Body.String(), `"modelKey":"text-model"`) {
+	if guestResponse.Code != http.StatusOK || !strings.Contains(guestResponse.Body.String(), `"id":"text:文本模型"`) {
 		t.Fatalf("guest expected identity should read catalog: %d %s", guestResponse.Code, guestResponse.Body.String())
 	}
 	staleGuestRequest := httptest.NewRequest(http.MethodGet, "/api/model-catalog", nil)

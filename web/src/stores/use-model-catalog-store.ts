@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { GuestCatalogModel } from "@/services/api/logical-models";
 
-// 仅保留当前会话的读取状态；模型数据仍由 config store 管理。
-export const useModelCatalogStore = create<{ status: "idle" | "loading" | "ready" | "error" }>(() => ({ status: "idle" }));
+// 游客目录仅供浏览；登录后的执行配置仍由 config store 管理。
+export const useModelCatalogStore = create<{ status: "idle" | "loading" | "ready" | "error"; guestModels: GuestCatalogModel[]; guestChoice?: GuestCatalogModel }>(() => ({ status: "idle", guestModels: [] }));

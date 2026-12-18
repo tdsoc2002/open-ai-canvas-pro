@@ -39,6 +39,7 @@ const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capab
 const { modelQuoteRequest } = await import("../../src/lib/model-pricing");
 const { createModelChannel, defaultConfig, encodeChannelModel, normalizeConfigSnapshot } = await import("../../src/stores/use-config-store");
 const { useUserStore } = await import("../../src/stores/use-user-store");
+const { useModelCatalogStore } = await import("../../src/stores/use-model-catalog-store");
 const { apiClient } = await import("../../src/services/api/request");
 const noop = () => {};
 afterAll(() => dom.happyDOM.abort());
@@ -76,6 +77,7 @@ for (const component of ["picker", "composer"] as const) {
             return { config: request, status: 200, statusText: "OK", headers: {}, data: { code: 0, data: { quote: { amountMicrocredits: 2000000, estimated: false } } } };
         };
         useUserStore.setState({ user: null, hydrated: true });
+        useModelCatalogStore.setState({ status: "ready", guestModels: [{ id: "video:游客可见视频模型", displayName: "游客可见视频模型", icon: "", capability: "video" }] });
         const host = document.createElement("div");
         document.body.append(host);
         const root = createRoot(host);
@@ -143,17 +145,17 @@ for (const component of ["picker", "composer"] as const) {
                     </MemoryRouter>,
                 ),
             );
-            expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe("游客可见视频模型");
+            expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).not.toBe("游客可见视频模型");
             expect(requests).toEqual([]);
-            if (component === "composer") expect(host.querySelector('button[data-slot="submit-button"]')?.getAttribute("aria-label")).toBe("Submit (estimated 1 credits)");
+            if (component === "composer") expect(host.querySelector('button[data-slot="submit-button"]')?.getAttribute("aria-label")).toBe("Submit");
             await act(async () => useUserStore.setState({ user: { id: "member", username: "member", displayName: "会员", role: "user", status: "active" } }));
+            expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe("游客可见视频模型");
             expect(requests.length).toBeGreaterThan(0);
             expect(requests.every((url) => url === "/model-catalog/quote")).toBe(true);
             const count = requests.length;
             await act(async () => useUserStore.setState({ user: null }));
             expect(requests).toHaveLength(count);
-            expect(host.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe("游客可见视频模型");
-            if (component === "composer") expect(host.querySelector('button[data-slot="submit-button"]')?.getAttribute("aria-label")).toBe("Submit (estimated 1 credits)");
+            if (component === "composer") expect(host.querySelector('button[data-slot="submit-button"]')?.getAttribute("aria-label")).toBe("Submit");
         } finally {
             await act(async () => root.unmount());
             queryClient.clear();

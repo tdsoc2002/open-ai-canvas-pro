@@ -37,6 +37,9 @@ func (s *Service) AdminChannelCatalogStatus(actor *model.User, channelID string)
 		return nil, err
 	}
 	channel, err := s.adminSystemChannel(channelID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, NotFound("系统渠道不存在")
+	}
 	if err != nil {
 		return nil, err
 	}

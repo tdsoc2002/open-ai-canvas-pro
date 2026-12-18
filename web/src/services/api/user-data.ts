@@ -94,10 +94,6 @@ export function getRemoteUserDataSnapshot() {
     return http.get<RemoteUserDataSnapshot>("/user-data/snapshot", { timeout: 15_000 }).then((snapshot) => ({ ...snapshot, projects: snapshot.projects.map(normalizeRemoteCanvasProject) }));
 }
 
-export function listRemoteAssets() {
-    return http.get<{ assets: RemoteUserDataSummary[] }>("/assets");
-}
-
 export function listRemoteAssetsPage(options: { page: number; pageSize: number; kind?: string; category?: string; folderId?: string; uncategorized?: boolean; status?: string; query?: string; signal?: AbortSignal }) {
     return http.get<RemoteAssetPage>("/assets", {
         signal: options.signal,

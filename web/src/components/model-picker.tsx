@@ -17,6 +17,7 @@ import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, sele
 import { useActiveTheme } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
+import { useAuthDialogStore } from "@/stores/use-auth-dialog-store";
 import { ModelLogo } from "@/components/model-logo";
 import { ModelTags } from "@/components/model-tags";
 import { referenceCapabilityTag } from "@/lib/model-tags";
@@ -43,6 +44,7 @@ type ModelPickerProps = {
     modelFilter?: (model: string) => boolean;
     /** 独立编辑或预览配置不读取当前会话的系统目录状态。 */
     catalogSource?: "session" | "provided";
+    onRestoreGuestCapability?: (capability: ModelCapability) => void;
     /** 调用方额外的不可选原因（例如短剧只能用平台模型）；返回非空串时选项置灰并显示原因。 */
     modelDisabledReason?: (model: string) => string;
     /** 窄宽度时渐进收纳触发器文案（全量→只留分组名→只留图标），由容器查询实现；仅画布 Agent 输入框启用。 */
@@ -79,6 +81,7 @@ export function ModelPicker({
     showConfiguredModelName = false,
     modelFilter,
     catalogSource = "session",
+    onRestoreGuestCapability,
     modelDisabledReason,
     adaptiveTrigger = false,
     videoDraftMode = false,
@@ -87,6 +90,9 @@ export function ModelPicker({
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const userId = useUserStore((state) => state.user?.id);
     const catalogStatus = useModelCatalogStore((state) => state.status);
+    const guestModels = useModelCatalogStore((state) => state.guestModels);
+    const browseGuestCatalog = catalogSource === "session" && !userId;
+    const guestChoice = useModelCatalogStore((state) => state.guestChoice);
     const pickerId = useId();
     // 双保险：即使 store merge 写出非法 theme，这里也兜底到 dark，避免 "reading 'node'" 崩溃
     const rawTheme = useActiveTheme();
@@ -108,7 +114,7 @@ export function ModelPicker({
     const options = useMemo(() => Array.from(new Set(selectableModelsByCapability(config, capability).filter((model) => Boolean(model) && (!modelFilter || modelFilter(model))))), [capability, config, modelFilter]);
     const usesSystemCatalog = catalogSource === "session" && (!config.channels.length || config.channels.some((channel) => channel.scope === "system"));
     const catalogRelevant = usesSystemCatalog && (!options.length || options.some((model) => resolveModelChannel(config, model).scope === "system"));
-    const catalogPending = catalogRelevant && Boolean(userId) && catalogStatus !== "ready";
+    const catalogPending = (browseGuestCatalog || (catalogRelevant && Boolean(userId))) && catalogStatus !== "ready";
     const catalogMessage = catalogStatus === "loading" ? "正在加载模型…" : catalogStatus === "error" ? (options.length ? "模型列表刷新失败，仍可选择已加载模型。" : "模型列表加载失败，请重试。") : "模型列表尚未加载，请重试。";
     const retryCatalog = () => {
         // 按需加载，避免静态模型展示也初始化整个用户会话模块。
@@ -128,12 +134,32 @@ export function ModelPicker({
     const creationVariant = variant === "creation";
     const compactGroup = compact ? optionGroups.find((group) => group.key === activeGroupKey) : undefined;
     const currentChannel = current ? resolveModelChannel(config, current) : undefined;
-    const currentName = current ? pickerModelDisplayName(config, current, showConfiguredModelName) : placeholder;
+    const guestCurrent = browseGuestCatalog && guestChoice?.capability === capability ? guestChoice : undefined;
+    const currentName = browseGuestCatalog ? guestCurrent?.displayName || placeholder : current ? pickerModelDisplayName(config, current, showConfiguredModelName) : placeholder;
     const selectedVideoDraft = videoDraftMode && current && videoDraftCapabilityFor(config, current);
     const optionName = selectedVideoDraft ? videoDraftOptionLabel(currentName) : currentName;
     const personalChannel = currentChannel && currentChannel.scope !== "system" && !selectedVideoDraft ? currentChannel.name : "";
     const currentOptionLabel = personalChannel ? `${optionName}（${personalChannel}）` : optionName;
     const triggerLabel = compact || creationVariant ? optionName : currentOptionLabel;
+
+    useEffect(() => {
+        if (!userId || !onRestoreGuestCapability || !guestChoice || catalogStatus !== "ready") return;
+        if (guestChoice.capability !== capability) {
+            onRestoreGuestCapability(guestChoice.capability);
+            return;
+        }
+        useModelCatalogStore.setState({ guestChoice: undefined });
+        const matching = optionGroups.find((group) => group.kind === "product" && group.label === guestChoice.displayName);
+        const model =
+            matching &&
+            compatibleModelInGroup(
+                config,
+                matching.models.flatMap((item) => item.models),
+                selectionRequirements,
+            );
+        if (model) onChange(model);
+        else setOpen(true);
+    }, [capability, catalogStatus, config, guestChoice, onChange, onRestoreGuestCapability, optionGroups, selectionRequirements, userId]);
 
     const updateAvailableSpace = useCallback(() => {
         const trigger = triggerRef.current;
@@ -223,7 +249,7 @@ export function ModelPicker({
     }, [activeGroupKey, availableHeight, open, popupOffsetY, popoverRef, preferBelow]);
 
     const setPickerOpen = (nextOpen: boolean) => {
-        if (nextOpen && !options.length && !catalogPending) onMissingConfig?.();
+        if (nextOpen && !browseGuestCatalog && !options.length && !catalogPending) onMissingConfig?.();
         if (nextOpen) window.dispatchEvent(new CustomEvent("model-picker-open", { detail: pickerId }));
         if (nextOpen) {
             updateAvailableSpace();
@@ -334,6 +360,7 @@ export function ModelPicker({
             </Fragment>
         );
     };
+    const browsableModels = browseGuestCatalog ? guestModels.filter((model) => !capability || model.capability === capability) : [];
     const content = (
         <div
             ref={menuRef}
@@ -348,7 +375,7 @@ export function ModelPicker({
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {options.length > 0 && catalogPending ? (
+            {!browseGuestCatalog && options.length > 0 && catalogPending ? (
                 <div className="canvas-model-picker-status" role="status">
                     <span>{catalogMessage}</span>
                     {catalogStatus !== "loading" ? (
@@ -358,7 +385,30 @@ export function ModelPicker({
                     ) : null}
                 </div>
             ) : null}
-            {optionGroups.length ? (
+            {browsableModels.length ? (
+                <div className="canvas-model-picker-brands" aria-label="可浏览的系统模型">
+                    {browsableModels.map((model) => (
+                        <button
+                            key={model.id}
+                            type="button"
+                            data-model-picker-item
+                            className="canvas-model-picker-brand"
+                            onClick={() => {
+                                useModelCatalogStore.setState({ guestChoice: model });
+                                setOpen(false);
+                                useAuthDialogStore.getState().openDialog();
+                            }}
+                        >
+                            <span className="canvas-model-picker-brand-icon">
+                                <ModelLogo icon={model.icon} size={16} />
+                            </span>
+                            <span className="canvas-model-picker-brand-copy">
+                                <strong>{model.displayName}</strong>
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            ) : !browseGuestCatalog && optionGroups.length ? (
                 compactGroup ? (
                     <>
                         <button type="button" data-model-picker-item className="canvas-model-picker-brand canvas-model-picker-compact-back" aria-label={`返回模型分类，当前分类：${compactGroup.label}`} onClick={returnToGroups}>
@@ -446,7 +496,7 @@ export function ModelPicker({
                 )
             ) : (
                 <div className="canvas-model-picker-empty" style={{ color: theme.node.muted }}>
-                    <span role={catalogPending ? "status" : undefined}>{catalogPending ? catalogMessage : emptyModelLabel(config, capability)}</span>
+                    <span role={catalogPending ? "status" : undefined}>{catalogPending ? catalogMessage : browseGuestCatalog ? "暂无可用模型" : emptyModelLabel(config, capability)}</span>
                     {catalogPending && catalogStatus !== "loading" ? (
                         <button type="button" className="canvas-model-picker-recovery" onClick={retryCatalog}>
                             重新加载
@@ -501,7 +551,7 @@ export function ModelPicker({
                 >
                     <span className="canvas-model-picker-label flex min-w-0 items-center">
                         <span className="canvas-model-picker-trigger-icon">
-                            <ModelLogo icon={current ? modelIcon(config, current) : undefined} size={20} />
+                            <ModelLogo icon={browseGuestCatalog ? guestCurrent?.icon : current ? modelIcon(config, current) : undefined} size={20} />
                         </span>
                         <span className="canvas-model-picker-trigger-text min-w-0 flex-1 truncate">
                             {adaptiveTrigger && personalChannel ? (
@@ -513,7 +563,7 @@ export function ModelPicker({
                                 triggerLabel
                             )}
                         </span>
-                        {showSelectedPrice && creditsEnabled ? <ModelPrice price={currentPrice} quote={userId ? routeQuote : undefined} /> : null}
+                        {showSelectedPrice && creditsEnabled && !browseGuestCatalog ? <ModelPrice price={currentPrice} quote={userId ? routeQuote : undefined} /> : null}
                     </span>
                     <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
                 </button>

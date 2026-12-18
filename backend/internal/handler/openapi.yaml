@@ -476,6 +476,7 @@ paths:
       responses:
         "200":
           description: data 包含 total、alerts 和 items。每条记录包含 taskId、phase、state、reason、attempts、updatedAt 和可选 nextAttemptAt。
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
   /admin/media-deliveries/{id}/retry:
@@ -2252,10 +2253,10 @@ paths:
         - sessionCookie: []
       summary: 获取创作端模型目录
       description: |
-        游客可读取默认用户分组允许的脱敏模型目录与参考价格；登录后按当前账号分组展示。
+        游客读取 source=guest 的产品模型列表，包含公开标识、名称、图标和能力分类。登录后按当前账号分组加载完整目录与价格。
         无 Cookie 时，X-Canvas-Expected-User 为空或为 guest 才按游客读取；其他预期身份与携带的无效会话仍执行身份校验。
         目录浏览不授予生成权限，报价、能力筛选和任务接口继续要求登录。
-        固定 source=system，channels 直接来自系统渠道下的模型列表，models 为空数组；不反查逻辑模型。
+        登录后 source=system，channels 直接来自系统渠道下的模型列表，models 为空数组；不反查逻辑模型。
         一级跨渠道按 displayName 分组，二级显示 channelLabel；模型请求仍使用 channelId + modelKey 定位。
         channelLabel 是后台渠道模型创建和更新时配置的渠道展示名，去除首尾空白后最多 80 字，空字符串表示使用所属渠道名称。
         description 是后台渠道模型创建和更新时填写的公开模型描述，去除首尾空白后最多 500 字；空字符串表示未填写。
@@ -2276,11 +2277,28 @@ paths:
                     type: string
                   data:
                     type: object
-                    required: [source, models, channels]
+                    required: [source, models]
+                    oneOf:
+                      - required: [channels]
+                        properties:
+                          source: { enum: [system] }
+                      - properties:
+                          source: { enum: [guest] }
+                          models:
+                            type: array
+                            items:
+                              type: object
+                              required: [id, displayName, icon, capability]
+                              additionalProperties: false
+                              properties:
+                                id: { type: string, description: 产品浏览标识 }
+                                displayName: { type: string }
+                                icon: { type: string }
+                                capability: { enum: [text, image, video, audio] }
                     properties:
                       source:
                         type: string
-                        enum: [system]
+                        enum: [system, guest]
                       models:
                         type: array
                         items:
@@ -3651,6 +3669,7 @@ paths:
           description: 信封 data 包含 models 字符串数组、可选 readAt 和 stale；从未读取时 models 为空且无 readAt，连接或凭据变化后 stale 为 true
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
   /admin/channels/{id}/models/fetch:
     post:
       tags: [admin]
@@ -5187,6 +5206,15 @@ paths:
     get:
       tags: [assets]
       summary: 用户素材库
+      description: 仅列出符合素材库收录规则的素材。data 包含 assets、page、pageSize、total、hasMore 和分类计数。
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          description: 每页条数，超过 120 时按 120 处理。
+          schema: { type: integer, minimum: 1, default: 40 }
       responses:
         "200":
           $ref: "#/components/responses/Envelope"

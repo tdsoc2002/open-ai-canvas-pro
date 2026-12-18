@@ -1,6 +1,6 @@
 import { getFeatureAvailability, type AuthSessionPayload } from "@/services/api/auth";
 import { projectImageParameters, imageParametersForSpec } from "./image-parameters";
-import { getModelCatalog, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog, type PublicLogicalModel } from "@/services/api/logical-models";
+import { getGuestModelCatalog, getModelCatalog, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog, type PublicLogicalModel } from "@/services/api/logical-models";
 import { appQueryClient } from "@/lib/query-client";
 import { getTeam } from "@/services/api/teams";
 import { teamKeys } from "./team-query-keys";
@@ -46,7 +46,7 @@ let catalogInitialConfig: typeof defaultConfig | undefined;
 function resetModelCatalog() {
     catalogRequest = undefined;
     catalogInitialConfig = undefined;
-    useModelCatalogStore.setState({ status: "idle" });
+    useModelCatalogStore.setState({ status: "idle", guestModels: [] });
 }
 
 export function suspendUserSession() {
@@ -64,6 +64,7 @@ export async function applyUserSession(payload: AuthSessionPayload, expectedSess
     resetModelCatalog();
     const previousUserId = useUserStore.getState().user?.id || "";
     const nextUserId = payload.user?.id || "";
+    if (previousUserId && previousUserId !== nextUserId) useModelCatalogStore.setState({ guestChoice: undefined });
     useUserStore.getState().setHydrated(false);
     // Query key 不携带用户 ID；身份变化时必须取消并清空旧账号请求，避免跨账号复用内存数据。
     if (previousUserId !== nextUserId) appQueryClient.clear();
@@ -152,6 +153,7 @@ async function hydrateUserSessionData(payload: AuthSessionPayload, generation: n
     if (userId) {
         await initializeRemoteUserDataSession(userId);
     } else {
+        if (useConfigStore.getState().config.channels.length) useConfigStore.getState().mergeSystemChannels([]);
         resetRemoteUserDataSync();
     }
 
@@ -194,6 +196,13 @@ export function refreshSystemChannels(): Promise<void> {
     useModelCatalogStore.setState({ status: "loading" });
     const promise = (async () => {
         try {
+            if (!userId) {
+                const catalog = await getGuestModelCatalog();
+                if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
+                if (catalog.source !== "guest" || !Array.isArray(catalog.models)) throw new Error("游客模型目录响应无效");
+                useModelCatalogStore.setState({ status: "ready", guestModels: catalog.models });
+                return;
+            }
             const catalog = await getModelCatalog();
             if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
             const channels = modelCatalogChannels(catalog);
