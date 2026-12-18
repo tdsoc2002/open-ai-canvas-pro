@@ -1927,6 +1927,10 @@
         }
     }
 
+    :root {
+        --workspace-topbar-height: 56px;
+    }
+
     .app-user-workspace {
         /* 页面、导航和内容共用默认背景；用户皮肤仍可覆盖语义源。 */
         --workspace-canvas: var(--background);
@@ -1948,7 +1952,6 @@
         --workspace-sidebar-collapsed-width: 64px;
         --workspace-shell-gutter: 0px;
         --workspace-card-gap: 0px;
-        --workspace-topbar-height: 56px;
         background-color: var(--workspace-page);
     }
 

@@ -356,9 +356,9 @@ export function WorkspaceWalletModal({
                             ) : null}
                             {hasStorageUsage ? (
                                 <div className={`workspace-wallet-sidebar-storage is-${storageMeter.tone}${creditsEnabled ? " has-divider" : ""}`}>
-                                    <div className="workspace-wallet-sidebar-storage-head">
-                                        <span>{isZh ? "存储容量" : t("account.wallet.storage")}</span>
-                                        <span className="workspace-wallet-sidebar-storage-nums">
+                                    <div className="workspace-wallet-sidebar-storage-head flex-wrap">
+                                        <span className="whitespace-nowrap">{isZh ? "存储容量" : t("account.wallet.storage")}</span>
+                                        <span className="workspace-wallet-sidebar-storage-nums whitespace-nowrap">
                                             {storageMeter.usedLabel} / {storageMeter.totalLabel}
                                         </span>
                                     </div>

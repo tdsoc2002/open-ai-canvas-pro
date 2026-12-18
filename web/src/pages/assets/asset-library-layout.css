@@ -88,6 +88,10 @@
     font-size: inherit;
 }
 
+.assets-cover .assets-cover-text {
+    padding-block-start: calc(var(--space-8) + var(--space-1));
+}
+
 :root .app-user-workspace .assets-library-page .assets-library-header > .collection-toolbar {
     flex: 0 1 auto;
     max-width: 100%;
@@ -209,6 +213,10 @@
 
     .assets-library-header .assets-header-action-buttons {
         justify-content: flex-start;
+    }
+
+    .assets-type-filter .collection-filter-options {
+        flex-wrap: wrap;
     }
 
     .assets-library-page .collection-toolbar-controls > .ant-input-affix-wrapper {

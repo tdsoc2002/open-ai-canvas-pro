@@ -643,6 +643,12 @@
     margin-top: var(--space-3);
 }
 
+@media (width < 640px) {
+    :root:has(.canvas-agent-launcher[data-near-right-edge]:not([aria-hidden="true"])) .settings-content .space-credit-home {
+        margin-inline-end: var(--space-16);
+    }
+}
+
 .app-workspace-topbar-credit-pill.space-credit-pill {
     max-width: min(42vw, 28rem);
     min-width: 0;

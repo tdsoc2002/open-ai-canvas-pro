@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ClipboardEvent, DragEvent, KeyboardEvent, TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -516,12 +516,14 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         ...(style || {}),
         caretColor: style?.color || theme.node.text,
     } as CSSProperties;
+    const menuListId = useId();
     const menuAnchor = useRichEditor ? editorRef.current : textareaRef.current;
     const menu =
         !readOnly && mention && (mention.fromShelf || availableReferences.length > 0) && menuAnchor ? (
             <MentionMenu
                 // 换到另一个 @ 时重置分类和高亮。
                 key={mention.start}
+                listId={menuListId}
                 anchor={menuAnchor}
                 connectedReferences={activeMentionCanvasReferences}
                 assetReferences={mentionAssetReferences}
@@ -544,6 +546,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     ref={editorRef}
                     role="textbox"
                     aria-multiline="true"
+                    aria-controls={menu ? menuListId : undefined}
                     aria-label={props["aria-label"]}
                     aria-placeholder={props.placeholder}
                     data-placeholder={showRichPlaceholder ? props.placeholder : undefined}
@@ -726,6 +729,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     else if (forwardedRef) forwardedRef.current = node;
                 }}
                 value={compositionValue ?? value}
+                aria-controls={menu ? menuListId : undefined}
                 className={`${className || ""} relative z-10`}
                 style={{ ...mergedStyle, height: "100%", minHeight: 0, maxHeight: "100%", overflowY: "auto", overflowX: "hidden" }}
                 onChange={(event) => {

@@ -344,6 +344,7 @@ for (const inModal of [true, false]) {
             await act(async () =>
                 root.render(
                     <MentionMenu
+                        listId="qa-mention-list"
                         anchor={anchor}
                         connectedReferences={[reference]}
                         assetReferences={[]}
@@ -363,6 +364,8 @@ for (const inModal of [true, false]) {
             expect(menu.parentElement).toBe(inModal ? container : document.body);
             expect(menu.classList.contains("pointer-events-auto")).toBe(true);
             const search = menu.querySelector("input")!;
+            expect(search.getAttribute("aria-controls")).toBe("qa-mention-list");
+            const option = menu.querySelector<HTMLElement>("[role='listbox'] [role='option']")!;
             search.focus();
             expect(document.activeElement).toBe(search);
             expect(inModal ? container.contains(document.activeElement) : true).toBe(true);
@@ -371,6 +374,9 @@ for (const inModal of [true, false]) {
                 search.dispatchEvent(new dom.Event("input", { bubbles: true }));
             });
             expect(query).toBe("角色");
+            await act(async () => search.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+            expect(search.getAttribute("aria-activedescendant")).toBe(option.id);
+            expect(anchor.getAttribute("aria-activedescendant")).toBe(option.id);
             await act(async () => menu.querySelector<HTMLButtonElement>(".canvas-resource-mention-item")!.dispatchEvent(new dom.PointerEvent("pointerdown", { bubbles: true, cancelable: true })));
             expect(selected).toEqual(["asset-1"]);
         } finally {

@@ -539,7 +539,7 @@ function TaskHistory() {
                             />
                             <Button
                                 type="text"
-                                aria-label={t("library.tasks.gallery.oldestFirst")}
+                                aria-label={t(oldestFirst ? "library.tasks.gallery.oldestFirst" : "library.tasks.gallery.newestFirst")}
                                 aria-pressed={oldestFirst}
                                 title={t(oldestFirst ? "library.tasks.gallery.oldestFirst" : "library.tasks.gallery.newestFirst")}
                                 icon={oldestFirst ? <ArrowUp /> : <ArrowDown />}

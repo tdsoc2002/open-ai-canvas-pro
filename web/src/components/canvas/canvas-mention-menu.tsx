@@ -49,6 +49,7 @@ function folderEntry(category: AssetCategory, label: string, count: number): Men
 }
 
 export function MentionMenu({
+    listId,
     anchor,
     connectedReferences,
     assetReferences,
@@ -62,6 +63,7 @@ export function MentionMenu({
     onSelect,
     labels,
 }: {
+    listId: string;
     /** 非画布场景（如图片区域）复用菜单时替换分组名和搜索提示。 */
     labels?: { connected?: string; search?: string };
     anchor: HTMLElement;
@@ -139,6 +141,13 @@ export function MentionMenu({
     const activeKey = active && active.query === query && active.category === category ? active.key : null;
     const activeIndex = activeKey ? entries.findIndex((entry) => entry.key === activeKey) : -1;
     const activeEntry = activeIndex >= 0 ? entries[activeIndex] : undefined;
+    const activeId = activeEntry ? `${listId}-${activeEntry.key}` : undefined;
+
+    useLayoutEffect(() => {
+        if (!activeId) return;
+        anchor.setAttribute("aria-activedescendant", activeId);
+        return () => anchor.removeAttribute("aria-activedescendant");
+    }, [activeId, anchor]);
 
     // 换分类或查询词后从顶部看起；键盘高亮再按需滚进视野。
     useLayoutEffect(() => {
@@ -232,7 +241,7 @@ export function MentionMenu({
         else gridElementsRef.current.delete(key);
     };
     const renderEntry = (entry: MentionMenuEntry, layout: MentionMenuSection["layout"]) => {
-        const entryProps = { active: entry.key === activeKey, activeRef: activeElementRef, onPointerMove: hoverEntry(entry) };
+        const entryProps = { id: `${listId}-${entry.key}`, active: entry.key === activeKey, activeRef: activeElementRef, onPointerMove: hoverEntry(entry) };
         if (entry.type === "folder") return <MentionFolderRow key={entry.key} entry={entry} onOpen={(next) => openCategory(next, "pointer")} {...entryProps} />;
         if (layout === "grid") return <MentionReferenceCard key={entry.key} reference={entry.reference} onSelect={selectReference} {...entryProps} />;
         return <MentionReferenceRow key={entry.key} reference={entry.reference} onSelect={selectReference} {...entryProps} />;
@@ -276,6 +285,10 @@ export function MentionMenu({
                     value={query}
                     placeholder={labels?.search ?? t("canvasB.mention.searchPlaceholder")}
                     aria-label={t("canvasB.mention.searchLabel")}
+                    role="combobox"
+                    aria-expanded="true"
+                    aria-controls={listId}
+                    aria-activedescendant={activeId}
                     onChange={(event) => onQueryChange(event.target.value)}
                     onPointerDown={(event) => event.stopPropagation()}
                     onKeyDown={(event) => {
@@ -296,7 +309,9 @@ export function MentionMenu({
                         <small>{entries.length}</small>
                     </button>
                 ) : null}
-                {entries.length ? visibleSections.map(renderSection) : <div className="canvas-resource-mention-empty">{t("canvasB.mention.noMatches")}</div>}
+                <div id={listId} role="listbox" aria-label={t("canvasB.mention.searchLabel")}>
+                    {entries.length ? visibleSections.map(renderSection) : <div className="canvas-resource-mention-empty">{t("canvasB.mention.noMatches")}</div>}
+                </div>
             </div>
         </div>,
         // Keep the popup inside the dialog's focus and pointer-event boundary.
@@ -305,6 +320,7 @@ export function MentionMenu({
 }
 
 type MentionEntryProps = {
+    id: string;
     active: boolean;
     activeRef: RefObject<HTMLButtonElement | null>;
     onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void;
@@ -319,13 +335,16 @@ function selectOnPress(reference: CanvasResourceReference, onSelect: (reference:
     };
 }
 
-function MentionReferenceRow({ reference, active, activeRef, onPointerMove, onSelect }: MentionEntryProps & { reference: CanvasResourceReference; onSelect: (reference: CanvasResourceReference) => void }) {
+function MentionReferenceRow({ id, reference, active, activeRef, onPointerMove, onSelect }: MentionEntryProps & { reference: CanvasResourceReference; onSelect: (reference: CanvasResourceReference) => void }) {
     const { t } = useTranslation();
     const select = selectOnPress(reference, onSelect);
     return (
         <button
             ref={active ? activeRef : null}
             type="button"
+            id={id}
+            role="option"
+            tabIndex={-1}
             className={`canvas-resource-mention-item ${reference.kind === "skill" ? "is-skill" : ""} ${active ? "is-active" : ""}`}
             data-asset-kind={reference.assetKind}
             aria-selected={active}
@@ -362,12 +381,15 @@ function MentionReferenceRow({ reference, active, activeRef, onPointerMove, onSe
     );
 }
 
-function MentionReferenceCard({ reference, active, activeRef, onPointerMove, onSelect }: MentionEntryProps & { reference: CanvasResourceReference; onSelect: (reference: CanvasResourceReference) => void }) {
+function MentionReferenceCard({ id, reference, active, activeRef, onPointerMove, onSelect }: MentionEntryProps & { reference: CanvasResourceReference; onSelect: (reference: CanvasResourceReference) => void }) {
     const select = selectOnPress(reference, onSelect);
     return (
         <button
             ref={active ? activeRef : null}
             type="button"
+            id={id}
+            role="option"
+            tabIndex={-1}
             className={`canvas-resource-mention-card ${active ? "is-active" : ""}`}
             data-asset-kind={reference.assetKind}
             aria-selected={active}
@@ -391,11 +413,14 @@ function MentionReferenceCard({ reference, active, activeRef, onPointerMove, onS
     );
 }
 
-function MentionFolderRow({ entry, active, activeRef, onPointerMove, onOpen }: MentionEntryProps & { entry: Extract<MentionMenuEntry, { type: "folder" }>; onOpen: (category: AssetCategory) => void }) {
+function MentionFolderRow({ id, entry, active, activeRef, onPointerMove, onOpen }: MentionEntryProps & { entry: Extract<MentionMenuEntry, { type: "folder" }>; onOpen: (category: AssetCategory) => void }) {
     return (
         <button
             ref={active ? activeRef : null}
             type="button"
+            id={id}
+            role="option"
+            tabIndex={-1}
             className={`canvas-resource-mention-folder ${active ? "is-active" : ""}`}
             aria-selected={active}
             onMouseDown={(event) => event.preventDefault()}

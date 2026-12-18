@@ -157,8 +157,8 @@ export default function DiagnosticsPanel({ isAdmin, taskId, projectId }: Diagnos
 function DiagnosticMetric({ label, value }: { label: string; value: string }) {
     return (
         <div className="min-w-0 px-3 first:pl-0 last:pr-0">
-            <div className="truncate text-[var(--fs-tiny)] text-foreground/45">{label}</div>
-            <div className="mt-1 truncate text-sm font-semibold tabular-nums text-foreground/78">{value}</div>
+            <div className="text-[var(--fs-tiny)] text-foreground/45 [overflow-wrap:anywhere]">{label}</div>
+            <div className="mt-1 text-sm font-semibold tabular-nums text-foreground/78 [overflow-wrap:anywhere]">{value}</div>
         </div>
     );
 }

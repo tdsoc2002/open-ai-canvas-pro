@@ -225,7 +225,7 @@ export function CreationHistoryDrawer({
                                                 placement="bottomRight"
                                                 open={menuOpenId === conversation.id}
                                                 onOpenChange={(open) => setMenuOpenId(open ? conversation.id : null)}
-                                                overlayClassName="creation-history-menu-overlay"
+                                                classNames={{ root: "creation-history-menu-overlay" }}
                                                 menu={{
                                                     items: [
                                                         { key: "rename", label: t("create.history.rename"), icon: <Pencil /> },

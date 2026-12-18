@@ -2,6 +2,7 @@ import { App, Button, ColorPicker, Dropdown, Input, Popover } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { Editor, JSONContent } from "@tiptap/core";
@@ -372,22 +373,26 @@ function TextEditorToolbar({ editor }: { editor: Editor | null }) {
                 </span>
             </Popover>
             <ToolbarDivider />
-            <Tooltip title="文字颜色">
-                <ColorPicker value={String(editor?.getAttributes("textStyle").color || theme.node.text)} onChangeComplete={(color) => editor?.chain().focus().setColor(color.toHexString()).run()}>
-                    <button type="button" className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8" aria-label="文字颜色">
-                        <span className="border-b-2 px-0.5" style={{ borderColor: String(editor?.getAttributes("textStyle").color || theme.node.text) }}>
-                            A
-                        </span>
-                    </button>
-                </ColorPicker>
-            </Tooltip>
-            <Tooltip title="高亮颜色">
-                <ColorPicker value={String(editor?.getAttributes("highlight").color || "#fde68a")} onChangeComplete={(color) => editor?.chain().focus().toggleHighlight({ color: color.toHexString() }).run()}>
-                    <button type="button" className="grid size-8 shrink-0 place-items-center rounded-md outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8" aria-label="高亮颜色">
-                        <Highlighter className="size-3.5" />
-                    </button>
-                </ColorPicker>
-            </Tooltip>
+            <AntTooltip title="文字颜色" trigger={["hover", "focus"]}>
+                <span className="inline-flex shrink-0">
+                    <ColorPicker value={String(editor?.getAttributes("textStyle").color || theme.node.text)} onChangeComplete={(color) => editor?.chain().focus().setColor(color.toHexString()).run()}>
+                        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8" aria-label="文字颜色">
+                            <span className="border-b-2 px-0.5" style={{ borderColor: String(editor?.getAttributes("textStyle").color || theme.node.text) }}>
+                                A
+                            </span>
+                        </button>
+                    </ColorPicker>
+                </span>
+            </AntTooltip>
+            <AntTooltip title="高亮颜色" trigger={["hover", "focus"]}>
+                <span className="inline-flex shrink-0">
+                    <ColorPicker value={String(editor?.getAttributes("highlight").color || "#fde68a")} onChangeComplete={(color) => editor?.chain().focus().toggleHighlight({ color: color.toHexString() }).run()}>
+                        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-md outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8" aria-label="高亮颜色">
+                            <Highlighter className="size-3.5" />
+                        </button>
+                    </ColorPicker>
+                </span>
+            </AntTooltip>
             <Dropdown
                 trigger={["click"]}
                 placement="bottomRight"

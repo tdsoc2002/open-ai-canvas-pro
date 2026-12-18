@@ -377,8 +377,8 @@ export default function DramaCreatePage() {
             <WorkspacePage fluid scroll={false}>
                 <div className="drama-root drama-compose-empty">
                     <header className="drama-compose-head">
-                        <Link to="/projects">
-                            <Button type="text" shape="circle" icon={<ArrowLeft className="size-4" />} aria-label="返回作品列表" />
+                        <Link to="/projects" className="product-icon-button" aria-label="返回作品列表">
+                            <ArrowLeft className="size-4" aria-hidden="true" />
                         </Link>
                         <h1>新建短剧</h1>
                     </header>
@@ -456,8 +456,8 @@ export default function DramaCreatePage() {
                 {/* 左：小说目录 */}
                 <aside className="drama-compose-novel">
                     <header className="drama-compose-head">
-                        <Link to="/projects">
-                            <Button type="text" shape="circle" icon={<ArrowLeft className="size-4" />} aria-label="返回作品列表" />
+                        <Link to="/projects" className="product-icon-button" aria-label="返回作品列表">
+                            <ArrowLeft className="size-4" aria-hidden="true" />
                         </Link>
                         <h1>{draftId ? "编辑草稿" : "新建短剧"}</h1>
                         <Button size="small" type="text" className="!ml-auto" onClick={reset}>

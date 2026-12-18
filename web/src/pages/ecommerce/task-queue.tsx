@@ -62,7 +62,7 @@ export function EcommerceTaskQueue({ onView, activeCount = 0 }: { onView: (proje
             onOpenChange={setOpen}
             placement="bottomRight"
             trigger="click"
-            overlayClassName="commerce-queue-popover"
+            classNames={{ root: "commerce-queue-popover" }}
             content={
                 <div className="commerce-queue-panel">
                     <header>

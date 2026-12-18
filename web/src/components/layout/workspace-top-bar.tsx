@@ -54,8 +54,8 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
 
     return (
         <header className="app-workspace-topbar">
-            <div className="app-workspace-topbar-start">
-                <div className="app-workspace-topbar-identity">
+            <div className="app-workspace-topbar-start max-sm:!gap-1">
+                <div className="app-workspace-topbar-identity max-sm:!gap-0">
                     <Link to="/" onClick={onNavigate} className="app-workspace-topbar-brand" aria-label={t("shell.brandHome", { brand: brandName })}>
                         <BrandLogoFrame className={cn("app-workspace-brand-mark grid shrink-0 place-items-center", !logoConfigured && "is-builtin")} logoClassName="size-5 object-contain" alt="" fallback={<BrandMark size={18} />} />
                         <span className="app-workspace-brand-wordmark truncate">{brandName}</span>
@@ -65,7 +65,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
                     </button>
                 </div>
                 {pageTitle ? (
-                    <div className="app-workspace-topbar-breadcrumb">
+                    <div className="app-workspace-topbar-breadcrumb max-sm:shrink-0">
                         <span className="truncate" aria-current="page">
                             {pageTitle}
                         </span>
@@ -100,7 +100,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
                         )}
                     </div>
                 )}
-                <div className="app-workspace-topbar-utilities">
+                <div className="app-workspace-topbar-utilities shrink-0">
                     <LanguageMenu />
                     {user ? <TopbarFeedbackButton /> : null}
                     {user ? <SystemAnnouncementCenter key={user.id} userId={user.id} className="app-workspace-topbar-icon-button" autoOpen includeTeamInvitations={teamsEnabled} /> : null}
