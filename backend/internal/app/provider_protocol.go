@@ -68,16 +68,8 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 	if taskID == "" && adapter.Metadata().ID == tack2aiImageUpscaleProtocol && len(request.Images) == 1 && !strings.HasPrefix(request.Images[0].URL, "https://") {
 		return nil, errors.New("源图片需要源点动力可读取的 HTTPS 地址")
 	}
-	if isTencentVODProtocol(adapter.Metadata().ID) {
-		var err error
-		if taskID == "" && adapter.Metadata().ID == tencentVODImageProtocol {
-			err = prepareTencentVODImageRequest(&input.Config, &request, input.ImageCapability)
-		} else if taskID == "" {
-			err = prepareTencentVODRequest(&input.Config, &request)
-		} else {
-			err = setTencentVODRequestScope(&input.Config, &request)
-		}
-		if err != nil {
+	if taskID != "" && isTencentVODProtocol(adapter.Metadata().ID) {
+		if err := setTencentVODRequestScope(&input.Config, &request); err != nil {
 			return nil, err
 		}
 	}
@@ -132,6 +124,16 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 					request.Output = protocol.OutputOptions{Resolution: resolution}
 					delete(request.Extra, "videoSeconds")
 				}
+			}
+		}
+		switch adapter.Metadata().ID {
+		case string(model.ChannelInterfaceTencentVODVS):
+			if err := prepareTencentVODRequest(&input.Config, &request); err != nil {
+				return nil, err
+			}
+		case tencentVODImageProtocol:
+			if err := prepareTencentVODImageRequest(&input.Config, &request, input.ImageCapability); err != nil {
+				return nil, err
 			}
 		}
 		seedanceOptions := request.ProviderOptions[string(model.ChannelInterfaceVolcengineArkSeedance25)]
@@ -230,6 +232,14 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 	return runVideoPollLoop(ctx, taskID, policy, func(ctx context.Context) (videoPollOutcome, error) {
 		state, err := pollProtocolTask(ctx, input.Config, adapter, request, taskID)
 		if err != nil {
+			if detached && input.Mode == "image" && adapter.Metadata().ID == tencentVODImageProtocol {
+				if retry, notFound := retryableVideoPollError(ctx, err); retry && !notFound && !isTransientResponseDecodeError(err) {
+					return videoPollOutcome{}, providerStatePendingError{
+						TaskID: taskID, Cause: err, Detached: true, Stage: "上游生图回查暂时异常，等待再次查询",
+						PollDelay: max(detachedProviderPollDelay, providerRetryAfter(err)),
+					}
+				}
+			}
 			return videoPollOutcome{}, err
 		}
 		switch state.Status {
@@ -311,7 +321,7 @@ func pollProtocolTask(ctx context.Context, config providerConfig, adapter protoc
 	if err != nil {
 		return protocol.PollResult{}, err
 	}
-	receipt := protocolHTTPReceipt{parse: func(body []byte) (protocol.CreateResult, error) {
+	receipt := protocolHTTPReceipt{protocolID: adapter.Metadata().ID, parse: func(body []byte) (protocol.CreateResult, error) {
 		state, err := adapter.ParsePoll(ctx, poll, body)
 		if err == nil && state.TaskID != "" && state.TaskID != taskID {
 			return protocol.CreateResult{}, errors.New("上游回查返回了不匹配的任务 ID，请核对原任务")

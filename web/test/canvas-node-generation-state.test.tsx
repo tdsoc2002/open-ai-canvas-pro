@@ -229,9 +229,17 @@ describe("画布节点失败态按下一步动作分类", () => {
 
     test("后端确认失败才建议重新生成", () => {
         const markup = renderNode({ status: "error", taskId: "task", taskStatus: "failed", errorDetails: "模型服务处理失败，请稍后重试或换用其他模型。" });
-        expect(markup).toContain("生成失败");
+        expect(markup).toContain("生成未完成");
         expect(markup).toContain("重新生成");
         expect(markup).not.toContain("重新获取");
+    });
+
+    test("提示词审核直接展示原因和修改建议", () => {
+        const markup = renderNode({ status: "error", taskId: "task", taskStatus: "failed", errorDetails: "提示词未通过内容审核。请检查是否有错别字或容易引起误解的用词，修改后重新生成。" }, CanvasNodeType.Video);
+        expect(markup).toContain("提示词未通过内容审核");
+        expect(markup).toContain("错别字");
+        expect(markup).not.toContain("生成失败");
+        expect(markup).not.toContain("积分");
     });
 
     test("可重新获取的判定只认后端没确认失败的任务", () => {

@@ -13,6 +13,7 @@ import (
 
 const tencentVODImageProtocol = "tencent-vod-og"
 const tencentVODBanana3Model = "gemini-nano-banana-3"
+const tencentVODImageMaxInlineBytes = 7_000_000
 
 var tencentVODBanana3Ratios = []string{"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
 var tencentVODBanana3Resolutions = []string{"1K", "2K", "4K", "8K"}
@@ -133,21 +134,9 @@ func prepareTencentVODImageRequest(config *providerConfig, request *protocol.Gen
 		additional["background"] = "transparent"
 	}
 	output["OutputFormat"] = "png"
-	files := make([]map[string]string, 0, len(request.Images))
-	masks := 0
-	for _, item := range request.Images {
-		file, err := tencentVODImageFile(item)
-		if err != nil {
-			return err
-		}
-		if item.Role == "mask" {
-			masks++
-			file["ReferenceType"] = "mask"
-		}
-		files = append(files, file)
-	}
-	if masks > 1 || (masks == 1 && len(files) == 1) {
-		return InvalidModelSelection("腾讯 VOD OG 蒙版编辑必须提供源图片和一张蒙版")
+	files, err := tencentVODImageFiles(request.Images, true)
+	if err != nil {
+		return err
 	}
 	prompt := strings.TrimSpace(request.Prompt)
 	if prompt == "" && len(files) == 0 {
@@ -201,19 +190,11 @@ func prepareTencentVODBanana3Request(config *providerConfig, request *protocol.G
 	if prompt != "" {
 		body["Prompt"] = prompt
 	}
-	if len(request.Images) > 0 {
-		files := make([]map[string]string, 0, len(request.Images))
-		for _, item := range request.Images {
-			if item.Role == "mask" {
-				return InvalidModelSelection("腾讯 VOD Nano Banana 3 使用提示词和参考图进行局部编辑")
-			}
-			file, err := tencentVODImageFile(item)
-			if err != nil {
-				return err
-			}
-			file["Category"] = "Image"
-			files = append(files, file)
-		}
+	files, err := tencentVODImageFiles(request.Images, false)
+	if err != nil {
+		return err
+	}
+	if len(files) > 0 {
 		body["FileInfos"] = files
 	}
 	additional := map[string]string{}
@@ -277,22 +258,49 @@ func tencentVODImagePriceTier(width, height int) string {
 	return ""
 }
 
-func tencentVODImageFile(item protocol.MediaReference) (map[string]string, error) {
+func tencentVODImageFiles(images []protocol.MediaReference, allowMask bool) ([]map[string]string, error) {
+	files := make([]map[string]string, 0, len(images))
+	inlineBytes, masks := 0, 0
+	for _, item := range images {
+		isMask := item.Role == "mask"
+		if isMask && !allowMask {
+			return nil, InvalidModelSelection("腾讯 VOD Nano Banana 3 使用提示词和参考图进行局部编辑")
+		}
+		file, size, err := tencentVODImageFile(item)
+		if err != nil {
+			return nil, err
+		}
+		inlineBytes += size
+		if inlineBytes > tencentVODImageMaxInlineBytes {
+			return nil, InvalidModelSelection("腾讯 VOD 内嵌参考图和蒙版合计不能超过 7 MB，请减小图片大小或使用公网素材链接")
+		}
+		if isMask {
+			masks++
+			file["ReferenceType"] = "mask"
+		}
+		files = append(files, file)
+	}
+	if masks > 1 || (masks == 1 && len(files) == 1) {
+		return nil, InvalidModelSelection("腾讯 VOD OG 蒙版编辑必须提供源图片和一张蒙版")
+	}
+	return files, nil
+}
+
+func tencentVODImageFile(item protocol.MediaReference) (map[string]string, int, error) {
 	if address := strings.TrimSpace(item.URL); address != "" {
 		parsed, err := ValidateOutboundURL(address)
 		if err == nil && parsed.Fragment == "" {
-			return map[string]string{"Type": "Url", "Url": parsed.String()}, nil
+			return map[string]string{"Type": "Url", "Url": parsed.String()}, 0, nil
 		}
-		return nil, InvalidModelSelection("腾讯 VOD 参考素材须为可公网访问的图片链接")
+		return nil, 0, InvalidModelSelection("腾讯 VOD 参考素材须为可公网访问的图片链接")
 	}
 	prefix, data, ok := strings.Cut(item.DataURL, ",")
-	maxBytes := 7 * 1024 * 1024
 	if ok && slices.Contains([]string{"data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64"}, strings.ToLower(prefix)) &&
-		data != "" && len(data) <= base64.StdEncoding.EncodedLen(maxBytes) {
+		data != "" && len(data) <= base64.StdEncoding.EncodedLen(tencentVODImageMaxInlineBytes) {
 		decoded, err := base64.StdEncoding.DecodeString(data)
-		if err == nil && len(decoded) <= maxBytes {
-			return map[string]string{"Type": "Base64", "Base64": data}, nil
+		if err == nil {
+			return map[string]string{"Type": "Base64", "Base64": data}, len(decoded), nil
 		}
 	}
-	return nil, InvalidModelSelection("腾讯 VOD 内嵌图片须为不超过 7 MiB 的 PNG、JPEG 或 WebP")
+	return nil, 0, InvalidModelSelection("腾讯 VOD 内嵌图片须为不超过 7 MB 的 PNG、JPEG 或 WebP")
 }

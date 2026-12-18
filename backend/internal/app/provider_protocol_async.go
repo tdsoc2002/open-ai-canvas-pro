@@ -104,15 +104,19 @@ func evoLinkSeedUploadConfig(config providerConfig) (providerConfig, error) {
 }
 
 type protocolHTTPReceipt struct {
-	parse  func([]byte) (protocol.CreateResult, error)
-	result protocol.CreateResult
-	err    error
-	parsed bool
+	protocolID string
+	parse      func([]byte) (protocol.CreateResult, error)
+	result     protocol.CreateResult
+	err        error
+	parsed     bool
 }
 
 func (receipt *protocolHTTPReceipt) decode(body []byte) (protocol.CreateResult, error) {
 	if !receipt.parsed {
 		receipt.result, receipt.err = receipt.parse(body)
+		if receipt.err == nil && receipt.result.Status == protocol.StatusFailed && receipt.protocolID == string(model.ChannelInterfaceTencentVODVS) {
+			receipt.result.Message = tencentVODVideoFailure(body, receipt.result.Message)
+		}
 		receipt.parsed = true
 	}
 	return receipt.result, receipt.err
@@ -127,7 +131,7 @@ func withProtocolHTTPReceipt(ctx context.Context, receipt *protocolHTTPReceipt) 
 }
 
 func submitProtocolMediaTask(ctx context.Context, input canvasGenerationInput, adapter protocol.Adapter, request protocol.GenerationRequest, spec protocol.RequestSpec) (protocol.CreateResult, error) {
-	receipt := protocolHTTPReceipt{parse: func(body []byte) (protocol.CreateResult, error) {
+	receipt := protocolHTTPReceipt{protocolID: adapter.Metadata().ID, parse: func(body []byte) (protocol.CreateResult, error) {
 		if parser, ok := adapter.(protocol.RequestAwareCreateParser); ok {
 			return parser.ParseCreateWithRequest(ctx, request, body)
 		}

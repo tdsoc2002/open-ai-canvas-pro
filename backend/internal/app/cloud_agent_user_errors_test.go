@@ -7,8 +7,37 @@ import (
 	"testing"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
 )
+
+func TestTencentVODVideoUserHints(t *testing.T) {
+	const rejection = `task failed with status: FAIL, message: {"name":"DataInspectionFailed","code":400,"message":"Green net check rejected text (input)","internal_name":"DataInspectionError"}`
+	historical := model.Task{Status: model.TaskStatusFailed, Error: "声明式协议任务失败（任务 task_abc123）：" + rejection}
+	summary := taskSummaryForOutput(historical)
+	if taskForOutput(historical).Error != vodPromptHint || summary.Error != vodPromptHint || summary.ErrorCode != contentModerationErrorCode {
+		t.Fatalf("missing prompt hint for historical task: %q", summary.Error)
+	}
+	for _, tc := range []struct{ body, message, want string }{
+		{`{"Response":{"AigcVideoTask":{"ErrCodeExt":"ModelGenerateFailed"}}}`, rejection, vodPromptHint},
+		{`{"Response":{"AigcVideoTask":{"ErrCodeExt":"InvalidParameter.VoilationContent"}}}`, "fail", vodPromptHint},
+		{`{"Response":{"AigcVideoTask":{"ErrCodeExt":"ContentModerationFailed"}}}`, "fail", vodModerationHint},
+		{`{"Response":{"AigcVideoTask":{"ErrCodeExt":"ContentModerationFailed"}}}`, "Green net check rejected image (input)", "参考图片未通过内容审核"},
+		{`{"Response":{"AigcVideoTask":{"ErrCodeExt":"FailedOperation"}}}`, "fail", "视频生成队列拥堵"},
+		{`{"Response":{"Error":{"Code":"FailedOperation"}}}`, "private", "本次请求没有返回视频"},
+		{`{"Response":{"Error":{"Code":"InvalidParameterValue.FileId"}}}`, "private", "找不到引用的素材文件"},
+		{`{"Response":{"AigcVideoTask":{"ErrCodeExt":"TaskTimeout"}}}`, "private", "视频生成超过了处理时限"},
+	} {
+		receipt := protocolHTTPReceipt{protocolID: string(model.ChannelInterfaceTencentVODVS), parse: func([]byte) (protocol.CreateResult, error) {
+			return protocol.CreateResult{Status: protocol.StatusFailed, Message: tc.message}, nil
+		}}
+		result, err := receipt.decode([]byte(tc.body))
+		hint := userFacingTaskError(result.Message)
+		if err != nil || !strings.HasPrefix(hint, tc.want) || strings.Contains(hint, "private") || userFacingTaskError(hint) != hint {
+			t.Errorf("body %s: got %q (%v)", tc.body, hint, err)
+		}
+	}
+}
 
 // 线上真实报错逐条回放：用户只能看到中文、可操作的原因，看不到地址、IP 或 Go 原始报错；
 // 同时不能一律变成"生成失败"。

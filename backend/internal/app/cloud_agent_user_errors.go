@@ -76,12 +76,8 @@ func classifyUserFacingTaskError(raw string) string {
 	if raw == "" {
 		return taskErrorDefaultMessage
 	}
-	lower := strings.ToLower(raw)
-	switch {
-	case strings.Contains(lower, "input image may be related to copyright"):
-		return "版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。"
-	case strings.Contains(lower, "output video may be related to copyright"):
-		return "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。"
+	if hint := tencentVODVideoHint(raw); hint != "" {
+		return hint
 	}
 	if message := taskErrorProtocolMessage(raw); message != "" {
 		return message
@@ -162,6 +158,9 @@ func classifyUserFacingTaskError(raw string) string {
 func userFacingTaskFailure(task *model.Task) string {
 	if task == nil {
 		return "任务失败：" + taskErrorDefaultMessage
+	}
+	if hint := tencentVODVideoHint(task.Error); hint != "" {
+		return hint
 	}
 	reason := userFacingTaskError(task.Error)
 	if task.Status == model.TaskStatusCancelled && strings.TrimSpace(task.Error) == "" {

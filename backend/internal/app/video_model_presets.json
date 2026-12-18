@@ -1,5 +1,27 @@
 [
   {
+    "provider": "tencent-vod-vs", "models": ["kling-video-v3-turbo"],
+    "video": {
+      "references": {"promptMaxChars":2500,"minImages":0,"maxImages":2,"maxImageBytes":10000000,"maxVideos":0,"maxAudios":0},
+      "duration":{"selection":"range","min":3,"max":15,"step":1,"default":5},
+      "ratios":["16:9","9:16","1:1"],"defaultRatio":"16:9",
+      "resolutions":["720P","1080P"],"defaultResolution":"720P",
+      "generateAudio":{"supported":false,"default":false},"watermark":{"supported":false,"default":false},
+      "operations":["text_to_video","image_to_video","first_last_frame"],"defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "tencent-vod-vs", "models": ["vidu-q3-pro","vidu-q3-turbo"],
+    "video": {
+      "references": {"promptMaxChars":5000,"minImages":0,"maxImages":2,"maxImageBytes":10000000,"maxVideos":0,"maxAudios":0},
+      "duration":{"selection":"range","min":1,"max":16,"step":1,"default":5},
+      "ratios":["16:9","9:16","1:1"],"defaultRatio":"16:9",
+      "resolutions":["720P","1080P"],"defaultResolution":"720P",
+      "generateAudio":{"supported":true,"default":true},"watermark":{"supported":false,"default":false},
+      "operations":["text_to_video","image_to_video","first_last_frame"],"defaultOperation":"text_to_video"
+    }
+  },
+  {
     "provider": "tencent-vod-vs", "models": ["hailuo-h3"],
     "video": {
       "references": {"promptMaxChars":7000,"minImages":0,"maxImages":9,"maxImageBytes":10000000,"maxVideos":3,"maxAudios":3,"maxTotalItems":12},
@@ -62,7 +84,7 @@
       "ratios":["adaptive","21:9","16:9","9:16","1:1"],"defaultRatio":"16:9",
       "resolutions":["720P","1080P","2K","4K"],"defaultResolution":"1080P",
       "generateAudio":{"supported":true,"default":false},"watermark":{"supported":false,"default":false},
-      "operations":["text_to_video","image_to_video","first_last_frame","reference_to_video"],"defaultOperation":"text_to_video"
+      "operations":["text_to_video","image_to_video","first_last_frame","reference_to_video","inpaint"],"defaultOperation":"text_to_video"
     }
   },
   {

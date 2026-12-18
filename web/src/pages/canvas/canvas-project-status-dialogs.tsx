@@ -6,7 +6,7 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { TaskOriginalDownload } from "@/components/task-original-download";
 import { TaskDetailItem } from "./canvas-project-feedback";
 import { doubaoAudioDialectOptions, doubaoAudioLanguageOptions, doubaoAudioVoiceOptions, openAIAudioVoiceOptions } from "@/lib/audio-generation";
-import { generationErrorMessage } from "@/lib/generation-error";
+import { generationErrorMessage, generationErrorPresentation } from "@/lib/generation-error";
 import { canCancelGenerationTask, deliveryAttentionLabel, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, isGenerationTaskSubmissionUncertain, mediaDeliverySummary } from "@/lib/generation-task-display";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import type { GenerationTask, TaskLog } from "@/services/api/task-center";
@@ -52,10 +52,11 @@ function taskOutcomePresentation(task: GenerationTask): TaskOutcomePresentation 
                 reason: "作品已生成，可在节点上点击「重新保存」，不会重复扣费或重新生成。",
             };
         }
+        const hint = generationErrorPresentation(generationErrorMessage(task.error));
         return {
             tone: "error",
-            title: task.mediaStage ? generationTaskStatusLabel(task) : "生成失败",
-            reason: task.mediaStage ? mediaDeliverySummary(task.status, task.mediaStage) : generationErrorMessage(task.error),
+            title: task.mediaStage ? generationTaskStatusLabel(task) : hint.title,
+            reason: task.mediaStage ? mediaDeliverySummary(task.status, task.mediaStage) : hint.description,
             refundNote,
         };
     }

@@ -1,6 +1,8 @@
 export const CONTENT_MODERATION_ERROR_CODE = "sensitive_words_detected";
 
 export const CONTENT_MODERATION_MESSAGE = "内容审核未通过，本次平台积分未扣除或已退还。请修改提示词后重新生成。";
+const PROMPT_MODERATION_MESSAGE = "提示词未通过内容审核。请检查是否有错别字或容易引起误解的用词，修改后重新生成。";
+const PROMPT_REJECTION = /Green net check rejected text \(input\)|提示词未通过内容审核/i;
 
 const UPSTREAM_LINK_PLACEHOLDER = "[链接已隐藏]";
 const UPSTREAM_HOST_PLACEHOLDER = "[地址已隐藏]";
@@ -75,6 +77,7 @@ export function generationFailureMetadata(error: unknown, prompt: string): Gener
 
 export function generationErrorMessage(error: unknown) {
     const original = unwrapInternalTaskFailure(rawGenerationError(error));
+    if (PROMPT_REJECTION.test(original)) return PROMPT_MODERATION_MESSAGE;
     if (/input image may be related to copyright/i.test(original)) return "版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。";
     if (/output video may be related to copyright/i.test(original)) return "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。";
     const protocolMessage = protocolUserFacingMessage(original);
@@ -121,6 +124,15 @@ export function generationErrorMessage(error: unknown) {
     return displayMessage || DEFAULT_GENERATION_ERROR_MESSAGE;
 }
 
+export function generationErrorPresentation(message: string, fallbackTitle = "生成未完成") {
+    if (message === MODEL_SERVICE_ERROR_MESSAGE || message === DEFAULT_GENERATION_ERROR_MESSAGE) {
+        return { title: fallbackTitle, description: "任务记录中没有具体原因。请稍后重新生成或切换模型。" };
+    }
+    const cause = /^([^。\n]{1,30})。((?:请|需要).+)$/.exec(message);
+    if (cause) return { title: cause[1], description: cause[2] };
+    return { title: fallbackTitle, description: message };
+}
+
 function contentModerationMessage(raw: string) {
     return CONTENT_MODERATION_MESSAGE;
 }
@@ -156,7 +168,7 @@ export function generationErrorCode(error: unknown) {
 
 export function isContentModerationError(value: unknown) {
     const text = value instanceof Error ? value.message : String(value || "");
-    return text.toLowerCase().includes(CONTENT_MODERATION_ERROR_CODE) || text.includes("内容审核未通过");
+    return PROMPT_REJECTION.test(text) || text.toLowerCase().includes(CONTENT_MODERATION_ERROR_CODE) || text.includes("内容审核未通过");
 }
 
 export function unchangedModeratedPrompt(metadata: { errorDetails?: string; generationErrorCode?: string; failedPromptFingerprint?: string } | undefined, prompt: string) {

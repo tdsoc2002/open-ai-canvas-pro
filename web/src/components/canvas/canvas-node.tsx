@@ -1004,7 +1004,7 @@ function NodeStatusBadge({ status }: { status: "loading" | "error" }) {
     return (
         <div className="canvas-node-status-chip" data-tone="error">
             <AlertCircle aria-hidden="true" strokeWidth={2} />
-            生成失败
+            生成未完成
         </div>
     );
 }

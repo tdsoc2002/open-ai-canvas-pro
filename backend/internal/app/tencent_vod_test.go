@@ -426,6 +426,53 @@ func TestTencentVODKlingMiddleFramesPreserveCanvasOrder(t *testing.T) {
 	}
 }
 
+func TestTencentVODKlingOmniEditAndReference(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	cfg := providerConfig{ChannelID: "vod-channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+	video := protocol.MediaReference{URL: "https://media.example.com/input.mp4"}
+	image := protocol.MediaReference{URL: "https://media.example.com/input.png", Role: "reference_image"}
+	for _, tc := range []struct {
+		name, model, operation, wantType string
+		videos                           []protocol.MediaReference
+	}{
+		{"edit", "kling-video-v4-omni", "inpaint", "base_video", []protocol.MediaReference{video}},
+		{"reference", "kling-video-v4-omni", "reference_to_video", "feature_video", []protocol.MediaReference{video}},
+		{"missing source", "kling-video-v4-omni", "inpaint", "", nil},
+		{"multiple sources", "kling-video-v4-omni", "inpaint", "", []protocol.MediaReference{video, video}},
+		{"flash", "kling-video-v4-flash", "inpaint", "", []protocol.MediaReference{video}},
+		{"standard", "kling-video-v4", "inpaint", "", []protocol.MediaReference{video}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := protocol.GenerationRequest{Model: tc.model, Prompt: "test", Operation: tc.operation, Images: []protocol.MediaReference{image}, Videos: tc.videos, Duration: 6, AspectRatio: "adaptive", Resolution: "720P"}
+			err := prepareTencentVODRequest(&cfg, &req)
+			if tc.wantType == "" {
+				if err == nil {
+					t.Fatal("accepted invalid video edit")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := req.Extra["tencentVod"].(tencentVODRequest)
+			if got.ModelVersion != "4.0-Omni" || len(got.Files) != 2 || got.Files[0].ReferenceType != "refer_image" || got.Files[1].Usage != "Reference" || got.Files[1].ReferenceType != tc.wantType {
+				t.Fatalf("unexpected request: %#v", got)
+			}
+			wire, err := json.Marshal(got.Output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.operation == "inpaint" {
+				if strings.Contains(string(wire), "Duration") || strings.Contains(string(wire), "AspectRatio") {
+					t.Fatalf("edit must follow the source: %s", wire)
+				}
+			} else if got.Output.Duration != 6 || got.Output.AspectRatio != "adaptive" {
+				t.Fatalf("reference settings lost: %s", wire)
+			}
+		})
+	}
+}
+
 func TestTencentVODReferenceModesAndLimits(t *testing.T) {
 	outboundtest.PublicDNS(t, "media.example.com")
 	asset := func(role string, duration int64) protocol.MediaReference {

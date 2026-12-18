@@ -2,11 +2,16 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/outbound/outboundtest"
 	"yingce/backend/internal/protocol"
 )
@@ -108,6 +113,7 @@ func TestTencentVODOGDirectRequest(t *testing.T) {
 }
 
 func TestTencentVODBanana3ExtendedParameters(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
 	adapter, ok := loadOfficialFallbackRegistry().Resolve(tencentVODImageProtocol)
 	if !ok {
 		t.Fatal("missing VOD image adapter")
@@ -118,12 +124,39 @@ func TestTencentVODBanana3ExtendedParameters(t *testing.T) {
 		InterfaceType: tencentVODImageProtocol, Model: tencentVODBanana3Model, ImageResolution: "8k", Size: "1:8", Count: "1",
 		ImageParameters: map[string]any{"thinkingLevel": "high", "background": "transparent", "outputFormat": "auto"},
 	}}
+	input.ReferenceImages = []providerMedia{
+		{URL: "https://media.example.com/front.png"},
+		{URL: "https://media.example.com/back.png"},
+		{URL: "https://media.example.com/left.png"},
+		{URL: "https://media.example.com/right.png"},
+		{URL: "https://media.example.com/full.png"},
+		{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(mediaTestPNG(t))},
+	}
 	if _, err := runProtocolAdapterTaskWithPolicy(context.Background(), input, capture, fastVideoPollPolicy()); !errors.Is(err, errTencentVODCreateCaptured) {
 		t.Fatalf("request was not constructed: %v", err)
 	}
 	wire, err := json.Marshal(capture.spec.Body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var body struct{ FileInfos []map[string]string }
+	if err := json.Unmarshal(wire, &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.FileInfos) != len(input.ReferenceImages) {
+		t.Fatalf("wrong reference image inputs: %v", body.FileInfos)
+	}
+	for index, file := range body.FileInfos {
+		if _, present := file["Category"]; present {
+			t.Fatalf("image API does not accept Category: %v", file)
+		}
+		if image := input.ReferenceImages[index]; image.URL != "" {
+			if file["Type"] != "Url" || file["Url"] != image.URL {
+				t.Fatalf("reference %d lost its URL: %v", index, file)
+			}
+		} else if file["Type"] != "Base64" || file["Base64"] != strings.TrimPrefix(image.DataURL, "data:image/png;base64,") {
+			t.Fatalf("reference %d lost its Base64 data", index)
+		}
 	}
 	for _, want := range []string{`"ModelName":"GG"`, `"ModelVersion":"4.0"`, `"AspectRatio":"1:8"`, `"Resolution":"8K"`, `"OutputFormat":"png"`, "AdditionalParameters", "thinkingLevel", "high", "transparent"} {
 		if !strings.Contains(string(wire), want) {
@@ -133,6 +166,161 @@ func TestTencentVODBanana3ExtendedParameters(t *testing.T) {
 	input.Config.ImageParameters["outputFormat"] = "jpeg"
 	if _, err := runProtocolAdapterTaskWithPolicy(context.Background(), input, capture, fastVideoPollPolicy()); err == nil || errors.Is(err, errTencentVODCreateCaptured) {
 		t.Fatalf("transparent JPEG reached outbound request: %v", err)
+	}
+}
+
+func TestTencentVODImageInlineByteLimit(t *testing.T) {
+	outboundtest.PublicDNS(t, "media.example.com")
+	inlineImage := func(size int) protocol.MediaReference {
+		return protocol.MediaReference{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(make([]byte, size))}
+	}
+	reference := inlineImage(3_500_000)
+	largerImage := inlineImage(3_500_001)
+	urlImage := protocol.MediaReference{URL: "https://media.example.com/photo.png"}
+	for _, model := range []string{"gpt-image-2", tencentVODBanana3Model} {
+		t.Run(model, func(t *testing.T) {
+			cfg := providerConfig{ChannelID: "channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123}
+			req := protocol.GenerationRequest{Model: model, Images: []protocol.MediaReference{reference, reference, urlImage}}
+			if err := prepareTencentVODImageRequest(&cfg, &req, nil); err != nil {
+				t.Fatalf("exact decoded limit with a URL reference must pass: %v", err)
+			}
+			req.Images[1] = largerImage
+			if model == "gpt-image-2" {
+				req.Images[1].Role = "mask"
+			}
+			if err := prepareTencentVODImageRequest(&cfg, &req, nil); err == nil || !strings.Contains(err.Error(), "合计不能超过 7 MB") {
+				t.Fatalf("combined size of 7 MB + 1 byte must fail: %v", err)
+			}
+		})
+	}
+}
+
+type tencentVODImagePollFailure struct {
+	tencentVODCreateCapture
+	err      error
+	poll     protocol.PollContext
+	pollSpec protocol.RequestSpec
+}
+
+var errTencentVODPollCaptured = errors.New("腾讯回查请求已离线捕获")
+
+func (a *tencentVODImagePollFailure) BuildPoll(ctx context.Context, input protocol.PollContext) (protocol.RequestSpec, error) {
+	a.poll = input
+	if a.err != nil {
+		return protocol.RequestSpec{}, a.err
+	}
+	spec, err := a.Adapter.BuildPoll(ctx, input)
+	if err != nil {
+		return protocol.RequestSpec{}, err
+	}
+	a.pollSpec = spec
+	return protocol.RequestSpec{}, errTencentVODPollCaptured
+}
+
+func TestTencentVODImageDefersTransientPollFailures(t *testing.T) {
+	adapter, ok := loadOfficialFallbackRegistry().Resolve(tencentVODImageProtocol)
+	if !ok {
+		t.Fatal("missing VOD image adapter")
+	}
+	const taskID = "accepted-image-task"
+	ctx := context.WithValue(t.Context(), providerAnalyticsKey{}, providerAnalyticsContext{ProviderRequestID: taskID})
+	input := canvasGenerationInput{Mode: "image", Config: providerConfig{
+		ChannelID: "channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123, InterfaceType: tencentVODImageProtocol,
+	}}
+	for _, tc := range []struct {
+		name  string
+		err   error
+		delay time.Duration
+	}{
+		{"unavailable", providerHTTPError{StatusCode: http.StatusServiceUnavailable}, detachedProviderPollDelay},
+		{"rate limited", providerHTTPError{StatusCode: http.StatusTooManyRequests, RetryAfter: time.Minute}, time.Minute},
+		{"interrupted", io.ErrUnexpectedEOF, detachedProviderPollDelay},
+		{"unauthorized", providerHTTPError{StatusCode: http.StatusUnauthorized}, 0},
+		{"not found", providerHTTPError{StatusCode: http.StatusNotFound}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			poller := &tencentVODImagePollFailure{tencentVODCreateCapture: tencentVODCreateCapture{Adapter: adapter}, err: tc.err}
+			_, err := runProtocolAdapterTaskWithPolicy(ctx, input, poller, videoPollPolicy{})
+			if poller.poll.TaskID != taskID || !errors.Is(err, tc.err) {
+				t.Fatalf("poll task = %q, err = %v, want original task and error %v", poller.poll.TaskID, err, tc.err)
+			}
+			var pending providerStatePendingError
+			if errors.As(err, &pending) != (tc.delay > 0) || (tc.delay > 0 && (!pending.Detached || pending.TaskID != taskID || pending.PollDelay != tc.delay)) {
+				t.Fatalf("pending = %+v, want delay %v with original task ID", pending, tc.delay)
+			}
+		})
+	}
+}
+
+func TestTencentVODImageResumesOriginalTaskAfterPollFailure(t *testing.T) {
+	outboundtest.PublicDNS(t, "vod.tencentcloudapi.com")
+	service, db := newMediaRecoveryTestService(t)
+	const providerTaskID = "accepted-image-task"
+	channel := model.ModelChannel{
+		ID: "vod-channel", Scope: model.ChannelScopeSystem, Enabled: true, BaseURL: tencentVODBaseURL,
+		HeadersJSON: `[{"name":"` + tencentVODAppIDHeader + `","value":"123"}]`,
+	}
+	channelModel := model.ChannelModel{
+		ID: "vod-image-model", ChannelID: channel.ID, ModelKey: tencentVODBanana3Model, Capability: "image", Protocol: tencentVODImageProtocol, Enabled: true,
+	}
+	for _, item := range []any{&channel, &channelModel} {
+		if err := db.Create(item).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := providerConfig{ChannelID: channel.ID, Model: channelModel.ModelKey, InterfaceType: tencentVODImageProtocol}
+	task := seedMediaTask(t, db, config)
+	if err := service.repo.UpdateTaskProviderState(task.ID, providerTaskID, "accepted", nil); err != nil {
+		t.Fatal(err)
+	}
+	task.ProviderRequestID = providerTaskID
+	config, err := service.resolveProviderConfig(config, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, ok := config.registry.Resolve(tencentVODImageProtocol)
+	if !ok {
+		t.Fatal("missing VOD image adapter")
+	}
+	input := canvasGenerationInput{Mode: "image", Config: config}
+	poller := &tencentVODImagePollFailure{
+		tencentVODCreateCapture: tencentVODCreateCapture{Adapter: adapter},
+		err:                     providerHTTPError{StatusCode: http.StatusServiceUnavailable},
+	}
+	_, err = runProtocolAdapterTaskWithPolicy(withProviderAnalytics(t.Context(), service, *task), input, poller, videoPollPolicy{})
+	var pending providerStatePendingError
+	if !errors.As(err, &pending) || !service.shouldDeferProviderTask(*task, task.InputJSON, err) {
+		t.Fatalf("accepted task must stay eligible for polling after a 503: %v", err)
+	}
+	if err := service.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, pending.Stage, pending.PollDelay); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, err := service.repo.ClaimNextTask("worker-b", time.Minute); err != nil || claimed != nil {
+		t.Fatalf("task must wait until its next poll: claimed=%v err=%v", claimed, err)
+	}
+	if err := db.Model(task).Update("next_poll_at", time.Now().Add(-time.Second)).Error; err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := service.repo.ClaimNextTask("worker-b", time.Minute)
+	if err != nil || claimed == nil || claimed.ID != task.ID || claimed.ProviderRequestID != providerTaskID {
+		t.Fatalf("second worker must reclaim the accepted task: claimed=%v err=%v", claimed, err)
+	}
+	poller.err = nil
+	_, err = runProtocolAdapterTaskWithPolicy(withProviderAnalytics(t.Context(), service, *claimed), input, poller, videoPollPolicy{})
+	if !errors.Is(err, errTencentVODPollCaptured) || poller.spec.Method != "" {
+		t.Fatalf("resumed task must send only a poll request: %v", err)
+	}
+	wire, err := json.Marshal(poller.pollSpec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct{ TaskId string }
+	if err := json.Unmarshal(wire, &body); err != nil || body.TaskId != providerTaskID || poller.pollSpec.Headers["X-TC-Action"] != "DescribeTaskDetail" {
+		t.Fatalf("unexpected resumed poll: %s, %v", wire, err)
+	}
+	state, err := adapter.ParsePoll(t.Context(), poller.poll, []byte(`{"Response":{"AigcImageTask":{"Status":"FINISH","ErrCode":0,"Output":{"FileInfos":[{"FileUrl":"https://media.example.com/result.png"}]}}}}`))
+	if err != nil || state.TaskID != providerTaskID || state.Status != protocol.StatusSucceeded || state.Result == nil || len(state.Result.Images) != 1 {
+		t.Fatalf("failed to parse completed result for the original task: %+v, %v", state, err)
 	}
 }
 

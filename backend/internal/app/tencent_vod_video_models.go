@@ -52,6 +52,12 @@ func tencentVODAdditionalVideoModel(key string) (name, version string) {
 		return "Kling", "4.5-preview"
 	case "magi-2":
 		return "MAGI", "2.0"
+	case "kling-video-v3-turbo":
+		return "Kling", "3.0-turbo"
+	case "vidu-q3-pro":
+		return "Vidu", "q3-pro"
+	case "vidu-q3-turbo":
+		return "Vidu", "q3-turbo"
 	case "hailuo-h3":
 		return "Hailuo", "H3"
 	case "hailuo-h3-max":
@@ -101,7 +107,8 @@ func prepareTencentVODAdditionalVideoRequest(config *providerConfig, request *pr
 		}
 		roles[index] = image.Role
 	}
-	usages, hasFrame, err := tencentVODImageUsages(operation, roles, len(request.Videos), len(request.Audios), false, strings.ToLower(strings.TrimSpace(request.Model)), config.CapabilityConfig)
+	editing := isTencentVODEditOperation(operation)
+	usages, hasFrame, err := tencentVODImageUsages(operation, roles, len(request.Videos), len(request.Audios), editing, strings.ToLower(strings.TrimSpace(request.Model)), config.CapabilityConfig)
 	if err != nil {
 		return err
 	}
@@ -125,14 +132,20 @@ func prepareTencentVODAdditionalVideoRequest(config *providerConfig, request *pr
 				}
 			} else if group.category == "Video" && isTencentVODKling4ReferenceModel(request.Model) {
 				file.ReferenceType = "feature_video"
+				if editing {
+					file.ReferenceType = "base_video"
+				}
 			}
 			files = append(files, file)
 		}
 	}
 	output := tencentVODOutput{StorageMode: "Temporary", Resolution: resolution}
-	output.Duration, output.AspectRatio = request.Duration, ratio
-	if hasFrame && ((name == "Kling" && version == "4.5-preview") || name == "Hailuo") {
-		output.AspectRatio = ""
+	// 原片编辑跟随输入视频，计费用的整秒估值不作为生成时长传给可灵。
+	if !editing {
+		output.Duration, output.AspectRatio = request.Duration, ratio
+		if hasFrame && ((name == "Kling" && version == "4.5-preview") || name == "Hailuo") {
+			output.AspectRatio = ""
+		}
 	}
 	if profile.GenerateAudio.Supported {
 		output.AudioGeneration = "Disabled"

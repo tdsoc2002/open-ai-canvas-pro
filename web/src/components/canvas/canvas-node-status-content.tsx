@@ -13,11 +13,12 @@ import {
     type GenerationPhase,
 } from "@/lib/generation-task-display";
 import { useTaskElapsed } from "@/hooks/use-task-elapsed";
-import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, Sparkles, type IconComponent } from "@/components/ui/icons";
+import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, ShieldAlert, type IconComponent } from "@/components/ui/icons";
+import { GenerationLoadingSurface } from "@/components/ai/generation-loading-surface";
 import { type CSSProperties, type MouseEvent } from "react";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
 import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
-import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
+import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, generationErrorPresentation, isContentModerationError } from "@/lib/generation-error";
 import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -145,7 +146,7 @@ function canvasFailureView(node: CanvasNodeData): CanvasFailureView {
         return { kind: "uncertain", tone: "warning", icon: AlertTriangle, title: "提交结果待确认", description: "为避免重复扣费，未自动重试，可在详情里核对", detail: reason };
     }
     if (metadata?.generationErrorCode === CONTENT_MODERATION_ERROR_CODE || isContentModerationError(metadata?.errorDetails)) {
-        return { kind: "moderation", tone: "error", icon: ShieldAlert, title: "未通过内容审核", description: reason };
+        return { kind: "moderation", tone: "error", icon: ShieldAlert, ...generationErrorPresentation(reason, "未通过内容审核") };
     }
     if (metadata?.taskCanRecoverMedia) return { kind: "recover-media", tone: "warning", icon: AlertTriangle, title: "作品保存未完成", description: "作品已生成，重新保存不会重新生成", detail: reason };
     if (canvasNodeCanResyncTask(metadata)) {
@@ -156,7 +157,8 @@ function canvasFailureView(node: CanvasNodeData): CanvasFailureView {
     if (metadata?.taskStatus === "cancelled") {
         return { kind: "failed", tone: "warning", icon: AlertCircle, title: "已取消", description: reason === "任务已取消" ? "本次生成已取消，可随时重新生成" : reason };
     }
-    return { kind: "failed", tone: "error", icon: AlertCircle, title: metadata?.isBatchRoot ? "部分图片未生成" : "生成失败", description: reason };
+    const hint = metadata?.isBatchRoot ? { title: "部分图片未生成", description: reason } : generationErrorPresentation(reason);
+    return { kind: "failed", tone: "error", icon: AlertCircle, ...hint };
 }
 
 export function ErrorContent({ node, theme, onRetry, onReloadResource, onOpenTaskDetails }: Pick<CanvasNodeContentProps, "node" | "theme" | "onRetry" | "onReloadResource" | "onOpenTaskDetails">) {

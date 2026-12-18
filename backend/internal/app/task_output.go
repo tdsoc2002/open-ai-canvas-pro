@@ -36,6 +36,7 @@ type TaskSummary struct {
 	ProviderCancelRequestedAt *time.Time                 `json:"providerCancelRequestedAt,omitempty"`
 	ProviderCancelledAt       *time.Time                 `json:"providerCancelledAt,omitempty"`
 	ErrorCode                 string                     `json:"errorCode,omitempty"`
+	Error                     string                     `json:"error,omitempty"`
 	PreviewURL                string                     `json:"previewUrl,omitempty"`
 	PreviewKind               string                     `json:"previewKind,omitempty"`
 	PreviewPosterURL          string                     `json:"previewPosterUrl,omitempty"`
@@ -126,8 +127,9 @@ func taskBillingTaskIDs(tasks []model.Task) []string {
 }
 
 func taskSummaryForOutput(task model.Task) TaskSummary {
+	hint := tencentVODVideoHint(task.Error)
 	errorCode := ""
-	if isContentModerationFailure(task.Error) {
+	if hint == vodPromptHint || isContentModerationFailure(task.Error) {
 		errorCode = contentModerationErrorCode
 	}
 	previewURL, previewKind, previewPosterURL := taskMediaPreviewWithPoster(task.ResultJSON, task.Type, task.UserID)
@@ -155,6 +157,7 @@ func taskSummaryForOutput(task model.Task) TaskSummary {
 		ProviderCancelRequestedAt: task.ProviderCancelRequestedAt,
 		ProviderCancelledAt:       task.ProviderCancelledAt,
 		ErrorCode:                 errorCode,
+		Error:                     hint,
 		PreviewURL:                previewURL,
 		PreviewKind:               previewKind,
 		PreviewPosterURL:          previewPosterURL,

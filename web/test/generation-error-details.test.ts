@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CONTENT_MODERATION_MESSAGE, generationErrorMessage, generationFailureMetadata } from "../src/lib/generation-error";
+import { CONTENT_MODERATION_MESSAGE, generationErrorMessage, generationErrorPresentation, generationFailureMetadata, unchangedModeratedPrompt } from "../src/lib/generation-error";
 import { STORAGE_LIMIT_REASONS } from "../src/lib/workspace-storage";
 
 test("Agent history quota explains recovery without offering file storage", () => {
@@ -11,6 +11,17 @@ test("Agent history quota explains recovery without offering file storage", () =
 });
 
 describe("safe upstream error details", () => {
+    test("preserves the exact prompt hint without attributing a word or a refund", () => {
+        const raw = '声明式协议任务失败（任务 task_abc123）：task failed with status: FAIL, message: {"name":"DataInspectionFailed","message":"Green net check rejected text (input)"}';
+        const metadata = generationFailureMetadata(raw, "original");
+        expect(generationErrorPresentation(generationErrorMessage(metadata.errorDetails))).toEqual({
+            title: "提示词未通过内容审核",
+            description: "请检查是否有错别字或容易引起误解的用词，修改后重新生成。",
+        });
+        expect(unchangedModeratedPrompt(metadata, "original")).toBe(true);
+        expect(unchangedModeratedPrompt(metadata, "edited")).toBe(false);
+        expect(unchangedModeratedPrompt(generationFailureMetadata("参考图片未通过内容审核。请检查并更换参考图片后重新生成。", "original"), "original")).toBe(false);
+    });
     const detail = "非常抱歉，生成的图片可能违反了关于裸露、色情或情色内容的防护限制。请重试或修改提示语。";
     test("drops upstream detail from the card", () => {
         const message = `模型服务拒绝了请求，请检查模型和参数；上游：${detail}`;
