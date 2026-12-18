@@ -1,5 +1,5 @@
 import type { ModelQuoteRequest } from "@/services/api/logical-models";
-import { isTencentMpsProtocol, VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL, VOLCENGINE_MEDIAKIT_ERASE_SUBTITLE_REGION_PROTOCOL } from "@/lib/model-capabilities";
+import { isTencentMpsProtocol, TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL, VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL, VOLCENGINE_MEDIAKIT_ERASE_SUBTITLE_REGION_PROTOCOL } from "@/lib/model-capabilities";
 import { decodeChannelModel, modelDisplayName, modelOptionName, modelOptionsFromChannels, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData, VideoSubtitleEraseRegion } from "@/types/canvas";
 import type { ReferenceVideo } from "@/types/media";
@@ -75,9 +75,19 @@ export function fixedVideoProcessingTaskInput(options: {
     };
 }
 
-export function fixedVideoProcessingQuoteRequest(operation: FixedVideoProcessingOperation, config: AiConfig, params: FixedVideoProcessingParams, sourceDurationMs?: number): ModelQuoteRequest | undefined {
+export function fixedVideoProcessingQuoteRequest(operation: FixedVideoProcessingOperation, config: AiConfig, params: FixedVideoProcessingParams, sourceDurationMs?: number, sourceVideoResourceId?: string): ModelQuoteRequest | undefined {
     const channel = resolveModelChannel(config, params.model);
-    if (channel.scope !== "system" || !params.model || !sourceDurationMs || sourceDurationMs <= 0) return undefined;
+    if (channel.scope !== "system" || !params.model) return undefined;
+    if (resolveModelRequestConfig(config, params.model).interfaceType === TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL) {
+        if (!sourceVideoResourceId) return undefined;
+        return {
+            channelId: channel.id,
+            modelKey: modelOptionName(params.model),
+            sourceVideoResourceId,
+            intent: { capability: "video", operation, inputs: { video: 1 }, options: {} },
+        };
+    }
+    if (!sourceDurationMs || sourceDurationMs <= 0) return undefined;
     return {
         channelId: channel.id,
         modelKey: modelOptionName(params.model),

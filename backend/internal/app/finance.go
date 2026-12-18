@@ -1023,7 +1023,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, roundToCent
 	}
 	snapshotCreditCost(order, tier, requestedQuantity, costEstimate)
 	if taskID != "" && tier.BillingMode == "per_second" && intent.videoEnhancementDurationMs > 0 {
-		if item.Protocol == tack2aiTopazProtocol {
+		if item.Protocol == tack2aiTopazProtocol || item.Protocol == tencentMPSEraseProtocol {
 			order.CostBillingMode = "per_millisecond"
 			order.CostQuantity = intent.videoEnhancementDurationMs
 		} else {

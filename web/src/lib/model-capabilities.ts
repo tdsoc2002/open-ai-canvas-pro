@@ -760,8 +760,8 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.duration = { selection: "range", min: 1, max: maxSourceSeconds, step: 1, default: 5 };
         video.ratios = [];
         video.defaultRatio = "";
-        video.resolutions = [];
-        video.defaultResolution = "";
+        video.resolutions = protocol === TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL ? ["720p", "1080p", "1440p", "2160p"] : [];
+        video.defaultResolution = protocol === TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL ? "1080p" : "";
         video.generateAudio = { supported: false, default: false };
         video.watermark = { supported: false, default: false };
         video.operations = [operation];

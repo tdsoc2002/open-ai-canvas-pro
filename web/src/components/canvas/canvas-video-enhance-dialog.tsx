@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Slider } from "antd";
 import { AlertCircle, ArrowRight, RotateCcw } from "@/components/ui/icons";
 import { SubmitCostBadge } from "@/components/ui/base/buttons/submit-button";
@@ -8,19 +8,18 @@ import { Callout } from "@/components/ui/product/callout";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Select } from "@/components/ui/base/select";
 import { videoEnhanceProfile, videoEnhanceQuoteRequest, videoEnhanceResolutionShortEdge, videoEnhanceSourceError, type VideoEnhanceBitrateLevel, type VideoEnhanceParams } from "@/lib/canvas/canvas-video-enhance";
-import { listVideoProcessingModels, videoProcessingModelLabel, videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
+import { listVideoProcessingModels, videoProcessingModelLabel } from "@/lib/canvas/canvas-video-processing";
 import { formatMicrocreditQuote } from "@/lib/credit-format";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { modelQuoteDescription } from "@/lib/model-pricing";
 import { compareVideoResolutions, formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
-import { prepareBackendMediaReference } from "@/services/api/generation-task";
-import { resourceIdFromFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import type { AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { ReferenceVideo } from "@/types/media";
 import { useCanvasToolPreference } from "./use-canvas-tool-preference";
+import { useVideoProcessingSource } from "./use-video-processing-source";
 
 type Props = {
     node: CanvasNodeData;
@@ -74,34 +73,8 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
     const fps = fpsOptions.find((value) => String(value) === preferredFps) ?? fpsOptions[0];
     const bitrateLevel = bitrateLevelOptions.find((item) => item.value === preferredBitrate)?.value ?? "medium";
     const [quoteResult, setQuoteResult] = useState<{ key: string; quote?: LogicalModelQuote; error?: string } | null>(null);
-    const source = useMemo(() => videoProcessingSourceReference(node), [node]);
-    const resourceId = resourceIdFromStorageKey(source.storageKey) || resourceIdFromFileUrl(source.url);
-    const [sourceResult, setSourceResult] = useState<{ source: ReferenceVideo; prepared?: ReferenceVideo; error?: string } | null>(null);
-    const sourceRequest = useRef<{ source: ReferenceVideo; promise: Promise<ReferenceVideo> } | null>(null);
-    const preparedSource = resourceId ? { ...source, storageKey: resourceStorageKey(resourceId) } : sourceResult?.source === source ? sourceResult.prepared : undefined;
-    const preparedResourceId = resourceIdFromStorageKey(preparedSource?.storageKey);
-
     const sourceError = videoEnhanceSourceError(node, profile.maxSourceSeconds, profile.sourceSize);
-    const sourcePrepError = !profile.templateOutput && sourceResult?.source === source ? sourceResult.error : undefined;
-    const needsSourcePreparation = Boolean(model && !profile.templateOutput && !sourceError && !resourceId);
-
-    useEffect(() => {
-        if (!needsSourcePreparation) return;
-        const controller = new AbortController();
-        if (sourceRequest.current?.source !== source) {
-            sourceRequest.current = { source, promise: prepareBackendMediaReference(source) };
-        }
-        sourceRequest.current.promise
-            .then((prepared) => {
-                if (controller.signal.aborted) return;
-                if (!resourceIdFromStorageKey(prepared.storageKey)) throw new Error("源视频需先保存到资源库后再处理");
-                setSourceResult({ source, prepared });
-            })
-            .catch((error) => {
-                if (!controller.signal.aborted) setSourceResult({ source, error: generationErrorMessage(error) });
-            });
-        return () => controller.abort();
-    }, [needsSourcePreparation, source]);
+    const { source, preparedSource, preparedResourceId, sourcePrepError } = useVideoProcessingSource(node, Boolean(model && !profile.templateOutput && !sourceError));
 
     const params: VideoEnhanceParams = profile.topaz
         ? { model, resolution: "", scale, enhancementStrength }

@@ -150,7 +150,11 @@ func normalizeChannelModelPriceTiersWithIDs(req ChannelModelRequest, capability 
 			if _, err := tencentMPSTemplateID(providerModel); err != nil {
 				return nil, err
 			}
-			if usesTencentMPSResolutionTiers(string(protocol), req.CapabilityConfig) {
+			if protocol == tencentMPSEraseProtocol {
+				if selector["fpsBand"] != "" || billingMode != "per_second" {
+					return nil, BadAuthRequest("腾讯云 MPS 去字幕按源视频分辨率和时长计费，请配置每秒价格，不选择帧率档")
+				}
+			} else if usesTencentMPSResolutionTiers(string(protocol), req.CapabilityConfig) {
 				if resolution == "*" || selector["fpsBand"] == "" || selector["fpsBand"] == "*" || strings.TrimSpace(input.ProviderModelKey) == "" || billingMode != "per_second" {
 					return nil, BadAuthRequest("腾讯云 MPS 多分辨率增强需要按分辨率和帧率档配置模板 ID 与每秒价格")
 				}

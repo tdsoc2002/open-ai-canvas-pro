@@ -65,6 +65,15 @@ test("depth uses the real task builder with one source, independent operation an
     expect(task.input.metadata).toMatchObject({ sourceNodeId: "source", videoEditOperation: "depth" });
 });
 
+test("Tencent subtitle removal quotes the stored source without client duration or resolution", () => {
+    const mps = { ...config, channels: [channel("mps", "tencent-mps-erase-subtitles")] };
+    const params = { model: encodeChannelModel("mps", "mps") };
+    expect(fixedVideoProcessingQuoteRequest("erase_subtitles", mps, params, 3000)).toBeUndefined();
+    const request = fixedVideoProcessingQuoteRequest("erase_subtitles", mps, params, undefined, "source");
+    expect(request?.sourceVideoResourceId).toBe("source");
+    expect(request?.intent.options).toEqual({});
+});
+
 test("quote uses source duration and the depth operation without enhancement billing dimensions", () => {
     expect(fixedVideoProcessingQuoteRequest("depth", config, { model }, 300_500)).toMatchObject({ channelId: "depth", modelKey: "depth", intent: { operation: "depth", inputs: { video: 1 }, options: { videoSeconds: 301 } } });
     expect(fixedVideoProcessingQuoteRequest("depth", config, { model }, undefined)).toBeUndefined();

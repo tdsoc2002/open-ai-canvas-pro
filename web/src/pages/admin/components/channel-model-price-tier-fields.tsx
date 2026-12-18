@@ -129,7 +129,7 @@ export function PriceTierFields({
                                     <Select options={operationOptions(capability, image?.processing === "image_upscale")} />
                                 </Form.Item>
                                 {isVideo && !fixedTencentMpsOutput ? (
-                                    <Form.Item className="mb-0" name={[index, "resolution"]} label="分辨率" rules={[{ required: true, message: "请选择分辨率" }]}>
+                                    <Form.Item className="mb-0" name={[index, "resolution"]} label={video?.defaultOperation === "erase_subtitles" ? "源视频短边" : "分辨率"} rules={[{ required: true, message: "请选择分辨率" }]}>
                                         <Select options={[{ label: "任意分辨率", value: "*" }, ...resolutionOptions.map((value) => ({ label: formatVideoResolutionLabel(value), value: normalizeTierResolution(value) }))]} />
                                     </Form.Item>
                                 ) : null}

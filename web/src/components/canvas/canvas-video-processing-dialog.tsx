@@ -10,7 +10,6 @@ import {
     fixedVideoProcessingTitle,
     listVideoProcessingModels,
     videoProcessingModelLabel,
-    videoProcessingSourceReference,
     type FixedVideoProcessingOperation,
     type FixedVideoProcessingParams,
 } from "@/lib/canvas/canvas-video-processing";
@@ -24,6 +23,7 @@ import type { CanvasNodeData, VideoSubtitleEraseRegion } from "@/types/canvas";
 import type { ReferenceVideo } from "@/types/media";
 import { CanvasVideoSubtitleRegionPicker } from "./canvas-video-subtitle-region-picker";
 import { useCanvasToolPreference } from "./use-canvas-tool-preference";
+import { useVideoProcessingSource } from "./use-video-processing-source";
 
 type Props = {
     node: CanvasNodeData;
@@ -53,17 +53,21 @@ function ProcessingEditor({ node, operation, selectRegion = false, config, onClo
     const tencentMps = resolveModelRequestConfig(config, model).interfaceType === TENCENT_MPS_ERASE_SUBTITLES_PROTOCOL;
     const title = depth ? fixedVideoProcessingTitle.depth : selectRegion ? "框选去字幕" : "智能去字幕";
     const maxSeconds = modelCapabilityConfigFor(config, model).video?.processing?.maxSourceSeconds || (depth ? MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS : DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS);
-    const sourceError = fixedVideoProcessingSourceError(operation, node, maxSeconds);
+    const inputError = fixedVideoProcessingSourceError(operation, node, maxSeconds);
+    const { source, preparedSource, preparedResourceId, sourcePrepError } = useVideoProcessingSource(node, tencentMps && !inputError);
+    const sourceError = inputError || sourcePrepError;
     const ready = Boolean(models.includes(model) && !sourceError);
     const durationMs = node.metadata?.durationMs || previewDurationMs;
     const width = node.metadata?.naturalWidth || previewSize?.width;
     const height = node.metadata?.naturalHeight || previewSize?.height;
-    const quoteRequest = useMemo(() => (ready ? fixedVideoProcessingQuoteRequest(operation, config, { model }, durationMs) : undefined), [ready, operation, config, model, durationMs]);
+    const quoteRequest = useMemo(() => (ready ? fixedVideoProcessingQuoteRequest(operation, config, { model }, durationMs, preparedResourceId) : undefined), [ready, operation, config, model, durationMs, preparedResourceId]);
+    const needsQuote = creditsEnabled || tencentMps;
+    const submitSource = tencentMps ? preparedSource : source;
 
     useEffect(() => {
         setQuote(null);
         setQuoteError("");
-        if (!creditsEnabled || !quoteRequest) return;
+        if (!needsQuote || !quoteRequest) return;
         const controller = new AbortController();
         quoteModel(quoteRequest, controller.signal)
             .then(({ quote: next }) => {
@@ -73,15 +77,15 @@ function ProcessingEditor({ node, operation, selectRegion = false, config, onClo
                 if (!controller.signal.aborted) setQuoteError(error instanceof Error ? error.message : "无法获取积分报价");
             });
         return () => controller.abort();
-    }, [creditsEnabled, quoteRequest]);
+    }, [needsQuote, quoteRequest]);
 
     const cost = creditsEnabled && quote ? formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true }) : undefined;
     const quoteText = creditsEnabled && quote ? modelQuoteDescription(quote) : undefined;
-    const quoteTitle = quote?.billingMode === "per_second" && quoteText ? `${quoteText}。按源视频时长预扣，完成后按实际输出时长结算，多退少补` : quoteText;
-    const costPending = Boolean(creditsEnabled && !quote && !quoteError && quoteRequest);
-    const canSubmit = ready && (!selectRegion || Boolean(region)) && (!creditsEnabled || Boolean(quote && !quoteError));
+    const quoteTitle = quote?.billingMode === "per_second" && quoteText ? `${quoteText}。${tencentMps ? "按源视频短边和时长计费" : "按源视频时长预扣，完成后按实际输出时长结算，多退少补"}` : quoteText;
+    const costPending = Boolean(creditsEnabled && !quote && !quoteError && (quoteRequest || (ready && tencentMps)));
+    const canSubmit = ready && (!selectRegion || Boolean(region)) && Boolean(submitSource) && (!needsQuote || Boolean(quote && !quoteError));
     const showModelSelect = models.length > 1 || (models.length === 1 && tencentMps);
-    const footerHint = creditsEnabled && !quote && !costPending && !quoteError ? "源视频时长未知，无法报价" : selectRegion && ready && !region ? "请先在画面上框选字幕区域" : "";
+    const footerHint = !tencentMps && creditsEnabled && !quote && !costPending && !quoteError ? "源视频时长未知，无法报价" : selectRegion && ready && !region ? "请先在画面上框选字幕区域" : "";
 
     return (
         <AppModal
@@ -98,10 +102,11 @@ function ProcessingEditor({ node, operation, selectRegion = false, config, onClo
             }}
             onOk={() =>
                 canSubmit &&
+                submitSource &&
                 onConfirm(
                     { model, ...(selectRegion && region ? { region } : {}) },
                     {
-                        ...videoProcessingSourceReference(node),
+                        ...submitSource,
                         ...(width ? { width } : {}),
                         ...(height ? { height } : {}),
                         ...(durationMs ? { durationMs } : {}),

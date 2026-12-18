@@ -104,6 +104,7 @@ func (s *Service) prepareVideoProcessingInput(ctx context.Context, userID string
 		return nil, BadAuthRequest("源资源不是视频")
 	}
 	topaz := protocolID == tack2aiTopazProtocol
+	mpsErase := protocolID == tencentMPSEraseProtocol
 	if topaz && mime != "" && mime != "video/mp4" && mime != "video/quicktime" {
 		return nil, BadAuthRequest("Topaz 仅支持 MP4 或 MOV 源视频")
 	}
@@ -117,17 +118,21 @@ func (s *Service) prepareVideoProcessingInput(ctx context.Context, userID string
 	}
 	width, height := resource.Width, resource.Height
 	sourceFPS := float64(0)
-	if topaz || !fixedOutput {
+	if topaz || mpsErase || !fixedOutput {
 		info, err := s.probeStoredVideoSpec(ctx, resource)
-		if topaz && (err != nil || info.DurationMs <= 0 || info.Width <= 0 || info.Height <= 0) {
-			return nil, BadAuthRequest("无法读取 Topaz 源视频时长，请重新上传 MP4 或 MOV 视频")
-		}
-		if !topaz && (err != nil || info.FPS <= 0 || info.DurationMs <= 0) {
+		if fixedOutput {
+			if err != nil || info.DurationMs <= 0 || info.Width <= 0 || info.Height <= 0 {
+				return nil, BadAuthRequest("无法读取源视频尺寸或时长，请重新上传后再试")
+			}
+			if mpsErase && min(info.Width, info.Height) > 2160 {
+				return nil, BadAuthRequest("腾讯云 MPS 去字幕仅支持短边不超过 2160 像素的源视频")
+			}
+		} else if err != nil || info.FPS <= 0 || info.DurationMs <= 0 {
 			return nil, BadAuthRequest("无法读取源视频帧率或时长，请重新上传后再试")
 		}
 		sourceFPS, durationMs = info.FPS, info.DurationMs
 		width, height = info.Width, info.Height
-		if !topaz && !mpsResolutionTiers {
+		if !fixedOutput && !mpsResolutionTiers {
 			if err := validateVideoProcessingSourceSize(width, height, protocolID); err != nil {
 				return nil, err
 			}
@@ -207,7 +212,18 @@ func (s *Service) prepareVideoProcessingInput(ctx context.Context, userID string
 	for _, key := range []string{"size", "videoGenerateAudio", "videoWatermark"} {
 		delete(config, key)
 	}
-	if capabilityOptions, ok := input["capabilityOptions"].(map[string]any); ok {
+	if mpsErase {
+		// 去字幕没有用户可选的输出参数。替换客户端选项，避免分辨率别名覆盖实测档位。
+		for key := range config {
+			if name := canonicalCapabilityOptionName(key); name == "vquality" || (name == "videoSeconds" && key != name) {
+				delete(config, key)
+			}
+		}
+		resolution := videoEnhancementOutputResolution(width, height)
+		config["vquality"] = resolution
+		input["capabilityOptions"] = map[string]any{"videoSeconds": seconds, "vquality": resolution}
+		metadata[videoEnhanceMeteringKey] = true
+	} else if capabilityOptions, ok := input["capabilityOptions"].(map[string]any); ok {
 		for _, key := range []string{"size", "videoGenerateAudio", "videoWatermark"} {
 			delete(capabilityOptions, key)
 		}
@@ -319,8 +335,8 @@ func (s *Service) taskIsVideoProcessing(task model.Task) bool {
 	}
 	if flag, _ := input.Metadata[videoProcessingMetadataKey].(bool); flag {
 		binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON)
-		// Topaz 按提交时锁定的源片费用结算。
-		return err != nil || binding.ProviderID != tack2aiTopazProtocol
+		// Topaz 和腾讯去字幕按提交时锁定的源片费用结算。
+		return err != nil || (binding.ProviderID != tack2aiTopazProtocol && binding.ProviderID != tencentMPSEraseProtocol)
 	}
 	if input.GenerationParameters.VideoSeconds != "auto" {
 		return false

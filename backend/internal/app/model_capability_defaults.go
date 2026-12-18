@@ -368,6 +368,10 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		video.Duration = VideoDurationConfig{Selection: "range", Min: 1, Max: maxSeconds, Step: 1, Default: 5}
 		video.Ratios, video.DefaultRatio = []string{}, ""
 		video.Resolutions, video.DefaultResolution = []string{}, ""
+		if protocol == tencentMPSEraseProtocol {
+			// 去字幕的分辨率条件表示源视频短边，由服务端探测后写入。
+			video.Resolutions, video.DefaultResolution = []string{"720p", "1080p", "1440p", "2160p"}, "1080p"
+		}
 		video.GenerateAudio = VideoBooleanConfig{}
 		video.Watermark = VideoBooleanConfig{}
 		video.Operations, video.DefaultOperation = []string{operation}, operation

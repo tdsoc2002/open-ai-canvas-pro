@@ -84,7 +84,8 @@ func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID
 	config["channelId"] = req.ChannelID
 	var processing *videoProcessingAdmission
 	topaz := false
-	if req.Intent.Capability == "video" && req.Intent.Operation == VideoProcessingOperationEnhance {
+	enhance := req.Intent.Operation == VideoProcessingOperationEnhance
+	if req.Intent.Capability == "video" && (enhance || req.Intent.Operation == VideoProcessingOperationEraseSubtitles) {
 		if err := access.requireChannel(req.ChannelID); err != nil {
 			return nil, err
 		}
@@ -101,7 +102,7 @@ func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID
 			}
 			fixedTencentMPSOutput = !usesTencentMPSResolutionTiers(string(item.Protocol), profile)
 		}
-		if !fixedTencentMPSOutput {
+		if (enhance && !fixedTencentMPSOutput) || item.Protocol == tencentMPSEraseProtocol {
 			if req.Intent.Inputs["video"] != 1 || strings.TrimSpace(req.SourceVideoResourceID) == "" {
 				return nil, BadAuthRequest("请选择已保存的源视频后再报价")
 			}
@@ -113,8 +114,8 @@ func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID
 			if err != nil {
 				return nil, err
 			}
-			if processing == nil || (!topaz && processing.OutputFPS <= 0) {
-				return nil, BadAuthRequest("当前模型尚未配置画质增强参数")
+			if processing == nil || (enhance && !topaz && processing.OutputFPS <= 0) {
+				return nil, BadAuthRequest("当前模型尚未配置视频处理参数")
 			}
 		}
 	}
@@ -152,8 +153,10 @@ func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID
 		return nil, err
 	}
 	if processing != nil {
-		quote.Estimated = !topaz
-		quote.VideoEnhancement = &VideoEnhancementQuote{SourceFPS: processing.SourceFPS, OutputFPS: processing.OutputFPS, SourceDurationMs: processing.DurationMs}
+		quote.Estimated = enhance && !topaz
+		if enhance {
+			quote.VideoEnhancement = &VideoEnhancementQuote{SourceFPS: processing.SourceFPS, OutputFPS: processing.OutputFPS, SourceDurationMs: processing.DurationMs}
+		}
 		quote.ReferenceVideo = nil
 	}
 	if intent.imageUpscale != nil {

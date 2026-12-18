@@ -117,6 +117,43 @@ func TestValidateVideoProcessingSourceSize(t *testing.T) {
 	}
 }
 
+func TestTencentEraseQuoteUsesMeasuredSource(t *testing.T) {
+	requireFFmpegTools(t)
+	svc, db := newMediaRecoveryTestService(t)
+	admin, channel := seedTencentMPSImageUpscaleChannel(t, svc, db)
+	req := ChannelModelRequest{
+		ModelKey: "mps-erase", ProviderModelKey: "101", Capability: "video", Protocol: tencentMPSEraseProtocol,
+		CapabilityConfig: DefaultModelCapabilityConfig(tencentMPSEraseProtocol),
+	}
+	for resolution, price := range map[string]int64{"720p": 1_000_000, "1080p": 2_000_000, "1440p": 4_000_000, "2160p": 4_000_000} {
+		req.PriceTiers = append(req.PriceTiers, ChannelModelPriceTierRequest{
+			Selector:    map[string]string{"operation": VideoProcessingOperationEraseSubtitles, "vquality": resolution},
+			BillingMode: "per_second", UnitPriceMicrocredits: price, PriceConfigured: true,
+		})
+	}
+	if _, err := svc.SaveAdminChannelModel(admin, channel.ID, "", req); err != nil {
+		t.Fatal(err)
+	}
+	quoteReq := ChannelModelQuoteRequest{
+		ChannelID: channel.ID, ModelKey: req.ModelKey,
+		Intent: ModelRequestIntent{Capability: "video", Operation: VideoProcessingOperationEraseSubtitles,
+			Inputs: map[string]int{"video": 1}, Options: map[string]any{"vquality": "720p", "videoSeconds": 99}},
+	}
+	if _, err := svc.QuoteChannelModel(admin.ID, quoteReq); err == nil {
+		t.Fatal("accepted a quote without a source video")
+	}
+	for _, tc := range []struct {
+		width, height int
+		price         int64
+	}{{1280, 720, 1_000_000}, {722, 1280, 2_000_000}, {1920, 1082, 4_000_000}} {
+		quoteReq.SourceVideoResourceID = seedLocalVideoResource(t, svc, admin.ID, tc.width, tc.height, nil).ID
+		q, err := svc.QuoteChannelModel(admin.ID, quoteReq)
+		if err != nil || q.AmountMicrocredits != tc.price || q.Estimated {
+			t.Fatalf("%dx%d: quote = %+v, err = %v", tc.width, tc.height, q, err)
+		}
+	}
+}
+
 func TestFPSBandSelectsVideoPriceTier(t *testing.T) {
 	channelModel := model.ChannelModel{PriceTiers: []model.ChannelModelPriceTier{
 		{ID: "1080-le30", SelectorJSON: `{"vquality":"1080p","fpsBand":"le30"}`, BillingMode: "per_second", Enabled: true, PriceConfigured: true},
