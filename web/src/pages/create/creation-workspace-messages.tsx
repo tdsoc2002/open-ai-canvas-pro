@@ -5,14 +5,14 @@ import { creationMessageNeedsResultSync } from "./creation-conversations";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { AlertCircle, AlertTriangle, CircleStop, CloudOff, Copy, Download, FileText, Film, Image as ImageIcon, ImageOff, Maximize2, Music2, Pencil, RefreshCw, RotateCcw, UserRound, X, type IconComponent, Blocks, Orbit } from "@/components/ui/icons";
 import { GenerationToolCard, type GenerationToolStatus } from "@/components/ai/generation-tool-card";
-import { GenerationPhaseSteps } from "@/components/ai/generation-phase-steps";
+import { GenerationLoadingSurface } from "@/components/ai/generation-loading-surface";
 import { MessageReasoning } from "@/components/ai/message-reasoning";
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
 import { WorkingDots } from "@/components/ai/working-indicator";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { isGenerationCostUncertainError } from "@/lib/canvas/canvas-generation-batch";
-import { generationPhaseHint, generationPhaseLabel, generationPhaseStep, generationTaskPhase, generationTaskSavingState, generationTaskShowsProgress, type GenerationPhase } from "@/lib/generation-task-display";
+import { generationPhaseHint, generationPhaseLabel, generationTaskPhase, generationTaskSavingState, generationTaskShowsProgress, type GenerationPhase } from "@/lib/generation-task-display";
 import { useTaskElapsed } from "@/hooks/use-task-elapsed";
 import { useEffect, useState, type CSSProperties, type ReactNode, type VideoHTMLAttributes } from "react";
 import { useCopyText } from "@/hooks/use-copy-text";
@@ -500,14 +500,13 @@ export function MediaResult({
 }
 
 /**
- * 生成中卡片：按最终画面比例占位，标题跟随真实任务阶段（排队 / 生成 / 保存 / 载入），
- * 底部三段进度与耗时；页面与任务连接中断时给出“立即刷新”，不把等待中断说成失败。
+ * 生成中卡片：与画布节点共用取景扫描光幕（GenerationLoadingSurface），按最终画面比例占位；
+ * 页面与任务连接中断时在底部给出“立即刷新”，不把等待中断说成失败。
  */
 export function CreationMediaPending({ item, refreshing, onRefresh, onRetry }: { item: CreationMessage; refreshing: boolean; onRefresh: () => void; onRetry: () => void }) {
     const mode: CreationMode = item.mode || "image";
     const kind = mode === "video" ? "video" : "image";
     const phase: GenerationPhase = item.taskIds?.length ? generationTaskPhase({ status: item.generationStatus || "running", stage: item.generationStage, mediaStage: item.generationMediaStage }) : "submitting";
-    const uncertain = phase === "uncertain";
     const progress =
         item.taskIds?.length &&
         typeof item.generationProgress === "number" &&
@@ -515,36 +514,38 @@ export function CreationMediaPending({ item, refreshing, onRefresh, onRetry }: {
             ? item.generationProgress
             : null;
     const elapsed = useTaskElapsed(item.createdAt);
+    const saving = phase === "saving" ? generationTaskSavingState(item.generationStage) : undefined;
     const hint = generationPhaseHint(phase, kind, item.generationStage);
     const aspectRatio = creationMediaAspectRatio(item.settings?.ratio, mode);
     const specs = creationPendingSpecs(item);
     const Icon = mode === "video" ? Film : ImageIcon;
+    const meta = [progress !== null ? `${progress}%` : "", item.createdAt ? `已用时 ${elapsed}` : ""].filter(Boolean).join(" · ");
     return (
-        <div
+        <GenerationLoadingSurface
             className={`creation-media-pending is-${mode}`}
-            data-phase={phase}
-            data-saving={phase === "saving" ? generationTaskSavingState(item.generationStage) : undefined}
-            data-sync={item.syncInterrupted ? "interrupted" : undefined}
+            phase={phase}
+            saving={saving}
+            syncInterrupted={Boolean(item.syncInterrupted)}
+            title={generationPhaseLabel(phase, kind, item.generationStage)}
+            metas={[meta]}
+            hint={hint}
+            topLeft={
+                specs ? (
+                    <span className="creation-media-pending-spec">
+                        <Icon aria-hidden="true" />
+                        {specs}
+                    </span>
+                ) : null
+            }
+            footer={
+                item.syncInterrupted ? (
+                    <span className="creation-media-pending-foot">
+                        <CreationSyncNotice refreshing={refreshing} onRefresh={onRefresh} onRetry={onRetry} />
+                    </span>
+                ) : undefined
+            }
             style={{ aspectRatio, "--creation-media-ratio": creationAspectRatioValue(aspectRatio) } as CSSProperties}
-        >
-            <span className="creation-media-pending-surface" aria-hidden="true" />
-            {specs ? (
-                <span className="creation-media-pending-spec">
-                    <Icon aria-hidden="true" />
-                    {specs}
-                </span>
-            ) : null}
-            <span className="creation-media-pending-body">
-                <span className="creation-media-pending-title" role="status">
-                    {generationPhaseLabel(phase, kind, item.generationStage)}
-                </span>
-                <span className="creation-media-pending-meta">{[progress !== null ? `${progress}%` : "", item.createdAt ? `已用时 ${elapsed}` : ""].filter(Boolean).join(" · ")}</span>
-                {hint ? <span className="creation-media-pending-hint">{hint}</span> : null}
-            </span>
-            <span className="creation-media-pending-foot">
-                {item.syncInterrupted ? <CreationSyncNotice refreshing={refreshing} onRefresh={onRefresh} onRetry={onRetry} /> : uncertain ? null : <GenerationPhaseSteps step={generationPhaseStep(phase)} progress={progress} />}
-            </span>
-        </div>
+        />
     );
 }
 

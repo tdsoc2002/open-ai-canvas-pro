@@ -14129,10 +14129,15 @@
     .canvas-gen-state[data-tone="error"] {
         --canvas-gen-tone: var(--status-error);
     }
-    /* 归档保存受阻自动重试：边缘流光与进度高亮转为暖琥珀提示色。 */
-    .canvas-gen-state[data-saving="retrying"] {
+    /* 归档保存受阻自动重试或页面断连：边缘流光与进度高亮转为暖琥珀提示色。 */
+    .canvas-gen-state[data-saving="retrying"],
+    .canvas-gen-state[data-sync="interrupted"] {
         --canvas-gen-accent: var(--status-warning);
         --canvas-gen-beam-color: var(--status-warning);
+    }
+    .canvas-gen-state[data-sync="interrupted"] .canvas-gen-sweep,
+    .canvas-gen-state[data-sync="interrupted"] .canvas-gen-scan {
+        display: none;
     }
     .canvas-gen-state[data-tone="warning"],
     .canvas-gen-state[data-phase="uncertain"] {
@@ -17359,7 +17364,6 @@ html:not(.dark) .creation-user-message-reference {
     background: color-mix(in srgb, var(--palette-status-error) 20%, transparent);
 }
 
-.creation-media-pending,
 .creation-media-empty {
     display: inline-flex;
     min-height: 42px;
@@ -22167,62 +22171,31 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     color: var(--palette-status-warning);
 }
 
-/* 生成中卡片：按最终画面比例占位（竖图按最大高度收窄），背景只有缓慢漂移的光晕和一条扫过的光带。 */
+/* 生成中卡片：复用画布 .canvas-gen-state 取景扫描光幕，仅定义卡片尺寸比例、主题变量映射与角落槽位。 */
 .creation-home .creation-media-pending {
-    --creation-pending-accent: var(--status-loading);
-    --gen-steps-ink: var(--creation-text);
-    --gen-steps-muted: var(--creation-muted);
-    --gen-steps-track: color-mix(in srgb, var(--creation-text) 12%, transparent);
-    --gen-steps-accent: var(--creation-pending-accent);
-    position: relative;
-    display: grid;
+    --canvas-gen-ink: var(--creation-text);
+    --canvas-gen-muted: var(--creation-muted);
+    --canvas-gen-surface: var(--creation-surface);
+    --canvas-gen-border: var(--creation-border);
+    --canvas-gen-primary: var(--creation-text);
+    --canvas-gen-on-primary: var(--creation-surface);
+    --canvas-gen-danger: var(--status-error);
     width: min(var(--creation-media-pending-max-width), calc(100% - var(--space-8)), calc(var(--creation-media-pending-max-height) * var(--creation-media-ratio, 1)));
+    height: auto;
     min-height: 168px;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    align-items: stretch;
-    gap: var(--space-2);
-    isolation: isolate;
-    overflow: hidden;
     margin: var(--space-3) 0 0 var(--space-8);
-    border: 0;
     border-radius: var(--r-lg);
-    background: var(--creation-surface-muted);
-    box-shadow: inset 0 0 0 1px var(--creation-border);
-    padding: var(--space-3);
-}
-.creation-home .creation-media-pending[data-sync="interrupted"],
-.creation-home .creation-media-pending[data-saving="retrying"] {
-    --creation-pending-accent: var(--status-warning);
-}
-
-.creation-home .creation-media-pending-surface {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    overflow: hidden;
-    background: radial-gradient(120% 90% at 16% 0%, color-mix(in srgb, var(--creation-pending-accent) 20%, transparent), transparent 62%), radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, var(--creation-text) 8%, transparent), transparent 64%);
-    animation: creation-pending-drift 6s ease-in-out infinite alternate;
-}
-.creation-home .creation-media-pending-surface::after {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(105deg, transparent 34%, color-mix(in srgb, var(--creation-text) 8%, transparent) 50%, transparent 66%);
-    content: "";
-    opacity: 0;
-    transform: translateX(-100%);
-    animation: creation-pending-sheen 3.4s var(--motion-ease-in-out) infinite;
-}
-.creation-home .creation-media-pending[data-sync="interrupted"] .creation-media-pending-surface::after,
-.creation-home .creation-media-pending[data-phase="uncertain"] .creation-media-pending-surface::after {
-    display: none;
 }
 
 .creation-home .creation-media-pending-spec {
+    position: absolute;
+    z-index: 2;
+    top: var(--space-3);
+    left: var(--space-3);
     display: inline-flex;
     min-width: 0;
-    max-width: 100%;
+    max-width: calc(100% - var(--space-6));
     align-items: center;
-    justify-self: start;
     gap: 6px;
     overflow: hidden;
     border-radius: var(--r-full);
@@ -22240,67 +22213,15 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     height: 12px;
     flex: 0 0 auto;
 }
-.creation-home .creation-media-pending-spec {
-    grid-row: 1;
-}
-.creation-home .creation-media-pending-body {
-    grid-row: 2;
-}
 .creation-home .creation-media-pending-foot {
-    grid-row: 3;
-}
-
-.creation-home .creation-media-pending-body {
+    position: absolute;
+    z-index: 2;
+    right: var(--space-3);
+    bottom: var(--space-3);
+    left: var(--space-3);
     display: flex;
-    min-width: 0;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: var(--space-3) var(--space-2);
-    text-align: center;
-}
-.creation-home .creation-media-pending-title {
-    display: inline-flex;
-    max-width: 100%;
-    align-items: center;
-    gap: 8px;
-    color: var(--creation-text);
-    font-size: var(--fs-body);
-    font-weight: 600;
-    line-height: var(--lh-heading);
-}
-.creation-home .creation-media-pending-title::before {
-    width: 7px;
-    height: 7px;
-    flex: 0 0 auto;
-    border-radius: var(--r-full);
-    background: var(--creation-pending-accent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--creation-pending-accent) 18%, transparent);
-    content: "";
-    animation: creation-state-pulse 1.4s ease-in-out infinite;
-}
-.creation-home .creation-media-pending-meta {
-    min-height: 1.5em;
-    color: var(--creation-muted);
-    font-size: var(--fs-caption);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.5;
-}
-.creation-home .creation-media-pending-hint {
-    color: var(--creation-muted);
-    font-size: var(--fs-label);
-    line-height: 1.5;
-    opacity: 0.85;
-}
-.creation-home .creation-media-pending-foot {
-    display: flex;
-    min-height: 20px;
     align-items: flex-end;
     justify-content: center;
-}
-.creation-home .creation-media-pending-foot .generation-phase-steps {
-    width: min(220px, 100%);
 }
 
 /* 页面与任务的连接中断：任务没有失败，恢复监听在后台自动重连，这里只提供“立即刷新”。 */
@@ -22594,32 +22515,6 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     height: var(--space-4);
 }
 
-@keyframes creation-pending-drift {
-    from {
-        opacity: 0.72;
-        transform: scale(1);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1.08);
-    }
-}
-
-@keyframes creation-pending-sheen {
-    0% {
-        opacity: 0;
-        transform: translateX(-100%);
-    }
-    20%,
-    80% {
-        opacity: 1;
-    }
-    100% {
-        opacity: 0;
-        transform: translateX(100%);
-    }
-}
-
 @keyframes creation-state-pulse {
     0%,
     100% {
@@ -22631,19 +22526,10 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .creation-home .creation-media-pending-surface,
-    .creation-home .creation-media-pending-surface::after,
-    .creation-home .creation-media-pending-title::before,
     .creation-home .creation-message-state > i {
         animation: none;
     }
-    .creation-home .creation-media-pending-surface::after {
-        display: none;
-    }
 }
-.no-motion .creation-home .creation-media-pending-surface,
-.no-motion .creation-home .creation-media-pending-surface::after,
-.no-motion .creation-home .creation-media-pending-title::before,
 .no-motion .creation-home .creation-message-state > i {
     animation: none;
 }

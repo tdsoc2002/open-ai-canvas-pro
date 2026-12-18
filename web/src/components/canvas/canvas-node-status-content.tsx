@@ -69,23 +69,6 @@ function TaskDetailButton({ node, onOpenTaskDetails }: Pick<CanvasNodeContentPro
     );
 }
 
-const LOADING_STEP_COUNT = 4;
-
-function canvasLoadingStepIndex(phase: GenerationPhase): 0 | 1 | 2 | 3 {
-    switch (phase) {
-        case "submitting":
-        case "preparing":
-            return 0;
-        case "queued":
-            return 1;
-        case "saving":
-        case "finalizing":
-            return 3;
-        default:
-            return 2;
-    }
-}
-
 export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "node" | "theme">) {
     const metadata = node.metadata;
     const taskId = metadata?.taskId;
@@ -104,7 +87,6 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
     const waitingForStatus = Boolean(taskId && !metadata?.taskStatus);
     const kind = canvasNodeGenerationKind(node.type);
     const uncertain = phase === "uncertain";
-    const activeStep = canvasLoadingStepIndex(phase);
     const hasPreviousVideo = node.type === CanvasNodeType.Video && Boolean(metadata?.content || metadata?.storageKey);
     const previousCover = hasPreviousVideo ? canvasNodeVideoPreviewReference(node) : null;
     const attention = deliveryAttentionLabel(displayTask.mediaStage);
@@ -123,74 +105,29 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
     const elapsed = useTaskElapsed(startedAt);
     const progress = phase === "generating" && generationTaskShowsProgress(displayTask) ? Math.min(100, Math.round(displayTask.progress!)) : null;
     const hint = uncertain || saving === "retrying" || progress !== null ? generationPhaseHint(phase, kind, metadata?.taskStage) : "";
-    return (
-        <div className="canvas-gen-state" data-phase={phase} data-saving={saving} style={canvasGenerationStateStyle(theme)}>
-            {uncertain ? (
-                <>
-                    <span className="canvas-gen-indicator" aria-hidden="true">
-                        <AlertTriangle />
-                    </span>
-                    <span className="canvas-gen-copy">
-                        <span className="canvas-gen-title" role="status">
-                            {title}
-                        </span>
-                        {diagnostic ? (
-                            <span className="canvas-gen-diagnostic" title={diagnostic}>
-                                {diagnostic}
-                            </span>
-                        ) : hint ? (
-                            <span className="canvas-gen-hint">{hint}</span>
-                        ) : null}
-                    </span>
-                </>
-            ) : (
-                <>
-                    {hasPreviousVideo ? (
-                        <div className="canvas-gen-backdrop" aria-hidden="true">
-                            <CanvasWorkspaceVideoThumbnail
-                                cover={previousCover?.src}
-                                coverStorageKey={previousCover?.storageKey}
-                                videoStorageKey={metadata?.storageKey}
-                                videoUrl={metadata?.content ? buildLibTVVideoSourceUrl(metadata.content) : undefined}
-                                placeholder={null}
-                            />
-                        </div>
-                    ) : null}
-                    <span className="canvas-gen-beam" aria-hidden="true" />
-                    <span className="canvas-gen-grid" aria-hidden="true" />
-                    <span className="canvas-gen-sweep" aria-hidden="true" />
-                    <span className="canvas-gen-scan" aria-hidden="true" />
-                    <span className="canvas-gen-corners" aria-hidden="true">
-                        <i />
-                        <i />
-                        <i />
-                        <i />
-                    </span>
-                    <span className="canvas-gen-center">
-                        <Sparkles className="canvas-gen-sparkle" aria-hidden="true" />
-                        <span key={title} className="canvas-gen-label" role="status">
-                            {title}
-                        </span>
-                        {startedAt ? <span className="canvas-gen-meta">任务已用时 {elapsed}</span> : null}
-                        {progress !== null ? <span className="canvas-gen-meta">{progress}%</span> : null}
-                        {diagnostic ? (
-                            <span className="canvas-gen-diagnostic" title={diagnostic}>
-                                {diagnostic}
-                            </span>
-                        ) : hint ? (
-                            <span className="canvas-gen-hint" title={hint}>
-                                {saving === "retrying" ? "作品已生成，不会重新生成" : hint}
-                            </span>
-                        ) : null}
-                    </span>
-                    <span className="canvas-gen-pips" aria-hidden="true">
-                        {Array.from({ length: LOADING_STEP_COUNT }, (_, idx) => (
-                            <i key={idx} data-state={idx < activeStep ? "done" : idx === activeStep ? "active" : "todo"} />
-                        ))}
-                    </span>
-                </>
-            )}
+    const backdrop = hasPreviousVideo ? (
+        <div className="canvas-gen-backdrop" aria-hidden="true">
+            <CanvasWorkspaceVideoThumbnail
+                cover={previousCover?.src}
+                coverStorageKey={previousCover?.storageKey}
+                videoStorageKey={metadata?.storageKey}
+                videoUrl={metadata?.content ? buildLibTVVideoSourceUrl(metadata.content) : undefined}
+                placeholder={null}
+            />
         </div>
+    ) : null;
+    return (
+        <GenerationLoadingSurface
+            phase={phase}
+            saving={saving}
+            title={title}
+            metas={[startedAt ? `任务已用时 ${elapsed}` : null, progress !== null ? `${progress}%` : null]}
+            hint={saving === "retrying" ? "作品已生成，不会重新生成" : hint}
+            hintTitle={hint}
+            diagnostic={diagnostic}
+            backdrop={backdrop}
+            style={canvasGenerationStateStyle(theme)}
+        />
     );
 }
 
