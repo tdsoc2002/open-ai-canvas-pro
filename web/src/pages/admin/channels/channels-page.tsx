@@ -154,7 +154,7 @@ export default function ChannelsPage() {
         const sequence = ++requestSequence.current;
         setLoading(true);
         setLoadError("");
-        try {
+        const loadChannels = async () => {
             // The navigation needs every channel, not just the API's default first 20.
             const result = await listAdminChannels({ page: 1, pageSize: 100 });
             const nextChannels = [...result.channels];
@@ -166,8 +166,13 @@ export default function ChannelsPage() {
             }
             if (sequence !== requestSequence.current) return;
             setChannels(Array.from(new Map(nextChannels.map((channel) => [channel.id, channel])).values()));
-            const siteResult = await listAdminChannelWebsites();
-            if (sequence === requestSequence.current) setWebsites(siteResult.websites);
+        };
+        try {
+            const [channelsResult, siteResult] = await Promise.allSettled([loadChannels(), listAdminChannelWebsites()]);
+            if (sequence !== requestSequence.current) return;
+            if (channelsResult.status === "rejected") throw channelsResult.reason;
+            if (siteResult.status === "rejected") throw siteResult.reason;
+            setWebsites(siteResult.value.websites);
         } catch (error) {
             if (sequence === requestSequence.current) setLoadError(error instanceof Error ? error.message : "读取渠道列表失败");
             if (propagateError) throw error;

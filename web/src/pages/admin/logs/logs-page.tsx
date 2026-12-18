@@ -1,4 +1,4 @@
-import { Alert, App, Button, DatePicker, Segmented } from "antd";
+import { Alert, App, Button, DatePicker, Grid, Segmented } from "antd";
 import { IconButton } from "@/pages/admin/ui/controls";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import type { ColumnsType } from "antd/es/table";
@@ -30,10 +30,12 @@ const MAX_RANGE_DAYS = 366;
 
 export default function LogsPage() {
     const { message, modal } = App.useApp();
+    const { sm, lg } = Grid.useBreakpoint();
     const { references } = useAdminContext();
     const [searchParams, setSearchParams] = useSearchParams();
     const keyword = searchParams.get("filter") || "";
     const view = normalizeLogView(searchParams.get("view"));
+    const narrowTroubleshoot = view === "troubleshoot" && lg === false;
     const status = normalizeStatus(searchParams.get("status"));
     const recordType = searchParams.get("recordType") === "download" ? "download" : searchParams.get("recordType") === "all" ? "all" : "request";
     const capability = normalizeCapability(searchParams.get("capability"));
@@ -200,17 +202,44 @@ export default function LogsPage() {
         {
             title: "时间 / 详情",
             key: "time",
-            width: 142,
+            width: narrowTroubleshoot ? 116 : 142,
             render: (_, log) => (
-                <button type="button" className="admin-log-detail-link" title={formatTime(log.startedAt || log.createdAt)} aria-label={`查看请求 ${log.id} 详情`} onClick={() => setDetailLogId(log.id)}>
-                    {formatCompactTime(log.startedAt || log.createdAt)}
-                </button>
+                <>
+                    <button type="button" className="admin-log-detail-link" title={formatTime(log.startedAt || log.createdAt)} aria-label={`查看请求 ${log.id} 详情`} onClick={() => setDetailLogId(log.id)}>
+                        {formatCompactTime(log.startedAt || log.createdAt)}
+                    </button>
+                    {narrowTroubleshoot && videoRecoveryAvailable(log) ? (
+                        <Button type="link" size="small" className="px-0" onClick={() => setDetailLogId(log.id)}>
+                            恢复任务
+                        </Button>
+                    ) : null}
+                </>
             ),
         },
-        { title: "状态", key: "status", width: 88, render: (_, log) => <AdminStatusBadge {...logStatus(log)} /> },
-        { title: "模型", dataIndex: "model", width: 170, ellipsis: true, render: (value) => value || "未识别模型" },
-        { title: "渠道", dataIndex: "channelName", width: 116, ellipsis: true, render: (value) => value || "未记录渠道" },
-        { title: "用户", key: "user", width: 110, ellipsis: true, render: (_, log) => <span title={[log.userDisplayName, log.userAccount].filter(Boolean).join(" · ")}>{log.userDisplayName || log.userAccount || "未知用户"}</span> },
+        {
+            title: narrowTroubleshoot ? "状态 / 阶段" : "状态",
+            key: "status",
+            width: 88,
+            render: (_, log) => (
+                <>
+                    <AdminStatusBadge {...logStatus(log)} />
+                    {narrowTroubleshoot ? <div className="text-foreground/60">{requestKindText(log.requestKind)}</div> : null}
+                </>
+            ),
+        },
+        { title: "模型", dataIndex: "model", width: narrowTroubleshoot ? 126 : 170, ellipsis: true, render: (value) => value || "未识别模型" },
+        ...(narrowTroubleshoot
+            ? []
+            : [
+                  { title: "渠道", dataIndex: "channelName", width: 116, ellipsis: true, render: (value: string) => value || "未记录渠道" },
+                  {
+                      title: "用户",
+                      key: "user",
+                      width: 110,
+                      ellipsis: true,
+                      render: (_: unknown, log: ApiCallLog) => <span title={[log.userDisplayName, log.userAccount].filter(Boolean).join(" · ")}>{log.userDisplayName || log.userAccount || "未知用户"}</span>,
+                  },
+              ]),
     ];
     const compactColumns: ColumnsType<ApiCallLog> =
         view === "billing"
@@ -224,8 +253,8 @@ export default function LogsPage() {
               ]
             : [
                   ...identityColumns,
-                  { title: "阶段", key: "kind", width: 90, render: (_, log) => requestKindText(log.requestKind) },
-                  { title: "耗时", dataIndex: "durationMs", align: "right", width: 90, render: formatDuration },
+                  ...(narrowTroubleshoot ? [] : [{ title: "阶段", key: "kind", width: 90, render: (_: unknown, log: ApiCallLog) => requestKindText(log.requestKind) }]),
+                  { title: "耗时", dataIndex: "durationMs", align: "right", width: narrowTroubleshoot ? 76 : 90, render: formatDuration },
                   {
                       title: "错误摘要",
                       key: "error",
@@ -238,23 +267,25 @@ export default function LogsPage() {
                   },
               ];
     const baseColumns = view === "all" ? fullColumns : compactColumns;
-    const columns: ColumnsType<ApiCallLog> = [
-        ...baseColumns,
-        {
-            title: "操作",
-            key: "actions",
-            width: 126,
-            fixed: "right",
-            render: (_, log) =>
-                videoRecoveryAvailable(log) ? (
-                    <Button type="link" size="small" icon={<RefreshCw className="size-3.5" />} onClick={() => setDetailLogId(log.id)}>
-                        恢复任务
-                    </Button>
-                ) : (
-                    <span className="text-foreground/30">--</span>
-                ),
-        },
-    ];
+    const columns: ColumnsType<ApiCallLog> = narrowTroubleshoot
+        ? baseColumns
+        : [
+              ...baseColumns,
+              {
+                  title: "操作",
+                  key: "actions",
+                  width: 126,
+                  fixed: "right",
+                  render: (_, log) =>
+                      videoRecoveryAvailable(log) ? (
+                          <Button type="link" size="small" icon={<RefreshCw className="size-3.5" />} onClick={() => setDetailLogId(log.id)}>
+                              恢复任务
+                          </Button>
+                      ) : (
+                          <span className="text-foreground/30">--</span>
+                      ),
+              },
+          ];
 
     const applyDateRange = (start: Dayjs | null, end: Dayjs | null) => {
         if (start && end && end.diff(start, "day") + 1 > MAX_RANGE_DAYS) {
@@ -343,6 +374,7 @@ export default function LogsPage() {
             ) : null}
             <AdminDataTable
                 className={view === "all" ? "admin-logs-full" : "admin-logs-compact"}
+                toolbarFiltersAlwaysVisible={sm !== false}
                 toolbar={
                     <div className="admin-logs-toolbar-top">
                         <AdminSearchInput
@@ -495,7 +527,7 @@ export default function LogsPage() {
                     tableLayout: "fixed",
                     dataSource: logs,
                     pagination: false,
-                    scroll: { x: view === "all" ? 1901 : view === "billing" ? 1338 : 1186 },
+                    scroll: { x: narrowTroubleshoot ? 520 : view === "all" ? 1901 : view === "billing" ? 1338 : 1186 },
                 }}
                 empty={loadError ? <span role="status">数据暂不可用，请重试</span> : <AdminTableEmpty filtered={hasFilters} />}
                 footer={<PaginationBar alwaysShow current={page} pageSize={pageSize} total={total} onChange={(nextPage, nextSize) => updateUrl({ page: nextSize !== pageSize ? 1 : nextPage, pageSize: nextSize })} />}

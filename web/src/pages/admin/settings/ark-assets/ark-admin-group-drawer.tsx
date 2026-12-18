@@ -121,7 +121,7 @@ export function ArkAdminGroupDrawer({ groupId, onClose, onChanged }: { groupId: 
     return (
         <AdminDrawer
             open={Boolean(groupId)}
-            width={760}
+            size={760}
             title={group ? group.name : "素材组详情"}
             onClose={onClose}
             extra={

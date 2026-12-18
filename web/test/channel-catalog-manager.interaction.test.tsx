@@ -47,6 +47,7 @@ afterAll(() => {
 test("新增系统渠道直接打开自定义表单，无需加载服务商目录", async () => {
     const original = apiClient.request;
     const requests: string[] = [];
+    const channelPage = Promise.withResolvers<void>();
     const responses: Record<string, unknown> = {
         "/admin/references": { users: [], channels: [] },
         "/admin/channels": { channels: [], total: 0, page: 1, pageSize: 100 },
@@ -57,6 +58,7 @@ test("新增系统渠道直接打开自定义表单，无需加载服务商目�
     apiClient.request = (async ({ url }: { url: string }) => {
         requests.push(url);
         if (!(url in responses)) throw new Error(`Unexpected request ${url}`);
+        if (url === "/admin/channels") await channelPage.promise;
         return { data: { code: 0, data: responses[url], msg: "ok" }, status: 200 };
     }) as typeof apiClient.request;
     const host = document.createElement("div");
@@ -74,6 +76,9 @@ test("新增系统渠道直接打开自定义表单，无需加载服务商目�
                 </MemoryRouter>,
             ),
         );
+        expect(requests).toContain("/admin/channels");
+        expect(requests).toContain("/admin/channel-websites");
+        await act(async () => channelPage.resolve());
         const create = Array.from(host.querySelectorAll("button")).find((button) => /^(自定义配置|从服务商目录接入)$/.test(button.textContent?.trim() || ""));
         expect(create).toBeDefined();
         await act(async () => create!.click());
@@ -84,6 +89,7 @@ test("新增系统渠道直接打开自定义表单，无需加载服务商目�
         expect(dialog?.textContent).toContain("API Key / Access Key");
         expect(requests).not.toContain("/admin/provider-catalog");
     } finally {
+        channelPage.resolve();
         await act(async () => root.unmount());
         host.remove();
         apiClient.request = original;

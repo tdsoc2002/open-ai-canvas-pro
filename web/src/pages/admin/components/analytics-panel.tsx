@@ -51,6 +51,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
     const [failurePage, setFailurePage] = useState(1);
     const [trendMetric, setTrendMetric] = useState<TrendMetric>("volume");
     const [analysisTab, setAnalysisTab] = useState<AnalysisTab>("models");
+    const [missingCostOnly, setMissingCostOnly] = useState(false);
     const analyticsPageSize = 20;
 
     const filters = useMemo<AnalyticsFilters>(
@@ -103,6 +104,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
         setModelPage(1);
         setUserPage(1);
         setFailurePage(1);
+        setMissingCostOnly(false);
     }, [filters]);
 
     useEffect(() => {
@@ -133,7 +135,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
             title: "模型",
             dataIndex: "model",
             fixed: "left",
-            width: 210,
+            width: "15%",
             render: (value, row) => (
                 <div>
                     <div className="font-medium">{value}</div>
@@ -143,13 +145,13 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                 </div>
             ),
         },
-        { title: "任务 / 请求", width: 120, render: (_, row) => `${row.tasks} / ${row.requests}` },
-        { title: "用户", dataIndex: "uniqueUsers", width: 80 },
-        { title: "任务成功率", dataIndex: "taskSuccessRate", width: 110, render: percent },
-        { title: "请求成功率", dataIndex: "requestSuccessRate", width: 110, render: percent },
-        { title: "P50 / P95", width: 145, render: (_, row) => `${formatDuration(row.p50DurationMs)} / ${formatDuration(row.p95DurationMs)}` },
-        { title: "Token（入 / 出 / 缓存）", width: 190, render: (_, row) => (row.usageAvailable ? `${formatNumber(row.inputTokens)} / ${formatNumber(row.outputTokens)} / ${formatNumber(row.cachedTokens)}` : "--") },
-        { title: "媒体 / 视频秒", width: 125, render: (_, row) => `${row.mediaCount} / ${row.videoSeconds}` },
+        { title: "任务 / 请求", render: (_, row) => `${row.tasks} / ${row.requests}` },
+        { title: "用户", dataIndex: "uniqueUsers" },
+        { title: "任务成功率", dataIndex: "taskSuccessRate", render: percent },
+        { title: "请求成功率", dataIndex: "requestSuccessRate", render: percent },
+        { title: "P50 / P95", render: (_, row) => `${formatDuration(row.p50DurationMs)} / ${formatDuration(row.p95DurationMs)}` },
+        { title: "Token（入 / 出 / 缓存）", width: "13%", render: (_, row) => (row.usageAvailable ? `${formatNumber(row.inputTokens)} / ${formatNumber(row.outputTokens)} / ${formatNumber(row.cachedTokens)}` : "--") },
+        { title: "媒体 / 视频秒", render: (_, row) => `${row.mediaCount} / ${row.videoSeconds}` },
         ...analyticsFinanceColumns,
     ];
 
@@ -190,6 +192,8 @@ export default function AnalyticsPanel({ users, channels }: Props) {
     const failureTotal = failureRows.reduce((sum, item) => sum + item.count, 0);
     const topFailure = failureRows.reduce<AdminAnalytics["failures"][number] | undefined>((current, item) => (!current || item.count > current.count ? item : current), undefined);
     const finance = data?.kpi.finance;
+    const hasUncoveredCostOrders = Boolean(finance && finance.costedOrders < finance.settledOrders);
+    const visibleModelRows = useMemo(() => (missingCostOnly ? modelRows.filter((row) => (row.finance?.costedOrders ?? 0) < (row.finance?.settledOrders ?? 0)) : modelRows), [missingCostOnly, modelRows]);
     const financeUnavailable = data !== null && (!finance || modelRows.some((row) => !row.finance));
     const trendHasData = trendMetric === "volume" ? trend.some((item) => item.tasks > 0 || item.requests > 0) : trendMetric === "quality" ? trend.some((item) => item.requests > 0) : trend.some((item) => item.activeUsers > 0);
     const trendTitle = trendMetric === "volume" ? "任务与请求趋势" : trendMetric === "quality" ? "请求质量趋势" : "用户活跃趋势";
@@ -202,9 +206,17 @@ export default function AnalyticsPanel({ users, channels }: Props) {
         setRange([start, end]);
     };
 
-    const openAnalysis = (tab: AnalysisTab) => {
+    const openAnalysis = (tab: AnalysisTab, options?: { missingCost?: boolean }) => {
         setAnalysisTab(tab);
-        window.requestAnimationFrame(() => document.getElementById("admin-analytics-analysis")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
+        if (tab === "models") {
+            setMissingCostOnly(Boolean(options?.missingCost));
+            setModelPage(1);
+        }
+        window.requestAnimationFrame(() => {
+            const section = document.getElementById("admin-analytics-analysis");
+            section?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+            section?.focus({ preventScroll: true });
+        });
     };
 
     return (
@@ -225,6 +237,7 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                     setModel(undefined);
                     setChannelId(undefined);
                     setCapability(undefined);
+                    setMissingCostOnly(false);
                 }}
                 trailing={
                     <>
@@ -432,8 +445,8 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                                           : `${finance.settledOrders - finance.costedOrders} 笔缺少成本快照或有效用量`
                                       : "当前范围暂无已结算订单"
                             }
-                            tone={finance && finance.costedOrders < finance.settledOrders ? "warning" : "neutral"}
-                            onClick={() => openAnalysis("models")}
+                            tone={hasUncoveredCostOrders ? "warning" : "neutral"}
+                            onClick={() => openAnalysis("models", { missingCost: hasUncoveredCostOrders })}
                         />
                     </div>
                 </aside>
@@ -441,9 +454,18 @@ export default function AnalyticsPanel({ users, channels }: Props) {
 
             <AigcQuotaPanel />
 
-            <section id="admin-analytics-analysis" className="admin-analytics-analysis-section">
+            <section id="admin-analytics-analysis" tabIndex={-1} className="admin-analytics-analysis-section outline-none">
                 <div className="admin-analytics-analysis-heading">
                     <h2>深度分析</h2>
+                    {analysisTab === "models" && missingCostOnly ? (
+                        <AdminFilterChip
+                            label={`缺少成本覆盖（${visibleModelRows.length} 个模型）`}
+                            onRemove={() => {
+                                setMissingCostOnly(false);
+                                setModelPage(1);
+                            }}
+                        />
+                    ) : null}
                 </div>
                 <Tabs
                     activeKey={analysisTab}
@@ -455,10 +477,20 @@ export default function AnalyticsPanel({ users, channels }: Props) {
                             label: "模型分析",
                             children: (
                                 <AdminDataTable
-                                    table={{ rowKey: (row) => `${row.model}:${row.capability}`, size: "small", loading, columns: modelColumns, dataSource: pageRows(modelRows, modelPage), pagination: false, scroll: { x: 1600 } }}
+                                    className="[&_.ant-table-cell]:[overflow-wrap:anywhere]"
+                                    table={{
+                                        rowKey: (row) => `${row.model}:${row.capability}`,
+                                        size: "small",
+                                        loading,
+                                        columns: modelColumns,
+                                        dataSource: pageRows(visibleModelRows, modelPage),
+                                        pagination: false,
+                                        tableLayout: "fixed",
+                                        scroll: { x: 920 },
+                                    }}
                                     empty={<AdminTableEmpty />}
                                     skeletonColumns={12}
-                                    footer={<PaginationBar alwaysShow current={modelPage} pageSize={analyticsPageSize} total={modelRows.length} onChange={(page) => setModelPage(page)} pageSizeOptions={[analyticsPageSize]} />}
+                                    footer={<PaginationBar alwaysShow current={modelPage} pageSize={analyticsPageSize} total={visibleModelRows.length} onChange={(page) => setModelPage(page)} pageSizeOptions={[analyticsPageSize]} />}
                                 />
                             ),
                         },

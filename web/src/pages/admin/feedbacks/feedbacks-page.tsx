@@ -150,7 +150,7 @@ export default function AdminFeedbacksPage() {
                 return (
                     <div className="space-y-1 py-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-foreground hover:text-primary cursor-pointer" onClick={() => handleOpenDetail(record)}>
+                            <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere] font-semibold text-foreground hover:text-primary cursor-pointer" title={record.title} onClick={() => handleOpenDetail(record)}>
                                 {record.title}
                             </span>
                             {record.archived ? <Tag className="text-[var(--fs-label)] px-2 m-0 bg-muted/60 text-muted-foreground border-border/60">已归档</Tag> : null}
@@ -167,7 +167,7 @@ export default function AdminFeedbacksPage() {
                                 </Tag>
                             ) : null}
                         </div>
-                        <p className="text-xs text-muted-foreground line-clamp-1 max-w-xl">{record.content}</p>
+                        <p className="text-xs text-muted-foreground line-clamp-1 max-w-xl [overflow-wrap:anywhere]">{record.content}</p>
                     </div>
                 );
             },
@@ -391,7 +391,7 @@ export default function AdminFeedbacksPage() {
             <AdminDrawer
                 open={drawerOpen}
                 onClose={() => setDrawerOpen(false)}
-                width={560}
+                size={560}
                 title={
                     <div className="flex items-center gap-2">
                         <FileText className="size-4 text-primary" />

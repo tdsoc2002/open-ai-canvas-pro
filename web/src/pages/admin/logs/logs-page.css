@@ -16,22 +16,26 @@
     gap: var(--admin-space);
 }
 
-[data-admin-root] .admin-logs-toolbar-top + .admin-list-toolbar-filters {
+[data-admin-root] .admin-logs-toolbar-top ~ .admin-list-toolbar-filters {
     min-width: 0;
     flex-basis: 100%;
 }
 
-[data-admin-root] .admin-logs-toolbar-top + .admin-list-toolbar-filters > .ant-picker {
+[data-admin-root] .admin-logs-toolbar-top ~ .admin-list-toolbar-filters > .ant-picker {
     max-width: 100%;
 }
 
-[data-admin-root] .admin-logs-toolbar-top + .admin-list-toolbar-filters > .ant-select {
+[data-admin-root] .admin-logs-toolbar-top ~ .admin-list-toolbar-filters > .ant-select {
     min-width: 0;
     flex: 1 1 100px;
 }
 
 [data-admin-root] .admin-logs-compact .ant-table-cell {
     white-space: nowrap;
+}
+
+[data-admin-root] :is(.admin-logs-full, .admin-logs-compact) .ant-table-cell .admin-status-badge {
+    min-width: max-content;
 }
 
 [data-admin-root] .admin-log-detail-link {
@@ -59,8 +63,26 @@
 }
 
 /* Request-log drawer: dense, scannable sections instead of nested bordered panels. */
+.api-log-detail-drawer {
+    inset: 0;
+    max-width: 100vw;
+    overflow: hidden;
+}
+
 .api-log-detail-drawer .ant-drawer-content-wrapper {
+    right: 0;
     width: min(1120px, 66vw) !important;
+    max-width: 100vw !important;
+}
+
+.api-log-detail-drawer-panel {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.api-log-detail-drawer-panel .ant-drawer-title {
+    min-width: 0;
+    overflow: hidden;
 }
 
 .api-log-detail-drawer-panel .ant-drawer-header {
@@ -80,9 +102,13 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .api-log-detail-section {
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     border: 1px solid var(--admin-border);
     border-radius: 12px;
@@ -238,6 +264,8 @@
 
 .api-log-payload-wrap {
     position: relative;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .api-log-payload-actions {
