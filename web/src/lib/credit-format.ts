@@ -1,11 +1,17 @@
 type CreditFormatOptions = { locale?: string; fixed?: boolean; roundUp?: boolean };
 
+function roundCreditNumber(value: number, roundUp: boolean) {
+    if (!Number.isFinite(value)) return value;
+    const scaled = Math.abs(value) * 100;
+    const rounded = roundUp ? Math.ceil(value * 100 - 1e-9) / 100 : (Math.sign(value) * Math.floor(scaled + 0.5 + 1e-9)) / 100;
+    // 消除 -0，等价于 Intl.NumberFormat v3 的 signDisplay: "negative"。
+    return rounded === 0 ? 0 : rounded;
+}
+
 function formatCreditNumber(value: number, { locale = "zh-CN", fixed = false, roundUp = false }: CreditFormatOptions = {}) {
-    return value.toLocaleString(locale, {
+    return roundCreditNumber(value, roundUp).toLocaleString(locale, {
         minimumFractionDigits: fixed ? 2 : 0,
         maximumFractionDigits: 2,
-        roundingMode: roundUp ? "ceil" : "halfExpand",
-        signDisplay: "negative",
     });
 }
 

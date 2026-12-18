@@ -1155,7 +1155,7 @@ function PrevisTransformPath({
     onMoveWaypoint?: (index: number, point: PrevisGroundPoint) => void;
     onDragging?: (active: boolean) => void;
 }) {
-    const sorted = useMemo(() => finitePrevisTransformKeyframes(keyframes).toSorted((left, right) => left.time - right.time), [keyframes]);
+    const sorted = useMemo(() => [...finitePrevisTransformKeyframes(keyframes)].sort((left, right) => left.time - right.time), [keyframes]);
     const [drag, setDrag] = useState<{ index: number; point: PrevisVec3 } | null>(null);
     const points = useMemo(() => sorted.map((keyframe, index) => (drag && drag.index === index ? drag.point : keyframe.transform.position)), [drag, sorted]);
     const current = interpolatePrevisTransform(sorted[0].transform, sorted, playhead).position;

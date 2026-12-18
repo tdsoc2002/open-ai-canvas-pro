@@ -106,7 +106,7 @@ const FLYING_TRAVELS = new Set(["fly", "sword_fly", "float"]);
 
 /** 运镜时间线：每段「起止秒 + 手法短语」；跟拍飞行 / 御剑的人物时补一句机位随之升空。 */
 function cameraMovesPrompt(scene: PrevisScene, camera: PrevisCamera) {
-    const moves = (camera.moves ?? []).filter((move) => resolvePrevisCameraTechnique(move.technique)).toSorted((left, right) => left.start - right.start);
+    const moves = (camera.moves ?? []).filter((move) => resolvePrevisCameraTechnique(move.technique)).sort((left, right) => left.start - right.start);
     if (!moves.length) return "";
     const lines = moves.map((move) => {
         let phrase = previsCameraMovePhrase(move, scene);

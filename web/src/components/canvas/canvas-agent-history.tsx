@@ -85,12 +85,20 @@ export function AgentHistory({
         [conversations, activeConversationId],
     );
     const visible = keyword ? rows.filter(({ item, preview }) => item.title.toLowerCase().includes(keyword) || preview.toLowerCase().includes(keyword)) : rows;
-    const groups = Map.groupBy(visible, ({ date }) => {
-        if (!Number.isFinite(date.getTime())) return "日期未知";
-        if (date.toDateString() === today.toDateString()) return "今天";
-        if (date.toDateString() === yesterday.toDateString()) return "昨天";
-        return (date.getFullYear() === today.getFullYear() ? monthDay : yearMonthDay).format(date);
-    });
+    const groups = new Map<string, typeof visible>();
+    for (const row of visible) {
+        const { date } = row;
+        const label = !Number.isFinite(date.getTime())
+            ? "日期未知"
+            : date.toDateString() === today.toDateString()
+              ? "今天"
+              : date.toDateString() === yesterday.toDateString()
+                ? "昨天"
+                : (date.getFullYear() === today.getFullYear() ? monthDay : yearMonthDay).format(date);
+        const bucket = groups.get(label);
+        if (bucket) bucket.push(row);
+        else groups.set(label, [row]);
+    }
     const disabled = Boolean(disabledReason || openingId);
     return (
         <div className="canvas-agent-history-root flex min-h-0 min-w-0 flex-1 flex-col">

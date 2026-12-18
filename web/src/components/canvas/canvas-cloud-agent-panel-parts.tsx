@@ -700,7 +700,7 @@ export function AgentConversation({
     // 离底部超过 48px 时显示「回到底部」，期间新到的消息计数。
     const [awayFromBottom, setAwayFromBottom] = useState(false);
     const [unseenCount, setUnseenCount] = useState(0);
-    const lastUserId = messages.findLast((item) => item.role === "user")?.id;
+    const lastUserId = [...messages].reverse().find((item) => item.role === "user")?.id;
     const segments = useMemo(() => buildAgentFeedSegments(messages), [messages]);
     // 只渲染最近的一小段历史：几千条消息全部挂到 DOM 会让画布拖动明显掉帧。
     const [visibleCount, setVisibleCount] = useState(80);

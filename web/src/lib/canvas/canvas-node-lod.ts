@@ -27,7 +27,11 @@ export function canvasZoomMediaTarget(nodes: readonly CanvasNodeData[], viewport
         const x = (point.x - viewport.x) / viewport.k;
         const y = (point.y - viewport.y) / viewport.k;
         const contains = (node: CanvasNodeData) => x >= node.position.x && y >= node.position.y && x < node.position.x + node.width && y < node.position.y + node.height;
-        return selected && contains(selected) ? selected : nodes.findLast(contains);
+        if (selected && contains(selected)) return selected;
+        for (let index = nodes.length - 1; index >= 0; index -= 1) {
+            if (contains(nodes[index])) return nodes[index];
+        }
+        return undefined;
     };
     if (pointer) {
         const hit = hitAt(pointer);

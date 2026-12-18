@@ -1538,7 +1538,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     <ChoiceChips
                         label="分辨率"
                         value={videoQuality}
-                        options={videoProfile.resolutions.toSorted(compareVideoResolutions).map((value) => ({ value: value.replace(/p$/i, ""), label: value }))}
+                        options={[...videoProfile.resolutions].sort(compareVideoResolutions).map((value) => ({ value: value.replace(/p$/i, ""), label: value }))}
                         onChange={(value) => {
                             setVideoQuality(value);
                             rememberVideoSettings(selectedModel, { videoQuality: value });

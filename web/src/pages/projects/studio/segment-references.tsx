@@ -82,7 +82,13 @@ export function ReferenceBoard({
     const toggleCast = (cast: DramaCast) => {
         if (ids.includes(cast.id)) saveIDs(ids.filter((id) => id !== cast.id));
         else {
-            const last = ids.findLastIndex((id) => castById.get(id)?.kind === cast.kind);
+            let last = -1;
+            for (let index = ids.length - 1; index >= 0; index -= 1) {
+                if (castById.get(ids[index])?.kind === cast.kind) {
+                    last = index;
+                    break;
+                }
+            }
             const next = [...ids];
             next.splice(last < 0 ? next.length : last + 1, 0, cast.id);
             saveIDs(next);

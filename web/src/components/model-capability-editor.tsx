@@ -900,7 +900,7 @@ function AutoDLScreenSpecFields({ profile, workflow, disabled, onChange }: { pro
                     className="w-full"
                     disabled={disabled}
                     value={profile.defaultResolution || undefined}
-                    options={profile.resolutions.toSorted(compareVideoResolutions).map((item) => ({ label: item, value: item }))}
+                    options={[...profile.resolutions].sort(compareVideoResolutions).map((item) => ({ label: item, value: item }))}
                     onChange={(defaultResolution: string) => onChange(updateWorkflowVideoScreenSpec(profile, workflow, { defaultResolution }))}
                 />
             </Field>

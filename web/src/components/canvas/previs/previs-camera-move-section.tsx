@@ -39,7 +39,7 @@ export function PrevisCameraMoveSection({
     onChange: (moves: PrevisCameraMoveSegment[] | undefined) => void;
 }) {
     const { message } = App.useApp();
-    const subjects = scene.objects.filter((object) => object.visible && object.kind !== "layout").toSorted((left, right) => Number(isActor(right)) - Number(isActor(left)));
+    const subjects = scene.objects.filter((object) => object.visible && object.kind !== "layout").sort((left, right) => Number(isActor(right)) - Number(isActor(left)));
     const [technique, setTechnique] = useState<PrevisCameraTechnique>("push_in");
     const [subjectId, setSubjectId] = useState<string | undefined>(() => subjects.find(isActor)?.id);
     const [params, setParams] = useState<PrevisCameraMoveParams>({});
@@ -232,7 +232,7 @@ export function PrevisCameraMotionList({
     onChange: (patch: Pick<Partial<PrevisCamera>, "moves" | "keyframes" | "motionPath">) => void;
     onSeek: (time: number) => void;
 }) {
-    const moves = (camera.moves ?? []).toSorted((left, right) => left.start - right.start);
+    const moves = [...(camera.moves ?? [])].sort((left, right) => left.start - right.start);
     const path = camera.motionPath;
     const count = moves.length + (path ? 1 : 0);
     if (!count) return null;

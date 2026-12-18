@@ -262,7 +262,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
                     ) : (
                         <>
                             <OptionRow label="目标分辨率">
-                                <SegmentedControl ariaLabel="目标分辨率" block value={resolution} onChange={selectResolution} options={resolutionOptions.toSorted((left, right) => compareVideoResolutions(left.value, right.value))} />
+                                <SegmentedControl ariaLabel="目标分辨率" block value={resolution} onChange={selectResolution} options={[...resolutionOptions].sort((left, right) => compareVideoResolutions(left.value, right.value))} />
                             </OptionRow>
                             <OptionRow label="输出帧率">
                                 {userSelectFps ? (

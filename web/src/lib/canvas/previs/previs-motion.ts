@@ -336,7 +336,7 @@ export function previsMotionWeight(motion: Pick<PrevisActorMotion, "start" | "du
  * 段内路程 = |b-a|·easing(progress)，因此可以精确累计，不需要逐帧积分。
  */
 export function previsTravelledDistance(keyframes: PrevisKeyframe[], time: number) {
-    const sorted = keyframes.filter((item) => Number.isFinite(item.time)).toSorted((a, b) => a.time - b.time);
+    const sorted = keyframes.filter((item) => Number.isFinite(item.time)).sort((a, b) => a.time - b.time);
     let distance = 0;
     for (let index = 1; index < sorted.length; index += 1) {
         const previous = sorted[index - 1];

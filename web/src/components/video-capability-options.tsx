@@ -144,7 +144,7 @@ function OptionSet({
         onChange([...values, value], selected || value);
         setDraft("");
     };
-    const visibleValues = resolution ? values.toSorted(compareVideoResolutions) : values;
+    const visibleValues = resolution ? [...values].sort(compareVideoResolutions) : values;
     const availableOptions = (choices ?? suggestions).filter(canAdd);
     if (resolution) availableOptions.sort(compareVideoResolutions);
     return (

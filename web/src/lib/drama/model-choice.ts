@@ -57,7 +57,7 @@ export function dramaVideoResolutionIssue(option: DramaModelOption | undefined, 
     if (!option || !resolution) return "";
     const values = option.videoResolutions || [];
     if (values.some((value) => videoResolutionComparisonKey(value) === videoResolutionComparisonKey(resolution))) return "";
-    return values.length ? `不支持 ${formatVideoResolutionLabel(resolution)} 分辨率（可选 ${values.toSorted(compareVideoResolutions).map(formatVideoResolutionLabel).join("、")}）` : "不提供可选分辨率";
+    return values.length ? `不支持 ${formatVideoResolutionLabel(resolution)} 分辨率（可选 ${[...values].sort(compareVideoResolutions).map(formatVideoResolutionLabel).join("、")}）` : "不提供可选分辨率";
 }
 
 /** 当前模型同档位实际声明的取值；模型不支持这一档时返回空串。用于把并集档位换回模型自己的写法。 */

@@ -547,7 +547,7 @@ function CapabilityBlock({ title, children }: { title: string; children: ReactNo
 }
 
 function OptionRuleEditor({ definition, source, value, onChange }: { definition: { name: string; label: string; unit?: string }; source: OptionConstraint; value?: OptionConstraint; onChange: (value?: OptionConstraint) => void }) {
-    const choices = definition.name === "vquality" ? source.values?.toSorted((left, right) => compareVideoResolutions(String(left), String(right))) : source.values;
+    const choices = definition.name === "vquality" ? (source.values ? [...source.values].sort((left, right) => compareVideoResolutions(String(left), String(right))) : undefined) : source.values;
     return (
         <div className="grid grid-cols-12 items-center gap-2 py-3 first:pt-0 last:pb-0">
             <div className="col-span-12 sm:col-span-5">
@@ -625,7 +625,7 @@ function ConstraintValueInput({
     onChange: (value?: Scalar) => void;
 }) {
     if (field) return <ImageParameterInput field={field} value={value} onChange={onChange} />;
-    const choices = sortResolutions ? constraint.values?.toSorted((left, right) => compareVideoResolutions(String(left), String(right))) : constraint.values;
+    const choices = sortResolutions ? (constraint.values ? [...constraint.values].sort((left, right) => compareVideoResolutions(String(left), String(right))) : undefined) : constraint.values;
     if (choices) {
         return (
             <Select

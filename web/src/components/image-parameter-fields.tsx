@@ -42,7 +42,7 @@ export function ImageParameterInput({
         if (inlineChoices) {
             const isSize = field.name === "size";
             const ratios = field.encoding === "ratio" || (isSize && field.values.some((item) => typeof item === "string" && /^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(item)));
-            const options = field.name === "quality" ? field.values.toSorted((left, right) => compareImageQuality(String(left), String(right))) : field.values;
+            const options = field.name === "quality" ? [...field.values].sort((left, right) => compareImageQuality(String(left), String(right))) : field.values;
             return (
                 <div className="image-size-picker">
                     <div

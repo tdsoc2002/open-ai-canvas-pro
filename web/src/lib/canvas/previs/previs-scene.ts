@@ -172,7 +172,7 @@ export const PREVIS_KEYFRAME_EPSILON = 0.001;
 export function upsertPrevisKeyframe(keyframes: PrevisKeyframe[], time: number, transform: PrevisTransform) {
     const current = keyframes.find((item) => Math.abs(item.time - time) < PREVIS_KEYFRAME_EPSILON);
     const next = current ? keyframes.map((item) => (item.id === current.id ? { ...item, transform } : item)) : [...keyframes, { id: nanoid(), time, transform }];
-    return next.toSorted((a, b) => a.time - b.time);
+    return [...next].sort((a, b) => a.time - b.time);
 }
 
 export function upsertPrevisBoneKeyframe(tracks: PrevisBoneTrack[], bone: PrevisHumanoidBone, time: number, rotation: PrevisQuat) {
@@ -184,7 +184,7 @@ export function upsertPrevisBoneKeyframe(tracks: PrevisBoneTrack[], bone: Previs
 function upsertBoneKeyframe(keyframes: PrevisBoneKeyframe[], time: number, rotation: PrevisQuat) {
     const current = keyframes.find((item) => Math.abs(item.time - time) < PREVIS_KEYFRAME_EPSILON);
     const next = current ? keyframes.map((item) => (item.id === current.id ? { ...item, rotation } : item)) : [...keyframes, { id: nanoid(), time, rotation }];
-    return next.toSorted((a, b) => a.time - b.time);
+    return [...next].sort((a, b) => a.time - b.time);
 }
 
 /** 按 id 删除对象 transform 关键帧；id 不存在时返回原数组引用。 */
@@ -285,7 +285,7 @@ export function finitePrevisTransformKeyframes(keyframes: PrevisKeyframe[]) {
 
 /** 按时间顺序累计 Transform 关键帧路径长度；非法时间或坐标段忽略，不污染界面统计。 */
 export function previsTransformPathLength(keyframes: PrevisKeyframe[]) {
-    const sorted = keyframes.toSorted((left, right) => left.time - right.time);
+    const sorted = [...keyframes].sort((left, right) => left.time - right.time);
     let length = 0;
     for (let index = 1; index < sorted.length; index += 1) {
         const previousTime = sorted[index - 1].time;

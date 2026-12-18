@@ -48,7 +48,7 @@ import type { PrevisActorMotion, PrevisMarker, PrevisMotionId, PrevisSketchPath 
  */
 function ActorMotionSection({ object, playhead, onUpdate }: { object: PrevisObject; playhead: number; onUpdate: (patch: Partial<PrevisObject>) => void }) {
     const motions = object.motions || [];
-    const sorted = motions.toSorted((left, right) => left.start - right.start);
+    const sorted = [...motions].sort((left, right) => left.start - right.start);
     const add = (motion: PrevisMotionId) => {
         const definition = PREVIS_MOTIONS[motion];
         const next: PrevisActorMotion = { id: `motion-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, motion, start: Math.max(0, Number(playhead.toFixed(2))), duration: definition.duration, intensity: 1 };

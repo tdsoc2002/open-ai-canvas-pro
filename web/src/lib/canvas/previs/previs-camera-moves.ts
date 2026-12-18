@@ -449,7 +449,7 @@ function isLayer(move: PrevisCameraMoveSegment) {
 export function orderedPrevisCameraMoves(moves: PrevisCameraMoveSegment[] | undefined) {
     return (moves ?? [])
         .filter((move) => resolvePrevisCameraTechnique(move.technique) && Number.isFinite(move.start) && Number.isFinite(move.duration) && move.duration > 0)
-        .toSorted((left, right) => Number(isLayer(left)) - Number(isLayer(right)) || left.start - right.start || left.id.localeCompare(right.id));
+        .sort((left, right) => Number(isLayer(left)) - Number(isLayer(right)) || left.start - right.start || left.id.localeCompare(right.id));
 }
 
 /** 求值时可见的场景字段：对象必需；镜头用于取跟拍景别的画幅（不传时按 16:9）。 */
@@ -522,7 +522,7 @@ export function createPrevisCameraMove(input: PrevisCameraMoveInput, shotDuratio
 export function addPrevisCameraMoves(camera: PrevisCamera, moves: PrevisCameraMoveSegment[]): PrevisCamera | null {
     const next = [...(camera.moves ?? []), ...moves];
     if (next.length > PREVIS_CAMERA_MAX_MOVES) return null;
-    return { ...camera, moves: next.toSorted((left, right) => left.start - right.start) };
+    return { ...camera, moves: [...next].sort((left, right) => left.start - right.start) };
 }
 
 export function removePrevisCameraMove(camera: PrevisCamera, moveId: string): PrevisCamera {

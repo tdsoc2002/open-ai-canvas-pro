@@ -72,6 +72,6 @@ export function transferPrevisPathToActor(
         moves = [...moves, createPrevisCameraMove({ technique: "follow", start: lookStart, subjectId: actor.id, params: { side: "behind", lag: 0.3 } }, input.shotDuration)];
     }
     if (input.cameraMode === "trail" || input.cameraMode === "keep") moves = [...moves, createPrevisCameraMove({ technique: "look_at", start: 0, subjectId: actor.id }, input.shotDuration)];
-    next = { ...next, cameras: next.cameras.map((item) => (item.id === camera.id ? { ...item, ...cameraPatch, moves: moves.length ? moves.toSorted((left, right) => left.start - right.start) : undefined } : item)) };
+    next = { ...next, cameras: next.cameras.map((item) => (item.id === camera.id ? { ...item, ...cameraPatch, moves: moves.length ? [...moves].sort((left, right) => left.start - right.start) : undefined } : item)) };
     return next;
 }

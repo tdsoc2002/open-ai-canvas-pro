@@ -509,7 +509,7 @@ export class CreativeAgentController {
         }
         const data = parseCreativeToolArguments(first.function.arguments);
         const scene = typeof data.scenario === "string" && Object.hasOwn(CREATIVE_SCENARIOS, data.scenario) ? (data.scenario as CreativeAgentState["scene"]) : this.state.scene;
-        const brief = mergeCreativeBrief(this.state.brief, data.brief, scene, this.state.messages.findLast((message) => message.role === "user")?.text || "");
+        const brief = mergeCreativeBrief(this.state.brief, data.brief, scene, [...this.state.messages].reverse().find((message) => message.role === "user")?.text || "");
         const questions = normalizeCreativeQuestions(data.questions, scene, brief, { interactionId: nanoid(), revision: 1 }, this.assets());
         const message = typeof data.message === "string" ? data.message : output.text || "已整理你的要求。";
         this.state = {

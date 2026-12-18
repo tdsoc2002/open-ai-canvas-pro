@@ -480,7 +480,7 @@ const LABEL_BY_TECHNIQUE: Partial<Record<PrevisCameraTechnique, PrevisCameraMove
 /** 镜头的主运镜标签：取最长的非叠加运镜段；没有可映射的运镜段时沿用镜头上手选的标签。 */
 export function resolvePrevisShotCameraMove(scene: Pick<PrevisScene, "cameras">, shot: Pick<PrevisShot, "cameraId" | "cameraMove">): PrevisCameraMove {
     const moves = scene.cameras.find((item) => item.id === shot.cameraId)?.moves ?? [];
-    const ranked = moves.toSorted((left, right) => Number(Boolean(resolvePrevisCameraTechnique(left.technique)?.layer)) - Number(Boolean(resolvePrevisCameraTechnique(right.technique)?.layer)) || right.duration - left.duration);
+    const ranked = [...moves].sort((left, right) => Number(Boolean(resolvePrevisCameraTechnique(left.technique)?.layer)) - Number(Boolean(resolvePrevisCameraTechnique(right.technique)?.layer)) || right.duration - left.duration);
     for (const move of ranked) {
         const label = LABEL_BY_TECHNIQUE[move.technique];
         if (label) return label;

@@ -433,5 +433,13 @@
             })();
         </script>
         <script type="module" src="/src/main.tsx"></script>
+        <script nomodule>
+            (function () {
+                var notice = document.getElementById("boot-recovery");
+                if (!notice) return;
+                var msg = notice.querySelector(".boot-copy p");
+                if (msg) msg.textContent = "当前浏览器版本过低，请使用新版 Chrome、Edge 或 Safari 打开。";
+            })();
+        </script>
     </body>
 </html>

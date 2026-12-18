@@ -47,9 +47,9 @@ export function applyPrevisActorTravel(object: PrevisObject, input: { from?: Pre
     const base = object.transform;
     const frame = (time: number, position: PrevisVec3, easing: PrevisKeyframeEasing): PrevisKeyframe => ({ id: nanoid(), time, easing, transform: { position, rotation: [base.rotation[0], yaw, base.rotation[2]], scale: base.scale } });
     const kept = object.keyframes.filter((keyframe) => keyframe.time < start - 1e-3 || keyframe.time > end + 1e-3);
-    const keyframes = [...kept, frame(start, a, style.easing), frame(end, b, "linear")].toSorted((left, right) => left.time - right.time);
+    const keyframes = [...kept, frame(start, a, style.easing), frame(end, b, "linear")].sort((left, right) => left.time - right.time);
     const travel: PrevisActorTravel = { id: nanoid(), start, duration, style: style.value, height: style.height > 0 ? (input.height ?? style.height) : undefined };
-    const travels = [...(object.travels ?? []).filter((item) => item.start + item.duration <= start + 1e-3 || item.start >= end - 1e-3), travel].toSorted((left, right) => left.start - right.start);
+    const travels = [...(object.travels ?? []).filter((item) => item.start + item.duration <= start + 1e-3 || item.start >= end - 1e-3), travel].sort((left, right) => left.start - right.start);
     return { ...object, keyframes, travels, motionPath: undefined };
 }
 

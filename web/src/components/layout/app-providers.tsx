@@ -19,6 +19,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 
 import { AuthSessionHydrator } from "@/components/auth/auth-session-hydrator";
 import { AppFeedbackProvider } from "@/components/layout/app-feedback";
+import { BrowserCompatBanner } from "@/components/layout/browser-compat-banner";
 import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { getAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme } from "@/lib/skin-themes";
@@ -109,6 +110,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <I18nextProvider i18n={i18n}>
             <ConfigProvider locale={ANTD_LOCALES[locale]} theme={getAntThemeConfig(dark, skin)} wave={{ disabled: true }} button={{ autoInsertSpace: false }}>
                 <AppFeedbackProvider>
+                    <BrowserCompatBanner />
                     <QueryClientProvider client={appQueryClient}>
                         {isolateDevRepro ? (
                             children

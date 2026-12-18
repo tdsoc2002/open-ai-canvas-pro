@@ -84,7 +84,7 @@ export function VideoProfileControls({
     priceTiers?: ReturnType<typeof modelPriceTiers>;
 }) {
     const { seconds, resolution, ratio } = preserveVideoSettings(profile, { seconds: config.videoSeconds, resolution: config.vquality, ratio: config.size }, protocol);
-    const configuredResolutions = profile.resolutions.toSorted(compareVideoResolutions).map((value) => ({ value, label: formatVideoResolutionLabel(value) }));
+    const configuredResolutions = [...profile.resolutions].sort(compareVideoResolutions).map((value) => ({ value, label: formatVideoResolutionLabel(value) }));
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
@@ -180,7 +180,7 @@ function SeedanceVideoSettingsPanel({
                 {showTitle ? <div className="text-[var(--fs-ui)] font-semibold">视频设置</div> : null}
                 <SettingGroup title="分辨率">
                     <div className={optionGrid}>
-                        {profile.resolutions.toSorted(compareVideoResolutions).map((value) => {
+                        {[...profile.resolutions].sort(compareVideoResolutions).map((value) => {
                             const item = { value, label: formatVideoResolutionLabel(value) };
                             const disabled = (item.value === "1080p" && isSeedanceFastModel(model)) || !hasPriceTierForVideoSelection(priceTiers, item.value, pricingDuration);
                             return (

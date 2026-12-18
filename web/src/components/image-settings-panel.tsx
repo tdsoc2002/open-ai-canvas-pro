@@ -116,7 +116,7 @@ export function ImageProfileControls({
             </ImageSettingsTheme>
         );
 
-    const activeQualityOptions = profile.quality.values.toSorted(compareImageQuality).map((value) => ({ value, label: imageQualityLabel(value) }));
+    const activeQualityOptions = [...profile.quality.values].sort(compareImageQuality).map((value) => ({ value, label: imageQualityLabel(value) }));
     return (
         <ImageSettingsTheme theme={theme}>
             <div
