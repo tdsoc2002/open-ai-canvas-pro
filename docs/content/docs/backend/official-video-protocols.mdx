@@ -61,6 +61,16 @@ description: 三家官方视频接口的输入模式、渠道配置与模型级�
 
 同一个腾讯云点播系统渠道可以共用密钥、点播应用 ID 和 `tencent-vod-vs` 插件。宿主按模型 ID 转成 `CreateAigcVideoTask` 的 `ModelName` 和 `ModelVersion`，再通过 `DescribeTaskDetail` 回查。国内站和国际站各用对应的渠道地址和点播应用。
 
+| 产品模型标识与上游模型 ID | VOD 模型与版本 | 一级展示名 | 二级展示名 | 首批预设 |
+| --- | --- | --- | --- | --- |
+| `kling-video-v3-turbo` | `Kling / 3.0-turbo` | 可灵 Kling | Kling 3.0 Turbo | 720P、1080P，3–15 秒 |
+| `vidu-q3-pro` | `Vidu / q3-pro` | 生数 Vidu | Vidu Q3 Pro | 720P、1080P，1–16 秒 |
+| `vidu-q3-turbo` | `Vidu / q3-turbo` | 生数 Vidu | Vidu Q3 Turbo | 720P、1080P，1–16 秒 |
+
+三款预设开放文生视频、首帧图生和首尾帧，面向 16:9、9:16、1:1 三种常用画幅。两款 Vidu 提供音频开关。进入**后台 → 渠道管理 → 腾讯云点播渠道 → 新增模型**，选视频能力和 `tencent-vod-vs` 协议，填写表中的模型标识和展示名，核对能力参数与价格档中的上游模型 ID。
+
+用该点播应用的 VOD 合同价配置成本。确认该档按输出秒计费后，按分辨率建按秒价格档，按成本上浮 30% 设置售价。若合同按其他维度区分价格，先核对报价和结算能否匹配对应档位。验证时用最短的文生视频核对接单、回查、落盘和账单，再用同一型号验证首尾帧及音频开关。模型 ID 和规格依据 [腾讯云国内 VOD API](https://cloud.tencent.com/document/product/266/126239)、[可灵 VOD 指南](https://docs.moonheart.space/wand/docs/vod-video-kling.zh)、[Vidu VOD 指南](https://docs.moonheart.space/wand/docs/vod-video-vidu.zh)、[海螺 VOD 指南](https://docs.moonheart.space/wand/docs/vod-video-hailuo.zh) 和 [Vidu 原厂规格](https://platform.vidu.cn/docs/pricing)。
+
 #### 海螺 H3 系列
 
 腾讯点播视频渠道使用 `ModelName=Hailuo`，模型标识和价格档上游 ID 保持一致。只配置原生分辨率，使用「MiniMax H3」混合计费。下表视频参考价单位为元/秒，同一格内按分辨率顺序排列。
@@ -94,6 +104,18 @@ description: 三家官方视频接口的输入模式、渠道配置与模型级�
 可灵 4.5 在同一渠道型号下分别配置 480P 和 1080P 按秒价格档。画布直接选择分辨率，默认 1080P。[可灵 4.5 补充指南](https://docs.moonheart.space/wand/docs/vod-video-kling.zh) 将 480P 称为样片。画布不提供单独的样片开关或转成片流程。
 
 [MAGI 指南](https://docs.moonheart.space/wand/docs/vod-video-magi) 要求申请白名单，单账号最多 5 路并发。所有素材按普通参考传入，不使用首尾帧。
+
+| 后续候选 | 接入前需核对的内容 |
+| --- | --- |
+| 可灵 3.0、3.0 Omni、O1 | 国内 VOD 已列出型号。逐版本确认文生、首尾帧及视频编辑的参数和计费，重点区分参考视频和待编辑原片。 |
+| 海螺 H3 Regen | 单独核对重生的输入和结算方式。 |
+| Vidu Q3、Q3 AD、Q3 Drama、Q4 Preview | 分开配置文本、参考图和参考音频的要求。Q4 Preview 先确认国内应用权限。 |
+| PixVerse v6、C1，Veo 3.1 系列，混元 1.5 | 国内 VOD 已列出对应家族。分别核对时长枚举、参考输入和价格，再建立独立预设。 |
+| [PixVerse V7](https://docs.platform.pixverse.ai/text-to-video-generation-13016634e0) | [VOD PixVerse 指南](https://docs.moonheart.space/wand/docs/vod-video-pixverse.zh) 尚未列出 V7。需确认腾讯点播版本标识、参数和价格。 |
+| Seedance 2.5 Flash、HappyHorse 1.0／1.1 | VOD 接入指南列出型号，需确认当前国内点播应用的权限。Seedance 2.5 Flash 需独立确认 Token 价格和素材上限。 |
+| 明眸横转竖、可灵动作控制、Vidu 对口型 | 按专用操作配置原片、人物或音频输入，核对独立 SKU 及结果处理。 |
+
+候选型号与站点差异见 [腾讯云国内 VOD API](https://cloud.tencent.com/document/product/266/126239) 和 [WAND 视频模型目录](https://docs.moonheart.space/wand/docs/wand-create-intro.zh)。
 
 ### 多协议渠道
 

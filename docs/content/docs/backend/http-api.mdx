@@ -5,6 +5,8 @@ description: 信封、错误码与 OpenAPI
 
 # HTTP API 合同
 
+生产 Nginx 为页面、静态资源和 API 响应添加 `Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。SPA 页面允许同源 iframe，通过 `X-Frame-Options: SAMEORIGIN` 限制第三方嵌入。SPA 的完整 CSP 使用 `Content-Security-Policy-Report-Only`，违规可在浏览器中观察。资源接口仍可通过响应头执行自身的沙箱策略。
+
 ## 画布镜头与抽卡
 
 个人画布使用 `/api/canvas-projects/:id/shots`，团队画布使用 `/api/teams/:teamId/workspace/canvas-projects/:id/shots`。需要画布归属权限，团队还需启用积分。普通成员和团队管理员只看自己的订单，负责人、所有者看当前空间的订单。
@@ -503,6 +505,8 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 模型 HTTP 失败及经过 Provider 错误转换的业务失败，在通用提示后追加经过过滤的 `；上游：具体原因`，供任务错误和画布卡片展示内容安全、提示词、尺寸等可操作信息。只读取上游 `error` / `message` / `msg` / `detail` 消息字段，不回传整个 JSON；消息中的 HTTP(S) URL 隐藏，包含余额、账务、凭据、请求诊断或 HTML 的消息不追加原文，保留通用分类提示。后台响应拦截规则仍对最终用户文案生效；不会修改历史任务错误或改变重试、退款策略。
 
+腾讯云点播视频任务按[创建接口错误码](https://cloud.tencent.com/document/api/266/126239)和[生视频任务的扩展错误码](https://cloud.tencent.com/document/api/266/31773)分别解释。任务列表的可选 `error` 仅包含已映射的提示，详情使用同一提示。模型明确指出输入文本未通过审核时，列表返回 `errorCode=sensitive_words_detected`。仅收到通用审核码时不推断具体词语或素材。退款状态以订单为准。
+
 ## 相对深度视频处理
 
 视频节点「相对深度」复用 `POST /api/tasks`：`type=canvas_video`、`operation=depth`，`input.config` 指向管理员配置的系统渠道与 `volcengine-mediakit-video-depth` 模型，`input.referenceVideos` 仅含一个 `storageKey=resource:<id>` 的源视频。无需新接口或数据表。独立插件 `volcengine-mediakit-depth` 默认关闭，启用和凭据沿用插件中心与系统渠道合同。
@@ -781,9 +785,9 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 ### 用户模型目录
 
-`GET /model-catalog` 固定返回 `source=system`，查询当前分组允许的启用系统渠道下的渠道模型，目录数据在 `channels[].models[]`，`models` 固定为空数组。不受逻辑模型开关影响，不反查逻辑模型或供应线路。每项的 `modelKey` 是调用标识，`displayName` 是一级分组展示名（未设置时归入 `未分类`），`icon` 是模型图标键，`channelLabel` 是二级渠道展示名。后台渠道模型创建与更新请求使用相同的 `channelLabel` 字段；服务端去除首尾空白后限制为 80 字，空值或与上游模型 ID 相同的值表示不固化该名称，读取时回退到上游模型 ID（默认与上游 ID 保持一致，上游改名时自动跟随）。
+登录后，`GET /model-catalog` 返回 `source=system`，查询当前分组允许的启用系统渠道下的渠道模型，目录数据在 `channels[].models[]`，`models` 固定为空数组。不受逻辑模型开关影响，不反查逻辑模型或供应线路。每项的 `modelKey` 是调用标识，`displayName` 是一级分组展示名（未设置时归入 `未分类`），`icon` 是模型图标键，`channelLabel` 是二级渠道展示名。后台渠道模型创建与更新请求使用相同的 `channelLabel` 字段；服务端去除首尾空白后限制为 80 字，空值或与上游模型 ID 相同的值表示不固化该名称，读取时回退到上游模型 ID（默认与上游 ID 保持一致，上游改名时自动跟随）。
 
-游客无会话 Cookie 时，`X-Canvas-Expected-User` 为空或为 `guest` 均可浏览默认用户分组的目录及参考价格；登录后按真实账号分组刷新。不公开上游地址、API Key、内部渠道名称和成本配置；默认分组未开放的渠道不会出现在游客目录中。携带无效会话或非 `guest` 的预期用户头时仍校验身份，不降级为游客。`POST /model-catalog/available`、报价与任务创建继续要求登录，目录可见不代表游客可以调用模型。
+游客无会话 Cookie 且 `X-Canvas-Expected-User` 为空或为 `guest` 时，返回 `source=guest` 和 `models[]`。每项只含 `id`、`displayName`、`icon`、`capability`，按默认分组内可用模型的能力与展示名去重。`id` 仅用于浏览和匹配产品，渠道、调用标识、参数及价格在登录后加载。携带无效会话或非 `guest` 的预期用户头时仍校验身份。`POST /model-catalog/available`、报价与任务创建继续要求登录。
 
 文本模型额外返回 `textWire`（`chat-completion` / `responses` / `claude-api`），由协议插件的 `create.path` 识别，不看协议 ID；识别不出时省略。浏览器直连系统代理的提示词优化、编辑器助手和美术点评按它选择 `/chat/completions`、`/responses` 或 `/messages`。`GET /plugins/catalog` 的 provider 同样返回 `textWire`，并在插件 `auth.secretField` 指向 Secret Key 时返回 `requiresSecretKey: true`。系统渠道代理只放行内置合同或插件声明的 POST 路径，出站鉴权按插件 `auth` 声明写，详见 [统一插件运行时](/docs/backend/protocol-plugins)。
 
@@ -1252,7 +1256,9 @@ CSV 使用中文表头、UTF-8 BOM、CRLF；金额按整数分精确转换为两
 
 图片模型协议 `tencent-mps-image-upscale` 对应「AI 超分」，只需配置渠道与模型，无需腾讯模板 ID。视频模型协议 `tencent-mps-enhance-video` 对应「画质增强」，`tencent-mps-erase-subtitles` 对应「去字幕」。视频模型的 `providerModelKey` 使用腾讯控制台里对应的模板 ID。增强模板使用 MP4 输出，分辨率、帧率和码率由模板决定。
 
-两种操作复用 `POST /api/tasks` 的视频处理任务。平台提交一条已保存的源视频，轮询原上游任务，按处理子任务状态确认成功后读取 COS 结果并归档。按秒计价时，按源时长预扣，按输出时长结算。 [腾讯云发起媒体处理](https://cloud.tencent.com/document/api/862/37578) · [腾讯云查询任务详情](https://cloud.tencent.com/document/api/862/37614)
+两种操作复用 `POST /api/tasks` 的视频处理任务。平台提交一条已保存的源视频，轮询原上游任务，按处理子任务状态确认成功后读取 COS 结果并归档。画质增强按源时长预扣，按输出时长结算。 [腾讯云发起媒体处理](https://cloud.tencent.com/document/api/862/37578) · [腾讯云查询任务详情](https://cloud.tencent.com/document/api/862/37614)
+
+腾讯去字幕通过 `POST /api/model-catalog/quote` 报价，传入 `sourceVideoResourceId`、`intent.operation=erase_subtitles` 和 `intent.inputs.video=1`。报价和提交任务时，服务端读取源视频的短边与时长。价格档用 `vquality` 表示源视频短边上限（720p、1080p、1440p、2160p），按对应档位的每秒单价和源片毫秒时长计费。短边超过 2160 像素或无法读取规格时拒绝处理。[腾讯云智能擦除计费](https://cloud.tencent.com/document/product/862/36180)
 
 ### 腾讯云 VOD VS 直连
 
@@ -1283,6 +1289,8 @@ VS 2.5 的全能参考发送 `omni_reference_task_type=reference` 并使用选�
 在后台为支持单尾帧的 VOD 型号开启「仅尾帧生成」后，模型能力会声明 `video.references.allowLastFrameOnly=true`。在首尾帧模式只传一张图片时，将它的 ID 填入 `metadata.videoEndFrameNodeId` 并留空首帧，服务端按 `LastFrame` 提交。单尾帧不可混用普通参考图、中间帧、视频或音频。
 
 HappyWan 在影策使用明确的生成秒数报价。Nano Banana 3 使用 `OutputConfig.AspectRatio` 和 `OutputConfig.Resolution`，可选透明 PNG。需要指定思考深度时，`metadata.providerOptions.tencent-vod-og.thinkingLevel` 可填写 `minimal`、`medium` 或 `high`。
+
+VOD 生图使用图片输入结构传递参考素材。所有 Base64 参考图及蒙版以解码后的大小计，合计最多 7 MB，URL 参考图不占用这项额度。已保存上游任务 ID 的生图任务遇到临时回查故障时，会退回调度继续查询原任务。回查通常间隔至少 15 秒，遵守上游 `Retry-After` 和任务现有的 48 小时等待上限。 [腾讯云生图接口](https://cloud.tencent.com/document/api/266/126240) · [参考图输入结构](https://cloud.tencent.com/document/api/266/31773)
 
 ## 信封
 
