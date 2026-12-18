@@ -142,7 +142,7 @@ export const AgentLauncher = memo(function AgentLauncher({
     const width = collapsed ? AGENT_LAUNCHER_COLLAPSED_SIZE : keepsAvatarSize ? Math.round(height * aspectRatio) : 76;
     const showLabel = !defaultAvatar && Boolean(appearance.launcherLabel) && !collapsed;
     const bottomInset = composerInset > 0 && showLabel ? composerInset + AGENT_LAUNCHER_LABEL_CLEARANCE : composerInset;
-    const { position, dragging, handlers } = useAgentLauncherPosition(onOpen, width, height, defaultAvatar, inCanvasEditor, bottomInset, minRight);
+    const { position, dragging, handlers } = useAgentLauncherPosition(onOpen, width, height, inCanvasEditor, bottomInset, minRight);
     const { onClick, onKeyDown, onDoubleClick, ...pointerHandlers } = handlers;
     // 大形象的外框大多是透明像素：外框不接收指针，只有身体热区可点、可拖，透明处的点击落到下面的页面。
     // 键盘聚焦与激活仍在按钮上；小圆球和默认 76px 入口整块可点。
@@ -156,7 +156,7 @@ export const AgentLauncher = memo(function AgentLauncher({
             <motion.button
                 type="button"
                 aria-label={`打开${appearance.agentName}`}
-                title={live && live2DError ? live2DError : `${approvalPending ? `${appearance.agentName}等待你的审批 · ` : ""}${defaultAvatar ? "双击打开" : "打开"}${appearance.agentName} · 拖动可调整位置，聚焦后可用方向键移动`}
+                title={live && live2DError ? live2DError : `${approvalPending ? `${appearance.agentName}等待你的审批 · ` : ""}打开${appearance.agentName} · 拖动可调整位置，聚焦后可用方向键移动`}
                 className={cn(
                     "canvas-agent-launcher fixed z-[var(--z-panel-floating)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/35",
                     dragging && "is-dragging",
@@ -169,6 +169,7 @@ export const AgentLauncher = memo(function AgentLauncher({
                 )}
                 style={{ ...position, width, height, color: theme.node.text, "--canvas-agent-launcher-shadow": theme.spatial.shadow, ...(hidden ? { display: "none" } : null) } as CSSProperties}
                 aria-hidden={hidden || undefined}
+                data-near-right-edge={position.right <= 48 || undefined}
                 data-near-bottom-right={position.right < 192 && position.bottom < 72 ? "true" : undefined}
                 tabIndex={hidden ? -1 : undefined}
                 data-canvas-no-zoom
@@ -237,7 +238,7 @@ export const AgentLauncher = memo(function AgentLauncher({
                     className="canvas-agent-launcher-toggle fixed z-[calc(var(--z-panel-floating)+1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/35"
                     style={{ ...togglePosition, width: AGENT_LAUNCHER_TOGGLE_SIZE, height: AGENT_LAUNCHER_TOGGLE_SIZE, color: theme.node.text }}
                     aria-label={collapsed ? `展开${appearance.agentName}形象` : `收起${appearance.agentName}形象`}
-                    aria-pressed={collapsed}
+                    aria-expanded={!collapsed}
                     title={collapsed ? "展开形象" : "收起形象，只保留小入口"}
                     data-canvas-no-zoom
                     onPointerDown={(event) => event.stopPropagation()}

@@ -90,9 +90,9 @@ mock.module("antd", () => ({
 }));
 mock.module("@/services/api/agent", () => ({
     ...agent,
-    getAgentProfile: async () => {
-        cloudCalls.push("profile");
-        if (draftCanvasUntilPrepared && !canvasPrepared) throw new Error("画布不存在或尚未保存到服务端，请先完成画布同步");
+    getAgentProfile: async ({ canvasId }: Parameters<typeof agent.getAgentProfile>[0] = {}) => {
+        cloudCalls.push(canvasId ? `profile:${canvasId}` : "profile:account");
+        if (canvasId && draftCanvasUntilPrepared && !canvasPrepared) throw new Error("画布不存在或尚未保存到服务端，请先完成画布同步");
         return { revision: "profile", hash: "hash", layers: [] };
     },
     getAgentCapabilities: async () => (capabilitiesOverride ? capabilitiesOverride() : { permissionModes: ["request_approval"], skills: true }),
@@ -525,7 +525,7 @@ test("旧轮次结束后仍发现手机新轮次，电脑下一条消息使用�
 test("草稿画布落库前跳过对话目录，首条消息先保存画布并恢复目录查询", async () => {
     const mounted = await mount(chat("draft-canvas", makeRun("first")), [], null, undefined, undefined, { draftCanvas: true });
     try {
-        expect(cloudCalls).toEqual(["profile"]);
+        expect(cloudCalls).toEqual(["profile:account"]);
         await focus();
         expect(refreshRequests.length).toBeGreaterThan(0);
         expect(refreshRequests.every((request) => request.canvasId === undefined)).toBe(true);
@@ -536,7 +536,7 @@ test("草稿画布落库前跳过对话目录，首条消息先保存画布并�
             composer.onSubmit();
             await settle();
         });
-        expect(cloudCalls).toEqual(["profile", "prepare", "profile"]);
+        expect(cloudCalls).toEqual(["profile:account", "prepare", "profile:shared-canvas"]);
         expect(refreshRequests.some((request) => request.canvasId === "shared-canvas")).toBe(true);
         expect(sent).toEqual(["first"]);
         expect(sendInputs[0]?.profileRevision).toBe("profile");
@@ -561,7 +561,7 @@ test("新建草稿画布上排队的消息，在本轮结束后自动发出，�
             subscriptions.at(-1)!.event({ eventId: "finished", runId: "working", seq: 5, type: "run_status", payload: { status: "completed" }, createdAt: initial.updatedAt });
             await settle();
         });
-        expect(cloudCalls).toEqual(["profile", "prepare", "profile"]);
+        expect(cloudCalls).toEqual(["profile:account", "prepare", "profile:shared-canvas"]);
         expect(sendInputs).toHaveLength(1);
         expect(sendInputs[0]?.profileRevision).toBe("profile");
         expect(composer.tray?.props.outbox.items ?? []).toHaveLength(0);

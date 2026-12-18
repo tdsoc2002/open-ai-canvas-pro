@@ -19,6 +19,7 @@ import { hydrateAssistantImages, resetInterruptedGeneration } from "@/lib/canvas
 import { retainActiveCanvasUploads } from "@/lib/canvas/canvas-file-upload";
 import { readCanvasViewportPreference } from "@/lib/canvas/canvas-viewport-preference";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
+import { ApiError } from "@/services/api/request";
 import { deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, saveRemoteUserDataNow, prepareCanvasForCloudAction, subscribeAgentCanvasRefresh, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { getCanvasSyncStatus } from "@/services/api/user-data";
 import { canvasEditLeases } from "@/services/canvas-edit-leases";
@@ -51,6 +52,7 @@ type UseCanvasProjectLifecycleOptions = {
     activeChatIdRef: MutableRefObject<string | null>;
     viewportRef: MutableRefObject<ViewportTransform>;
     didInitialCenterRef: MutableRefObject<boolean>;
+    initialFitPendingRef: MutableRefObject<boolean>;
     historyPausedRef: MutableRefObject<boolean>;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
@@ -83,6 +85,7 @@ export function useCanvasProjectLifecycle({
     activeChatIdRef,
     viewportRef,
     didInitialCenterRef,
+    initialFitPendingRef,
     historyPausedRef,
     setNodes,
     setConnections,
@@ -112,6 +115,7 @@ export function useCanvasProjectLifecycle({
     const isDraft = useCanvasStore((state) => Boolean(state.getDraftProject(projectId)));
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
     const [loadError, setLoadError] = useState("");
+    const [loadNotFound, setLoadNotFound] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const [recoveryProjectId, setRecoveryProjectId] = useState("");
     const [agentFocus, setAgentFocus] = useState<{ projectId: string; focus: AgentCanvasFocus } | null>(null);
@@ -136,6 +140,7 @@ export function useCanvasProjectLifecycle({
             editorReadyRef.current = false;
             setProjectLoaded(false);
             setLoadError("");
+            setLoadNotFound(false);
             observedContentRef.current = null;
         }
         const applyRestoredProject = (targetProject: CanvasProject) => {
@@ -165,6 +170,7 @@ export function useCanvasProjectLifecycle({
                 const initialViewport = preference ?? targetProject.viewport;
                 // 用户也可能主动回到 (0, 0, 1)，此时不应再按新画布自动居中。
                 didInitialCenterRef.current = Boolean(preference);
+                initialFitPendingRef.current = !preference && !useCanvasStore.getState().getDraftProject(projectId);
                 savedViewportRef.current = { scope: getActiveUserScope(), viewport: initialViewport };
                 viewportRef.current = initialViewport;
                 setViewport(initialViewport);
@@ -178,6 +184,8 @@ export function useCanvasProjectLifecycle({
             setShowImageInfo(snapshot.showImageInfo);
             resetHistory(snapshot);
             editorReadyRef.current = true;
+            setLoadError("");
+            setLoadNotFound(false);
             setProjectLoaded(true);
         };
 
@@ -221,15 +229,24 @@ export function useCanvasProjectLifecycle({
         void load()
             .catch((error) => {
                 if (cancelled) return;
-                useSyncProgressStore.getState().setProjectProgress(projectId, {
-                    phase: "pending",
-                    errorKind: "network",
-                    message: error instanceof Error ? translate("canvasPage.lifecycle.syncFailedWithReason", { error: error.message }) : translate("canvasPage.lifecycle.syncFailed"),
-                });
+                const notFound = error instanceof ApiError && (error.status === 404 || error.code === 404 || error.reason === "not_found");
+                const errorText = error instanceof Error && error.message.trim() ? error.message.trim() : translate("canvasPage.lifecycle.loadFailed");
+                if (!notFound) {
+                    useSyncProgressStore.getState().setProjectProgress(projectId, {
+                        phase: "pending",
+                        errorKind: "network",
+                        message: error instanceof Error && error.message.trim() ? translate("canvasPage.lifecycle.syncFailedWithReason", { error: errorText }) : translate("canvasPage.lifecycle.syncFailed"),
+                    });
+                }
                 // A cached editor may have become ready during this very load.
                 // Do not cover it with the cold-start error screen.
-                if (editorReadyRef.current) setLoadError("");
-                else setLoadError(error instanceof Error ? error.message : translate("canvasPage.lifecycle.loadFailed"));
+                if (editorReadyRef.current) {
+                    setLoadError("");
+                    setLoadNotFound(false);
+                } else {
+                    setLoadNotFound(notFound);
+                    setLoadError(notFound ? "画布不存在、已被删除，或当前账号没有访问权限。" : errorText);
+                }
             })
             .finally(() => {
                 // 缓存可以先显示。任务恢复只扫描一次，须等云端节点合并完成，加载失败时仍可恢复本地任务。
@@ -238,7 +255,25 @@ export function useCanvasProjectLifecycle({
         return () => {
             cancelled = true;
         };
-    }, [hydrated, sessionHydrated, loadAttempt, message, navigate, openProject, projectId, resetHistory, setActiveChatId, setBackgroundMode, setCanvasAppearance, setChatSessions, setConnections, setNodes, setShowImageInfo, setViewport]);
+    }, [
+        hydrated,
+        sessionHydrated,
+        initialFitPendingRef,
+        loadAttempt,
+        message,
+        navigate,
+        openProject,
+        projectId,
+        resetHistory,
+        setActiveChatId,
+        setBackgroundMode,
+        setCanvasAppearance,
+        setChatSessions,
+        setConnections,
+        setNodes,
+        setShowImageInfo,
+        setViewport,
+    ]);
 
     useEffect(() => {
         setAddedSkills([]);
@@ -305,6 +340,7 @@ export function useCanvasProjectLifecycle({
                     setBackgroundMode(snapshot.backgroundMode);
                     setShowImageInfo(snapshot.showImageInfo);
                     setLoadError("");
+                    setLoadNotFound(false);
                     return;
                 }
                 // Merge only server-changed fields so dragging/editing other nodes can
@@ -362,8 +398,9 @@ export function useCanvasProjectLifecycle({
         navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state });
     }, [currentProject, draftIntent, isDraft, location, navigate]);
 
+    const hasCloudRevision = (currentProject?.revision ?? 0) > 0;
     useEffect(() => {
-        if (!projectLoaded || !sessionHydrated || isDraft) return;
+        if (!projectLoaded || !sessionHydrated || !hasCloudRevision) return;
         const scope = getActiveUserScope();
         let connected = false;
         let agentActive = false;
@@ -409,7 +446,7 @@ export function useCanvasProjectLifecycle({
             stop();
             clearInterval(leaseTimer);
         };
-    }, [isDraft, projectId, projectLoaded, sessionHydrated, userId]);
+    }, [hasCloudRevision, projectId, projectLoaded, sessionHydrated, userId]);
 
     useEffect(() => {
         if (!projectLoaded || historyPausedRef.current) return;
@@ -538,6 +575,7 @@ export function useCanvasProjectLifecycle({
 
     return {
         loadError,
+        loadNotFound,
         readyForTaskRecovery: projectLoaded && recoveryProjectId === projectId,
         retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
         addedSkills: canUseSkills ? addedSkills : [],

@@ -209,7 +209,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     // 只订阅渲染要用的字段。画布每次选中、拖动或编辑都会重发上下文；订阅整份会让面板和全部消息跟着重渲染。
     // 选中节点只在发送时读取，审批目标节点状态只在有审批时订阅（见 approvalTargetGenerating）。
     const canvasId = useGlobalAgentStore((state) => state.canvas?.canvasId ?? "");
-    const cloudHistoryCanvasId = useGlobalAgentStore((state) => (state.canvas?.hasCloudRevision ? state.canvas.canvasId : undefined));
+    const cloudCanvasId = useGlobalAgentStore((state) => (state.canvas?.hasCloudRevision ? state.canvas.canvasId : undefined));
     const domainProjectId = useGlobalAgentStore((state) => state.canvas?.domainProjectId);
     const nodeCount = useGlobalAgentStore((state) => state.canvas?.nodeCount ?? 0);
     const references = useGlobalAgentStore((state) => state.canvas?.references ?? EMPTY_REFERENCES);
@@ -267,7 +267,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const [profileLoading, setProfileLoading] = useState(false);
     const [profileSaving, setProfileSaving] = useState(false);
     const [profileError, setProfileError] = useState<string>();
-    const profileRequestRef = useRef(0);
+    const profileRequestRef = useRef<{ scope: string; promise: Promise<AgentProfileView> } | null>(null);
     const { message: appMessage } = App.useApp();
     const [skills, setSkills] = useState<Skill[]>([]);
     // 读到技能库后才允许剔除失效技能；读失败保留已选。
@@ -401,10 +401,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             window.removeEventListener("offline", update);
         };
     }, []);
-    // ⌘/Ctrl+J：任何页面打开 Agent 并把光标放进输入框；焦点已在 Agent 里时收起。
+    // ⌘/Ctrl+J：打开时聚焦输入框，再按一次收起。
     useEffect(() => {
         if (hidden) return;
         const focusComposer = (attempt = 0) => {
+            if (!useGlobalAgentStore.getState().open) return;
             const input = document.querySelector<HTMLElement>('.canvas-agent-panel [aria-label="Agent 输入"]');
             if (input) input.focus();
             else if (attempt < 10) window.setTimeout(() => focusComposer(attempt + 1), 50);
@@ -412,13 +413,13 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key.toLowerCase() !== "j" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.isComposing) return;
             event.preventDefault();
+            if (event.repeat) return;
             const store = useGlobalAgentStore.getState();
-            const panel = document.querySelector(".canvas-agent-panel");
-            if (store.open && panel?.contains(document.activeElement)) {
+            if (store.open) {
                 store.closeAgent();
                 return;
             }
-            if (!store.open) store.openAgent();
+            store.openAgent();
             setView("chat");
             focusComposer();
         };
@@ -722,30 +723,43 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         if (!open || view !== "chat") setSkillsOpen(false);
     }, [open, view]);
 
-    const fetchProfile = useCallback(async () => {
-        const requestId = ++profileRequestRef.current;
-        setProfileLoading(true);
-        setProfileError(undefined);
-        setProfileView(null);
-        try {
-            const result = await getAgentProfile({ projectId: domainProjectId, canvasId });
-            if (profileRequestRef.current === requestId) setProfileView(result);
-            return result;
-        } catch (cause) {
-            if (profileRequestRef.current === requestId) setProfileError(cause instanceof Error ? cause.message : String(cause));
-            throw cause;
-        } finally {
-            if (profileRequestRef.current === requestId) setProfileLoading(false);
-        }
-    }, [canvasId, domainProjectId]);
+    const fetchProfile = useCallback(
+        (profileCanvasId: string | undefined, reload = false) => {
+            const scope = JSON.stringify([accountScope, domainProjectId, profileCanvasId]);
+            const current = profileRequestRef.current;
+            if (!reload && current?.scope === scope) return current.promise;
+            setProfileLoading(true);
+            setProfileError(undefined);
+            setProfileView(null);
+            // 首次保存后的自动预读和首次发送共用同一份画布偏好。
+            const promise: Promise<AgentProfileView> = getAgentProfile({ projectId: domainProjectId, canvasId: profileCanvasId })
+                .then((result) => {
+                    if (profileRequestRef.current?.promise === promise) setProfileView(result);
+                    return result;
+                })
+                .finally(() => {
+                    if (profileRequestRef.current?.promise === promise) setProfileLoading(false);
+                })
+                .catch((cause) => {
+                    if (profileRequestRef.current?.promise === promise) {
+                        profileRequestRef.current = null;
+                        setProfileError(cause instanceof Error ? cause.message : String(cause));
+                    }
+                    throw cause;
+                });
+            profileRequestRef.current = { scope, promise };
+            return promise;
+        },
+        [accountScope, domainProjectId],
+    );
 
     const reloadProfile = useCallback(async () => {
-        await fetchProfile().catch(() => undefined);
-    }, [fetchProfile]);
+        await fetchProfile(cloudCanvasId, true).catch(() => undefined);
+    }, [cloudCanvasId, fetchProfile]);
 
     useEffect(() => {
-        void reloadProfile();
-    }, [reloadProfile]);
+        void fetchProfile(cloudCanvasId).catch(() => undefined);
+    }, [cloudCanvasId, fetchProfile]);
 
     const saveProfile = async (input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; revision: number }) => {
         setProfileSaving(true);
@@ -948,7 +962,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 const cache = conversationSnapshots.current;
                 const selected = cache.find((item) => item.id === cloudLiveState.current.activeConversationId);
                 const selectedId = selected ? cloudAgentConversationServerId(selected) : undefined;
-                const remote = await refreshCloudAgentConversations({ canvasId: cloudHistoryCanvasId, observedConversationIds: selectedId ? [selectedId] : [], existing: cache, scope: accountScope, signal: controller.signal });
+                const remote = await refreshCloudAgentConversations({ canvasId: cloudCanvasId, observedConversationIds: selectedId ? [selectedId] : [], existing: cache, scope: accountScope, signal: controller.signal });
                 if (!active || !accountIsCurrent() || cloudLiveState.current.canvasId !== canvasId || cloudHistoryDeletionRevision.current !== deletionRevision) return;
                 const live = cloudLiveState.current;
                 const updates = remote.filter((item) => !cache.includes(item));
@@ -1042,7 +1056,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             window.removeEventListener("online", wake);
             document.removeEventListener("visibilitychange", wake);
         };
-    }, [historyHydrated, pendingHydrated, userId, accountScope, canvasId, cloudHistoryCanvasId, cloudRefreshEpoch]);
+    }, [historyHydrated, pendingHydrated, userId, accountScope, canvasId, cloudCanvasId, cloudRefreshEpoch]);
 
     useEffect(() => {
         if (!historyHydrated || !pendingHydrated || hydratedAccount.current !== `${userId}:${accountScope}`) return;
@@ -1575,9 +1589,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                 // 请求使用点击发送时的目标；等待同步期间切页不能改变已确认的对象。
                 if (target.canvasId) await prepareCanvasForCloudAction(target.canvasId);
                 if (!accountIsCurrent() || currentScope.current !== scope) return "skipped";
-                // 新建画布在首次保存前只是浏览器草稿，服务端读不到它的偏好；所以偏好在画布落库之后读取，
-                // 打开面板时的预读失败（草稿画布）不能挡住发送。
-                const profile = profileView && !profileError && !profileLoading ? profileView : await fetchProfile();
+                // 草稿预读的是上级偏好。首次保存后读取发送目标的画布偏好版本。
+                const profile = target.canvasId === cloudCanvasId && profileView && !profileError && !profileLoading ? profileView : await fetchProfile(target.canvasId);
                 if (!accountIsCurrent() || currentScope.current !== scope) return "skipped";
                 const agentConfig = { ...config, model: effectiveModel };
                 const requestConfig = resolveModelRequestConfig(agentConfig, effectiveModel);
@@ -2530,13 +2543,17 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         consumeDraft();
     };
 
-    // 输入框里按 Esc：编辑排队消息时取消编辑；运行中连按两次停止本轮。
+    // 输入框里按 Esc：取消队列编辑、空闲时收起；运行中连按两次停止本轮。
     const handleComposerEscape = () => {
         if (outboxEdit) {
             finishOutboxEdit(false);
             return;
         }
-        if (!running || !run?.id || stopping || otherAgentRunning) return;
+        if (!running) {
+            onCollapse();
+            return;
+        }
+        if (!run?.id || stopping || otherAgentRunning) return;
         const now = Date.now();
         if (escapeArmedAt && now - escapeArmedAt <= AGENT_DOUBLE_ESCAPE_MS) {
             void stop();

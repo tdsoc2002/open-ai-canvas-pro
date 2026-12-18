@@ -255,6 +255,7 @@ function CanvasViewportPage() {
     const canvasStorageScope = getActiveUserScope();
     const containerRef = useRef<HTMLDivElement>(null);
     const didInitialCenterRef = useRef(false);
+    const initialFitPendingRef = useRef(false);
     const toolbarHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const assetHandoffRef = useRef("");
 
@@ -449,7 +450,7 @@ function CanvasViewportPage() {
         [cleanupAssetImages, getHistoryCleanupContext],
     );
 
-    const { loadError, readyForTaskRecovery, retryLoad, addedSkills, agentFocus, clearCanvasFiles, createAndOpenProject, currentProject, deleteCurrentProject, renameCurrentProject, saveCanvasProject, persistLocalEdits, updateProject } =
+    const { loadError, loadNotFound, readyForTaskRecovery, retryLoad, addedSkills, agentFocus, clearCanvasFiles, createAndOpenProject, currentProject, deleteCurrentProject, renameCurrentProject, saveCanvasProject, persistLocalEdits, updateProject } =
         useCanvasProjectLifecycle({
             projectId,
             projectLoaded,
@@ -467,6 +468,7 @@ function CanvasViewportPage() {
             activeChatIdRef,
             viewportRef,
             didInitialCenterRef,
+            initialFitPendingRef,
             historyPausedRef,
             setNodes,
             setConnections,
@@ -704,7 +706,7 @@ function CanvasViewportPage() {
         const updateSize = () => {
             const rect = el.getBoundingClientRect();
             setSize((current) => (current.width === rect.width && current.height === rect.height ? current : { width: rect.width, height: rect.height }));
-            if (!didInitialCenterRef.current) {
+            if (!didInitialCenterRef.current && rect.width > 0 && rect.height > 0) {
                 didInitialCenterRef.current = true;
                 const current = viewportRef.current;
                 if (current.x === 0 && current.y === 0 && current.k === 1) {
@@ -723,6 +725,7 @@ function CanvasViewportPage() {
 
     const {
         fitCanvasContent,
+        fitInitialCanvasContent,
         fitCanvasSelection,
         focusCanvasImageNode,
         focusCanvasNode,
@@ -742,6 +745,7 @@ function CanvasViewportPage() {
         containerRef,
         size,
         viewportRef,
+        initialFitPendingRef,
         nodesRef,
         selectedNodeIdsRef,
         setViewport,
@@ -761,6 +765,12 @@ function CanvasViewportPage() {
         next.delete("costNode");
         setSearchParams(next, { replace: true });
     }, [projectLoaded, searchParams, setSearchParams, nodesRef, focusCanvasNode, message]);
+
+    useEffect(() => {
+        if (isAssetView || !projectLoaded || !initialFitPendingRef.current || (!nodes.length && !readyForTaskRecovery)) return;
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (rect) fitInitialCanvasContent(rect);
+    }, [fitInitialCanvasContent, isAssetView, nodes.length, projectLoaded, readyForTaskRecovery, size]);
 
     // 关联短剧的精修画布：投送、过期提示与采用弹窗。定位节点要用到后面才定义的视图切换，经 ref 转发。
     const dramaFocusRef = useRef<(nodeIds: string[]) => void>(() => {});
@@ -3009,10 +3019,19 @@ function CanvasViewportPage() {
     }, [projectId]);
     if (!projectLoaded && loadError)
         return (
-            <main className="flex h-full flex-col items-center justify-center gap-4">
-                <p role="alert">{loadError}</p>
-                <Button onClick={retryLoad}>重新加载</Button>
-                <Link to={workspacePath("/canvas")}>返回画布库</Link>
+            <main className="flex h-full items-center justify-center px-6">
+                <WorkspaceState
+                    kind="error"
+                    icon="error"
+                    title={loadNotFound ? "画布不可用" : "画布读取失败"}
+                    description={loadError}
+                    action={<Button onClick={retryLoad}>重新加载</Button>}
+                    secondaryAction={
+                        <Link to={workspacePath("/canvas")} className="inline-flex h-8 items-center rounded-md px-3 text-[var(--fs-ui)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]">
+                            返回画布库
+                        </Link>
+                    }
+                />
             </main>
         );
     if (!projectLoaded) return <WorkspaceRouteLoader />;

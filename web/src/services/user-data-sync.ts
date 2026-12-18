@@ -81,6 +81,7 @@ let sessionEpoch = 0;
 const verifiedProjects = new Set<string>();
 const remoteDeletedProjects = new Set<string>();
 const verifiedAssets = new Set<string>();
+const remoteDeletedAssets = new Set<string>();
 type RemoteProjectLoad = { mode: "normal"; promise: Promise<CanvasProject | undefined> };
 const remoteProjectLoadPromises = new Map<string, RemoteProjectLoad>();
 const REMOTE_SYNC_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
@@ -424,103 +425,120 @@ export async function loadCanvasProjectForEditing(id: string, options: { onLoad?
         });
     }
     const epoch = sessionEpoch;
-    const request = withRemoteUserDataSyncExclusive(async () => {
-        if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新打开画布");
-        requireRemoteUserDataBaseline();
-        const journal = pendingCanvasMutations.get(id);
-        const pendingLocal = useCanvasStore.getState().openProject(id);
-        if (journal && pendingLocal) {
-            options.onLoad?.(pendingLocal);
-            scheduleRemoteUserDataSync();
-            return pendingLocal;
-        }
-        const scope = getActiveUserScope();
-        const requireUnchangedLocal = (snapshot: CanvasProject | null | undefined, message: string) => {
-            if (epoch !== sessionEpoch || getActiveUserScope() !== scope) throw new Error("账号已切换，请重新打开画布");
-            const live = liveCanvasIfUnchanged(id, snapshot);
-            if (live === undefined) throw new Error(message);
-            return live;
-        };
-        let remote: CanvasProject;
-        try {
-            const knownRemote = verifiedProjects.has(id) ? acknowledgedProjects.get(id) : undefined;
-            remote = await restoreRemoteTextNodeContents((await getRemoteCanvasProject(id, knownRemote)).project);
-        } catch (error) {
-            if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新打开画布");
-            const local = useCanvasStore.getState().openProject(id);
-            if (error instanceof ApiError && error.status === 404 && local?.revision === 0) {
-                options.onLoad?.(local);
-                return local;
-            }
-            throw error;
-        }
-        if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新打开画布");
-        await loadReferencedAssets(collectCanvasLoadAssetIds(remote));
-        const hash = await canvasContentHash(remote);
-        if (epoch !== sessionEpoch || getActiveUserScope() !== scope) throw new Error("账号已切换，请重新打开画布");
-        const local = useCanvasStore.getState().openProject(id);
-        const cachedClean = local?.remoteContentHash && local.remoteContentHash === (await canvasContentHash(local));
-        const dirty = local && (!verifiedProjects.has(id) && incrementalSession ? !cachedClean : !sameCanvasContent(acknowledgedProjects.get(id), local));
-        let projected = remote;
-        if (dirty && !sameCanvasContent(local, remote)) {
-            const live = requireUnchangedLocal(local, "画布仍在更新，未确认操作已保留");
-            const baseline = acknowledgedProjects.get(id) ?? pendingCanvasMutations.get(id)?.baseline;
-            let merged: CanvasProject;
+    const initialScope = getActiveUserScope();
+    const canPrefetchUnlocked = hasRemoteUserDataSyncSession() && !pendingCanvasMutations.has(id) && !useCanvasStore.getState().openProject(id) && !verifiedProjects.has(id);
+    const request = (async () => {
+        let prefetchedRemote: CanvasProject | undefined;
+        if (canPrefetchUnlocked) {
             try {
-                if (!baseline) {
-                    if (incrementalSession && !verifiedProjects.has(id)) {
-                        const storage = localForageStorageForScope(scope);
-                        const key = `yingce:canvas-unverified-recovery:${id}`;
-                        const raw = await storage.getItem(key);
-                        const previous: unknown = raw ? JSON.parse(raw) : [];
-                        const copies = Array.isArray(previous) ? previous : [];
-                        const draft = { project: live || local, savedAt: new Date().toISOString(), cloudRevision: remote.revision };
-                        try {
-                            await storage.setItem(key, JSON.stringify([...copies.slice(-2), draft]));
-                        } catch (error) {
-                            requireUnchangedLocal(local, "画布仍在更新，正在同步最新编辑");
-                            reportCanvasStorageFailure(id, "cache", error);
-                            rememberSyncRecovery(scope, key, draft);
-                        }
-                    }
-                    merged = { ...rebaseCanvasLocalEdits(undefined, remote, local), remoteContentHash: hash };
-                } else {
-                    merged = { ...rebaseCanvasLocalEdits(baseline, remote, live || local), remoteContentHash: hash };
-                }
+                prefetchedRemote = await restoreRemoteTextNodeContents((await getRemoteCanvasProject(id)).project);
             } catch (error) {
-                unbasedProjects.add(id);
-                throw error;
+                if (epoch !== sessionEpoch || getActiveUserScope() !== initialScope) throw new Error("账号已切换，请重新打开画布");
+                if (!pendingCanvasMutations.has(id) && !useCanvasStore.getState().openProject(id)) throw error;
             }
-            const currentLive = requireUnchangedLocal(local, "画布仍在更新，正在同步最新编辑");
-            merged = { ...merged, viewport: currentLive?.viewport || merged.viewport };
+        }
+        return withRemoteUserDataSyncExclusive(async () => {
+            if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新打开画布");
+            requireRemoteUserDataBaseline();
+            const journal = pendingCanvasMutations.get(id);
+            const pendingLocal = useCanvasStore.getState().openProject(id);
+            if (journal && pendingLocal) {
+                options.onLoad?.(pendingLocal);
+                scheduleRemoteUserDataSync();
+                return pendingLocal;
+            }
+            const scope = getActiveUserScope();
+            const requireUnchangedLocal = (snapshot: CanvasProject | null | undefined, message: string) => {
+                if (epoch !== sessionEpoch || getActiveUserScope() !== scope) throw new Error("账号已切换，请重新打开画布");
+                const live = liveCanvasIfUnchanged(id, snapshot);
+                if (live === undefined) throw new Error(message);
+                return live;
+            };
+            let remote: CanvasProject;
+            if (prefetchedRemote && scope === initialScope && !pendingLocal && !verifiedProjects.has(id)) {
+                remote = prefetchedRemote;
+            } else {
+                try {
+                    const knownRemote = verifiedProjects.has(id) ? acknowledgedProjects.get(id) : undefined;
+                    remote = await restoreRemoteTextNodeContents((await getRemoteCanvasProject(id, knownRemote)).project);
+                } catch (error) {
+                    if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新打开画布");
+                    const local = useCanvasStore.getState().openProject(id);
+                    if (error instanceof ApiError && error.status === 404 && local?.revision === 0) {
+                        options.onLoad?.(local);
+                        return local;
+                    }
+                    throw error;
+                }
+            }
+            if (epoch !== sessionEpoch) throw new Error("账号已切换，请重新打开画布");
+            await loadReferencedAssets(collectCanvasLoadAssetIds(remote));
+            const hash = await canvasContentHash(remote);
+            if (epoch !== sessionEpoch || getActiveUserScope() !== scope) throw new Error("账号已切换，请重新打开画布");
+            const local = useCanvasStore.getState().openProject(id);
+            const cachedClean = local?.remoteContentHash && local.remoteContentHash === (await canvasContentHash(local));
+            const dirty = local && (!verifiedProjects.has(id) && incrementalSession ? !cachedClean : !sameCanvasContent(acknowledgedProjects.get(id), local));
+            let projected = remote;
+            if (dirty && !sameCanvasContent(local, remote)) {
+                const live = requireUnchangedLocal(local, "画布仍在更新，未确认操作已保留");
+                const baseline = acknowledgedProjects.get(id) ?? pendingCanvasMutations.get(id)?.baseline;
+                let merged: CanvasProject;
+                try {
+                    if (!baseline) {
+                        if (incrementalSession && !verifiedProjects.has(id)) {
+                            const storage = localForageStorageForScope(scope);
+                            const key = `yingce:canvas-unverified-recovery:${id}`;
+                            const raw = await storage.getItem(key);
+                            const previous: unknown = raw ? JSON.parse(raw) : [];
+                            const copies = Array.isArray(previous) ? previous : [];
+                            const draft = { project: live || local, savedAt: new Date().toISOString(), cloudRevision: remote.revision };
+                            try {
+                                await storage.setItem(key, JSON.stringify([...copies.slice(-2), draft]));
+                            } catch (error) {
+                                requireUnchangedLocal(local, "画布仍在更新，正在同步最新编辑");
+                                reportCanvasStorageFailure(id, "cache", error);
+                                rememberSyncRecovery(scope, key, draft);
+                            }
+                        }
+                        merged = { ...rebaseCanvasLocalEdits(undefined, remote, local), remoteContentHash: hash };
+                    } else {
+                        merged = { ...rebaseCanvasLocalEdits(baseline, remote, live || local), remoteContentHash: hash };
+                    }
+                } catch (error) {
+                    unbasedProjects.add(id);
+                    throw error;
+                }
+                const currentLive = requireUnchangedLocal(local, "画布仍在更新，正在同步最新编辑");
+                merged = { ...merged, viewport: currentLive?.viewport || merged.viewport };
+                unbasedProjects.delete(id);
+                options.onLoad?.(merged);
+                useCanvasStore.setState((state) => ({ projects: state.projects.map((item) => (item.id === id ? merged : item)) }));
+                acknowledgedProjects.set(id, { ...remote, remoteContentHash: hash });
+                verifiedProjects.add(id);
+                await cacheConfirmedCanvas(id, epoch);
+                const pending = pendingCanvasMutations.has(id) || !sameCanvasContent(remote, useCanvasStore.getState().openProject(id) ?? undefined);
+                useSyncProgressStore
+                    .getState()
+                    .setProjectProgress(id, { phase: pending ? "pending" : "done", cloudRevision: remote.revision, pendingChanges: pending ? 1 : 0, errorKind: undefined, message: pending ? "保留本地未确认操作，等待自动重放" : "已确认云端画布基线" });
+                if (pending) scheduleRemoteUserDataSync();
+                return merged;
+            }
+            // Editing/generation may continue during the network request or draft write.
+            // Viewport-only updates are not document edits and must not block adopting cloud content.
+            const currentLive = requireUnchangedLocal(local, "画布仍在更新，已保留本地内容");
+            const project = { ...remote, viewport: currentLive?.viewport || local?.viewport || remote.viewport || { x: 0, y: 0, k: 1 }, remoteContentHash: hash };
+            options.onLoad?.(project);
             unbasedProjects.delete(id);
-            options.onLoad?.(merged);
-            useCanvasStore.setState((state) => ({ projects: state.projects.map((item) => (item.id === id ? merged : item)) }));
-            acknowledgedProjects.set(id, { ...remote, remoteContentHash: hash });
+            acknowledgedProjects.set(id, { ...remote, viewport: project.viewport, remoteContentHash: hash });
             verifiedProjects.add(id);
+            useCanvasStore.setState((state) => ({ projects: local ? state.projects.map((item) => (item.id === id ? project : item)) : [...state.projects, project] }));
             await cacheConfirmedCanvas(id, epoch);
             const pending = pendingCanvasMutations.has(id) || !sameCanvasContent(remote, useCanvasStore.getState().openProject(id) ?? undefined);
-            useSyncProgressStore
-                .getState()
-                .setProjectProgress(id, { phase: pending ? "pending" : "done", cloudRevision: remote.revision, pendingChanges: pending ? 1 : 0, errorKind: undefined, message: pending ? "保留本地未确认操作，等待自动重放" : "已确认云端画布基线" });
+            useSyncProgressStore.getState().setProjectProgress(id, { phase: pending ? "pending" : "done", cloudRevision: project.revision, pendingChanges: pending ? 1 : 0, message: pending ? "云端更新已合并，保留本地未确认操作" : "已确认云端画布基线" });
             if (pending) scheduleRemoteUserDataSync();
-            return merged;
-        }
-        // Editing/generation may continue during the network request or draft write.
-        // Viewport-only updates are not document edits and must not block adopting cloud content.
-        const currentLive = requireUnchangedLocal(local, "画布仍在更新，已保留本地内容");
-        const project = { ...remote, viewport: currentLive?.viewport || local?.viewport || remote.viewport || { x: 0, y: 0, k: 1 }, remoteContentHash: hash };
-        options.onLoad?.(project);
-        unbasedProjects.delete(id);
-        acknowledgedProjects.set(id, { ...remote, viewport: project.viewport, remoteContentHash: hash });
-        verifiedProjects.add(id);
-        useCanvasStore.setState((state) => ({ projects: local ? state.projects.map((item) => (item.id === id ? project : item)) : [...state.projects, project] }));
-        await cacheConfirmedCanvas(id, epoch);
-        const pending = pendingCanvasMutations.has(id) || !sameCanvasContent(remote, useCanvasStore.getState().openProject(id) ?? undefined);
-        useSyncProgressStore.getState().setProjectProgress(id, { phase: pending ? "pending" : "done", cloudRevision: project.revision, pendingChanges: pending ? 1 : 0, message: pending ? "云端更新已合并，保留本地未确认操作" : "已确认云端画布基线" });
-        if (pending) scheduleRemoteUserDataSync();
-        return project;
-    });
+            return project;
+        });
+    })();
     const pending = { mode, promise: request } as RemoteProjectLoad;
     remoteProjectLoadPromises.set(id, pending);
     const clearPending = () => {
@@ -696,6 +714,7 @@ function acceptRemoteAssets(remoteAssets: Asset[], refresh = false) {
     if (!assets.length) return;
     const current = new Map(useAssetStore.getState().assets.map((asset) => [asset.id, asset]));
     for (const asset of assets) {
+        if (remoteDeletedAssets.has(asset.id)) continue;
         const local = current.get(asset.id);
         if (local?.pendingLibraryUpload) continue;
         const baseline = acknowledgedAssets.get(asset.id);
@@ -1023,7 +1042,11 @@ export function installRemoteUserDataAutoSync() {
         scheduleRemoteUserDataSync();
     });
     useAssetStore.subscribe((state, previous) => {
-        if (state.assets !== previous.assets) scheduleRemoteUserDataSync();
+        if (state.assets === previous.assets) return;
+        const before = new Map(previous.assets.map((asset) => [asset.id, asset]));
+        if (state.assets.some((asset) => !remoteDeletedAssets.has(asset.id) && before.get(asset.id) !== asset)) {
+            scheduleRemoteUserDataSync();
+        }
     });
 }
 
@@ -1038,6 +1061,7 @@ export function resetRemoteUserDataSync() {
     verifiedProjects.clear();
     remoteDeletedProjects.clear();
     verifiedAssets.clear();
+    remoteDeletedAssets.clear();
     remoteProjectLoadPromises.clear();
     activeRemoteUserId = "";
     remoteUserDataPhase = "inactive";
@@ -1241,7 +1265,11 @@ export async function deleteAssetsWithRemoteSync(ids: string[]) {
             requireRemoteUserDataBaseline();
             await deleteRemoteAssets(assetIds);
             if (epoch !== sessionEpoch) throw new Error("账号已切换，请刷新原账号素材库确认删除结果");
-            for (const id of assetIds) acknowledgedAssets.delete(id);
+            for (const id of assetIds) {
+                remoteDeletedAssets.add(id);
+                acknowledgedAssets.delete(id);
+                verifiedAssets.delete(id);
+            }
         }
         await useAssetStore.getState().removeAssets(assetIds);
         await flushAssetStorePersistence();
@@ -1894,7 +1922,7 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
     const mergedAssets = new Map<string, Asset>();
     const assetSyncEpoch = sessionEpoch;
     for (const source of dirtyAssets) {
-        if (source.pendingLibraryUpload) continue;
+        if (source.pendingLibraryUpload || remoteDeletedAssets.has(source.id)) continue;
         const baseline = acknowledgedAssets.get(source.id);
         if (!baseline) {
             // 空缓存重建后也可能已有用户编辑；用实际生成默认值三方合并，不能整笔覆盖。
@@ -1982,7 +2010,7 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
 
     if (incrementalSession) {
         for (const source of dirtyAssets) {
-            if (source.pendingLibraryUpload) continue;
+            if (source.pendingLibraryUpload || remoteDeletedAssets.has(source.id)) continue;
             const baseline = acknowledgedAssets.get(source.id);
             if (!baseline || verifiedAssets.has(source.id)) continue;
             const { asset } = await getRemoteAsset(source.id);
@@ -1997,7 +2025,7 @@ async function syncRemoteAssetBatch(dirtyAssets: Asset[], uploaded: Map<string, 
     // 素材先于画布提交。这样画布中的 resource: 引用一旦成为远端事实，
     // 对应 Asset 已经存在，刷新或换设备不会出现只占容量、不见素材的窗口。
     for (const dirty of dirtyAssets) {
-        if (adoptedAssetIds.has(dirty.id)) continue;
+        if (adoptedAssetIds.has(dirty.id) || remoteDeletedAssets.has(dirty.id)) continue;
         const source = mergedAssets.get(dirty.id) ?? dirty;
         const remotePayload = await ensureRemoteResourceReferences(assetForRemoteSync(source), uploaded);
         if (source.kind === "image" && remotePayload.kind === "image" && source.coverUrl === source.data.dataUrl) remotePayload.coverUrl = remotePayload.data.dataUrl;
@@ -2115,6 +2143,7 @@ async function saveRemoteUserDataBatch(uploaded: Map<string, string>, options: {
     }
     const canvasAssetIds = selectedProjectIds?.size ? new Set(currentProjects.filter((project) => selectedProjectIds.has(project.id)).flatMap((project) => [...collectAssetIds(project)])) : undefined;
     const dirtyAssets = currentAssets.filter((asset) => {
+        if (remoteDeletedAssets.has(asset.id)) return false;
         if (options.assetId && asset.id !== options.assetId) return false;
         if (sameEntitySnapshot(acknowledgedAssets.get(asset.id), asset)) return false;
         if (!canvasAssetIds || canvasAssetIds.has(asset.id)) return true;

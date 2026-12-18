@@ -725,10 +725,20 @@ export default function AssetsPage() {
         }
     };
 
+    const clearDeletedAssetTargets = (deleted: ReadonlySet<string>) => {
+        setPreviewAsset((current) => (current && deleted.has(current.id) ? null : current));
+        setEditingAsset((current) => (current && deleted.has(current.id) ? null : current));
+        setRenamingAsset((current) => (current && deleted.has(current.id) ? null : current));
+        setRecommendAsset((current) => (current && deleted.has(current.id) ? null : current));
+        setCertifyingAsset((current) => (current && deleted.has(current.id) ? null : current));
+        setArchivingAsset((current) => (current && deleted.has(current.id) ? null : current));
+    };
+
     const emptyTrash = async () => {
         if (batchWorking) return;
         setBatchWorking(true);
         let deletedCount = 0;
+        const removed = new Set<string>();
         try {
             const ids = await collectAllAssetIds("archived", "delete");
             if (!ids.length) {
@@ -739,6 +749,7 @@ export default function AssetsPage() {
                 if (useUserStore.getState().user?.id !== userId) throw new Error(t("library.assets.accountSwitched"));
                 const batch = ids.slice(offset, offset + pageSize);
                 await deleteAssetsWithRemoteSync(batch);
+                batch.forEach((id) => removed.add(id));
                 deletedCount += batch.length;
             }
             setSelectedIds([]);
@@ -749,18 +760,21 @@ export default function AssetsPage() {
             if (deletedCount) message.warning(t("library.assets.trash.partial", { count: deletedCount, reason }));
             else message.error(reason);
         } finally {
+            if (removed.size) clearDeletedAssetTargets(removed);
             setBatchWorking(false);
         }
     };
 
     const confirmDelete = async () => {
         if (!deletingAsset || batchWorking) return;
+        const targetId = deletingAsset.id;
         setBatchWorking(true);
         try {
-            if (deletingAsset.pendingLibraryUpload) await cancelPendingLibraryUploads([deletingAsset.id]);
-            else await deleteAssetWithRemoteSync(deletingAsset.id);
+            if (deletingAsset.pendingLibraryUpload) await cancelPendingLibraryUploads([targetId]);
+            else await deleteAssetWithRemoteSync(targetId);
             message.success(t("library.assets.deleted"));
-            setSelectedIds((current) => current.filter((id) => id !== deletingAsset.id));
+            setSelectedIds((current) => current.filter((id) => id !== targetId));
+            clearDeletedAssetTargets(new Set([targetId]));
             setDeletingAsset(null);
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("library.assets.deleteFailed"));
@@ -808,6 +822,7 @@ export default function AssetsPage() {
         } finally {
             if (removed.size) {
                 setSelectedIds((current) => current.filter((id) => !removed.has(id)));
+                clearDeletedAssetTargets(removed);
                 setBatchDeletion(null);
             }
             setBatchWorking(false);
@@ -938,7 +953,9 @@ export default function AssetsPage() {
                                 trigger="click"
                                 placement="bottomRight"
                                 arrow={false}
+                                getPopupContainer={() => document.body}
                                 classNames={{ root: "app-product-overlays" }}
+                                styles={{ root: { zIndex: "var(--z-popover)" } }}
                                 content={
                                     <section
                                         className="assets-filter-popover"

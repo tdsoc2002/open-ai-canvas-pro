@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, type Dispatch, type MouseEvent, type Se
 
 import { isNodeHiddenByCollapsedFrame } from "@/lib/canvas/canvas-frame";
 import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
+import { intersectsCanvasBounds } from "@/lib/canvas/canvas-node-visibility";
+import { canvasNodeBounds } from "@/lib/canvas/canvas-spatial-index";
 import { applyCanvasLiveViewport, setCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 import { getCanvasNodesBounds, viewportAtScale, viewportForBounds, type CanvasViewportSize } from "@/lib/canvas/canvas-viewport";
 import { CanvasNodeType, type CanvasNodeData, type ContextMenuState, type Position, type ViewportTransform } from "@/types/canvas";
@@ -15,6 +17,11 @@ const AGENT_FOCUS_COALESCE_MS = 160;
 const AGENT_FOCUS_USER_IDLE_MS = 2500;
 const AGENT_FOCUS_PULSE_MS = 1400;
 const AGENT_FOCUS_PULSE_LIMIT = 12;
+const CANVAS_FIT_PADDING = 88;
+
+function canvasContentFitNodes(nodes: CanvasNodeData[]) {
+    return nodes.filter((node) => !isHiddenBatchChild(node, nodes) && !isNodeHiddenByCollapsedFrame(node, nodes));
+}
 
 // 用户正在画布里的输入框、富文本或节点提示词里打字时，移动镜头会把光标所在面板挪走。
 function agentFocusEditingInside(container: HTMLElement) {
@@ -30,6 +37,7 @@ type UseCanvasViewportControllerOptions = {
     containerRef: { current: HTMLDivElement | null };
     size: CanvasViewportSize;
     viewportRef: { current: ViewportTransform };
+    initialFitPendingRef: { current: boolean };
     nodesRef: { current: CanvasNodeData[] };
     selectedNodeIdsRef: { current: Set<string> };
     setViewport: Dispatch<SetStateAction<ViewportTransform>>;
@@ -46,6 +54,7 @@ export function useCanvasViewportController({
     containerRef,
     size,
     viewportRef,
+    initialFitPendingRef,
     nodesRef,
     selectedNodeIdsRef,
     setViewport,
@@ -59,11 +68,12 @@ export function useCanvasViewportController({
 
     const previewViewport = useCallback(
         (next: ViewportTransform) => {
+            initialFitPendingRef.current = false;
             viewportRef.current = next;
             setCanvasGestureActive(containerRef.current, "canvasViewportInteracting", true);
             applyCanvasLiveViewport(containerRef.current, next);
         },
-        [containerRef, viewportRef],
+        [containerRef, initialFitPendingRef, viewportRef],
     );
 
     const commitViewport = useCallback(
@@ -87,7 +97,14 @@ export function useCanvasViewportController({
         [containerRef],
     );
 
-    const { cancelViewportTransition, transitionViewportTo } = useCanvasViewportTransition(viewportRef, previewViewport, commitViewport);
+    const { cancelViewportTransition, transitionViewportTo: startViewportTransition } = useCanvasViewportTransition(viewportRef, previewViewport, commitViewport);
+    const transitionViewportTo = useCallback(
+        (...args: Parameters<typeof startViewportTransition>) => {
+            initialFitPendingRef.current = false;
+            startViewportTransition(...args);
+        },
+        [initialFitPendingRef, startViewportTransition],
+    );
 
     // Agent 镜头跟随：Agent 新建或操作节点后，平滑飞到这些节点并轻闪提示。
     // 同一批 SSE 增量会连续到达，先短暂合并再移动一次；用户刚操作过视口或正在拖拽/输入时不抢镜头。
@@ -211,7 +228,7 @@ export function useCanvasViewportController({
         (targetNodes: CanvasNodeData[], maxScale = 1) => {
             const bounds = getCanvasNodesBounds(targetNodes);
             if (!bounds) return false;
-            transitionViewportTo(viewportForBounds(bounds, size, { padding: 88, maxScale }));
+            transitionViewportTo(viewportForBounds(bounds, size, { padding: CANVAS_FIT_PADDING, maxScale }));
             setContextMenu(null);
             return true;
         },
@@ -219,9 +236,22 @@ export function useCanvasViewportController({
     );
 
     const fitCanvasContent = useCallback(() => {
-        const nodes = nodesRef.current;
-        return focusNodesInView(nodes.filter((node) => !isHiddenBatchChild(node, nodes) && !isNodeHiddenByCollapsedFrame(node, nodes)));
+        return focusNodesInView(canvasContentFitNodes(nodesRef.current));
     }, [focusNodesInView, nodesRef]);
+
+    const fitInitialCanvasContent = useCallback(
+        (viewportSize: CanvasViewportSize) => {
+            if (!initialFitPendingRef.current || viewportSize.width <= 0 || viewportSize.height <= 0) return;
+            initialFitPendingRef.current = false;
+            const nodes = canvasContentFitNodes(nodesRef.current);
+            const { x, y, k } = viewportRef.current;
+            const view = { left: -x / k, top: -y / k, right: (viewportSize.width - x) / k, bottom: (viewportSize.height - y) / k };
+            if (nodes.some((node) => intersectsCanvasBounds(canvasNodeBounds(node), view))) return;
+            const bounds = getCanvasNodesBounds(nodes);
+            if (bounds) commitViewport(viewportForBounds(bounds, viewportSize, { padding: CANVAS_FIT_PADDING }));
+        },
+        [commitViewport, initialFitPendingRef, nodesRef, viewportRef],
+    );
 
     const fitCanvasSelection = useCallback(() => {
         const nodes = nodesRef.current;
@@ -303,25 +333,28 @@ export function useCanvasViewportController({
     // 这两个入口只由用户的滚轮、拖拽和小地图触发；记录时间供 Agent 镜头跟随避让。
     const handleViewportChange = useCallback(
         (next: ViewportTransform) => {
+            initialFitPendingRef.current = false;
             lastUserViewportInputRef.current = performance.now();
             cancelViewportTransition();
             commitViewport(next);
             setContextMenu(null);
         },
-        [cancelViewportTransition, commitViewport, setContextMenu],
+        [cancelViewportTransition, commitViewport, initialFitPendingRef, setContextMenu],
     );
 
     const handleViewportPreviewChange = useCallback(
         (next: ViewportTransform) => {
+            initialFitPendingRef.current = false;
             lastUserViewportInputRef.current = performance.now();
             cancelViewportTransition();
             viewportRef.current = next;
         },
-        [cancelViewportTransition, viewportRef],
+        [cancelViewportTransition, initialFitPendingRef, viewportRef],
     );
 
     return {
         fitCanvasContent,
+        fitInitialCanvasContent,
         fitCanvasSelection,
         focusCanvasImageNode,
         focusCanvasNode,

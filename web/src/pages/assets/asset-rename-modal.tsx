@@ -2,7 +2,7 @@ import { App, Input } from "antd";
 import { useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { upsertRemoteAsset } from "@/services/api/user-data";
-import { loadAssetsForUse } from "@/services/user-data-sync";
+import { commitRemoteAssetChange, loadAssetsForUse } from "@/services/user-data-sync";
 import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
 import type { LibraryAsset } from "./asset-library-format";
 
@@ -20,8 +20,11 @@ export function AssetRenameModal({ asset, onClose, onSaved }: { asset: LibraryAs
             const current = useAssetStore.getState().assets.find((item) => item.id === asset.id);
             if (!current) throw new Error("素材不存在，请刷新后重试");
             if (current.pendingLibraryUpload) throw new Error("请先同步素材修改，再重命名");
-            await upsertRemoteAsset({ ...current, title: name, updatedAt: new Date().toISOString() });
-            useAssetStore.getState().updateAsset(asset.id, { title: name });
+            const nextAsset = { ...current, title: name, updatedAt: new Date().toISOString() };
+            await commitRemoteAssetChange(async () => {
+                await upsertRemoteAsset(nextAsset);
+                return nextAsset;
+            });
             await flushAssetStorePersistence();
             await onSaved(asset.id, name);
             message.success("素材名称已保存");
