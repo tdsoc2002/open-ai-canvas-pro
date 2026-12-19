@@ -370,6 +370,7 @@ type (
 	TapNowImportMetadata                   = app.TapNowImportMetadata
 	TapNowImportWarning                    = app.TapNowImportWarning
 	TaskBillingSummary                     = app.TaskBillingSummary
+	TaskCanvasMutation                     = app.TaskCanvasMutation
 	TaskClientContext                      = app.TaskClientContext
 	TaskHistoryPage                        = app.TaskHistoryPage
 	TaskListOptions                        = app.TaskListOptions

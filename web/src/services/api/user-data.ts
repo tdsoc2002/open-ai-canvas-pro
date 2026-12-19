@@ -10,6 +10,7 @@ export type RemoteUserDataSummary = {
     createdAt: string;
     updatedAt: string;
     revision?: number;
+    serverRewritten?: boolean;
 };
 
 export type AssetFolder = {

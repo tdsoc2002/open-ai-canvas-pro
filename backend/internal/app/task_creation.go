@@ -315,7 +315,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 			}
 		}
 	}
-	err = s.createTaskWithinStorageQuota(&task, billingOrder, policy)
+	err = s.createTaskWithinStorageQuota(&task, billingOrder, policy, req.Canvas)
 	if err != nil && submissionID != "" {
 		// 另一请求可能在入队检查之后抢先提交。只返回同一次操作，不再次冻结积分。
 		if existing, readErr := s.repo.TaskForUser(userID, submissionID); readErr == nil && existing.SubmissionHash == submissionHash {

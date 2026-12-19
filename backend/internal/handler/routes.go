@@ -108,7 +108,13 @@ func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		task, err := svc.CreateTask(user.ID, req)
 		if err != nil {
-			fail(c, http.StatusBadRequest, err)
+			// 个人任务仍有直接返回普通错误的参数校验，保留原有 400 响应。
+			var appErr *service.AppError
+			if errors.As(err, &appErr) {
+				failService(c, err)
+			} else {
+				fail(c, http.StatusBadRequest, err)
+			}
 			return
 		}
 		ok(c, task)

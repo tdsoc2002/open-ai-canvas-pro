@@ -566,9 +566,13 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 ## 画布资源完整性与 operations 写入
 
-`PATCH /canvas-projects/:id/operations` 每次接受 1–500 条操作。前端超限变更按原顺序分批提交，每批发送前保存准确的请求 ID、请求正文和未提交操作；只有全部确认并读回后，界面才标记整份画布已保存。响应丢失时重放同一批 ID 和正文，依靠服务端事务回执去重；冲突停止在当前批，不放宽字段基线。大变更由多笔事务组成，中途失败可能已有部分批次落库，本地仍保留完整待提交快照与后续操作，不能将部分成功显示成全部完成。
+`PATCH /canvas-projects/:id/operations` 每次接受 1–500 条操作。前端超限变更按原顺序分批提交，每批发送前保存准确的请求 ID、请求正文和未提交操作；当单批操作紧接本地基线（服务端返回的 `revision === baseRevision + 1` 且无重放分叉）时直接推进本地确认基线，仅在跳号（存在服务端交付或 Agent 插队写入）或冲突合并时回读整份画布。响应丢失时重放同一批 ID 和正文，依靠服务端事务回执去重；冲突停止在当前批，不放宽字段基线。大变更由多笔事务组成，中途失败可能已有部分批次落库，本地仍保留完整待提交快照与后续操作，不能将部分成功显示成全部完成。
 
-画布 operations 应用前校验当前文档中的资源引用；引用须属于当前用户且处于 `ready`。引用收集器递归遍历受支持的资源字段，因此 `nodes[节点 ID].metadata.videoPreview.storageKey` 等嵌套派生封面也会参与检查。对于已有画布，仅当旧文档与待保存文档在相同 JSON 路径保留同一资源 ID，且数据库中该资源记录已被彻底删除时，operations 会解除这条失效引用；主媒体失效时保留节点、提示词和布局并清理任务恢复绑定，共享的就绪资源则可重绑到同用户仍持有它的素材。新加或移动的失效引用、仍存在但不属于当前用户或未就绪的资源继续严格拒绝。
+画布 `serverDelivery` 生成任务（个人 `POST /api/tasks` 与团队 `POST /api/teams/:teamId/workspace/tasks`）支持在请求体可选字段 `canvas`（`{ mutationId?, baseRevision?, operations, editProofs? }`）中携带目标占位节点（及批次根节点、两端均已就绪的连线或新建画布 `create_canvas`）的最小操作：服务端在加画布行锁、创建任务与预扣积分的同一数据库事务内原子写入占位节点并绑定 `metadata.taskId`，任务响应附带绑定后的 `canvasRevision`。幂等请求摘要自动排除瞬态 `canvas` 信封；若后台自动保存已抢先落库同一画布或同一 `clientOperationId` 的加载占位节点，接单事务自动收敛去重，未同步端点的连线自动留待后台同步补齐。
+
+前端按 `canvasRevision` 在后台对齐已接单的节点，保留提交期间的其他编辑。画布字段冲突等错误返回 HTTP 409 和对应的 `reason`，节点或批次与生成操作不匹配时返回 HTTP 400 和 `canvas_submission_changed`。仅在服务端明确拒绝且可通过同步恢复时，客户端才同步画布并使用相同操作 ID 重提一次。若提交响应丢失且没有任务 ID，可在节点上重新核对云端绑定，核对本身不会创建任务。
+
+画布 operations 应用前校验当前文档中的资源引用；引用须属于当前用户且处于 `ready`。已有画布在修复失效引用和增量校验时共用本次事务读取的资源与素材。未触发修复时，按节点、字段路径、引用类型以及素材、版本和资源 ID 比较绑定，核验新增或变更的引用。引用收集器递归遍历受支持的资源字段，因此 `nodes[节点 ID].metadata.videoPreview.storageKey` 等嵌套派生封面也会参与检查。对于已有画布，仅当旧文档与待保存文档在相同 JSON 路径保留同一资源 ID，且数据库中该资源记录已被彻底删除时，operations 会解除这条失效引用；主媒体失效时保留节点、提示词和布局并清理任务恢复绑定，共享的就绪资源则可重绑到同用户仍持有它的素材。新加或移动的失效引用、仍存在但不属于当前用户或未就绪的资源继续严格拒绝。
 
 HTTP 409 不能一概解释为并发冲突：对象或字段基线冲突使用 `reason: conflict`；资源完整性失败使用 `reason: canvas_history_resources_missing`，并在 `details` 中返回 `resourceIds` 和 `missingResources`（含资源 ID、JSON 路径、节点 ID、引用类型及 `source`）。客户端应按 `reason` 分流，不解析 `msg` 猜测原因。普通 operations 不会绕过资源校验或 revision 语义，维护修复也不能把缺失主媒体写回为有效画布。
 
@@ -601,7 +605,7 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 ## 生成成功后的重试保存
 
-画布文本、图像、音频和视频生成在 `POST /tasks` 的 `input.metadata` 中提交 `serverDelivery: true`、`nodeId` 和本次唯一的 `clientOperationId`。提交前必须同步对应的云端节点，状态为 `loading`，`taskClientOperationId` 与本次提交一致且无旧任务 ID。服务端在同一事务绑定节点、创建任务和预扣积分。重复提交相同请求复用原任务，变更参数应使用新的操作 ID。团队任务仍需报价和幂等键。任务详情及列表返回对应的 `clientOperationId` 与 `serverDelivery`。 列表、图层和表情任务也按此方式绑定，原件归档后由编辑器加工，不产生直接写回的交付记录。
+画布文本、图像、音频和视频生成在 `POST /tasks` 的 `input.metadata` 中提交 `serverDelivery: true`、`nodeId` 和本次唯一的 `clientOperationId`。目标节点可随请求的 `canvas` 操作一起提交，也可提前同步。绑定时节点状态须为 `loading`，`taskClientOperationId` 与本次提交一致且无旧任务 ID。服务端在同一事务绑定节点、创建任务和预扣积分。重复提交相同请求复用原任务，变更参数应使用新的操作 ID。团队任务仍需报价和幂等键。任务详情及列表返回对应的 `clientOperationId` 与 `serverDelivery`。 列表、图层和表情任务也按此方式绑定，原件归档后由编辑器加工，不产生直接写回的交付记录。
 
 接单成功后可关闭页面。后台将归档原件并独立写回普通画布。`GET /tasks/:id` 返回可下载的 `archivedOutputs`。保存中或部分失败时，仅列出已确认归属、已就绪的原件，保留原始 `outputIndex`，`mediaOutputCount` 为整批应有的数量。已退款且未完成的订单不开放部分结果。整单完成后另有 `canvasDelivery`。其中 `state` 为 `pending`（等待或重试）、`confirmed`（已回读确认）、`recoverable`（停止自动写回，可查询历史）或 `unavailable`（任务或输出不完整），`reason` 标识原因，`revision` 记录交付确认版本。原节点删除或已换代时不强制插回。使用 `mediaResultsOnly=true` 查询可手动找回的原件，下载走空间资源鉴权接口。
 

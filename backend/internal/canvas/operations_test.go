@@ -598,6 +598,11 @@ func TestApplyCanvasOperationsRequiresObjectPreconditions(t *testing.T) {
 
 func newCanvasOperationTestService(t *testing.T) *Service {
 	t.Helper()
+	return New(repository.New(newCanvasOperationTestDB(t)), nil)
+}
+
+func newCanvasOperationTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "canvas-operations.db")), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -607,7 +612,7 @@ func newCanvasOperationTestService(t *testing.T) *Service {
 	}
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	return New(repository.New(db), nil)
+	return db
 }
 
 // 另一端（或服务端回写）已经写成同一目标值时，旧基线的补丁按幂等收敛通过；
@@ -694,6 +699,24 @@ func TestApplyCanvasOperationsRepairsPurgedMediaAndKeepsNodeContent(t *testing.T
 	}
 	if document.Nodes[0].Position["x"] != float64(12) {
 		t.Fatalf("node layout was lost: %#v", document.Nodes[0])
+	}
+}
+
+func TestApplyCanvasOperationsRejectsMovedMissingResource(t *testing.T) {
+	svc := newCanvasOperationTestService(t)
+	const oldNode = `{"id":"old","type":"image","metadata":{"assetId":"gone","storageKey":"resource:gone"}}`
+	project := model.CanvasProject{ID: "canvas", UserID: "user", Revision: 1, PayloadJSON: `{"nodes":[` + oldNode + `],"connections":[]}`}
+	if err := svc.repo.Create(&project); err != nil {
+		t.Fatal(err)
+	}
+	request := CanvasOperationsRequest{MutationID: "move-missing", Operations: []CanvasOperation{
+		{Type: "remove_node", ID: "old", Expected: json.RawMessage(oldNode)},
+		{Type: "create_node", Node: json.RawMessage(`{"id":"new","type":"image","metadata":{"assetId":"gone","storageKey":"resource:gone"}}`)},
+	}}
+	_, err := svc.ApplyUserCanvasOperations("user", project.ID, request)
+	var appError *kernel.AppError
+	if !errors.As(err, &appError) || appError.Reason != kernel.ReasonCanvasResourcesMissing {
+		t.Fatalf("移动失效引用应触发资源校验，实际为 %v", err)
 	}
 }
 
@@ -804,5 +827,58 @@ func TestApplyCanvasOperationsRebindsDeletedAssetWhenResourceIsShared(t *testing
 	}
 	if metadata["taskId"] != "task-still-running" || metadata["taskStatus"] != "running" || metadata["status"] != "error" {
 		t.Fatalf("available media task state was reset: %#v", metadata)
+	}
+}
+
+func TestApplyCanvasOperationsValidatesOnlyDeltaMediaReferences(t *testing.T) {
+	db := newCanvasOperationTestDB(t)
+	svc := New(repository.New(db), nil)
+	ready := model.Resource{ID: "res-1", UserID: "user", Status: model.ResourceStatusReady}
+	asset := model.Asset{ID: "asset-1", UserID: "user", PayloadJSON: `{"id":"asset-1","kind":"image","title":"图1","data":{"storageKey":"resource:res-1","dataUrl":"/api/resources/res-1/file","width":10,"height":10,"bytes":10,"mimeType":"image/png"}}`}
+	canvasRow := model.CanvasProject{
+		ID:          "canvas",
+		UserID:      "user",
+		Title:       "画布",
+		Revision:    1,
+		PayloadJSON: `{"id":"canvas","title":"画布","nodes":[{"id":"img","type":"image","metadata":{"assetId":"asset-1","storageKey":"resource:res-1","content":"/api/resources/res-1/file","prompt":"旧"}}],"connections":[],"chatSessions":[]}`,
+	}
+	for _, row := range []any{&ready, &asset, &canvasRow} {
+		if err := svc.repo.Create(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1. 不涉及媒体引用变更的普通编辑与新增空白占位节点应直接通过。
+	reads := map[string]int{}
+	if err := db.Callback().Query().Before("gorm:query").Register("test:count-media-reads", func(tx *gorm.DB) {
+		reads[tx.Statement.Table]++
+	}); err != nil {
+		t.Fatal(err)
+	}
+	nonMediaEdit := CanvasOperationsRequest{MutationID: "non-media-edit", Operations: []CanvasOperation{
+		{Type: "patch_node", ID: "img", Patch: map[string]json.RawMessage{"metadata.prompt": json.RawMessage(`"新"`)}, Before: map[string]json.RawMessage{"metadata.prompt": json.RawMessage(`"旧"`)}},
+		{Type: "create_node", Node: json.RawMessage(`{"id":"v-placeholder","type":"video","metadata":{"status":"loading","serverDelivery":true,"taskClientOperationId":"op-1"}}`)},
+	}}
+	if _, err := svc.ApplyUserCanvasOperations("user", "canvas", nonMediaEdit); err != nil {
+		t.Fatalf("expected non-media edit to pass delta validation, got: %v", err)
+	}
+	if reads["resources"] != 1 || reads["assets"] != 1 {
+		t.Fatalf("普通编辑应复用失效引用修复的查询，实际查询次数 %v", reads)
+	}
+
+	// 2. 新增不存在或不属于当前用户的资源引用仍必须严格拦截。
+	missingResourceOp := CanvasOperationsRequest{MutationID: "bad-new-res", Operations: []CanvasOperation{
+		{Type: "create_node", Node: json.RawMessage(`{"id":"bad","type":"image","metadata":{"assetId":"asset-1","storageKey":"resource:missing-res","content":"/api/resources/missing-res/file"}}`)},
+	}}
+	if _, err := svc.ApplyUserCanvasOperations("user", "canvas", missingResourceOp); err == nil {
+		t.Fatal("expected missing delta resource to be rejected")
+	}
+
+	// 3. 篡改已有节点的 assetId 绑定关系同样作为新增四元组被拦截。
+	tamperAssetOp := CanvasOperationsRequest{MutationID: "bad-asset-rebind", Operations: []CanvasOperation{
+		{Type: "patch_node", ID: "img", Patch: map[string]json.RawMessage{"metadata.assetId": json.RawMessage(`"unowned-asset"`)}, Before: map[string]json.RawMessage{"metadata.assetId": json.RawMessage(`"asset-1"`)}},
+	}}
+	if _, err := svc.ApplyUserCanvasOperations("user", "canvas", tamperAssetOp); err == nil {
+		t.Fatal("expected tampered assetId binding to be rejected")
 	}
 }

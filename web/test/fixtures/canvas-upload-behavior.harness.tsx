@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 import type { CanvasUploadRecoveryResult, CanvasUploadRecoveryTarget } from "@/services/api/resources";
@@ -90,6 +90,7 @@ mock.module("@/services/api/resources", () => ({
     },
 }));
 const confirmed: CanvasNodeData[] = [];
+let bindingGate: (() => Promise<void>) | undefined;
 const sync = await import("@/services/user-data-sync");
 const projectAssets = await import("@/services/project-asset-sync");
 mock.module("@/services/user-data-sync", () => ({
@@ -100,6 +101,7 @@ mock.module("@/services/user-data-sync", () => ({
         return silent;
     },
     saveCanvasNodeBindings: async (id: string, nodes: CanvasNodeData[], targets: CanvasNodeData[]) => {
+        if (bindingGate) await bindingGate();
         if (id === "canvas") confirmed.push(...targets.filter((target) => nodes.some((node) => node.id === target.id && node.metadata?.assetId === target.metadata?.assetId)));
     },
 }));
@@ -154,6 +156,7 @@ beforeEach(async () => {
     dialogNodeId = null;
     persisted.length = 0;
     confirmed.length = 0;
+    bindingGate = undefined;
     recoveryRequests.length = 0;
     recoveredUploads = [];
     uploadRecoveryReady = false;
@@ -181,6 +184,62 @@ afterAll(() => {
     dom.happyDOM.abort();
 });
 const options = { quiet: { nodeId: "upload" } };
+
+test("文件上传完成即可释放槽位，收到画布绑定回执后才清除待同步标记", async () => {
+    let confirm!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        confirm = resolve;
+    });
+    bindingGate = () => gate;
+    await act(async () => {
+        await api.createFileNode(new File(["image"], "photo.png", { type: "image/png" }), { x: 0, y: 0 }, undefined, options);
+    });
+    expect(nodesRef.current[0]?.metadata?.fileUploadBindingPending).toBe(true);
+    expect(confirmed).toHaveLength(0);
+    await act(async () => confirm());
+    expect(confirmed).toHaveLength(1);
+    expect(nodesRef.current[0]?.metadata?.fileUploadBindingPending).toBeUndefined();
+    expect(nodesRef.current[0]?.metadata?.fileUploadId).toBeUndefined();
+});
+
+test("画布补绑持续失败时按退避间隔停止自动重试，保持待同步状态", async () => {
+    nodesRef.current = [{
+        id: "binding",
+        type: CanvasNodeType.Image,
+        title: "photo",
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 100,
+        metadata: { fileUploadId: "upload", fileUploadBindingPending: true, storageKey: "resource:photo" },
+    }];
+    uploadRecoveryReady = true;
+    let attempts = 0;
+    bindingGate = async () => {
+        attempts++;
+        throw new Error("未确认绑定");
+    };
+    const timers: Array<{ handler: () => void; delay: number }> = [];
+    const original = window.setTimeout.bind(window);
+    const timer = spyOn(window, "setTimeout").mockImplementation(((handler: () => void, delay: number) => {
+        if (delay < 1000 || !delay) return original(handler, delay);
+        timers.push({ handler, delay });
+        return -timers.length;
+    }) as typeof window.setTimeout);
+    try {
+        await act(async () => root!.render(<Harness />));
+        for (const delay of [1500, 3000, 6000, 12000, 24000]) {
+            const next = timers.shift();
+            expect(next?.delay).toBe(delay);
+            await act(async () => next!.handler());
+        }
+        expect(attempts).toBe(6);
+        expect(timers).toHaveLength(0);
+        expect(confirmed).toHaveLength(0);
+        expect(nodesRef.current[0].metadata?.fileUploadBindingPending).toBe(true);
+    } finally {
+        timer.mockRestore();
+    }
+});
 
 test("重开画布补绑服务器已保存的文件，保留原位且无需重新上传", async () => {
     const uploadId = "abcdefghijklmnopqrstu";
@@ -382,6 +441,24 @@ test("concurrent uploads complete in either order without crossing names or iden
 });
 
 for (const entry of ["upload dialog", "direct batch upload"] as const) {
+    test(`${entry} stops queued files on account change`, async () => {
+        deferUploads = true;
+        const files = ["one.md", "two.md", "three.md", "queued.md"].map((name) => new File([name], name, { type: "text/markdown" }));
+        let batch: Promise<boolean> | undefined;
+        await act(async () => {
+            if (entry === "upload dialog") api.enqueueUploadFiles(files);
+            else batch = api.handleUploadFiles(files);
+        });
+        expect(pending.size).toBe(3);
+        await act(async () => {
+            setActiveUserScope("another-upload-user");
+            for (const [name, task] of pending) task.resolve(uploaded(name));
+            await batch;
+        });
+        expect(pending.has("queued.md")).toBe(false);
+        expect(persisted).toEqual([]);
+    });
+
     test(`${entry} reserves all batch nodes before the first three transfers finish`, async () => {
         deferUploads = true;
         const names = ["one.md", "two.md", "three.md", "four.png", "cancel.md"];

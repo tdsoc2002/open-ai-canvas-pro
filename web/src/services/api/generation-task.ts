@@ -6,7 +6,8 @@ import { imageParameterRequest } from "@/lib/image-parameters";
 import { getMediaBlob } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
 import { detectCanvasFacesFromBlob } from "@/lib/canvas/canvas-face-detection";
-import { getActiveUserScope } from "@/lib/user-scope";
+import { assertCurrentUserSession, captureUserSession, getActiveUserScope } from "@/lib/user-scope";
+import { createConcurrencyLimiter, sessionUploadQueue } from "@/lib/media-upload-queue";
 import { resourceFileUrl, resourceIdFromFileUrl, resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { confirmTeamGenerationTaskCharge, createGenerationTask, waitForGenerationTask, type GenerationTask, type CreateTaskInput } from "@/services/api/task-center";
 import { workspaceTeamId } from "@/lib/workspace-routes";
@@ -259,6 +260,8 @@ function assertGenerationRequest(mode: BackendGenerationMode, prompt: string, co
     if (promptLimitError) throw new Error(promptLimitError);
 }
 
+const REFERENCE_PREPARE_CONCURRENCY = 4;
+
 async function prepareGenerationReferences({
     config,
     mode,
@@ -291,14 +294,17 @@ async function prepareGenerationReferences({
     const preferArkAssetUrl = mode === "video" && usesArkVideoAssetReference(config);
     const requiresAudioReference = mode === "audio" && (config.audioMode === "unified_edit" || (config.audioMode !== "tts" && referenceAudios.length > 0));
     if (requiresAudioReference && referenceAudios.length === 0) throw new Error("全能配音需要连接参考音频；请检查音频是否已连接，或切换为文本朗读");
-    let preparedImages = await Promise.all(referenceImages.map((image) => prepareBackendImageReference(image, preferArkAssetUrl)));
-    if (mode === "video" && preparedImages.length > 0 && usesPortraitAssetVideoRouting(config)) {
-        preparedImages = await annotateVideoReferenceFaces(referenceImages, preparedImages, signal);
-    }
-    const preparedVideos = await Promise.all(referenceVideos.map(prepareBackendMediaReference));
     const effectiveAudios = mode === "audio" && config.audioMode === "tts" ? [] : referenceAudios;
-    const preparedAudios = await Promise.all(effectiveAudios.map(prepareBackendMediaReference));
-    const preparedMask = mask ? await prepareBackendImageReference(mask, false) : undefined;
+    const session = captureUserSession();
+    const runLimited = sessionUploadQueue(createConcurrencyLimiter(REFERENCE_PREPARE_CONCURRENCY), signal, session);
+    const imagesPromise = Promise.all(referenceImages.map((image) => runLimited(() => prepareBackendImageReference(image, preferArkAssetUrl)))).then((images) =>
+        mode === "video" && images.length > 0 && usesPortraitAssetVideoRouting(config) ? annotateVideoReferenceFaces(referenceImages, images, signal) : images,
+    );
+    const videosPromise = Promise.all(referenceVideos.map((video) => runLimited(() => prepareBackendMediaReference(video))));
+    const audiosPromise = Promise.all(effectiveAudios.map((audio) => runLimited(() => prepareBackendMediaReference(audio))));
+    const maskPromise = mask ? runLimited(() => prepareBackendImageReference(mask, false)) : Promise.resolve(undefined);
+    const [preparedImages, preparedVideos, preparedAudios, preparedMask] = await Promise.all([imagesPromise, videosPromise, audiosPromise, maskPromise]);
+    assertCurrentUserSession(session);
     return { referenceImages: preparedImages, referenceVideos: preparedVideos, referenceAudios: preparedAudios, mask: preparedMask };
 }
 

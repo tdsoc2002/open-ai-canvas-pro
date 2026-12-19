@@ -37,7 +37,8 @@ export async function executeTextGeneration({
     const parentPosition = sourceNode?.position || { x: 0, y: 0 };
     const generateInPlace = sourceNode?.type === CanvasNodeType.Text && !editingTextNode;
     const childIds = generateInPlace ? [] : [nanoid()];
-    registerPendingNodeIds(childIds);
+    const textTargetIds = generateInPlace ? [nodeId, ...childIds] : childIds;
+    registerPendingNodeIds(textTargetIds);
     if (childIds.length) {
         const childNodes: CanvasNodeData[] = childIds.map((id, index) => ({
             id,
@@ -55,7 +56,6 @@ export async function executeTextGeneration({
         setConnections((current) => [...current, ...childIds.map((childId) => ({ id: nanoid(), fromNodeId: nodeId, toNodeId: childId }))]);
     }
 
-    const textTargetIds = generateInPlace ? [nodeId, ...childIds] : childIds;
     if (generateInPlace) setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, metadata: resetGenerationTaskMetadata(node.metadata, "loading") } : node)));
     const operations = await prepareMediaDelivery(textTargetIds);
     if (controller.signal.aborted) return;

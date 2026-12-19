@@ -60,6 +60,7 @@ export function retainDeliveredCanvasMedia(baseline: CanvasProject | undefined, 
 }
 
 const mediaResultKeys = new Set([
+    "submissionFailed",
     "batchTable",
     "listGeneration",
     "content",

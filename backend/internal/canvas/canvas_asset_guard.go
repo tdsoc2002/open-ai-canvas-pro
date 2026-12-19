@@ -39,6 +39,40 @@ func (s *Service) ValidateCanvasMediaAssets(userID string, raw json.RawMessage) 
 	if err != nil {
 		return kernel.BadAuthRequest("画布媒体数据格式错误")
 	}
+	return s.validateCanvasMediaReferences(userID, identity.ID, references, allResourceReferences, &canvasMediaLookup{})
+}
+
+// 修复与增量校验共用本次事务读取的资源和素材，移动到其他节点或字段的引用必须重新校验。
+type canvasMediaLookup struct {
+	resources map[string]model.Resource
+	assets    map[string]model.Asset
+	previous  map[canvasResourceReferenceKey]struct{}
+	bindings  map[MediaAssetReference]struct{}
+	current   []assets.DocumentResourceReference
+	media     []MediaAssetReference
+}
+
+func (s *Service) validateCanvasMediaAssetsDelta(userID, canvasID string, lookup *canvasMediaLookup) error {
+	changed := lookup.media[:0]
+	for _, ref := range lookup.media {
+		_, retained := lookup.bindings[ref]
+		_, owned := lookup.assets[ref.AssetID]
+		if !retained || (ref.AssetID != "" && !owned) {
+			changed = append(changed, ref)
+		}
+	}
+	check := lookup.current[:0]
+	for _, ref := range lookup.current {
+		_, retained := lookup.previous[canvasResourceReferenceKey{path: ref.Path, id: ref.ResourceID}]
+		resource := lookup.resources[ref.ResourceID]
+		if !retained || resource.UserID != userID || resource.Status != model.ResourceStatusReady {
+			check = append(check, ref)
+		}
+	}
+	return s.validateCanvasMediaReferences(userID, canvasID, changed, check, lookup)
+}
+
+func (s *Service) validateCanvasMediaReferences(userID, canvasID string, references []MediaAssetReference, allResourceReferences []assets.DocumentResourceReference, lookup *canvasMediaLookup) error {
 	if len(references) == 0 && len(allResourceReferences) == 0 {
 		return nil
 	}
@@ -49,16 +83,28 @@ func (s *Service) ValidateCanvasMediaAssets(userID string, raw json.RawMessage) 
 		if reference.AssetID != "" {
 			assetIDSet[reference.AssetID] = struct{}{}
 		}
-		resourceIDSet[reference.ResourceID] = struct{}{}
+		if reference.ResourceID != "" {
+			resourceIDSet[reference.ResourceID] = struct{}{}
+		}
 	}
 	for _, reference := range allResourceReferences {
-		resourceIDSet[reference.ResourceID] = struct{}{}
+		if reference.ResourceID != "" {
+			resourceIDSet[reference.ResourceID] = struct{}{}
+		}
 	}
 
-	ownedAssets, err := s.repo.AssetsForUserIDs(userID, assets.SortedIDs(assetIDSet))
+	var ownedAssets []model.Asset
+	for id := range assetIDSet {
+		if asset, ok := lookup.assets[id]; ok {
+			ownedAssets = append(ownedAssets, asset)
+			delete(assetIDSet, id)
+		}
+	}
+	remaining, err := s.repo.AssetsForUserIDs(userID, assets.SortedIDs(assetIDSet))
 	if err != nil {
 		return err
 	}
+	ownedAssets = append(ownedAssets, remaining...)
 	assetResources := make(map[string]map[string]struct{}, len(ownedAssets))
 	for _, asset := range ownedAssets {
 		assetResources[asset.ID] = assets.DocumentReferencedIDs(asset.PayloadJSON, resourceIDSet)
@@ -73,11 +119,20 @@ func (s *Service) ValidateCanvasMediaAssets(userID string, raw json.RawMessage) 
 		}
 	}
 
-	resources, err := s.repo.ResourcesForUserIDs(userID, assets.SortedIDs(resourceIDSet))
+	readyResources := make(map[string]struct{}, len(resourceIDSet))
+	var missingIDs []string
+	for id := range resourceIDSet {
+		resource := lookup.resources[id]
+		if lookup.resources == nil {
+			missingIDs = append(missingIDs, id)
+		} else if resource.UserID == userID && resource.Status == model.ResourceStatusReady {
+			readyResources[id] = struct{}{}
+		}
+	}
+	resources, err := s.repo.ResourcesForUserIDs(userID, missingIDs)
 	if err != nil {
 		return err
 	}
-	readyResources := make(map[string]struct{}, len(resources))
 	for _, resource := range resources {
 		if resource.Status == model.ResourceStatusReady {
 			readyResources[resource.ID] = struct{}{}
@@ -93,7 +148,7 @@ func (s *Service) ValidateCanvasMediaAssets(userID string, raw json.RawMessage) 
 			return err
 		}
 		if !published {
-			published, err = s.repo.RetainedCanvasOfficialResource(userID, identity.ID, resourceID)
+			published, err = s.repo.RetainedCanvasOfficialResource(userID, canvasID, resourceID)
 			if err != nil {
 				return err
 			}
@@ -124,7 +179,7 @@ func (s *Service) ValidateCanvasMediaAssets(userID string, raw json.RawMessage) 
 				}
 			}
 			if !allowed {
-				allowed, err = s.repo.RetainedCanvasOfficialResource(userID, identity.ID, reference.ResourceID)
+				allowed, err = s.repo.RetainedCanvasOfficialResource(userID, canvasID, reference.ResourceID)
 				if err != nil {
 					return err
 				}

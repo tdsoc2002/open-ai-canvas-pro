@@ -8,6 +8,7 @@ import { getMediaBlob } from "@/services/file-storage";
 import { isUsableGenerationMedia } from "@/services/generation-artifact-sink";
 import { rebaseCanvasBatchInputSignatures } from "@/lib/canvas/canvas-batch-input-signature";
 import { getActiveUserScope } from "@/lib/user-scope";
+import { createConcurrencyLimiter, sessionUploadQueue } from "@/lib/media-upload-queue";
 
 export function numberValue(value: unknown) {
     const number = Number(value);
@@ -73,48 +74,76 @@ async function readRemoteTextResource(storageKey: string) {
     }
 }
 
-export async function ensureRemoteResourceReferences<T>(value: T, uploaded = new Map<string, string>(), onUploaded?: () => void, preserveTextContent = false): Promise<T> {
-    const prepared = await ensureRemoteResourceReferencesValue(value, uploaded, onUploaded, preserveTextContent);
+const MEDIA_UPLOAD_CONCURRENCY = 4;
+const inFlightUploadsByMap = new WeakMap<Map<string, string>, Map<string, Promise<string>>>();
+
+function getInFlightUploads(uploaded: Map<string, string>) {
+    let inFlight = inFlightUploadsByMap.get(uploaded);
+    if (!inFlight) {
+        inFlight = new Map<string, Promise<string>>();
+        inFlightUploadsByMap.set(uploaded, inFlight);
+    }
+    return inFlight;
+}
+
+const sharedUploadConcurrencyLimiter = createConcurrencyLimiter(MEDIA_UPLOAD_CONCURRENCY);
+
+export async function ensureRemoteResourceReferences<T>(value: T, uploaded = new Map<string, string>(), onUploaded?: () => void, preserveTextContent = false, inFlight = getInFlightUploads(uploaded)): Promise<T> {
+    const prepared = await ensureRemoteResourceReferencesValue(value, uploaded, inFlight, sessionUploadQueue(sharedUploadConcurrencyLimiter), onUploaded, preserveTextContent);
     return rebaseCanvasBatchInputSignatures(value, prepared, uploaded);
 }
 
-async function ensureRemoteResourceReferencesValue<T>(value: T, uploaded: Map<string, string>, onUploaded?: () => void, preserveTextContent = false): Promise<T> {
+async function ensureRemoteResourceReferencesValue<T>(value: T, uploaded: Map<string, string>, inFlight: Map<string, Promise<string>>, limit: <R>(task: () => Promise<R>) => Promise<R>, onUploaded?: () => void, preserveTextContent = false): Promise<T> {
     if (!value || typeof value !== "object") return value;
     // 文本节点也会携带 file 资源的 storageKey。这个 key 用于素材归属和
     // Agent 读取文件，不能因此把节点正文替换成 /api/resources/.../file。
     const currentPreserveTextContent = preserveTextContent || (typeof (value as { type?: unknown }).type === "string" && (value as unknown as { type: string }).type === "text");
     if (Array.isArray(value)) {
-        const result: unknown[] = [];
-        for (const item of value) result.push(await ensureRemoteResourceReferencesValue(item, uploaded, onUploaded, currentPreserveTextContent));
+        if (!value.length) return [] as unknown as T;
+        const result = await Promise.all(value.map((item) => (item && typeof item === "object" ? ensureRemoteResourceReferencesValue(item, uploaded, inFlight, limit, onUploaded, currentPreserveTextContent) : item)));
         return result as T;
     }
 
+    const entries = Object.entries(value);
+    const resolvedChildren = await Promise.all(entries.map(([, child]) => (child && typeof child === "object" ? ensureRemoteResourceReferencesValue(child, uploaded, inFlight, limit, onUploaded, currentPreserveTextContent) : child)));
     const next: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value)) {
-        next[key] = await ensureRemoteResourceReferencesValue(child, uploaded, onUploaded, currentPreserveTextContent);
+    for (let index = 0; index < entries.length; index += 1) {
+        next[entries[index]![0]] = resolvedChildren[index];
     }
 
     const storageKey = typeof next.storageKey === "string" ? next.storageKey : "";
     const remoteResourceId = resourceIdFromStorageKey(storageKey);
     if (remoteResourceId) return applyResourceReference(next, storageKey, currentPreserveTextContent) as T;
 
+    const uploadWithDedup = (identity: string, uploader: () => Promise<string>): Promise<string> => {
+        const cached = uploaded.get(identity);
+        if (cached) return Promise.resolve(cached);
+        const existing = inFlight.get(identity);
+        if (existing) return existing;
+        const pending = limit(async () => uploaded.get(identity) ?? uploader())
+            .then((resourceStorage) => {
+                if (!uploaded.has(identity)) {
+                    uploaded.set(identity, resourceStorage);
+                    onUploaded?.();
+                }
+                return resourceStorage;
+            })
+            .finally(() => {
+                if (inFlight.get(identity) === pending) inFlight.delete(identity);
+            });
+        inFlight.set(identity, pending);
+        return pending;
+    };
+
     if (!isLocalStorageKey(storageKey)) {
         const inline = inlineMediaDataUrl(next);
         if (!inline) return next as T;
         const identity = await inlineMediaUploadIdentity(inline);
-        const cached = uploaded.get(identity);
-        if (cached) return applyResourceReference(next, cached, currentPreserveTextContent) as T;
-        const resourceStorage = await uploadInlineDataUrl(inline, identity);
-        uploaded.set(identity, resourceStorage);
-        onUploaded?.();
+        const resourceStorage = await uploadWithDedup(identity, () => uploadInlineDataUrl(inline, identity));
         return applyResourceReference(next, resourceStorage, currentPreserveTextContent) as T;
     }
 
-    const cached = uploaded.get(storageKey);
-    if (cached) return applyResourceReference(next, cached, currentPreserveTextContent) as T;
-    const resourceStorage = await uploadLocalStorageKey(storageKey, next);
-    uploaded.set(storageKey, resourceStorage);
-    onUploaded?.();
+    const resourceStorage = await uploadWithDedup(storageKey, () => uploadLocalStorageKey(storageKey, next));
     return applyResourceReference(next, resourceStorage, currentPreserveTextContent) as T;
 }
 

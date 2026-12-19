@@ -167,9 +167,10 @@ export function useCanvasUpload({
         return next;
     }, []);
 
-    const uploadSessionRef = useRef({ active: true, reservedNodeIds: new Set<string>(), previewNodeIds: new Set<string>(), pendingPlacement: Promise.resolve() });
+    const uploadScope = getActiveUserScope();
+    const uploadSessionRef = useRef({ active: true, scope: uploadScope, reservedNodeIds: new Set<string>(), previewNodeIds: new Set<string>(), pendingPlacement: Promise.resolve() });
     useEffect(() => {
-        const session = { active: true, reservedNodeIds: new Set<string>(), previewNodeIds: new Set<string>(), pendingPlacement: Promise.resolve() };
+        const session = { active: true, scope: uploadScope, reservedNodeIds: new Set<string>(), previewNodeIds: new Set<string>(), pendingPlacement: Promise.resolve() };
         uploadSessionRef.current = session;
         uploadQueueRef.current = [];
         setUploadQueue([]);
@@ -181,7 +182,7 @@ export function useCanvasUpload({
             session.previewNodeIds.clear();
             statusTimersRef.current.forEach((timer) => window.clearTimeout(timer));
         };
-    }, [canvasId]);
+    }, [canvasId, uploadScope]);
 
     const placeUploadBatch = useCallback(
         (items: Awaited<ReturnType<typeof prepareUploadBatch>>, layoutBatch: CanvasMediaGridLayout) => {
@@ -232,8 +233,9 @@ export function useCanvasUpload({
         [setDialogNodeId, setSelectedConnectionId, setSelectedNodeIds],
     );
 
+    const pendingBindings = useRef(new Set<string>());
     const persistMediaNode = useCallback(
-        async (node: CanvasNodeData) => {
+        async (node: CanvasNodeData, background = false): Promise<{ persisted: boolean; syncPending: boolean; bindingStarted?: boolean }> => {
             const scope = getActiveUserScope();
             const session = uploadSessionRef.current;
             let persisted = false;
@@ -253,32 +255,44 @@ export function useCanvasUpload({
                     }),
                 );
                 if (!result.syncPending && resourceIdFromStorageKey(node.metadata?.storageKey)) {
-                    await saveCanvasNodeBindings(canvasId, nodesRef.current, [target]);
-                    if (session.active && scope === getActiveUserScope() && (target.metadata.fileUploadId || target.metadata.fileUploadBindingPending)) {
-                        setNodes((current) =>
-                            current.map((item) =>
-                                item.id === target.id && item.metadata?.fileUploadId === target.metadata.fileUploadId && item.metadata?.storageKey === target.metadata.storageKey
-                                    ? { ...item, metadata: { ...item.metadata, fileUploadId: undefined, fileUploadBindingPending: undefined } }
-                                    : item,
-                            ),
-                        );
+                    const uploadId = target.metadata.fileUploadId;
+                    const matches = (item: CanvasNodeData) => item.id === target.id && item.metadata?.fileUploadId === uploadId && item.metadata?.storageKey === target.metadata.storageKey;
+                    const isCurrent = () => session.active && scope === getActiveUserScope() && nodesRef.current.some(matches);
+                    const binding = saveCanvasNodeBindings(canvasId, nodesRef.current, [target]).then(() => {
+                        if (!isCurrent()) return;
+                        setNodes((current) => current.map((item) => (matches(item) ? { ...item, metadata: { ...item.metadata, fileUploadId: undefined, fileUploadBindingPending: undefined } } : item)));
+                        updateUploadQueue((current) => current.map((item) => (item.nodeId === node.id ? { ...item, syncPending: undefined, localOnly: undefined, localKey: undefined, error: undefined } : item)));
+                    });
+                    // 首次上传释放槽位，补绑则等待真实回执，让恢复循环统一控制退避次数。
+                    if (background && uploadId) {
+                        pendingBindings.current.add(uploadId);
+                        void binding
+                            .catch((error) => {
+                                if (!isCurrent()) return;
+                                message.warning(error instanceof Error ? translate("canvasPage.upload.mediaSyncFailedWithReason", { error: error.message }) : translate("canvasPage.upload.mediaSyncFailed"));
+                                scheduleUploadRecoveryRef.current?.();
+                            })
+                            .finally(() => pendingBindings.current.delete(uploadId));
+                        return { persisted: true, syncPending: true, bindingStarted: true };
                     }
+                    await binding;
                 }
                 return { persisted: true, syncPending: result.syncPending };
             } catch (error) {
-                message.warning(error instanceof Error ? translate("canvasPage.upload.mediaSyncFailedWithReason", { error: error.message }) : translate("canvasPage.upload.mediaSyncFailed"));
+                if (session.active && scope === getActiveUserScope()) message.warning(error instanceof Error ? translate("canvasPage.upload.mediaSyncFailedWithReason", { error: error.message }) : translate("canvasPage.upload.mediaSyncFailed"));
                 return { persisted, syncPending: persisted || Boolean(node.metadata?.fileUploadBindingPending) };
             }
         },
-        [canvasId, domainProjectId, message, nodesRef, setNodes],
+        [canvasId, domainProjectId, message, nodesRef, setNodes, updateUploadQueue],
     );
 
     const activeUploadsRef = useRef(new Set<string>());
     const createFileNode = useCallback(
         async (file: File, position: Position, replaceId?: string, options: FileNodeUploadOptions = {}) => {
             const session = uploadSessionRef.current;
-            const scope = getActiveUserScope();
+            const scope = session.scope;
             const isCurrent = () => session.active && scope === getActiveUserScope();
+            if (!isCurrent()) return null;
             const original = replaceId ? nodesRef.current.find((node) => node.id === replaceId) : undefined;
             if (replaceId && (!original || original.metadata?.fileUpload === "queued" || activeUploadsRef.current.has(replaceId))) return null;
             const id = replaceId || options.nodeId || options.quiet?.nodeId || `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -372,7 +386,7 @@ export function useCanvasUpload({
                     metadata = imageMetadata({ ...uploaded, ...naturalSize });
                 } else if (placeholder.type === CanvasNodeType.Text) {
                     const content = await file.text();
-                    const resource = await uploadResourceFile(file, "file", { fileName: file.name, idempotencyKey: uploadKey }, onProgress);
+                    const resource = await uploadResourceFile(file, "file", { fileName: file.name, idempotencyKey: uploadKey, expectedUserId: scope }, onProgress);
                     metadata = { content, prompt: content, storageKey: resourceStorageKey(resource.id), mimeType: file.type || "text/plain", bytes: file.size, status: "success" };
                 } else {
                     const media = await uploadMediaFile(file, placeholder.type === CanvasNodeType.Video ? "video" : "audio", onProgress, uploadKey);
@@ -442,10 +456,12 @@ export function useCanvasUpload({
                 if (node.type === CanvasNodeType.Image && metadata.storageKey) finishImageUploadPreview(id, metadata.storageKey);
                 setNodes((current) => current.map((item) => (item.id === id && item.metadata?.fileUploadId === uploadId ? { ...item, title: node.title, type: node.type, metadata: node.metadata } : item)));
                 if (domainProjectId) progress.update(translate("canvasPage.upload.writingProjectAssets"), 4);
-                const persisted = await persistMediaNode(node);
+                const persisted = await persistMediaNode(node, true);
+                if (!isCurrent()) return null;
                 const localOnly = metadata.storageKey && !resourceIdFromStorageKey(metadata.storageKey);
-                if (localOnly || !persisted.persisted || persisted.syncPending) scheduleUploadRecoveryRef.current?.();
-                if (!localOnly && (!persisted.persisted || persisted.syncPending)) {
+                const syncPending = persisted.bindingStarted ? nodesRef.current.some((item) => item.id === id && item.metadata?.fileUploadId === uploadId && item.metadata.fileUploadBindingPending) : persisted.syncPending;
+                if (localOnly || !persisted.persisted || (persisted.syncPending && !persisted.bindingStarted)) scheduleUploadRecoveryRef.current?.();
+                if (!localOnly && (!persisted.persisted || syncPending)) {
                     batch?.onSyncPending();
                     options.quiet?.onSyncPending?.();
                 }
@@ -453,7 +469,7 @@ export function useCanvasUpload({
                 progress.done(
                     localOnly
                         ? translate("canvasPage.upload.savedLocalOnly")
-                        : persisted.syncPending
+                        : syncPending
                           ? translate("canvasPage.upload.addedSyncing", { status: pendingLabel })
                           : persisted.persisted
                             ? translate("canvasPage.upload.added")
@@ -514,6 +530,7 @@ export function useCanvasUpload({
             window.clearTimeout(timer);
             const candidates = nodesRef.current.filter((node) => {
                 if (session.reservedNodeIds.has(node.id) || activeUploadsRef.current.has(node.id)) return false;
+                if (node.metadata?.fileUploadId && pendingBindings.current.has(node.metadata.fileUploadId)) return false;
                 if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio && node.type !== CanvasNodeType.Text) return false;
                 const metadata = node.metadata;
                 return Boolean(
@@ -530,9 +547,6 @@ export function useCanvasUpload({
                 try {
                     const persisted = await persistMediaNode(node);
                     pending ||= persisted.syncPending;
-                    if (isCurrent() && persisted.persisted && !persisted.syncPending) {
-                        updateUploadQueue((current) => current.map((item) => (item.nodeId === node.id && (item.syncPending || item.localOnly) ? { ...item, syncPending: undefined, localOnly: undefined, localKey: undefined, error: undefined } : item)));
-                    }
                 } finally {
                     stopTracking();
                     activeUploadsRef.current.delete(node.id);
@@ -620,7 +634,7 @@ export function useCanvasUpload({
             window.removeEventListener("online", resume);
             unsubscribe();
         };
-    }, [canvasId, message, nodesRef, persistMediaNode, setNodes, updateUploadQueue, uploadRecoveryReady]);
+    }, [canvasId, message, nodesRef, persistMediaNode, setNodes, updateUploadQueue, uploadRecoveryReady, uploadScope]);
 
     // quiet：Agent 输入框拖入素材时不改选区；返回新节点 ID，失败返回 null。
     const createImageAssetNode = useCallback(
@@ -722,8 +736,8 @@ export function useCanvasUpload({
     const pumpUploadQueue = useCallback(
         function pump() {
             const session = uploadSessionRef.current;
-            const scope = getActiveUserScope();
-            const isCurrent = () => session.active && scope === getActiveUserScope();
+            const isCurrent = () => session.active && session.scope === getActiveUserScope();
+            if (!isCurrent()) return;
 
             while (uploadQueueWorkersRef.current < BATCH_UPLOAD_CONCURRENCY) {
                 const nextItem = uploadQueueRef.current.find((item) => item.status === "queued");
@@ -765,6 +779,7 @@ export function useCanvasUpload({
                         });
                         if (!isCurrent()) return;
                         if (createdId) {
+                            if (syncPending && !nodesRef.current.find((node) => node.id === nodeId)?.metadata?.fileUploadBindingPending) syncPending = false;
                             updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "done", percent: 100, localOnly: Boolean(localKey), localKey, syncPending, error: errorDetails } : entry)));
                         } else if (!errorDetails && !nodesRef.current.some((node) => node.id === nodeId)) {
                             updateUploadQueue((current) => current.filter((entry) => entry.id !== nextItem.id));
@@ -772,8 +787,8 @@ export function useCanvasUpload({
                             updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "error", percent: undefined, error: errorDetails || translate("canvasPage.upload.uploadFailed") } : entry)));
                         }
                     } finally {
-                        uploadQueueWorkersRef.current = Math.max(0, uploadQueueWorkersRef.current - 1);
                         if (isCurrent()) {
+                            uploadQueueWorkersRef.current = Math.max(0, uploadQueueWorkersRef.current - 1);
                             if (uploadQueueRef.current.some((item) => item.status === "queued")) {
                                 pump();
                             } else if (uploadQueueWorkersRef.current === 0) {
@@ -973,14 +988,17 @@ export function useCanvasUpload({
                 : undefined;
             const worker = async () => {
                 while (nextIndex < total) {
+                    if (!session.active || scope !== getActiveUserScope()) return;
                     const index = nextIndex;
                     nextIndex += 1;
                     results[index] = await createFileNode(supportedFiles[index], center, undefined, { nodeId: orderedIds[index], layoutBatch, batch });
+                    if (!session.active || scope !== getActiveUserScope()) return;
                     settled += 1;
                     progress?.update(translate("canvasPage.upload.completedCount", { done: settled, total }), settled);
                 }
             };
             await Promise.all(Array.from({ length: Math.min(BATCH_UPLOAD_CONCURRENCY, total) }, worker));
+            if (!session.active || scope !== getActiveUserScope()) return false;
             const createdIds = results.filter((id): id is string => Boolean(id));
             if (!createdIds.length) {
                 progress?.fail(translate("canvasPage.upload.allFailed"));

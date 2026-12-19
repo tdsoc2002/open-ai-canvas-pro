@@ -1,4 +1,4 @@
-import type { CanvasGenerationBatch, CanvasGenerationBatchStatus } from "@/types/canvas";
+import type { CanvasGenerationBatch, CanvasGenerationBatchStatus, CanvasNodeMetadata } from "@/types/canvas";
 
 const TASK_CAPACITY_MESSAGE = /同时排队或运行的任务最多 \d+ 个/;
 
@@ -9,6 +9,12 @@ export function isGenerationTaskCapacityError(error: unknown) {
 export function isGenerationCostUncertainError(error: unknown) {
     const message = error instanceof Error ? error.message : String(error || "");
     return /(?:^|\D)524(?:\D|$)|费用状态不确定|扣费状态不确定|可能已经产生费用/i.test(message);
+}
+
+export function isBatchCostUncertain(metadata: CanvasNodeMetadata) {
+    if (metadata.taskStage === "submission_unknown") return true;
+    if (!metadata.taskId && metadata.submissionFailed) return false;
+    return Boolean(metadata.serverDelivery && !metadata.taskId) || isGenerationCostUncertainError(metadata.errorDetails);
 }
 
 export function generationBatchStatus(batch: CanvasGenerationBatch): CanvasGenerationBatchStatus {

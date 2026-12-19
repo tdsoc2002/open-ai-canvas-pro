@@ -5027,6 +5027,8 @@ paths:
           $ref: "#/components/responses/Envelope"
         "400":
           $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /tasks/active-summary:
     servers: *workspaceContentServers
     get:
@@ -6124,11 +6126,19 @@ components:
           properties:
             metadata:
               type: object
-              description: 普通画布图片和视频使用 serverDelivery 时必须先同步目标节点和本次操作标识。
+              description: 画布任务启用 serverDelivery 时关联目标节点与 clientOperationId；目标占位节点可已提前同步到画布，也可随本次请求的 canvas 字段在同一接单事务内原子写入。
               properties:
                 serverDelivery: { type: boolean }
                 clientOperationId: { type: string, minLength: 1, maxLength: 160 }
                 nodeId: { type: string, minLength: 1, maxLength: 160 }
+        canvas:
+          type: object
+          description: 画布 serverDelivery 任务可选携带的目标占位节点操作信封，服务端在接单与预扣积分同一事务内原子应用并绑定 taskId，响应任务对象附带 canvasRevision。
+          properties:
+            mutationId: { type: string, maxLength: 160 }
+            baseRevision: { type: integer, format: int64, minimum: 0 }
+            operations: { type: array, items: { type: object } }
+            editProofs: { type: array, items: { type: object } }
         projectId: { type: string }
         type: { type: string }
         operation: { type: string }

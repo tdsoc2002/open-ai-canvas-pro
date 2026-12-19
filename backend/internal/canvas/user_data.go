@@ -1,6 +1,7 @@
 package canvas
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,16 +23,17 @@ type AssetsSyncRequest struct {
 }
 
 type UserDataSummary struct {
-	ID        string           `json:"id"`
-	FolderID  string           `json:"folderId,omitempty"`
-	Kind      string           `json:"kind,omitempty"`
-	Category  string           `json:"category,omitempty"`
-	Status    string           `json:"status,omitempty"`
-	Title     string           `json:"title"`
-	CreatedAt time.Time        `json:"createdAt"`
-	UpdatedAt time.Time        `json:"updatedAt"`
-	Revision  int64            `json:"revision,omitempty"`
-	SaveAudit *CanvasSaveAudit `json:"-"`
+	ID              string           `json:"id"`
+	FolderID        string           `json:"folderId,omitempty"`
+	Kind            string           `json:"kind,omitempty"`
+	Category        string           `json:"category,omitempty"`
+	Status          string           `json:"status,omitempty"`
+	Title           string           `json:"title"`
+	CreatedAt       time.Time        `json:"createdAt"`
+	UpdatedAt       time.Time        `json:"updatedAt"`
+	Revision        int64            `json:"revision,omitempty"`
+	ServerRewritten bool             `json:"serverRewritten,omitempty"`
+	SaveAudit       *CanvasSaveAudit `json:"-"`
 }
 
 type CanvasSaveAudit struct {
@@ -389,22 +391,30 @@ func (s *Service) ApplyUserCanvasOperations(userID, canvasID string, req CanvasO
 			if err != nil {
 				return err
 			}
+			repaired := false
 			if !req.TrustedServerMutation {
+				guard := New(tx, nil)
+				var lookup canvasMediaLookup
 				if existing != nil {
-					raw, err = New(tx, nil).repairPurgedCanvasMediaReferences(userID, json.RawMessage(existing.PayloadJSON), raw)
+					beforeRepair := raw
+					raw, err = guard.repairPurgedCanvasMediaReferences(userID, json.RawMessage(existing.PayloadJSON), raw, &lookup)
 					if err != nil {
 						return err
 					}
+					repaired = !bytes.Equal(beforeRepair, raw)
 				}
-				guard := New(tx, nil)
 				if err := guard.validateNewWorkspaceBindings(userID, existing, raw); err != nil {
 					return err
 				}
-				if err := guard.ValidateCanvasMediaAssets(userID, raw); err != nil {
+				if lookup.previous != nil && !repaired {
+					if err := guard.validateCanvasMediaAssetsDelta(userID, canvasID, &lookup); err != nil {
+						return err
+					}
+				} else if err := guard.ValidateCanvasMediaAssets(userID, raw); err != nil {
 					return err
 				}
 			}
-			project, err := canvasProjectFromJSONWithValidation(userID, raw, !req.TrustedServerMutation)
+			project, canonicalChanged, err := canvasProjectFromJSONWithCanonicalFlag(userID, raw, !req.TrustedServerMutation)
 			if err != nil {
 				return err
 			}
@@ -433,7 +443,8 @@ func (s *Service) ApplyUserCanvasOperations(userID, canvasID string, req CanvasO
 				return err
 			}
 			result = UserDataSummary{ID: project.ID, Title: project.Title, CreatedAt: project.CreatedAt, UpdatedAt: project.UpdatedAt, Revision: project.Revision,
-				SaveAudit: &CanvasSaveAudit{NodesBefore: canvasNodeCount(existingPayload), NodesAfter: canvasNodeCount(project.PayloadJSON)}}
+				ServerRewritten: repaired || canonicalChanged,
+				SaveAudit:       &CanvasSaveAudit{NodesBefore: canvasNodeCount(existingPayload), NodesAfter: canvasNodeCount(project.PayloadJSON)}}
 			encoded, err := json.Marshal(canvasMutationReceiptResult{Summary: result})
 			if err != nil {
 				return err
@@ -629,14 +640,19 @@ func canvasProjectFromJSON(userID string, raw json.RawMessage) (model.CanvasProj
 }
 
 func canvasProjectFromJSONWithValidation(userID string, raw json.RawMessage, validate bool) (model.CanvasProject, error) {
-	canonical, _, err := canvasdoc.Canonicalize(raw)
+	project, _, err := canvasProjectFromJSONWithCanonicalFlag(userID, raw, validate)
+	return project, err
+}
+
+func canvasProjectFromJSONWithCanonicalFlag(userID string, raw json.RawMessage, validate bool) (model.CanvasProject, bool, error) {
+	canonical, canonicalChanged, err := canvasdoc.Canonicalize(raw)
 	if err != nil {
-		return model.CanvasProject{}, kernel.BadAuthRequest(err.Error())
+		return model.CanvasProject{}, false, kernel.BadAuthRequest(err.Error())
 	}
 	raw = canonical
 	if validate {
 		if err := ValidateSyncedPayload(raw, "画布"); err != nil {
-			return model.CanvasProject{}, err
+			return model.CanvasProject{}, false, err
 		}
 	}
 	var payload struct {
@@ -647,10 +663,10 @@ func canvasProjectFromJSONWithValidation(userID string, raw json.RawMessage, val
 		UpdatedAt string `json:"updatedAt"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return model.CanvasProject{}, kernel.WrapAppError(http.StatusBadRequest, "画布数据格式错误", err)
+		return model.CanvasProject{}, false, kernel.WrapAppError(http.StatusBadRequest, "画布数据格式错误", err)
 	}
 	if _, team := model.TeamIDFromContentKey(userID); team && strings.TrimSpace(payload.ProjectID) != "" {
-		return model.CanvasProject{}, kernel.BadAuthRequest("团队空间不能关联个人项目")
+		return model.CanvasProject{}, false, kernel.BadAuthRequest("团队空间不能关联个人项目")
 	}
 	now := time.Now()
 	createdAt := parseClientTime(payload.CreatedAt, now)
@@ -667,7 +683,7 @@ func canvasProjectFromJSONWithValidation(userID string, raw json.RawMessage, val
 		PayloadJSON: string(raw),
 		CreatedAt:   createdAt,
 		UpdatedAt:   updatedAt,
-	}, nil
+	}, canonicalChanged, nil
 }
 
 func ValidateSyncedPayload(raw json.RawMessage, label string) error {

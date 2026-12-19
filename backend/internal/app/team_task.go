@@ -48,9 +48,18 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	if canvasID != "" {
 		canvas, err := s.repo.CanvasProjectMetadataForUser(storageKey, canvasID)
 		if err != nil {
-			return nil, teamNotFound(err)
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				if req.Canvas != nil && len(req.Canvas.Operations) > 0 && req.Canvas.Operations[0].Type == "create_canvas" {
+					_ = json.Unmarshal(req.Canvas.Operations[0].Patch["title"], &canvasTitle)
+				} else if !quoteOnly {
+					return nil, teamNotFound(err)
+				}
+			} else {
+				return nil, teamNotFound(err)
+			}
+		} else {
+			canvasTitle = canvas.Title
 		}
-		canvasTitle = canvas.Title
 	}
 	metadata, _ := req.Input["metadata"].(map[string]any)
 	attribution := model.TeamOrderAttribution(canvasID, canvasTitle, metadata)
@@ -64,7 +73,9 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 		}
 		identity := sha256.Sum256([]byte(member.ID + "\x00" + req.IdempotencyKey))
 		id = hex.EncodeToString(identity[:16])
-		raw, err := json.Marshal(req)
+		reqCopy := req
+		reqCopy.Canvas = nil
+		raw, err := json.Marshal(reqCopy)
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +160,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	if err != nil {
 		return nil, err
 	}
-	if err := s.createTaskWithinStorageQuota(task, order, policy); err != nil {
+	if err := s.createTaskWithinStorageQuota(task, order, policy, req.Canvas); err != nil {
 		if saved, lookupErr := s.repo.TaskForUser(storageKey, id); lookupErr == nil && saved.SubmissionHash == digest {
 			return s.WorkspaceTask(storageKey, id, member)
 		}

@@ -171,6 +171,7 @@ export function generationTaskMetadata(task: GenerationTask): CanvasNodeMetadata
     const progress = normalizeTaskProgress(task.progress, task.status);
     return {
         taskId: task.id,
+        submissionFailed: undefined,
         taskClientOperationId: task.clientOperationId,
         retryOf: task.retryOf,
         attemptGroupId: task.attemptGroupId,

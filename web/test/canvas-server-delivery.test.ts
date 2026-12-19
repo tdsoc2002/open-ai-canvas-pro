@@ -5,6 +5,7 @@ import * as capabilities from "@/lib/model-capabilities";
 import { createCanvasStateWriter } from "@/lib/canvas/canvas-editor-state";
 import { syncGenerationTaskToCanvasStore } from "@/lib/canvas/canvas-generation-task-sync";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
+import { isBatchCostUncertain } from "@/lib/canvas/canvas-generation-batch";
 import { canvasTaskBindingStatus, markCanvasDeliveryFailure, markCanvasTaskRecoveryUnconfirmed, ownsCanvasTaskUpdate, resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
 import { observeCanvasMediaDelivery, prepareCanvasMediaDelivery } from "@/pages/canvas/canvas-generation-delivery";
 import { executeImageGeneration } from "@/pages/canvas/canvas-image-generation-executor";
@@ -19,8 +20,10 @@ import * as emotion from "@/lib/canvas/canvas-emotion";
 import * as imageStorage from "@/services/image-storage";
 import { recoverArchivedCanvasMedia } from "@/services/canvas-generation-consumer";
 import { useAssetStore, withAssetStorePersistenceSuppressed, type ImageAsset } from "@/stores/use-asset-store";
-import { apiClient } from "@/services/api/request";
-import { waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
+import { ApiError, apiClient } from "@/services/api/request";
+import { createGenerationTask, registerPendingTaskCanvasMutation, waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
+import { CanvasSyncPendingError } from "@/lib/canvas/sync-recovery";
+import { generationErrorMessage, generationFailureMetadata } from "@/lib/generation-error";
 import * as sync from "@/services/user-data-sync";
 import { useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { defaultConfig } from "@/stores/use-config-store";
@@ -140,7 +143,7 @@ test("样片转成片先保存样片版本，接单后关页仍保留服务端�
     canvas.connectionsRef.current = [];
     const controller = new AbortController();
     spyOn(capabilities, "videoDraftCapabilityFor").mockReturnValue({ resolution: "480p", finalResolutions: ["1080p"] });
-    spyOn(sync, "prepareCanvasForGeneration").mockResolvedValue(undefined);
+    spyOn(sync, "prepareTaskCanvasMutations").mockResolvedValue(new Map());
     const generate = spyOn(generation, "runBackendGenerationTask").mockImplementation(async (request) => {
         request.onTaskUpdate?.({ ...task, id: "final", type: "canvas_video", clientOperationId: request.clientOperationId, status: "queued" });
         controller.abort();
@@ -176,30 +179,100 @@ test("样片转成片先保存样片版本，接单后关页仍保留服务端�
     expect(apply).not.toHaveBeenCalled();
 });
 
-test("接单前一次提交全部目标和连线，每张子图独立分配操作 ID", async () => {
+test("批次费用提示区分明确未提交、回执丢失与已提交任务", () => {
+    expect(isBatchCostUncertain({ serverDelivery: true, submissionFailed: true, errorDetails: "524" })).toBe(false);
+    expect(isBatchCostUncertain({ serverDelivery: true, taskStage: "submission_unknown" })).toBe(true);
+    expect(isBatchCostUncertain({ serverDelivery: true, taskId: "task", errorDetails: "524" })).toBe(true);
+    expect(isBatchCostUncertain({ serverDelivery: true, taskId: "task", errorDetails: "生成失败" })).toBe(false);
+});
+
+test("接单前一次准备全部目标增量操作并在任务创建时夹带，每张子图独立分配操作 ID", async () => {
     const canvas = editor();
-    const prepare = spyOn(sync, "prepareCanvasForGeneration").mockImplementation(async (id, targets) => {
+    const accepted: Array<number | undefined> = [];
+    const prepare = spyOn(sync, "prepareTaskCanvasMutations").mockImplementation(async (id, targets) => {
         const project = useCanvasStore.getState().openProject(id)!;
         expect(project.connections).toEqual(canvas.connectionsRef.current);
         for (const target of targets) {
             expect(project.nodes.find((item) => item.id === target.nodeId)?.metadata).toMatchObject({ status: "loading", taskClientOperationId: target.clientOperationId, serverDelivery: true });
         }
+        return new Map(
+            targets.map((target) => [
+                target.clientOperationId,
+                {
+                    mutationId: `mut:${target.clientOperationId}`,
+                    onAccepted: (revision: number | undefined) => accepted.push(revision),
+                    operations: [{ type: "create_node" as const, node: project.nodes.find((item) => item.id === target.nodeId)! }],
+                },
+            ]),
+        );
     });
     const ids = await withCanvasStorePersistenceSuppressed(() => prepareCanvasMediaDelivery(canvas, ["a", "b"]));
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(new Set(ids).size).toBe(2);
     expect(ids).toEqual(canvas.nodesRef.current.map((item) => item.metadata?.taskClientOperationId));
+
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { dispatchEvent: () => true } });
+    const postedBodies: Array<Record<string, unknown>> = [];
+    apiClient.defaults.adapter = async (config) => {
+        postedBodies.push(JSON.parse(config.data));
+        return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { ...task, clientOperationId: ids[0], canvasRevision: 9 } } };
+    };
+    const created = await createGenerationTask({ projectId: canvas.projectId, type: "canvas_image", prompt: "风景", input: { metadata: { nodeId: "a", clientOperationId: ids[0], serverDelivery: true } } });
+    expect(created.canvasRevision).toBe(9);
+    expect(accepted).toEqual([9]);
+    expect(postedBodies[0]?.canvas).toMatchObject({ mutationId: `mut:${ids[0]}`, operations: [{ type: "create_node", node: { id: "a" } }] });
 });
 
-test("未确认云端占位或同步中目标被替换时阻止生成，重试保留原操作 ID", async () => {
+test("目标节点前置准备失败或准备期间目标被替换时阻止提交，重试保留原操作 ID，未提交错误标记为未扣费", async () => {
     const canvas = editor();
-    const prepare = spyOn(sync, "prepareCanvasForGeneration").mockRejectedValueOnce(new Error("未确认"));
+    const prepare = spyOn(sync, "prepareTaskCanvasMutations").mockRejectedValueOnce(new Error("未确认"));
     await expect(withCanvasStorePersistenceSuppressed(() => prepareCanvasMediaDelivery(canvas, ["a"], "retry"))).rejects.toThrow("未确认");
     expect(canvas.nodesRef.current[0].metadata?.taskClientOperationId).toBe("retry");
     prepare.mockImplementationOnce(async () => {
         canvas.nodesRef.current = [node("a", { status: "loading", taskClientOperationId: "new" })];
+        return new Map([["retry", { mutationId: "stale", operations: [{ type: "create_node" as const, node: node("a") }] }]]);
     });
     await expect(withCanvasStorePersistenceSuppressed(() => prepareCanvasMediaDelivery(canvas, ["a"], "retry"))).rejects.toThrow("节点已切换");
+
+    const unsubmitted = markCanvasDeliveryFailure(node("a", { status: "loading", serverDelivery: true, taskClientOperationId: "retry" }), "retry", { errorDetails: generationErrorMessage(new CanvasSyncPendingError()) }, false);
+    expect(unsubmitted.metadata).toMatchObject({ status: "error", submissionFailed: true, errorDetails: "画布仍在同步到云端，本次生成尚未提交，请稍后重新提交" });
+});
+
+test("接单夹带画布操作冲突时自动回退整画布对账重提，网络中断标记为提交结果待确认而非未扣费", async () => {
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { dispatchEvent: () => true } });
+    registerPendingTaskCanvasMutation("op-conflict", { mutationId: "m-conflict", operations: [{ type: "patch_node", id: "a", patch: { "metadata.status": "loading" }, before: { "metadata.status": "idle" } }] });
+    const fallback = spyOn(sync, "prepareCanvasForGeneration").mockResolvedValue(undefined);
+    const postedBodies: Array<Record<string, unknown>> = [];
+    let attempt = 0;
+    apiClient.defaults.adapter = async (config) => {
+        attempt += 1;
+        const parsed = JSON.parse(config.data);
+        postedBodies.push(parsed);
+        if (attempt === 1) {
+            return { config, headers: {}, status: 409, statusText: "Conflict", data: { code: 409, reason: "canvas_field_conflict", msg: "节点字段冲突" } };
+        }
+        return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { ...task, id: "recovered-task", clientOperationId: "op-conflict" } } };
+    };
+    const created = await createGenerationTask({ projectId: "canvas", type: "canvas_image", prompt: "风景", input: { metadata: { nodeId: "a", clientOperationId: "op-conflict", serverDelivery: true } } });
+    expect(created.id).toBe("recovered-task");
+    expect(fallback).toHaveBeenCalledWith("canvas", [{ nodeId: "a", clientOperationId: "op-conflict" }]);
+    expect(postedBodies).toHaveLength(2);
+    expect(postedBodies[0]?.canvas).toBeDefined();
+    expect(postedBodies[1]?.canvas).toBeUndefined();
+
+    // POST /tasks 遭遇 502 / 断网时，服务端可能已接单扣费，必须进入 submission_unknown 而不能误标 submissionFailed。
+    apiClient.defaults.adapter = async () => {
+        throw new ApiError("Bad Gateway", { status: 502 });
+    };
+    let caught: unknown;
+    try {
+        await createGenerationTask({ projectId: "canvas", type: "canvas_image", prompt: "风景", input: { metadata: { nodeId: "a", clientOperationId: "op-502", serverDelivery: true } } });
+    } catch (error) {
+        caught = error;
+    }
+    const uncertainNode = markCanvasDeliveryFailure(node("a", { status: "loading", serverDelivery: true, taskClientOperationId: "op-502" }), "op-502", generationFailureMetadata(caught, "风景"), false);
+    expect(uncertainNode.metadata?.taskStage).toBe("submission_unknown");
+    expect(uncertainNode.metadata?.submissionFailed).toBeUndefined();
 });
 
 test("重新打开未收到接单回执的节点保留操作 ID，不接收同节点旧任务", () => {
@@ -278,7 +351,10 @@ for (const type of [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.T
         const saved = new Promise<void>((resolve) => {
             unlock = resolve;
         });
-        const preflight = spyOn(sync, "prepareCanvasForGeneration").mockImplementation(async () => saved);
+        const preflight = spyOn(sync, "prepareTaskCanvasMutations").mockImplementation(async () => {
+            await saved;
+            return new Map();
+        });
         const generate = spyOn(generation, "runBackendGenerationTask").mockImplementation(async (request) => {
             const accepted = { ...task, id: "accepted", clientOperationId: request.clientOperationId, status: "queued" as const };
             request.onTaskUpdate?.(accepted);

@@ -263,5 +263,15 @@ export async function executeImageGeneration(
     // 离开页面只结束观察，已提交的子节点由后台接管，不能按未完成批次移除。
     if (controller.signal.aborted || !interrupted) return;
     if (firstError) showError(hasSuccess ? translate("canvasPage.generation.someImagesFailed") : firstError);
-    if (count > 1) setNodes((current) => current.map((node) => (node.id === rootId && node.metadata?.batchChildIds?.every((id) => childIds.includes(id)) ? reconcileImageBatchRoot(node, current) : node)));
+    if (count > 1)
+        setNodes((current) =>
+            current.map((node) => {
+                if (node.id !== rootId || !node.metadata?.batchChildIds?.every((id) => childIds.includes(id))) return node;
+                const reconciled = reconcileImageBatchRoot(node, current);
+                if (reconciled.metadata?.status !== "error") return reconciled;
+                const failedChildren = current.filter((item) => childIds.includes(item.id) && item.metadata?.status === "error");
+                const allUnsubmitted = failedChildren.length > 0 && failedChildren.every((item) => Boolean(item.metadata?.submissionFailed && !item.metadata.taskId));
+                return allUnsubmitted ? { ...reconciled, metadata: { ...reconciled.metadata, submissionFailed: true } } : reconciled;
+            }),
+        );
 }

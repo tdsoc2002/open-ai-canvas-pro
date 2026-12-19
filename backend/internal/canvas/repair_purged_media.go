@@ -24,7 +24,7 @@ type canvasMediaAssetReferenceKey struct {
 
 // Only references that survived at the same path from the persisted document
 // can be detached. New or moved references remain subject to strict validation.
-func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candidate json.RawMessage) (json.RawMessage, error) {
+func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candidate json.RawMessage, lookup *canvasMediaLookup) (json.RawMessage, error) {
 	previous, err := assets.CollectDocumentResourceReferences(string(before))
 	if err != nil {
 		return nil, fmt.Errorf("读取已保存画布资源引用失败: %w", err)
@@ -34,6 +34,7 @@ func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candi
 	}
 
 	oldReferences := make(map[canvasResourceReferenceKey]struct{}, len(previous))
+	lookup.previous = oldReferences
 	oldResourceIDs := make(map[string]struct{}, len(previous))
 	for _, reference := range previous {
 		oldReferences[canvasResourceReferenceKey{path: reference.Path, id: reference.ResourceID}] = struct{}{}
@@ -43,6 +44,7 @@ func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candi
 	if err != nil {
 		return nil, fmt.Errorf("读取待保存画布资源引用失败: %w", err)
 	}
+	lookup.current = current
 	resourceIDs := make(map[string]struct{}, len(oldResourceIDs)+len(current))
 	for id := range oldResourceIDs {
 		resourceIDs[id] = struct{}{}
@@ -55,6 +57,7 @@ func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candi
 		return nil, err
 	}
 	resourceByID := make(map[string]model.Resource, len(resources))
+	lookup.resources = resourceByID
 	for _, resource := range resources {
 		resourceByID[resource.ID] = resource
 	}
@@ -93,7 +96,7 @@ func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candi
 			return nil, err
 		}
 	}
-	assetBindingChanged, err := s.rebindDeletedCanvasAssets(userID, before, document, resourceByID)
+	assetBindingChanged, err := s.rebindDeletedCanvasAssets(userID, before, document, lookup)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +106,7 @@ func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candi
 	return json.Marshal(document)
 }
 
-func (s *Service) rebindDeletedCanvasAssets(userID string, before json.RawMessage, document any, resources map[string]model.Resource) (bool, error) {
+func (s *Service) rebindDeletedCanvasAssets(userID string, before json.RawMessage, document any, lookup *canvasMediaLookup) (bool, error) {
 	previous, err := MediaAssetReferences(before)
 	if err != nil {
 		return false, err
@@ -116,8 +119,11 @@ func (s *Service) rebindDeletedCanvasAssets(userID string, before json.RawMessag
 	if err != nil {
 		return false, err
 	}
+	lookup.media = current
 	oldBindings := make(map[canvasMediaAssetReferenceKey]struct{}, len(previous))
+	lookup.bindings = make(map[MediaAssetReference]struct{}, len(previous))
 	for _, reference := range previous {
+		lookup.bindings[reference] = struct{}{}
 		oldBindings[canvasMediaAssetReferenceKey{path: reference.Path, resourceID: reference.ResourceID, assetID: reference.AssetID}] = struct{}{}
 	}
 	assetIDs := make(map[string]struct{})
@@ -137,9 +143,9 @@ func (s *Service) rebindDeletedCanvasAssets(userID string, before json.RawMessag
 	if err != nil {
 		return false, err
 	}
-	ownedAssetIDs := make(map[string]struct{}, len(ownedAssets))
+	lookup.assets = make(map[string]model.Asset, len(ownedAssets))
 	for _, asset := range ownedAssets {
-		ownedAssetIDs[asset.ID] = struct{}{}
+		lookup.assets[asset.ID] = asset
 	}
 	missing := make([]MediaAssetReference, 0)
 	for _, reference := range current {
@@ -150,10 +156,10 @@ func (s *Service) rebindDeletedCanvasAssets(userID string, before json.RawMessag
 		if _, persisted := oldBindings[key]; !persisted {
 			continue
 		}
-		if _, exists := ownedAssetIDs[reference.AssetID]; exists {
+		if _, exists := lookup.assets[reference.AssetID]; exists {
 			continue
 		}
-		resource, exists := resources[reference.ResourceID]
+		resource, exists := lookup.resources[reference.ResourceID]
 		if exists && resource.UserID == userID && resource.Status == model.ResourceStatusReady {
 			missing = append(missing, reference)
 		}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import { App } from "antd";
 import { nanoid } from "nanoid";
 
-import { generationBatchStatus, isGenerationCostUncertainError } from "@/lib/canvas/canvas-generation-batch";
+import { generationBatchStatus, isBatchCostUncertain } from "@/lib/canvas/canvas-generation-batch";
 import { createCanvasBatchInputSnapshot } from "@/lib/canvas/canvas-batch-input-snapshot";
 import { batchOutputResultPending } from "@/lib/canvas/canvas-batch-references";
 import { buildGenerationConfig, createGenerationRetryContext, generationTaskMetadata, resetGenerationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
@@ -137,7 +137,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                         // 观察中断后的原任务仍可能被后台交付，回读到同一任务后再更新批次。
                         if (item.status === "failed") {
                             const sameAttempt = item.taskId ? item.taskId === node?.metadata?.taskId : item.clientOperationId && item.clientOperationId === node?.metadata?.taskClientOperationId;
-                            if (!sameAttempt || !node?.metadata?.serverDelivery || !node.metadata.taskId || node.metadata.status !== "success") return item;
+                            if (!sameAttempt || !node?.metadata?.serverDelivery || (!node.metadata.taskId && node.metadata.status !== "error")) return item;
                         }
                         let patch: Partial<CanvasGenerationBatchItem> | null = null;
                         if (!node) {
@@ -151,7 +151,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                                 taskId: node.metadata.taskId,
                                 clientOperationId: node.metadata.taskClientOperationId,
                                 errorDetails,
-                                costUncertain: Boolean(node.metadata.serverDelivery && !node.metadata.taskId) || isGenerationCostUncertainError(new Error(errorDetails)),
+                                costUncertain: isBatchCostUncertain(node.metadata),
                             };
                         } else if (node.metadata?.taskId) {
                             const taskStatus = node.metadata.taskStatus;
@@ -160,6 +160,7 @@ export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, no
                                 // 后端成功后还要下载并写入媒体，节点真正拿到内容才算批次成功。
                                 status: taskStatus === "queued" ? "queued" : taskStatus === "failed" ? "failed" : taskStatus === "cancelled" ? "cancelled" : "running",
                                 errorDetails: undefined,
+                                costUncertain: false,
                             };
                         } else if (item.status === "submitting" && !node.metadata?.serverDelivery && !controllersRef.current.has(batchItemKey(batch.id, item.id))) {
                             patch = { status: "waiting", errorDetails: undefined };

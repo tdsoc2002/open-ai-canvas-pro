@@ -7,6 +7,30 @@ import { generationArtifactStorageKey } from "@/services/generation-artifact-sin
 import { collectLocalMediaKeys, ensureRemoteResourceReferences, MissingLocalMediaError, restoreRemoteTextNodeContents } from "@/services/user-data-sync-media";
 
 describe("画布资源引用同步", () => {
+    test("跨批次共享四个上传槽，重复媒体只上传一次，乱序完成保留节点顺序", async () => {
+        const read = spyOn(files, "getMediaBlob").mockResolvedValue(new Blob(["clip"], { type: "video/mp4" }));
+        const uploaded = new Map<string, string>();
+        let active = 0;
+        let peak = 0;
+        const upload = spyOn(resources, "uploadResourceFile").mockImplementation(async (_blob, _kind, options) => {
+            const id = options!.idempotencyKey!.split(":").at(-1)!;
+            peak = Math.max(peak, ++active);
+            await Bun.sleep(id === "1" ? 8 : 1);
+            active--;
+            return { id } as resources.RemoteResource;
+        });
+        try {
+            const sync = (ids: number[]) => ensureRemoteResourceReferences(ids.map((id) => ({ storageKey: `video:local:${id}` })), uploaded);
+            const batches = await Promise.all([sync([1, 2, 3]), sync([1, 4, 5, 6])]);
+            expect(peak).toBe(4);
+            expect(upload).toHaveBeenCalledTimes(6);
+            expect(batches.flat().map((item) => item.storageKey)).toEqual([1, 2, 3, 1, 4, 5, 6].map((id) => `resource:${id}`));
+        } finally {
+            read.mockRestore();
+            upload.mockRestore();
+        }
+    });
+
     test("团队鉴权文件路径和已有的资源 ID 不应被识别为本地缓存", () => {
         const id = "0123456789abcdef0123456789abcdef";
         expect(resourceStorageLabel(id)).toBe("已上传");

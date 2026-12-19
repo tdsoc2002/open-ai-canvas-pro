@@ -1,5 +1,5 @@
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
-import type { GenerationTask } from "@/services/api/task-center";
+import { clearPendingTaskCanvasMutation, type GenerationTask } from "@/services/api/task-center";
 import type { GenerationFailureMetadata } from "@/lib/generation-error";
 import { batchOutputResultPending } from "@/lib/canvas/canvas-batch-references";
 
@@ -21,8 +21,19 @@ export function ownsCanvasTaskUpdate(node: CanvasNodeData, task: Pick<Generation
 export function markCanvasDeliveryFailure(node: CanvasNodeData, operationId: string, failure: GenerationFailureMetadata, cancelled: boolean): CanvasNodeData {
     const meta = node.metadata;
     if (!meta || meta.taskClientOperationId !== operationId || meta.status === "success") return node;
+    clearPendingTaskCanvasMutation(operationId);
     if (cancelled) return meta.taskId ? node : { ...node, metadata: resetGenerationTaskMetadata(meta) };
-    return { ...node, metadata: { ...meta, ...failure, status: "error", resourceReloadAvailable: meta.taskStatus === "succeeded" || undefined } };
+    const submissionFailed = !meta.taskId && meta.taskStage !== "submission_unknown" && failure.taskStage !== "submission_unknown";
+    return {
+        ...node,
+        metadata: {
+            ...meta,
+            status: "error",
+            ...(submissionFailed ? { submissionFailed: true } : {}),
+            ...failure,
+            resourceReloadAvailable: meta.taskStatus === "succeeded" || undefined,
+        },
+    };
 }
 
 /** 重新生成时仍保留旧图或旧视频，只有当前任务回填后才能显示成功。 */
@@ -47,6 +58,10 @@ export function canvasNodeCanResyncTask(metadata: CanvasNodeMetadata | undefined
     if (metadata.taskStage === "submission_unknown" || metadata.layerExtraction?.rejectedTaskId === metadata.taskId) return false;
     if (metadata.resourceReloadAvailable) return true;
     return metadata.taskStatus === "queued" || metadata.taskStatus === "running";
+}
+
+export function unconfirmedCanvasOperationId(metadata: CanvasNodeMetadata | undefined) {
+    return metadata?.taskStage === "submission_unknown" && !metadata.taskId ? metadata.taskClientOperationId : undefined;
 }
 
 export function restoreVideoDraftAfterUpgradeFailure(metadata: CanvasNodeMetadata, details: string): CanvasNodeMetadata {
@@ -102,5 +117,6 @@ export function resetGenerationTaskMetadata(metadata: CanvasNodeMetadata | undef
     delete next.taskCreatedAt;
     delete next.taskUpdatedAt;
     delete next.generationOutputCount;
+    delete next.submissionFailed;
     return next;
 }

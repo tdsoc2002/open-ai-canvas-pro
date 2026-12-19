@@ -16,7 +16,7 @@ import { canvasGenerationInputPrompt } from "@/lib/canvas/canvas-generation-inpu
 import { resolveCanvasBatchInputContext } from "@/lib/canvas/canvas-batch-input-snapshot";
 import { buildTextRewritePrompt } from "@/lib/prompts";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
-import { generationErrorMessage, generationFailureMetadata } from "@/lib/generation-error";
+import { CANVAS_SYNC_PENDING_GENERATION_MESSAGE, generationErrorMessage, generationFailureMetadata, isCanvasSyncPendingGenerationError } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelCompatibilityError, modelGroupReferenceLimits, modelPromptLengthError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
 import { navigateToSettings } from "@/lib/settings-navigation";
@@ -24,7 +24,7 @@ import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
 import type { Skill } from "@/services/api/skills";
 import { skillRuntime } from "@/services/skill-runtime";
 import { loadPromptMentionedAssets } from "@/services/user-data-sync";
-import type { GenerationTask } from "@/services/api/task-center";
+import { clearPendingTaskCanvasMutation, type GenerationTask } from "@/services/api/task-center";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { Asset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasBatchInputSnapshot, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
@@ -174,7 +174,11 @@ export function useCanvasGenerationExecutor({
                                 options.videoDraftFinalResolution,
                             );
                         } catch (error) {
-                            if (!isGenerationCanceled(error)) message.error(generationErrorMessage(error));
+                            if (!isGenerationCanceled(error)) {
+                                const details = generationErrorMessage(error);
+                                if (isCanvasSyncPendingGenerationError(error)) message.warning(details);
+                                else message.error(details);
+                            }
                         } finally {
                             finishGenerationRequest(nodeId, controller);
                             setRunningNodeId(null);
@@ -206,17 +210,30 @@ export function useCanvasGenerationExecutor({
                                               generationErrorCode: undefined,
                                               resourceReloadAvailable: undefined,
                                               failedPromptFingerprint: undefined,
+                                              submissionFailed: undefined,
                                           },
                                       }
                                     : node,
                             ),
                         );
 
+                    const notifyGenerationError = (error: unknown, content = generationErrorMessage(error)) => {
+                        if (isCanvasSyncPendingGenerationError(error)) message.warning(content);
+                        else message.error(content);
+                    };
+
                     const resetUnsubmittedNode = (status: CanvasNodeMetadata["status"] = NODE_STATUS_IDLE, patch?: Partial<CanvasNodeMetadata>, nodeIds = [nodeId]) => {
                         setNodes((current) =>
                             current.map((node) => {
                                 if (!nodeIds.includes(node.id) || node.metadata?.status !== NODE_STATUS_LOADING || node.metadata?.taskId || node.metadata.serverDelivery) return node;
-                                return { ...node, metadata: { ...resetGenerationTaskMetadata(node.metadata, status), ...patch } };
+                                return {
+                                    ...node,
+                                    metadata: {
+                                        ...resetGenerationTaskMetadata(node.metadata, status),
+                                        ...(status === NODE_STATUS_ERROR && node.metadata?.taskStage !== "submission_unknown" ? { submissionFailed: true } : {}),
+                                        ...patch,
+                                    },
+                                };
                             }),
                         );
                     };
@@ -241,7 +258,7 @@ export function useCanvasGenerationExecutor({
                         if (hydratedCompatibilityError) throw new Error(translate("canvasPage.generation.modelIncompatible", { error: hydratedCompatibilityError }));
                     } catch (error) {
                         const errorDetails = generationErrorMessage(error);
-                        message.error(errorDetails);
+                        notifyGenerationError(error, errorDetails);
                         resetUnsubmittedNode(NODE_STATUS_ERROR, generationFailureMetadata(error, prompt));
                         finishGenerationRequest(nodeId, preparationController);
                         setRunningNodeId(null);
@@ -391,6 +408,7 @@ export function useCanvasGenerationExecutor({
                                               generationErrorCode: undefined,
                                               resourceReloadAvailable: undefined,
                                               failedPromptFingerprint: undefined,
+                                              submissionFailed: undefined,
                                           },
                                       }
                                     : node,
@@ -413,6 +431,7 @@ export function useCanvasGenerationExecutor({
                                               generationErrorCode: undefined,
                                               resourceReloadAvailable: undefined,
                                               failedPromptFingerprint: undefined,
+                                              submissionFailed: undefined,
                                           },
                                       }
                                     : node,
@@ -457,7 +476,10 @@ export function useCanvasGenerationExecutor({
                             options?.onTaskUpdate?.(task);
                         },
                         applyGenerationTaskResult,
-                        showError: (content: string) => message.error(content),
+                        showError: (content: string) => {
+                            if (content === CANVAS_SYNC_PENDING_GENERATION_MESSAGE) message.warning(content);
+                            else message.error(content);
+                        },
                         registerPendingNodeIds: (nodeIds: string[]) => {
                             pendingNodeIds = nodeIds;
                         },
@@ -486,12 +508,14 @@ export function useCanvasGenerationExecutor({
                             );
                             return;
                         }
-                        message.error(failure.errorDetails);
+                        notifyGenerationError(error, failure.errorDetails);
                         setNodes((current) =>
                             current.map((node) => {
                                 if (!pendingNodeIds.includes(node.id) && (node.id !== nodeId || !markSourceStatus)) return node;
                                 if (node.metadata?.serverDelivery && (node.metadata.taskId || node.metadata.status !== NODE_STATUS_LOADING)) return node;
-                                return { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...failure } };
+                                if (!node.metadata?.taskId && node.metadata?.taskClientOperationId) clearPendingTaskCanvasMutation(node.metadata.taskClientOperationId);
+                                const submissionFailed = !node.metadata?.taskId && node.metadata?.taskStage !== "submission_unknown";
+                                return { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, ...(submissionFailed ? { submissionFailed: true } : {}), ...failure } };
                             }),
                         );
                     } finally {

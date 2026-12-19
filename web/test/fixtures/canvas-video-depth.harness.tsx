@@ -52,7 +52,15 @@ const config = {
 };
 const { createCanvasStateWriter } = await import("../../src/lib/canvas/canvas-editor-state");
 const sync = await import("../../src/services/user-data-sync");
-const prepare = spyOn(sync, "prepareCanvasForGeneration").mockResolvedValue(undefined);
+const prepare = spyOn(sync, "prepareTaskCanvasMutations").mockImplementation(
+    async (_projectId, targets) =>
+        new Map(
+            targets.map(({ nodeId, clientOperationId }) => [
+                clientOperationId,
+                { mutationId: `mut-${clientOperationId}`, operations: [{ type: "create_node", node: { id: nodeId, type: "video", title: "深度视频", position: { x: 0, y: 0 }, width: 720, height: 405 } }] },
+            ]),
+        ),
+);
 afterAll(() => prepare.mockRestore());
 const source: CanvasNodeData = { id: "source", type: CanvasNodeType.Video, title: "原视频", position: { x: 0, y: 0 }, width: 720, height: 405, metadata: { storageKey: "resource:source", content: "/source.mp4", durationMs: 18_600, status: "success" } };
 afterAll(() => dom.happyDOM.abort());
@@ -159,6 +167,10 @@ test("opening and cancelling create nothing; confirming creates one connected re
         await click("开始处理");
         expect(requests).toHaveLength(1);
         expect(prepare).toHaveBeenCalledWith("canvas-test", [{ nodeId: snapshot.nodes[1]!.id, clientOperationId: requests[0].body.input.metadata.clientOperationId }]);
+        expect(requests[0].body.canvas).toMatchObject({
+            mutationId: `mut-${requests[0].body.input.metadata.clientOperationId}`,
+            operations: [{ type: "create_node", node: { id: snapshot.nodes[1]!.id } }],
+        });
         expect(requests[0].body.input.metadata.serverDelivery).toBe(true);
         expect(requests[0]).toMatchObject({ url: "/tasks", body: { operation: "depth", input: { metadata: { videoEditOperation: "depth" }, referenceVideos: [{ storageKey: "resource:source" }] } } });
         expect(snapshot.nodes).toHaveLength(2);

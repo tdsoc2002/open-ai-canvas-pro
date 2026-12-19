@@ -9,7 +9,8 @@ import { nextCanvasVersionLabel } from "@/lib/canvas/canvas-layout";
 import { buildAudioGenerationMetadata, buildVideoGenerationMetadata, generationReferenceUrls, isGenerationCanceled, resetGenerationTaskMetadata, runCanvasGenerationTaskToConsumer, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
-import { generationFailureMetadata } from "@/lib/generation-error";
+import { generationErrorMessage, generationFailureMetadata, isCanvasSyncPendingGenerationError } from "@/lib/generation-error";
+import { clearPendingTaskCanvasMutation } from "@/services/api/task-center";
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
 import { markCanvasDeliveryFailure, restoreVideoDraftAfterUpgradeFailure } from "@/lib/canvas/canvas-task-state";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
@@ -298,12 +299,13 @@ export async function executeVideoDraftUpgrade(
         );
     } catch (error) {
         const canceled = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
-        const details = error instanceof Error ? error.message : `${label} 成片生成失败`;
+        const details = isCanvasSyncPendingGenerationError(error) ? generationErrorMessage(error) : error instanceof Error ? error.message : `${label} 成片生成失败`;
         if (!canceled) showError(details);
         setNodes((current) =>
             current.map((node) => {
                 const meta = node.metadata;
                 if (node.id !== nodeId || meta?.videoDraftStage !== "final_generating" || meta.videoDraftSourceTaskId !== draftSourceTaskId || (operationId && meta.taskClientOperationId !== operationId)) return node;
+                if (!meta.taskId && operationId) clearPendingTaskCanvasMutation(operationId);
                 if (meta.taskId && meta.taskStatus !== "failed" && meta.taskStatus !== "cancelled") return node;
                 return { ...node, metadata: restoreVideoDraftAfterUpgradeFailure(meta, details) };
             }),

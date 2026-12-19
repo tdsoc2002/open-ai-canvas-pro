@@ -355,6 +355,8 @@ export type CanvasNodeMetadata = {
     generationErrorCode?: string;
     resourceReloadAvailable?: boolean;
     failedPromptFingerprint?: string;
+    /** 请求在创建后端任务前即中断或被拒绝（尚未产生 taskId、未扣积分）。 */
+    submissionFailed?: boolean;
     lastGenerationRequestFingerprint?: string;
     fontSize?: number;
     generationMode?: CanvasGenerationMode;

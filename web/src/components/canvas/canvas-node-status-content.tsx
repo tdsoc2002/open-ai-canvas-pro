@@ -17,7 +17,7 @@ import { AlertCircle, AlertTriangle, CloudOff, FileText, RefreshCw, RotateCcw, S
 import { GenerationLoadingSurface } from "@/components/ai/generation-loading-surface";
 import { type CSSProperties, type MouseEvent } from "react";
 import { canvasNodeVideoPreviewReference } from "@/lib/canvas/canvas-media-preview";
-import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
+import { canvasNodeCanResyncTask, unconfirmedCanvasOperationId } from "@/lib/canvas/canvas-task-state";
 import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, generationErrorPresentation, isContentModerationError } from "@/lib/generation-error";
 import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -132,7 +132,7 @@ export function LoadingContent({ node, theme }: Pick<CanvasNodeContentProps, "no
     );
 }
 
-type CanvasFailureKind = "uncertain" | "moderation" | "recover-media" | "resync" | "failed";
+type CanvasFailureKind = "uncertain" | "recheck" | "unsubmitted" | "moderation" | "recover-media" | "resync" | "failed";
 type CanvasFailureView = { kind: CanvasFailureKind; tone: "error" | "warning"; icon: IconComponent; title: string; description: string; detail?: string };
 
 /**
@@ -143,7 +143,16 @@ function canvasFailureView(node: CanvasNodeData): CanvasFailureView {
     const metadata = node.metadata;
     const reason = generationErrorMessage(metadata?.errorDetails);
     if (isGenerationTaskSubmissionUncertain({ status: (metadata?.taskStatus || "failed") as GenerationTask["status"], stage: metadata?.taskStage })) {
-        return { kind: "uncertain", tone: "warning", icon: AlertTriangle, title: "提交结果待确认", description: "为避免重复扣费，未自动重试，可在详情里核对", detail: reason };
+        if (unconfirmedCanvasOperationId(metadata)) {
+            return { kind: "recheck", tone: "warning", icon: AlertTriangle, title: "提交结果待确认", description: "核对云端任务不会重复扣费", detail: reason };
+        }
+        return { kind: "uncertain", tone: "warning", icon: AlertTriangle, title: "提交结果待确认", description: metadata?.taskId ? "为避免重复扣费，未自动重试，可在详情里核对" : "未自动重试，请在任务历史中核对", detail: reason };
+    }
+    if (metadata?.taskStage === "submission_not_found" && !metadata.taskId) {
+        return { kind: "unsubmitted", tone: "warning", icon: CloudOff, title: "暂未查到原任务", description: reason, detail: reason };
+    }
+    if (metadata?.submissionFailed && !metadata.taskId) {
+        return { kind: "unsubmitted", tone: "warning", icon: CloudOff, title: "未能提交（未扣积分）", description: reason, detail: reason };
     }
     if (metadata?.generationErrorCode === CONTENT_MODERATION_ERROR_CODE || isContentModerationError(metadata?.errorDetails)) {
         return { kind: "moderation", tone: "error", icon: ShieldAlert, ...generationErrorPresentation(reason, "未通过内容审核") };
@@ -182,10 +191,20 @@ export function ErrorContent({ node, theme, onRetry, onReloadResource, onOpenTas
             </span>
             {view.kind === "uncertain" || view.kind === "moderation" ? null : (
                 <span className="canvas-gen-actions">
-                    {view.kind === "recover-media" ? (
+                    {view.kind === "recheck" ? (
+                        <button {...actionProps} className="canvas-gen-action is-primary" onClick={runAction(onRetry)}>
+                            <RefreshCw aria-hidden="true" />
+                            重新核对
+                        </button>
+                    ) : view.kind === "recover-media" ? (
                         <button {...actionProps} className="canvas-gen-action is-primary" onClick={runAction(onRetry)}>
                             <RefreshCw aria-hidden="true" />
                             重新保存
+                        </button>
+                    ) : view.kind === "unsubmitted" ? (
+                        <button {...actionProps} className="canvas-gen-action is-primary" onClick={runAction(onRetry)}>
+                            <RotateCcw aria-hidden="true" />
+                            重新提交
                         </button>
                     ) : view.kind === "resync" ? (
                         <>

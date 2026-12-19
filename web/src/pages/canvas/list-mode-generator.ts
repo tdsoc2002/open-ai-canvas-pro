@@ -4,7 +4,8 @@ import { workspaceTeamId } from "@/lib/workspace-routes";
 import { message } from "antd";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasBatchTableData, type CanvasBatchRow, type StoryboardRow } from "@/types/canvas";
 import { parseBackendGenerationResult, runBackendGenerationTask } from "@/services/api/generation-task";
-import type { GenerationTask } from "@/services/api/task-center";
+import { clearPendingTaskCanvasMutation, type GenerationTask } from "@/services/api/task-center";
+import { generationErrorMessage, isCanvasSyncPendingGenerationError, isTaskSubmissionOutcomeUncertain } from "@/lib/generation-error";
 import { prepareCanvasMediaDelivery, type CanvasDeliveryEditor } from "./canvas-generation-delivery";
 import { ownsCanvasTaskUpdate } from "@/lib/canvas/canvas-task-state";
 import { buildGenerationConfig, resolveCanvasGenerationModel } from "@/lib/canvas/canvas-project-generation";
@@ -426,9 +427,28 @@ export async function handleListGenerate(options: HandleListGenerateOptions) {
         await applyGenerationTaskResult(batchNodeId, completed);
         setDialogNodeId(batchNodeId);
     } catch (err) {
-        const details = err instanceof Error ? err.message : "列表生成失败";
-        setNodes((prev) => prev.map((node) => (node.id === batchNodeId && node.metadata?.listGeneration ? { ...node, metadata: { ...node.metadata, status: "error" as const, errorDetails: details } } : node)));
-        message.error(details);
+        const syncPending = isCanvasSyncPendingGenerationError(err);
+        const details = syncPending ? generationErrorMessage(err) : err instanceof Error ? err.message : "列表生成失败";
+        setNodes((prev) =>
+            prev.map((node) => {
+                if (node.id !== batchNodeId || !node.metadata?.listGeneration) return node;
+                if (!node.metadata.taskId && node.metadata.taskClientOperationId) clearPendingTaskCanvasMutation(node.metadata.taskClientOperationId);
+                const uncertain = !node.metadata.taskId && isTaskSubmissionOutcomeUncertain(err);
+                const submissionFailed = !node.metadata.taskId && !uncertain && node.metadata.taskStage !== "submission_unknown";
+                return {
+                    ...node,
+                    metadata: {
+                        ...node.metadata,
+                        status: "error" as const,
+                        ...(uncertain ? { taskStage: "submission_unknown", submissionFailed: undefined } : {}),
+                        ...(submissionFailed ? { submissionFailed: true } : {}),
+                        errorDetails: details,
+                    },
+                };
+            }),
+        );
+        if (syncPending) message.warning(details);
+        else message.error(details);
     } finally {
         setRunningNodeId(null);
     }

@@ -129,7 +129,7 @@ export function markImageBatchRetrying(rootId: string, childIds: string[], nodes
 }
 
 export function restoreUnsubmittedImageBatchChild(current: CanvasNodeData, original: CanvasNodeData): CanvasNodeData {
-    if (current.metadata?.status !== "loading") return current;
+    if (current.metadata?.status !== "loading" || (current.metadata.taskId && !original.metadata?.taskId)) return current;
     return {
         ...current,
         metadata: {

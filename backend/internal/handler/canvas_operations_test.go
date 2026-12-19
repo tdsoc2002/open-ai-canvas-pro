@@ -58,6 +58,42 @@ func newCanvasOperationsHTTPTest(t *testing.T) (*gin.Engine, *gorm.DB) {
 	return router, db
 }
 
+func TestCanvasTaskHTTPPreservesFieldConflict(t *testing.T) {
+	router, db := newCanvasOperationsHTTPTest(t)
+	if err := runtimeService.EnsureDefaultUserGroup(); err != nil {
+		t.Fatal(err)
+	}
+	config, err := json.Marshal(service.DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "text-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{
+		&model.ModelChannel{ID: "channel", Scope: model.ChannelScopeSystem, Enabled: true, Name: "测试"},
+		&model.ChannelModel{ID: "cm", ChannelID: "channel", ModelKey: "text-test", Capability: "text", Protocol: model.ChannelInterfaceChatCompletion, CapabilityConfigJSON: string(config), BillingMode: "fixed_request", UnitPriceMicrocredits: 100_000, PriceConfigured: true, Enabled: true},
+		&model.ChannelModelPriceTier{ID: "tier", ChannelModelID: "cm", SelectorKey: "{}", SelectorJSON: "{}", BillingMode: "fixed_request", UnitPriceMicrocredits: 100_000, PriceConfigured: true, Enabled: true},
+		&model.CreditAccount{UserID: "user", AvailableMicrocredits: 1_000_000},
+		&model.CanvasProject{ID: "canvas", UserID: "user", Revision: 1, PayloadJSON: `{"id":"canvas","nodes":[{"id":"n","type":"text","title":"新标题"}],"connections":[]}`},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := `{"projectId":"canvas","type":"canvas_text","operation":"text","prompt":"测试","model":"text-test",
+		"input":{"mode":"text","prompt":"测试","config":{"channelId":"channel","model":"text-test"},"metadata":{"nodeId":"n","serverDelivery":true,"clientOperationId":"op"}},
+		"canvas":{"mutationId":"stale","operations":[{"type":"patch_node","id":"n","patch":{"title":"编辑"},"before":{"title":"旧标题"}}]}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/tasks", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "session.test-token"})
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, req)
+	var response struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(out.Body.Bytes(), &response); err != nil || out.Code != http.StatusConflict || response.Reason != "canvas_field_conflict" {
+		t.Fatalf("提交冲突未按接口约定返回，HTTP %d %s", out.Code, out.Body.String())
+	}
+}
+
 func TestCanvasOperationsHTTPCreateRenameAndReload(t *testing.T) {
 	router, db := newCanvasOperationsHTTPTest(t)
 	request := func(t *testing.T, method, path, body string) []byte {

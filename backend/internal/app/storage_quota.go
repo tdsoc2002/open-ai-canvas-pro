@@ -44,14 +44,14 @@ func validateStructuredReplacementQuotaWithPolicy(usage repository.UserStorageUs
 	return validateStructuredStorageQuotaWithPolicy(usage, kind, false, deltaBytes, policy)
 }
 
-func (s *Service) createTaskWithinStorageQuota(task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting) error {
+func (s *Service) createTaskWithinStorageQuota(task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting, canvasMutations ...*TaskCanvasMutation) error {
 	submission := canvasSubmissionFromInput(task.InputJSON)
 	s.storageMu.Lock()
 	err := func() error {
 		defer s.storageMu.Unlock()
 		if submission.ServerDelivery {
 			return s.repo.Transaction(func(tx *repository.Repository) error {
-				if err := s.bindCanvasSubmission(tx, task, submission, policy); err != nil {
+				if err := s.bindCanvasSubmission(tx, task, submission, policy, canvasMutations...); err != nil {
 					return err
 				}
 				return createTaskWithStorageQuotaRepository(tx, task, billingOrder, policy)

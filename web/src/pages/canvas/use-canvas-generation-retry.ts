@@ -17,7 +17,7 @@ import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-res
 import { resolveImageRequestSize } from "@/services/api/image-validation";
 import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model";
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
-import { markCanvasDeliveryFailure } from "@/lib/canvas/canvas-task-state";
+import { markCanvasDeliveryFailure, unconfirmedCanvasOperationId } from "@/lib/canvas/canvas-task-state";
 import { prepareCanvasMediaDelivery, runBoundCanvasTask } from "./canvas-generation-delivery";
 import { resolveVideoGenerationNodeSize } from "./canvas-media-generation-executors";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
@@ -42,7 +42,7 @@ import {
 } from "@/lib/canvas/canvas-project-generation";
 import { canvasGenerationInputPrompt } from "@/lib/canvas/canvas-generation-input-prompt";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
-import { generationFailureMetadata, unchangedModeratedPrompt } from "@/lib/generation-error";
+import { generationErrorMessage, generationFailureMetadata, isCanvasSyncPendingGenerationError, isTaskSubmissionOutcomeUncertain, unchangedModeratedPrompt } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { videoEnhanceTaskInput } from "@/lib/canvas/canvas-video-enhance";
 import { fixedVideoProcessingTaskInput, videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
@@ -51,7 +51,7 @@ import type { Skill } from "@/services/api/skills";
 import { skillRuntime, type SkillRuntimeMetadata } from "@/services/skill-runtime";
 import { queryGenerationTask, recoverGenerationTaskMedia, waitForGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { resolveImageUrl } from "@/services/image-storage";
-import { loadPromptMentionedAssets, refreshCanvasAfterAgent } from "@/services/user-data-sync";
+import { loadPromptMentionedAssets, recheckCanvasSubmission, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { Asset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId } from "@/types/canvas";
@@ -97,6 +97,26 @@ export function useCanvasGenerationRetry({
 
     return useCallback(
         async (node: CanvasNodeData) => {
+            const notifyRetryError = (error: unknown, details: string) => {
+                if (isCanvasSyncPendingGenerationError(error)) message.warning(details);
+                else message.error(details);
+            };
+            const pendingOperationId = unconfirmedCanvasOperationId(node.metadata);
+            if (pendingOperationId) {
+                try {
+                    if (await recheckCanvasSubmission(projectId, node.id, pendingOperationId)) return;
+                    setNodes((current) =>
+                        current.map((item) =>
+                            item.id === node.id && unconfirmedCanvasOperationId(item.metadata) === pendingOperationId
+                                ? { ...item, metadata: { ...item.metadata, status: "error", taskStage: "submission_not_found", errorDetails: "云端尚未绑定任务，可使用原提交标识重新提交" } }
+                                : item,
+                        ),
+                    );
+                } catch (error) {
+                    if (!isGenerationCanceled(error)) notifyRetryError(error, error instanceof Error ? error.message : translate("canvasPage.retry.cannotVerifyTask"));
+                }
+                return;
+            }
             if (node.metadata?.experimentalLayerPlan) {
                 const complete = node.metadata.experimentalLayerPlan.requests.every((request) => {
                     const child = nodesRef.current.find((item) => item.id === request.nodeId);
@@ -138,23 +158,34 @@ export function useCanvasGenerationRetry({
                     });
                 } catch (error) {
                     if (controller.signal.aborted || isGenerationCanceled(error)) return;
-                    const details = error instanceof Error ? error.message : translate("canvasPage.retry.sourceExtractFailed");
-                    if (!controller.signal.aborted) message.error(details);
-                    setNodes((current) => current.map((item) => (item.id === node.id && item.metadata?.taskId === node.metadata?.taskId ? { ...item, metadata: { ...item.metadata, status: "error", errorDetails: details } } : item)));
+                    const details = isCanvasSyncPendingGenerationError(error) ? generationErrorMessage(error) : error instanceof Error ? error.message : translate("canvasPage.retry.sourceExtractFailed");
+                    if (!controller.signal.aborted) notifyRetryError(error, details);
+                    setNodes((current) =>
+                        current.map((item) => {
+                            if (item.id !== node.id || item.metadata?.taskId !== node.metadata?.taskId) return item;
+                            const uncertain = !item.metadata?.taskId && isTaskSubmissionOutcomeUncertain(error);
+                            const submissionFailed = !item.metadata?.taskId && !uncertain && item.metadata?.taskStage !== "submission_unknown";
+                            return {
+                                ...item,
+                                metadata: { ...item.metadata, status: "error", ...(uncertain ? { taskStage: "submission_unknown", submissionFailed: undefined } : {}), ...(submissionFailed ? { submissionFailed: true } : {}), errorDetails: details },
+                            };
+                        }),
+                    );
                 } finally {
                     finishGenerationRequest(node.id, controller);
                     setRunningNodeId((current) => (current === node.id ? null : current));
                 }
                 return;
             }
-            if (node.metadata?.serverDelivery && !node.metadata.taskId) {
+            if (node.metadata?.serverDelivery && !node.metadata.taskId && !node.metadata.submissionFailed && node.metadata.taskStage !== "submission_not_found") {
                 try {
                     await refreshCanvasAfterAgent(projectId, "sync");
                     const live = nodesRef.current.find((item) => item.id === node.id);
                     if (!live || live.metadata?.taskClientOperationId !== node.metadata.taskClientOperationId || live.metadata?.status === "success") return;
                     node = live;
                 } catch (error) {
-                    message.error(error instanceof Error ? error.message : translate("canvasPage.retry.cannotVerifyTask"));
+                    const details = isCanvasSyncPendingGenerationError(error) ? generationErrorMessage(error) : error instanceof Error ? error.message : translate("canvasPage.retry.cannotVerifyTask");
+                    notifyRetryError(error, details);
                     return;
                 }
             }
@@ -162,7 +193,8 @@ export function useCanvasGenerationRetry({
                 try {
                     sourceTask = await queryGenerationTask(node.metadata.taskId);
                 } catch (error) {
-                    message.error(error instanceof Error ? error.message : translate("canvasPage.retry.cannotVerifyTask"));
+                    const details = isCanvasSyncPendingGenerationError(error) ? generationErrorMessage(error) : error instanceof Error ? error.message : translate("canvasPage.retry.cannotVerifyTask");
+                    notifyRetryError(error, details);
                     return;
                 }
             }
@@ -241,7 +273,7 @@ export function useCanvasGenerationRetry({
                                 : item,
                         ),
                     );
-                    const retryContext = sourceTask ? await createGenerationRetryContext(sourceTask.id, node.metadata.attemptGroupId) : {};
+                    const retryContext = sourceTask ? await createGenerationRetryContext(sourceTask.id, node.metadata.attemptGroupId) : { clientOperationId: node.metadata.taskClientOperationId };
                     await runBoundCanvasTask(
                         { projectId, nodesRef, connectionsRef, setNodes },
                         {
@@ -273,15 +305,26 @@ export function useCanvasGenerationRetry({
                     );
                 } catch (error) {
                     if (controller.signal.aborted || isGenerationCanceled(error)) return;
-                    const details = error instanceof Error ? error.message : translate("canvasPage.retry.layerRetryFailed");
-                    message.error(details);
+                    const details = isCanvasSyncPendingGenerationError(error) ? generationErrorMessage(error) : error instanceof Error ? error.message : translate("canvasPage.retry.layerRetryFailed");
+                    notifyRetryError(error, details);
                     if (!isCanvasGenerationDurableAckError(error))
                         setNodes((current) =>
-                            current.map((item) =>
-                                item.id === node.id && item.metadata?.taskId === retryTaskId
-                                    ? { ...item, metadata: { ...item.metadata, status: "error", errorDetails: details, layerExtraction: { ...item.metadata!.layerExtraction!, rejectedTaskId: item.metadata?.taskId } } }
-                                    : item,
-                            ),
+                            current.map((item) => {
+                                if (item.id !== node.id || item.metadata?.taskId !== retryTaskId) return item;
+                                const uncertain = !item.metadata?.taskId && isTaskSubmissionOutcomeUncertain(error);
+                                const submissionFailed = !item.metadata?.taskId && !uncertain && item.metadata?.taskStage !== "submission_unknown";
+                                return {
+                                    ...item,
+                                    metadata: {
+                                        ...item.metadata,
+                                        status: "error",
+                                        ...(uncertain ? { taskStage: "submission_unknown", submissionFailed: undefined } : {}),
+                                        ...(submissionFailed ? { submissionFailed: true } : {}),
+                                        errorDetails: details,
+                                        layerExtraction: { ...item.metadata!.layerExtraction!, rejectedTaskId: item.metadata?.taskId },
+                                    },
+                                };
+                            }),
                         );
                 } finally {
                     finishGenerationRequest(node.id, controller);
@@ -333,7 +376,7 @@ export function useCanvasGenerationRetry({
                     message.error(translate(operation === "enhance" ? "canvasPage.retry.enhanceSourceMissing" : "canvasPage.retry.depthSourceMissing"));
                     return;
                 }
-                const retryContext = node.metadata?.taskId ? await createGenerationRetryContext(node.metadata.taskId, node.metadata.attemptGroupId) : {};
+                const retryContext = node.metadata?.taskId ? await createGenerationRetryContext(node.metadata.taskId, node.metadata.attemptGroupId) : { clientOperationId: node.metadata?.taskClientOperationId };
                 const controller = startGenerationRequest(node.id, sourceVideoNode.id, node.id);
                 const source = videoProcessingSourceReference(sourceVideoNode);
                 const retrySize = videoNodeSizeFromDimensions(source.width, source.height) || canvasVideoReferenceSize(sourceVideoNode);
@@ -373,10 +416,20 @@ export function useCanvasGenerationRetry({
                 } catch (error) {
                     if (controller.signal.aborted || isGenerationCanceled(error)) return;
                     const failure = { enhance: "canvasPage.retry.enhanceFailed", depth: "canvasPage.retry.depthFailed", erase_subtitles: "canvasPage.retry.subtitleEraseFailed" } as const;
-                    const details = error instanceof Error ? error.message : translate(failure[operation]);
-                    message.error(details);
+                    const details = isCanvasSyncPendingGenerationError(error) ? generationErrorMessage(error) : error instanceof Error ? error.message : translate(failure[operation]);
+                    notifyRetryError(error, details);
                     if (!isCanvasGenerationDurableAckError(error))
-                        setNodes((current) => current.map((item) => (item.id === node.id && (!retryTaskId || item.metadata?.taskId === retryTaskId) ? { ...item, metadata: { ...item.metadata, status: "error", errorDetails: details } } : item)));
+                        setNodes((current) =>
+                            current.map((item) => {
+                                if (item.id !== node.id || (retryTaskId && item.metadata?.taskId !== retryTaskId)) return item;
+                                const uncertain = !item.metadata?.taskId && isTaskSubmissionOutcomeUncertain(error);
+                                const submissionFailed = !item.metadata?.taskId && !uncertain && item.metadata?.taskStage !== "submission_unknown";
+                                return {
+                                    ...item,
+                                    metadata: { ...item.metadata, status: "error", ...(uncertain ? { taskStage: "submission_unknown", submissionFailed: undefined } : {}), ...(submissionFailed ? { submissionFailed: true } : {}), errorDetails: details },
+                                };
+                            }),
+                        );
                 } finally {
                     finishGenerationRequest(node.id, controller);
                     setRunningNodeId((current) => (current === node.id ? null : current));
@@ -432,8 +485,14 @@ export function useCanvasGenerationRetry({
                         : await hydrateNodeGenerationContext(baseContext, projectId, domainProjectId, retryMode, retryMode === "video" && supportsVideoReferenceAudio(generationConfig), !promptOnly, undefined, false);
             } catch (error) {
                 const failure = generationFailureMetadata(error, retryPromptSource);
-                message.error(failure.errorDetails);
-                setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...failure } } : item)));
+                notifyRetryError(error, failure.errorDetails);
+                setNodes((current) =>
+                    current.map((item) => {
+                        if (item.id !== node.id) return item;
+                        const submissionFailed = !item.metadata?.taskId && item.metadata?.taskStage !== "submission_unknown";
+                        return { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...(submissionFailed ? { submissionFailed: true } : {}), ...failure } };
+                    }),
+                );
                 return;
             }
             let skillMetadata: SkillRuntimeMetadata = hasSkillLibraryAccess()
@@ -768,13 +827,14 @@ export function useCanvasGenerationRetry({
                 if (controller.signal.aborted) return;
                 const failure = generationFailureMetadata(error, retryPromptSource);
                 const cancelled = isGenerationCanceled(error);
-                if (!cancelled) message.error(failure.errorDetails);
+                if (!cancelled) notifyRetryError(error, failure.errorDetails);
                 setNodes((current) =>
                     current.map((item) => {
                         if (item.id !== node.id) return item;
                         if (operationId) return markCanvasDeliveryFailure(item, operationId, failure, cancelled);
                         if (cancelled || item.metadata?.status === "success" || (serverDelivery && item.metadata?.taskId)) return item;
-                        return { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...failure } };
+                        const submissionFailed = !item.metadata?.taskId && item.metadata?.taskStage !== "submission_unknown";
+                        return { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...(submissionFailed ? { submissionFailed: true } : {}), ...failure } };
                     }),
                 );
             } finally {
@@ -813,5 +873,11 @@ function retryModeForNode(type: CanvasNodeTypeId): CanvasNodeGenerationMode | nu
 }
 
 function markMissingReferences(nodeId: string, setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>) {
-    setNodes((current) => current.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: translate("canvasPage.retry.referenceLost") } } : item)));
+    setNodes((current) =>
+        current.map((item) => {
+            if (item.id !== nodeId) return item;
+            const submissionFailed = !item.metadata?.taskId && item.metadata?.taskStage !== "submission_unknown";
+            return { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, ...(submissionFailed ? { submissionFailed: true } : {}), errorDetails: translate("canvasPage.retry.referenceLost") } };
+        }),
+    );
 }

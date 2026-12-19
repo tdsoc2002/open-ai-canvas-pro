@@ -134,6 +134,13 @@ type Service struct {
 
 const taskLogPayloadLimit = 4000
 
+type TaskCanvasMutation struct {
+	MutationID   string                   `json:"mutationId,omitempty"`
+	BaseRevision *int64                   `json:"baseRevision,omitempty"`
+	Operations   []canvas.CanvasOperation `json:"operations,omitempty"`
+	EditProofs   []model.CanvasEditProof  `json:"editProofs,omitempty"`
+}
+
 type CreateTaskRequest struct {
 	creationPrepare *creationTaskPreparation
 	admission       *taskAdmission
@@ -143,18 +150,19 @@ type CreateTaskRequest struct {
 	// callerHoldsStorageMu 只给已经持有 Service.storageMu 的内部调用设置。
 	// 文件容量检查不能再锁一次，否则审批改参数会自锁。
 	callerHoldsStorageMu  bool
-	ProjectID             string         `json:"projectId"`
-	Type                  string         `json:"type"`
-	Operation             string         `json:"operation"`
-	Prompt                string         `json:"prompt"`
-	Provider              string         `json:"provider"`
-	Model                 string         `json:"model"`
-	LogicalModelID        string         `json:"logicalModelId"`
-	MaxChargeMicrocredits *int64         `json:"maxChargeMicrocredits,omitempty"`
-	IdempotencyKey        string         `json:"idempotencyKey,omitempty"`
-	Input                 map[string]any `json:"input"`
-	TraceID               string         `json:"-"`
-	RequestID             string         `json:"-"`
+	ProjectID             string              `json:"projectId"`
+	Type                  string              `json:"type"`
+	Operation             string              `json:"operation"`
+	Prompt                string              `json:"prompt"`
+	Provider              string              `json:"provider"`
+	Model                 string              `json:"model"`
+	LogicalModelID        string              `json:"logicalModelId"`
+	MaxChargeMicrocredits *int64              `json:"maxChargeMicrocredits,omitempty"`
+	IdempotencyKey        string              `json:"idempotencyKey,omitempty"`
+	Input                 map[string]any      `json:"input"`
+	Canvas                *TaskCanvasMutation `json:"canvas,omitempty"`
+	TraceID               string              `json:"-"`
+	RequestID             string              `json:"-"`
 }
 
 type TaskListOptions struct {

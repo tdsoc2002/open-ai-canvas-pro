@@ -70,6 +70,7 @@ type Task struct {
 	CanRecoverMedia   bool                  `json:"canRecoverMedia,omitempty" gorm:"-"`
 	ClientOperationID string                `json:"clientOperationId,omitempty" gorm:"-"`
 	ServerDelivery    bool                  `json:"serverDelivery,omitempty" gorm:"-"`
+	CanvasRevision    *int64                `json:"canvasRevision,omitempty" gorm:"-"`
 	CanvasDelivery    *CanvasDeliveryStatus `json:"canvasDelivery,omitempty" gorm:"-"`
 	MediaOutputCount  int                   `json:"mediaOutputCount,omitempty" gorm:"-"`
 	ArchivedOutputs   []ArchivedTaskOutput  `json:"archivedOutputs,omitempty" gorm:"-"`

@@ -3,8 +3,8 @@ import { createClientUUID } from "@/lib/client-id";
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { runCanvasGenerationTaskToConsumer } from "@/lib/canvas/canvas-project-generation";
 import { ownsCanvasTaskUpdate } from "@/lib/canvas/canvas-task-state";
-import { waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
-import { prepareCanvasForGeneration, refreshCanvasAfterAgent } from "@/services/user-data-sync";
+import { clearPendingTaskCanvasMutation, registerPendingTaskCanvasMutation, waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
+import { prepareTaskCanvasMutations, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 
@@ -15,7 +15,7 @@ export type CanvasDeliveryEditor = {
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
 };
 
-/** 每个目标有独立的提交身份。先同步占位节点和旧媒体版本，服务端接单时再原子绑定任务。 */
+/** 每个目标独立提交必要的占位节点和旧媒体版本，由服务端接单时绑定任务。 */
 export async function prepareCanvasMediaDelivery({ projectId, nodesRef, connectionsRef, setNodes }: CanvasDeliveryEditor, nodeIds: readonly string[], retryOperationId?: string) {
     const targets = nodeIds.map((nodeId) => ({ nodeId, clientOperationId: nodeIds.length === 1 && retryOperationId ? retryOperationId : createClientUUID() }));
     const operations = new Map(targets.map(({ nodeId, clientOperationId }) => [nodeId, clientOperationId]));
@@ -29,9 +29,15 @@ export async function prepareCanvasMediaDelivery({ projectId, nodesRef, connecti
     // 编辑器同步写入 ref。这里不能等待 React effect，下一个请求就需要云端可见的节点和连线。
     const store = useCanvasStore.getState();
     store.updateProject(projectId, { nodes: canvasPersistentNodes(nodesRef.current, store.openProject(projectId)?.nodes), connections: connectionsRef.current });
-    await prepareCanvasForGeneration(projectId, targets);
+    store.materializeDraft(projectId);
+    for (const { clientOperationId } of targets) clearPendingTaskCanvasMutation(clientOperationId);
+    const mutations = await prepareTaskCanvasMutations(projectId, targets);
+    for (const [clientOperationId, { onAccepted, ...mutation }] of mutations) {
+        registerPendingTaskCanvasMutation(clientOperationId, mutation, onAccepted);
+    }
     const live = new Map(nodesRef.current.map((node) => [node.id, node.metadata]));
     if (targets.some(({ nodeId, clientOperationId }) => live.get(nodeId)?.taskClientOperationId !== clientOperationId || live.get(nodeId)?.status !== "loading")) {
+        for (const { clientOperationId } of targets) clearPendingTaskCanvasMutation(clientOperationId);
         throw new DOMException("画布节点已切换，请确认后重新提交", "AbortError");
     }
     return targets.map(({ clientOperationId }) => clientOperationId);

@@ -52,7 +52,7 @@ import { useCanvasNodeResize } from "./use-canvas-node-resize";
 import { useCanvasConnectionTilt } from "./use-canvas-connection-tilt";
 import { useCanvasNodeResizeStyle } from "./canvas-node-resize-motion";
 import { canvasNodeRendersStatusContent, canvasNodeUsesCustomContent, CanvasNodeContent, CanvasNodeImageInfo, CanvasNodeProducedModel } from "./canvas-node-content";
-import { canvasNodeCanResyncTask } from "@/lib/canvas/canvas-task-state";
+import { canvasNodeCanResyncTask, unconfirmedCanvasOperationId } from "@/lib/canvas/canvas-task-state";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 const NODE_EXTERNAL_HEADER_MIN_SCALE = 0.35;
@@ -542,7 +542,20 @@ export const CanvasNode = React.memo(function CanvasNode({
                             ) : null}
                             {data.metadata?.status === "error" && canResyncTask ? <BatchChildActionButton theme={theme} label="重新获取结果" icon={<RefreshCw className="size-3.5" />} onClick={() => onReloadResource?.(data)} /> : null}
                             {data.metadata?.status === "error" ? (
-                                <BatchChildActionButton theme={theme} label={data.metadata?.taskCanRecoverMedia ? "重新保存" : "重新生成"} icon={<RotateCcw className="size-3.5" />} onClick={() => onRetry?.(data)} />
+                                <BatchChildActionButton
+                                    theme={theme}
+                                    label={
+                                        unconfirmedCanvasOperationId(data.metadata)
+                                            ? "重新核对"
+                                            : !data.metadata.taskId && (data.metadata.submissionFailed || data.metadata.taskStage === "submission_not_found")
+                                              ? "重新提交"
+                                              : data.metadata.taskCanRecoverMedia
+                                                ? "重新保存"
+                                                : "重新生成"
+                                    }
+                                    icon={<RotateCcw className="size-3.5" />}
+                                    onClick={() => onRetry?.(data)}
+                                />
                             ) : null}
                             {data.metadata?.status === "error" ? <BatchChildActionButton theme={theme} label="删除" icon={<Trash2 className="size-3.5" />} danger onClick={() => deleteNode?.(data)} /> : null}
                         </div>

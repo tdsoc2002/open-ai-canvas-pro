@@ -1,8 +1,8 @@
-import { generationErrorMessage } from "@/lib/generation-error";
+import { generationErrorMessage, markTaskSubmissionOutcomeUncertain } from "@/lib/generation-error";
 import { workspaceApiPath, workspaceTeamId } from "@/lib/workspace-routes";
 import { createClientUUID } from "@/lib/client-id";
 import { formatMicrocreditQuote } from "@/lib/credit-format";
-import { http, apiBaseURL, type BackendEnvelope } from "@/services/api/request";
+import { ApiError, http, apiBaseURL, type BackendEnvelope } from "@/services/api/request";
 import { consumeTaskTextStream, createTaskTextStreamParser, type TaskTextStreamEvent } from "@/services/api/task-text-stream";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { observeGenerationTaskStatus, observeGenerationTaskStatuses } from "@/services/generation-completion-tracker";
@@ -66,6 +66,7 @@ export type GenerationTask = {
     outputs?: GenerationTaskOutput[];
     mediaOutputCount?: number;
     archivedOutputs?: ArchivedTaskOutput[];
+    canvasRevision?: number;
     canvasDelivery?: { state: "pending" | "confirmed" | "recoverable" | "unavailable"; reason?: string; revision: number };
     textDraft?: string;
     error?: string;
@@ -157,10 +158,74 @@ export type CreateTaskInput = {
     model?: string;
     logicalModelId?: string;
     input?: Record<string, unknown>;
+    canvas?: {
+        mutationId?: string;
+        baseRevision?: number;
+        operations: unknown[];
+        editProofs?: unknown[];
+    };
 };
+
+type PendingTaskCanvasMutation = NonNullable<CreateTaskInput["canvas"]>;
+const PENDING_TASK_CANVAS_MUTATION_TTL_MS = 30 * 60_000;
+const PENDING_TASK_CANVAS_MUTATION_LIMIT = 256;
+type PendingTaskCanvasEntry = { mutation: PendingTaskCanvasMutation; registeredAt: number; onAccepted?: (revision: number | undefined) => void };
+const pendingTaskCanvasMutations = new Map<string, PendingTaskCanvasEntry>();
+
+function pendingTaskCanvasMutationKey(scope: string, clientOperationId: string) {
+    return `${scope}\0${clientOperationId}`;
+}
+
+function prunePendingTaskCanvasMutations(now = Date.now()) {
+    for (const [key, entry] of pendingTaskCanvasMutations) {
+        if (now - entry.registeredAt > PENDING_TASK_CANVAS_MUTATION_TTL_MS) pendingTaskCanvasMutations.delete(key);
+    }
+    while (pendingTaskCanvasMutations.size > PENDING_TASK_CANVAS_MUTATION_LIMIT) {
+        const oldestKey = pendingTaskCanvasMutations.keys().next().value;
+        if (oldestKey === undefined) break;
+        pendingTaskCanvasMutations.delete(oldestKey);
+    }
+}
+
+export function registerPendingTaskCanvasMutation(clientOperationId: string, mutation: PendingTaskCanvasMutation, onAccepted?: PendingTaskCanvasEntry["onAccepted"]): void {
+    const id = clientOperationId.trim();
+    if (!id) return;
+    const scope = getActiveUserScope();
+    const key = pendingTaskCanvasMutationKey(scope, id);
+    const now = Date.now();
+    pendingTaskCanvasMutations.delete(key);
+    pendingTaskCanvasMutations.set(key, { mutation, registeredAt: now, onAccepted });
+    prunePendingTaskCanvasMutations(now);
+}
+
+export function clearPendingTaskCanvasMutation(clientOperationId: string): void {
+    const id = clientOperationId.trim();
+    if (!id) return;
+    pendingTaskCanvasMutations.delete(pendingTaskCanvasMutationKey(getActiveUserScope(), id));
+}
+
+function readPendingTaskCanvasMutation(clientOperationId: string | undefined): PendingTaskCanvasEntry | undefined {
+    const id = clientOperationId?.trim();
+    if (!id) return undefined;
+    prunePendingTaskCanvasMutations();
+    return pendingTaskCanvasMutations.get(pendingTaskCanvasMutationKey(getActiveUserScope(), id));
+}
+
+const recoverableCanvasRejections = new Set(["canvas_submission_changed", "canvas_field_conflict", "canvas_object_missing", "canvas_edit_lease_conflict", "canvas_concurrent_write", "canvas_media_assets_pending"]);
+
+function isStaleTaskCanvasMutationRejection(error: unknown): boolean {
+    return error instanceof ApiError && (error.status === 400 || error.status === 409) && recoverableCanvasRejections.has(error.reason ?? "");
+}
+
+function isDefinitivePreChargeRejection(error: unknown): boolean {
+    if (error instanceof DOMException && error.name === "AbortError") return false;
+    return error instanceof ApiError && typeof error.status === "number" && error.status >= 400 && error.status < 500;
+}
+
 export async function confirmTeamGenerationTaskCharge(input: CreateTaskInput, count = 1, signal?: AbortSignal) {
     const session = captureUserSession();
-    const quote = await http.post<{ maxChargeMicrocredits: number }>("/tasks/quote", input, { signal });
+    const { canvas: _canvas, ...quoteInput } = input;
+    const quote = await http.post<{ maxChargeMicrocredits: number }>("/tasks/quote", quoteInput, { signal });
     assertCurrentUserSession(session);
     const total = quote.maxChargeMicrocredits * count;
     if (!Number.isSafeInteger(quote.maxChargeMicrocredits) || quote.maxChargeMicrocredits < 0 || !Number.isSafeInteger(total)) throw new Error("未取得有效的积分报价");
@@ -175,8 +240,8 @@ export function confirmTeamGenerationCharge(total: number) {
 }
 
 export async function createGenerationTask(input: CreateTaskInput, confirmedTeamCharge?: number) {
+    const session = captureUserSession();
     if (workspaceTeamId) {
-        const session = captureUserSession();
         const maxChargeMicrocredits = confirmedTeamCharge ?? (await confirmTeamGenerationTaskCharge(input));
         assertCurrentUserSession(session);
         const metadata = input.input?.metadata as { clientOperationId?: string; messageId?: string; batchIndex?: number } | undefined;
@@ -184,9 +249,42 @@ export async function createGenerationTask(input: CreateTaskInput, confirmedTeam
         const batchSuffix = metadata?.batchIndex === undefined ? "" : `:batch:${metadata.batchIndex}`;
         input = { ...input, maxChargeMicrocredits, idempotencyKey: input.idempotencyKey || `${operationId}${batchSuffix}` };
     }
+    const metadata = input.input?.metadata as { clientOperationId?: string; nodeId?: string; source?: string } | undefined;
+    const clientOperationId = metadata?.clientOperationId?.trim();
+    const nodeId = metadata?.nodeId?.trim();
+    const entry = !input.canvas ? readPendingTaskCanvasMutation(clientOperationId) : undefined;
+    const registeredMutation = entry?.mutation;
+    const payload: CreateTaskInput = registeredMutation && registeredMutation.operations.length > 0 ? { ...input, canvas: registeredMutation } : input;
     const ownerId = useUserStore.getState().user?.id;
-    const fromWorkbench = (input.input?.metadata as { source?: string } | undefined)?.source === "workbench";
-    return http.post<GenerationTask>("/tasks", input).then((task) => {
+    const fromWorkbench = metadata?.source === "workbench";
+    const postTask = (body: CreateTaskInput) =>
+        http.post<GenerationTask>("/tasks", body).catch((error) => {
+            if (!isDefinitivePreChargeRejection(error)) markTaskSubmissionOutcomeUncertain(error);
+            throw error;
+        });
+
+    let taskPromise = postTask(payload);
+    if (payload.canvas && payload.projectId && nodeId && clientOperationId) {
+        const projectId = payload.projectId;
+        const { canvas: _droppedCanvas, ...withoutCanvas } = payload;
+        taskPromise = taskPromise.catch(async (error) => {
+            if (!isStaleTaskCanvasMutationRejection(error)) throw error;
+            // 本地基线落后服务端导致夹带画布操作冲突时，服务端事务已完整回滚；回退走整画布对账后用同一操作 ID 重提。
+            clearPendingTaskCanvasMutation(clientOperationId);
+            const { prepareCanvasForGeneration } = await import("@/services/user-data-sync");
+            assertCurrentUserSession(session);
+            await prepareCanvasForGeneration(projectId, [{ nodeId, clientOperationId }]);
+            assertCurrentUserSession(session);
+            return postTask(withoutCanvas);
+        });
+    }
+
+    return taskPromise.then((task) => {
+        assertCurrentUserSession(session);
+        if (entry && clientOperationId && readPendingTaskCanvasMutation(clientOperationId) === entry) {
+            if (task.serverDelivery) entry.onAccepted?.(task.canvasRevision);
+            clearPendingTaskCanvasMutation(clientOperationId);
+        }
         recordDiagnosticEvent({ level: "info", category: "task", message: "任务已创建", taskId: task.id, projectId: task.projectId });
         observeGenerationTaskStatus(task);
         notifyCanvasTaskCreated(task);

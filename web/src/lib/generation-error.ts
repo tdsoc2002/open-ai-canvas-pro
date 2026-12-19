@@ -1,6 +1,12 @@
 export const CONTENT_MODERATION_ERROR_CODE = "sensitive_words_detected";
 
 export const CONTENT_MODERATION_MESSAGE = "内容审核未通过，本次平台积分未扣除或已退还。请修改提示词后重新生成。";
+export const CANVAS_SYNC_PENDING_GENERATION_MESSAGE = "画布仍在同步到云端，本次生成尚未提交，请稍后重新提交";
+const LEGACY_CANVAS_SYNC_PENDING_MESSAGE = "云端仍在处理，当前编辑可继续";
+
+export function isCanvasSyncPendingGenerationError(error: unknown): boolean {
+    return error instanceof Error && error.name === "CanvasSyncPendingError";
+}
 const PROMPT_MODERATION_MESSAGE = "提示词未通过内容审核。请检查是否有错别字或容易引起误解的用词，修改后重新生成。";
 const PROMPT_REJECTION = /Green net check rejected text \(input\)|提示词未通过内容审核/i;
 
@@ -59,24 +65,43 @@ export function redactUpstreamAddress(value: string) {
         .replace(UPSTREAM_IPV4_PATTERN, UPSTREAM_HOST_PLACEHOLDER);
 }
 
+const uncertainSubmissionErrors = new WeakSet<object>();
+
+export function markTaskSubmissionOutcomeUncertain<T>(error: T): T {
+    if (error && (typeof error === "object" || typeof error === "function")) {
+        uncertainSubmissionErrors.add(error as object);
+    }
+    return error;
+}
+
+export function isTaskSubmissionOutcomeUncertain(error: unknown): boolean {
+    return Boolean(error && (typeof error === "object" || typeof error === "function") && uncertainSubmissionErrors.has(error as object));
+}
+
 export type GenerationFailureMetadata = {
     errorDetails: string;
     generationErrorCode?: string;
     failedPromptFingerprint?: string;
+    taskStage?: "submission_unknown";
+    submissionFailed?: undefined;
 };
 
 export function generationFailureMetadata(error: unknown, prompt: string): GenerationFailureMetadata {
+    const uncertain = isTaskSubmissionOutcomeUncertain(error) ? ({ taskStage: "submission_unknown", submissionFailed: undefined } as const) : undefined;
     const raw = rawGenerationError(error);
-    if (!isContentModerationError(raw)) return { errorDetails: generationErrorMessage(error) };
+    if (!isContentModerationError(raw)) return { errorDetails: generationErrorMessage(error), ...uncertain };
     return {
         errorDetails: generationErrorMessage(error),
         generationErrorCode: CONTENT_MODERATION_ERROR_CODE,
         failedPromptFingerprint: generationPromptFingerprint(prompt),
+        ...uncertain,
     };
 }
 
 export function generationErrorMessage(error: unknown) {
+    if (isCanvasSyncPendingGenerationError(error)) return CANVAS_SYNC_PENDING_GENERATION_MESSAGE;
     const original = unwrapInternalTaskFailure(rawGenerationError(error));
+    if (original === LEGACY_CANVAS_SYNC_PENDING_MESSAGE) return CANVAS_SYNC_PENDING_GENERATION_MESSAGE;
     if (PROMPT_REJECTION.test(original)) return PROMPT_MODERATION_MESSAGE;
     if (/input image may be related to copyright/i.test(original)) return "版权审核未通过。参考图片可能涉及版权，请更换有权使用的图片后再试。";
     if (/output video may be related to copyright/i.test(original)) return "版权审核未通过。生成的视频可能涉及版权，请调整提示词或更换参考素材后再试。";

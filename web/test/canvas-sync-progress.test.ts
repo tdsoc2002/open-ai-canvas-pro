@@ -27,6 +27,7 @@ const paths: Record<string, string> = {
     "@/services/generation-task-materializer": fileURLToPath(new URL("services/generation-task-materializer.ts", root)),
     "@/lib/canvas/canvas-text-merge": fileURLToPath(new URL("lib/canvas/canvas-text-merge.ts", root)),
     "@/lib/canvas/canvas-content": join(dir, "content.ts"),
+    "@/lib/media-upload-queue": join(dir, "media-upload-queue.ts"),
     "@/stores/use-sync-progress-store": join(dir, "progress.ts"),
     "@/lib/canvas/canvas-task-mutation": fileURLToPath(new URL("../src/lib/canvas/canvas-task-mutation.ts", import.meta.url)),
     "./canvas-mutation-batches": fileURLToPath(new URL("services/canvas-mutation-batches.ts", root)),
@@ -154,12 +155,14 @@ export const useCanvasHistoryStore = {};
 `,
 );
 copySource("services/api/resources.ts", "resources.ts");
+copySource("lib/media-upload-queue.ts", "media-upload-queue.ts");
 copySource("services/user-data-sync-media.ts", "media.ts");
 copySource("lib/canvas/canvas-content.ts", "content.ts");
 copySource("lib/canvas/canvas-sync-rebase.ts", "rebase.ts");
 copySource("stores/use-sync-progress-store.ts", "progress.ts");
 copySource("services/user-data-sync.ts", "sync.ts");
 const sync: typeof import("@/services/user-data-sync") = await import(join(dir, "sync.ts"));
+const uploadQueue: typeof import("@/lib/media-upload-queue") = await import(join(dir, "media-upload-queue.ts"));
 const { useSyncProgressStore }: typeof import("@/stores/use-sync-progress-store") = await import(join(dir, "progress.ts"));
 const { fixture, useCanvasStore, useAssetStore, ApiError, setLeaseClient } = await import(stubPath);
 const { canvasContentHash } = await import(join(dir, "content.ts"));
@@ -167,7 +170,7 @@ sync.installRemoteUserDataAutoSync();
 // Independent module state/storage/session, sharing only the server fixture.
 const peerDir = join(dir, "peer");
 mkdirSync(peerDir);
-for (const name of ["dependencies.ts", "resources.ts", "media.ts", "content.ts", "rebase.ts", "progress.ts", "sync.ts"]) writeFileSync(join(peerDir, name), readFileSync(join(dir, name), "utf8").replaceAll(dir, peerDir));
+for (const name of ["dependencies.ts", "resources.ts", "media-upload-queue.ts", "media.ts", "content.ts", "rebase.ts", "progress.ts", "sync.ts"]) writeFileSync(join(peerDir, name), readFileSync(join(dir, name), "utf8").replaceAll(dir, peerDir));
 const peerSync: typeof sync = await import(join(peerDir, "sync.ts"));
 const peer = await import(join(peerDir, "dependencies.ts"));
 const peerProgress: typeof import("@/stores/use-sync-progress-store") = await import(join(peerDir, "progress.ts"));
@@ -550,6 +553,48 @@ afterAll(() => {
 });
 
 describe("定向保存与旧 journal 的真实同步集成", () => {
+    test("切换账号后丢弃在途上传结果，排队中的文件不再发起上传", async () => {
+        const queue = uploadQueue.sessionUploadQueue(uploadQueue.createConcurrencyLimiter(1));
+        let release!: () => void;
+        const busy = queue(() => new Promise<void>((resolve) => (release = resolve)));
+        let started = false;
+        const waiting = queue(async () => {
+            started = true;
+        });
+        fixture.scope = "other-user";
+        release();
+        const results = await Promise.allSettled([busy, waiting]);
+        expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+        expect(started).toBe(false);
+    });
+
+    test("以接单时的占位内容合并后续编辑，不重复创建节点或拼接提示词", async () => {
+        fixture.manualTimers = true;
+        const node = { ...live().nodes[0]!, id: "target", title: "A", metadata: { status: "loading" as const, serverDelivery: true, taskClientOperationId: "op", prompt: "A" } };
+        edit({ nodes: [...live().nodes, node] });
+        const mutations = await sync.prepareTaskCanvasMutations("canvas", [{ nodeId: node.id, clientOperationId: "op" }]);
+        const bound = { ...node, metadata: { ...node.metadata, taskId: "task" } };
+        fixture.remote = { ...base(), revision: 9, nodes: [...base().nodes, bound] };
+        mutations.get("op")!.onAccepted!(9);
+        edit({ nodes: [live().nodes[0]!, { ...bound, title: "AB", metadata: { ...bound.metadata, prompt: "AB" } }] });
+        await sync.saveRemoteUserDataNow("canvas");
+        expect(fixture.writes).toHaveLength(1);
+        expect(fixture.writes[0]).toMatchObject({ baseRevision: 9, operations: [{ type: "patch_node", id: "target" }] });
+        expect(fixture.remote.nodes[1]).toMatchObject({ title: "AB", metadata: { taskId: "task", prompt: "AB" } });
+    });
+
+    test("提交回执丢失时仅核对原操作，恢复绑定不写入画布", async () => {
+        fixture.manualTimers = true;
+        const node = { ...live().nodes[0]!, id: "target", metadata: { status: "error" as const, serverDelivery: true, taskClientOperationId: "op", taskStage: "submission_unknown" } };
+        edit({ nodes: [...live().nodes, node] });
+        expect(await sync.recheckCanvasSubmission("canvas", node.id, "op")).toBe(false);
+        fixture.remote = { ...base(), revision: 9, nodes: [...base().nodes, { ...node, metadata: { status: "loading", serverDelivery: true, taskClientOperationId: "op", taskId: "task" } }] };
+        expect(await sync.recheckCanvasSubmission("canvas", node.id, "op")).toBe(true);
+        expect(live().nodes[1]?.metadata).toMatchObject({ status: "loading", taskId: "task" });
+        expect(live().nodes[1]?.metadata?.taskStage).toBeUndefined();
+        expect(fixture.writes).toHaveLength(0);
+    });
+
     test("本地 Blob 写入持续失败时，已绑定的成片仍提交并回读云端，同任务时间不变也检查任务归属", async () => {
         fixture.manualTimers = true;
         const video = { ...live().nodes[0]!, type: "video" as const, id: "video", metadata: { taskId: "task", status: "loading" as const } };
@@ -1914,7 +1959,11 @@ describe("定向保存与旧 journal 的真实同步集成", () => {
                 fixture.saveHook = undefined;
                 switchScope();
             };
-        if (stage === "get") fixture.readHook = switchScope;
+        if (stage === "get") {
+            // 服务端存在插队版本（revision 跳号）时才会触发回读，在此验证回读期间切账号的中止语义。
+            fixture.remote = { ...fixture.remote, revision: fixture.remote.revision + 1 };
+            fixture.readHook = switchScope;
+        }
         if (stage === "flush") fixture.beforeFlush = switchScope;
         await expect(sync.saveRemoteUserDataNow("canvas")).rejects.toThrow("账号已切换");
         expect(fixture.writes).toHaveLength(stage === "persist" ? 0 : 1);
@@ -1948,15 +1997,25 @@ describe("画布云端同步状态收尾", () => {
         expect(fixture.flushes).toBe(1);
     });
 
-    test("实际提交后采用云端资源地址，只保存一次并结束同步", async () => {
+    test("实际提交后采用云端资源地址，连续版本免回读直接结束同步，服务端改写标记时仍回读", async () => {
         useCanvasStore.setState({ projects: [withCdnUrl({ ...base(), title: "Renamed" })] });
         await sync.saveRemoteUserDataNow("canvas");
         expect(live().title).toBe("Renamed");
         expect(live().nodes[0].metadata?.content).toBe("/api/resources/image/file");
         expect(fixture.writes).toHaveLength(1);
-        expect(fixture.reads).toBe(1);
+        expect(fixture.reads).toBe(0);
         expect(fixture.flushes).toBe(1);
         expect(useSyncProgressStore.getState().syncingProjects.canvas).toMatchObject({ phase: "done", pendingChanges: 0, cloudRevision: 8 });
+
+        // 服务端在单批连续版本中改写了文档（serverRewritten=true）时，必须触发 GET 回读对齐真实落库内容。
+        fixture.afterPostHook = () => {
+            fixture.afterPostHook = undefined;
+            fixture.remote.serverRewritten = true;
+        };
+        edit({ title: "Renamed with server rewrite" });
+        await sync.saveRemoteUserDataNow("canvas");
+        expect(fixture.reads).toBe(1);
+        expect(useSyncProgressStore.getState().syncingProjects.canvas).toMatchObject({ phase: "done", pendingChanges: 0, cloudRevision: 9 });
     });
 
     test("空操作收尾期间的新编辑保留并继续提交", async () => {
@@ -1976,13 +2035,26 @@ describe("画布云端同步状态收尾", () => {
         expect(useSyncProgressStore.getState().syncingProjects.canvas.phase).toBe("done");
     });
 
-    test("云端回读期间的视口更新保留", async () => {
+    test("云端提交与跳号回读期间的视口更新均保留", async () => {
         useCanvasStore.setState({ projects: [withCdnUrl({ ...base(), title: "Renamed" })] });
-        const viewport = { x: 40, y: 90, k: 2 };
-        fixture.readHook = () => edit({ viewport });
+        const fastViewport = { x: 20, y: 45, k: 1.5 };
+        fixture.afterPostHook = () => {
+            fixture.afterPostHook = undefined;
+            edit({ viewport: fastViewport });
+        };
         await sync.saveRemoteUserDataNow("canvas");
-        expect(live().viewport).toEqual(viewport);
-        expect(fixture.writes).toHaveLength(1);
+        expect(fixture.reads).toBe(0);
+        expect(live().viewport).toEqual(fastViewport);
+        expect(useSyncProgressStore.getState().syncingProjects.canvas.phase).toBe("done");
+
+        // 远端版本跳号触发 GET 回读时，回读期间的视口更新同样保留。
+        fixture.remote = { ...fixture.remote, revision: fixture.remote.revision + 1 };
+        edit({ title: "Renamed again" });
+        const readViewport = { x: 40, y: 90, k: 2 };
+        fixture.readHook = () => edit({ viewport: readViewport });
+        await sync.saveRemoteUserDataNow("canvas");
+        expect(fixture.reads).toBe(1);
+        expect(live().viewport).toEqual(readViewport);
         expect(useSyncProgressStore.getState().syncingProjects.canvas.phase).toBe("done");
     });
 
