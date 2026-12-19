@@ -29,6 +29,7 @@ const { defaultImageCapabilityConfig } = await import("../../src/lib/model-capab
 const { imagePresetForRatio, imageSizeConfigWithPresets } = await import("../../src/lib/image-size-presets");
 const { imageParameterRequest, projectImageParameters } = await import("../../src/lib/image-parameters");
 const { createModelChannel, defaultConfig, normalizeConfigSnapshot, useConfigStore } = await import("../../src/stores/use-config-store");
+const { useUserStore } = await import("../../src/stores/use-user-store");
 type AgentMediaSettings = import("../../src/services/api/agent").AgentMediaSettings;
 
 const ratios = ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9"];
@@ -68,6 +69,7 @@ const channel = createModelChannel({
     })),
 });
 const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel] } }).config;
+useUserStore.setState({ user: { id: "approval-member", username: "member", displayName: "测试会员", role: "user", status: "active" }, hydrated: true });
 useConfigStore.setState({ config });
 afterAll(() => dom.happyDOM.abort());
 

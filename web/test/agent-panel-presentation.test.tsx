@@ -19,7 +19,7 @@ import { useUserStore } from "@/stores/use-user-store";
 
 const noop = () => {};
 
-test("技能页双击默认水獭立即按入口当前位置打开对话", async () => {
+test("技能页单击默认水獭立即按入口当前位置打开对话", async () => {
     const dom = new Window({ url: "http://fixture.invalid/skills", settings: { disableJavaScriptEvaluation: true } });
     dom.happyDOM.setViewport({ width: 1280, height: 800 });
     dom.localStorage.setItem(AGENT_LAUNCHER_POSITION_KEY, JSON.stringify({ right: 240, bottom: 100 }));
@@ -51,13 +51,8 @@ test("技能页双击默认水獭立即按入口当前位置打开对话", async
             });
         }
         const launcher = host.querySelector(".canvas-agent-launcher-hit")!;
-        const click = (detail: number) => launcher.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, detail }));
         await act(() => {
-            click(1);
-        });
-        expect(onOpen).not.toHaveBeenCalled();
-        await act(() => {
-            click(2);
+            launcher.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, detail: 1 }));
         });
         expect(onOpen).toHaveBeenCalledTimes(1);
         expect(onOpen).toHaveBeenCalledWith({ right: 240, bottom: 100 });

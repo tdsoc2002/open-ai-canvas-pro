@@ -16,6 +16,7 @@ test("默认、小源与工作台按一级展示名分类，选项和按钮显�
         ShadowRoot: dom.ShadowRoot,
         MutationObserver: dom.MutationObserver,
         ResizeObserver: dom.ResizeObserver,
+        Event: dom.Event,
         CustomEvent: dom.CustomEvent,
         getComputedStyle: dom.getComputedStyle.bind(dom),
         IS_REACT_ACT_ENVIRONMENT: true,
@@ -126,12 +127,15 @@ test("默认、小源与工作台按一级展示名分类，选项和按钮显�
         expect(changes).toEqual([encodeChannelModel("image-test", "gpt-image-2.5-flare")]);
         expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
     } finally {
-        await act(() => root.unmount());
-        useUserStore.setState({ user: initialUser, hydrated: initialHydrated, features: initialFeatures });
-        await dom.happyDOM.abort();
-        for (const [key, descriptor] of original) {
-            if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-            else Reflect.deleteProperty(globalThis, key);
+        try {
+            await act(() => root.unmount());
+            useUserStore.setState({ user: initialUser, hydrated: initialHydrated, features: initialFeatures });
+            await dom.happyDOM.abort();
+        } finally {
+            for (const [key, descriptor] of original) {
+                if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+                else Reflect.deleteProperty(globalThis, key);
+            }
         }
     }
 });

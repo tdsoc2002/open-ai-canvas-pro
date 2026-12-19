@@ -40,7 +40,7 @@ function fixture(capability: ModelCapability = "video") {
 const requirements: ModelRequirements = { capability: "video", videoSeconds: "5", options: { vquality: "1080p" } };
 
 function selectedPrice(config: AiConfig, capability: ModelCapability = "video") {
-    return renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability={capability} onChange={() => {}} />);
+    return renderToStaticMarkup(<ModelPicker catalogSource="provided" config={config} value={config.model} capability={capability} onChange={() => {}} />);
 }
 
 test("各生成类型的模型按钮显示二级展示名，Logo 使用 20px", () => {
@@ -49,7 +49,7 @@ test("各生成类型的模型按钮显示二级展示名，Logo 使用 20px", (
     for (const capability of ["video", "image", "text", "audio"] as const) {
         const config = fixture(capability);
         const cost = config.channels[0].modelCosts![0];
-        const render = () => renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability={capability} showConfiguredModelName showSelectedPrice={false} onChange={() => {}} />);
+        const render = () => renderToStaticMarkup(<ModelPicker catalogSource="provided" config={config} value={config.model} capability={capability} showConfiguredModelName showSelectedPrice={false} onChange={() => {}} />);
 
         cost.displayName = "Seedance 2.5 Flash";
         cost.channelLabel = "腾讯 VOD 直连";
@@ -215,7 +215,7 @@ test("video capability tag omits zero limits while preserving editable model tag
 
 test("the selected model and request estimate still require an exact specification match", () => {
     const config = fixture();
-    const render = (value: ModelRequirements) => renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability="video" requirements={value} onChange={() => {}} />);
+    const render = (value: ModelRequirements) => renderToStaticMarkup(<ModelPicker catalogSource="provided" config={config} value={config.model} capability="video" requirements={value} onChange={() => {}} />);
     expect(render(requirements)).toContain("当前规格无报价");
     const cost = (value: ModelRequirements) => requestCreditCost({ channelMode: "remote", modelCosts: config.channels[0].modelCosts, model: "h3-multi", capability: "video", config, requirements: value, seconds: "6" });
     expect(cost(requirements)).toBeNull();

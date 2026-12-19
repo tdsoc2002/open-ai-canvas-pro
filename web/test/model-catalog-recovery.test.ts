@@ -133,9 +133,20 @@ test("画布缓存读取失败时暂停初始化，重试后保留恢复出来�
     }
 });
 
-test("首次会话缺少配置时，后台失败后仍可重试初始化模型目录", async () => {
-    get.mockRejectedValueOnce(new Error("offline"));
+test("游客重试只恢复公开模型，不写入系统渠道", async () => {
+    const models = [{ id: "guest-image", displayName: "图片模型", icon: "", capability: "image" }];
+    get.mockResolvedValueOnce(catalog("member-only"));
     await applyUserSession({ user: null });
+    expect(useModelCatalogStore.getState().status).toBe("error");
+    get.mockResolvedValueOnce({ source: "guest", models });
+    await refreshSystemChannels();
+    expect(useModelCatalogStore.getState()).toMatchObject({ status: "ready", guestModels: models });
+    expect(useConfigStore.getState().config.channels).toEqual([]);
+});
+
+test("首次登录缺少配置时，后台失败后仍可重试初始化模型目录", async () => {
+    get.mockRejectedValueOnce(new Error("offline"));
+    await applyUserSession({ user: useUserStore.getState().user });
     expect(useModelCatalogStore.getState().status).toBe("error");
     get.mockResolvedValueOnce(catalog("initial-retry"));
     await refreshSystemChannels();
@@ -146,7 +157,7 @@ test("首次会话缺少配置时，后台失败后仍可重试初始化模型�
 test("首次目录仍在加载时修改设置，结果到达不覆盖用户编辑", async () => {
     const pending = deferred<ModelCatalogResponse>();
     get.mockReturnValueOnce(pending.promise);
-    await applyUserSession({ user: null });
+    await applyUserSession({ user: useUserStore.getState().user });
     expect(useModelCatalogStore.getState().status).toBe("loading");
     useConfigStore.getState().updateConfig("temperature", 0.37);
     const response = refreshSystemChannels();
