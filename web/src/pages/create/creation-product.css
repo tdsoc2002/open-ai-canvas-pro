@@ -1958,6 +1958,29 @@
 .creation-home .creation-empty-composer[hidden] {
     display: none;
 }
+.creation-image-result > .creation-media-actions {
+    position: absolute;
+    top: var(--space-2);
+    left: var(--space-2);
+    max-width: calc(100% - var(--space-4));
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--r-sm);
+    background: var(--creation-surface);
+    color: var(--creation-text);
+    gap: var(--space-2);
+}
+.creation-media-actions button[aria-pressed="true"] {
+    color: var(--control-selected-fg);
+    background: var(--control-selected-bg);
+    border-radius: var(--r-sm);
+}
+@media (hover: hover) and (pointer: fine) {
+    .creation-image-result:not(:hover, :focus-within) > .creation-media-actions:not(:has([aria-pressed="true"])) {
+        opacity: 0;
+        pointer-events: none;
+    }
+}
 .creation-chat-submit-tools {
     display: flex;
     align-items: center;

@@ -381,6 +381,72 @@ describe("创作历史离线队列与修订合并", () => {
         expect(b.status().phase).toBe("conflict");
     });
 
+    test("发送页和恢复页保存同一张成图，最后观察到的任务阶段不同不会生成冲突副本", async () => {
+        const remote = server();
+        const pending: CreationMessage = { ...message("m1"), mode: "image", content: "", status: "pending", taskIds: ["task1"], generationStage: "上游生成中" };
+        const sender = device(remote, [conversation("c1", [pending])]);
+        await sender.load();
+        await sender.sync.sync();
+        const recovery = device(remote);
+        await recovery.load();
+        await recovery.sync.sync();
+        const done: CreationMessage = { ...pending, status: "done", content: "已生成", resultStorageKeys: ["resource:water"], generationEffectKeys: ["attach-message:task1:m1:0"] };
+        await recovery.save([conversation("c1", [{ ...done, generationStage: "作品已生成，正在保存" }])]);
+        await recovery.sync.sync();
+        await sender.save([conversation("c1", [{ ...done, generationStage: "任务完成" }])]);
+        await sender.sync.sync();
+        expect(sender.sync.conflictBackups()).toHaveLength(0);
+        expect(sender.value()[0].messages[0]).toMatchObject({ status: "done", resultStorageKeys: ["resource:water"] });
+        expect(sender.status().phase).toBe("synced");
+    });
+
+    test("进度只更新本地，保存回执不清空卡片进度，单独变化也不触发云端写入", async () => {
+        const remote = server();
+        const pending: CreationMessage = { ...message("m1"), mode: "image", status: "pending", taskIds: ["task1"], generationStage: "上游生成中" };
+        const a = device(remote, [conversation("c1", [pending])]);
+        await a.load();
+        await a.sync.sync();
+        expect(a.value()[0].messages[0].generationStage).toBe("上游生成中");
+        expect(remote.rows.get("c1")?.messages[0].data).not.toHaveProperty("generationStage");
+        const calls = remote.calls();
+        await a.save([conversation("c1", [{ ...pending, generationStage: "作品已生成，正在保存" }])]);
+        await a.sync.sync();
+        expect(remote.calls()).toBe(calls);
+    });
+
+    test("含进度的云端记录与本地同一结果一致时不误报、不重写，固定参考不同仍保留副本", async () => {
+        const remote = server();
+        const done: CreationMessage = { ...message("m1"), mode: "image", taskIds: ["task1"], resultStorageKeys: ["resource:water"] };
+        await remote.api.sync("c1", { metadata: { title: "c1", revision: 0 }, messages: [{ id: "m1", revision: 0, data: { ...historyMessagePayload(done), generationStage: "作品已生成，正在保存" } }] });
+        const a = device(remote, [conversation("c1", [{ ...done, generationStage: "任务完成" }])]);
+        await a.load();
+        await a.sync.sync();
+        expect(a.status().phase).toBe("synced");
+        expect(a.sync.conflictBackups()).toHaveLength(0);
+        const calls = remote.calls();
+        await a.sync.sync();
+        expect(remote.calls()).toBe(calls);
+        const b = device(remote, [conversation("c1", [{ ...done, pinnedResults: [0] }])]);
+        await b.load();
+        await b.sync.sync();
+        expect(b.status().phase).toBe("conflict");
+        expect(b.sync.conflictBackups()[0].local.messages[0].pinnedResults).toEqual([0]);
+    });
+
+    test("同一任务的成图不同仍保留冲突副本", async () => {
+        const remote = server();
+        const result: CreationMessage = { ...message("m1"), mode: "image", taskIds: ["task1"], resultStorageKeys: ["resource:water"] };
+        const a = device(remote, [conversation("c1", [result])]);
+        await a.load();
+        await a.sync.sync();
+        const b = device(remote, [conversation("c1", [{ ...result, resultStorageKeys: ["resource:other"] }])]);
+        await b.load();
+        await b.sync.sync();
+        expect(b.status().phase).toBe("conflict");
+        expect(b.sync.conflictBackups()[0].local.messages[0].resultStorageKeys).toEqual(["resource:other"]);
+        expect(b.value()[0].messages[0].resultStorageKeys).toEqual(["resource:water"]);
+    });
+
     test("两个离线设备并发追加与重命名不整数组覆盖", async () => {
         const remote = server();
         const a = device(remote, [conversation("c1")]);

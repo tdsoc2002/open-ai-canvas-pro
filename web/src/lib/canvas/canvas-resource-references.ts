@@ -35,6 +35,7 @@ export type CanvasResourceReference = {
     assetId?: string;
     category?: AssetCategory;
     mentionToken?: string;
+    mentionGroup?: string;
     /** 展示名可以包含资产名称与造型；序列化始终使用 mentionToken 或 label。 */
     displayLabel?: string;
     assetKind?: "character" | "scene" | "prop" | "image";

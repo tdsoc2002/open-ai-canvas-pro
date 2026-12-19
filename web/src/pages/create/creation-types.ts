@@ -25,6 +25,11 @@ export type CreationMessage = {
     resultUrls?: string[];
     /** 生成结果对应的稳定素材定位符，不随 OSS 签名 URL 过期。 */
     resultStorageKeys?: string[];
+    resultNumber?: number;
+    pinnedResults?: number[];
+    contextNote?: string;
+    generationPrompt?: string;
+    independent?: boolean;
     error?: string;
     generationErrorCode?: string;
     generationOperation?: string;
@@ -35,8 +40,8 @@ export type CreationMessage = {
     clientOperationId?: string;
     retryOf?: string;
     attemptGroupId?: string;
-    generationStage?: string;
     /** 最近一次观察到的任务状态、保存阶段与真实进度，只驱动生成中卡片的阶段展示，不作为业务结论。 */
+    generationStage?: string;
     generationStatus?: TaskStatus;
     generationMediaStage?: GenerationTask["mediaStage"];
     generationProgress?: number;

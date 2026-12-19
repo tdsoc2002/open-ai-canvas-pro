@@ -5626,6 +5626,16 @@ components:
         data:
           type: object
           description: 非删除消息必填，最多 256 KiB。白名单消息字段，媒体仅 resource 键，taskIds 必须属于当前账号；不接收渠道配置或临时 URL
+          properties:
+            resultNumber: {type: integer, minimum: 1, maximum: 1000000000, description: 助手本批作品的起始编号}
+            pinnedResults:
+              type: array
+              uniqueItems: true
+              items: {type: integer, minimum: 0}
+              description: 本条图片或视频结果在 resultStorageKeys 中固定为参考的下标
+            independent: {type: boolean, description: 本轮独立生成}
+            contextNote: {type: string, maxLength: 600, description: 本轮创作沿用的历史设定}
+            generationPrompt: {type: string, description: 引用和沿用设定展开后、技能注入前的提示词}
     CreationHistoryDetail:
       type: object
       properties:

@@ -83,6 +83,17 @@ for (const component of ["picker", "composer"] as const) {
         const root = createRoot(host);
         const props: ComponentProps<typeof CreationComposer> = {
             variant: "empty",
+            independent: false,
+            onToggleContext: noop,
+            needsContext: false,
+            planning: false,
+            contextPlan: null,
+            onContextNote: noop,
+            pinnedIds: [],
+            referenceDropBusy: false,
+            onReferenceDrop: noop,
+            referenceUploadBusy: false,
+            onUploadReferences: noop,
             mode: "video",
             prompt: "测试",
             setPrompt: noop,

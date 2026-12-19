@@ -126,13 +126,18 @@ export function MentionMenu({
     } else if (category) {
         sections.push({ key: `category:${category}`, layout: mediaLayout, entries: assetReferences.filter((item) => item.category === category).map(referenceEntry) });
     } else {
-        const connectedNodes = connectedReferences.filter((item) => item.kind !== "skill");
+        const connectedNodes = connectedReferences.filter((item) => item.kind !== "skill" && !item.mentionGroup);
         const skills = connectedReferences.filter((item) => item.kind === "skill");
         const folders = Object.entries(ASSET_CATEGORY_LABELS).flatMap(([value, label]) => {
             const count = assetReferences.filter((item) => item.category === value).length;
             return count ? [folderEntry(value as AssetCategory, label, count)] : [];
         });
         sections.push({ key: "connected", heading: { label: connectedLabel, count: connectedNodes.length }, layout: mediaLayout, entries: connectedNodes.map(referenceEntry) });
+        for (const label of new Set(connectedReferences.map((item) => item.mentionGroup))) {
+            if (!label) continue;
+            const entries = connectedReferences.filter((item) => item.mentionGroup === label).map(referenceEntry);
+            sections.push({ key: "group:" + label, heading: { label, count: entries.length }, layout: mediaLayout, entries });
+        }
         sections.push({ key: "skills", heading: { label: t("canvasB.mention.skillLibrary"), count: skills.length }, layout: "list", entries: skills.map(referenceEntry) });
         sections.push({ key: "assets", heading: { label: t("canvasB.mention.assetLibrary"), count: assetReferences.length }, layout: "list", entries: folders });
     }

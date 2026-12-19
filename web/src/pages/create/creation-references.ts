@@ -28,7 +28,23 @@ export function buildCreationMentionReferences(skills: Skill[], attachments: Cre
 }
 
 export function selectedCreationReferences(prompt: string, references: CreationReference[]) {
-    return references.filter((reference) => prompt.includes(canvasResourceMentionToken(reference)) || prompt.includes(`@${reference.label}`));
+    if (!prompt.includes("@")) return [];
+    // 候选按最新作品优先展示，提交和初次加入参考栏则按提示词中的首次引用排序。
+    const selected: { reference: CreationReference; position: number }[] = [];
+    for (const reference of references) {
+        const token = canvasResourceMentionToken(reference);
+        const tokenIndex = token.startsWith("@[") ? prompt.indexOf(token) : -1;
+        const labelIndex = prompt.includes("@" + reference.label) ? prompt.search(visibleLabelPattern(reference.label)) : -1;
+        if (tokenIndex < 0 && labelIndex < 0) continue;
+        const position = tokenIndex < 0 ? labelIndex : labelIndex < 0 ? tokenIndex : Math.min(tokenIndex, labelIndex);
+        selected.push({ reference, position });
+    }
+    return selected.sort((a, b) => a.position - b.position).map(({ reference }) => reference);
+}
+
+function visibleLabelPattern(label: string) {
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp("@" + escaped + (/\d$/u.test(label) ? "(?!\\d)" : ""), "gu");
 }
 
 export function reconcileCreationAttachmentLimit(attachments: CreationAttachment[], references: CreationReference[], maxReferences: number) {
@@ -61,7 +77,7 @@ export function reconcileCreationAttachmentLimits(attachments: CreationAttachmen
 }
 
 export function removeCreationReferenceTokens(value: string, references: CreationReference[]) {
-    return references.reduce((current, reference) => current.split(canvasResourceMentionToken(reference)).join("").split(`@${reference.label}`).join(""), value);
+    return references.reduce((current, reference) => current.split(canvasResourceMentionToken(reference)).join("").replace(visibleLabelPattern(reference.label), ""), value);
 }
 
 export function replaceCreationAttachmentReference(prompt: string, attachments: CreationAttachment[], targetAttachmentId: string, replacement: CreationAttachment) {
@@ -94,18 +110,22 @@ export function displayCreationPrompt(prompt: string, references: CreationRefere
 
 export function expandCreationPrompt(prompt: string, references: CreationReference[], attachments: CreationAttachment[] = []) {
     const visiblePrompt = displayCreationPrompt(prompt, references).trim();
-    if (!references.length) return visiblePrompt;
+    const implied = attachments.filter((item) => item.id.startsWith("history:") && !references.some((ref) => ref.attachmentId === item.id));
+    if (!references.length && !implied.length) return visiblePrompt;
 
     const contexts: string[] = [];
     const mediaMappings: string[] = [];
-    const attachmentPositions = new Map(attachments.map((attachment, index) => [attachment.id, index + 1]));
-    references.forEach((reference) => {
+    const counts = { image: 0, video: 0, audio: 0, file: 0 };
+    const attachmentPositions = new Map(attachments.map((attachment) => [attachment.id, ++counts[creationAttachmentKind(attachment)]]));
+    [...references, ...implied.map(attachmentReference)].forEach((reference) => {
         if (reference.attachmentId) {
             const position = attachmentPositions.get(reference.attachmentId);
             const kindLabel = reference.kind === "video" ? "视频" : reference.kind === "audio" ? "音频" : reference.kind === "text" ? "文件" : "图片";
-            mediaMappings.push(`- @${reference.label}：参考${kindLabel} ${position || 1}`);
+            if (!position) throw new Error(`@${reference.label} 缺少对应的参考内容`);
+            mediaMappings.push(`- @${reference.label}：参考${kindLabel} ${position}`);
             return;
         }
+        if (reference.kind === "text" && reference.text) contexts.push(`【引用 @${reference.label}】\n${reference.text}`);
     });
 
     if (mediaMappings.length) contexts.push(`【资源对应关系】\n${mediaMappings.join("\n")}`);
@@ -119,8 +139,8 @@ function attachmentReference(attachment: CreationAttachment, index: number): Cre
         id: `upload:${attachment.id}`,
         nodeId: `upload:${attachment.id}`,
         kind: kind === "file" ? "text" : kind,
-        label: `${label}${index + 1}`,
-        title: translate("create.references.currentTitle"),
+        label: attachment.id.startsWith("history:") ? attachment.name : `${label}${index + 1}`,
+        title: attachment.id.startsWith("history:") ? attachment.name : translate("create.references.currentTitle"),
         previewUrl: attachment.previewUrl || ("dataUrl" in attachment ? attachment.dataUrl : attachment.url),
         storageKey: attachment.storageKey,
         active: true,

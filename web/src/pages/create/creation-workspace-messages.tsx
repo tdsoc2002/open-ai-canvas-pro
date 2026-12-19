@@ -31,8 +31,11 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { creationResultEntries } from "./creation-result-urls";
 import { CREATION_IMAGE_DRAG_TYPE } from "./creation-reference-drop";
+import type { HistoryEntry } from "./creation-context";
 
 export function CreationMessageView({
+    historyEntries,
+    onUseResult,
     item,
     shotNumber,
     onRetryFailure,
@@ -45,6 +48,8 @@ export function CreationMessageView({
     openingCanvas,
 }: {
     item: CreationMessage;
+    historyEntries?: HistoryEntry[];
+    onUseResult: (entry: HistoryEntry, action: "quote" | "continue" | "pin") => void;
     shotNumber: number;
     onRetryFailure: () => void;
     onRefreshResult: () => void;
@@ -58,6 +63,24 @@ export function CreationMessageView({
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     if (item.role === "user") return <CreationUserMessage item={item} shotNumber={shotNumber} onEditUserMessage={onEditUserMessage} />;
     const mode = item.mode || "text";
+    const referenceActions = historyEntries?.map((entry) => (
+        <div key={entry.reference.id} className="creation-media-actions" role="group" aria-label={entry.reference.label}>
+            <strong className="font-medium">{entry.reference.label}</strong>
+            <button type="button" onClick={() => onUseResult(entry, "quote")}>
+                引用
+            </button>
+            {entry.attachment ? (
+                <>
+                    <button type="button" onClick={() => onUseResult(entry, "continue")}>
+                        继续修改
+                    </button>
+                    <button type="button" aria-pressed={Boolean(entry.pinned)} onClick={() => onUseResult(entry, "pin")}>
+                        {entry.pinned ? "取消固定" : "固定参考"}
+                    </button>
+                </>
+            ) : null}
+        </div>
+    ));
     const messageState = creationMessageState(item);
     const stateChip = messageState ? (
         <span className={`creation-message-state is-${messageState.tone}`}>
@@ -114,6 +137,7 @@ export function CreationMessageView({
                                 <span>正在生成…</span>
                             </span>
                         )}
+                        {referenceActions}
                     </div>
                     {item.syncInterrupted && (item.status === "pending" || item.status === "streaming") ? (
                         <div className="creation-message-content">
@@ -125,6 +149,7 @@ export function CreationMessageView({
                 <GenerationToolCard status={toolStatus} heading={heading}>
                     <MediaResult
                         item={item}
+                        referenceActions={referenceActions}
                         onRetryFailure={onRetryFailure}
                         onRefreshResult={onRefreshResult}
                         onRecoverMedia={onRecoverMedia}
@@ -204,6 +229,12 @@ export function CreationUserMessage({ item, shotNumber, onEditUserMessage }: { i
             </div>
             <div className="creation-user-message-copy-wrap">
                 <p>{visiblePrompt}</p>
+                {item.generationPrompt ? (
+                    <details className="mt-2 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer">生成提示词</summary>
+                        <div className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words">{item.generationPrompt}</div>
+                    </details>
+                ) : null}
             </div>
             {item.references?.length ? <CreationMessageReferences references={item.references} /> : null}
             {item.attachments?.length ? (
@@ -274,6 +305,7 @@ export function CreationUserMessage({ item, shotNumber, onEditUserMessage }: { i
 
 export function MediaResult({
     item,
+    referenceActions,
     onRetryFailure,
     onRefreshResult,
     onRecoverMedia,
@@ -283,6 +315,7 @@ export function MediaResult({
     openingCanvas,
 }: {
     item: CreationMessage;
+    referenceActions?: ReactNode[];
     onRetryFailure: () => void;
     onRefreshResult: () => void;
     onRecoverMedia: () => void;
@@ -429,53 +462,56 @@ export function MediaResult({
             ) : (
                 <div className="creation-image-result-grid">
                     {resultEntries.map(({ key, url }) => (
-                        <button
-                            key={key}
-                            type="button"
-                            className="creation-image-result"
-                            data-media-state={mediaStates[key] || "loading"}
-                            style={creationResultTileStyle(naturalRatios[key] || creationResultAssetRatio(assets, key) || fallbackRatio)}
-                            onClick={() => {
-                                if (mediaStates[key] === "error") return retryResultMedia(key);
-                                if (mediaStates[key] !== "loaded") return;
-                                setPreviewType("image");
-                                setPreviewUrl(url);
-                            }}
-                            aria-label={mediaStates[key] === "error" ? "图片加载失败，点击重新加载" : mediaStates[key] === "loaded" ? "预览生成图片" : "图片加载中"}
-                            aria-busy={mediaStates[key] === "loaded" || mediaStates[key] === "error" ? undefined : true}
-                        >
-                            <img
-                                key={`${key}:${mediaAttempts[key] || 0}`}
-                                src={url}
-                                alt="生成结果"
-                                draggable={mediaStates[key] === "loaded"}
-                                onDragStart={(event) => {
-                                    if (mediaStates[key] !== "loaded") {
-                                        event.preventDefault();
-                                        return;
-                                    }
-                                    event.dataTransfer.effectAllowed = "copy";
-                                    event.dataTransfer.setData(CREATION_IMAGE_DRAG_TYPE, JSON.stringify({ messageId: item.id, resultKey: key }));
+                        <div key={key} className="creation-image-result" data-media-state={mediaStates[key] || "loading"} style={creationResultTileStyle(naturalRatios[key] || creationResultAssetRatio(assets, key) || fallbackRatio)}>
+                            <button
+                                type="button"
+                                className="absolute inset-0 size-full focus-visible:-outline-offset-2"
+                                onClick={() => {
+                                    if (mediaStates[key] === "error") return retryResultMedia(key);
+                                    if (mediaStates[key] !== "loaded") return;
+                                    setPreviewType("image");
+                                    setPreviewUrl(url);
                                 }}
-                                decoding="async"
-                                onLoad={(event) => {
-                                    const { naturalWidth, naturalHeight } = event.currentTarget;
-                                    if (naturalWidth > 0 && naturalHeight > 0) setNaturalRatios((current) => (current[key] === naturalWidth / naturalHeight ? current : { ...current, [key]: naturalWidth / naturalHeight }));
-                                    markResultMedia(key, "loaded");
-                                }}
-                                onError={() => markResultMedia(key, "error")}
-                            />
-                            {mediaStates[key] === "error" ? <CreationResultMediaError label="图片加载失败，点击重试" /> : null}
-                            <span>
-                                <Maximize2 />
-                            </span>
-                        </button>
+                                aria-label={mediaStates[key] === "error" ? "图片加载失败，点击重新加载" : mediaStates[key] === "loaded" ? "预览生成图片" : "图片加载中"}
+                                aria-busy={mediaStates[key] === "loaded" || mediaStates[key] === "error" ? undefined : true}
+                            >
+                                <img
+                                    key={`${key}:${mediaAttempts[key] || 0}`}
+                                    src={url}
+                                    alt="生成结果"
+                                    draggable={mediaStates[key] === "loaded"}
+                                    onDragStart={(event) => {
+                                        if (mediaStates[key] !== "loaded") {
+                                            event.preventDefault();
+                                            return;
+                                        }
+                                        event.dataTransfer.effectAllowed = "copy";
+                                        event.dataTransfer.setData(CREATION_IMAGE_DRAG_TYPE, JSON.stringify({ messageId: item.id, resultKey: key }));
+                                    }}
+                                    decoding="async"
+                                    onLoad={(event) => {
+                                        const { naturalWidth, naturalHeight } = event.currentTarget;
+                                        if (naturalWidth > 0 && naturalHeight > 0) setNaturalRatios((current) => (current[key] === naturalWidth / naturalHeight ? current : { ...current, [key]: naturalWidth / naturalHeight }));
+                                        markResultMedia(key, "loaded");
+                                    }}
+                                    onError={() => markResultMedia(key, "error")}
+                                />
+                                {mediaStates[key] === "error" ? <CreationResultMediaError label="图片加载失败，点击重试" /> : null}
+                                {mediaStates[key] === "loaded" ? (
+                                    <span>
+                                        <Maximize2 />
+                                    </span>
+                                ) : null}
+                            </button>
+                            {referenceActions?.[resultStorageKeys.indexOf(key)]}
+                        </div>
                     ))}
                     {pendingImageKeys.map((storageKey) => (
                         <i key={`pending:${storageKey}`} className="creation-image-result" data-media-state="loading" style={creationResultTileStyle(creationResultAssetRatio(assets, storageKey) || fallbackRatio)} aria-hidden="true" />
                     ))}
                 </div>
             )}
+            {isVideo ? referenceActions : null}
             <div className="creation-media-actions">
                 <span>{isVideo ? "视频结果" : `${displayResultUrls.length} 张图片`}</span>
                 <Button type="link" size="small" loading={openingCanvas} disabled={!canContinueWithResults} title={canContinueWithResults ? undefined : "素材保存完成后才能转入画布"} onClick={() => onContinueCanvas(resultAssetIds)}>

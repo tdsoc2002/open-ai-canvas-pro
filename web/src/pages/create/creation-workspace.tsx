@@ -57,14 +57,15 @@ import { mediaSettingIssues, preserveImageSettings, preserveVideoSettings as nor
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
 import { mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
 import { imageQualityLabel } from "@/lib/image-quality";
-import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
-import { formatCreditQuote } from "@/lib/credit-format";
-import { quoteModel } from "@/services/api/logical-models";
+import { modelQuoteDescription, modelQuoteRequest, systemModelQuoteRequest } from "@/lib/model-pricing";
+import { formatCreditQuote, formatMicrocreditQuote } from "@/lib/credit-format";
+import { quoteModel, type ModelQuoteRequest } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import type { PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
 import { type CreationReference } from "./creation-references";
+import type { ContextPlan } from "./creation-context";
 import { hasCreationReferenceDrop, readCreationReferenceDrop, type CreationReferenceDrop } from "./creation-reference-drop";
 import { creationAttachmentKind, creationUploadAccept, type CreationAttachment, type CreationMode } from "./creation-assets";
 import { countOptions, modeLabels, qualityOptions, type CreationShotRailEntry } from "./creation-types";
@@ -175,6 +176,13 @@ export function CreationWorkspaceToolbar({
 }
 
 type ComposerProps = {
+    independent: boolean;
+    onToggleContext: () => void;
+    planning: boolean;
+    needsContext: boolean;
+    contextPlan: ContextPlan | null;
+    onContextNote: (note: string) => void;
+    pinnedIds: string[];
     variant: "empty" | "thread";
     compact?: boolean;
     modeControl?: ReactNode;
@@ -305,6 +313,14 @@ function clampCreationPromptHeight(height: number) {
     return Math.min(CREATION_PROMPT_MAX_HEIGHT, Math.max(CREATION_PROMPT_MIN_HEIGHT, Math.ceil(height)));
 }
 
+function useCreationQuote(userId: string | undefined, request: ModelQuoteRequest | undefined) {
+    return useQuery({
+        queryKey: ["creation-model-quote", userId, request],
+        queryFn: request ? ({ signal }) => quoteModel(request, signal) : skipToken,
+        staleTime: 0,
+    });
+}
+
 export function CreationComposer(props: ComposerProps) {
     const [referenceDragOver, setReferenceDragOver] = useState(false);
     const [previewUrl, setPreviewUrl] = useState("");
@@ -328,7 +344,7 @@ export function CreationComposer(props: ComposerProps) {
     const settingsError = mediaSettingIssues(props.config, props.mode, props.model)
         .map((item) => item.message)
         .join("；");
-    const modelOrReferenceIssue = props.textModelIssue || props.videoReferenceIssue;
+    const modelOrReferenceIssue = props.textModelIssue || (props.needsContext ? undefined : props.videoReferenceIssue);
     const userId = useUserStore((state) => state.user?.id);
     const submitIssue = userId ? settingsError || modelOrReferenceIssue : undefined;
     const canSubmit = Boolean(props.prompt.trim()) && !interactionBusy && !submitIssue;
@@ -338,15 +354,17 @@ export function CreationComposer(props: ComposerProps) {
     const imageTaskCount = Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(props.count)) || 1));
     // 服务端按单任务报价，图片按每单 1 张询价，显示时再乘实际单数。
     const quoteRequirements = useMemo(() => (props.mode === "image" ? { ...props.modelRequirements, options: { ...props.modelRequirements.options, count: 1 } } : props.modelRequirements), [props.mode, props.modelRequirements]);
-    const quoteRequest = useMemo(() => (userId && creditsEnabled ? modelQuoteRequest(props.config, props.model, props.mode, quoteRequirements) : undefined), [userId, creditsEnabled, props.config, props.mode, props.model, quoteRequirements]);
-    const quoteQuery = useQuery({
-        queryKey: ["creation-model-quote", userId, quoteRequest],
-        queryFn: quoteRequest ? ({ signal }) => quoteModel(quoteRequest, signal) : skipToken,
-        staleTime: 0,
-    });
+    const quoteRequest = useMemo(() => {
+        if (!userId || !creditsEnabled) return undefined;
+        return modelQuoteRequest(props.config, props.model, props.mode, quoteRequirements);
+    }, [userId, creditsEnabled, props.config, props.mode, props.model, quoteRequirements]);
+    const contextRequest = useMemo(() => (userId && creditsEnabled && props.needsContext ? systemModelQuoteRequest(props.config, props.config.textModel, "text") : undefined), [userId, creditsEnabled, props.config, props.needsContext]);
+    const quoteQuery = useCreationQuote(userId, quoteRequest);
+    const contextQuery = useCreationQuote(userId, contextRequest);
+    const contextQuote = contextQuery.data?.quote;
     const routeQuote = quoteQuery.data?.quote;
     const canOptimizePrompt = Boolean(props.promptOptimizerProvider) && (props.mode === "image" || props.mode === "video");
-    const optimizerReferences = props.references.filter((reference) => reference.active && reference.kind !== "skill");
+    const optimizerReferences = props.references.filter((reference) => reference.active && reference.kind !== "skill" && !reference.id.startsWith("history:"));
     const credits = requestCreditCost({
         channelMode: priceChannel.scope === "system" ? "remote" : "local",
         modelCosts: priceChannel.modelCosts,
@@ -360,7 +378,7 @@ export function CreationComposer(props: ComposerProps) {
     const generationCredits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, props.mode === "image" ? imageTaskCount : 1) : credits;
     const formattedCredits = userId && creditsEnabled && generationCredits != null ? formatCreditQuote(generationCredits, { roundUp: routeQuote?.billingMode === "image_usage" }) : undefined;
     const costPending = Boolean(quoteRequest) && quoteQuery.isPending && formattedCredits === undefined;
-    const estimatedCredits = routeQuote?.estimated;
+    const estimatedCredits = props.needsContext || routeQuote?.estimated;
     const cost = formattedCredits;
     const quoteDescription = routeQuote && cost !== undefined ? (props.mode === "image" && imageTaskCount > 1 ? `共 ${cost} 积分，单张报价：${modelQuoteDescription(routeQuote)}` : modelQuoteDescription(routeQuote)) : undefined;
     const showWorkingSpinner = interactionBusy || (props.generationActive && !canSubmit);
@@ -541,6 +559,7 @@ export function CreationComposer(props: ComposerProps) {
                             ref={props.composerFocusRef}
                             value={props.prompt}
                             references={props.references}
+                            mentionMenuLabels={{ connected: "当前参考", search: "搜索本次对话、参考内容或技能" }}
                             mentionMenuWidth={400}
                             sendOnEnter
                             onFocus={props.onPromptFocus}
@@ -553,7 +572,7 @@ export function CreationComposer(props: ComposerProps) {
                             className="creation-chat-mention-editor"
                             style={{ color: "var(--creation-text)" }}
                             placeholder={props.placeholderOverride || (isHome && !teamTextReferences ? emptyPlaceholder : placeholder)}
-                            aria-label="创作提示词，可使用 @ 引用当前参考内容或技能；回车发送，Shift+回车换行"
+                            aria-label="创作提示词，可使用 @ 引用当前对话、参考内容或技能；回车发送，Shift+回车换行"
                             spellCheck
                             disabled={interactionBusy}
                             activeDropReferenceId={dropTargetReferenceId}
@@ -644,6 +663,11 @@ export function CreationComposer(props: ComposerProps) {
                                                 }}
                                             >
                                                 <CreationAttachmentThumbnail item={item} onPreview={previewAttachment} onRemove={props.onRemoveAttachment} />
+                                                {props.pinnedIds.includes(item.id) || props.contextPlan?.ids.includes(item.id) ? (
+                                                    <span className="pointer-events-none absolute left-1 top-1 rounded-[var(--r-sm)] bg-[var(--creation-surface)] px-1 text-xs text-[var(--creation-text)]">
+                                                        {props.pinnedIds.includes(item.id) ? "固定" : "关联"}
+                                                    </span>
+                                                ) : null}
                                                 {props.mode === "video" && trackState.isExpanded && creationAttachmentKind(item) === "image" ? (
                                                     <VideoImageRolePicker
                                                         profile={props.videoProfile}
@@ -685,13 +709,28 @@ export function CreationComposer(props: ComposerProps) {
                     ) : null}
                 </div>
             </div>
+            {props.contextPlan && !props.independent && props.mode !== "text" ? (
+                <div className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
+                    <span className="shrink-0">{props.contextPlan.ids.length || props.contextPlan.note ? "沿用设定" : "未沿用历史"}</span>
+                    <textarea
+                        className="min-w-0 flex-1 resize-y rounded-[var(--r-sm)] bg-muted px-2 py-1 text-foreground"
+                        aria-label="本次沿用的设定"
+                        placeholder="补充设定"
+                        rows={2}
+                        maxLength={600}
+                        value={props.contextPlan.note}
+                        onChange={(event) => props.onContextNote(event.target.value)}
+                        disabled={interactionBusy}
+                    />
+                </div>
+            ) : null}
             {modelOrReferenceIssue ? (
                 <p role="status" className="px-3 pb-2 text-[var(--fs-label)] text-muted-foreground">
                     {modelOrReferenceIssue}
                 </p>
             ) : null}
             <footer className="creation-chat-dock">
-                <div className="creation-chat-controls">
+                <div className="creation-chat-controls" inert={props.planning}>
                     {props.compact && referencesSupported ? (
                         <>
                             <input
@@ -740,6 +779,12 @@ export function CreationComposer(props: ComposerProps) {
                     ) : null}
                     {props.modeControl}
                     {props.variant === "thread" ? <ModePicker mode={props.mode} onModeChange={props.onModeChange} /> : null}
+                    {props.variant === "thread" ? (
+                        <button type="button" className="creation-chat-control" aria-pressed={!props.independent} disabled={interactionBusy} onClick={props.onToggleContext} title={props.independent ? "启用自动上下文" : "切换为独立生成"}>
+                            <History aria-hidden="true" />
+                            <span>{props.independent ? "独立生成" : "自动上下文"}</span>
+                        </button>
+                    ) : null}
                     {!props.compact && referencesSupported && !props.attachments.length ? (
                         <Tooltip title={addReferenceLabel}>
                             <button type="button" className="creation-chat-control" onClick={props.onOpenLibrary} disabled={interactionBusy || !canAddMoreReferences} aria-label={addReferenceLabel}>
@@ -806,7 +851,7 @@ export function CreationComposer(props: ComposerProps) {
                             <ThinkingControl levels={props.textThinkingLevels} value={props.textThinkingRequest} resolvedLevel={props.textThinkingLevel} onChange={props.setTextThinkingLevel} disabled={interactionBusy} />
                         </>
                     ) : null}
-                    {props.prompt.trim() || props.attachments.length || props.references.some((reference) => reference.active) ? (
+                    {props.prompt.trim() || props.attachments.length || props.references.some((reference) => reference.active && !reference.mentionGroup) ? (
                         <Tooltip title="清空提示词和参考内容">
                             <button type="button" className="creation-chat-control is-clear" onClick={props.onClearComposer} disabled={interactionBusy} aria-label="清空提示词和参考内容">
                                 <Trash2 />
@@ -817,6 +862,16 @@ export function CreationComposer(props: ComposerProps) {
                 </div>
                 <div className="creation-chat-submit-tools">
                     {props.compact ? <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} /> : null}
+                    {props.planning ? (
+                        <span role="status" className="text-xs text-muted-foreground">
+                            正在关联上下文…
+                        </span>
+                    ) : props.needsContext && userId && creditsEnabled ? (
+                        <span className="text-xs text-muted-foreground" title={contextQuote ? modelQuoteDescription(contextQuote) : undefined}>
+                            {contextQuote ? `上下文约 ${formatMicrocreditQuote(contextQuote.amountMicrocredits)} 积分` : contextRequest && contextQuery.isPending ? "上下文询价中" : "上下文单独计费"}
+                            {cost || costPending ? " · 生成预估" : ""}
+                        </span>
+                    ) : null}
                     <SubmitButton
                         className={props.compact ? "creation-home-submit" : undefined}
                         shape="default"

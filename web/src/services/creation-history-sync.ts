@@ -28,6 +28,13 @@ type Dependencies = {
     onStatus: (status: HistorySyncStatus) => void;
 };
 
+// 已保存的历史可能带有各端最后观察到的进度文案。它不参与消息修订，其他字段仍逐项比较。
+function storedMessageFingerprint(data: Record<string, unknown> | undefined) {
+    if (!data || !("generationStage" in data)) return fingerprint(data);
+    const { generationStage: _stage, ...durable } = data;
+    return fingerprint(durable);
+}
+
 // One scoped session owns the cache and serializes durable writes. No global array replacement.
 export class CreationHistorySync {
     private cache: Cache = { version: 1, conversations: [], bases: Object.create(null), deleted: [], removedMessages: Object.create(null), conflicts: [] };
@@ -177,10 +184,17 @@ export class CreationHistorySync {
                 if (!current) {
                     continue;
                 }
-                const before = fingerprint(previous.get(remote.id));
+                const before = storedMessageFingerprint(previous.get(remote.id));
                 const ours = fingerprint(historyMessagePayload(current));
-                const theirs = fingerprint(remote.data);
+                const theirs = storedMessageFingerprint(remote.data);
                 if (ours !== before && theirs !== before && ours !== theirs) conflicts.add(remote.id);
+            }
+        }
+        if (local && sent && conflicts.size) {
+            for (const remote of detail.messages) {
+                if (remote.id === "metadata" || !conflicts.has(remote.id) || remote.deleted || !("generationStage" in remote.data)) continue;
+                const current = local.messages.find((item) => item.id === remote.id);
+                if (current && fingerprint(historyMessagePayload(current)) === storedMessageFingerprint(remote.data)) conflicts.delete(remote.id);
             }
         }
         const pending = this.cache.removedMessages[detail.id] || {};
@@ -218,7 +232,12 @@ export class CreationHistorySync {
                     const current = local.messages.find((m) => m.id === message.id);
                     if (!current || conflicts.has(message.id)) return message;
                     const old = known.get(message.id);
-                    return old && fingerprint(historyMessagePayload(old)) === fingerprint(historyMessagePayload(current)) ? message : current;
+                    if (!old) return current;
+                    const ours = fingerprint(historyMessagePayload(current));
+                    if (fingerprint(historyMessagePayload(old)) !== ours) return current;
+                    // 相同消息的回执不应清空本机刚收到的生成进度。
+                    if (current.status === "pending" && current.generationStage && fingerprint(historyMessagePayload(message)) === ours) return current;
+                    return message;
                 });
                 const tombstones = new Set(detail.messages.filter((m) => m.deleted).map((m) => m.id));
                 remote.messages.push(...local.messages.filter((m) => !serverIDs.has(m.id) && !tombstones.has(m.id)));
@@ -262,7 +281,7 @@ export class CreationHistorySync {
                         const base = this.cache.bases[source.id];
                         if (base?.deleted) continue;
                         const known = new Map(base?.messages.map((item) => [item.id, item]) || []);
-                        const dirty = source.messages.filter((message) => !known.get(message.id)?.deleted && fingerprint(historyMessagePayload(message)) !== fingerprint(known.get(message.id)?.data));
+                        const dirty = source.messages.filter((message) => !known.get(message.id)?.deleted && fingerprint(historyMessagePayload(message)) !== storedMessageFingerprint(known.get(message.id)?.data));
                         const removed = Object.entries(this.cache.removedMessages[source.id] || {}).map(([id, revision]) => ({ id, revision }));
                         const metadataDirty = !base || fingerprint(historyMetadata(source)) !== fingerprint(historyMetadata(base));
                         if (!dirty.length && !removed.length && !metadataDirty) continue;

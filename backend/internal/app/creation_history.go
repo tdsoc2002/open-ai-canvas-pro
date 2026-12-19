@@ -93,7 +93,7 @@ func (s *Service) GetCreationHistory(userID, id string) (*CreationHistoryDetail,
 
 // Explicit message schemas keep provider credentials, configurations and temporary URLs out of history.
 func historyPayload(input map[string]any, id string) (string, []string, time.Time, error) {
-	allowed := strings.Fields("id role mode content reasoning createdAt status model resultStorageKeys error generationErrorCode generationOperation attachments references settings taskIds clientOperationId retryOf attemptGroupId generationStage generationEffectKeys errorKind mediaRecoverable syncInterrupted")
+	allowed := strings.Fields("id role mode content reasoning createdAt status model resultStorageKeys resultNumber pinnedResults contextNote generationPrompt independent error generationErrorCode generationOperation attachments references settings taskIds clientOperationId retryOf attemptGroupId generationStage generationEffectKeys errorKind mediaRecoverable syncInterrupted")
 	allowedSet := map[string]bool{}
 	for _, key := range allowed {
 		allowedSet[key] = true
@@ -124,7 +124,31 @@ func historyPayload(input map[string]any, id string) (string, []string, time.Tim
 	}
 	for key, value := range input {
 		switch key {
-		case "mediaRecoverable", "syncInterrupted":
+		case "resultNumber":
+			n, ok := value.(float64)
+			if !ok || input["role"] != "assistant" || n < 1 || n > 1e9 || n != float64(int(n)) {
+				return "", nil, time.Time{}, BadAuthRequest("无效的作品编号")
+			}
+		case "pinnedResults":
+			indexes, ok := value.([]any)
+			keys, _ := input["resultStorageKeys"].([]any)
+			if !ok || input["role"] != "assistant" || (input["mode"] != "image" && input["mode"] != "video") || len(indexes) > len(keys) {
+				return "", nil, time.Time{}, BadAuthRequest("无效的固定参考")
+			}
+			seen := map[int]bool{}
+			for _, index := range indexes {
+				n, ok := index.(float64)
+				if !ok || n < 0 || n >= float64(len(keys)) || n != float64(int(n)) || seen[int(n)] {
+					return "", nil, time.Time{}, BadAuthRequest("无效的固定参考位置")
+				}
+				seen[int(n)] = true
+			}
+		case "contextNote", "generationPrompt":
+			text, ok := value.(string)
+			if !ok || input["role"] != "user" || (key == "contextNote" && utf8.RuneCountInString(text) > 600) {
+				return "", nil, time.Time{}, BadAuthRequest("无效的创作上下文")
+			}
+		case "mediaRecoverable", "syncInterrupted", "independent":
 			if _, ok := value.(bool); !ok {
 				return "", nil, time.Time{}, BadAuthRequest("无效的消息状态")
 			}

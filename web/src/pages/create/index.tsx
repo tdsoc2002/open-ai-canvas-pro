@@ -48,6 +48,7 @@ import { createPluginHostContext } from "@/services/plugin-host";
 import { usePluginStore } from "@/stores/use-plugin-store";
 import {
     buildCreationMentionReferences,
+    displayCreationPrompt,
     expandCreationPrompt,
     reconcileCreationAttachmentLimit,
     reconcileCreationAttachmentLimits,
@@ -97,6 +98,8 @@ import { CreationWorkbenchShowcase } from "./creation-workbench-showcase";
 import { CreationAgentEntry } from "./creation-agent-entry";
 import { CreationHistoryConflicts } from "./creation-history-conflicts";
 import { createCreationSubmitGate } from "./creation-submit-gate";
+import { creationContextRequest, creationTextHistory, parseCreationContext, type ContextPlan, type HistoryEntry } from "./creation-context";
+import { useCreationContext } from "./use-creation-context";
 import { useCreationConversationRoute } from "./use-creation-conversation-route";
 import { creationVideoConfig, creationVideoSettings } from "./creation-generation-config";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
@@ -192,10 +195,18 @@ export default function CreatePage() {
     const [mode, setMode] = useState<CreationMode>(() => initialComposerPreferences.mode || defaultCreationMode);
     const teamTextReferences = Boolean(workspaceTeamId && mode === "text");
     const [prompt, setPrompt] = useState("");
-    const [attachments, setAttachments] = useState<CreationAttachment[]>([]);
+    const activeConversation = useMemo(() => (conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined), [activeConversationScope, activeId, conversationScope, conversations]);
+    const context = useCreationContext(activeConversation, activeConversationScope, assets, mode, prompt);
+    const { attachments, setAttachments } = context;
+    const [planning, setPlanning] = useState(false);
+    const pendingContextRef = useRef<{ plan: ContextPlan; conversationId: string; token: symbol } | null>(null);
     const promptRef = useRef(prompt);
     const attachmentsRef = useRef(attachments);
     const [draftReferences, setDraftReferences] = useState<CreationReference[]>([]);
+    useLayoutEffect(() => {
+        setPrompt("");
+        setDraftReferences([]);
+    }, [activeConversationScope, activeConversation?.id]);
     const canUseSkills = useSkillLibraryAccess();
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
     const addedSkillsRequestedRef = useRef(false);
@@ -277,7 +288,6 @@ export default function CreatePage() {
     promptRef.current = prompt;
     attachmentsRef.current = attachments;
 
-    const activeConversation = useMemo(() => (conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined), [activeConversationScope, activeId, conversationScope, conversations]);
     const historyConversations = useMemo(
         () => conversations.filter((conversation) => conversation.id === activeId || conversation.messages.length > 0).sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt)),
         [activeId, conversations],
@@ -367,15 +377,29 @@ export default function CreatePage() {
         if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) return undefined;
         return { width, height };
     }, [attachments]);
-    const mentionReferences = useMemo(
-        () =>
-            buildCreationMentionReferences(
-                canUseSkills ? addedSkills : [],
-                attachments,
-                draftReferences.filter((reference) => canUseSkills || (reference.kind !== "skill" && !reference.skill)),
-            ),
-        [addedSkills, attachments, draftReferences, canUseSkills],
-    );
+    const mentionReferences = useMemo(() => {
+        const current = buildCreationMentionReferences(
+            canUseSkills ? addedSkills : [],
+            attachments,
+            draftReferences.filter((reference) => canUseSkills || (reference.kind !== "skill" && !reference.skill)),
+        );
+        const attached = new Set(current.map((ref) => ref.attachmentId));
+        const attachmentIds = new Map(attachments.filter((item) => item.storageKey).map((item) => [item.storageKey, item.id]));
+        const history = context.historyReferences
+            .filter((ref) => !attached.has(ref.attachmentId || ""))
+            .map((ref) => {
+                const attachmentId = ref.storageKey && attachmentIds.get(ref.storageKey);
+                return attachmentId ? { ...ref, attachmentId } : ref;
+            });
+        const known = new Set(history.map((ref) => ref.id));
+        return [...current, ...history, ...draftReferences.filter((ref) => ref.kind === "text" && ref.id.startsWith("history:") && !known.has(ref.id))];
+    }, [addedSkills, attachments, draftReferences, canUseSkills, context.historyReferences]);
+    const contextIssue =
+        mode === "image" && attachments.some((item) => creationAttachmentKind(item) !== "image")
+            ? "图片生成只支持参考图片，请移除其他素材或切换模式"
+            : mode !== "video" && attachments.length > maxReferences
+              ? `当前模型最多支持 ${maxReferences} 个参考内容，请移除多余素材`
+              : undefined;
     const isEmpty = !activeConversation?.messages.length;
 
     // 空首页从顶部开始；有消息的对话由跟随消息逻辑管理滚动。
@@ -442,7 +466,7 @@ export default function CreatePage() {
     }, [composerPreferencesHydrated, composerPreferencesInitialized, mode, selectedModel, videoProfile]);
 
     useEffect(() => {
-        if (mode === "video") return;
+        if (mode === "video" || attachments.some((item) => item.id.startsWith("history:"))) return;
         const reconciled = reconcileCreationAttachmentLimit(attachments, mentionReferences, maxReferences);
         if (reconciled.attachments === attachments) return;
         setAttachments(reconciled.attachments);
@@ -786,6 +810,7 @@ export default function CreatePage() {
     };
 
     const selectMode = (next: CreationMode) => {
+        if (mode !== next) context.setPlan(null);
         setMode(next);
         rememberMode(next);
         const nextModels = selectableModelsByCapability(config, next);
@@ -978,12 +1003,11 @@ export default function CreatePage() {
             setLibraryOpen(false);
             return;
         }
-        setAttachments((current) => {
-            const candidates = mode === "video" ? [...current, ...next.filter((candidate) => !current.some((item) => item.id === candidate.id))] : [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
-            const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits, current.length) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
-            if (reconciled.attachments.length < candidates.length) toast.warning(t("create.page.referenceLimitExceeded"));
-            return reconciled.attachments;
-        });
+        const current = attachmentsRef.current;
+        const candidates = mode === "video" ? [...current, ...next.filter((candidate) => !current.some((item) => item.id === candidate.id))] : [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
+        const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits, current.length) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
+        if (reconciled.attachments.length < candidates.length) toast.warning(t("create.page.referenceLimitExceeded"));
+        setAttachments(reconciled.attachments);
         setLibraryOpen(false);
     };
 
@@ -1050,19 +1074,23 @@ export default function CreatePage() {
     };
 
     const removeAttachment = (id: string) => {
-        const reference = mentionReferences.find((item) => item.attachmentId === id);
+        context.exclude([id]);
+        const references = mentionReferences.filter((item) => item.attachmentId === id);
         setAttachments((current) => removeCreationAttachment(current, id));
-        if (reference) setPrompt((current) => removeCreationReferenceTokens(current, [reference]));
+        setPrompt((current) => removeCreationReferenceTokens(current, references));
     };
 
     const clearAttachments = () => {
         const attachmentIds = new Set(attachments.map((item) => item.id));
+        context.exclude([...attachmentIds]);
         const references = mentionReferences.filter((item) => item.attachmentId && attachmentIds.has(item.attachmentId));
         setAttachments([]);
         if (references.length) setPrompt((current) => removeCreationReferenceTokens(current, references));
     };
 
     const clearComposer = () => {
+        context.setPlan(null);
+        context.exclude(attachments.map((item) => item.id));
         promptRef.current = "";
         attachmentsRef.current = [];
         setPrompt("");
@@ -1084,6 +1112,7 @@ export default function CreatePage() {
         if (target.id === replacement.id) return false;
 
         const result = replaceCreationAttachmentReference(promptRef.current, currentAttachments, targetAttachmentId, "role" in target && target.role ? { ...replacement, role: target.role } : replacement);
+        context.exclude([targetAttachmentId]);
         promptRef.current = result.prompt;
         attachmentsRef.current = result.attachments;
         setPrompt(result.prompt);
@@ -1134,6 +1163,62 @@ export default function CreatePage() {
         [addAsset, busy, referenceReplacementBusy, referenceUploadBusy, replaceAttachmentReference, requireCreationLogin, toast],
     );
 
+    const handleHistoryResult = (entry: HistoryEntry, action: "quote" | "continue" | "pin") => {
+        if (busy || referenceUploadBusy || referenceReplacementBusy || referenceDropBusy) return;
+        if (action === "pin") {
+            updateActive((conversation) => ({
+                ...conversation,
+                updatedAt: new Date().toISOString(),
+                messages: conversation.messages.map((item) => {
+                    if (item.id !== entry.messageId) return item;
+                    const pinned = new Set(item.pinnedResults);
+                    if (entry.pinned) pinned.delete(entry.index);
+                    else pinned.add(entry.index);
+                    return { ...item, pinnedResults: [...pinned] };
+                }),
+            }));
+            context.setExcluded((ids) => ids.filter((id) => id !== entry.reference.id));
+            return;
+        }
+        if (action === "continue") selectMode(entry.reference.kind === "video" ? "video" : "image");
+        const token = entry.reference.mentionToken!;
+        setPrompt((current) => (current.includes(token) ? current : [current.trimEnd(), token].filter(Boolean).join(" ") + " "));
+        window.requestAnimationFrame(() => composerFocusRef.current?.focus());
+    };
+
+    const planContext = async (text: string, conversation: CreationConversation) => {
+        if (!configuredModelMatchesCapability(config, config.textModel, "text")) {
+            toast.warning("请先在文本模式选择文本模型，或切换为独立生成");
+            return;
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+        setBusy(true);
+        setPlanning(true);
+        const active = () => !controller.signal.aborted && activeConversationScope === getActiveUserScope() && activeIdRef.current === conversation.id && promptRef.current.trim() === text && referenceContextRef.current.mode === mode;
+        try {
+            const limits = videoReferenceLimits || { maxImages: modelGroupReferenceLimits(config, preferredModel, "image")?.maxImages ?? maxReferences, maxVideos: 0 };
+            const request = creationContextRequest(conversation.messages, context.history.byMessage, mode, displayCreationPrompt(text, selectedCreationReferences(text, mentionReferences)), limits);
+            const runtime = await loadCreationRuntime();
+            if (!active()) return;
+            const result = await runtime.runBackendGenerationTask({
+                mode: "text",
+                config: { ...config, model: config.textModel },
+                prompt: request.instruction,
+                streamText: false,
+                metadata: { source: "creation-context" },
+                signal: controller.signal,
+            });
+            if (active()) return parseCreationContext(result.text || "", request);
+        } catch (error) {
+            if (active()) toast.error(generationErrorMessage(error));
+        } finally {
+            abortRef.current = null;
+            setBusy(false);
+            setPlanning(false);
+        }
+    };
+
     const submit = async (retryContext?: CreationRetryContext, retryLockKey?: string) => {
         const releaseRetryLock = () => {
             if (retryLockKey) retryPreparingRef.current.delete(retryLockKey);
@@ -1179,8 +1264,8 @@ export default function CreatePage() {
             releaseSubmitGate();
             return;
         }
-        if (videoReferenceIssue) {
-            toast.error(videoReferenceIssue);
+        if ((!context.needsContext && videoReferenceIssue) || contextIssue) {
+            toast.error(videoReferenceIssue || contextIssue);
             releaseRetryLock();
             releaseSubmitGate();
             return;
@@ -1194,6 +1279,23 @@ export default function CreatePage() {
         }
         const settings = { ratio, seconds, quality, videoQuality, count };
         const references = selectedCreationReferences(text, mentionReferences);
+        const missingResult = context.plan?.ids.some((id) => !attachments.some((item) => item.id === id) && !context.historyReferences.some((ref) => ref.id === id));
+        if (missingResult || /@\[(?:node|attachment):history:/.test(displayCreationPrompt(text, references))) {
+            toast.warning("存在不可用的历史引用，请重新选择或切换独立生成");
+            releaseRetryLock();
+            releaseSubmitGate();
+            return;
+        }
+        if (!retryContext && context.needsContext) {
+            const plan = await planContext(text, activeConversation);
+            if (!plan) {
+                releaseSubmitGate();
+                return;
+            }
+            pendingContextRef.current = { plan, conversationId: activeConversation.id, token: submitToken };
+            context.setPlan(plan);
+            return;
+        }
         // 后端对图片和视频使用不同的参考字段；这里先拆分，避免媒体类型在写入任务时被误判。
         const { referenceImages: images, referenceVideos, referenceAudios } = splitCreationAttachments(attachments);
         const referenceImages = mode === "video" ? images.map((image) => ({ ...image, role: image.role ?? ("reference" as const) })) : images.map((image) => ({ ...image, role: undefined }));
@@ -1209,10 +1311,14 @@ export default function CreatePage() {
             return;
         }
         let skillExecution: Awaited<ReturnType<typeof runtime.skillRuntime.prepare>>;
+        const contextNote = context.plan?.note.trim() || undefined;
+        let generationPrompt: string;
         try {
+            const requirement = expandCreationPrompt(text, references, attachments);
+            generationPrompt = contextNote ? `【沿用设定，以本轮要求为准】\n${contextNote}\n\n${requirement}` : requirement;
             skillExecution = await runtime.skillRuntime.prepare({
                 profile: "creation",
-                prompt: expandCreationPrompt(text, references, attachments),
+                prompt: generationPrompt,
                 skills: skillReferences,
                 selectedSkillIds: skillReferences.map((skill) => skill.skillId),
             });
@@ -1225,8 +1331,8 @@ export default function CreatePage() {
         const expandedPrompt = skillExecution.prompt;
         const referenceMetadata = skillExecution.metadata;
         followLatestMessageRef.current = true;
-        const userMessage = newMessage("user", text, { mode, model: selectedModel, attachments, references, settings });
-        const assistantMessage = newMessage("assistant", "", { mode, model: selectedModel, status: mode === "text" && textStreaming ? "streaming" : "pending", settings, ...retryContext });
+        const userMessage = newMessage("user", text, { mode, model: selectedModel, attachments, references, settings, independent: context.independent, contextNote, generationPrompt: generationPrompt === text ? undefined : generationPrompt });
+        const assistantMessage = newMessage("assistant", "", { mode, model: selectedModel, resultNumber: context.history.next[mode], status: mode === "text" && textStreaming ? "streaming" : "pending", settings, ...retryContext });
         const originConversationId = activeConversation.id;
         const updateOriginAssistant = (updater: (item: CreationMessage) => CreationMessage) => updateConversationMessage(originConversationId, assistantMessage.id, updater);
         const boundTaskIds = new Set<string>();
@@ -1261,12 +1367,12 @@ export default function CreatePage() {
         };
         updateActive((conversation) => ({
             ...conversation,
-            title: conversation.messages.length ? conversation.title : text.slice(0, 24),
+            title: conversation.messages.length ? conversation.title : displayCreationPrompt(text, references).slice(0, 24),
             updatedAt: new Date().toISOString(),
             messages: [...conversation.messages, userMessage, assistantMessage],
         }));
         setPrompt("");
-        setAttachments([]);
+        context.resetTurn();
         setDraftReferences([]);
         setBusy(true);
         const controller = new AbortController();
@@ -1299,7 +1405,7 @@ export default function CreatePage() {
                         referenceImages,
                         referenceVideos,
                         referenceAudios,
-                        textHistory: (activeConversation.messages || []).filter((item) => item.content.trim()).map((item) => ({ role: item.role, content: item.content })),
+                        textHistory: context.independent ? [] : creationTextHistory(activeConversation.messages),
                         signal: requestLifecycle.signal,
                         metadata: { source: "create-page", conversationId: activeConversation.id, messageId: assistantMessage.id, ...referenceMetadata },
                         onTaskUpdate: bindTask,
@@ -1473,6 +1579,15 @@ export default function CreatePage() {
         }
     };
 
+    // 引用会改变模型路由、视频操作和素材限制。等解析结果渲染后，用最新参数走同一套提交校验。
+    useLayoutEffect(() => {
+        const pending = pendingContextRef.current;
+        if (!pending) return;
+        pendingContextRef.current = null;
+        submitGateRef.current.release(pending.token);
+        if (pending.plan === context.plan && pending.conversationId === activeConversation?.id) void submit();
+    }, [context.plan, activeConversation?.id]);
+
     useEffect(() => {
         if (!retrySequence) return;
         const pending = pendingRetryRef.current;
@@ -1626,6 +1741,9 @@ export default function CreatePage() {
         const nextMode = item.mode || "text";
         const nextSettings = item.settings;
         selectMode(nextMode);
+        context.setIndependent(Boolean(item.independent));
+        context.setExcluded(context.history.entries.filter((entry) => entry.pinned).map((entry) => entry.reference.id));
+        context.setPlan({ note: item.contextNote || "", ids: (item.attachments || []).filter((attachment) => attachment.id.startsWith("history:")).map((attachment) => attachment.id) });
         setPrompt(item.content);
         setAttachments(item.attachments ? [...item.attachments] : []);
         setDraftReferences(item.references ? [...item.references] : []);
@@ -1747,7 +1865,21 @@ export default function CreatePage() {
     const composerProps = {
         mode,
         prompt,
-        setPrompt,
+        setPrompt: (value: string) => {
+            if (!value.trim()) context.setPlan(null);
+            setPrompt(value);
+        },
+        independent: context.independent,
+        onToggleContext: () => {
+            context.setIndependent(!context.independent);
+            context.setPlan(null);
+            context.setExcluded([]);
+        },
+        needsContext: context.needsContext,
+        planning,
+        contextPlan: context.plan,
+        onContextNote: (note: string) => context.setPlan((plan) => plan && { ...plan, note }),
+        pinnedIds: context.pinnedIds,
         busy,
         generationActive,
         referenceReplacementBusy,
@@ -1770,7 +1902,7 @@ export default function CreatePage() {
         model: selectedModel,
         modelRequirements,
         textModelIssue,
-        videoReferenceIssue,
+        videoReferenceIssue: videoReferenceIssue || contextIssue,
         imageProfile,
         videoProfile,
         config: generationConfig,
@@ -1977,6 +2109,8 @@ export default function CreatePage() {
                                         <div key={item.id} id={`creation-shot-${item.id}`} className="creation-thread-message">
                                             <CreationMessageView
                                                 item={item}
+                                                historyEntries={context.history.byMessage.get(item.id)}
+                                                onUseResult={handleHistoryResult}
                                                 shotNumber={creationVideoShotOrdinal(videoShots, item)}
                                                 onRetryFailure={() => regenerateMessage(item, index)}
                                                 onRefreshResult={() => void refreshMessageResult(item)}
@@ -1985,8 +2119,8 @@ export default function CreatePage() {
                                                 onCreateVariant={() => createVariant(item, index)}
                                                 onContinueCanvas={(ids) => void continueOnCanvas(ids)}
                                                 openingCanvas={openingCanvas}
-                                                onEditUserMessage={(text) => {
-                                                    setPrompt(text);
+                                                onEditUserMessage={() => {
+                                                    restoreMessageDraft(item);
                                                     window.requestAnimationFrame(() => composerFocusRef.current?.focus());
                                                 }}
                                             />

@@ -221,6 +221,31 @@ func TestCreationHistoryMediaTaskOwnershipAndNoCascade(t *testing.T) {
 	}
 }
 
+func TestCreationHistoryContext(t *testing.T) {
+	message := historyMessage("image", "done", 0)
+	message.Data["mode"] = "image"
+	message.Data["resultNumber"] = float64(3)
+	message.Data["resultStorageKeys"] = []any{"resource:r1", "resource:r2"}
+	message.Data["pinnedResults"] = []any{float64(1)}
+	if _, keys, _, err := historyPayload(message.Data, message.ID); err != nil || len(keys) != 2 {
+		t.Fatalf("lost result references: %v, %v", keys, err)
+	}
+	for _, invalid := range []any{[]any{float64(2)}, []any{0.5}, []any{0.0, 0.0}, []any{"resource:r3"}} {
+		message.Data["pinnedResults"] = invalid
+		if _, _, _, err := historyPayload(message.Data, message.ID); err == nil {
+			t.Fatalf("accepted invalid pins: %v", invalid)
+		}
+	}
+	request := historyMessage("request", "换背景", 0)
+	request.Data["role"] = "user"
+	request.Data["independent"] = false
+	request.Data["contextNote"] = "沿用角色"
+	request.Data["generationPrompt"] = "沿用角色，换背景"
+	if _, _, _, err := historyPayload(request.Data, request.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCreationHistoryVideoImageRole(t *testing.T) {
 	message := historyMessage("m1", "test", 0)
 	message.Data["mode"] = "video"
