@@ -330,10 +330,23 @@ func (r *Repository) SettleBillingOrder(id string, providerRequestID string) err
 	return r.settleBillingOrder(id, providerRequestID, nil, nil)
 }
 
+// SQLite 忽略 FOR UPDATE。先用不命中任何行的写语句取得写锁，避免读取订单后
+// 其他连接提交，导致旧快照无法升级为写事务。PostgreSQL 仍按原顺序锁行。
+func (r *Repository) billingTerminalTransaction(fn func(*gorm.DB) error) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if tx.Dialector.Name() == "sqlite" {
+			if err := tx.Exec("UPDATE billing_orders SET status = status WHERE 1 = 0").Error; err != nil {
+				return err
+			}
+		}
+		return fn(tx)
+	})
+}
+
 // Lock the task before its order, as in retry. Measurement happened outside
 // the transaction, so recheck the delivery, payment and object identities.
 func (r *Repository) SettleReviewedAudio(order *model.BillingOrder, task *model.Task, resource *model.Resource, durationMs int64, audit *model.AdminAuditEvent, note string) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
+	return r.billingTerminalTransaction(func(tx *gorm.DB) error {
 		lock := clause.Locking{Strength: "UPDATE"}
 		var original model.Task
 		if err := tx.Clauses(lock).Where("id = ? AND user_id = ? AND billing_order_id = ? AND status = ? AND type = ? AND route_run = ? AND result_json = ?",
@@ -385,7 +398,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, dur
 	var observedActual int64
 	var observedUncappedActual int64
 	observedActualAvailable := false
-	err := r.db.Transaction(func(tx *gorm.DB) (settleErr error) {
+	err := r.billingTerminalTransaction(func(tx *gorm.DB) (settleErr error) {
 		if err := lockTeamForBilling(tx, id); err != nil {
 			return err
 		}
@@ -696,7 +709,7 @@ func audioBillingAmount(unitPrice int64, quantity int64, multiplierBPS int64) (i
 // The conditional refunded -> settled update keeps concurrent/repeated manual
 // recovery requests idempotent.
 func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID string) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
+	return r.billingTerminalTransaction(func(tx *gorm.DB) error {
 		var order model.BillingOrder
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", id).Error; err != nil {
 			return err
@@ -839,7 +852,7 @@ func zeroPricedTokenOrder(order model.BillingOrder) bool {
 }
 
 func (r *Repository) RefundBillingOrder(id string, errorText string) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
+	return r.billingTerminalTransaction(func(tx *gorm.DB) error {
 		if err := lockTeamForBilling(tx, id); err != nil {
 			return err
 		}
@@ -855,7 +868,7 @@ func (r *Repository) RefundBillingOrder(id string, errorText string) error {
 // 锁顺序与任务写路径保持一致：任务、订单、账户。退款及处理记录一起提交。
 func (r *Repository) AutoRefundBillingOrder(id string, note string) (bool, error) {
 	refunded := false
-	err := r.db.Transaction(func(tx *gorm.DB) error {
+	err := r.billingTerminalTransaction(func(tx *gorm.DB) error {
 		var candidate model.BillingOrder
 		if err := tx.Select("id", "task_id").First(&candidate, "id = ?", id).Error; err != nil {
 			return err

@@ -338,8 +338,15 @@ func TestRetryTaskRejectsBeforeNewReservation(t *testing.T) {
 	}
 }
 
+func TestBillingTerminalConcurrencySQLite(t *testing.T) {
+	testBillingTerminalConcurrency(t, newBillingTerminalDB(t, "sqlite"))
+}
+
 func TestBillingTerminalConcurrencyPostgres(t *testing.T) {
-	db := newBillingTerminalDB(t, "postgres")
+	testBillingTerminalConcurrency(t, newBillingTerminalDB(t, "postgres"))
+}
+
+func testBillingTerminalConcurrency(t *testing.T, db *gorm.DB) {
 	for _, mode := range []string{"refund", "settle", "mixed", "automatic", "restore"} {
 		t.Run(mode, func(t *testing.T) {
 			status := model.BillingStatusUncertain
@@ -412,8 +419,15 @@ func TestBillingTerminalConcurrencyPostgres(t *testing.T) {
 	}
 }
 
+func TestRetryTaskAndAutoRefundConcurrencySQLite(t *testing.T) {
+	testRetryTaskAndAutoRefundConcurrency(t, newBillingTerminalDB(t, "sqlite"))
+}
+
 func TestRetryTaskAndAutoRefundConcurrencyPostgres(t *testing.T) {
-	db := newBillingTerminalDB(t, "postgres")
+	testRetryTaskAndAutoRefundConcurrency(t, newBillingTerminalDB(t, "postgres"))
+}
+
+func testRetryTaskAndAutoRefundConcurrency(t *testing.T, db *gorm.DB) {
 	order := seedBillingTerminalOrder(t, db, "retry-race", model.BillingStatusRunning, model.TaskStatusFailed)
 	if err := db.Model(&model.Task{}).Where("id = ?", order.TaskID).Update("execution_diagnostic_json", `{"submissionOutcome":"not_submitted"}`).Error; err != nil {
 		t.Fatal(err)

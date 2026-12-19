@@ -185,7 +185,7 @@ func (r *Repository) CreateTaskWithActiveLimit(task *model.Task, activeTaskLimit
 func (r *Repository) RetryTaskWithBilling(userID string, prepared *model.Task, order *model.BillingOrder, activeTaskLimit int, authorizeRelease ...func(*Repository, *model.Task, *model.BillingOrder) error) (*model.Task, error) {
 	var task model.Task
 	taskID := prepared.ID
-	err := r.db.Transaction(func(tx *gorm.DB) error {
+	err := r.billingTerminalTransaction(func(tx *gorm.DB) error {
 		// 与自动退款保持任务先于账户的锁顺序；重试资格也必须在预扣前确认。
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&task, "id = ? AND user_id = ?", taskID, userID).Error; err != nil {
 			return err
