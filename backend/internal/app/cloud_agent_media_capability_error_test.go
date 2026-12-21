@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"yingce/backend/internal/protocol"
 )
 
 func TestCloudAgentMediaCapabilityErrorBecomesCorrectableArgumentError(t *testing.T) {
@@ -48,6 +50,49 @@ func TestCloudAgentMediaCapabilityErrorsUseStableFields(t *testing.T) {
 	var fieldErr *cloudAgentFieldArgumentError
 	if !errors.As(wrapped, &fieldErr) || fieldErr.Field != "size" {
 		t.Fatalf("route mismatch field = %#v", fieldErr)
+	}
+}
+
+func TestCloudAgentMediaMultiFieldErrorOrder(t *testing.T) {
+	for _, tc := range []struct {
+		spec    CapabilitySpec
+		options map[string]any
+		want    string
+	}{
+		{CapabilitySpec{Capability: "video"}, map[string]any{"videoSeconds": 6, "size": "1280x720"}, "size"},
+		{CapabilitySpec{Capability: "image", ImageParameters: []protocol.ImageParameter{}}, map[string]any{"size": "21:9", "quality": "high"}, "quality"},
+	} {
+		t.Run(tc.spec.Capability, func(t *testing.T) {
+			intent := ModelRequestIntent{Capability: tc.spec.Capability, Options: tc.options}
+			for range 48 {
+				match := MatchCapability(tc.spec, intent)
+				err := cloudAgentWrapMediaAdmissionError(modelCapabilityMismatchError(match))
+				var fieldErr *cloudAgentFieldArgumentError
+				if match.Matched || !errors.As(err, &fieldErr) || fieldErr.Field != tc.want {
+					t.Fatalf("expected first correction %q, got %v, issues: %+v", tc.want, err, match.Issues)
+				}
+			}
+		})
+	}
+}
+
+func TestCloudAgentMediaOperationAndReferenceMismatchCanBeCorrected(t *testing.T) {
+	spec := CapabilitySpec{Capability: "image", Operations: []string{imageUpscaleOperation}, Inputs: map[string]InputConstraint{"image": {Min: 1, Max: 1}}}
+	for _, operation := range []string{"text_to_image", imageUpscaleOperation} {
+		match := MatchCapability(spec, ModelRequestIntent{Capability: "image", Operation: operation})
+		wrapped := cloudAgentWrapMediaAdmissionError(modelCapabilityMismatchError(match))
+		class, retryable, action := cloudAgentToolErrorClass(CloudAgentRequest{}, cloudAgentCall{}, wrapped, true)
+		if class != cloudAgentToolErrorSchemaError || !retryable || action != "fix_arguments" {
+			t.Errorf("%s: class=%s retryable=%v action=%s", operation, class, retryable, action)
+		}
+		if operation == imageUpscaleOperation {
+			var fieldErr *cloudAgentFieldArgumentError
+			if !errors.As(wrapped, &fieldErr) || fieldErr.Field != "referenceNodeIds" {
+				t.Errorf("missing source image: %v", wrapped)
+			}
+		} else if !strings.Contains(cloudAgentSafeToolError(wrapped), "model_list") {
+			t.Errorf("model selection guidance is missing: %v", wrapped)
+		}
 	}
 }
 

@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -388,7 +390,9 @@ func MatchCapability(spec CapabilitySpec, intent ModelRequestIntent) CapabilityM
 			addIssue("input", inputType, fmt.Sprintf("至少需要 %d 个%s", constraint.Min, capabilityInputLabel(inputType)))
 		}
 	}
-	for name, value := range intent.Options {
+	// Agent 会取首个不支持的选项作为修正提示，多项冲突时按字段名稳定排序。
+	for _, name := range slices.Sorted(maps.Keys(intent.Options)) {
+		value := intent.Options[name]
 		canonical := canonicalModelOptionName(spec.Capability, name)
 		if inactiveCapabilityOptionValue(canonical, value) {
 			continue

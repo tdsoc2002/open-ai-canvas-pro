@@ -223,6 +223,7 @@ type cloudAgentMediaArgs struct {
 	DraftRunID                 string                              `json:"-"`
 	CharacterVersions          map[string]string                   `json:"-"`
 	CharacterLabels            []string                            `json:"-"`
+	BoundAspectRatio           string                              `json:"-"`
 	Mode                       string                              `json:"mode"`
 	AudioMode                  string                              `json:"audioMode"`
 	AudioVoiceBindings         []cloudAgentAudioVoiceBinding       `json:"audioVoiceBindings"`

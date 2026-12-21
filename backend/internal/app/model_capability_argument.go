@@ -62,6 +62,18 @@ func cloudAgentMediaCapabilityArgumentError(err error) error {
 			}
 			return cloudAgentFieldError(field, issue, message+"；请按本回合 model_list 返回的能力参数修正后重试")
 		}
+		// generate_media 由模式和引用推导 operation，不能让模型填写不存在的工具字段。
+		if modelErr.ErrorCode == ErrCodeModelCapabilityNotSupported {
+			issues, _ := modelErr.Details["capabilityIssues"].([]CapabilityIssue)
+			for _, mismatch := range issues {
+				switch mismatch.Kind {
+				case "operation":
+					return &cloudAgentArgumentError{BadAuthRequest("当前模型不支持这种生成方式，请按本回合 model_list 选择与生成模式和参考素材匹配的模型")}
+				case "input":
+					return cloudAgentFieldError("referenceNodeIds", "unsupported_value", mismatch.Reason+"；请按本回合 model_list 修正参考素材")
+				}
+			}
+		}
 	}
 	return nil
 }

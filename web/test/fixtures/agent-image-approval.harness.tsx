@@ -182,3 +182,119 @@ for (const toolName of ["generate_media", "generate_media_batch"])
             host.remove();
         }
     });
+
+for (const toolName of ["generate_media", "generate_media_batch"])
+    test(`图片审批 ${toolName} 的独立宽高比和分辨率与实际提交一致`, async () => {
+        const ratio = { name: "aspectRatio", label: "宽高比", type: "string" as const, binding: "providerOptions.tack2ai-image.aspectRatio", values: ["1:1", "9:16", "16:9"] };
+        const resolution = { name: "imageResolution", label: "分辨率档位", type: "string" as const, binding: "resolution", values: ["1K", "4K"] };
+        const count = { name: "count", label: "张数", type: "integer" as const, min: 1, max: 1, default: 1 };
+        const variants = [
+            { model: "both", fields: [ratio, resolution] },
+            { model: "tier-only", fields: [resolution] },
+            { model: "ratio-only", fields: [{ ...ratio, default: "1:1" }] },
+        ];
+        const td = createModelChannel({
+            id: "td-system",
+            scope: "system",
+            interfaceType: "tack2ai-image",
+            models: variants.map(({ model }) => model),
+            modelCosts: variants.map(({ model, fields }) => ({
+                model,
+                channelModelId: `td-${model}`,
+                displayName: model,
+                channelLabel: model,
+                capability: "image",
+                protocol: "tack2ai-image",
+                capabilityConfig: { version: 1, image: projectImageParameters(defaultImageCapabilityConfig("tack2ai-image", model), [...fields, count]) },
+                billingMode: "fixed_request",
+                unitPriceMicrocredits: 10_000_000,
+            })),
+        });
+        useConfigStore.setState({ config: normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [td] } }).config });
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        const submitted: (AgentMediaSettings | undefined)[] = [];
+        const imageParameters = toolName === "generate_media" ? '{"aspectRatio":"9:16","count":1}' : '{"count":1,"aspectRatio":"9:16"}';
+        const args = { mode: "image", channelId: td.id, channelModelKey: "both", size: "", imageResolution: "1K", imageParameters, quality: "" };
+        const detail =
+            toolName === "generate_media"
+                ? { toolName, arguments: { ...args, prompt: "海边" } }
+                : {
+                      call: {
+                          function: {
+                              name: toolName,
+                              arguments: JSON.stringify({
+                                  ...args,
+                                  items: [
+                                      { nodeId: "a", prompt: "海边" },
+                                      { nodeId: "b", prompt: "森林" },
+                                  ],
+                              }),
+                          },
+                      },
+                      preview: {
+                          kind: "media_batch",
+                          title: "确认批量生成",
+                          description: "生成两张图片",
+                          items: [
+                              { operation: "generate_media_item", summary: "海边" },
+                              { operation: "generate_media_item", summary: "森林" },
+                          ],
+                      },
+                  };
+        const press = async (label: string) => {
+            const button = [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === label);
+            expect(button?.disabled, label).toBe(false);
+            await act(async () => button!.click());
+        };
+        const switchTo = async (name: string) => {
+            const picker = host.querySelector<HTMLButtonElement>("button.canvas-composer-model-picker")!;
+            if (picker.getAttribute("aria-expanded") !== "true") await act(async () => picker.click());
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 30));
+            });
+            const group = [...document.querySelectorAll<HTMLButtonElement>("button.canvas-model-picker-brand")].find((item) => item.textContent?.includes(name));
+            if (group) await act(async () => group.click());
+            const option = [...document.querySelectorAll<HTMLButtonElement>("button.canvas-model-picker-option")].find((item) => item.textContent?.includes(name));
+            expect(option, name).toBeDefined();
+            await act(async () => option!.click());
+        };
+        const summary = () => [...host.querySelectorAll("fieldset p")].find((element) => element.textContent?.startsWith("本次规格"))?.textContent;
+        const submit = async (channelModelKey: string, imageResolution: string, aspectRatio?: string) => {
+            await press("同意执行");
+            const result = submitted.at(-1);
+            expect(result).toMatchObject({ channelModelKey, size: "", imageResolution });
+            expect(JSON.parse(result!.imageParameters!)).toEqual(aspectRatio ? { count: 1, aspectRatio } : { count: 1 });
+        };
+        try {
+            await act(async () => {
+                root.render(<ApprovalCard approval={{ approvalId: "td-image", detail, reason: "" }} theme={canvasThemes.dark} submitting={false} onApprove={(settings) => submitted.push(settings)} onReject={() => {}} onReasonChange={() => {}} />);
+            });
+            expect(summary()).toBe("本次规格：9:16 · 1K");
+            await press("同意执行");
+            expect(submitted).toEqual([undefined]);
+            await press("16:9");
+            expect(summary()).toBe("本次规格：16:9 · 1K");
+            await press("4K");
+            expect(summary()).toBe("本次规格：16:9 · 4K");
+            await submit("both", "4K", "16:9");
+            await press("跟随模型默认");
+            expect(summary()).toBe("本次规格：4K");
+            await submit("both", "4K");
+            await press("9:16");
+            await switchTo("tier-only");
+            expect(summary()).toBe("本次规格：4K");
+            await submit("tier-only", "4K");
+            await press("跟随模型默认");
+            expect(summary()).toBeUndefined();
+            await submit("tier-only", "");
+            await switchTo("ratio-only");
+            expect(summary()).toBe("本次规格：1:1");
+            await submit("ratio-only", "", "1:1");
+        } finally {
+            await act(async () => root.unmount());
+            host.remove();
+            useConfigStore.setState({ config });
+        }
+    });

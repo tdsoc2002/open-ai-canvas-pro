@@ -28,11 +28,7 @@ func (s *Service) resolveCloudAgentMediaConfiguration(a *cloudAgentMediaArgs, st
 	}
 	// 尺寸编码须使用草稿的有效档位；归一化后仍恢复保存值，不能清除用户配置。
 	applyCloudAgentMediaDraftOptions(a, options)
-	if err := s.normalizeCloudAgentImageOptions(a, refs); err != nil {
-		return err
-	}
-	applyCloudAgentMediaDraftOptions(a, options)
-	return nil
+	return s.normalizeCloudAgentImageOptions(a, refs, options)
 }
 
 // Draft configuration is the baseline. Only separately declared changes can
@@ -179,11 +175,13 @@ func applyCloudAgentMediaDraftOptions(a *cloudAgentMediaArgs, options contract.O
 // Strip only undeclared optional image hints from LLM-authored calls, before
 // quoting or approval. Supported values, size, model and user approval edits
 // still pass through normal strict task admission; no model call is needed.
-func (s *Service) normalizeCloudAgentImageOptions(a *cloudAgentMediaArgs, refs map[string]any) error {
-	if a.Mode != "image" || (a.Quality == "" && a.ImageResolution == "" && lenAnySlice(refs["referenceImages"]) != 1) {
+func (s *Service) normalizeCloudAgentImageOptions(a *cloudAgentMediaArgs, refs map[string]any, draft contract.Options) error {
+	ratioRequested := a.ChannelID != "" && tack2aiRatio.MatchString(a.Size)
+	if a.Mode != "image" || (!ratioRequested && a.Quality == "" && a.ImageResolution == "" && lenAnySlice(refs["referenceImages"]) != 1) {
 		return nil
 	}
 	var spec CapabilitySpec
+	var ratioProfile *ImageCapabilityConfig
 	defaults := map[string]any{}
 	if a.LogicalModelID != "" {
 		snapshot, err := s.routeCatalogSnapshot()
@@ -210,10 +208,46 @@ func (s *Service) normalizeCloudAgentImageOptions(a *cloudAgentMediaArgs, refs m
 			return err
 		}
 		applyChannelCapabilityDefaults(defaults, "image", profile)
+		if ratioRequested && item.Protocol == "tack2ai-image" && profile.Image != nil && profile.Image.Size.Parameter == "none" {
+			ratioProfile = profile.Image
+		}
 	}
 	if normalizeCapability(spec.Capability) != "image" {
 		return ModelCapabilityNotSupported("所选模型与图片生成能力不匹配")
 	}
+	normalizeCloudAgentImageHints(a, refs, spec, defaults)
+	applyCloudAgentMediaDraftOptions(a, draft)
+	if ratioProfile != nil {
+		return bindCloudAgentTack2AIAspectRatio(a, ratioProfile)
+	}
+	return nil
+}
+
+// 生成工具只公开 size。仅在通用尺寸关闭且协议明确声明该比例时，才改用独立画幅字段。
+func bindCloudAgentTack2AIAspectRatio(a *cloudAgentMediaArgs, profile *ImageCapabilityConfig) error {
+	for _, p := range profile.Parameters {
+		if p.Name != "aspectRatio" || p.Binding != "providerOptions.tack2ai-image.aspectRatio" || !p.IsEnabled() || len(p.Values) == 0 || !p.Accepts(a.Size) {
+			continue
+		}
+		parameters := map[string]any{}
+		if a.ImageParameters != "" && (json.Unmarshal([]byte(a.ImageParameters), &parameters) != nil || parameters == nil) {
+			return cloudAgentFieldError("size", "invalid_value", "已有图片生成参数无效，无法设置画幅")
+		}
+		if existing, ok := parameters[p.Name]; ok && existing != a.Size {
+			return cloudAgentFieldError("size", "invalid_value", "所选画幅与已有图片比例冲突，请保留原比例或在审批时调整")
+		}
+		parameters[p.Name] = a.Size
+		raw, err := json.Marshal(parameters)
+		if err != nil {
+			return err
+		}
+		a.BoundAspectRatio, a.Size, a.ImageParameters = a.Size, "", string(raw)
+		break
+	}
+	return nil
+}
+
+func normalizeCloudAgentImageHints(a *cloudAgentMediaArgs, refs map[string]any, spec CapabilitySpec, defaults map[string]any) {
 	if resolution, declared := spec.Options["imageResolution"]; declared {
 		if _, hasQuality := spec.Options["quality"]; !hasQuality && !a.ConfigurationChange.includes("quality") && a.ImageResolution == "" && a.Quality != "" && matchOptionConstraint("imageResolution", resolution, a.Quality) {
 			// Old callers sometimes put a declared resolution in quality. Accept
@@ -234,12 +268,12 @@ func (s *Service) normalizeCloudAgentImageOptions(a *cloudAgentMediaArgs, refs m
 				// 像素预设自带分辨率；继承画幅时只能在同一档位内转换，不能降到目录默认档。
 				if preset, ok := declaredImageSizePreset(spec.ImageSize.Presets, a.Size, "", ""); ok && strings.EqualFold(a.Size, preset.Size) {
 					if normalizeDeclaredImageRatio(preset.Ratio) == normalizeDeclaredImageRatio(ratio) {
-						return nil
+						return
 					}
 					if inherited, ok := declaredImageSizePreset(spec.ImageSize.Presets, ratio, preset.Tier, ""); ok {
 						a.Size = inherited.Size
 					}
-					return nil
+					return
 				}
 			}
 			// 与能力准入共用预设及默认档位，避免将像素型模型的 size 留成比例字符串。
@@ -247,7 +281,6 @@ func (s *Service) normalizeCloudAgentImageOptions(a *cloudAgentMediaArgs, refs m
 			a.Size = stringValue(intent.Options["size"])
 		}
 	}
-	return nil
 }
 
 // Preserve the source's aspect ratio for a single-image edit when the model

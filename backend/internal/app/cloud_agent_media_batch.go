@@ -377,6 +377,23 @@ type cloudAgentMediaBatchPrepared struct {
 	model string
 }
 
+// 批量审批卡只有一组公共选项。仅在每条都为同一模型绑定了相同画幅和规格时回显转换后的参数。
+func applyCloudAgentBatchAspectRatio(args *cloudAgentMediaBatchArgs, prepared []cloudAgentMediaBatchPrepared) bool {
+	if args.Mode != "image" || args.Size == "" {
+		return false
+	}
+	first := prepared[0].plan.Args
+	for _, entry := range prepared {
+		a := entry.plan.Args
+		if a.BoundAspectRatio != args.Size || a.ChannelID != args.ChannelID || a.ChannelModelKey != args.ChannelModelKey ||
+			a.ImageParameters != first.ImageParameters || a.ImageResolution != first.ImageResolution || a.Quality != first.Quality {
+			return false
+		}
+	}
+	args.Size, args.ImageResolution, args.ImageParameters = first.Size, first.ImageResolution, first.ImageParameters
+	return true
+}
+
 // requestCloudAgentMediaBatchApproval 逐条做无扣费准入，建好草稿节点后发出一张审批卡。
 func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecution, state *cloudAgentRuntime, call cloudAgentCall) error {
 	args, err := decodeCloudAgentMediaBatchArgs(call.Function.Arguments)
@@ -507,6 +524,13 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 	} else if len(raw) > cloudAgentMediaBatchStateLimit {
 		return s.cloudAgentMediaError(run, state, "admission", false, false, cloudAgentFieldError("items", "item_count", "本批条目的提示词合计过长，请拆成两批"))
 	}
+	if applyCloudAgentBatchAspectRatio(&args, prepared) {
+		raw, err := json.Marshal(args)
+		if err != nil {
+			return err
+		}
+		call.Function.Arguments = string(raw)
+	}
 	preview := cloudAgentMediaBatchApprovalPreview(batch, prepared)
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
@@ -540,6 +564,7 @@ func (s *Service) requestCloudAgentMediaBatchApproval(run *model.CloudAgentExecu
 			}
 		}
 		state.MediaBatch = batch
+		state.Calls[state.CallIndex] = call
 		state.Approval = &cloudAgentApproval{ID: approvalID, Call: call, CallHash: cloudAgentApprovalCallHash(call), Preview: preview, ModelName: batch.ModelName}
 		state.PiResumePrompt = ""
 		current.Status = "waiting_approval"

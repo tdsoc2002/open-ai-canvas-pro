@@ -41,6 +41,9 @@ export function CanvasAgentImageApprovalSettings({
     const config = useMemo(() => ({ ...effective, channels: effective.channels.filter((channel) => channel.scope === "system" || channel.id === PUBLIC_MODEL_CATALOG_ID) }), [effective]);
     const settings = agentMediaSettings(value || initial);
     const model = agentApprovalModel(config, settings);
+    const extensions = parseImageParameters(settings.imageParameters);
+    const size = settings.size || (typeof extensions.aspectRatio === "string" ? extensions.aspectRatio : "");
+    const spec = [size, settings.imageResolution !== "auto" ? settings.imageResolution : "", settings.quality].filter(Boolean).join(" · ");
     const requirements: ModelRequirements = {
         capability: "image",
         input: { textCount: 1, imageCount: initial.referenceNodeIds.length, videoCount: 0, audioCount: 0, characterCount: 0 },
@@ -53,10 +56,9 @@ export function CanvasAgentImageApprovalSettings({
         if (!profile) return;
         // AgentMediaSettings carries these hidden controls only in JSON. Promote
         // them before adaptation, then restore the target model's typed values.
-        const hidden = parseImageParameters(settings.imageParameters);
         const normalized = preserveImageSettings(
             profile,
-            { ...settings, count: hidden.count === undefined ? undefined : String(hidden.count), transparentBackground: hidden.transparentBackground === undefined ? undefined : String(hidden.transparentBackground) },
+            { ...settings, count: extensions.count === undefined ? undefined : String(extensions.count), transparentBackground: extensions.transparentBackground === undefined ? undefined : String(extensions.transparentBackground) },
             resolveModelRequestConfig(config, next).interfaceType,
         );
         let imageParameters = approvalImageParameters(normalized.imageParameters);
@@ -122,9 +124,11 @@ export function CanvasAgentImageApprovalSettings({
                     {t("canvasA.approval.modelUnavailable")}
                 </p>
             )}
-            <p className="text-xs" style={{ color: theme.node.text }}>
-                {t("canvasA.approval.spec", { spec: [settings.size, settings.imageResolution && settings.imageResolution !== "auto" ? settings.imageResolution : "", settings.quality].filter(Boolean).join(" · ") })}
-            </p>
+            {spec ? (
+                <p className="text-xs" style={{ color: theme.node.text }}>
+                    {t("canvasA.approval.spec", { spec })}
+                </p>
+            ) : null}
         </fieldset>
     );
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -421,12 +422,12 @@ func resolveImageParameterValues(parameters []protocol.ImageParameter, values ma
 			allowed[p.Name] = p
 		}
 	}
-	for name, value := range values {
+	for _, name := range slices.Sorted(maps.Keys(values)) {
 		p, ok := allowed[name]
 		if !ok {
 			return nil, imageParameterAdmissionError(name, "unsupported_value", "当前图片模型未启用参数："+name)
 		}
-		value = imageParameterValue(p, value)
+		value := imageParameterValue(p, values[name])
 		if !p.Accepts(value) {
 			return nil, imageParameterAdmissionError(p.Name, "unsupported_value", imageParameterUnsupportedMessage(p))
 		}
