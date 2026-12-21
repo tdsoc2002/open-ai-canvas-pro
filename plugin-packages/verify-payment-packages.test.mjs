@@ -21,6 +21,30 @@ test("canonical payment packages pass all six platform checks", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("payment archives require a matching nonempty manifest", async (t) => {
+  const tmp = await mkdtemp(join(tmpdir(), "yingce-payment-manifest-"));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const id = "official-payment-wechat-native";
+  const manifest = join(tmp, id, "manifest.json");
+  const archive = join(tmp, id + ".yingce-plugin");
+  await cp(join(root, script), join(tmp, script));
+  await mkdir(join(tmp, id, "backend"), { recursive: true });
+  await cp(join(root, id, "backend/provider"), join(tmp, id, "backend/provider"));
+  await cp(join(root, id + ".yingce-plugin"), archive);
+  const reject = () => {
+    const result = verify(tmp, ["linux", "amd64"]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /manifest\.json/);
+  };
+  await writeFile(manifest, "");
+  reject();
+  await cp(join(root, "official-payment-epay/manifest.json"), manifest);
+  reject();
+  await cp(join(root, id, "manifest.json"), manifest);
+  execFileSync("zip", ["-q", "-d", archive, "manifest.json"]);
+  reject();
+});
+
 test("an explicit payment smoke test cannot silently skip a different host OS", () => {
   const target = process.platform === "linux" ? "darwin" : "linux";
   const result = verify(root, [target, "amd64"], true);
@@ -38,17 +62,20 @@ test("payment smoke checks one complete invalid_request response in any field or
   await writeFile(join(tmp, "main.go"), 'package main\nimport "os"\nfunc main(){os.Stdout.WriteString(os.Getenv("PAYMENT_TEST_RESPONSE"))}\n');
   execFileSync("go", ["build", "-o", "backend/provider", "main.go"], { cwd: tmp, env: { ...process.env, GOOS: os, GOARCH: arch, CGO_ENABLED: "0" } });
   await cp(join(tmp, "backend/provider"), join(tmp, tag));
-  execFileSync("zip", ["-q", "-0", "fixture.zip", "backend/provider", tag], { cwd: tmp });
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !entry.name.startsWith("official-payment-")) continue;
-    await cp(join(tmp, "backend"), join(tmp, entry.name, "backend"), { recursive: true });
-    await cp(join(tmp, "fixture.zip"), join(tmp, entry.name + ".yingce-plugin"));
+    const dir = join(tmp, entry.name);
+    await cp(join(tmp, "backend"), join(dir, "backend"), { recursive: true });
+    await cp(join(root, entry.name, "manifest.json"), join(dir, "manifest.json"));
+    execFileSync("zip", ["-q", "-0", join(tmp, entry.name + ".yingce-plugin"), "manifest.json", "backend/provider", tag], { cwd: dir });
   }
   for (const value of ['{"code":"invalid_request", "message":"wrong, \\"input\\" \\u0026", "ok":false}\n', '{"ok":false,"code":"invalid_request"}']) {
     const valid = verify(tmp, [os, arch], true, value);
     assert.equal(valid.status, 0, valid.stderr);
   }
   for (const value of [
+    '{"code":"invalid_request"}',
+    '{"ok":null,"code":"invalid_request"}',
     '{"ok":true,"code":"invalid_request"}',
     '{"ok":false,"code":"invalid_request",}',
     '{"ok":false,"code":"invalid_request","ok":false}',

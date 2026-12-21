@@ -118,7 +118,10 @@ verify_packaged_file() {
   relative_path=$2
   source_file=$3
   archived_file=$4
-  unzip -p "$package_file" "$relative_path" >"$archived_file"
+  if ! unzip -p "$package_file" "$relative_path" >"$archived_file"; then
+    echo "cannot read $relative_path from $package_file" >&2
+    return 1
+  fi
   if ! cmp -s "$source_file" "$archived_file"; then
     echo "$relative_path in $package_file differs from the directory file" >&2
     return 1
@@ -166,6 +169,12 @@ for package_id in official-payment-wechat-native official-payment-alipay-page of
   fi
 
   verify_platform_magic "$provider" "$expected_goos" "$expected_goarch"
+  manifest="$root_dir/$package_id/manifest.json"
+  if [ ! -s "$manifest" ]; then
+    echo "missing or empty $manifest" >&2
+    exit 1
+  fi
+  verify_packaged_file "$package_file" manifest.json "$manifest" "$temporary_dir/$package_id-manifest.json"
   verify_packaged_file "$package_file" backend/provider "$provider" "$temporary_dir/$package_id-provider"
 
   test -f "$backend_dir/$expected_artifact"
