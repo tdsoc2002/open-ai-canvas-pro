@@ -42,7 +42,7 @@
 | `create.contentTypeTemplate` | `{"$if":{"condition":{"$gt":[{"$len":{"$ref":"request.images"}},0]},"then":"multipart/form-data","else":"application/json"}}` |
 | `create.files[0].name` | `"image"` |
 | `create.files[0].source` | `{"$if":{"condition":{"$eq":[{"$len":{"$filter":{"from":{"$ref":"request.images"},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}}},1]},"then":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}},"else":null}}` |
-| `create.files[0].filename` | `"image.png"` |
+| `create.files[0].filename` | `{"$first":{"$map":{"from":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}},"as":"media","in":{"$if":{"condition":{"$in":[{"$lower":{"$trim":{"$first":{"$split":[{"$coalesce":[{"$ref":"media.mimeType"},{"$dataMime":{"$ref":"media.dataUrl"}}]},";"]}}}},["image/png","image/jpeg","image/webp","image/gif"]]},"then":{"$concat":["image.",{"$at":[{"$split":[{"$lower":{"$trim":{"$first":{"$split":[{"$coalesce":[{"$ref":"media.mimeType"},{"$dataMime":{"$ref":"media.dataUrl"}}]},";"]}}}},"/"]},1]}]},"else":null}}}}}` |
 | `create.files[1].name` | `"image[]"` |
 | `create.files[1].source` | `{"$if":{"condition":{"$gt":[{"$len":{"$filter":{"from":{"$ref":"request.images"},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}}},1]},"then":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}},"else":null}}` |
 | `create.files[2].name` | `"mask"` |
@@ -101,7 +101,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "openai-images",
   "name": "OpenAI Images",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "author": "OpenAI / 乐见画布",
   "description": "OpenAI Images 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
@@ -350,7 +350,107 @@
                   "else": null
                 }
               },
-              "filename": "image.png"
+              "filename": {
+                "$first": {
+                  "$map": {
+                    "from": {
+                      "$filter": {
+                        "from": {
+                          "$sortByOrder": {
+                            "$ref": "request.images"
+                          }
+                        },
+                        "as": "media",
+                        "where": {
+                          "$ne": [
+                            {
+                              "$ref": "media.role"
+                            },
+                            "mask"
+                          ]
+                        }
+                      }
+                    },
+                    "as": "media",
+                    "in": {
+                      "$if": {
+                        "condition": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$first": {
+                                    "$split": [
+                                      {
+                                        "$coalesce": [
+                                          {
+                                            "$ref": "media.mimeType"
+                                          },
+                                          {
+                                            "$dataMime": {
+                                              "$ref": "media.dataUrl"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      ";"
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            [
+                              "image/png",
+                              "image/jpeg",
+                              "image/webp",
+                              "image/gif"
+                            ]
+                          ]
+                        },
+                        "then": {
+                          "$concat": [
+                            "image.",
+                            {
+                              "$at": [
+                                {
+                                  "$split": [
+                                    {
+                                      "$lower": {
+                                        "$trim": {
+                                          "$first": {
+                                            "$split": [
+                                              {
+                                                "$coalesce": [
+                                                  {
+                                                    "$ref": "media.mimeType"
+                                                  },
+                                                  {
+                                                    "$dataMime": {
+                                                      "$ref": "media.dataUrl"
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              ";"
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "/"
+                                  ]
+                                },
+                                1
+                              ]
+                            }
+                          ]
+                        },
+                        "else": null
+                      }
+                    }
+                  }
+                }
+              }
             },
             {
               "name": "image[]",

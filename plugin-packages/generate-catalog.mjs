@@ -97,9 +97,17 @@ function add(spec) {
 
 add(klingV4Spec({ ref, omit, coalesce, addNumbers, multiply, map, filter, eq, ne, gt, gte, lte, and, len, trim, at, conditional, first, sorted }));
 
+const openAIEditSources = filter(sorted(ref("request.images")), "media", ne(ref("media.role"), "mask"));
+const openAIEditSourceCount = len(filter(ref("request.images"), "media", ne(ref("media.role"), "mask")));
+const openAIEditMime = lower(trim(first(split(coalesce(ref("media.mimeType"), { $dataMime: ref("media.dataUrl") }), ";"))));
+const openAIEditFilename = first(map(openAIEditSources, "media", conditional(
+  { $in: [openAIEditMime, ["image/png", "image/jpeg", "image/webp", "image/gif"]] },
+  { $concat: ["image.", at(split(openAIEditMime, "/"), 1)] }
+)));
+
 add({
   id: "openai-images", providerId: "openai-image", name: "OpenAI Images", vendor: "OpenAI", capability: "image",
-  version: "2.2.3",
+  version: "2.2.4",
   baseUrl: "https://api.openai.com", auth: bearer,
   params: imageParams.map((parameter) => parameter[0] === "resolution"
     ? ["resolution", "string", false, "size", "仅用于宿主选择像素尺寸与计价，不发送独立 resolution 字段。"]
@@ -121,8 +129,8 @@ add({
     contentType: "application/json",
     contentTypeTemplate: conditional(gt(len(ref("request.images")), 0), "multipart/form-data", "application/json"),
     files: [
-      { name: "image", source: conditional(eq(len(filter(ref("request.images"), "media", ne(ref("media.role"), "mask"))), 1), filter(sorted(ref("request.images")), "media", ne(ref("media.role"), "mask"))), filename: "image.png" },
-      { name: "image[]", source: conditional(gt(len(filter(ref("request.images"), "media", ne(ref("media.role"), "mask"))), 1), filter(sorted(ref("request.images")), "media", ne(ref("media.role"), "mask"))) },
+      { name: "image", source: conditional(eq(openAIEditSourceCount, 1), openAIEditSources), filename: openAIEditFilename },
+      { name: "image[]", source: conditional(gt(openAIEditSourceCount, 1), openAIEditSources) },
       { name: "mask", source: first(filter(sorted(ref("request.images")), "media", eq(ref("media.role"), "mask"))), filename: "mask.png" }
     ],
     body: {

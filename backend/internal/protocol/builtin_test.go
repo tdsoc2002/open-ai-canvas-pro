@@ -575,6 +575,36 @@ func TestOpenAIImagesEditUsesMultipartFiles(t *testing.T) {
 	}
 }
 
+func TestOpenAIImagesSingleEditFilenameMatchesSource(t *testing.T) {
+	adapter := officialPackageAdapter(t, "openai-images.yingce-plugin", "openai-image")
+	for _, tc := range []struct {
+		name, mimeType, dataURL, want string
+	}{
+		{"jpeg", "image/jpeg", "", "image.jpeg"},
+		{"webp", "", "data:image/webp;base64,aW1hZ2U=", "image.webp"},
+		{"png", "image/png", "", "image.png"},
+		{"gif", "image/gif", "", "image.gif"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := MediaReference{Role: "edit_source", MIMEType: tc.mimeType, DataURL: tc.dataURL, Name: "source.png", Order: 1}
+			if source.DataURL == "" {
+				source.URL = "https://cdn.example/source"
+			}
+			spec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+				Model: "gpt-image-2.5", Prompt: "edit the cup",
+				Images: []MediaReference{{Role: "mask", MIMEType: "image/png", URL: "https://cdn.example/mask.png"}, source},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(spec.Files) != 2 || spec.Files[0].Name != "image" || spec.Files[0].Filename != tc.want ||
+				spec.Files[1].Name != "mask" || spec.Files[1].Filename != "mask.png" {
+				t.Fatalf("expected %s and mask.png, got %#v", tc.want, spec.Files)
+			}
+		})
+	}
+}
+
 func TestOpenAIImagesGenerationStaysJSONWithoutReferences(t *testing.T) {
 	adapter := officialPackageAdapter(t, "openai-images.yingce-plugin", "openai-image")
 	spec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: "gpt-image-2.5", Prompt: "a red apple"}})
