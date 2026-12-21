@@ -190,7 +190,8 @@ func (r *Repository) RetryTaskWithBilling(userID string, prepared *model.Task, o
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&task, "id = ? AND user_id = ?", taskID, userID).Error; err != nil {
 			return err
 		}
-		if task.Status != model.TaskStatusFailed && task.Status != model.TaskStatusCancelled {
+		// 等待锁期间，另一请求可能已重试且再次失败。上一轮的预检不能授权本轮。
+		if task.RouteRun != prepared.RouteRun || (task.Status != model.TaskStatusFailed && task.Status != model.TaskStatusCancelled) {
 			return ErrTaskNotRetryable
 		}
 		if task.BillingOrderID != "" {
@@ -233,7 +234,8 @@ func (r *Repository) RetryTaskWithBilling(userID string, prepared *model.Task, o
 			"provider_request_id": "", "poll_stage": "", "next_poll_at": nil,
 			"provider_cancel_status": "", "provider_cancel_error": "", "provider_cancel_attempts": 0,
 			"provider_cancel_requested_at": nil, "provider_cancelled_at": nil, "provider_cancel_next_check_at": nil,
-			"route_run":                 gorm.Expr("route_run + ?", 1),
+			// 历史直连任务的首次执行为 0。已锁定任务并通过重试校验，新一轮从 2 起算。
+			"route_run":                 max(task.RouteRun, 1) + 1,
 			"logical_model_revision_id": prepared.LogicalModelRevisionID, "route_id": prepared.RouteID,
 			"channel_model_id": prepared.ChannelModelID, "input_json": prepared.InputJSON, "protocol_binding_json": prepared.ProtocolBindingJSON,
 			"model": prepared.Model, "provider": prepared.Provider,

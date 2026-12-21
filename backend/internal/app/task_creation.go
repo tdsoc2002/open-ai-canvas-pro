@@ -229,12 +229,12 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		task.GenerationID = req.admission.GenerationID
 		task.ApprovalID = req.admission.ApprovalID
 	}
+	task.RouteRun = 1
 	if routed != nil {
 		task.LogicalModelID = routed.LogicalModel.ID
 		task.LogicalModelRevisionID = routed.Revision.ID
 		task.RouteID = routed.Route.ID
 		task.ChannelModelID = routed.ChannelModel.ID
-		task.RouteRun = 1
 		task.Model = routed.LogicalModel.Code
 		task.Provider = "managed"
 	}
@@ -338,7 +338,12 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	go s.recordActivity(userID, "task", 1)
+	// SQLite 的后台统计写入可能落在下一次领取任务的读写之间，使该事务无法升级为写事务。
+	if s.repo.Dialect() == "sqlite" {
+		s.recordActivity(userID, "task", 1)
+	} else {
+		go s.recordActivity(userID, "task", 1)
+	}
 	_ = s.log(userID, task.ID, "info", "任务已进入队列", "")
 	if req.admission == nil {
 		// 用户直接在节点上生成时，关闭 Agent 对同一节点仍在等待的生成审批。

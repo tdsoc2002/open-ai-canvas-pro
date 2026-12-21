@@ -22,10 +22,12 @@ const storage = { getItem: async () => null, setItem: async () => {}, removeItem
 mock.module("@/lib/localforage-storage", () => ({ localForageStorage: storage, localForageStorageForScope: () => storage }));
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { renderToStaticMarkup } = await import("react-dom/server");
 const { MemoryRouter } = await import("react-router");
 const antd = await import("antd");
 const errors: string[] = [];
-const app = { message: { error: (v: string) => errors.push(v), warning: (v: string) => errors.push(v), success() {} }, modal: {} };
+const notices: React.ReactNode[] = [];
+const app = { message: { error: (v: string) => errors.push(v), warning: (v: string) => errors.push(v), success: (content: React.ReactNode) => notices.push(content) }, modal: {} };
 mock.module("antd", () => ({ ...antd, App: { useApp: () => app } }));
 const stores = await import("../../src/stores/use-config-store");
 let config: AiConfig;
@@ -38,7 +40,7 @@ mock.module("@/services/api/workbench", () => ({
     listWorkbenchTasks: async () => [],
     createWorkbenchTask: async (input: Parameters<typeof api.createWorkbenchTask>[0]) => {
         requests.push(input);
-        throw new Error("transport boundary reached");
+        return { id: "workbench-video", status: "queued" };
     },
 }));
 const quoteApi = await import("../../src/services/api/logical-models");
@@ -70,7 +72,7 @@ const { useCreationPreferencesStore } = await import("../../src/stores/use-creat
 const { useUserStore } = await import("../../src/stores/use-user-store");
 const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
 const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbench-page");
-useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true } });
+useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true, taskCenterEnabled: true } });
 try {
     for (const supportedAudio of [false, true]) {
         const protocol = "newapi-channel-2";
@@ -137,6 +139,9 @@ try {
             assert.equal(quote.intent.options.size, expected.ratio);
             assert.equal(quote.intent.options.vquality, expected.resolution);
             assert.equal(quote.intent.options.videoGenerateAudio, supportedAudio ? true : undefined);
+            // AppProviders 在 RouterProvider 外面显示消息。
+            assert.equal(notices.length, 1);
+            assert.match(renderToStaticMarkup(notices.pop()), /href="\/tasks">查看创作历史/);
         } finally {
             await act(async () => root.unmount());
             host.remove();

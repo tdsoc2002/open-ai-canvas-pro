@@ -13,6 +13,20 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestSQLiteCanvasTaskActivityReadyAfterAdmission(t *testing.T) {
+	s, db, root := reliableAgentRoot(t)
+	var total int64
+	if err := db.Model(&model.UserDailyActivity{}).Where("user_id = ?", "user").Select("COALESCE(SUM(task_count), 0)").Scan(&total).Error; err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("expected the accepted canvas task to be recorded once before the next write, got %d", total)
+	}
+	if err := s.CancelCloudAgent(t.Context(), "user", root.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWorkbenchKindFromTaskInputRequiresWorkbenchMetadataAndMatchingTaskType(t *testing.T) {
 	input := map[string]any{
 		"mode":     "image",

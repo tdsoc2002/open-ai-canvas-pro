@@ -126,7 +126,19 @@ func taskBillingTaskIDs(tasks []model.Task) []string {
 	return ids
 }
 
+// 被接管的任务可能在准备路由时发现上一轮已发出但无回执。保留内部阶段供排查，
+// 前台使用已有待确认状态，避免把它当作未提交的普通失败再付费。
+func taskStageForOutput(task *model.Task, diagnostic *model.TaskExecutionDiagnostic) string {
+	if task.Status == model.TaskStatusFailed && diagnostic != nil && diagnostic.Phase == "preparation" && diagnostic.SubmissionOutcome == "unknown" && diagnostic.RetryClass == "reconcile_submission" {
+		return "submission_unknown"
+	}
+	return task.Stage
+}
+
 func taskSummaryForOutput(task model.Task) TaskSummary {
+	if task.Status == model.TaskStatusFailed {
+		task.Stage = taskStageForOutput(&task, taskExecutionDiagnostic(&task))
+	}
 	hint := tencentVODVideoHint(task.Error)
 	errorCode := ""
 	if hint == vodPromptHint || isContentModerationFailure(task.Error) {
@@ -356,6 +368,7 @@ func truncateRunes(value string, limit int) string {
 func taskForOutput(task model.Task) *model.Task {
 	task.CanRecoverMedia = task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed && task.MediaStage != "partial"
 	task.Diagnostic = taskExecutionDiagnostic(&task)
+	task.Stage = taskStageForOutput(&task, task.Diagnostic)
 	task.InputJSON = publicTaskInputJSON(task.InputJSON)
 	submission := canvasSubmissionFromInput(task.InputJSON)
 	task.ClientOperationID, task.ServerDelivery = submission.OperationID, submission.ServerDelivery

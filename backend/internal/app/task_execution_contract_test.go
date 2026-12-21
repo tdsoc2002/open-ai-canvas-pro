@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
@@ -105,6 +106,90 @@ func TestTaskCancellationPersistsFirstSourceAndDiagnostic(t *testing.T) {
 	diagnostic := taskExecutionDiagnostic(stored)
 	if stored.CancellationSource != model.TaskCancellationParentFailed || stored.CancellationRequestedAt == nil || diagnostic == nil || diagnostic.Phase != "cancellation" || diagnostic.SubmissionOutcome != "not_submitted" || diagnostic.TaskSubmitted {
 		t.Fatalf("cancellation lost facts: %+v %+v", stored, diagnostic)
+	}
+}
+
+func TestDirectTaskRetryStartsDistinctAttemptAfterRejection(t *testing.T) {
+	for _, initialRun := range []int{0, 1} {
+		s, db, _, _ := creationTestService(t)
+		task, err := s.CreateTask("user", creationTextRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(task).Updates(map[string]any{"route_run": initialRun, "attempts": 1, "status": model.TaskStatusFailed}).Error; err != nil {
+			t.Fatal(err)
+		}
+		first := &model.RouteAttempt{ID: newID(), TaskID: task.ID, RouteRun: initialRun, AttemptNumber: 1, DispatchState: "rejected_no_job"}
+		if err := s.repo.CreateRouteAttempt(first); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.repo.RefundBillingOrder(task.BillingOrderID, "upstream rejected"); err != nil {
+			t.Fatal(err)
+		}
+		retried, err := s.RetryTask(task.UserID, task.ID)
+		if err != nil || retried.BillingOrderID == task.BillingOrderID {
+			t.Fatalf("retry did not reserve a distinct order: %v", err)
+		}
+		claimed, err := s.repo.ClaimNextTask("worker", time.Minute)
+		if err != nil || claimed == nil || claimed.ID != task.ID || claimed.Attempts != 2 {
+			t.Fatalf("claim: %v", err)
+		}
+		next, err := s.beginTaskRouteAttempt(claimed)
+		if err != nil || next == nil || next.ID == first.ID || next.RouteRun <= initialRun || next.DispatchState != "not_sent" {
+			t.Fatalf("explicit retry from run %d needs a new attempt: %v", initialRun, err)
+		}
+		if err := s.markRouteAttemptDispatching(next); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.beginTaskRouteAttempt(claimed); !isRouteDispatchUncertain(err) {
+			t.Fatalf("a worker must not resend this retry after an ambiguous dispatch: %v", err)
+		}
+	}
+}
+
+func TestDirectTaskReclaimWithoutDispatchEvidenceStaysUncertain(t *testing.T) {
+	s, _, _, _ := creationTestService(t)
+	for _, run := range []int{0, 1} {
+		task := &model.Task{ID: newID(), Attempts: 2, RouteRun: run}
+		if _, err := s.beginTaskRouteAttempt(task); !isRouteDispatchUncertain(err) {
+			t.Fatalf("run %d without a dispatch record cannot be automatically resent: %v", run, err)
+		}
+	}
+}
+
+func TestRetryTaskRequiresConfirmedSubmissionAndMediaStateWithoutBilling(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	for _, state := range []string{"submission_unknown", "checkpoint_missing", "not_submitted"} {
+		t.Run(state, func(t *testing.T) {
+			task := model.Task{ID: state, UserID: "user", Type: "canvas_text", Operation: "text", Status: model.TaskStatusFailed, InputJSON: "{}", RouteRun: 1}
+			switch state {
+			case "submission_unknown":
+				task.Stage = "路由准备失败"
+				recordTaskDiagnostic(&task, "preparation", "preparation_failed", "unknown", "reconcile_submission", nil)
+			case "checkpoint_missing":
+				task.Type, task.Operation, task.MediaStage = "canvas_image", "text_to_image", "checkpoint_missing"
+			case "not_submitted":
+				task.Stage = "路由准备失败"
+				recordTaskDiagnostic(&task, "preparation", "preparation_failed", "not_submitted", "correct_input", nil)
+			}
+			if err := db.Create(&task).Error; err != nil {
+				t.Fatal(err)
+			}
+			retried, err := s.RetryTask(task.UserID, task.ID)
+			if state == "not_submitted" {
+				if err != nil || retried.Status != model.TaskStatusQueued || retried.RouteRun != 2 {
+					t.Fatalf("confirmed unsent task must remain retryable: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("unconfirmed task was requeued")
+			}
+			stored, err := s.repo.Task(task.ID)
+			if err != nil || stored.Status != task.Status || stored.RouteRun != task.RouteRun || stored.ExecutionDiagnosticJSON != task.ExecutionDiagnosticJSON || stored.MediaStage != task.MediaStage {
+				t.Fatalf("rejected retry changed original execution: %v", err)
+			}
+		})
 	}
 }
 

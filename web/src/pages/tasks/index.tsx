@@ -13,8 +13,7 @@ import { currentLocale, translate } from "@/i18n";
 import { MediaPreview } from "@/components/media-preview";
 import { PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
-import { CONTENT_MODERATION_ERROR_CODE, isContentModerationError } from "@/lib/generation-error";
-import { formatTaskKind, operationOptions } from "@/lib/generation-task-display";
+import { canRetryGenerationTask, formatTaskKind, operationOptions } from "@/lib/generation-task-display";
 import { buildVideoOperationPrompt } from "@/lib/prompts";
 import { backendProviderConfig, logicalModelIDForConfig } from "@/services/api/generation-task";
 
@@ -35,7 +34,7 @@ import { syncGenerationTaskToCanvasStore } from "@/lib/canvas/canvas-generation-
 import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import { resolveModelRequestConfig, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { modelOptionName, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { listProjects, type ProjectSummary } from "@/services/api/projects";
@@ -44,7 +43,7 @@ import { TaskGridCard } from "./task-grid-card";
 import { mergeTaskHistoryPage } from "./task-history";
 import { TaskGroupHeader, type TaskGroup } from "./task-group-header";
 import { TaskListRow } from "./task-list-row";
-import { formatModelName, getTaskCanvasContext, isTaskFailed, taskMediaKind } from "./task-shared";
+import { formatModelName, getTaskCanvasContext, isTaskFailed, taskAttentionReason, taskMediaKind } from "./task-shared";
 import type { TaskStatusFilter } from "./task-status-filter";
 import { Select } from "@/components/ui/base/select";
 
@@ -52,6 +51,7 @@ import "./tasks-page.css";
 
 type TaskKindFilter = "all" | ReturnType<typeof taskMediaKind>;
 type TaskViewMode = "list" | "grid";
+type TaskFormValues = CreateTaskInput & { operation: string };
 const taskKindTabs = [
     ["all", "filter.all"],
     ["image", "page.kindImage"],
@@ -107,7 +107,7 @@ function TaskHistory() {
     const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const isAdmin = useUserStore((state) => state.user?.role === "admin");
-    const [form] = Form.useForm<CreateTaskInput & { operation: string }>();
+    const [form] = Form.useForm<TaskFormValues>();
     const { view: viewPreferenceKey, group: groupPreferenceKey } = preferenceKeys();
     const [domainProjects, setDomainProjects] = useState<ProjectSummary[]>([]);
     const [loading, setLoading] = useState(false);
@@ -141,7 +141,6 @@ function TaskHistory() {
     const [{ tasks, nextCursor }, setHistory] = useState<GenerationTaskPage>({ tasks: [] });
     const [loadingMore, setLoadingMore] = useState(false);
     const syncedCanvasTaskIdsRef = useRef(new Set<string>());
-    const tasksRef = useRef<GenerationTask[]>([]);
     const canvasById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
     const domainProjectNameById = useMemo(() => new Map(domainProjects.map((item) => [item.project.id, item.project.name])), [domainProjects]);
     const projectOptions = useMemo(
@@ -219,7 +218,7 @@ function TaskHistory() {
     };
 
     const retryGroupTasks = async (key: string, items: GenerationTask[]) => {
-        const retryable = items.filter((task) => isTaskFailed(task) && task.errorCode !== CONTENT_MODERATION_ERROR_CODE && !isContentModerationError(task.error));
+        const retryable = items.filter(canRetryGenerationTask);
         if (!retryable.length) return;
         setRetryingGroup(key);
         try {
@@ -337,7 +336,7 @@ function TaskHistory() {
             await Promise.all([
                 queryGenerationTask(task.id)
                     .then((detail) => {
-                        if (request === detailRequest.current) setDetailTask(detail);
+                        if (request === detailRequest.current && Date.parse(detail.updatedAt) >= Date.parse(task.updatedAt)) setDetailTask(detail);
                     })
                     .catch(showError)
                     .finally(() => {
@@ -359,42 +358,48 @@ function TaskHistory() {
     );
 
     useEffect(() => {
-        tasksRef.current = tasks;
-    }, [tasks]);
+        void loadTasks(true);
+    }, [loadTasks]);
 
+    const hasActiveTasks = taskStats.active > 0;
     useEffect(() => {
         let stopped = false;
         let timer = 0;
-        const poll = async (initial = false) => {
-            const next = await loadTasks(initial);
-            if (stopped) return;
-            const items = next || tasksRef.current;
-            const hasActiveTasks = items.some((task) => task.status === "queued" || task.status === "running");
-            timer = window.setTimeout(() => void poll(false), document.hidden ? 60_000 : hasActiveTasks ? 10_000 : 60_000);
+        const schedule = () => {
+            timer = window.setTimeout(poll, !document.hidden && hasActiveTasks ? 10_000 : 60_000);
+        };
+        const poll = async () => {
+            await loadTasks(false);
+            if (!stopped) schedule();
         };
         const handleVisibility = () => {
             if (document.hidden) return;
             window.clearTimeout(timer);
-            void poll(false);
+            void poll();
         };
-        void poll(true);
+        schedule();
         document.addEventListener("visibilitychange", handleVisibility);
         return () => {
             stopped = true;
             window.clearTimeout(timer);
             document.removeEventListener("visibilitychange", handleVisibility);
         };
-    }, [loadTasks]);
+    }, [hasActiveTasks, loadTasks]);
 
     const runAction = async (id: string) => {
         setActingId(id);
         try {
             const currentTask = await queryGenerationTask(id);
-            const savingMedia = Boolean(currentTask.mediaStage);
-            const next = currentTask.status === "queued" || currentTask.status === "running" || currentTask.status === "succeeded" ? currentTask : savingMedia ? await recoverGenerationTaskMedia(id) : await retryGenerationTask(id);
+            if (isTaskFailed(currentTask) && !canRetryGenerationTask(currentTask)) {
+                void loadTasks(false);
+                message.warning(taskAttentionReason(currentTask));
+                return;
+            }
+            const savingMedia = currentTask.canRecoverMedia;
+            const next = !isTaskFailed(currentTask) ? currentTask : savingMedia ? await recoverGenerationTaskMedia(id) : await retryGenerationTask(id);
             setHistory((current) => ({ ...current, tasks: current.tasks.map((item) => (item.id === id ? next : item)) }));
             setDetailTask((current) => (current?.id === id ? { ...current, ...next } : current));
-            setStatusFilter("active");
+            setStatusFilter(next.status === "succeeded" ? "succeeded" : "active");
             setPage(1);
             message.success(next.status === "succeeded" ? t("library.tasks.page.taskCompleted") : savingMedia ? t("library.tasks.page.recoveringMedia") : t("library.tasks.page.taskQueued"));
         } catch (error) {
@@ -431,8 +436,7 @@ function TaskHistory() {
         }
     };
 
-    const submitTask = async () => {
-        const values = await form.validateFields();
+    const submitTask = async (values: TaskFormValues) => {
         setCreating(true);
         try {
             {
@@ -441,20 +445,21 @@ function TaskHistory() {
                     message.error(t("library.tasks.page.videoModelMissing"));
                     return;
                 }
-                const requestConfig = resolveModelRequestConfig(effectiveConfig, videoModel);
+                const requestConfig = { ...effectiveConfig, model: videoModel };
+                const logicalModelId = values.operation === "compare_versions" ? "" : logicalModelIDForConfig(requestConfig);
                 const task = await createGenerationTask({
                     projectId: values.projectId,
                     type: `video_${values.operation}`,
                     operation: values.operation,
                     prompt: values.prompt,
                     provider: values.operation === "compare_versions" ? "internal-agent" : "openai-compatible",
-                    model: values.operation === "compare_versions" ? "version-router" : requestConfig.model,
-                    ...(values.operation !== "compare_versions" && logicalModelIDForConfig(requestConfig) ? { logicalModelId: logicalModelIDForConfig(requestConfig) } : {}),
+                    model: values.operation === "compare_versions" ? "version-router" : modelOptionName(videoModel),
+                    ...(logicalModelId ? { logicalModelId } : {}),
                     input: {
                         source: "tasks-page",
                         mode: values.operation === "compare_versions" ? "workflow" : "video",
                         prompt: buildVideoOperationPrompt(values.operation, values.prompt, operationOptions.find((item) => item.value === values.operation)?.label || "其他视频操作"),
-                        config: values.operation === "compare_versions" ? undefined : backendProviderConfig(requestConfig),
+                        config: values.operation === "compare_versions" ? undefined : backendProviderConfig(requestConfig, "video"),
                         metadata: { videoEditOperation: values.operation },
                     },
                 });
@@ -474,6 +479,12 @@ function TaskHistory() {
 
     const detailContext = detailTask ? getTaskCanvasContext(detailTask, canvasById, domainProjectNameById) : null;
     const detailSummary = detailTask ? tasks.find((task) => task.id === detailTask.id) : undefined;
+    useEffect(() => {
+        // 列表不包含生成正文，任务状态推进后需要重新取得完整结果。
+        if (detailTask && detailSummary && detailTask.status !== detailSummary.status && Date.parse(detailSummary.updatedAt) > Date.parse(detailTask.updatedAt)) {
+            void openTaskDetail(detailSummary);
+        }
+    }, [detailTask, detailSummary, openTaskDetail]);
     // 计费和预览由列表摘要补充；详情返回时不能把已经存在的摘要字段清掉。
     const detailViewTask = detailTask
         ? {
@@ -696,16 +707,16 @@ function TaskHistory() {
                 title={t("library.tasks.create.title")}
                 open={createOpen}
                 onCancel={() => setCreateOpen(false)}
-                onOk={submitTask}
+                onOk={form.submit}
                 confirmLoading={creating}
                 okText={t("library.tasks.create.submit")}
                 destroyOnHidden={false}
             >
-                <Form form={form} layout="vertical" initialValues={{ operation: "text_to_video" }}>
+                <Form form={form} layout="vertical" initialValues={{ operation: "text_to_video" }} onFinish={submitTask}>
                     <Form.Item name="operation" label={t("library.tasks.create.operation")} rules={[{ required: true, message: t("library.tasks.create.operationRequired") }]}>
                         <Select appearance="field" options={operationOptions} />
                     </Form.Item>
-                    <Form.Item name="prompt" label={t("library.tasks.create.prompt")} rules={[{ required: true, message: t("library.tasks.create.promptRequired") }]}>
+                    <Form.Item name="prompt" label={t("library.tasks.create.prompt")} rules={[{ required: true, whitespace: true, message: t("library.tasks.create.promptRequired") }]}>
                         <Input.TextArea rows={5} placeholder={t("library.tasks.create.promptPlaceholder")} />
                     </Form.Item>
                     <Form.Item name="projectId" label={t("library.tasks.create.canvas")}>
@@ -790,7 +801,7 @@ function groupTasksByCanvas(tasks: GenerationTask[], canvasById: Map<string, { t
     const byKey = new Map<string, TaskGroup>();
     for (const task of tasks) {
         const context = getTaskCanvasContext(task, canvasById, projectNameById);
-        const key = `${context.projectName}\u0000${context.canvasName}`;
+        const key = task.projectId ? `canvas:${task.projectId}` : "unbound";
         let group = byKey.get(key);
         if (!group) {
             group = { key, title: context.canvasName, projectName: context.projectName, tasks: [] };

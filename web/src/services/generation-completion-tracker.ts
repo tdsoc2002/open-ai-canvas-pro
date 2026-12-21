@@ -1,36 +1,49 @@
 import { getActiveUserScope } from "@/lib/user-scope";
 import type { GenerationTask } from "@/services/api/task-center";
 
-type ActiveEntry = { scope: string; seenAt: number; firstSeenAt: number };
+type ActiveEntry = { scope: string; seenAt: number; firstSeenAt: number; updatedAt: number };
 
 const activeTasks = new Map<string, ActiveEntry>();
-const announcedTaskIds = new Set<string>();
+const recentTerminals = new Map<string, { scope: string; updatedAt: number; announced: boolean }>();
 const listeners = new Set<(task: GenerationTask) => void>();
-const MAX_ANNOUNCED = 500;
+const MAX_RECENT_TERMINALS = 500;
 
 /**
  * 所有读到任务状态的地方（创建、详情、列表、订阅）都汇到这里。只有本标签页见过排队/运行中的任务
  * 变成成功才算「刚完成」，每个任务只通知一次；打开历史列表时已经结束的任务不会补发提醒。
  */
 export function observeGenerationTaskStatus(task: GenerationTask | undefined | null) {
-    if (!task?.id) return;
+    if (!task?.id) return false;
     const now = Date.now();
     const scope = getActiveUserScope();
-    if (task.status === "queued" || task.status === "running") {
-        const previous = activeTasks.get(task.id);
-        activeTasks.set(task.id, { scope, seenAt: now, firstSeenAt: previous?.scope === scope ? previous.firstSeenAt : now });
-        return;
-    }
+    const updatedAt = Date.parse(task.updatedAt);
     const entry = activeTasks.get(task.id);
+    const last = recentTerminals.get(task.id);
+    // 重试与恢复沿用原 ID。上轮的列表可能在新一轮入队后才返回，旧进度也可能晚于结算到达。
+    if (entry?.scope === scope && entry.updatedAt > updatedAt) return false;
+    if (last?.scope === scope && last.updatedAt >= updatedAt) return false;
+    if (task.status === "queued" || task.status === "running") {
+        activeTasks.set(task.id, { scope, updatedAt, seenAt: now, firstSeenAt: entry?.scope === scope ? entry.firstSeenAt : now });
+        return false;
+    }
+    if (!entry || entry.scope !== scope) return false;
     activeTasks.delete(task.id);
-    if (task.status !== "succeeded" || !entry || entry.scope !== scope || announcedTaskIds.has(task.id)) return;
-    announcedTaskIds.add(task.id);
-    if (announcedTaskIds.size > MAX_ANNOUNCED) announcedTaskIds.delete(announcedTaskIds.values().next().value as string);
-    for (const listener of listeners) listener(task);
+    const announced = last?.scope === scope && last.announced;
+    recentTerminals.set(task.id, { scope, updatedAt, announced: announced || task.status === "succeeded" });
+    if (recentTerminals.size > MAX_RECENT_TERMINALS) recentTerminals.delete(recentTerminals.keys().next().value as string);
+    if (task.status === "succeeded" && !announced) {
+        for (const listener of listeners) listener(task);
+    }
+    return true;
 }
 
 export function observeGenerationTaskStatuses(tasks: readonly GenerationTask[]) {
-    for (const task of tasks) observeGenerationTaskStatus(task);
+    // 结算、退款都改变余额。同一批只刷新一次，不能在第一条终态时停止跟踪其余任务。
+    let settled = false;
+    for (const task of tasks) {
+        if (observeGenerationTaskStatus(task)) settled = true;
+    }
+    if (settled && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("wallet:updated"));
 }
 
 export function subscribeGenerationTaskSuccess(listener: (task: GenerationTask) => void) {

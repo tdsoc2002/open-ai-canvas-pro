@@ -1,3 +1,4 @@
+import { CONTENT_MODERATION_ERROR_CODE, isContentModerationError } from "@/lib/generation-error";
 import { workspaceTeamId } from "@/lib/workspace-routes";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
 
@@ -54,6 +55,14 @@ export function mediaDeliverySummary(status: TaskStatus | undefined, stage: Gene
 
 export function isGenerationTaskSubmissionUncertain(task: GenerationTaskDisplayTarget) {
     return task.stage === "submission_unknown";
+}
+
+export function canRetryGenerationTask(task?: GenerationTask) {
+    if (!task || (task.status !== "failed" && task.status !== "cancelled")) return false;
+    // 恢复已生成的文件不会重新向模型提交请求。
+    if (task.canRecoverMedia) return true;
+    if (task.mediaStage || task.billing?.status === "uncertain" || task.providerCancelStatus === "requested" || isGenerationTaskSubmissionUncertain(task)) return false;
+    return task.errorCode !== CONTENT_MODERATION_ERROR_CODE && !isContentModerationError(task.error);
 }
 
 function generationTaskSaving(task: GenerationTaskDisplayTarget) {

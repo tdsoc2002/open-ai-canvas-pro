@@ -551,7 +551,7 @@ function backendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media:
     } as T;
 }
 
-export function backendProviderConfig(config: AiConfig, mode: BackendGenerationMode = "image") {
+export function backendProviderConfig(config: AiConfig, mode: BackendGenerationMode) {
     assertModelGeneration(config, mode);
     return modelProviderConfig(config, mode);
 }

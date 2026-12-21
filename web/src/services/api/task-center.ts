@@ -399,7 +399,7 @@ export async function waitForCanvasTaskDelivery(completed: GenerationTask, signa
 
 /** 所有任务读取都汇入完成跟踪，生成完成提醒不依赖某个页面是否还在轮询。 */
 function observedTask(task: GenerationTask) {
-    observeGenerationTaskStatus(task);
+    observeGenerationTaskStatuses([task]);
     return task;
 }
 
@@ -413,7 +413,6 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
     type Entry = {
         listeners: Set<Listener>;
         latest?: GenerationTask;
-        observation?: Promise<void>;
         controller?: AbortController;
         retry?: ReturnType<typeof setTimeout>;
         failures: number;
@@ -426,13 +425,13 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
         for (const listener of entry.listeners) listener.onTask(task);
     };
     const observe = (id: string, entry: Entry) => {
-        if (entry.observation || !entry.listeners.size || entry.scope !== getActiveUserScope()) return;
+        if (entry.controller || !entry.listeners.size || entry.scope !== getActiveUserScope()) return;
         if (entry.latest && ["succeeded", "failed", "cancelled"].includes(entry.latest.status)) return;
         if (entry.retry) clearTimeout(entry.retry);
         entry.retry = undefined;
         const controller = new AbortController();
         entry.controller = controller;
-        entry.observation = (async () => {
+        void (async () => {
             const initial = await dependencies.queryTask(id, { signal: controller.signal });
             if (controller.signal.aborted) return;
             publish(entry, initial);
@@ -441,11 +440,12 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
                 initialTask: initial,
                 signal: controller.signal,
                 onTaskUpdate: (task) => {
+                    if (controller.signal.aborted) return;
                     entry.failures = 0;
                     publish(entry, task);
                 },
             });
-            publish(entry, terminal);
+            if (!controller.signal.aborted) publish(entry, terminal);
         })()
             .catch((error) => {
                 if (controller.signal.aborted || entry.scope !== getActiveUserScope() || isGenerationTaskTerminalError(error)) return;
@@ -453,7 +453,8 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
                 for (const listener of entry.listeners) listener.onUnavailable?.(error);
             })
             .finally(() => {
-                entry.observation = undefined;
+                if (entry.controller !== controller) return;
+                entry.controller = undefined;
                 if (controller.signal.aborted || !entry.listeners.size || entry.scope !== getActiveUserScope()) return;
                 if (entry.latest && ["succeeded", "failed", "cancelled"].includes(entry.latest.status)) return;
                 const delayMs = Math.min(30_000, 2_000 * 2 ** Math.min(entry.failures++, 4));
@@ -465,6 +466,16 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
     };
     let listening = false;
     return {
+        restart(task: GenerationTask) {
+            const entry = entries.get(task.id);
+            if (!entry || entry.scope !== getActiveUserScope()) return;
+            if (entry.latest && Date.parse(entry.latest.updatedAt) > Date.parse(task.updatedAt)) return;
+            entry.controller?.abort();
+            entry.controller = undefined;
+            entry.failures = 0;
+            publish(entry, task);
+            observe(task.id, entry);
+        },
         subscribe(ids: readonly string[], onTask: (task: GenerationTask) => void, onUnavailable?: (error: unknown) => void) {
             if (!listening && typeof window !== "undefined") {
                 window.addEventListener("online", reconnect);
@@ -526,20 +537,22 @@ export function queryTaskTextReplay(id: string, after = 0) {
     return http.get<TaskTextReplay>(`/tasks/${encodeURIComponent(id)}/text-deltas`, { params: { after } });
 }
 
+async function restartGenerationTask(id: string, action: "retry" | "recover-media") {
+    const session = captureUserSession();
+    const task = await http.post<GenerationTask>(`/tasks/${encodeURIComponent(id)}/${action}`);
+    assertCurrentUserSession(session);
+    observeGenerationTaskStatus(task);
+    generationTaskSubscriptionService.restart(task);
+    window.dispatchEvent(new CustomEvent("wallet:updated"));
+    return task;
+}
+
 export function retryGenerationTask(id: string) {
-    // 重试会在服务端预占/结算积分，与 cancel 对齐派发钱包事件，顶栏余额才不会停留在旧值。
-    return http.post<GenerationTask>(`/tasks/${encodeURIComponent(id)}/retry`).then((task) => {
-        const observed = observedTask(task);
-        window.dispatchEvent(new CustomEvent("wallet:updated"));
-        return observed;
-    });
+    return restartGenerationTask(id, "retry");
 }
 
 export function recoverGenerationTaskMedia(id: string) {
-    return http.post<GenerationTask>(`/tasks/${encodeURIComponent(id)}/recover-media`).then((task) => {
-        window.dispatchEvent(new CustomEvent("wallet:updated"));
-        return task;
-    });
+    return restartGenerationTask(id, "recover-media");
 }
 
 export function cancelGenerationTask(id: string) {
@@ -687,14 +700,8 @@ export async function waitForGenerationTask(id: string, options?: WaitForGenerat
                 await delay(intervalMs, options?.signal);
                 continue;
             }
-            if (task.status === "succeeded") {
-                window.dispatchEvent(new CustomEvent("wallet:updated"));
-                return task;
-            }
-            if (task.status === "failed" || task.status === "cancelled") {
-                window.dispatchEvent(new CustomEvent("wallet:updated"));
-                throw terminalTaskError(task);
-            }
+            if (task.status === "succeeded") return task;
+            if (task.status === "failed" || task.status === "cancelled") throw terminalTaskError(task);
             await delay(intervalMs, options?.signal);
         }
     } catch (error) {
@@ -801,7 +808,6 @@ async function waitForGenerationTaskTextEvents(id: string, options: WaitForGener
             if (terminalReceived) {
                 const completed = await queryGenerationTask(id, { signal: options.signal });
                 options.onTaskUpdate?.(completed);
-                window.dispatchEvent(new CustomEvent("wallet:updated"));
                 if (completed.status === "succeeded") return completed;
                 if (completed.status === "failed" || completed.status === "cancelled") throw terminalTaskError(completed);
             }

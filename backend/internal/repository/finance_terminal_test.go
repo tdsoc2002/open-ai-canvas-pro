@@ -338,6 +338,36 @@ func TestRetryTaskRejectsBeforeNewReservation(t *testing.T) {
 	}
 }
 
+func TestRetryTaskRejectsStaleRunAfterNextFailure(t *testing.T) {
+	db := newBillingTerminalDB(t, "sqlite")
+	repo := New(db)
+	order := seedBillingTerminalOrder(t, db, "stale-retry", model.BillingStatusRefunded, model.TaskStatusFailed)
+	prepared, err := repo.Task(order.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := repo.RetryTaskWithBilling(order.UserID, prepared, nil, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 另一请求仍持有前一轮的预检结果，新一轮已经失败并需要修改输入。
+	if err := db.Model(&model.Task{}).Where("id = ?", first.ID).Updates(map[string]any{"status": model.TaskStatusFailed, "error": "sensitive_words_detected"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	next := model.BillingOrder{ID: "later", UserID: order.UserID, TaskID: order.TaskID, IdempotencyKey: "later", Status: model.BillingStatusReserved, AmountMicrocredits: 100}
+	if _, err := repo.RetryTaskWithBilling(order.UserID, prepared, &next, 100); !errors.Is(err, ErrTaskNotRetryable) {
+		t.Fatalf("stale retry result: %v", err)
+	}
+	stored, err := repo.Task(order.TaskID)
+	if err != nil || stored.RouteRun != first.RouteRun || stored.Status != model.TaskStatusFailed || stored.Error != "sensitive_words_detected" {
+		t.Fatalf("new failure was overwritten: %v", err)
+	}
+	var count int64
+	if err := db.Model(&model.BillingOrder{}).Where("id = ?", next.ID).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("stale retry reserved a new order: count=%d err=%v", count, err)
+	}
+}
+
 func TestBillingTerminalConcurrencySQLite(t *testing.T) {
 	testBillingTerminalConcurrency(t, newBillingTerminalDB(t, "sqlite"))
 }

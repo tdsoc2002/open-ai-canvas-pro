@@ -180,6 +180,18 @@ func TestTaskClientContextPreservesCanvasNodeID(t *testing.T) {
 	}
 }
 
+func TestTaskOutputPreservesUnknownDispatchOnReclaim(t *testing.T) {
+	task := model.Task{ID: "reclaimed", Status: model.TaskStatusFailed, Stage: "路由准备失败"}
+	recordTaskDiagnostic(&task, "preparation", "preparation_failed", "unknown", "reconcile_submission", nil)
+	if taskForOutput(task).Stage != "submission_unknown" || taskSummaryForOutput(task).Stage != "submission_unknown" {
+		t.Fatal("上游受理结果未知时必须提示核对，不能引导直接重发")
+	}
+	recordTaskDiagnostic(&task, "preparation", "preparation_failed", "not_submitted", "correct_input", nil)
+	if taskForOutput(task).Stage != task.Stage || taskSummaryForOutput(task).Stage != task.Stage {
+		t.Fatal("请求未提交时应保留正常失败提示")
+	}
+}
+
 func TestTaskSummaryPreservesCanvasNodeWithoutExposingInput(t *testing.T) {
 	summary := taskSummaryForOutput(model.Task{
 		ID: "task-1", ProjectID: "project-1", Type: "canvas_image",

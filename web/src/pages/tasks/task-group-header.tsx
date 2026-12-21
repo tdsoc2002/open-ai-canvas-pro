@@ -2,7 +2,8 @@ import { FolderKanban, RotateCcw } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
 import type { GenerationTask } from "@/services/api/task-center";
-import { isTaskActive, isTaskFailed, isTaskRetryBlocked } from "./task-shared";
+import { canRetryGenerationTask } from "@/lib/generation-task-display";
+import { isTaskActive, isTaskFailed } from "./task-shared";
 
 export type TaskGroup = { key: string; title: string; projectName: string; tasks: GenerationTask[] };
 
@@ -10,10 +11,10 @@ export function TaskGroupHeader({ group, retrying = false, onRetryFailed }: { gr
     const { t } = useTranslation();
     const succeeded = group.tasks.filter((task) => task.status === "succeeded").length;
     const active = group.tasks.filter(isTaskActive).length;
-    const failed = group.tasks.filter((task) => isTaskFailed(task) && !isTaskRetryBlocked(task)).length;
+    const failed = group.tasks.filter(isTaskFailed);
     const parts = [
         active ? { key: "active", text: t("library.tasks.group.active", { count: active }) } : null,
-        failed ? { key: "failed", text: t("library.tasks.group.failed", { count: failed }), bad: true } : null,
+        failed.length ? { key: "failed", text: t("library.tasks.group.failed", { count: failed.length }), bad: true } : null,
         succeeded ? { key: "succeeded", text: t("library.tasks.group.succeeded", { count: succeeded }) } : null,
     ].filter((part): part is { key: string; text: string; bad?: boolean } => Boolean(part));
     return (
@@ -34,7 +35,7 @@ export function TaskGroupHeader({ group, retrying = false, onRetryFailed }: { gr
                       ))
                     : t("library.tasks.group.empty")}
             </span>
-            {failed ? (
+            {failed.some(canRetryGenerationTask) ? (
                 <button type="button" className="task-center-group-retry" disabled={retrying} onClick={onRetryFailed}>
                     <RotateCcw className={retrying ? "animate-spin" : undefined} aria-hidden="true" />
                     {retrying ? t("library.tasks.group.retrying") : t("library.tasks.group.retryFailed")}

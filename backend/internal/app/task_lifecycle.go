@@ -39,6 +39,9 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	if err != nil {
 		return nil, err
 	}
+	if task.MediaStage == "checkpoint_missing" {
+		return nil, BadAuthRequest("作品保存记录缺失，请联系管理员核对，不能直接重新生成")
+	}
 	if task.MediaRecoveryJSON != "" {
 		return nil, BadAuthRequest("作品已生成，请使用重试保存，不要重复生成")
 	}
@@ -50,6 +53,9 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	}
 	if task.Status != model.TaskStatusFailed && task.Status != model.TaskStatusCancelled {
 		return nil, errors.New("only failed or cancelled tasks can be retried")
+	}
+	if taskStageForOutput(task, taskExecutionDiagnostic(task)) == "submission_unknown" {
+		return nil, BadAuthRequest("上一次任务的提交结果尚未确认，请先核对结果，不能重复提交")
 	}
 	if task.ProviderCancelStatus == model.ProviderCancelStatusRequested {
 		return nil, BadAuthRequest("上游取消状态仍在确认中，请确认费用结果后再重试")

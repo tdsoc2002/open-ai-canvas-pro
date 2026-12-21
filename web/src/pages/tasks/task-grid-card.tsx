@@ -4,16 +4,15 @@ import { MediaPreview } from "@/components/media-preview";
 import { IconButton } from "@/components/ui/base/buttons";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { LoaderCircle, RotateCcw } from "@/components/ui/icons";
-import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
+import { canRetryGenerationTask, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
 import type { GenerationTask } from "@/services/api/task-center";
-import { formatTaskPromptTitle, isTaskActive, isTaskFailed, isTaskRetryBlocked, taskAttentionReason, taskKindIcon, taskMediaKind } from "./task-shared";
+import { formatTaskPromptTitle, isTaskActive, isTaskFailed, taskAttentionReason, taskKindIcon, taskMediaKind } from "./task-shared";
 import { TaskVideoThumbnail } from "./task-video-thumbnail";
 
 export function TaskGridCard({ task, actingId, onOpen, onRetry }: { task: GenerationTask; actingId: string; onOpen: () => void; onRetry: () => void }) {
     const { t } = useTranslation();
     const active = isTaskActive(task);
     const failed = isTaskFailed(task);
-    const retryBlocked = isTaskRetryBlocked(task);
     const kind = taskMediaKind(task);
     const previewKind = kind === "audio" ? kind : task.previewKind || kind;
     const cover = previewKind === "video" ? task.previewPosterUrl : previewKind === "image" ? task.previewUrl : undefined;
@@ -48,7 +47,7 @@ export function TaskGridCard({ task, actingId, onOpen, onRetry }: { task: Genera
             {failed ? (
                 <div className="history-media-error">
                     <p>{taskAttentionReason(task)}</p>
-                    {!retryBlocked ? (
+                    {canRetryGenerationTask(task) ? (
                         <Tooltip title={task.canRecoverMedia ? t("library.tasks.row.retrySaveHint") : t("library.tasks.row.retryTask")}>
                             <IconButton size="xs" icon={RotateCcw} aria-label={t(task.canRecoverMedia ? "library.tasks.row.retrySave" : "library.tasks.row.retryTask")} loading={actingId === task.id} onClick={onRetry} />
                         </Tooltip>

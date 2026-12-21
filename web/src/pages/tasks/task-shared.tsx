@@ -1,8 +1,8 @@
 import { Coins, FileText, Image as ImageIcon, Music2, Video, type IconComponent } from "@/components/ui/icons";
 
-import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
+import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage } from "@/lib/generation-error";
 import { taskBillingDisplay, taskBillingLabel } from "@/lib/generation-task-billing";
-import { generationTaskStatusLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
+import { generationTaskStageLabel, generationTaskStatusLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
 import type { GenerationTask } from "@/services/api/task-center";
 import { modelDisplayName, type AiConfig } from "@/stores/use-config-store";
 import { RelativeTime } from "@/components/ui/product/relative-time";
@@ -25,7 +25,7 @@ export function taskAttentionReason(task: GenerationTask) {
     if (task.mediaStage) return mediaDeliverySummary(task.status, task.mediaStage);
     if (task.error) return generationErrorMessage(task.error);
     if (task.errorCode === CONTENT_MODERATION_ERROR_CODE) return translate("library.tasks.shared.moderationFailed");
-    return task.stage || translate("library.tasks.shared.failedOpenDetail");
+    return task.stage ? generationTaskStageLabel(task) : translate("library.tasks.shared.failedOpenDetail");
 }
 
 export function providerCancelStatusLabel(task: GenerationTask) {
@@ -41,11 +41,6 @@ export function providerCancelStatusLabel(task: GenerationTask) {
 
 export function isTaskActive(task: GenerationTask) {
     return task.status === "queued" || task.status === "running";
-}
-
-/** 内容审核失败的任务按原输入重试仍会失败，界面上不提供自动重试。 */
-export function isTaskRetryBlocked(task: GenerationTask) {
-    return task.errorCode === CONTENT_MODERATION_ERROR_CODE || isContentModerationError(task.error);
 }
 
 export type TaskTone = "running" | "queued" | "success" | "failed" | "cancelled";

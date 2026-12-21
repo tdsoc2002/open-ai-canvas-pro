@@ -1,7 +1,7 @@
 import { App, Button } from "antd";
 import { Clapperboard, Image as ImageIcon, RotateCcw } from "@/components/ui/icons";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useLinkClickHandler, useNavigate, useSearchParams } from "react-router";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import { ImageSizePicker } from "@/components/image-size-picker";
@@ -16,6 +16,7 @@ import { normalizeCanvasNodeMentionTokens, type CanvasResourceReference } from "
 import { AGENT_LAUNCHER_COMPACT_VIEWPORT_WIDTH } from "@/lib/canvas/agent-launcher-position";
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
+import { canRetryGenerationTask } from "@/lib/generation-task-display";
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { imagePixelSizeDisplayPresets, imageResolutionUsesQuality } from "@/lib/image-size-presets";
@@ -170,7 +171,7 @@ function canCancelWorkbenchTask(task: GenerationTask) {
 }
 
 function canRetryWorkbenchTask(task: GenerationTask) {
-    return !workspaceTeamId || Boolean(task.canRecoverMedia);
+    return canRetryGenerationTask(task) && (!workspaceTeamId || Boolean(task.canRecoverMedia));
 }
 
 function mergeTaskUpdate(previous: GenerationTask | undefined, next: GenerationTask): GenerationTask {
@@ -191,6 +192,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const modelInFooter = studioLayout || kind === "image" || narrowViewport;
     const { message, modal } = App.useApp();
     const navigate = useNavigate();
+    const openHistory = useLinkClickHandler("/tasks");
     const config = useEffectiveConfig();
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
@@ -1091,7 +1093,10 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 detail
             ) : (
                 <>
-                    {detail} <Link to="/tasks">查看创作历史</Link>
+                    {detail}{" "}
+                    <a href="/tasks" onClick={openHistory}>
+                        查看创作历史
+                    </a>
                 </>
             );
             if (failure) message.warning(content);

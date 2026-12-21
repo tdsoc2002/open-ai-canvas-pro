@@ -6,13 +6,13 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { TaskOriginalDownload } from "@/components/task-original-download";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { currentLocale, translate } from "@/i18n";
-import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
+import { canRetryGenerationTask, formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, mediaDeliverySummary } from "@/lib/generation-task-display";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { taskGenerationParameters, type TaskParameterKind } from "./task-generation-parameters";
 import { taskResultMedia, taskResultText } from "./task-result-media";
 import { TaskResultPreview } from "./task-result-preview";
-import { isTaskActive, isTaskFailed, isTaskRetryBlocked, providerCancelStatusLabel, taskAttentionReason, TaskBilling, taskMediaKind, TaskStatusPill, taskTone } from "./task-shared";
+import { isTaskActive, isTaskFailed, providerCancelStatusLabel, taskAttentionReason, TaskBilling, taskMediaKind, TaskStatusPill, taskTone } from "./task-shared";
 
 type TaskDetailModalProps = {
     task: GenerationTask | null;
@@ -115,7 +115,7 @@ function TaskDetailContent({
     const { t } = useTranslation();
     const active = isTaskActive(task);
     const failed = isTaskFailed(task);
-    const canRetry = failed && !isTaskRetryBlocked(task);
+    const canRetry = canRetryGenerationTask(task);
     const canQueryProvider = isAdmin && canQueryProviderTask(task);
     const stageLabel = generationTaskStageLabel(task);
     const title = task.prompt || t("library.tasks.row.untitled");
