@@ -169,12 +169,12 @@ func TestCloudAgentMediaApprovalCreatesNodeReferencesAndResult(t *testing.T) {
 	if err = db.Create(&model.Resource{ID: "output", UserID: "user", Kind: "video", Status: "ready", MimeType: "video/mp4", Width: 720, Height: 1280}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Model(&model.Task{}).Where("id = ?", task.ID).Updates(map[string]any{"status": model.TaskStatusSucceeded, "result_json": `{"mode":"video","video":{"storageKey":"resource:output"}}`}).Error; err != nil {
-		t.Fatal(err)
+	result := db.Model(&model.Task{}).Where("id = ?", task.ID).Updates(map[string]any{"status": model.TaskStatusSucceeded, "result_json": `{"mode":"video","video":{"storageKey":"resource:output"}}`})
+	if result.Error != nil || result.RowsAffected != 1 {
+		t.Fatalf("complete media task: rows=%d err=%v", result.RowsAffected, result.Error)
 	}
-	if err = s.advanceCloudAgentByID("user", run.ID); err != nil {
-		t.Fatal(err)
-	}
+	// 审批已启动后台回写，手动推进同一任务会竞争同一个运行版本。
+	s.approvedMediaWg.Wait()
 	canvas, _ = s.repo.CanvasProjectForUser("user", "agent-canvas")
 	doc, _ = creationDocument(canvas.PayloadJSON)
 	nodes, _ = creationObjects(doc["nodes"])
@@ -190,7 +190,7 @@ func TestCloudAgentMediaApprovalCreatesNodeReferencesAndResult(t *testing.T) {
 			found = true
 		}
 	}
-	if !found || state.MediaTaskID != "" {
+	if !found || state.MediaTaskID != "" || state.PiResumePrompt == "" {
 		t.Fatal("completion event/checkpoint missing")
 	}
 }
