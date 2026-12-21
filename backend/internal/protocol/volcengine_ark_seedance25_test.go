@@ -78,12 +78,17 @@ func TestOfficialVolcengineArkSeedance25BuildsOfficialRequest(t *testing.T) {
 
 func TestOfficialVolcengineArkSeedance25BuildsDraftAndUpgradeRequests(t *testing.T) {
 	adapter := officialPackageAdapter(t, seedance25Package, seedance25Provider)
+	const modelID = "doubao-seedance-2-5-260628"
+	capability := adapter.Metadata().VideoDrafts[modelID]
+	if capability.Resolution != "480p" || !reflect.DeepEqual(capability.FinalResolutions, []string{"1080p", "4k"}) {
+		t.Fatalf("unexpected Seedance 2.5 draft resolutions: %+v", capability)
+	}
 	draft, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
-		Model:         "doubao-seedance-2-5-260628",
+		Model:         modelID,
 		Prompt:        "镜头缓慢推进",
 		Images:        []MediaReference{{URL: "https://cdn.example/first.png", Role: "first_frame"}},
 		Resolution:    "480p",
-		Duration:      5,
+		Duration:      4,
 		GenerateAudio: true,
 		VideoDraft:    &VideoDraftRequest{Create: true},
 	}})
@@ -95,16 +100,25 @@ func TestOfficialVolcengineArkSeedance25BuildsDraftAndUpgradeRequests(t *testing
 		t.Fatalf("draft body = %#v", draftBody)
 	}
 
-	upgrade, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
-		Model:      "doubao-seedance-2-5-260628",
-		Resolution: "1080p",
-		VideoDraft: &VideoDraftRequest{TaskID: "cgt-draft-1"},
-	}})
+	upgradeRequest := GenerationRequest{Model: modelID, VideoDraft: &VideoDraftRequest{TaskID: "cgt-draft-1"}}
+	for _, resolution := range []string{"480p", "720p"} {
+		upgradeRequest.Resolution = resolution
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: upgradeRequest}); err == nil || !strings.Contains(err.Error(), "1080p") {
+			t.Fatalf("unexpected upgrade validation for %s: %v", resolution, err)
+		}
+	}
+	upgradeRequest.Resolution = "4k"
+	ultraHD, err := adapter.BuildCreate(context.Background(), RequestContext{Request: upgradeRequest})
+	if err != nil || manifestTestBody(t, ultraHD)["resolution"] != "4k" {
+		t.Fatalf("4k upgrade request: %v", err)
+	}
+	upgradeRequest.Resolution = "1080p"
+	upgrade, err := adapter.BuildCreate(context.Background(), RequestContext{Request: upgradeRequest})
 	if err != nil {
 		t.Fatalf("draft upgrade rejected: %v", err)
 	}
 	upgradeBody := manifestTestBody(t, upgrade)
-	if upgradeBody["model"] != "doubao-seedance-2-5-260628" || upgradeBody["resolution"] != "1080p" {
+	if upgradeBody["model"] != modelID || upgradeBody["resolution"] != "1080p" {
 		t.Fatalf("upgrade body = %#v", upgradeBody)
 	}
 	content, ok := upgradeBody["content"].([]any)

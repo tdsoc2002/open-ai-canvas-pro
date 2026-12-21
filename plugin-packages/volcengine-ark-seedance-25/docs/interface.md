@@ -30,7 +30,7 @@
 | `videos` | media[] | 否 | `content[type=video_url]` | 统一映射为 `reference_video`。 |
 | `audios` | media[] | 否 | `content[type=audio_url]` | 统一映射为 `reference_audio`，Seedance 2.5 支持单独传入。 |
 | `aspectRatio` | string | 否 | `ratio` | 默认 `adaptive`。 |
-| `resolution` | string | 否 | `resolution` | 默认 `720p`，支持 480p/720p/1080p/4k；Draft 升级支持 `720p`、`1080p` 或 `4k`。 |
+| `resolution` | string | 否 | `resolution` | 普通生成默认 `720p`，支持 480p/720p/1080p/4k。Draft 升级须指定 `1080p` 或 `4k`。 |
 | `duration` | integer | 否 | `duration` | 默认 `-1`，由模型选择时长；显式时长为 4–30 秒。 |
 | `generateAudio` | boolean | 否 | `generate_audio` | 是否生成有声视频。 |
 | `watermark` | boolean | 否 | `watermark` | 是否添加 AI 生成水印。 |
@@ -81,7 +81,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
 }
 ```
 
-正式升级必须传 `resolution=720p`、`1080p` 或 `4k`。提示词、图片、视频、音频、时长、比例、声音开关和任务类型由火山方舟从 Draft 任务自动复用，不能在第二步重复传入。两步分别计费，Draft 任务 ID 按官方有效期执行。
+正式升级必须传 `resolution=1080p` 或 `4k`。提示词、图片、视频、音频、时长、比例、声音开关和任务类型由火山方舟从 Draft 任务自动复用，不能在第二步重复传入。两步分别计费，Draft 任务 ID 按官方有效期执行。
 
 ## 输入约束
 
@@ -124,7 +124,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
   "apiVersion": "yingce.plugin/v2",
   "id": "volcengine-ark-seedance-25",
   "name": "火山方舟 Seedance 2.5 官方视频生成",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "author": "Volcengine / 乐见画布",
   "description": "火山方舟官方 /api/v3 视频生成接口，支持 Seedance 2.5 的文本、图片、视频和音频全模态输入。",
   "permissions": [
@@ -300,7 +300,6 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
           "doubao-seedance-2-5-260628": {
             "resolution": "480p",
             "finalResolutions": [
-              "720p",
               "1080p",
               "4k"
             ],
@@ -1056,7 +1055,6 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                       }
                     },
                     [
-                      "720p",
                       "1080p",
                       "4k"
                     ]
@@ -1064,7 +1062,7 @@ Draft 创建必须使用 `draft=true` 与 `resolution=480p`。正式升级请求
                 }
               ]
             },
-            "message": "Seedance 2.5 Draft 任务升级必须使用 720p、1080p 或 4k"
+            "message": "Seedance 2.5 Draft 任务升级必须使用 1080p 或 4k"
           },
           {
             "assert": {
