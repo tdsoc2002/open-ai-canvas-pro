@@ -45,6 +45,10 @@ func (s *Service) LogAPICall(log model.ApiCallLog) error {
 			}
 			next := time.Now().Add(delay)
 			nextPollAt = &next
+		} else if stage == "create" && log.Capability == "text" && log.StatusCode >= 200 && log.StatusCode < 300 &&
+			log.Status == model.ApiCallStatusFailed && log.ProviderStatus == string(protocol.StatusFailed) && log.ProviderRequestID != "" {
+			// 首帧有回执、后续明确失败的文本流不安排轮询。HTTP 拒绝时的跟踪 ID 不能算作接单回执。
+			acceptedID, stage = log.ProviderRequestID, log.ProviderStatus
 		} else if stage == "poll" {
 			delay := 5 * time.Second
 			if log.Capability == "video" {

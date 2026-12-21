@@ -146,6 +146,217 @@ func TestProviderTerminalStatusReleasesBillingReservation(t *testing.T) {
 	}
 }
 
+func TestTextStreamFailureBilling(t *testing.T) {
+	allowLoopbackProviderTest(t)
+	const role = `data: {"id":"stream-1","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}` + "\n\n"
+	const failure = `data: {"error":{"message":"Upstream service temporarily unavailable","type":"upstream_error"}}` + "\n\n"
+	const terminal = `data: {"status":"failed","error":{"message":"failed","type":"upstream_error"}}` + "\n\n"
+	registry := loadOfficialFallbackRegistry()
+	for _, tc := range []struct {
+		name, stream    string
+		previousSuccess bool
+		want            model.BillingStatus
+	}{
+		{"role only", role + failure, false, model.BillingStatusRefunded},
+		{"explicit failed status", role + terminal + "data: [DONE]\n\n", false, model.BillingStatusRefunded},
+		{"earlier successful call", role + terminal, true, model.BillingStatusUncertain},
+		{"partial output", role + `data: {"choices":[{"delta":{"content":"partial"}}]}` + "\n\n" + terminal, false, model.BillingStatusUncertain},
+		{"aggregate usage", role + `data: {"choices":[],"usage":{"total_tokens":8}}` + "\n\n" + terminal, false, model.BillingStatusUncertain},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, db := newMediaRecoveryTestService(t)
+			t.Setenv("REDIS_URL", "")
+			coordinator, err := platform.NewCoordinator("sqlite")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.coordinator = coordinator
+			s.platform = platform.New(s.repo, s.coordinator, platformHost{svc: s})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte(tc.stream))
+			}))
+			defer server.Close()
+			input := canvasGenerationInput{Mode: "text", StreamText: true, Prompt: "test", Config: providerConfig{BaseURL: server.URL, APIKey: "test-key", Model: "test-model", InterfaceType: "chat-completion"}}
+			encoded, err := json.Marshal(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expires := time.Now().Add(time.Hour)
+			task := &model.Task{ID: newID(), UserID: "billing-user", Type: "canvas_text", Status: model.TaskStatusRunning, InputJSON: string(encoded), LeaseOwner: "worker-a", LeaseExpiresAt: &expires, RouteRun: 1}
+			order := model.BillingOrder{ID: newID(), UserID: task.UserID, TaskID: task.ID, IdempotencyKey: newID(), Status: model.BillingStatusRunning, BillingMode: "token", AmountMicrocredits: 3_400_000, ReservedAmountMicrocredits: 3_400_000}
+			task.BillingOrderID = order.ID
+			for _, value := range []any{task, &order, &model.CreditAccount{UserID: task.UserID, AvailableMicrocredits: 100, ReservedMicrocredits: order.ReservedAmountMicrocredits}} {
+				if err := db.Create(value).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.previousSuccess {
+				if err := s.LogAPICall(model.ApiCallLog{UserID: task.UserID, TaskID: task.ID, BillingOrderID: order.ID, Source: "backend-task", Capability: "text", RequestKind: "create", Status: model.ApiCallStatusSucceeded, StatusCode: 200, Billable: true, ProviderRequestID: "previous"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx := withProviderAnalytics(context.Background(), s, *task)
+			result, runErr := runTextTask(withProtocolRegistry(ctx, registry), input)
+			var payloadError providerPayloadError
+			if result != nil || !errors.As(runErr, &payloadError) {
+				t.Fatalf("expected the error event, got result=%v err=%v", result, runErr)
+			}
+			if err := s.refreshTaskProviderState(task); err != nil {
+				t.Fatal(err)
+			}
+			attempt := &model.RouteAttempt{ID: newID(), TaskID: task.ID, RouteRun: 1, AttemptNumber: 1}
+			s.finishTaskRouteAttempt(attempt, task, runErr)
+			if task.ProviderRequestID != "stream-1" || attempt.DispatchState != "accepted" || attempt.Status != "failed" || attempt.FailureCode != "upstream_business_error" {
+				t.Fatalf("missing terminal stream receipt: %#v", attempt)
+			}
+			if (tc.want == model.BillingStatusRefunded || tc.previousSuccess) && (task.NextPollAt != nil || task.PollStage != string(protocol.StatusFailed)) {
+				t.Fatal("a terminal stream failure must not schedule provider polling")
+			}
+			if err := s.terminalCoordinator().handleExecutionFailure(task, runErr, false, false); !errors.Is(err, runErr) {
+				t.Fatalf("expected the execution failure, got %v", err)
+			}
+			stored, err := s.repo.BillingOrder(order.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var account model.CreditAccount
+			if err := db.First(&account, "user_id = ?", task.UserID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if task.Status != model.TaskStatusFailed || stored.Status != tc.want {
+				t.Fatalf("task=%s order=%s, want failed task and order=%s", task.Status, stored.Status, tc.want)
+			}
+			if tc.want == model.BillingStatusUncertain {
+				if tc.previousSuccess && stored.ProviderRequestID != "previous" {
+					t.Fatal("a failed stream replaced the earlier billable request ID")
+				}
+				if stored.RefundedAmountMicrocredits != 0 || account.ReservedMicrocredits != order.ReservedAmountMicrocredits || account.AvailableMicrocredits != 100 {
+					t.Fatalf("uncertain call released funds: refunded=%d reserved=%d available=%d", stored.RefundedAmountMicrocredits, account.ReservedMicrocredits, account.AvailableMicrocredits)
+				}
+				if !errors.Is(s.taskBilling().CheckRetryEligibility(order.ID), errTaskBillingReview) {
+					t.Fatal("uncertain order must block a second submission")
+				}
+				return
+			}
+			var calls []model.ApiCallLog
+			if err := db.Where("task_id = ?", task.ID).Find(&calls).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(calls) != 1 || !calls[0].Billable || calls[0].Status != model.ApiCallStatusFailed || calls[0].StatusCode != 200 || calls[0].ProviderRequestID != "stream-1" || calls[0].ErrorCode != "upstream_error" {
+				t.Fatalf("expected one failed upstream call, got %#v", calls)
+			}
+			if stored.RefundedAmountMicrocredits != 3_400_000 || account.ReservedMicrocredits != 0 || account.AvailableMicrocredits != 3_400_100 {
+				t.Fatalf("task=%s order=%s refunded=%d reserved=%d available=%d", task.Status, stored.Status, stored.RefundedAmountMicrocredits, account.ReservedMicrocredits, account.AvailableMicrocredits)
+			}
+		})
+	}
+}
+
+func TestTextStreamFailurePreservesUncertainBilling(t *testing.T) {
+	const failure = `data: {"error":{"message":"failed","type":"upstream_error"}}` + "\n\n"
+	const terminal = `data: {"status":"failed","error":{"message":"failed","type":"upstream_error"}}` + "\n\n"
+	for name, data := range map[string]string{
+		"failed_after_output":    `data: {"choices":[{"delta":{"content":"text"}}]}` + "\n\n" + terminal,
+		"failed_after_usage":     `data: {"choices":[],"usage":{"completion_tokens":2}}` + "\n\n" + terminal,
+		"failed_after_malformed": "data: {broken\n\n" + terminal,
+		"invalid_role":           `data: {"choices":[{"delta":{"role":{"unexpected":1}}}]}` + "\n\n" + failure,
+		"aggregate_usage":        `data: {"choices":[{"delta":{"role":"assistant"}}],"usage":{"total_tokens":8}}` + "\n\n" + failure,
+		"aggregate_on_error":     `data: {"usage":{"total_tokens":8},"error":{"message":"failed"}}` + "\n\n",
+		"responses_partial":      "event: response.output_text.delta\n" + `data: {"delta":"text"}` + "\n\nevent: response.failed\n" + `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"failed"}}}` + "\n\n",
+		"responses_final_output": `data: {"type":"response.failed","response":{"status":"failed","output":[{"type":"message","content":[{"type":"output_text","text":"partial"}]}],"error":{"message":"failed"}}}` + "\n\n",
+		"partial":                `data: {"choices":[{"delta":{"content":"first"}}]}` + "\n\n" + failure,
+		"reasoning":              `data: {"choices":[{"delta":{"reasoning_content":"first"}}]}` + "\n\n" + failure,
+		"tool":                   `data: {"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}` + "\n\n" + failure,
+		"usage":                  `data: {"choices":[{"delta":{}}],"usage":{"prompt_tokens":8}}` + "\n\n" + failure,
+		"undecoded":              "data: {broken\n\n" + failure,
+		"disconnect":             `data: {"choices":[{"delta":{"role":"assistant"}}]}` + "\n\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := model.ApiCallLog{Source: "backend-task", Capability: "text", RequestKind: "create", Status: model.ApiCallStatusSucceeded, StatusCode: 200, Billable: true}
+			(&Service{}).EnrichAPICallLog(&log, []byte(data))
+			if log.Status != model.ApiCallStatusSucceeded {
+				t.Fatal("lost evidence of a potentially billable call")
+			}
+		})
+	}
+}
+
+func TestTextStreamFailureRedactsSensitivePayload(t *testing.T) {
+	const body = `data: {"id":"stream-1","choices":[{"delta":{"role":"assistant"}}]}
+
+data: {"error":{"message":"invalid api_key=private-value at https://host.invalid?token=private-value","type":"upstream_error"}}
+
+`
+	log := model.ApiCallLog{Source: "backend-task", Capability: "text", RequestKind: "create", Status: model.ApiCallStatusSucceeded, StatusCode: 200, Billable: true, ResponseBody: SanitizeAPICallPayload([]byte(body), "")}
+	(&Service{}).EnrichAPICallLog(&log, []byte(body))
+	if log.Status != model.ApiCallStatusFailed || log.ErrorCode != "upstream_error" || log.Error == "" || log.ProviderRequestID != "stream-1" {
+		t.Fatal("missing stream failure summary or receipt")
+	}
+	if strings.Contains(log.Error, "private-value") || strings.Contains(log.ResponseBody, "private-value") {
+		t.Fatal("credentials from the stream error escaped into the provider log")
+	}
+	log = model.ApiCallLog{Source: "backend-task", Capability: "text", RequestKind: "create", Status: model.ApiCallStatusFailed, StatusCode: 200, ErrorCode: "upstream_timeout", Error: "timeout", ResponseBody: SanitizeAPICallPayload([]byte(body), "")}
+	(&Service{}).EnrichAPICallLog(&log, []byte(body))
+	if log.ErrorCode != "upstream_timeout" || log.Error != "timeout" || strings.Contains(log.ResponseBody, "private-value") {
+		t.Fatal("stream error replaced the transport error or exposed credentials")
+	}
+	for _, raw := range []string{
+		`data: {"error":{"message":"invalid api_key=private-value`,
+		`data: {"error":{"code":"https://host.invalid?token=private-value","message":"failed"}}` + "\n\n",
+	} {
+		record := model.ApiCallLog{Source: "backend-task", Capability: "text", RequestKind: "create", Status: model.ApiCallStatusSucceeded, StatusCode: 200, ResponseBody: SanitizeAPICallPayload([]byte(raw), "")}
+		(&Service{}).EnrichAPICallLog(&record, []byte(raw))
+		if strings.Contains(record.ResponseBody+record.Error+record.ErrorCode, "private-value") {
+			t.Error("stream error fields must not expose credentials")
+		}
+	}
+}
+
+func TestTextHTTPRejectionDoesNotAcceptTraceID(t *testing.T) {
+	s, db := newMediaRecoveryTestService(t)
+	task := model.Task{ID: newID(), UserID: "billing-user", Type: "canvas_text", Status: model.TaskStatusRunning, RouteRun: 1}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(withProviderAnalytics(context.Background(), s, task), http.MethodPost, "https://host.invalid/v1/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := providerHTTPError{StatusCode: http.StatusTooManyRequests, Body: `{"request_id":"request-trace","status":"failed","error":{"message":"rate limited"}}`}
+	recordProviderRequest(req, time.Now(), upstream.StatusCode, []byte(upstream.Body), upstream)
+	if err := s.refreshTaskProviderState(&task); err != nil {
+		t.Fatal(err)
+	}
+	attempt := &model.RouteAttempt{ID: newID(), TaskID: task.ID, RouteRun: 1, AttemptNumber: 1}
+	s.finishTaskRouteAttempt(attempt, &task, upstream)
+	if task.ProviderRequestID != "" || attempt.DispatchState != "rejected_no_job" || attempt.FailureCode != "upstream_429" {
+		t.Fatalf("HTTP rejection blocked safe failover: %+v", attempt)
+	}
+	var call model.ApiCallLog
+	if err := db.First(&call, "task_id = ?", task.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if call.ProviderRequestID != "request-trace" || call.Status != model.ApiCallStatusFailed {
+		t.Fatal("lost failed request trace in the audit log")
+	}
+}
+
+func TestTaskRouteSuccessClearsPendingPollFailure(t *testing.T) {
+	s, _ := newMediaRecoveryTestService(t)
+	task := &model.Task{ID: newID(), Type: "canvas_video", ProviderRequestID: "video-1"}
+	attempt := &model.RouteAttempt{ID: newID(), TaskID: task.ID, RouteRun: 1, AttemptNumber: 1}
+	s.finishTaskRouteAttempt(attempt, task, providerStatePendingError{TaskID: task.ProviderRequestID, Detached: true})
+	s.finishTaskRouteAttempt(attempt, task, nil)
+	rows, err := s.repo.RouteAttempts(task.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Status != "succeeded" || rows[0].DispatchState != "accepted" || rows[0].FailureCode != "" || rows[0].FailureMessage != "" {
+		t.Fatalf("unexpected final route: %#v", rows)
+	}
+}
+
 func TestEnrichAPICallLogUsesSharedTerminalStatusVocabulary(t *testing.T) {
 	for _, status := range []string{"FAILURE", "failed", "error", "expired", "canceled", "cancelled", "aborted", "TASK_STATUS_FAILED"} {
 		t.Run(status, func(t *testing.T) {

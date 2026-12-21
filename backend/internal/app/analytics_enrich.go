@@ -46,11 +46,75 @@ func (s *Service) EnrichAPICallLog(log *model.ApiCallLog, responseBody []byte) {
 	if log.ProviderRequestID == "" {
 		log.ProviderRequestID = providerRequestIDFromPath(log.Path)
 	}
-	payloads := providerResponsePayloads(responseBody)
-	for _, payload := range payloads {
-		s.enrichAPICallLogPayload(log, payload)
+	if payload, ok := decodeProviderResponsePayload(responseBody); ok {
+		s.enrichAPICallLogPayload(log, payload, false)
+	} else if len(responseBody) > 0 {
+		events, complete := providerStreamPayloads(responseBody)
+		textStream := log.Source == "backend-task" && log.Capability == "text" && log.RequestKind == "create"
+		hasError := false
+		for _, event := range events {
+			s.enrichAPICallLogPayload(log, event, textStream)
+			hasError = hasError || event["error"] != nil
+		}
+		// SSE 不是单个 JSON。错误帧可能被截断，不能依赖完整解析后再检查回显的凭据。
+		if textStream && (hasError || !complete) && (providerErrorSensitive.MatchString(log.ResponseBody) || providerErrorURL.MatchString(log.ResponseBody)) {
+			log.ResponseBody = "[流式错误报文含敏感信息，已省略]"
+		}
+		if textStream && complete && log.Status == model.ApiCallStatusSucceeded && !log.UsageAvailable {
+			if code, message, failed := textStreamFailureBeforeOutput(events); failed {
+				log.Status, log.ProviderStatus = model.ApiCallStatusFailed, string(protocol.StatusFailed)
+				log.ErrorCode, log.Error = code, providerPayloadErrorMessage(message)
+			}
+		}
 	}
 	s.enrichAPICallLogFailureSummary(log, responseBody)
+}
+
+// HTTP 200 后的角色声明不是生成结果。只认明确的流内错误，已有正文、推理、工具调用或无法识别的事件仍需核对。
+func textStreamFailureBeforeOutput(events []map[string]any) (string, string, bool) {
+	last := events[len(events)-1]
+	failure, ok := last["error"].(map[string]any)
+	if !ok || stringField(failure, "message") == "" || last["choices"] != nil {
+		return "", "", false
+	}
+	// Responses 的失败终帧也可能带有已经生成的消息或工具调用。
+	if output := last["output"]; output != nil {
+		if items, ok := output.([]any); !ok || len(items) > 0 {
+			return "", "", false
+		}
+	}
+	for index, event := range events {
+		// 只有总量或未识别的用量字段时，无法按输入输出结算，但也不能断定没有费用。
+		if event["usage"] != nil || event["usageMetadata"] != nil {
+			return "", "", false
+		}
+		if index == len(events)-1 {
+			break
+		}
+		choices, ok := event["choices"].([]any)
+		if !ok || len(choices) == 0 {
+			return "", "", false
+		}
+		for _, raw := range choices {
+			choice, _ := raw.(map[string]any)
+			delta, ok := choice["delta"].(map[string]any)
+			if !ok || choice["finish_reason"] != nil {
+				return "", "", false
+			}
+			for key, value := range delta {
+				if value == nil || value == "" || key == "role" && value == "assistant" {
+					continue
+				}
+				return "", "", false
+			}
+		}
+	}
+	code, message := providerFailureDetails(last)
+	code = firstNonEmpty(code, normalizedProviderErrorCode(failure["type"]), "stream_error")
+	if providerErrorURL.MatchString(code) || providerErrorSensitive.MatchString(code) {
+		code = "stream_error"
+	}
+	return code, message, true
 }
 
 func (s *Service) enrichAPICallLogFailureSummary(log *model.ApiCallLog, responseBody []byte) {
@@ -72,7 +136,7 @@ func (s *Service) enrichAPICallLogFailureSummary(log *model.ApiCallLog, response
 	log.Error = truncateRunes(userMessage+"；上游："+detail, 2_000)
 }
 
-func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[string]any) {
+func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[string]any, textStream bool) {
 	nestedTaskID := ""
 	if data, ok := payload["data"].(map[string]any); ok {
 		if log.Capability == "video" && strings.Contains(log.Path, "/v1/video/generations") {
@@ -94,7 +158,7 @@ func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[str
 			}
 		}
 	}
-	if log.Status == model.ApiCallStatusFailed {
+	if !textStream && log.Status == model.ApiCallStatusFailed {
 		errorCode, errorMessage := providerFailureDetails(payload)
 		log.ErrorCode = errorCode
 		if errorMessage != "" {
@@ -136,7 +200,8 @@ func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[str
 		log.ProviderRequestID = firstNonEmpty(nestedTaskID, extracted)
 	}
 	log.ProviderStatus = strings.ToLower(firstNonEmpty(stringField(payload, "status"), log.ProviderStatus))
-	if providerStatus := protocol.NormalizeStatus(log.ProviderStatus); providerStatus == protocol.StatusFailed || providerStatus == protocol.StatusCancelled {
+	// 文本流的费用证据跨越多个事件，不能仅凭一帧的状态抹去先前生成的内容或用量。
+	if providerStatus := protocol.NormalizeStatus(log.ProviderStatus); !textStream && (providerStatus == protocol.StatusFailed || providerStatus == protocol.StatusCancelled) {
 		log.Status = model.ApiCallStatusFailed
 		errorCode, errorMessage := providerFailureDetails(payload)
 		log.ErrorCode = firstNonEmpty(errorCode, log.ErrorCode)
@@ -225,16 +290,9 @@ func videoCompletionTokens(payload map[string]any, arkProtocol bool) (int64, boo
 	return tokens, true
 }
 
-func providerResponsePayloads(responseBody []byte) []map[string]any {
-	if len(responseBody) == 0 {
-		return nil
-	}
-	if payload, ok := decodeProviderResponsePayload(responseBody); ok {
-		return []map[string]any{payload}
-	}
-
+func providerStreamPayloads(responseBody []byte) (payloads []map[string]any, streamParsed bool) {
 	// 流式文本的用量只出现在最后一个 SSE data 事件中，不能把整段响应当作 JSON。
-	result := make([]map[string]any, 0)
+	streamParsed = true
 	scanner := bufio.NewScanner(bytes.NewReader(responseBody))
 	scanner.Buffer(make([]byte, 64<<10), max(len(responseBody)+1, 64<<10))
 	dataLines := make([]string, 0, 1)
@@ -245,7 +303,9 @@ func providerResponsePayloads(responseBody []byte) []map[string]any {
 			return
 		}
 		if event, ok := decodeProviderResponsePayload([]byte(raw)); ok {
-			result = append(result, event)
+			payloads = append(payloads, event)
+		} else {
+			streamParsed = false
 		}
 	}
 	for scanner.Scan() {
@@ -259,7 +319,7 @@ func providerResponsePayloads(responseBody []byte) []map[string]any {
 		}
 	}
 	flush()
-	return result
+	return payloads, streamParsed && len(payloads) > 0 && scanner.Err() == nil
 }
 
 func decodeProviderResponsePayload(data []byte) (map[string]any, bool) {

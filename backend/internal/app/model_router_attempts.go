@@ -550,6 +550,7 @@ func (s *Service) finishTaskRouteAttempt(attempt *model.RouteAttempt, task *mode
 	if taskErr == nil {
 		attempt.Status = "succeeded"
 		attempt.DispatchState = "accepted"
+		attempt.FailureCode, attempt.FailureMessage = "", ""
 	} else {
 		attempt.Status = "failed"
 		attempt.FailureMessage = truncateRunes(taskFailureMessage(taskErr), 1000)
@@ -574,6 +575,10 @@ func routeFailureCode(err error) string {
 	var upstream providerHTTPError
 	if errors.As(err, &upstream) {
 		return fmt.Sprintf("upstream_%d", upstream.StatusCode)
+	}
+	var payload providerPayloadError
+	if errors.As(err, &payload) {
+		return "upstream_business_error"
 	}
 	return "submission_unknown"
 }
