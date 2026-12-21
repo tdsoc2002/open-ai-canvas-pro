@@ -404,7 +404,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 	})
 }
 
-func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *model.LogicalModelRevision, routes []model.LogicalModelRoute, creating bool) error {
+func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *model.LogicalModelRevision, routes []model.LogicalModelRoute, creating bool, audit *model.AdminAuditEvent) error {
 	imagePricing, err := json.Marshal(item.ImagePricing)
 	if err != nil {
 		return err
@@ -472,6 +472,11 @@ func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *
 		}
 		if err := tx.Model(&model.LogicalModel{}).Where("id = ?", item.ID).Updates(map[string]any{"active_revision_id": revision.ID, "updated_at": item.UpdatedAt}).Error; err != nil {
 			return err
+		}
+		if audit != nil {
+			if err := tx.Create(audit).Error; err != nil {
+				return err
+			}
 		}
 		item.ActiveRevisionID = revision.ID
 		item.RevisionSequence = revision.Version

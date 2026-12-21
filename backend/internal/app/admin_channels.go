@@ -341,6 +341,9 @@ func (s *Service) DeleteSystemChannel(actor *model.User, id string) error {
 	}
 	// 保留主体供历史账单和调用日志关联，但从所有业务查询中隐藏并清除密钥。
 	err = s.repo.DeleteSystemChannel(channel.ID)
+	if errors.Is(err, repository.ErrChannelModelInUse) {
+		return BadAuthRequest("该渠道仍被前台模型供应线路或进行中任务使用，请先解除线路关联并等待任务结束")
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return BadAuthRequest("系统渠道不存在或已删除")
 	}

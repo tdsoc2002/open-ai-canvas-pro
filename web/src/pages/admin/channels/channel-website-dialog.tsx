@@ -12,8 +12,7 @@ export function ChannelWebsiteDialog({ website, onClose, onSaved }: { website?: 
     useEffect(() => {
         form.setFieldsValue(website ?? { name: "", baseUrl: "", apiFormat: "openai", proxyUrl: "", headers: [] });
     }, [website, form]);
-    const save = async () => {
-        const values = await form.validateFields();
+    const save = async (values: ChannelWebsiteInput) => {
         const apply = async () => {
             setSaving(true);
             try {
@@ -45,12 +44,12 @@ export function ChannelWebsiteDialog({ website, onClose, onSaved }: { website?: 
             onCancel={() => !saving && onClose()}
             width={680}
             footer={
-                <Button type="primary" loading={saving} onClick={() => void save()}>
+                <Button type="primary" loading={saving} onClick={() => form.submit()}>
                     保存网站
                 </Button>
             }
         >
-            <Form form={form} layout="vertical" requiredMark={false}>
+            <Form form={form} layout="vertical" requiredMark={false} onFinish={save}>
                 <Form.Item name="name" label="网站名称" rules={[{ required: true, max: 80 }]}>
                     <Input placeholder="例如：我的 API 网站" />
                 </Form.Item>

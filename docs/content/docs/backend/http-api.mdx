@@ -222,6 +222,8 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 | `DELETE /api/admin/channel-websites/:id` | 仅允许删除空网站，返回 `data.ok` |
 | `POST /api/admin/channels/:id/models/test` | 管理员可在启用 Key 分组前测试模型。按草稿的模型、能力和协议向上游发送实际请求，受渠道并发及熔断策略限制，可能产生供应商费用。返回 `data.durationMs`，不保存草稿、不创建用户任务或计费订单。普通任务仍不能使用停用渠道。 |
 | `POST /api/admin/channels`、`PATCH /api/admin/channels/:id` | 原合同增加 `websiteId`；编辑可携带 `expectedUpdatedAt`。关联网站后公共连接从网站取得，Key 凭据和模型独立 |
+| `DELETE /api/admin/channels/:id`、`DELETE /api/admin/channels/:id/models/:modelId`、`POST /api/admin/channels/:id/models/batch-delete` | 未归档前台模型的当前版本线路或排队、运行中的任务仍引用模型时返回 400，整批保留。归档模型和历史版本不阻止删除 |
+| `GET /api/admin/logical-models`、`POST /api/admin/logical-models`、`PATCH /api/admin/logical-models/:id` | 保留已停用渠道的线路供管理员调整，不计入可用性、售价和规格。启用模型要有可用线路，跟随渠道价时还须有已启用且已定价的价格档。模型、版本、线路和审计在同一事务保存 |
 | `GET /api/admin/channels/:id/catalog-status` | 返回最近目录 `models/readAt?/stale`，不请求上游 |
 | `POST /api/admin/channels/:id/models/fetch` | 读取该 Key 的目录，返回 `models/added/retained/missing/firstRead/baselineReset/readAt/previousReadAt?`；缺失型号不会自动删除 |
 | `GET /api/admin/channels/:id/protocol-suggestion` | 查询参数 `providerModelKey/capability`；返回 `protocol?`、`source`（`selection/history/conflict/none/invalid`）、`candidates`、`reason?`、`selectedAt?`。建议不等于明确选择 |

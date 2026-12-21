@@ -94,6 +94,12 @@ func (r *Repository) AdminSystemChannel(id string) (*model.ModelChannel, error) 
 func (r *Repository) DeleteSystemChannel(id string) error {
 	now := time.Now()
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := r.lockSystemChannelForModelMutation(tx, id); err != nil {
+			return err
+		}
+		if err := requireUnusedChannelModels(tx, tx.Model(&model.ChannelModel{}).Where("channel_id = ?", id)); err != nil {
+			return err
+		}
 		channelResult := tx.Model(&model.ModelChannel{}).
 			Where("id = ? AND scope = ?", id, model.ChannelScopeSystem).
 			Updates(map[string]any{"api_key": "", "secret_key": "", "enabled": false, "updated_at": now})

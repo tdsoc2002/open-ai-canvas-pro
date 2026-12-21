@@ -90,3 +90,72 @@ func TestChannelModelEditorCannotResurrectDeletedModel(t *testing.T) {
 		t.Fatalf("model resurrected: count=%d err=%v", active, err)
 	}
 }
+
+func TestChannelDeletionRespectsCurrentRoutesAndTasks(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		archive     bool
+		taskStatus  model.TaskStatus
+		deleteGroup bool
+		expectInUse bool
+	}{
+		{name: "current route protects channel", deleteGroup: true, expectInUse: true},
+		{name: "current route protects model", expectInUse: true},
+		{name: "archived route releases model", archive: true},
+		{name: "queued task protects channel", archive: true, taskStatus: model.TaskStatusQueued, deleteGroup: true, expectInUse: true},
+		{name: "running task protects channel", archive: true, taskStatus: model.TaskStatusRunning, deleteGroup: true, expectInUse: true},
+		{name: "historical references allow deletion", archive: true, taskStatus: model.TaskStatusSucceeded, deleteGroup: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, _ := db.DB()
+			sqlDB.SetMaxOpenConns(1)
+			t.Cleanup(func() { _ = sqlDB.Close() })
+			if err := db.AutoMigrate(&model.ModelChannel{}, &model.ChannelModel{}, &model.LogicalModel{}, &model.LogicalModelRoute{}, &model.Task{}); err != nil {
+				t.Fatal(err)
+			}
+			channel := model.ModelChannel{ID: "channel", Scope: model.ChannelScopeSystem, Enabled: true, APIKey: "fixture"}
+			logical := model.LogicalModel{ID: "model", ActiveRevisionID: "revision"}
+			if test.archive {
+				now := time.Now()
+				logical.ArchivedAt = &now
+			}
+			for _, row := range []any{&channel, &model.ChannelModel{ID: "sku", ChannelID: channel.ID}, &logical, &model.LogicalModelRoute{ID: "route", ChannelModelID: "sku", LogicalModelRevisionID: logical.ActiveRevisionID}} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.taskStatus != "" {
+				if err := db.Create(&model.Task{ID: "task", ChannelModelID: "sku", Status: test.taskStatus}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			repo := New(db)
+			if test.deleteGroup {
+				err = repo.DeleteSystemChannel(channel.ID)
+			} else {
+				err = repo.DeleteChannelModel(channel.ID, "sku", time.Now())
+			}
+			if test.expectInUse {
+				if !errors.Is(err, ErrChannelModelInUse) {
+					t.Fatalf("expected in-use rejection, got %v", err)
+				}
+				if current, err := repo.AdminSystemChannel(channel.ID); err != nil || !current.Enabled || current.APIKey != channel.APIKey {
+					t.Fatalf("rejected deletion changed channel: %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("unexpected deletion failure: %v", err)
+			}
+			var stored model.ChannelModel
+			if err := db.Unscoped().First(&stored, "id = ?", "sku").Error; err != nil || stored.DeletedAt.Valid == test.expectInUse {
+				t.Fatalf("model soft deletion=%t, err=%v", stored.DeletedAt.Valid, err)
+			}
+			if _, err := repo.LogicalModelRoute("route"); err != nil {
+				t.Fatalf("historical reference lost: %v", err)
+			}
+		})
+	}
+}

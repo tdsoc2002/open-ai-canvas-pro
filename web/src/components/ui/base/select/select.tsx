@@ -82,6 +82,7 @@ export const Select = forwardRef<RefSelectProps, SelectProps>(function Select(
     return (
         <AntSelect
             ref={selectRef}
+            aria-label={ariaLabel}
             {...props}
             placement={placement ?? "bottomLeft"}
             listHeight={availablePopupHeight ? Math.min(listHeight ?? 256, Math.max(88, availablePopupHeight - 16)) : listHeight}
@@ -90,7 +91,6 @@ export const Select = forwardRef<RefSelectProps, SelectProps>(function Select(
             onOpenChange={changeOpen}
             variant={variant ?? "filled"}
             size={normalizedSize as AntSelectProps["size"]}
-            aria-label={ariaLabel}
             className={cn("app-unified-select", `app-unified-select--${appearance}`, className)}
             data-input-modality={inputModality}
             onMouseDown={(event) => {

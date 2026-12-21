@@ -7,6 +7,79 @@ import (
 	"yingce/backend/internal/model"
 )
 
+func TestAdminLogicalModelDisabledChannel(t *testing.T) {
+	svc, db, admin := seedBatchProtocolModels(t)
+	req := LogicalModelRequest{
+		Code: "chat", Name: "Chat", Capability: "text", Enabled: true, PricePolicy: "channel",
+		CapabilitySpec: CapabilitySpec{Version: 1, Capability: "text"},
+		Routes:         []LogicalRouteRequest{{ChannelModelID: "a", Enabled: true, Weight: 1}},
+	}
+	saved, err := svc.SaveAdminLogicalModel(admin, "", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.Available || len(saved.PriceTiers) == 0 {
+		t.Fatal("expected a usable route with pricing")
+	}
+	if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Update("enabled", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.AdminLogicalModels(admin)
+	if err != nil || len(items) != 1 || len(items[0].Routes) != 1 {
+		t.Fatalf("inactive routes must remain editable: %+v, %v", items, err)
+	}
+	if items[0].Available || items[0].Routes[0].Available || len(items[0].PriceTiers) != 0 {
+		t.Error("disabled channel still marked available or included in price projection")
+	}
+	req.Enabled = false
+	if _, err := svc.SaveAdminLogicalModel(admin, saved.ID, req); err != nil {
+		t.Fatalf("cannot disable a model after its channel was disabled: %v", err)
+	}
+	req.Enabled = true
+	if _, err := svc.SaveAdminLogicalModel(admin, saved.ID, req); err == nil {
+		t.Fatal("enabled a model with only a disabled channel")
+	}
+	if err := db.Create(&model.ModelChannel{ID: "backup", Scope: model.ChannelScopeSystem, Enabled: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "b").Update("channel_id", "backup").Error; err != nil {
+		t.Fatal(err)
+	}
+	req.Routes = append(req.Routes, LogicalRouteRequest{ChannelModelID: "b", Enabled: true, Weight: 1})
+	recovered, err := svc.SaveAdminLogicalModel(admin, saved.ID, req)
+	if err != nil {
+		t.Fatalf("cannot enable an alternate route: %v", err)
+	}
+	if !recovered.Available || countAvailableAdminRoutes(recovered.Routes) != 1 {
+		t.Fatalf("expected only the alternate route to work: %+v", recovered.Routes)
+	}
+	simulation, err := svc.SimulateLogicalModelRoute(admin, saved.ID, ModelRequestIntent{Capability: "text"})
+	if err != nil || len(simulation.Candidates) != 1 || simulation.Candidates[0].ChannelModelID != "b" || !simulation.Candidates[0].InPool {
+		t.Fatalf("actual routing disagrees with admin availability: %+v, %v", simulation, err)
+	}
+}
+
+func TestAdminLogicalModelSaveRollsBackOnAuditFailure(t *testing.T) {
+	svc, db, admin := seedBatchProtocolModels(t)
+	if err := db.Migrator().DropTable(&model.AdminAuditEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	req := LogicalModelRequest{
+		Code: "chat", Name: "Chat", Capability: "text", Enabled: true, PricePolicy: "channel",
+		CapabilitySpec: CapabilitySpec{Version: 1, Capability: "text"},
+		Routes:         []LogicalRouteRequest{{ChannelModelID: "a", Enabled: true, Weight: 1}},
+	}
+	if _, err := svc.SaveAdminLogicalModel(admin, "", req); err == nil {
+		t.Fatal("save succeeded despite audit failure")
+	}
+	for _, table := range []any{&model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}} {
+		var count int64
+		if err := db.Model(table).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("%T persisted after save failure: count=%d err=%v", table, count, err)
+		}
+	}
+}
+
 func TestCapabilitySpecWithRoutePresetsRestoresImageSize(t *testing.T) {
 	product := CapabilitySpec{Version: 1, Capability: "image", Options: map[string]OptionConstraint{
 		"size": {Values: []any{"16:9"}},

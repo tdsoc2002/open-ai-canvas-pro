@@ -2,6 +2,10 @@ import { afterAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 const dom = new Window({ url: "http://localhost/" });
+// happy-dom 没有浏览器默认样式，自动伸缩的文本框需要可计算的内边距和边框宽度。
+const textareaStyle = dom.document.createElement("style");
+textareaStyle.textContent = "textarea { box-sizing: border-box; padding: 0; border: 0; }";
+dom.document.head.append(textareaStyle);
 const originals = new Map<string, PropertyDescriptor | undefined>();
 for (const [key, value] of Object.entries({
     window: dom,
@@ -34,6 +38,8 @@ const { MemoryRouter } = await import("react-router");
 const { apiClient } = await import("../src/services/api/request");
 const { AdminProvider } = await import("../src/pages/admin/admin-context");
 const { default: ChannelsPage } = await import("../src/pages/admin/channels/channels-page");
+const { default: LogicalModelsPage } = await import("../src/pages/admin/logical-models/logical-models-page");
+const { ChannelWebsiteDialog } = await import("../src/pages/admin/channels/channel-website-dialog");
 const { ChannelModelManager } = await import("../src/pages/admin/components/channel-model-manager");
 const { useChannelKeySort } = await import("../src/pages/admin/channels/use-channel-key-sort");
 afterAll(() => {
@@ -44,6 +50,81 @@ afterAll(() => {
     }
 });
 
+test("新增网站缺少必填项时保留表单、显示校验错误且不提交", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const original = apiClient.request;
+    let calls = 0;
+    apiClient.request = (async () => {
+        calls++;
+        throw new Error("unexpected website submission");
+    }) as typeof apiClient.request;
+    try {
+        await act(async () =>
+            root.render(
+                <App>
+                    <ChannelWebsiteDialog onClose={() => {}} onSaved={async () => {}} />
+                </App>,
+            ),
+        );
+        const save = [...document.querySelectorAll("button")].find((button) => button.textContent === "保存网站");
+        await act(async () => save!.click());
+        expect(calls).toBe(0);
+        expect(document.querySelectorAll('[role="dialog"] .ant-form-item-has-error')).toHaveLength(2);
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        apiClient.request = original;
+    }
+});
+
+test("前台模型保留已停用渠道的线路时仍可添加可用的备用线路", async () => {
+    const original = apiClient.request;
+    const channels = [
+        { id: "old", name: "旧渠道", enabled: false },
+        { id: "backup", name: "备用渠道", enabled: true },
+    ];
+    const channelModel = (id: string) => ({ id, channelId: id, modelKey: id, capability: "text", capabilityConfig: { text: { references: { maxImages: 0, maxVideos: 0 } } }, enabled: true });
+    const responses: Record<string, unknown> = {
+        "/admin/logical-models": { models: [{ id: "chat", name: "Chat", code: "chat", enabled: true, capability: "text", capabilitySpec: { capability: "text", version: 1 }, routes: [{ channelModelId: "old", enabled: true, priority: 1, weight: 1 }] }] },
+        "/admin/channels": { channels, total: 2, page: 1, pageSize: 100 },
+        "/admin/channels/old/models": { models: [channelModel("old")] },
+        "/admin/channels/backup/models": { models: [channelModel("backup")] },
+    };
+    apiClient.request = (async ({ url }: { url: string }) => {
+        if (!(url in responses)) throw new Error(`Unexpected request ${url}`);
+        return { data: { code: 0, data: responses[url], msg: "ok" }, status: 200 };
+    }) as typeof apiClient.request;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const button = (text: string) => [...document.querySelectorAll("button")].find((node) => node.textContent?.replace(/\s/g, "") === text)!;
+    try {
+        await act(async () =>
+            root.render(
+                <MemoryRouter initialEntries={["/admin/models"]}>
+                    <App>
+                        <LogicalModelsPage />
+                    </App>
+                </MemoryRouter>,
+            ),
+        );
+        await act(async () => button("编辑").click());
+        await act(async () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) => tab.textContent === "供应线路")!.click());
+        expect(button("添加供应线路").disabled).toBe(false);
+        await act(async () => button("添加供应线路").click());
+        const backup = document.querySelector<HTMLInputElement>('[aria-label="供应线路 2"] input[value="backup"]');
+        expect(backup?.disabled).toBe(false);
+        await act(async () => backup!.click());
+        expect(button("添加供应线路").disabled).toBe(true);
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        apiClient.request = original;
+    }
+});
+
 test("新增系统渠道直接打开自定义表单，无需加载服务商目录", async () => {
     const original = apiClient.request;
     const requests: string[] = [];
@@ -51,7 +132,7 @@ test("新增系统渠道直接打开自定义表单，无需加载服务商目�
     const responses: Record<string, unknown> = {
         "/admin/references": { users: [], channels: [] },
         "/admin/channels": { channels: [], total: 0, page: 1, pageSize: 100 },
-        "/admin/channel-websites": { websites: [] },
+        "/admin/channel-websites": { websites: [{ id: "site", name: "网站", baseUrl: "https://example.invalid/v1", apiFormat: "openai", keyCount: 0 }] },
         "/admin/channel-models/health": { items: [], computedAt: "", truncated: false },
         "/admin/provider-catalog": { source: "live", providers: [], tags: [] },
     };
@@ -87,7 +168,19 @@ test("新增系统渠道直接打开自定义表单，无需加载服务商目�
         expect(dialog?.textContent).toContain("新增独立 Key 分组");
         expect(dialog?.textContent).toContain("Base URL");
         expect(dialog?.textContent).toContain("API Key / Access Key");
+        const save = [...dialog!.querySelectorAll("button")].find((button) => button.textContent?.replace(/\s/g, "") === "保存");
+        await act(async () => save!.click());
+        expect(dialog?.querySelectorAll(".ant-form-item-has-error")).toHaveLength(3);
         expect(requests).not.toContain("/admin/provider-catalog");
+        const cancel = [...dialog!.querySelectorAll("button")].find((button) => button.textContent?.replace(/\s/g, "") === "取消");
+        await act(async () => cancel!.click());
+        expect(document.body.textContent).not.toContain("放弃渠道修改");
+        const addKey = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("新增 Key"));
+        await act(async () => addKey!.click());
+        const boundDialog = document.querySelector('[role="dialog"]');
+        expect(boundDialog?.textContent).toContain("新增 Key · 网站");
+        expect(boundDialog?.textContent).not.toContain("使用腾讯云 VOD 直连");
+        expect(boundDialog?.textContent).not.toContain("使用腾讯云 MPS");
     } finally {
         channelPage.resolve();
         await act(async () => root.unmount());

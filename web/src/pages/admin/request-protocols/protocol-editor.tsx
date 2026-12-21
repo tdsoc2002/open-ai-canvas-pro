@@ -58,6 +58,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
     const capability = provider.capabilities[0];
     const [tab, setTab] = useState("identity");
     const [advanced, setAdvanced] = useState<string>();
+    const [pathDraft, setPathDraft] = useState<{ key: string; value: string }>();
     const [requestText, setRequestText] = useState(() => pretty(protocolExampleRequest()));
     const [responseText, setResponseText] = useState(() => pretty(protocolExampleResponse(capability)));
     const [phase, setPhase] = useState<"create" | "poll">(provider.poll ? "poll" : "create");
@@ -74,6 +75,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
     const change = (next: RequestProtocolManifest) => {
         dirty.current = true;
         setManifest(next);
+        if (!next.contributes.providers[0].poll) setPhase("create");
         setCheckedInput("");
         setResult(undefined);
     };
@@ -149,7 +151,6 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                 checked={Boolean(value)}
                                 onChange={(enabled) => {
                                     patch({ [key]: enabled ? { method: "GET", path: "/v1/tasks/{{taskId}}" + (key === "result" ? "/content" : "") } : undefined });
-                                    if (key === "poll" && !enabled) setPhase("create");
                                 }}
                                 disabled={readOnly || busy}
                             />
@@ -184,10 +185,15 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
             <Form.Item key={key} label={label} extra={paths === null ? "当前为高级表达式，请在高级 JSON 中编辑。" : "多个候选路径用逗号分隔，按顺序取第一个有效值。"}>
                 <Input
                     aria-label={label}
-                    value={paths ?? "高级表达式"}
+                    value={pathDraft?.key === key ? pathDraft.value : (paths ?? "高级表达式")}
                     disabled={paths === null || readOnly || busy}
                     placeholder={placeholder}
-                    onChange={(event) => patch({ response: { ...provider.response, [key]: responsePathExpression(event.target.value) } })}
+                    onChange={(event) => {
+                        const value = event.target.value;
+                        setPathDraft({ key, value });
+                        patch({ response: { ...provider.response, [key]: responsePathExpression(value) } });
+                    }}
+                    onBlur={() => setPathDraft(undefined)}
                 />
             </Form.Item>
         );
@@ -442,7 +448,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
                                                 校验请求与响应
                                             </Button>
                                         </div>
-                                        {result && (
+                                        {result && checkedInput && (
                                             <section className="protocol-panel protocol-check-result">
                                                 <Alert type="success" showIcon title="映射校验通过；未调用供应商、未创建生成任务。" />
                                                 {result.warnings.map((warning) => (

@@ -210,20 +210,15 @@ func (s *Service) buildAdminLogicalModel(item model.LogicalModel, graph *reposit
 		if specErr != nil {
 			return nil, specErr
 		}
-		_, channelOK = systemChannelByID[channelModel.ChannelID]
-		structurallyAvailable := route.Enabled && route.Weight > 0 && channelModel.Enabled && channelOK
-		if structurallyAvailable {
+		structurallyAvailable := route.Enabled && route.Weight > 0 && channelModel.Enabled && systemChannelByID[channelModel.ChannelID].Enabled
+		billingAvailable := item.PricePolicy != "unified" || item.BillingMode != "token" || supportsTokenBilling(item.Capability, channelModel.Protocol)
+		available := structurallyAvailable && billingAvailable && (item.PricePolicy != "channel" || channelModelHasActivePriceTier(channelModel))
+		if available {
 			projectionRoutes = append(projectionRoutes, cachedLogicalRoute{Route: route, CapabilitySpec: capabilitySpec, ChannelModel: channelModel})
 		}
-		billingAvailable := item.PricePolicy != "unified" || item.BillingMode != "token" || supportsTokenBilling(item.Capability, channelModel.Protocol)
-		available := structurallyAvailable && billingAvailable && (item.PricePolicy != "channel" || channelModel.PriceConfigured)
 		admin.Routes = append(admin.Routes, AdminLogicalRoute{ID: route.ID, ChannelModelID: channelModel.ID, ChannelID: channelModel.ChannelID, ChannelModelKey: channelModel.ModelKey, ChannelModelName: channelModel.DisplayName, Enabled: route.Enabled, Priority: route.Priority, Weight: route.Weight, Available: available, structurallyAvailable: structurallyAvailable, CapabilitySpec: capabilitySpec})
 	}
-	routeSpecs := make([]CapabilitySpec, 0, len(admin.Routes))
-	for _, route := range admin.Routes {
-		routeSpecs = append(routeSpecs, route.CapabilitySpec)
-	}
-	productSpec = capabilitySpecWithRoutePresets(productSpec, routeSpecs)
+	productSpec = capabilitySpecWithRoutePresets(productSpec, enabledLogicalRouteSpecs(projectionRoutes))
 	defaults, err := decodeLogicalDefaults(graph.Revision.DefaultOptionsJSON, productSpec)
 	if err != nil {
 		return nil, err
@@ -321,14 +316,14 @@ func (s *Service) SaveAdminLogicalModel(actor *model.User, id string, req Logica
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.SaveLogicalModelBundle(item, revision, routes, creating); err != nil {
+	audit, err := newAdminAuditEvent(actor, map[bool]string{true: "logical_model.create", false: "logical_model.update"}[creating], "logical_model", item.ID, "保存前台模型及供应线路", map[string]any{"revisionId": revision.ID, "routeCount": len(routes)})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.SaveLogicalModelBundle(item, revision, routes, creating, audit); err != nil {
 		return nil, err
 	}
 	s.invalidateRouteCatalog()
-	// 模型、版本和路由属于后台关键配置，保存成功却缺失审计记录不能静默返回成功。
-	if err := s.appendAdminAudit(actor, map[bool]string{true: "logical_model.create", false: "logical_model.update"}[creating], "logical_model", item.ID, "保存前台模型及供应线路", map[string]any{"revisionId": revision.ID, "routeCount": len(routes)}); err != nil {
-		return nil, err
-	}
 	graph, err := s.repo.LogicalModelGraph(item.ID, true)
 	if err != nil {
 		return nil, err
@@ -548,12 +543,16 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 		if input.Weight < 0 {
 			return nil, nil, nil, false, BadAuthRequest("供应线路的同级权重不能为负数")
 		}
-		if _, channelErr := s.repo.SystemChannel(channelModel.ChannelID); channelErr != nil {
+		channel, channelErr := s.repo.AdminSystemChannel(channelModel.ChannelID)
+		if errors.Is(channelErr, gorm.ErrRecordNotFound) {
 			return nil, nil, nil, false, BadAuthRequest("供应线路只能选择系统渠道模型")
 		}
-		if req.Enabled && input.Enabled && channelModel.Enabled {
+		if channelErr != nil {
+			return nil, nil, nil, false, channelErr
+		}
+		if req.Enabled && input.Enabled && channelModel.Enabled && channel.Enabled {
 			structuralRouteSpecs = append(structuralRouteSpecs, capabilitySpec)
-			if pricePolicy != "channel" || channelModel.PriceConfigured {
+			if pricePolicy != "channel" || channelModelHasActivePriceTier(*channelModel) {
 				settlementRouteSpecs = append(settlementRouteSpecs, capabilitySpec)
 			}
 		}

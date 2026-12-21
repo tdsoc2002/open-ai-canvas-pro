@@ -281,32 +281,16 @@ func (r *Repository) DeleteChannelModels(channelID string, ids []string, now tim
 		if err := r.lockSystemChannelForModelMutation(tx, channelID); err != nil {
 			return err
 		}
+		selected := tx.Model(&model.ChannelModel{}).Where("channel_id = ? AND id IN ?", channelID, ids)
 		var existing int64
-		if err := tx.Model(&model.ChannelModel{}).
-			Where("channel_id = ? AND id IN ?", channelID, ids).
-			Count(&existing).Error; err != nil {
+		if err := selected.Count(&existing).Error; err != nil {
 			return err
 		}
 		if existing != int64(len(ids)) {
 			return gorm.ErrRecordNotFound
 		}
-		var activeReferences int64
-		if err := tx.Table("logical_model_routes AS route").
-			Joins("JOIN logical_models AS logical_model ON logical_model.active_revision_id = route.logical_model_revision_id").
-			Where("route.channel_model_id IN ?", ids).
-			Count(&activeReferences).Error; err != nil {
+		if err := requireUnusedChannelModels(tx, selected); err != nil {
 			return err
-		}
-		if activeReferences > 0 {
-			return ErrChannelModelInUse
-		}
-		if err := tx.Model(&model.Task{}).
-			Where("channel_model_id IN ? AND status IN ?", ids, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
-			Count(&activeReferences).Error; err != nil {
-			return err
-		}
-		if activeReferences > 0 {
-			return ErrChannelModelInUse
 		}
 		result := tx.Model(&model.ChannelModel{}).
 			Where("id IN ? AND channel_id = ?", ids, channelID).
@@ -327,6 +311,29 @@ func (r *Repository) DeleteChannelModels(channelID string, ids []string, now tim
 		return nil
 	})
 	return deleted, err
+}
+
+func requireUnusedChannelModels(tx, selected *gorm.DB) error {
+	ids := selected.Select("id")
+	var activeReferences int64
+	if err := tx.Table("logical_model_routes AS route").
+		Joins("JOIN logical_models AS logical_model ON logical_model.active_revision_id = route.logical_model_revision_id").
+		Where("logical_model.archived_at IS NULL AND route.channel_model_id IN (?)", ids).
+		Count(&activeReferences).Error; err != nil {
+		return err
+	}
+	if activeReferences > 0 {
+		return ErrChannelModelInUse
+	}
+	if err := tx.Model(&model.Task{}).
+		Where("channel_model_id IN (?) AND status IN ?", ids, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
+		Count(&activeReferences).Error; err != nil {
+		return err
+	}
+	if activeReferences > 0 {
+		return ErrChannelModelInUse
+	}
+	return nil
 }
 
 // SyncChannelModelNames serializes compatibility-list refreshes for a system

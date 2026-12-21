@@ -115,18 +115,14 @@ export default function ChannelsPage() {
     const tencentMps = baseUrl?.trim().replace(/\/$/, "") === TENCENT_MPS_URL;
     const tencentCloud = tencentVod || tencentMps;
     const useGlobalConcurrency = Form.useWatch("useGlobalConcurrency", form) !== false;
-    const hasFilters = Boolean(keyword || status !== "all" || category !== "all");
-    const { visibleChannels, selectedChannel: fallbackChannel } = selectChannelWorkspace(channels, keyword, status, selectedChannelId, category);
-    const visibleWebsites = websites.filter(
-        (site) => !hasFilters || visibleChannels.some((channel) => channel.websiteId === site.id) || (status === "all" && category === "all" && `${site.name} ${site.baseUrl}`.toLowerCase().includes(keyword.toLowerCase())),
-    );
+    const hasFilters = Boolean(keyword.trim() || status !== "all" || category !== "all");
+    const { visibleChannels, visibleWebsites, selectedChannel: fallbackChannel } = selectChannelWorkspace(channels, keyword, status, selectedChannelId, category, websites);
     const selectedWebsiteId = searchParams.get("website") || fallbackChannel?.websiteId;
     const selectedWebsite = visibleWebsites.find((site) => site.id === selectedWebsiteId) || visibleWebsites[0];
     useEffect(() => {
         setModelFilters({ keyword: "", capability: "all", status: "all" });
     }, [selectedWebsite?.id]);
-    const siteNameMatches = Boolean(keyword && selectedWebsite?.name.toLowerCase().includes(keyword.trim().toLowerCase()));
-    const websiteChannels = (siteNameMatches ? selectChannelWorkspace(channels, "", status, selectedChannelId, category).visibleChannels : visibleChannels).filter((channel) => channel.websiteId === selectedWebsite?.id);
+    const websiteChannels = visibleChannels.filter((channel) => channel.websiteId === selectedWebsite?.id);
     const groupsRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!selectedChannelId) return;
@@ -255,8 +251,7 @@ export default function ChannelsPage() {
         modal.confirm({ title: "放弃渠道修改？", content: "尚未保存的连接信息将丢失。", okText: "放弃修改", cancelText: "继续编辑", okButtonProps: { danger: true }, onOk: () => setDrawerOpen(false) });
     };
 
-    const save = async () => {
-        const values = await form.validateFields();
+    const save = async (values: ChannelFormValues) => {
         const headerError = tencentCloud ? null : validateChannelHeaders(values.headers);
         if (headerError) {
             message.error(headerError);
@@ -703,13 +698,13 @@ export default function ChannelsPage() {
                 footer={
                     <div className="flex justify-end gap-2">
                         <Button onClick={closeDrawer}>取消</Button>
-                        <Button type="primary" loading={saving} onClick={() => void save()}>
+                        <Button type="primary" loading={saving} onClick={() => form.submit()}>
                             保存
                         </Button>
                     </div>
                 }
             >
-                <Form form={form} layout="vertical" requiredMark={false}>
+                <Form form={form} layout="vertical" requiredMark={false} onFinish={save}>
                     <Form.Item name="name" label="Key 分组名称" rules={[{ required: true, message: "请填写 Key 分组名称" }]}>
                         <Input placeholder="例如：OpenAI 官方渠道" />
                     </Form.Item>
@@ -726,16 +721,14 @@ export default function ChannelsPage() {
                             ]}
                         />
                     </Form.Item>
-                    {!editingChannel && !tencentCloud && (
+                    {!editingChannel && !addingToWebsite && !tencentCloud && (
                         <div className="mb-4 flex flex-wrap gap-2">
                             <Button size="small" onClick={() => form.setFieldValue("baseUrl", TENCENT_VOD_URL)}>
                                 使用腾讯云 VOD 直连
                             </Button>
-                            {!addingToWebsite && (
-                                <Button size="small" onClick={() => form.setFieldValue("baseUrl", TENCENT_MPS_URL)}>
-                                    使用腾讯云 MPS
-                                </Button>
-                            )}
+                            <Button size="small" onClick={() => form.setFieldValue("baseUrl", TENCENT_MPS_URL)}>
+                                使用腾讯云 MPS
+                            </Button>
                         </div>
                     )}
                     {tencentVod && (
@@ -815,7 +808,7 @@ export default function ChannelsPage() {
                     website={websiteDialog === "new" ? undefined : websiteDialog}
                     onClose={() => setWebsiteDialog(null)}
                     onSaved={async (website) => {
-                        updateUrl({ website: website.id, channel: "" });
+                        updateUrl({ website: website.id, channel: "", filter: "", status: "all", category: "all" }, true);
                         await reload();
                     }}
                 />

@@ -606,13 +606,12 @@ function RouteFields({
             ],
         };
     });
-    const availableChannelModelCount = selectOptions.filter((item) => !item.disabled).length;
     return (
         <Form.List name="routes">
             {(fields, { add, remove }) => {
                 const currentRoutes = (form.getFieldValue("routes") || []) as RouteRuleRow[];
-                const selectedChannelModelCount = new Set(currentRoutes.map((route) => route?.channelModelId).filter(Boolean)).size;
-                const canAdd = selectedChannelModelCount < availableChannelModelCount;
+                const selectedChannelModels = new Set(currentRoutes.map((route) => route?.channelModelId));
+                const canAdd = selectOptions.some((option) => !option.disabled && !selectedChannelModels.has(option.value));
                 return (
                     <div className="space-y-3">
                         <div className="flex items-center justify-between">

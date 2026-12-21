@@ -41,6 +41,8 @@ const { MemoryRouter } = await import("react-router");
 const { ChannelModelProtocolDialog } = await import("../../src/pages/admin/components/channel-model-protocol-dialog");
 const { ChannelModelManager } = await import("../../src/pages/admin/components/channel-model-manager");
 const { AllChannelModelsPanel } = await import("../../src/pages/admin/channels/all-channel-models-panel");
+const { default: ChannelsPage } = await import("../../src/pages/admin/channels/channels-page");
+const { ProtocolEditor } = await import("../../src/pages/admin/request-protocols/protocol-editor");
 const { AdminProvider, useAdminContext } = await import("../../src/pages/admin/admin-context");
 const { http } = await import("../../src/services/api/request");
 const { useUserStore } = await import("../../src/stores/use-user-store");
@@ -140,6 +142,122 @@ async function mount(overrides: Partial<ComponentProps<typeof ChannelModelProtoc
         },
     };
 }
+
+test("按网站名搜索可叠加状态和分类，新增网站后定位到新网站", async () => {
+    const baseUrl = "https://example.invalid/v1";
+    const group = (id: string, capability: string, enabled = true) => ({ id, name: id, enabled, capabilities: [capability], websiteId: "site", baseUrl, apiFormat: "openai", models: [] });
+    const channels = [group("a", "image"), group("b", "image", false), group("c", "video")];
+    const websites = [{ id: "site", name: "Ocean", baseUrl, apiFormat: "openai", keyCount: channels.length }];
+    get.mockImplementation(async (path) => {
+        if (path === "/admin/references") return { users: [], channels: [] };
+        if (path === "/admin/channels") return { channels, total: channels.length, page: 1, pageSize: 100 };
+        if (path === "/admin/channel-websites") return { websites: [...websites] };
+        if (path === "/admin/channel-models/health") return { items: [], computedAt: "", truncated: false };
+        if (path === "/plugins/catalog") return { providers: [] };
+        if (String(path).endsWith("/models") || String(path).endsWith("/catalog-status")) return { models: [] };
+        throw new Error(`Unexpected request ${path}`);
+    });
+    post.mockImplementation(async (path, body) => {
+        if (path !== "/admin/channel-websites") throw new Error(`Unexpected write ${path}`);
+        const website = { ...body, id: "new", keyCount: 0 };
+        websites.push(website);
+        return { website };
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () =>
+            root.render(
+                <MemoryRouter initialEntries={["/admin/channels?filter=ocean&status=enabled&category=image"]}>
+                    <ConfigProvider theme={{ token: { motion: false } }}>
+                        <App>
+                            <AdminProvider>
+                                <ChannelsPage />
+                            </AdminProvider>
+                        </App>
+                    </ConfigProvider>
+                </MemoryRouter>,
+            ),
+        );
+        const keys = () => [...host.querySelectorAll<HTMLElement>("[data-channel-id]")].map((element) => element.dataset.channelId);
+        expect(keys()).toEqual(["a"]);
+        await click("视频");
+        expect(keys()).toEqual(["c"]);
+        await click("新增网站");
+        for (const [name, value] of [
+            ["name", "Green"],
+            ["baseUrl", "https://green.invalid/v1"],
+        ]) {
+            const input = document.querySelector<HTMLInputElement>(`[role="dialog"] input#${name}`)!;
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(input, value);
+                input.dispatchEvent(new dom.Event("input", { bubbles: true }));
+            });
+        }
+        await click("保存网站");
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(host.querySelector(".admin-channel-website-identity h2")?.textContent).toBe("Green");
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
+
+test("请求协议的多个响应路径可以逐项输入，移除查询接口后校验创建响应", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    post.mockResolvedValue({ warnings: [] });
+    const tab = async (text: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.includes(text))!.click());
+    try {
+        await act(async () =>
+            root.render(
+                <ConfigProvider theme={{ token: { motion: false } }}>
+                    <App>
+                        <ProtocolEditor onClose={() => {}} onSaved={async () => {}} />
+                    </App>
+                </ConfigProvider>,
+            ),
+        );
+        await tab("响应解析");
+        const field = document.querySelector<HTMLInputElement>('input[aria-label="作品地址路径"]')!;
+        await act(async () => field.focus());
+        for (const fragment of ["，", "data.url"]) {
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(field, field.value + fragment);
+                field.dispatchEvent(new dom.Event("input", { bubbles: true }));
+            });
+        }
+        await act(async () => field.blur());
+        expect(field.value).toBe("video_url, data.url");
+        await tab("校验与发布");
+        await click("校验请求与响应");
+        expect(post.mock.calls[0][1].manifest.contributes.providers[0].response.videos).toEqual({ $coalesce: [{ $ref: "response.video_url" }, { $ref: "response.data.url" }] });
+        expect(document.querySelector(".protocol-check-result")).toBeTruthy();
+        const example = document.querySelector('textarea[aria-label="供应商示例响应"]')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, "value")!.set!.call(example, JSON.stringify({ status: "succeeded", data: { url: "https://example.com/video.mp4" } }));
+            example.dispatchEvent(new dom.Event("input", { bubbles: true }));
+        });
+        expect(document.querySelector(".protocol-check-result")).toBeNull();
+        expect(button("发布 v1.0.0").disabled).toBe(true);
+        await click("高级 JSON");
+        const json = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="完整协议 JSON"]')!;
+        const manifest = JSON.parse(json.value);
+        delete manifest.contributes.providers[0].poll;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, "value")!.set!.call(json, JSON.stringify(manifest));
+            json.dispatchEvent(new dom.Event("input", { bubbles: true }));
+        });
+        await click("应用到表单");
+        await click("校验请求与响应");
+        expect(post.mock.calls[1][1].phase).toBe("create");
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
 
 test("混选分组默认不修改，类型选项互不混入且可搜索", async () => {
     const fixture = await mount();
