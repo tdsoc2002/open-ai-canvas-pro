@@ -105,6 +105,80 @@ func TestTack2AICatalogImageProfilesBuildTheDeclaredWireShape(t *testing.T) {
 	}
 }
 
+func TestTack2AICatalogIndependentImageSizeAndRatio(t *testing.T) {
+	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
+	adapter, ok := svc.protocolRegistry().Resolve("tack2ai-image")
+	if !ok {
+		t.Fatal("plugin adapter did not load")
+	}
+	banana := map[string]tack2aiParameter{
+		"size":         {Values: []any{"1k", "2k", "4k"}, Default: "1k"},
+		"aspect_ratio": {Type: json.RawMessage(`"string"`)},
+	}
+	midjourneyRatios := []any{"16:9", "1:1", "3:4", "4:3", "9:16"}
+	for _, tc := range []struct {
+		id         string
+		references int
+		parameters map[string]tack2aiParameter
+		initial    string
+	}{
+		{"muse-image", 10, map[string]tack2aiParameter{"aspect_ratio": {Values: []any{"16:9", "1:1", "2:3", "3:2", "3:4", "4:3", "9:16"}, Default: "1:1"}}, "1:1"},
+		{"banana-2.1 async", 5, banana, "1k"},
+		{"banana-2 async", 5, banana, "1k"},
+		{"midjourney-v9", 20, map[string]tack2aiParameter{"aspect_ratio": {Values: midjourneyRatios, Default: "1:1"}}, "1:1"},
+		{"midjourney-niji-8", 14, map[string]tack2aiParameter{"aspect_ratio": {Values: midjourneyRatios}}, "16:9"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			contract := &tack2aiContract{Modalities: []string{"image"}, Parameters: tc.parameters}
+			contract.Inputs.Images.Max = tc.references
+			item := tack2aiCatalogModel{ID: tc.id, Endpoints: []string{"image-generation"}, Contract: contract}
+			draft := svc.parseTack2AICatalog("channel", []tack2aiCatalogModel{item}).drafts[tc.id]
+			cfg, err := DecodeModelCapabilityConfig(draft.config)
+			if err != nil || cfg == nil || cfg.Image == nil {
+				t.Fatalf("invalid image profile: %v %s", err, draft.info.UnavailableReason)
+			}
+			option, field, other := "aspectRatio", "aspect_ratio", "size"
+			if len(tc.parameters["size"].Values) > 0 {
+				option, field, other = "imageResolution", "size", "aspect_ratio"
+			}
+			base := providerConfig{Model: tc.id, InterfaceType: draft.info.Protocol, CapabilityConfig: cfg}
+			images := make([]providerMedia, tc.references)
+			for i := range images {
+				images[i].URL = "https://example.com/source.png"
+			}
+			for _, choice := range append([]any{nil}, tc.parameters[field].Values...) {
+				want := choice
+				if choice == nil {
+					want = tc.initial
+				}
+				for _, refs := range []int{0, 1, tc.references} {
+					input := canvasGenerationInput{Mode: "image", Prompt: "海边", Config: base, ReferenceImages: images[:refs]}
+					if choice != nil {
+						input.Config.ImageParameters = map[string]any{option: choice}
+					}
+					if err := validateImageTaskWithResolvedSize(nil, &input, cfg.Image); err != nil {
+						t.Fatal(err)
+					}
+					spec := tack2aiAuditCreate(t, adapter, protocolRequestFromInput(input))
+					body := protocolBodyObject(spec.Body)
+					if _, extra := body[other]; extra || body[field] != want || len(spec.Files) != refs {
+						t.Fatalf("%s=%v, refs=%d: body=%v files=%d", option, choice, refs, body, len(spec.Files))
+					}
+				}
+			}
+			invalid := map[string]any{"imageResolution": "1k", "aspectRatio": "1:1", "size": "1024x1024", "count": 2}
+			invalid[option] = "invalid"
+			for name, value := range invalid {
+				config := base
+				config.ImageParameters = map[string]any{name: value}
+				if err := applyImageParameterValues(&config, cfg.Image); err == nil {
+					t.Errorf("accepted unsupported %s=%v", name, value)
+				}
+			}
+		})
+	}
+}
+
 func TestTack2AICatalogRejectsCollidingIDs(t *testing.T) {
 	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
 	var payload struct{ Data []tack2aiCatalogModel }
