@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -38,15 +39,44 @@ func TestTack2AIReleaseAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var snapshot struct{ Data []tack2aiCatalogModel }
-	if err := json.Unmarshal(raw, &snapshot); err != nil {
+	items, err := decodeTack2AIAuditSnapshot(raw)
+	if err != nil {
 		t.Fatal(err)
 	}
-	auditTack2AIModels(t, &Service{pluginRuntime: runtime}, view.Manifest.Version, snapshot.Data)
+	auditTack2AIModels(t, &Service{pluginRuntime: runtime}, view.Manifest.Version, items)
+}
+
+func decodeTack2AIAuditSnapshot(raw []byte) ([]tack2aiCatalogModel, error) {
+	var snapshot struct {
+		Object string                `json:"object"`
+		Data   []tack2aiCatalogModel `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		return nil, err
+	}
+	if snapshot.Object != "list" || len(snapshot.Data) == 0 {
+		return nil, errors.New("expected a nonempty Tack2AI model catalog with object=list")
+	}
+	return snapshot.Data, nil
+}
+
+func TestTack2AIAuditRejectsInvalidSnapshots(t *testing.T) {
+	for _, raw := range []string{
+		`{"data":[{"id":"chat"}]}`,
+		`{"object":"","data":[{"id":"chat"}]}`,
+		`{"object":"error","data":[{"id":"chat"}]}`,
+		`{"object":"list"}`,
+		`{"object":"list","data":null}`,
+		`{"object":"list","data":[]}`,
+	} {
+		if _, err := decodeTack2AIAuditSnapshot([]byte(raw)); err == nil {
+			t.Errorf("accepted invalid catalog snapshot: %s", raw)
+		}
+	}
 }
 
 func TestTack2AIBundledProviderContracts(t *testing.T) {
-	const sample = `[
+	const sample = `{"object":"list","data":[
 		{"id":"chat","supported_endpoint_types":["openai"],"x_td":{"modalities":["chat"],"operations":["chat"]}},
 		{"id":"speech","supported_endpoint_types":["audio-speech"],"x_td":{"modalities":["audio"],"operations":["speech"],"result":{"resource":"audio"}}},
 		{"id":"tier-only","supported_endpoint_types":["image-generation"],"x_td":{"modalities":["image"],"inputs":{"images":{"max":1}},"parameters":{"size":{"values":["1k","2k"],"default":"1k"}}}},
@@ -55,9 +85,9 @@ func TestTack2AIBundledProviderContracts(t *testing.T) {
 		{"id":"minimax h3","supported_endpoint_types":["openai-video"],"x_td":{"contract_id":"td.video.v1","modalities":["video"],"inputs":{"images":{"max":2}},"parameters":{"mode":{"values":["text_to_video","first_last_frame"]},"duration":{"values":[5]},"ratio":{"values":["16:9","adaptive"]},"resolution":{"values":["768p"]}}}},
 		{"id":"topaz-starlight2.6","supported_endpoint_types":["openai-video"],"x_td":{"contract_id":"td.video-upscale.v1","modalities":["video"],"operations":["video_upscale"],"inputs":{"videos":{"max":1}},"reference_media":{"max_video_seconds":75},"result":{"resource":"video","content_endpoint":"/v1/videos/{task_id}/content"}}},
 		{"id":"seed-audio-1.0 OR","supported_endpoint_types":["audio-tasks"],"x_td":{"contract_id":"td.audio.v1","modalities":["audio"],"operations":["audio_generation"]}}
-	]`
-	var items []tack2aiCatalogModel
-	if err := json.Unmarshal([]byte(sample), &items); err != nil {
+	]}`
+	items, err := decodeTack2AIAuditSnapshot([]byte(sample))
+	if err != nil {
 		t.Fatal(err)
 	}
 	runtime := tack2aiTestRuntime(t)
@@ -71,7 +101,7 @@ func TestTack2AIBundledProviderContracts(t *testing.T) {
 func auditTack2AIModels(t *testing.T, service *Service, version string, items []tack2aiCatalogModel) {
 	t.Helper()
 	catalog := service.parseTack2AICatalog("release-audit", items)
-	if len(items) == 0 || len(catalog.drafts) != len(items) {
+	if len(catalog.drafts) != len(items) {
 		t.Fatal("catalog must contain nonempty, unique model IDs")
 	}
 	imported, rejected := 0, 0
