@@ -8,7 +8,7 @@ ENV GOPROXY=$GOPROXY
 RUN apk add --no-cache nodejs unzip zip
 
 WORKDIR /src
-# 插件只下载实际依赖，不为四个小程序预取整个业务后端的模块图。
+# 插件只下载实际依赖，避免预取整个业务后端的模块图。
 COPY backend ./backend
 COPY plugin-packages ./plugin-packages
 ARG TARGETOS
@@ -28,8 +28,16 @@ ARG TARGETOS
 ARG TARGETARCH
 RUN apk add --no-cache unzip
 COPY --from=payment-package-build /src/plugin-packages /app/plugin-packages
-RUN PAYMENT_PLUGIN_SMOKE_TEST=1 \
+RUN --network=none PAYMENT_PLUGIN_SMOKE_TEST=1 \
     sh /app/plugin-packages/verify-payment-packages.sh "$TARGETOS" "$TARGETARCH"
+
+# 用于本地验收。仓库发行包的默认入口是 Linux AMD64，与镜像内刚重建的包分开验证。
+FROM payment-package-smoke AS payment-package-check
+
+RUN --network=none --mount=type=bind,source=plugin-packages,target=/canonical \
+    if [ "$TARGETARCH" = amd64 ]; then \
+      PAYMENT_PLUGIN_SMOKE_TEST=1 sh /canonical/verify-payment-packages.sh --all linux amd64; \
+    fi
 
 FROM golang:1.25-alpine AS backend-build
 

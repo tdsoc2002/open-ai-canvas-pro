@@ -2,12 +2,13 @@
 /**
  * 推送前本地验证：按 .github/workflows/quality.yml 的口径，只检查本次改动涉及的部分，并行运行。
  *
- *   bun scripts/verify-before-push.mjs              # 按相对 origin/main 的改动自动选择 Web / 后端检查
- *   bun scripts/verify-before-push.mjs --all        # Web 与后端全部检查
+ *   bun scripts/verify-before-push.mjs              # 按相对 origin/main 的改动自动选择 Web、后端和支付检查
+ *   bun scripts/verify-before-push.mjs --all        # Web、后端与支付插件全部检查
+ *   bun scripts/verify-before-push.mjs --only payments  # 支付包校验及 Docker 双架构验收，需要 Buildx
  *   bun scripts/verify-before-push.mjs --only web   # 只跑 Web（迭代时用；推送前最后一次用默认范围）
  *
  * 选项：--base <ref>（默认 origin/main）、--jobs <n>（同时运行的检查数，默认 CPU 核数）、
- *       --app-shards <n>（internal/app 用例分片数，默认 4，与 CI 一致）、--skip-e2e、--only web|backend、--all。
+ *       --app-shards <n>（internal/app 用例分片数，默认 4，与 CI 一致）、--skip-e2e、--only web|backend|payments、--all。
  * 预演台 Chrome E2E 只在 web/ 下路径含 previs 的改动或 --all 时运行。
  *
  * 各检查的完整输出写入 .local/cache/verify/<检查名>.log，失败时打印末尾。任一检查失败退出码为 1。
@@ -48,7 +49,7 @@ function parseArgs(argv) {
             process.exit(0);
         } else fail(`未知参数：${arg}`);
     }
-    if (result.only && !["web", "backend"].includes(result.only)) fail("--only 只支持 web 或 backend");
+    if (result.only && !["web", "backend", "payments"].includes(result.only)) fail("--only 只支持 web、backend 或 payments");
     return result;
 }
 
@@ -94,6 +95,10 @@ const changed = [...new Set([...lines(git(["diff", "--name-only", base])), ...li
 const workflowChanged = changed.some((file) => file.startsWith(".github/workflows/") || file.startsWith("scripts/verify-before-push"));
 const wantWeb = options.only ? options.only === "web" : options.all || workflowChanged || changed.some((file) => file.startsWith("web/"));
 const wantBackend = options.only ? options.only === "backend" : options.all || workflowChanged || changed.some((file) => file.startsWith("backend/") || file.startsWith(".github/scripts/"));
+const wantPayments = options.only ? options.only === "payments" : options.all || workflowChanged || changed.some((file) =>
+    file === ".dockerignore" || file.startsWith("plugin-packages/") ||
+    /^backend\/(Dockerfile$|go\.(mod|sum)$|cmd\/payment-|payment-(plugins|sdk)\/|internal\/protocol\/payment_)/.test(file),
+);
 const formatHead = dirty.length ? snapshotCommit() : git(["rev-parse", "HEAD"]);
 
 console.log(`基准 ${options.base} @ ${base.slice(0, 8)}，相对基准改动 ${changed.length} 个文件${dirty.length ? `（含 ${dirty.length} 个未提交改动）` : ""}`);
@@ -103,7 +108,27 @@ if (dirty.length) console.log("⚠ 工作区有未提交改动：本次结果包
 /** @type {Array<{name: string, cwd: string, cmd: string, args?: string[], env?: Record<string,string>, weight: number, after?: string, check?: (output: string) => string, build?: () => {args: string[]} }>} */
 const tasks = [];
 const skipped = [];
-const notCovered = ["Payment plugin artifacts（需要 Docker 双架构构建，由 CI 检查）"];
+const notCovered = [];
+
+if (wantPayments) {
+    tasks.push({
+        name: "payments:packages", cwd: ROOT, cmd: "node", weight: 110,
+        args: ["--test", "plugin-packages/build-payment-packages.test.mjs", "plugin-packages/verify-payment-packages.test.mjs"],
+    });
+    // 全量后端检查已包含协议包测试。仅改打包脚本或发行包时也要核实六个插件的命令与渠道身份。
+    if (!wantBackend) tasks.push({
+        name: "payments:identity", cwd: BACKEND, cmd: "go", weight: 100,
+        args: ["test", "-count=1", "-run", "^TestOfficialPaymentArtifactsAreCanonicalLinuxAMD64$", "./internal/protocol"],
+    });
+    if (options.all || options.only === "payments" || spawnSync("docker", ["buildx", "version"], { timeout: 10000 }).status === 0) {
+        tasks.push({
+            name: "payments:containers", cwd: ROOT, cmd: "docker", weight: 90, after: "payments:packages",
+            args: ["buildx", "build", "--file", "backend/Dockerfile", "--platform", "linux/amd64,linux/arm64",
+                "--target", "payment-package-check", "--no-cache-filter", "payment-package-smoke,payment-package-check",
+                "--progress=plain", "--output=type=cacheonly", "."],
+        });
+    } else notCovered.push("支付插件双架构容器（未检测到 Docker Buildx，可用 --only payments 单独重测）");
+}
 
 if (wantWeb) {
     const leftovers = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock"].filter((file) => existsSync(path.join(WEB, file)));
@@ -123,7 +148,7 @@ if (wantWeb) {
     if (options.skipE2e) skipped.push("web:e2e（--skip-e2e）");
     else if (options.all || previsChanged) tasks.push({ name: "web:e2e", cwd: WEB, cmd: "bun", args: ["run", "test:previs:e2e"], weight: 90 });
     else skipped.push("web:e2e（没有预演台相关改动；--all 可强制运行）");
-} else skipped.push("Web 检查（没有 web/ 改动）");
+} else skipped.push(options.only ? "Web 检查（仅运行指定模块）" : "Web 检查（没有 web/ 改动）");
 
 if (wantBackend) {
     if (spawnSync("go", ["version"]).status !== 0) {
@@ -165,7 +190,7 @@ if (wantBackend) {
         });
     }
     if (!process.env.CANVAS_TEST_POSTGRES_DSN || spawnSync("redis-server", ["--version"]).status !== 0) notCovered.push("依赖 PostgreSQL / redis-server 的 5 个后端用例（本机缺少服务时会跳过，由 CI 检查）");
-} else skipped.push("后端检查（没有 backend/ 改动）");
+} else skipped.push(options.only ? "后端检查（仅运行指定模块）" : "后端检查（没有 backend/ 改动）");
 
 if (!tasks.length) {
     console.log("没有需要运行的检查。");

@@ -89,6 +89,10 @@ jobs:
         if: matrix.shard == 'rest'
         working-directory: backend/agent-runtime/pi
         run: node --test *.test.mjs
+      - name: Test payment packaging and verification
+        if: matrix.shard == 'rest'
+        working-directory: plugin-packages
+        run: node --test build-payment-packages.test.mjs verify-payment-packages.test.mjs
       - name: Checkout Redis source for integration tests
         uses: actions/checkout@v4
         with:
@@ -207,6 +211,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           target: payment-package-smoke
           file: backend/Dockerfile
+          no-cache-filters: payment-package-smoke
           cache-from: type=gha,scope=payment-smoke
           cache-to: type=gha,mode=max,scope=payment-smoke
 
