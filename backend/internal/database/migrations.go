@@ -1692,7 +1692,11 @@ func ReadSchemaStatus(db *gorm.DB) (SchemaStatus, error) {
 	if status.Current != status.Expected {
 		return status, nil
 	}
-	if err := validateMigrationRecords(db); err != nil {
+	plan, err := migrationsForDatabase(db)
+	if err != nil {
+		return status, err
+	}
+	if err := validateMigrationRecords(db.Model(&schemaMigration{}), plan); err != nil {
 		return status, err
 	}
 	if !hasYingceMigrations {
@@ -1705,31 +1709,27 @@ func ReadSchemaStatus(db *gorm.DB) (SchemaStatus, error) {
 	if count != int64(len(yingceSchemaMigrations)) {
 		return status, nil
 	}
-	for _, item := range yingceSchemaMigrations {
-		var row yingceSchemaMigration
-		if err := db.First(&row, "version = ?", item.version).Error; err != nil {
-			return status, err
-		}
-		if err := validateMigrationRecord(schemaMigration(row), item); err != nil {
-			return status, err
-		}
+	if err := validateMigrationRecords(db.Model(&yingceSchemaMigration{}), yingceSchemaMigrations); err != nil {
+		return status, err
 	}
 	status.Ready = true
 	return status, nil
 }
 
-func validateMigrationRecords(db *gorm.DB) error {
-	plan, err := migrationsForDatabase(db)
-	if err != nil {
-		return err
+func validateMigrationRecords(db *gorm.DB, plan []migration) error {
+	// 就绪检查仍逐版本校验，避免每条迁移记录都单独往返数据库。
+	var rows []schemaMigration
+	if err := db.Select("version", "name", "checksum").Find(&rows).Error; err != nil {
+		return fmt.Errorf("读取数据库迁移记录：%w", err)
+	}
+	byVersion := make(map[int64]schemaMigration, len(rows))
+	for _, row := range rows {
+		byVersion[row.Version] = row
 	}
 	for _, item := range plan {
-		var applied schemaMigration
-		if err := db.First(&applied, "version = ?", item.version).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return fmt.Errorf("数据库缺少迁移记录 %d（%s）", item.version, item.name)
-			}
-			return fmt.Errorf("读取数据库迁移 %d：%w", item.version, err)
+		applied, ok := byVersion[item.version]
+		if !ok {
+			return fmt.Errorf("数据库缺少迁移记录 %d（%s）", item.version, item.name)
 		}
 		if err := validateMigrationRecord(applied, item); err != nil {
 			return err

@@ -146,6 +146,48 @@ func TestMigrateChannelModelProtocolLengthPreservesExistingRows(t *testing.T) {
 	}
 }
 
+func TestSchemaStatusBatchesChecksAndStillRejectsMissingOrChangedRecords(t *testing.T) {
+	db, err := Open(Config{Driver: "sqlite", DSN: "file:schema-status-batch?mode=memory&cache=shared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := MigrateSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	var reads int
+	if err := db.Callback().Query().After("gorm:query").Register("test:count-migration-reads", func(tx *gorm.DB) {
+		if tx.Statement.Table == "schema_migrations" || tx.Statement.Table == "yingce_schema_migrations" {
+			reads++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	status, err := ReadSchemaStatus(db)
+	if err != nil || !status.Ready {
+		t.Fatalf("schema status = %#v, err = %v", status, err)
+	}
+	if reads == 0 || reads > 4 {
+		t.Fatalf("migration record reads = %d, want bounded batch reads", reads)
+	}
+	if err := db.Model(&yingceSchemaMigration{}).Where("version = ?", yingceSchemaMigrations[0].version).Update("checksum", "changed").Error; err != nil {
+		t.Fatal(err)
+	}
+	if status, err := ReadSchemaStatus(db); status.Ready || err == nil || !strings.Contains(err.Error(), "校验和不一致") {
+		t.Fatalf("modified record: status = %#v, err = %v", status, err)
+	}
+	if err := db.Delete(&schemaMigration{}, "version = ?", 2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if status, err := ReadSchemaStatus(db); status.Ready || err == nil || !strings.Contains(err.Error(), "缺少迁移记录 2") {
+		t.Fatalf("missing record: status = %#v, err = %v", status, err)
+	}
+}
+
 func TestMigrateSchemaRecordsAndValidatesVersion(t *testing.T) {
 	db, err := Open(Config{Driver: "sqlite", DSN: "file:migration-version?mode=memory&cache=shared"})
 	if err != nil {

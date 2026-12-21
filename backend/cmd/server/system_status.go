@@ -63,7 +63,7 @@ func (s *systemStatus) snapshot(ctx context.Context) systemStatusSnapshot {
 	}
 	if s.db != nil {
 		snapshot.Checks.Database = s.db.WithContext(ctx).Exec("SELECT 1").Error == nil
-		if schema, err := database.ReadSchemaStatus(s.db); err == nil {
+		if schema, err := database.ReadSchemaStatus(s.db.WithContext(ctx)); err == nil {
 			snapshot.Schema = schema
 			snapshot.Checks.Schema = schema.Ready
 		}
