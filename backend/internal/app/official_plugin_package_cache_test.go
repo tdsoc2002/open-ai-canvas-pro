@@ -160,6 +160,77 @@ func TestOfficialPluginPackageCacheLinksSourceAndReusesDestination(t *testing.T)
 	}
 }
 
+func TestOfficialRequestPluginArchiveLifecycle(t *testing.T) {
+	archive := func(version string) []byte {
+		return testPluginPackage(t, []byte(fmt.Sprintf(`{
+			"apiVersion":"yingce.plugin/v2","id":"test-video","name":"Test video","version":%q,
+			"author":"Test","documentation":"# Test video",
+			"contributes":{"providers":[{"id":"test-video","label":"Test video","capabilities":["video"],
+				"scopes":["canvas"],"create":{"method":"POST","path":"/jobs","body":{"model":{"$ref":"request.model"}}},
+				"response":{"taskIdPaths":["id"],"statusPaths":["status"]}}]}
+		}`, version)))
+	}
+	first, second := archive("1.2.0"), archive("1.2.1")
+	for _, mode := range []string{"fresh", "existing-hardlink", "symlink-to-archive"} {
+		t.Run(mode, func(t *testing.T) {
+			source := writeOfficialCacheTestSource(t, first)
+			t.Setenv("CANVAS_OFFICIAL_PLUGIN_DIR", filepath.Dir(source))
+			dataDir := t.TempDir()
+			start := func() *pluginRuntime {
+				t.Helper()
+				center, err := newPluginRuntime(dataDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return center
+			}
+			center := start()
+			target := filepath.Join(center.packageDir, pluginHash(first)+".yingce-plugin")
+			switch mode {
+			case "symlink-to-archive":
+				if err := os.Remove(source); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, source); err != nil {
+					t.Fatal(err)
+				}
+				original, err := os.Stat(target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for range 2 {
+					start()
+					current, err := os.Stat(target)
+					if err != nil || !os.SameFile(original, current) {
+						t.Fatalf("startup replaced a symlinked archive: %v", err)
+					}
+				}
+				return
+			case "existing-hardlink":
+				if err := os.Remove(target); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Link(source, target); err != nil {
+					t.Fatal(err)
+				}
+				start()
+			}
+			for _, current := range [][]byte{second, first} {
+				if err := os.WriteFile(source, current, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				registry := start().registrySnapshot()
+				for _, data := range [][]byte{first, second} {
+					release, err := registry.BoundRelease("test-video", pluginHash(data))
+					if err != nil || release.Current != bytes.Equal(data, current) {
+						t.Fatalf("resolve release %s after in-place change: current=%t err=%v", pluginHash(data), release.Current, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestOfficialPluginPackageCacheCopiesAndVerifiesWhenLinkUnavailable(t *testing.T) {
 	data := officialCacheTestPackage(t, "Original", bytes.Repeat([]byte("provider"), 1024))
 	source := writeOfficialCacheTestSource(t, data)

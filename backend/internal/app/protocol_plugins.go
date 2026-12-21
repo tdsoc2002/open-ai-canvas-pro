@@ -1089,11 +1089,26 @@ func (c *pluginRuntime) writeRegistry(records []pluginRegistryRecord) error {
 	return writePluginFile(c.registryPath, data)
 }
 
-// 官方包随镜像不可变发布。已存在的摘要文件和同文件系统硬链接继续复用，
-// 跨文件系统则流式复制并校验摘要后原子发布，不需要把整包再次读入内存。
+// 请求插件的历史任务锁定包摘要。原地更新官方包会改写硬链接，因此旧链接也要换成独立副本。
+// 其他插件仍可复用硬链接。复制时流式校验摘要后原子发布。
 func cachePluginPackage(path string, official officialPluginPackage) error {
+	requestPlugin := len(official.info.Manifest.Contributes.Providers) > 0
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() == official.source.Size() {
-		return nil
+		if !requestPlugin || !os.SameFile(official.source, info) {
+			return nil
+		}
+		// 本地官方目录可以用软链接直接引用摘要归档，此时只有一份文件可复用。
+		sourcePath, err := filepath.EvalSymlinks(official.path)
+		if err != nil {
+			return err
+		}
+		archivePath, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return err
+		}
+		if sourcePath == archivePath {
+			return nil
+		}
 	}
 	source, err := os.Open(official.path)
 	if err != nil {
@@ -1107,7 +1122,7 @@ func cachePluginPackage(path string, official officialPluginPackage) error {
 	if !sameOfficialPluginFile(official.source, info) {
 		return errors.New("官方插件包在缓存落盘前发生变化")
 	}
-	if os.Link(official.path, path) == nil {
+	if !requestPlugin && os.Link(official.path, path) == nil {
 		linked, err := os.Stat(path)
 		if err == nil && sameOfficialPluginFile(official.source, linked) {
 			return nil
