@@ -16,7 +16,7 @@ type protocolRegistryContextKey struct{}
 
 var emptyProtocolRegistry, _ = protocol.NewRegistry()
 var officialFallbackRegistryMu sync.Mutex
-var officialFallbackRegistryLoaded bool
+var officialFallbackRegistryDir string
 var officialFallbackRegistry = emptyProtocolRegistry
 
 func WithProtocolRegistry(ctx context.Context, registry *protocol.Registry) context.Context {
@@ -149,47 +149,49 @@ func AgentProtocolAdapterForContext(ctx context.Context, id string) (protocol.Ag
 }
 
 func LoadOfficialFallbackRegistry() *protocol.Registry {
+	directory, err := OfficialPluginPackageDir()
+	if err != nil {
+		return emptyProtocolRegistry
+	}
+	directory, err = filepath.Abs(directory)
+	if err != nil {
+		return emptyProtocolRegistry
+	}
+
 	officialFallbackRegistryMu.Lock()
 	defer officialFallbackRegistryMu.Unlock()
-	if officialFallbackRegistryLoaded {
+	if directory == officialFallbackRegistryDir {
 		return officialFallbackRegistry
 	}
-	load := func() {
-		directory, err := OfficialPluginPackageDir()
-		if err != nil {
-			return
-		}
-		entries, err := os.ReadDir(directory)
-		if err != nil {
-			return
-		}
-		adapters := make([]protocol.Adapter, 0, len(entries))
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".yingce-plugin") {
-				continue
-			}
-			data, err := os.ReadFile(filepath.Join(directory, entry.Name()))
-			if err != nil {
-				return
-			}
-			pkg, err := protocol.ParsePluginPackage(data)
-			if err != nil {
-				return
-			}
-			providers, err := protocol.LoadInstalledProviders(pkg.ManifestRaw, nil)
-			if err != nil {
-				return
-			}
-			adapters = append(adapters, providers...)
-		}
-		registry, err := protocol.NewRegistry(adapters...)
-		if err == nil {
-			officialFallbackRegistry = registry
-			officialFallbackRegistryLoaded = true
-		}
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return emptyProtocolRegistry
 	}
-	load()
-	return officialFallbackRegistry
+	adapters := make([]protocol.Adapter, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".yingce-plugin") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(directory, entry.Name()))
+		if err != nil {
+			return emptyProtocolRegistry
+		}
+		pkg, err := protocol.ParsePluginPackage(data)
+		if err != nil {
+			return emptyProtocolRegistry
+		}
+		providers, err := protocol.LoadInstalledProviders(pkg.ManifestRaw, nil)
+		if err != nil {
+			return emptyProtocolRegistry
+		}
+		adapters = append(adapters, providers...)
+	}
+	registry, err := protocol.NewRegistry(adapters...)
+	if err != nil {
+		return emptyProtocolRegistry
+	}
+	officialFallbackRegistryDir, officialFallbackRegistry = directory, registry
+	return registry
 }
 
 func OfficialPluginPackageDir() (string, error) {
