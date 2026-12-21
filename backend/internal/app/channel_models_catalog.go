@@ -14,19 +14,19 @@ func (s *Service) FetchAdminChannelModels(ctx context.Context, actor *model.User
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	channel, err := s.adminSystemChannel(channelID)
+	channel, err := s.channelForRequest(s.repo.AdminSystemChannel(channelID))
 	if err != nil {
 		return nil, err
 	}
-	headers, err := ParseOutboundHeadersJSON(channel.HeadersJSON)
+	catalog, err := s.fetchAdminChannelModelCatalog(ctx, actor, channel)
 	if err != nil {
 		return nil, err
 	}
-	// 使用服务端保存的渠道密钥和请求头访问上游，避免敏感配置再次经过浏览器。
-	models, err := s.FetchChannelModels(ctx, actor, ChannelModelsRequest{BaseURL: channel.BaseURL, APIKey: channel.APIKey, APIFormat: channel.APIFormat, ProxyURL: channel.ProxyURL, Headers: headers})
-	if err != nil {
-		return nil, err
+	// 源点动力的结构化目录必须由管理员确认指纹后导入，初始同步只返回预览。
+	if catalog.drafts != nil {
+		return &AdminChannelModelFetchResult{Models: catalog.models, Catalog: catalog.items()}, nil
 	}
+	models := catalog.models
 	// 只按当前未删除记录去重；普通手动删除的模型仍可重新拉取，已合并进模型家族的 SKU 除外。
 	existing, err := s.repo.ChannelModels(channelID, true)
 	if err != nil {
@@ -82,7 +82,7 @@ func (s *Service) PreviewAdminChannelModelCatalog(ctx context.Context, actor *mo
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	channel, err := s.adminSystemChannel(channelID)
+	channel, err := s.channelForRequest(s.repo.AdminSystemChannel(channelID))
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (s *Service) ImportAdminChannelModels(ctx context.Context, actor *model.Use
 	if len(selected) == 0 || len(selected) > 500 {
 		return nil, BadAuthRequest("请选择 1–500 个要导入的模型")
 	}
-	channel, err := s.adminSystemChannel(channelID)
+	channel, err := s.channelForRequest(s.repo.AdminSystemChannel(channelID))
 	if err != nil {
 		return nil, err
 	}
@@ -216,6 +216,9 @@ func (s *Service) importAdminChannelModelSelection(channel *model.ModelChannel, 
 }
 
 func (s *Service) fetchAdminChannelModelCatalog(ctx context.Context, actor *model.User, channel *model.ModelChannel) (*adminModelCatalog, error) {
+	if useDevTDChannel(channel.ID) {
+		return s.fetchTack2AICatalog(ctx, channel, channel.BaseURL+"/v1/catalog/models")
+	}
 	if target := tack2aiCatalogTarget(channel.BaseURL, channel.APIFormat); target != "" {
 		return s.fetchTack2AICatalog(ctx, channel, target)
 	}

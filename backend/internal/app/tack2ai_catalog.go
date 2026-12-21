@@ -138,7 +138,14 @@ func (s *Service) fetchTack2AICatalog(ctx context.Context, channel *model.ModelC
 	if strings.TrimSpace(channel.APIKey) == "" {
 		return nil, BadAuthRequest("请先配置源点动力渠道的 API Key")
 	}
-	if _, err := ValidateCustomRelayURL(target); err != nil {
+	client := CustomRelayHTTPClient(20 * time.Second)
+	if useDevTDChannel(channel.ID) {
+		if _, err := ValidateOutboundURL(target); err != nil {
+			return nil, err
+		}
+		client = OutboundHTTPClient(20 * time.Second)
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	} else if _, err := ValidateCustomRelayURL(target); err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -148,7 +155,7 @@ func (s *Service) fetchTack2AICatalog(ctx context.Context, channel *model.ModelC
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(channel.APIKey))
 	req.Header.Set("Accept", "application/json")
 	ApplyDefaultOutboundHeaders(req)
-	resp, err := CustomRelayHTTPClient(20 * time.Second).Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -180,7 +187,7 @@ func (s *Service) fetchTack2AICatalog(ctx context.Context, channel *model.ModelC
 		items = append(items, item)
 	}
 	if s.validateGenerationInterface("image", tack2aiImageUpscaleProtocol) == nil {
-		multiples, toolErr := fetchTack2AIUpscaleOffer(req)
+		multiples, toolErr := fetchTack2AIUpscaleOffer(client, req)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

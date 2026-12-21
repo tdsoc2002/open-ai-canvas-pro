@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"yingce/backend/internal/protocol"
 )
@@ -17,11 +16,11 @@ const (
 	tack2aiUpscaleMaxBytes      = 6 << 20
 )
 
-func fetchTack2AIUpscaleOffer(catalogRequest *http.Request) ([]any, error) {
+func fetchTack2AIUpscaleOffer(client *http.Client, catalogRequest *http.Request) ([]any, error) {
 	// 媒体工具目录与模型目录使用同一个已校验的源和鉴权。
 	req := catalogRequest.Clone(catalogRequest.Context())
 	req.URL.Path = "/v1/tools/models"
-	resp, err := CustomRelayHTTPClient(20 * time.Second).Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("读取源点动力媒体工具目录失败")
 	}

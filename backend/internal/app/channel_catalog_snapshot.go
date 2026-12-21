@@ -36,7 +36,7 @@ func (s *Service) AdminChannelCatalogStatus(actor *model.User, channelID string)
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	channel, err := s.adminSystemChannel(channelID)
+	channel, err := s.channelForRequest(s.repo.AdminSystemChannel(channelID))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, NotFound("系统渠道不存在")
 	}
@@ -69,11 +69,8 @@ func (s *Service) checkCatalogSource(repo *repository.Repository, channel *model
 	if err := repo.LockSystemChannelConfiguration([]string{channel.ID}); err != nil {
 		return err
 	}
-	current, err := repo.AdminSystemChannel(channel.ID)
+	current, err := s.channelForRequest(repo.AdminSystemChannel(channel.ID))
 	if err != nil {
-		return err
-	}
-	if err := s.decryptSystemChannelSecrets(current); err != nil {
 		return err
 	}
 	if channelCatalogDigest(*current) != channelCatalogDigest(*channel) {
@@ -86,7 +83,7 @@ func (s *Service) ReadAdminChannelCatalog(ctx context.Context, actor *model.User
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	channel, err := s.adminSystemChannel(channelID)
+	channel, err := s.channelForRequest(s.repo.AdminSystemChannel(channelID))
 	if err != nil {
 		return nil, err
 	}
