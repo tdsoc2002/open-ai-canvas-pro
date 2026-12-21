@@ -93,6 +93,9 @@ jobs:
         if: matrix.shard == 'rest'
         working-directory: plugin-packages
         run: node --test build-payment-packages.test.mjs verify-payment-packages.test.mjs
+      - name: Check payment package identities without the Go test cache
+        if: matrix.shard == 'rest'
+        run: go test -count=1 -run '^TestOfficialPaymentArtifactsAreCanonicalLinuxAMD64$' ./internal/protocol
       - name: Checkout Redis source for integration tests
         uses: actions/checkout@v4
         with:

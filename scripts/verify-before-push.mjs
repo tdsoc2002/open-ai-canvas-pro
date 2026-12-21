@@ -115,8 +115,8 @@ if (wantPayments) {
         name: "payments:packages", cwd: ROOT, cmd: "node", weight: 110,
         args: ["--test", "plugin-packages/build-payment-packages.test.mjs", "plugin-packages/verify-payment-packages.test.mjs"],
     });
-    // 全量后端检查已包含协议包测试。仅改打包脚本或发行包时也要核实六个插件的命令与渠道身份。
-    if (!wantBackend) tasks.push({
+    // 发行包在 Go 模块之外。常规后端测试可能复用旧结果，即使包内程序已经更换。
+    tasks.push({
         name: "payments:identity", cwd: BACKEND, cmd: "go", weight: 100,
         args: ["test", "-count=1", "-run", "^TestOfficialPaymentArtifactsAreCanonicalLinuxAMD64$", "./internal/protocol"],
     });
