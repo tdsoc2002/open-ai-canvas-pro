@@ -93,7 +93,8 @@ function seedanceApiUrl(config: ResolvedAiConfig, taskId?: string) {
 }
 
 async function buildSeedanceAgentPlanPayload(config: ResolvedAiConfig, model: string, prompt: string, references: ReferenceImage[], videoReferences: ReferenceVideo[], audioReferences: ReferenceAudio[], deps: VideoProviderDeps, options?: RequestOptions) {
-    if (config.interfaceType !== "volcengine-ark-seedance-25" && audioReferences.length && !references.length && !videoReferences.length) {
+    const isArkSeedance25 = config.interfaceType === "volcengine-ark-seedance-25";
+    if (!isArkSeedance25 && audioReferences.length && !references.length && !videoReferences.length) {
         throw new Error(isVolcengineArkVideoProtocol(config.interfaceType) ? "火山方舟全模态参考不支持纯音频或文本+音频，请同时添加参考图片或参考视频" : "Seedance 参考音频不能单独使用，请同时添加参考图或参考视频");
     }
     const content = isVolcengineArkVideoProtocol(config.interfaceType)
@@ -101,19 +102,19 @@ async function buildSeedanceAgentPlanPayload(config: ResolvedAiConfig, model: st
         : await buildSeedanceContent(config, prompt, references, videoReferences, audioReferences, deps, options);
     if (!content.length) throw new Error("请输入视频提示词，或连接参考图片/视频/音频");
     const profile = modelCapabilityConfigFor(config, model).video!;
-    const seedance25TaskType =
-        config.interfaceType === "volcengine-ark-seedance-25"
-            ? options?.videoEditOperation === "extend"
-                ? "extend"
-                : options?.videoEditOperation && ["inpaint", "replace_element", "camera_motion", "style_transfer"].includes(options.videoEditOperation)
-                  ? "edit"
-                  : undefined
-            : undefined;
+    const resolution = normalizeSeedanceResolution(config.vquality, modelOptionName(model));
+    const seedance25TaskType = isArkSeedance25
+        ? options?.videoEditOperation === "extend"
+            ? "extend"
+            : options?.videoEditOperation && ["inpaint", "replace_element", "camera_motion", "style_transfer"].includes(options.videoEditOperation)
+              ? "edit"
+              : undefined
+        : undefined;
     return {
         model: modelOptionName(model),
         content,
         ratio: seedance25TaskType ? "adaptive" : normalizeSeedanceRatio(config.size),
-        resolution: normalizeSeedanceResolution(config.vquality, modelOptionName(model)),
+        resolution: isArkSeedance25 && resolution === "2160p" ? "4k" : resolution,
         duration: seedance25TaskType === "edit" ? -1 : normalizeSeedanceDuration(config.videoSeconds),
         ...(seedance25TaskType ? { omni_reference_task_type: seedance25TaskType } : {}),
         ...(profile.generateAudio.supported ? { generate_audio: boolConfig(config.videoGenerateAudio, profile.generateAudio.default) } : {}),

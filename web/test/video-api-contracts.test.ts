@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { defaultConfig } from "../src/stores/use-config-store";
+import { createModelChannel, defaultConfig, resolveModelRequestConfig } from "../src/stores/use-config-store";
 import { createSeedanceTask } from "../src/services/api/video-provider-seedance";
 import { createMiniMaxVideoTask } from "../src/services/api/video-provider-minimax";
 import type { VideoProviderDeps } from "../src/services/api/video-provider-deps";
@@ -37,6 +37,26 @@ describe("video request normalization", () => {
         expect(isPublicMediaUrl("data:video/mp4;base64,AAAA")).toBe(false);
         expect(isPublicMediaUrl("/resources/video.mp4")).toBe(false);
     });
+});
+
+test.each([
+    ["volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", "4k", "4k"],
+    ["volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", "2160p", "4k"],
+    ["volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", "1080p", "1080p"],
+    ["volcengine-ark-seedance-25", "doubao-seedance-2-5-flash-261115", "4k", "720p"],
+    ["volcengine-ark-video", "seedance-2-0-250824", "4k", "2160p"],
+])("%s 的 %s 将分辨率 %s 发送为 %s", async (interfaceType, model, vquality, expected) => {
+    const channel = createModelChannel({ id: "ark", baseUrl: "https://ark.example.com/api/v3", interfaceType, models: [model] });
+    const config = resolveModelRequestConfig({ ...defaultConfig, channels: [channel], model, vquality }, model);
+    let requestBody: unknown;
+    const deps = {
+        transport: { post: async (_url: string, body: unknown) => ((requestBody = body), { id: "task-1" }) },
+        response: videoResponseTools,
+    } as unknown as VideoProviderDeps;
+
+    await createSeedanceTask(deps, config, model, "湖面", [], [], []);
+
+    expect(requestBody).toMatchObject({ resolution: expected });
 });
 
 describe("Volcengine Ark full-modal references", () => {

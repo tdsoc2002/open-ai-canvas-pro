@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -438,11 +439,48 @@ func TestDefaultVolcengineArkSeedance25CapabilityUsesOfficialLimits(t *testing.T
 	if profile.Video.References.MaxImages != 30 || profile.Video.References.MaxVideos != 10 || profile.Video.References.MaxAudios != 10 {
 		t.Fatalf("reference limits = %#v", profile.Video.References)
 	}
-	if profile.Video.Duration.Min != 4 || profile.Video.Duration.Max != 30 || profile.Video.DefaultRatio != "adaptive" || len(profile.Video.Resolutions) != 3 {
+	if profile.Video.Duration.Min != 4 || profile.Video.Duration.Max != 30 || profile.Video.DefaultRatio != "adaptive" || !slices.Equal(profile.Video.Resolutions, []string{"480p", "720p", "1080p", "4k"}) {
 		t.Fatalf("output defaults = %#v", profile.Video)
 	}
 	if !profile.Video.GenerateAudio.Supported || !profile.Video.Watermark.Supported {
 		t.Fatalf("audio/watermark support = %#v %#v", profile.Video.GenerateAudio, profile.Video.Watermark)
+	}
+}
+
+func TestTDSeedanceDraftIntersectsConfiguredResolutions(t *testing.T) {
+	const provider = "tack2ai-seedance-25-td"
+	const model = "doubao-seedance-2-5-260628"
+	adapter := loadOfficialProtocolAdapterForTest(t, provider+".yingce-plugin")
+	registry, err := protocolcontract.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := DefaultModelCapabilityConfigForModel(provider, model)
+	if !slices.Equal(config.Video.Resolutions, []string{"480p", "720p", "1080p", "4k"}) ||
+		config.Video.Duration.Min != 4 || config.Video.Duration.Max != 30 {
+		t.Fatalf("unexpected TD preset: %+v", config.Video)
+	}
+	for _, tc := range []struct {
+		tiers, targets []string
+	}{
+		{config.Video.Resolutions, []string{"1080p", "4k"}},
+		{[]string{"480p", "720p", "1080p"}, []string{"1080p"}},
+		{[]string{"480p", "720p", "2160p"}, []string{"2160p"}},
+		{[]string{"480p", "720p"}, nil},
+	} {
+		config.Video.Resolutions = tc.tiers
+		resolved, err := NormalizeModelCapabilityConfigForModel("video", provider, model, config, registry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		draft := resolved.Video.Draft
+		if (draft == nil) != (tc.targets == nil) || draft != nil && !slices.Equal(draft.FinalResolutions, tc.targets) {
+			t.Fatalf("tiers %v, draft %+v", tc.tiers, draft)
+		}
+		err = validateVideoDraftTask(resolved.Video, canvasGenerationInput{Config: providerConfig{VQuality: "4K"}}, false)
+		if (err == nil) != (slices.Contains(tc.targets, "4k") || slices.Contains(tc.targets, "2160p")) {
+			t.Fatalf("unexpected 4k admission for %v: %v", tc.tiers, err)
+		}
 	}
 }
 

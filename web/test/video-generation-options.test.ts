@@ -50,6 +50,15 @@ describe("video generation resolution options", () => {
         expect(defaultModelCapabilityConfig("gemini-veo").video?.resolutions).toEqual(["720p", "1080p"]);
     });
 
+    test("Seedance 2.5 标准版直连与 TD 使用四档分辨率，Flash 保持原范围", () => {
+        for (const protocol of ["volcengine-ark-seedance-25", "tack2ai-seedance-25-td"] as const) {
+            const video = defaultModelCapabilityConfig(protocol, "doubao-seedance-2-5-260628").video;
+            expect(video?.resolutions).toEqual(["480p", "720p", "1080p", "4k"]);
+            expect(video?.duration).toMatchObject({ min: 4, max: 30 });
+        }
+        expect(defaultModelCapabilityConfig("volcengine-ark-seedance-25", "doubao-seedance-2-5-flash-261115").video?.resolutions).toEqual(["480p", "720p"]);
+    });
+
     test("火山方舟默认开启全模态参考模式", () => {
         expect(defaultModelCapabilityConfig("volcengine-ark-video").video?.operations).toEqual(["text_to_video", "image_to_video", "reference_to_video"]);
         expect(defaultModelCapabilityConfig("volcengine-ark-seedance-25").video?.operations).toEqual(expect.arrayContaining(["reference_to_video", "audio_to_video"]));
