@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Button } from "antd";
 import { StatusBadge } from "@/components/ui/base/badges";
@@ -33,13 +34,14 @@ type CanvasUploadModalProps = {
 };
 
 const SUPPORTED_TYPE_TAGS = [
-    { icon: FileImage, label: "图片" },
-    { icon: Film, label: "视频" },
-    { icon: Music2, label: "音频" },
-    { icon: FileText, label: "TXT / Markdown" },
+    { icon: FileImage, label: "image" },
+    { icon: Film, label: "video" },
+    { icon: Music2, label: "audio" },
+    { icon: FileText, label: "text" },
 ] as const;
 
 export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveItem, onRetry, onClearCompleted }: CanvasUploadModalProps) {
+    const { t } = useTranslation();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dragDepthRef = useRef(0);
     const [dragging, setDragging] = useState(false);
@@ -101,7 +103,7 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
             <div className="flex flex-col overflow-hidden" onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
                 <header className="flex h-12 shrink-0 items-center border-b border-border px-5 pr-12">
                     <div role="heading" aria-level={2} className="text-[var(--fs-heading)] font-semibold leading-[var(--lh-heading)] text-foreground">
-                        上传文件
+                        {t("canvasPage.upload.uploadFile")}
                     </div>
                 </header>
 
@@ -130,12 +132,12 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                             <span className="grid size-11 place-items-center rounded-[var(--r-lg)] border border-border/70 bg-background text-foreground/80 shadow-2xs">
                                 <UploadCloud className="size-5" aria-hidden="true" />
                             </span>
-                            <span className="mt-3.5 text-[var(--fs-body)] font-medium text-foreground">拖动文件到这里，或点击选择</span>
-                            <span className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label="支持的文件类型">
+                            <span className="mt-3.5 text-[var(--fs-body)] font-medium text-foreground">{t("canvasPage.upload.dropHere")}</span>
+                            <span className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label={t("canvasPage.upload.supportedTypes")}>
                                 {SUPPORTED_TYPE_TAGS.map(({ icon: Icon, label }) => (
                                     <span key={label} className="inline-flex items-center gap-1 rounded-[var(--r-md)] bg-foreground/[0.045] px-2 py-1 text-[var(--fs-label)] text-muted-foreground">
                                         <Icon className="size-3.5 opacity-75" aria-hidden="true" />
-                                        {label}
+                                        {label === "text" ? "TXT / Markdown" : t(`canvasA.media.${label}`)}
                                     </span>
                                 ))}
                             </span>
@@ -153,56 +155,81 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                     <span className="grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] border border-border/70 bg-background text-foreground/75">
                                         <UploadCloud className="size-4" aria-hidden="true" />
                                     </span>
-                                    <span className="truncate text-[var(--fs-ui)] font-medium text-foreground">继续拖入或点击添加文件</span>
+                                    <span className="truncate text-[var(--fs-ui)] font-medium text-foreground">{t("canvasPage.upload.dropMore")}</span>
                                 </span>
-                                <span className="shrink-0 whitespace-nowrap rounded-[var(--r-md)] bg-foreground/[0.06] px-2.5 py-1 text-[var(--fs-label)] font-medium text-foreground/80">添加文件</span>
+                                <span className="shrink-0 whitespace-nowrap rounded-[var(--r-md)] bg-foreground/[0.06] px-2.5 py-1 text-[var(--fs-label)] font-medium text-foreground/80">{t("canvasPage.upload.addFiles")}</span>
                             </button>
 
-                            <div className="mt-3.5 mb-2 flex items-center justify-between gap-2 px-0.5">
+                            <div className="mt-3.5 mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
                                 <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[var(--fs-caption)] text-muted-foreground tabular-nums">
-                                    <span className="font-medium text-foreground/85">上传队列</span>
-                                    <span>· 共 {items.length} 项</span>
-                                    {uploadingCount > 0 ? <span>· 上传中 {uploadingCount}</span> : null}
-                                    {queuedCount > 0 ? <span>· 排队 {queuedCount}</span> : null}
-                                    {doneCount > 0 ? <span>· 已完成 {doneCount}</span> : null}
-                                    {localCount > 0 ? <span>· 仅本机 {localCount}</span> : null}
-                                    {savingCount > 0 ? <span>· 待保存 {savingCount}</span> : null}
-                                    {failedCount > 0 ? <span className="text-status-error">· 失败 {failedCount}</span> : null}
+                                    <span className="font-medium text-foreground/85">{t("canvasPage.upload.queue")}</span>
+                                    <span>· {t("canvasPage.upload.total", { count: items.length })}</span>
+                                    {uploadingCount > 0 ? (
+                                        <span>
+                                            · {t("canvasPage.upload.uploading")} {uploadingCount}
+                                        </span>
+                                    ) : null}
+                                    {queuedCount > 0 ? (
+                                        <span>
+                                            · {t("canvasPage.upload.queued")} {queuedCount}
+                                        </span>
+                                    ) : null}
+                                    {doneCount > 0 ? (
+                                        <span>
+                                            · {t("canvasPage.upload.completed")} {doneCount}
+                                        </span>
+                                    ) : null}
+                                    {localCount > 0 ? (
+                                        <span>
+                                            · {t("canvasPage.upload.localOnly")} {localCount}
+                                        </span>
+                                    ) : null}
+                                    {savingCount > 0 ? (
+                                        <span>
+                                            · {t("canvasPage.upload.saving")} {savingCount}
+                                        </span>
+                                    ) : null}
+                                    {failedCount > 0 ? (
+                                        <span className="text-status-error">
+                                            · {t("canvasPage.upload.failed")} {failedCount}
+                                        </span>
+                                    ) : null}
                                 </div>
-                                <div className="flex shrink-0 items-center gap-3 text-[var(--fs-label)]">
+                                <div className="flex flex-wrap items-center gap-3 text-[var(--fs-label)]">
                                     {failedCount + localCount > 0 ? (
                                         <button type="button" onClick={() => onRetry()} className="cursor-pointer font-medium text-foreground/75 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                                            全部重试
+                                            {t("canvasPage.upload.retryAll")}
                                         </button>
                                     ) : null}
                                     {doneCount > 0 ? (
                                         <button type="button" onClick={onClearCompleted} className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                                            清空已完成
+                                            {t("canvasPage.upload.clearCompleted")}
                                         </button>
                                     ) : null}
                                 </div>
                             </div>
 
-                            <div className="thin-scrollbar max-h-64 divide-y divide-border/70 overflow-y-auto rounded-[var(--r-lg)] border border-border bg-foreground/[0.015]" role="list" aria-label="上传队列">
+                            <div className="thin-scrollbar max-h-64 divide-y divide-border/70 overflow-y-auto rounded-[var(--r-lg)] border border-border bg-foreground/[0.015]" role="list" aria-label={t("canvasPage.upload.queue")}>
                                 {items.map((item, index) => {
                                     const sizeText = formatBytes(item.file.size);
                                     const canRemove = item.status !== "uploading";
-                                    const removeTitle = item.status === "queued" ? `取消排队 ${item.file.name}` : `移除 ${item.file.name}`;
+                                    const removeTitle = t(item.status === "queued" ? "canvasPage.upload.cancelQueued" : "canvasPage.upload.removeFile", { name: item.file.name });
+                                    const retryTitle = t("canvasPage.upload.retryFile", { name: item.file.name });
                                     return (
-                                        <div key={item.id} role="listitem" className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.025]">
+                                        <div key={item.id} role="listitem" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-foreground/[0.025] sm:gap-x-3">
                                             <span className="min-w-6 shrink-0 whitespace-nowrap text-center text-[var(--fs-label)] text-muted-foreground tabular-nums" aria-hidden="true">
                                                 {index + 1}
                                             </span>
                                             <div className="relative size-10 shrink-0 overflow-hidden rounded-[var(--r-md)] border border-border/60 bg-muted">
                                                 <CanvasUploadFilePreview file={item.file} />
                                             </div>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="truncate text-[var(--fs-ui)] font-medium leading-5 text-foreground" title={item.file.name}>
+                                            <div className="min-w-0 flex-[1_1_8rem]">
+                                                <div className="text-[var(--fs-ui)] font-medium leading-5 text-foreground [overflow-wrap:anywhere] sm:truncate" title={item.file.name}>
                                                     {item.file.name}
                                                 </div>
-                                                <div className="mt-0.5 flex items-center gap-2 text-[var(--fs-label)] leading-4 text-muted-foreground tabular-nums">
+                                                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[var(--fs-label)] leading-4 text-muted-foreground tabular-nums">
                                                     <span className="shrink-0 whitespace-nowrap">
-                                                        {uploadFileKindLabel(item.file)}
+                                                        {t(uploadFileKindKey(item.file))}
                                                         {sizeText ? ` · ${sizeText}` : ""}
                                                     </span>
                                                     {item.status === "uploading" ? (
@@ -210,30 +237,33 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                                             <span className="block h-full rounded-full bg-status-loading motion-safe:transition-[width] motion-safe:duration-150" style={{ width: `${Math.max(6, item.percent ?? 8)}%` }} />
                                                         </span>
                                                     ) : null}
-                                                    {(item.status === "error" || item.localOnly) && item.error ? (
-                                                        <span className="min-w-0 truncate text-status-error" title={item.error}>
-                                                            · {item.error}
-                                                        </span>
-                                                    ) : null}
                                                 </div>
                                             </div>
-                                            <div className="flex shrink-0 items-center gap-1.5">
+                                            <div className="ml-auto flex shrink-0 items-center gap-1.5">
                                                 {item.status === "queued" ? (
-                                                    <StatusBadge tone="neutral" size="sm" label="排队中" />
+                                                    <StatusBadge tone="neutral" size="sm" label={t("canvasPage.taskStatus.queued")} />
                                                 ) : item.status === "uploading" ? (
-                                                    <StatusBadge tone="loading" size="sm" label={item.percent === 100 ? "保存到画布" : item.percent !== undefined ? `上传中 ${item.percent}%` : "上传中"} />
+                                                    <StatusBadge
+                                                        tone="loading"
+                                                        size="sm"
+                                                        label={item.percent === 100 ? t("canvasPage.upload.savingToCanvas") : item.percent !== undefined ? `${t("canvasPage.upload.uploading")} ${item.percent}%` : t("canvasPage.upload.uploading")}
+                                                    />
                                                 ) : item.status === "done" ? (
-                                                    <StatusBadge tone={item.localOnly || item.syncPending ? "warning" : "success"} size="sm" label={item.localOnly ? "仅本机" : item.syncPending ? "待保存" : "已添加"} />
+                                                    <StatusBadge
+                                                        tone={item.localOnly || item.syncPending ? "warning" : "success"}
+                                                        size="sm"
+                                                        label={item.localOnly ? t("canvasPage.upload.localOnly") : item.syncPending ? t("canvasPage.upload.saving") : t("canvasPage.upload.fileAdded")}
+                                                    />
                                                 ) : (
-                                                    <StatusBadge tone="error" size="sm" label="失败" title={item.error} />
+                                                    <StatusBadge tone="error" size="sm" label={t("canvasPage.upload.failed")} title={item.error} />
                                                 )}
                                                 {item.status === "error" || (item.status === "done" && item.localOnly) ? (
                                                     <button
                                                         type="button"
-                                                        title={`重试 ${item.file.name}`}
-                                                        aria-label={`重试 ${item.file.name}`}
+                                                        title={retryTitle}
+                                                        aria-label={retryTitle}
                                                         onClick={() => onRetry(item.id)}
-                                                        className="grid size-6 cursor-pointer place-items-center rounded-[var(--r-md)] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                                        className="grid size-10 cursor-pointer sm:size-6 place-items-center rounded-[var(--r-md)] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                                                     >
                                                         <RotateCw className="size-3.5" aria-hidden="true" />
                                                     </button>
@@ -244,14 +274,15 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                                                         title={removeTitle}
                                                         aria-label={removeTitle}
                                                         onClick={() => onRemoveItem(item.id)}
-                                                        className="grid size-6 cursor-pointer place-items-center rounded-[var(--r-md)] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                                        className="grid size-10 cursor-pointer sm:size-6 place-items-center rounded-[var(--r-md)] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                                                     >
                                                         <X className="size-3.5" aria-hidden="true" />
                                                     </button>
                                                 ) : (
-                                                    <span className="size-6 shrink-0" aria-hidden="true" />
+                                                    <span className="size-10 shrink-0 sm:size-6" aria-hidden="true" />
                                                 )}
                                             </div>
+                                            {(item.status === "error" || item.localOnly) && item.error ? <p className="m-0 min-w-0 basis-full text-[var(--fs-label)] leading-5 text-status-error [overflow-wrap:anywhere] sm:pl-9">{item.error}</p> : null}
                                         </div>
                                     );
                                 })}
@@ -260,33 +291,33 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
                     )}
                 </section>
 
-                <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
+                <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3">
                     {!hasItems ? (
                         <>
-                            <Button onClick={onClose}>关闭</Button>
+                            <Button onClick={onClose}>{t("common.close")}</Button>
                             <Button type="primary" icon={<UploadCloud className="size-4" />} onClick={openFilePicker}>
-                                选择文件
+                                {t("canvasPage.upload.chooseFiles")}
                             </Button>
                         </>
                     ) : activeCount > 0 ? (
                         <>
-                            <Button onClick={openFilePicker}>继续添加</Button>
+                            <Button onClick={openFilePicker}>{t("canvasPage.upload.addMore")}</Button>
                             <Button type="primary" onClick={onClose}>
-                                后台继续
+                                {t("canvasPage.upload.background")}
                             </Button>
                         </>
                     ) : failedCount + localCount > 0 ? (
                         <>
-                            <Button onClick={onClose}>关闭</Button>
+                            <Button onClick={onClose}>{t("common.close")}</Button>
                             <Button type="primary" icon={<RotateCw className="size-3.5" />} onClick={() => onRetry()}>
-                                重试上传（{failedCount + localCount}）
+                                {t("canvasPage.upload.retryCount", { count: failedCount + localCount })}
                             </Button>
                         </>
                     ) : (
                         <>
-                            <Button onClick={openFilePicker}>继续添加</Button>
+                            <Button onClick={openFilePicker}>{t("canvasPage.upload.addMore")}</Button>
                             <Button type="primary" onClick={onClose}>
-                                完成
+                                {t("canvasPage.upload.finish")}
                             </Button>
                         </>
                     )}
@@ -297,6 +328,7 @@ export function CanvasUploadModal({ open, items, onClose, onAddFiles, onRemoveIt
 }
 
 function CanvasUploadFilePreview({ file }: { file: File }) {
+    const { t } = useTranslation();
     const [previewUrl, setPreviewUrl] = useState("");
 
     useEffect(() => {
@@ -307,10 +339,10 @@ function CanvasUploadFilePreview({ file }: { file: File }) {
     }, [file]);
 
     if (file.type.startsWith("image/") && previewUrl) {
-        return <img src={previewUrl} alt={`预览：${file.name}`} className="size-full object-cover" decoding="async" />;
+        return <img src={previewUrl} alt={t("canvasPage.upload.previewFile", { name: file.name })} className="size-full object-cover" decoding="async" onError={() => setPreviewUrl("")} />;
     }
     if (file.type.startsWith("video/") && previewUrl) {
-        return <video src={previewUrl} aria-label={`预览：${file.name}`} muted playsInline preload="metadata" className="size-full object-cover" />;
+        return <video src={previewUrl} aria-label={t("canvasPage.upload.previewFile", { name: file.name })} muted playsInline preload="metadata" className="size-full object-cover" onError={() => setPreviewUrl("")} />;
     }
     return (
         <div className="grid size-full place-items-center text-muted-foreground">
@@ -319,10 +351,10 @@ function CanvasUploadFilePreview({ file }: { file: File }) {
     );
 }
 
-function uploadFileKindLabel(file: File) {
-    if (file.type.startsWith("image/")) return "图片";
-    if (file.type.startsWith("video/")) return "视频";
-    if (file.type.startsWith("audio/") || isAudioFile(file)) return "音频";
-    if (isTextUploadFile(file)) return "文本";
-    return "文件";
+function uploadFileKindKey(file: File) {
+    if (file.type.startsWith("image/")) return "canvasA.media.image";
+    if (file.type.startsWith("video/")) return "canvasA.media.video";
+    if (file.type.startsWith("audio/") || isAudioFile(file)) return "canvasA.media.audio";
+    if (isTextUploadFile(file)) return "canvasA.media.text";
+    return "canvasPage.upload.file";
 }

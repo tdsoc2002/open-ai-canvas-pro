@@ -24,7 +24,8 @@ export function CanvasFileUploadContent({ node, theme, reduceMotion = false }: {
         () => (failed ? "" : uploadPreviewThumb(node.id)),
         () => "",
     );
-    const detail = failed ? node.metadata?.errorDetails || t("canvasA.fileUpload.retryHint") : saving ? t("canvasA.fileUpload.saving") : percent !== undefined ? t("canvasA.fileUpload.uploadedPercent", { percent }) : t("canvasA.fileUpload.preparing");
+    const failure = node.metadata?.fileUploadErrorCode === "interrupted" ? t("canvasPage.upload.interrupted") : node.metadata?.errorDetails;
+    const detail = failed ? failure || t("canvasA.fileUpload.retryHint") : saving ? t("canvasA.fileUpload.saving") : percent !== undefined ? t("canvasA.fileUpload.uploadedPercent", { percent }) : t("canvasA.fileUpload.preparing");
     const style = { "--upload-surface": theme.node.fill, "--upload-text": theme.node.text, "--upload-muted": theme.node.muted } as CSSProperties;
     const progressbar = !failed && !queued ? <span role="progressbar" aria-label={t("canvasA.fileUpload.progressLabel", { media: label })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={detail} className="sr-only" /> : null;
 

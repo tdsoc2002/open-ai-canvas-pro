@@ -13,20 +13,22 @@ import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { getDataUrlByteSize, readImageMeta } from "@/lib/image-utils";
 import { audioMetadata, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
+import { assertCanvasPayloadFits, CANVAS_PAYLOAD_LIMIT, canvasSizeError } from "@/lib/canvas/canvas-payload-size";
 import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
 import { fitImageNodeSize, fitNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { applyCanvasMediaGridLayout, createCanvasMediaGridLayout, type CanvasMediaGridLayout } from "@/lib/canvas/canvas-layout";
 import { CANVAS_UPLOAD_ACCEPT, canvasUploadStorageKey, createFileUploadPlaceholder, createQueuedFileUploadPlaceholder, interruptFileUpload, trackCanvasUpload, uploadNodeType, uploadPercent } from "@/lib/canvas/canvas-file-upload";
 import { recordReplacedMediaVersion } from "@/lib/canvas/canvas-media-versions";
 import { canvasMediaResourceIds, type RecoveredMediaPayload } from "@/lib/canvas/canvas-video-recovery";
-import { recoverCanvasUploads, resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { recoverCanvasUploads, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import { uploadMediaFile } from "@/services/file-storage";
 import { resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { finishImageUploadPreview, registerUploadPreview, releaseUploadPreview } from "@/services/canvas-upload-preview";
 import { restoreCanvasUploadResource } from "@/services/canvas-upload-recovery";
 import { getProjectUnit } from "@/services/api/projects";
+import { ApiError } from "@/services/api/request";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
-import { hasRemoteUserDataSyncSession, saveCanvasNodeBindings, subscribeRemoteUserDataReady } from "@/services/user-data-sync";
+import { hasRemoteUserDataSyncSession, loadAssetsForUse, saveCanvasNodeBindings, saveRemoteUserDataNow, subscribeRemoteUserDataReady } from "@/services/user-data-sync";
 import { getLocalMediaBlob, isLocalStorageKey } from "@/services/user-data-sync-media";
 import { useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -37,6 +39,7 @@ type UseCanvasUploadOptions = {
     canvasId: string;
     domainProjectId?: string;
     uploadRecoveryReady?: boolean;
+    nodes: CanvasNodeData[];
     nodesRef: { current: CanvasNodeData[] };
     selectedNodeIdsRef: { current: Set<string> };
     getCanvasCenter: () => Position;
@@ -56,7 +59,7 @@ type CanvasUploadProgress = {
     fail: (detail?: string) => void;
 };
 
-type QueuedCanvasUpload = CanvasUploadQueueItem & { layoutBatch: CanvasMediaGridLayout; placed: boolean; localKey?: string };
+type QueuedCanvasUpload = CanvasUploadQueueItem & { layoutBatch: CanvasMediaGridLayout; placed: boolean; localKey?: string; uploadId?: string };
 type BatchUploadFile = { nodeId: string; file: File };
 
 type FileNodeUploadOptions = {
@@ -84,6 +87,8 @@ const NODE_STATUS_SUCCESS = "success" as const;
 const BATCH_UPLOAD_CONCURRENCY = 3;
 // 进度回调可能每几毫秒触发一次；节点进度按此间隔合并，避免整份节点数组被高频重建。
 const UPLOAD_PROGRESS_PAINT_MS = 120;
+// 与画布常规保存窗口对齐，从第一份已登记的素材开始计时，后续文件不延长等待。
+const BATCH_BINDING_WINDOW_MS = 1_200;
 const CANVAS_BATCH_TABLE_SELECTOR = "[data-canvas-batch-table]";
 
 function isBatchTableDragEvent(event: DragEvent<HTMLElement>) {
@@ -132,6 +137,7 @@ export function useCanvasUpload({
     canvasId,
     domainProjectId,
     uploadRecoveryReady,
+    nodes,
     nodesRef,
     selectedNodeIdsRef,
     getCanvasCenter,
@@ -159,6 +165,7 @@ export function useCanvasUpload({
     const uploadBatchLayoutRef = useRef<CanvasMediaGridLayout | null>(null);
     const uploadQueueWorkersRef = useRef(0);
     const scheduleUploadRecoveryRef = useRef<(() => void) | undefined>(undefined);
+    const resumeUploadRecoveryRef = useRef<(() => void) | undefined>(undefined);
 
     const updateUploadQueue = useCallback((updater: (current: QueuedCanvasUpload[]) => QueuedCanvasUpload[]) => {
         const next = updater(uploadQueueRef.current);
@@ -234,8 +241,33 @@ export function useCanvasUpload({
     );
 
     const pendingBindings = useRef(new Set<string>());
+    const bindingBatches = useRef(new WeakMap<CanvasMediaGridLayout, { targets: CanvasNodeData[]; saved: Promise<void> }>());
+    const bindUpload = useCallback(
+        (target: CanvasNodeData, layout?: CanvasMediaGridLayout) => {
+            if (!layout || layout.orderedIds.length < 2) return saveCanvasNodeBindings(canvasId, nodesRef.current, [target]);
+            const batch = bindingBatches.current.get(layout);
+            if (batch) {
+                batch.targets.push(target);
+                return batch.saved;
+            }
+            const targets = [target];
+            const session = uploadSessionRef.current;
+            // 只合并短时间内完成的同批文件，不等待大文件。提交前排除已删除或被替换的节点。
+            const saved = new Promise<void>((resolve) => window.setTimeout(resolve, BATCH_BINDING_WINDOW_MS)).then(async () => {
+                bindingBatches.current.delete(layout);
+                if (!session.active || session.scope !== getActiveUserScope()) return;
+                const nodes = nodesRef.current;
+                const current = new Map(nodes.map((node) => [node.id, node.metadata]));
+                const pending = targets.filter(({ id, metadata }) => metadata?.fileUploadId && current.get(id)?.fileUploadId === metadata.fileUploadId && current.get(id)?.storageKey === metadata.storageKey);
+                if (pending.length) await saveCanvasNodeBindings(canvasId, nodes, pending);
+            });
+            bindingBatches.current.set(layout, { targets, saved });
+            return saved;
+        },
+        [canvasId, nodesRef],
+    );
     const persistMediaNode = useCallback(
-        async (node: CanvasNodeData, background = false): Promise<{ persisted: boolean; syncPending: boolean; bindingStarted?: boolean }> => {
+        async (node: CanvasNodeData, background = false, layout?: CanvasMediaGridLayout): Promise<{ persisted: boolean; syncPending: boolean; bindingStarted?: boolean }> => {
             const scope = getActiveUserScope();
             const session = uploadSessionRef.current;
             let persisted = false;
@@ -258,10 +290,14 @@ export function useCanvasUpload({
                     const uploadId = target.metadata.fileUploadId;
                     const matches = (item: CanvasNodeData) => item.id === target.id && item.metadata?.fileUploadId === uploadId && item.metadata?.storageKey === target.metadata.storageKey;
                     const isCurrent = () => session.active && scope === getActiveUserScope() && nodesRef.current.some(matches);
-                    const binding = saveCanvasNodeBindings(canvasId, nodesRef.current, [target]).then(() => {
-                        if (!isCurrent()) return;
-                        setNodes((current) => current.map((item) => (matches(item) ? { ...item, metadata: { ...item.metadata, fileUploadId: undefined, fileUploadBindingPending: undefined } } : item)));
-                        updateUploadQueue((current) => current.map((item) => (item.nodeId === node.id ? { ...item, syncPending: undefined, localOnly: undefined, localKey: undefined, error: undefined } : item)));
+                    const binding = bindUpload(target, layout).then(() => {
+                        if (!session.active || scope !== getActiveUserScope()) return;
+                        const live = nodesRef.current.find((item) => item.id === node.id);
+                        if (!live) return;
+                        if (matches(live)) {
+                            setNodes((current) => current.map((item) => (matches(item) ? { ...item, metadata: { ...item.metadata, fileUploadId: undefined, fileUploadBindingPending: undefined } } : item)));
+                        } else if (live.metadata?.fileUploadId || live.metadata?.assetId !== target.metadata.assetId || live.metadata?.storageKey !== target.metadata.storageKey) return;
+                        updateUploadQueue((current) => current.map((item) => (item.nodeId === node.id && item.uploadId === uploadId ? { ...item, syncPending: undefined, localOnly: undefined, localKey: undefined, error: undefined } : item)));
                     });
                     // 首次上传释放槽位，补绑则等待真实回执，让恢复循环统一控制退避次数。
                     if (background && uploadId) {
@@ -279,14 +315,16 @@ export function useCanvasUpload({
                 }
                 return { persisted: true, syncPending: result.syncPending };
             } catch (error) {
+                if (!background) throw error;
                 if (session.active && scope === getActiveUserScope()) message.warning(error instanceof Error ? translate("canvasPage.upload.mediaSyncFailedWithReason", { error: error.message }) : translate("canvasPage.upload.mediaSyncFailed"));
                 return { persisted, syncPending: persisted || Boolean(node.metadata?.fileUploadBindingPending) };
             }
         },
-        [canvasId, domainProjectId, message, nodesRef, setNodes, updateUploadQueue],
+        [bindUpload, canvasId, domainProjectId, message, nodesRef, setNodes, updateUploadQueue],
     );
 
     const activeUploadsRef = useRef(new Set<string>());
+    const pendingText = useRef(new Map<string, string>());
     const createFileNode = useCallback(
         async (file: File, position: Position, replaceId?: string, options: FileNodeUploadOptions = {}) => {
             const session = uploadSessionRef.current;
@@ -341,6 +379,7 @@ export function useCanvasUpload({
                                 ...item.metadata,
                                 ...(layoutBatch ? placeholder.metadata : undefined),
                                 fileUpload: "uploading",
+                                fileUploadErrorCode: undefined,
                                 fileUploadId: uploadId,
                                 fileUploadName: file.name,
                                 fileUploadBindingPending: undefined,
@@ -385,9 +424,20 @@ export function useCanvasUpload({
                     remoteUploadError = uploaded.remoteUploadError;
                     metadata = imageMetadata({ ...uploaded, ...naturalSize });
                 } else if (placeholder.type === CanvasNodeType.Text) {
+                    if (file.size > CANVAS_PAYLOAD_LIMIT) throw canvasSizeError();
                     const content = await file.text();
-                    const resource = await uploadResourceFile(file, "file", { fileName: file.name, idempotencyKey: uploadKey, expectedUserId: scope }, onProgress);
-                    metadata = { content, prompt: content, storageKey: resourceStorageKey(resource.id), mimeType: file.type || "text/plain", bytes: file.size, status: "success" };
+                    if (!isCurrent()) return null;
+                    if (!content.trim()) throw new Error(translate("canvasPage.upload.emptyText"));
+                    // 并行上传需把同批尚未回执的正文一起计入画布，避免单份合规但合并后超限。
+                    pendingText.current.set(id, content);
+                    const projectedNodes = nodesRef.current.map((node) => {
+                        const text = pendingText.current.get(node.id);
+                        return text === undefined ? node : { ...node, metadata: { ...node.metadata, content: text, prompt: undefined } };
+                    });
+                    assertCanvasPayloadFits({ ...store.openProject(canvasId), nodes: projectedNodes });
+                    const uploaded = await uploadMediaFile(file, "file", onProgress, uploadKey);
+                    remoteUploadError = uploaded.remoteUploadError;
+                    metadata = { content, prompt: undefined, storageKey: uploaded.storageKey, mimeType: file.type || "text/plain", bytes: file.size, status: "success" };
                 } else {
                     const media = await uploadMediaFile(file, placeholder.type === CanvasNodeType.Video ? "video" : "audio", onProgress, uploadKey);
                     remoteUploadError = media.remoteUploadError;
@@ -415,6 +465,7 @@ export function useCanvasUpload({
                         fileUploadName: undefined,
                         fileUploadBindingPending: Boolean(resourceIdFromStorageKey(metadata.storageKey)) || undefined,
                         fileUpload: undefined,
+                        fileUploadErrorCode: undefined,
                         fileUploadProgress: undefined,
                         errorDetails: undefined,
                         producedModel: undefined,
@@ -456,7 +507,7 @@ export function useCanvasUpload({
                 if (node.type === CanvasNodeType.Image && metadata.storageKey) finishImageUploadPreview(id, metadata.storageKey);
                 setNodes((current) => current.map((item) => (item.id === id && item.metadata?.fileUploadId === uploadId ? { ...item, title: node.title, type: node.type, metadata: node.metadata } : item)));
                 if (domainProjectId) progress.update(translate("canvasPage.upload.writingProjectAssets"), 4);
-                const persisted = await persistMediaNode(node, true);
+                const persisted = await persistMediaNode(node, true, layoutBatch);
                 if (!isCurrent()) return null;
                 const localOnly = metadata.storageKey && !resourceIdFromStorageKey(metadata.storageKey);
                 const syncPending = persisted.bindingStarted ? nodesRef.current.some((item) => item.id === id && item.metadata?.fileUploadId === uploadId && item.metadata.fileUploadBindingPending) : persisted.syncPending;
@@ -506,6 +557,7 @@ export function useCanvasUpload({
                 return null;
             } finally {
                 stopTracking();
+                pendingText.current.delete(id);
                 session.reservedNodeIds.delete(id);
                 activeUploadsRef.current.delete(id);
                 if (session.previewNodeIds.delete(id)) releaseUploadPreview(id);
@@ -523,6 +575,7 @@ export function useCanvasUpload({
         let running = false;
         let timer: number | undefined;
         let retryCount = 0;
+        let resumeRequested = false;
         const retryDelays = [1500, 3000, 6000, 12000, 24000];
 
         const recover = async () => {
@@ -534,49 +587,65 @@ export function useCanvasUpload({
                 if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio && node.type !== CanvasNodeType.Text) return false;
                 const metadata = node.metadata;
                 return Boolean(
-                    metadata?.fileUploadBindingPending || metadata?.fileUploadId || metadata?.fileUpload === "uploading" || metadata?.fileUpload === "queued" || (metadata?.fileUpload === "error" && metadata.errorDetails?.startsWith("上传已中断")),
+                    metadata?.fileUploadBindingPending || metadata?.fileUploadId || metadata?.fileUpload === "uploading" || metadata?.fileUpload === "queued" || (metadata?.fileUpload === "error" && metadata.fileUploadErrorCode === "interrupted"),
                 );
             });
             if (!candidates.length) return;
             running = true;
             let pending = false;
-            const needsBinding = (node: CanvasNodeData) => node.metadata?.fileUploadBindingPending && Boolean(resourceIdFromStorageKey(node.metadata.storageKey));
+            let lastError: unknown;
+            const handleFailure = (error: unknown) => {
+                if (!isCurrent()) return;
+                lastError = error;
+                if (!(error instanceof ApiError) || error.retryable || error.status === undefined) pending = true;
+            };
+            const needsBinding = (node: CanvasNodeData) => Boolean(node.metadata?.fileUploadId || node.metadata?.fileUploadBindingPending) && !node.metadata?.fileUpload && Boolean(resourceIdFromStorageKey(node.metadata?.storageKey));
             const bind = async (node: CanvasNodeData) => {
                 activeUploadsRef.current.add(node.id);
                 const stopTracking = trackCanvasUpload(canvasId, node.id, node.metadata?.fileUploadId, isCurrent);
                 try {
                     const persisted = await persistMediaNode(node);
                     pending ||= persisted.syncPending;
+                } catch (error) {
+                    handleFailure(error);
                 } finally {
                     stopTracking();
                     activeUploadsRef.current.delete(node.id);
                 }
             };
             try {
-                for (const node of candidates.filter(needsBinding)) {
-                    if (!isCurrent()) return;
-                    if (nodesRef.current.includes(node) && !activeUploadsRef.current.has(node.id)) await bind(node);
-                }
-                const needsLookup = candidates.filter((node) => !needsBinding(node));
-                for (let start = 0; start < needsLookup.length; start += 100) {
-                    const batch = needsLookup.slice(start, start + 100);
+                for (let start = 0; start < candidates.length; start += 100) {
+                    const batch = candidates.slice(start, start + 100);
                     const results = await recoverCanvasUploads(
                         canvasId,
                         batch.map((node) => ({ nodeId: node.id, nodeType: node.type, uploadId: node.metadata?.fileUploadId })),
                         controller.signal,
-                    );
+                    ).catch(handleFailure);
+                    if (!isCurrent()) return;
+                    if (!results) continue;
+                    // 关页时原件可能已到达，素材 PUT 也可能已成功。先读全批回执，避免首个节点保存时给其余节点另建素材。
+                    const assetIds = results.flatMap((result) => (result.state === "ready" && result.assetId ? [result.assetId] : []));
+                    if (assetIds.length) await loadAssetsForUse(assetIds, { refresh: true });
                     if (!isCurrent()) return;
                     const byId = new Map(results.map((result) => [result.nodeId, result]));
                     for (const candidate of batch) {
                         const findCurrent = () =>
                             nodesRef.current.find((node) => {
                                 if (node.id !== candidate.id || node.type !== candidate.type || node.metadata?.fileUploadId !== candidate.metadata?.fileUploadId) return false;
-                                return Boolean(node.metadata?.fileUploadId || (node.metadata?.fileUpload && node.metadata.originalFileName === candidate.metadata?.originalFileName));
+                                return Boolean(
+                                    node.metadata?.fileUploadId ||
+                                    (needsBinding(node) && node.metadata?.storageKey === candidate.metadata?.storageKey) ||
+                                    (node.metadata?.fileUpload && node.metadata.originalFileName === candidate.metadata?.originalFileName),
+                                );
                             });
                         const original = findCurrent();
                         if (!original || activeUploadsRef.current.has(original.id)) continue;
                         const result = byId.get(original.id);
                         if (!result) {
+                            if (needsBinding(original)) {
+                                await bind(original);
+                                continue;
+                            }
                             if (original.metadata?.fileUploadId && (original.metadata.fileUpload === "uploading" || isLocalStorageKey(original.metadata.storageKey || "")) && retryCount < retryDelays.length) {
                                 pending = true;
                             } else if (original.metadata?.fileUpload) {
@@ -605,22 +674,36 @@ export function useCanvasUpload({
                             setNodes((current) => current.map((item) => (item === original ? recovered : item)));
                             await bind(recovered);
                         } catch (error) {
-                            if (isCurrent()) message.warning(error instanceof Error ? error.message : translate("canvasPage.upload.mediaSyncFailed"));
+                            handleFailure(error);
                         }
                     }
                 }
             } catch (error) {
-                if (isCurrent()) message.warning(error instanceof Error ? error.message : translate("canvasPage.upload.mediaSyncFailed"));
+                handleFailure(error);
             } finally {
                 running = false;
-                if (pending && isCurrent() && retryCount < retryDelays.length) timer = window.setTimeout(recover, retryDelays[retryCount++]);
+                if (isCurrent()) {
+                    if (resumeRequested) {
+                        resumeRequested = false;
+                        void recover();
+                    } else if (pending && retryCount < retryDelays.length) {
+                        timer = window.setTimeout(recover, retryDelays[retryCount++]);
+                    } else if (lastError || pending) {
+                        message.warning(lastError instanceof Error ? translate("canvasPage.upload.mediaSyncFailedWithReason", { error: lastError.message }) : translate("canvasPage.upload.mediaSyncFailed"));
+                    }
+                }
             }
         };
 
         const resume = () => {
             retryCount = 0;
+            if (running) {
+                resumeRequested = true;
+                return;
+            }
             void recover();
         };
+        resumeUploadRecoveryRef.current = resume;
         scheduleUploadRecoveryRef.current = () => {
             window.clearTimeout(timer);
             timer = window.setTimeout(resume, retryDelays[0]);
@@ -631,6 +714,7 @@ export function useCanvasUpload({
             controller.abort();
             window.clearTimeout(timer);
             scheduleUploadRecoveryRef.current = undefined;
+            resumeUploadRecoveryRef.current = undefined;
             window.removeEventListener("online", resume);
             unsubscribe();
         };
@@ -733,6 +817,38 @@ export function useCanvasUpload({
         [getCanvasCenter, message, selectInsertedNode, setContextMenu, setNodes],
     );
 
+    const releaseQueuedNode = useCallback(({ nodeId, layoutBatch }: QueuedCanvasUpload) => {
+        const session = uploadSessionRef.current;
+        if (session.reservedNodeIds.delete(nodeId) && session.previewNodeIds.delete(nodeId)) releaseUploadPreview(nodeId);
+        layoutBatch.orderedIds = layoutBatch.orderedIds.filter((id) => id !== nodeId);
+        layoutBatch.autoPositions.delete(nodeId);
+    }, []);
+
+    const reconcileUploadQueue = useCallback(() => {
+        const queue = uploadQueueRef.current;
+        if (!queue.length) return;
+        const live = new Map(nodesRef.current.map((node) => [node.id, node]));
+        const remaining = queue.filter((item) => {
+            // 量尺寸时还没有占位节点。落位后删除、撤销或换文件都应使旧重试失效。
+            if (!item.placed) return true;
+            const node = live.get(item.nodeId);
+            if (node) {
+                if (node.metadata?.fileUpload === "uploading" && activeUploadsRef.current.has(node.id)) return true;
+                const sameUpload = node.metadata?.fileUploadId === item.uploadId;
+                if (item.status === "error") {
+                    if (sameUpload && node.metadata?.fileUpload === "error") return true;
+                } else if (item.status !== "done" || (!item.localOnly && !item.syncPending) || sameUpload) return true;
+            }
+            releaseQueuedNode(item);
+            return false;
+        });
+        if (remaining.length === queue.length) return;
+        updateUploadQueue(() => remaining);
+        if (!remaining.length) uploadBatchLayoutRef.current = null;
+    }, [nodesRef, releaseQueuedNode, updateUploadQueue]);
+
+    useEffect(reconcileUploadQueue, [nodes, reconcileUploadQueue]);
+
     const pumpUploadQueue = useCallback(
         function pump() {
             const session = uploadSessionRef.current;
@@ -744,7 +860,7 @@ export function useCanvasUpload({
                 if (!nextItem?.placed) break;
                 const { nodeId, layoutBatch } = nextItem;
                 // 重传沿用原上传标识。已经同步或被替换的节点不能被旧队列中的文件覆盖。
-                if (nextItem.localKey && !nodesRef.current.some((node) => node.id === nodeId && node.metadata?.fileUploadId && node.metadata.storageKey === nextItem.localKey)) {
+                if (nextItem.localKey && !nodesRef.current.some((node) => node.id === nodeId && node.metadata?.fileUploadId === nextItem.uploadId && node.metadata?.storageKey === nextItem.localKey)) {
                     updateUploadQueue((current) => current.filter((item) => item.id !== nextItem.id));
                     continue;
                 }
@@ -778,13 +894,20 @@ export function useCanvasUpload({
                             },
                         });
                         if (!isCurrent()) return;
+                        const metadata = nodesRef.current.find((node) => node.id === nodeId)?.metadata;
                         if (createdId) {
-                            if (syncPending && !nodesRef.current.find((node) => node.id === nodeId)?.metadata?.fileUploadBindingPending) syncPending = false;
-                            updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "done", percent: 100, localOnly: Boolean(localKey), localKey, syncPending, error: errorDetails } : entry)));
-                        } else if (!errorDetails && !nodesRef.current.some((node) => node.id === nodeId)) {
-                            updateUploadQueue((current) => current.filter((entry) => entry.id !== nextItem.id));
+                            if (syncPending && !metadata?.fileUploadBindingPending) syncPending = false;
+                            updateUploadQueue((current) =>
+                                current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "done", uploadId: metadata?.fileUploadId, percent: 100, localOnly: Boolean(localKey), localKey, syncPending, error: errorDetails } : entry)),
+                            );
                         } else {
-                            updateUploadQueue((current) => current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "error", percent: undefined, error: errorDetails || translate("canvasPage.upload.uploadFailed") } : entry)));
+                            if (metadata?.fileUpload !== "error") {
+                                updateUploadQueue((current) => current.filter((entry) => entry.id !== nextItem.id));
+                            } else {
+                                updateUploadQueue((current) =>
+                                    current.map((entry) => (entry.id === nextItem.id ? { ...entry, status: "error", uploadId: metadata.fileUploadId, percent: undefined, error: errorDetails || translate("canvasPage.upload.uploadFailed") } : entry)),
+                                );
+                            }
                         }
                     } finally {
                         if (isCurrent()) {
@@ -827,9 +950,9 @@ export function useCanvasUpload({
                 else unsupported.push(file);
             }
             if (unsupported.length === 1) {
-                message.warning(`“${unsupported[0].name}”不是支持的图片、视频、音频或 TXT / Markdown 文件`);
+                message.warning(translate("canvasPage.upload.unsupportedFile", { name: unsupported[0].name }));
             } else if (unsupported.length > 1) {
-                message.warning(`已跳过 ${unsupported.length} 个不支持的文件，仅支持图片、视频、音频和 TXT / Markdown`);
+                message.warning(translate("canvasPage.upload.unsupportedFiles", { count: unsupported.length }));
             }
             if (!supported.length) return;
             const origin = uploadBatchLayoutRef.current?.origin ?? (uploadTargetRef.current?.position || getCanvasCenter());
@@ -873,34 +996,33 @@ export function useCanvasUpload({
 
     const removeUploadQueueItem = useCallback(
         (id: string) => {
+            reconcileUploadQueue();
             const target = uploadQueueRef.current.find((item) => item.id === id);
             if (!target || target.status === "uploading") return;
             const next = updateUploadQueue((current) => current.filter((item) => item.id !== id));
             if (target.status !== "done") {
-                const { layoutBatch, nodeId } = target;
-                uploadSessionRef.current.reservedNodeIds.delete(nodeId);
-                if (uploadSessionRef.current.previewNodeIds.delete(nodeId)) releaseUploadPreview(nodeId);
-                layoutBatch.orderedIds = layoutBatch.orderedIds.filter((id) => id !== nodeId);
-                layoutBatch.autoPositions.delete(nodeId);
+                const { nodeId } = target;
+                releaseQueuedNode(target);
                 setNodes((current) => current.filter((node) => !(node.id === nodeId && node.metadata?.fileUpload && !node.metadata.content)));
             }
             if (next.length === 0) {
                 uploadBatchLayoutRef.current = null;
             }
         },
-        [setNodes, updateUploadQueue],
+        [reconcileUploadQueue, releaseQueuedNode, setNodes, updateUploadQueue],
     );
 
     const retryUploadQueue = useCallback(
         (id?: string) => {
-            const retrying = uploadQueueRef.current.filter((item) => (item.status === "error" || (item.status === "done" && item.localOnly)) && (!id || item.id === id));
+            reconcileUploadQueue();
+            const retrying = uploadQueueRef.current.filter((item) => (item.status === "error" || (item.status === "done" && item.localOnly)) && (!id || item.id === id) && !activeUploadsRef.current.has(item.nodeId));
             if (!retrying.length) return;
             const retryIds = new Set(retrying.map((item) => item.nodeId));
-            setNodes((current) => current.map((node) => (retryIds.has(node.id) && node.metadata?.fileUpload === "error" ? { ...node, metadata: { ...node.metadata, fileUpload: "queued", errorDetails: undefined } } : node)));
+            setNodes((current) => current.map((node) => (retryIds.has(node.id) && node.metadata?.fileUpload === "error" ? { ...node, metadata: { ...node.metadata, fileUpload: "queued", fileUploadErrorCode: undefined, errorDetails: undefined } } : node)));
             updateUploadQueue((current) => current.map((item) => (retryIds.has(item.nodeId) ? { ...item, status: "queued", percent: undefined, error: undefined } : item)));
             pumpUploadQueue();
         },
-        [pumpUploadQueue, setNodes, updateUploadQueue],
+        [pumpUploadQueue, reconcileUploadQueue, setNodes, updateUploadQueue],
     );
 
     const clearCompletedUploadQueue = useCallback(() => {
@@ -914,7 +1036,7 @@ export function useCanvasUpload({
         (nodeId?: string, position?: Position, options?: Pick<FileNodeUploadOptions, "preserveSelection">) => {
             uploadTargetRef.current = { nodeId, position, ...options };
             if (!nodeId) {
-                const hasActiveOrFailed = uploadQueueRef.current.some((item) => item.status !== "done" || item.syncPending);
+                const hasActiveOrFailed = uploadQueueRef.current.some((item) => item.status !== "done" || item.syncPending || item.localOnly);
                 if (!hasActiveOrFailed) {
                     updateUploadQueue(() => []);
                     uploadBatchLayoutRef.current = createCanvasMediaGridLayout(position || getCanvasCenter());
@@ -942,6 +1064,26 @@ export function useCanvasUpload({
         },
         [getCanvasCenter, nodesRef, updateUploadQueue],
     );
+
+    const retryUploadRecovery = useCallback(() => {
+        const session = uploadSessionRef.current;
+        reconcileUploadQueue();
+        if (uploadQueueRef.current.some((item) => item.status === "error")) handleUploadRequest();
+        else {
+            const failed = nodesRef.current.find((node) => node.metadata?.fileUpload === "error");
+            if (failed) handleUploadRequest(failed.id);
+        }
+        if (!hasRemoteUserDataSyncSession()) return;
+        if (nodesRef.current.some((node) => node.metadata?.fileUploadId && isLocalStorageKey(node.metadata.storageKey || ""))) {
+            void saveRemoteUserDataNow(canvasId)
+                .catch((error) => {
+                    if (session.active && session.scope === getActiveUserScope()) message.warning(error instanceof Error ? error.message : translate("canvasPage.upload.mediaSyncFailed"));
+                })
+                .finally(() => {
+                    if (session.active && session.scope === getActiveUserScope()) resumeUploadRecoveryRef.current?.();
+                });
+        } else resumeUploadRecoveryRef.current?.();
+    }, [canvasId, handleUploadRequest, message, nodesRef, reconcileUploadQueue]);
 
     const closeUploadModal = useCallback(() => {
         uploadTargetRef.current = null;
@@ -1166,12 +1308,12 @@ export function useCanvasUpload({
             }
             const files = Array.from(event.dataTransfer.files).filter((item) => uploadNodeType(item));
             if (!files.length) return;
+            const position = screenToCanvas(event.clientX, event.clientY);
             if (files.length > 1) {
-                void handleUploadFiles(files);
+                void handleUploadFiles(files, position);
                 return;
             }
             const file = files[0];
-            const position = screenToCanvas(event.clientX, event.clientY);
             const target = [...nodesRef.current].reverse().find((node) => {
                 const compatible = node.type === uploadNodeType(file) && node.metadata?.fileUpload !== "queued";
                 return compatible && position.x >= node.position.x && position.x <= node.position.x + node.width && position.y >= node.position.y && position.y <= node.position.y + node.height;
@@ -1459,6 +1601,7 @@ export function useCanvasUpload({
         enqueueUploadFiles,
         removeUploadQueueItem,
         retryUploadQueue,
+        retryUploadRecovery,
         clearCompletedUploadQueue,
         uploadStatus,
     };

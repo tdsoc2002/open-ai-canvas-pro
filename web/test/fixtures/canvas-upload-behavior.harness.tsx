@@ -53,9 +53,11 @@ const antd = await import("antd");
 const imageStorage = await import("@/services/image-storage");
 const fileStorage = await import("@/services/file-storage");
 const resources = await import("@/services/api/resources");
+const { ApiError } = await import("@/services/api/request");
 const { scopedStorageKey, setActiveUserScope } = await import("@/lib/user-scope");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { CanvasNodeType } = await import("@/types/canvas");
+const { canvasUploadStorageKey } = await import("@/lib/canvas/canvas-file-upload");
 const { canvasNodeToAsset } = await import("@/lib/canvas/canvas-node-asset");
 const silent = () => {};
 const persisted: CanvasNodeData[] = [];
@@ -63,7 +65,9 @@ const pending = new Map<string, { resolve: (value: any) => void; reject: (reason
 let deferUploads = false;
 let uploadRecoveryReady = false;
 let recoveredUploads: CanvasUploadRecoveryResult[] = [];
+let recoveryUnavailable = false;
 const recoveryRequests: CanvasUploadRecoveryTarget[][] = [];
+const recoveryAssetReads: string[][] = [];
 let failure: Error | undefined;
 const upload = async (input: File) => {
     if (deferUploads) return new Promise<any>((resolve, reject) => pending.set(input.name, { resolve, reject }));
@@ -73,7 +77,8 @@ const upload = async (input: File) => {
 function uploaded(name: string) {
     return { url: `/api/resources/${encodeURIComponent(name)}/file`, storageKey: `resource:${name}`, width: 800, height: 600, bytes: 20, mimeType: "image/png" };
 }
-mock.module("antd", () => ({ ...antd, App: { ...antd.App, useApp: () => ({ message: { info: silent, error: silent, warning: silent, success: silent } }) } }));
+const warn = mock((_message: string) => {});
+mock.module("antd", () => ({ ...antd, App: { ...antd.App, useApp: () => ({ message: { info: silent, error: silent, warning: warn, success: silent } }) } }));
 mock.module("@/components/canvas/canvas-asset-tray", () => ({ CANVAS_IMAGE_ASSET_DND_TYPE: "canvas-asset" }));
 const readLocalBlob = async (key: string) => (key.endsWith(":lost") ? null : new Blob(["saved"]));
 mock.module("@/services/image-storage", () => ({ ...imageStorage, uploadImage: upload, getImageBlob: readLocalBlob }));
@@ -82,6 +87,7 @@ mock.module("@/services/api/resources", () => ({
     ...resources,
     recoverCanvasUploads: async (_: string, targets: CanvasUploadRecoveryTarget[]) => {
         recoveryRequests.push(targets);
+        if (recoveryUnavailable) throw new ApiError("暂不可用", { status: 503 });
         return recoveredUploads.filter((item) => targets.some((target) => target.nodeId === item.nodeId));
     },
     uploadResourceFile: async (file: File) => {
@@ -95,6 +101,9 @@ const sync = await import("@/services/user-data-sync");
 const projectAssets = await import("@/services/project-asset-sync");
 mock.module("@/services/user-data-sync", () => ({
     ...sync,
+    loadAssetsForUse: async (ids: Iterable<string>, options?: { refresh?: boolean }) => {
+        if (options?.refresh) recoveryAssetReads.push([...ids]);
+    },
     hasRemoteUserDataSyncSession: () => uploadRecoveryReady,
     subscribeRemoteUserDataReady: (listener: () => unknown) => {
         if (uploadRecoveryReady) void Promise.resolve().then(listener);
@@ -109,7 +118,8 @@ mock.module("@/services/project-asset-sync", () => ({
     ...projectAssets,
     ensureCanvasNodeAsset: async ({ node }: { node: CanvasNodeData }) => {
         persisted.push(node);
-        return { assetId: `asset:${node.id}`, syncPending: false };
+        const registered = node.metadata?.assetId;
+        return { assetId: registered && recoveryAssetReads.some((ids) => ids.includes(registered)) ? registered : `asset:${node.id}`, syncPending: false };
     },
 }));
 const { useCanvasUpload } = await import("@/pages/canvas/use-canvas-upload");
@@ -131,6 +141,7 @@ function Harness() {
     api = useCanvasUpload({
         canvasId: "canvas",
         uploadRecoveryReady,
+        nodes: nodesRef.current,
         nodesRef,
         selectedNodeIdsRef,
         getCanvasCenter: () => ({ x: 0, y: 0 }),
@@ -158,7 +169,9 @@ beforeEach(async () => {
     confirmed.length = 0;
     bindingGate = undefined;
     recoveryRequests.length = 0;
+    recoveryAssetReads.length = 0;
     recoveredUploads = [];
+    recoveryUnavailable = false;
     uploadRecoveryReady = false;
     pending.clear();
     deferUploads = false;
@@ -185,6 +198,67 @@ afterAll(() => {
 });
 const options = { quiet: { nodeId: "upload" } };
 
+test("不支持的文件按当前语言显示文件名或数量，并且不进入队列", async () => {
+    const { i18n } = await import("@/i18n");
+    const previous = i18n.language;
+    await i18n.changeLanguage("en-US");
+    try {
+        const file = new File(["unsupported"], "outside.dat", { type: "application/octet-stream" });
+        await act(async () => api.enqueueUploadFiles([file]));
+        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("outside.dat"));
+        await act(async () => api.enqueueUploadFiles([file, file]));
+        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("Skipped 2 unsupported files"));
+        expect(api.uploadQueue).toHaveLength(0);
+    } finally {
+        await i18n.changeLanguage(previous);
+    }
+});
+
+test("画布删除失败占位后仅重试剩余文件，撤销不会自动重传旧文件", async () => {
+    const render = () => act(async () => root!.render(<Harness />));
+    await render();
+    failure = new Error("上传失败");
+    const files = ["removed.md", "retry.md"].map((name) => new File([name], name, { type: "text/markdown" }));
+    await act(async () => api.enqueueUploadFiles(files));
+    expect(api.uploadQueue.map((item) => item.status)).toEqual(["error", "error"]);
+    const [removed, retained] = nodesRef.current;
+    setNodes([retained]);
+    await render();
+    expect(api.uploadQueue.map((item) => item.nodeId)).toEqual([retained.id]);
+    failure = undefined;
+    deferUploads = true;
+    await act(async () => api.retryUploadQueue());
+    expect([...pending.keys()]).toEqual(["retry.md"]);
+    await act(async () => pending.get("retry.md")!.resolve(uploaded("retry.md")));
+    expect(api.uploadQueue.map((item) => item.status)).toEqual(["done"]);
+    setNodes([removed, ...nodesRef.current]);
+    await render();
+    expect(nodesRef.current[0].metadata?.fileUpload).toBe("error");
+    await act(async () => api.retryUploadQueue());
+    expect([...pending.keys()]).toEqual(["retry.md"]);
+});
+
+test("删除最后一个超限占位和从弹窗移除都清空队列，已替换的失败节点不能重传", async () => {
+    const render = () => act(async () => root!.render(<Harness />));
+    await render();
+    const file = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "oversized.txt", { type: "text/plain" });
+    await act(async () => api.enqueueUploadFiles([file]));
+    expect(api.uploadQueue[0]?.status).toBe("error");
+    setNodes([]);
+    await render();
+    expect(api.uploadQueue).toHaveLength(0);
+    await act(async () => api.enqueueUploadFiles([file]));
+    await act(async () => api.removeUploadQueueItem(api.uploadQueue[0].id));
+    expect(nodesRef.current).toHaveLength(0);
+    expect(api.uploadQueue).toHaveLength(0);
+    await act(async () => api.enqueueUploadFiles([file]));
+    const replacement = { ...nodesRef.current[0], metadata: { fileUpload: "error" as const, fileUploadId: "replacement" } };
+    setNodes([replacement]);
+    await act(async () => api.retryUploadQueue());
+    expect(api.uploadQueue).toHaveLength(0);
+    expect(nodesRef.current[0]).toBe(replacement);
+});
+
 test("文件上传完成即可释放槽位，收到画布绑定回执后才清除待同步标记", async () => {
     let confirm!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -202,16 +276,76 @@ test("文件上传完成即可释放槽位，收到画布绑定回执后才清�
     expect(nodesRef.current[0]?.metadata?.fileUploadId).toBeUndefined();
 });
 
+test.each(["success", "failure"])("本地暂存文件的重试不能覆盖同一节点上正在替换的新文件 (%s)", async (outcome) => {
+    const render = () => act(async () => root!.render(<Harness />));
+    await render();
+    deferUploads = true;
+    const old = new File(["old"], "old.md", { type: "text/markdown" });
+    const replacement = new File(["new"], "new.md", { type: "text/markdown" });
+    await act(async () => api.enqueueUploadFiles([old]));
+    const node = nodesRef.current[0];
+    const storageKey = canvasUploadStorageKey("canvas", node.id, node.type, node.metadata!.fileUploadId!);
+    await act(async () => pending.get(old.name)!.resolve({ ...uploaded(old.name), storageKey, remoteUploadError: "offline" }));
+    expect(api.uploadQueue[0]?.localOnly).toBe(true);
+    pending.delete(old.name);
+
+    let replacing!: Promise<string | null>;
+    await act(async () => {
+        replacing = api.createFileNode(replacement, node.position, node.id, options);
+    });
+    await render();
+    await act(async () => api.retryUploadQueue());
+    expect([...pending.keys()]).toEqual([replacement.name]);
+    await act(async () => {
+        if (outcome === "success") pending.get(replacement.name)!.resolve(uploaded(replacement.name));
+        else pending.get(replacement.name)!.reject(new Error("replace failed"));
+        await replacing;
+    });
+    await render();
+    if (outcome === "success") {
+        expect(api.uploadQueue).toHaveLength(0);
+        expect(nodesRef.current[0].metadata?.content).toBe("new");
+    } else {
+        expect(api.uploadQueue[0]?.localOnly).toBe(true);
+        await act(async () => api.retryUploadQueue());
+        expect(nodesRef.current[0].metadata?.fileUploadId).toBe(node.metadata?.fileUploadId);
+        await act(async () => pending.get(old.name)!.resolve(uploaded(old.name)));
+        expect(nodesRef.current[0].metadata?.content).toBe("old");
+        expect(api.uploadQueue[0]?.status).toBe("done");
+        expect(api.uploadQueue[0]?.localOnly).toBeFalsy();
+    }
+});
+
+test("同一节点改用新文件后清除旧文件的待绑定队列", async () => {
+    const render = () => act(async () => root!.render(<Harness />));
+    await render();
+    let confirm!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        confirm = resolve;
+    });
+    bindingGate = () => gate;
+    await act(async () => api.enqueueUploadFiles([new File(["old"], "old.md", { type: "text/markdown" })]));
+    expect(api.uploadQueue[0]?.syncPending).toBe(true);
+    const old = nodesRef.current[0];
+    setNodes([{ ...old, metadata: { storageKey: "resource:replacement", fileUploadId: "replacement", fileUploadBindingPending: true } }]);
+    await render();
+    await act(async () => confirm());
+    expect(api.uploadQueue).toHaveLength(0);
+    expect(nodesRef.current[0].metadata?.fileUploadBindingPending).toBe(true);
+});
+
 test("画布补绑持续失败时按退避间隔停止自动重试，保持待同步状态", async () => {
-    nodesRef.current = [{
-        id: "binding",
-        type: CanvasNodeType.Image,
-        title: "photo",
-        position: { x: 0, y: 0 },
-        width: 200,
-        height: 100,
-        metadata: { fileUploadId: "upload", fileUploadBindingPending: true, storageKey: "resource:photo" },
-    }];
+    nodesRef.current = [
+        {
+            id: "binding",
+            type: CanvasNodeType.Image,
+            title: "photo",
+            position: { x: 0, y: 0 },
+            width: 200,
+            height: 100,
+            metadata: { fileUploadId: "upload", fileUploadBindingPending: true, storageKey: "resource:photo" },
+        },
+    ];
     uploadRecoveryReady = true;
     let attempts = 0;
     bindingGate = async () => {
@@ -241,8 +375,8 @@ test("画布补绑持续失败时按退避间隔停止自动重试，保持待�
     }
 });
 
-test("重开画布补绑服务器已保存的文件，保留原位且无需重新上传", async () => {
-    const uploadId = "abcdefghijklmnopqrstu";
+test.each(["immediate", "temporary", "manual", "translated", "before-binding"])("重开画布补绑服务器已保存的文件，保留原位且无需重新上传 (%s)", async (mode) => {
+    const uploadId = mode === "translated" ? undefined : "abcdefghijklmnopqrstu";
     const placeholder: CanvasNodeData = {
         id: "interrupted",
         title: "已移动的图片",
@@ -252,11 +386,14 @@ test("重开画布补绑服务器已保存的文件，保留原位且无需重�
         height: 300,
         metadata: { fileUpload: "uploading", fileUploadId: uploadId, fileUploadProgress: 100, originalFileName: "source.png", naturalWidth: 800, naturalHeight: 600 },
     };
+    if (mode === "translated") placeholder.metadata = { ...placeholder.metadata, fileUpload: "error", fileUploadErrorCode: "interrupted", errorDetails: "Upload interrupted." };
+    if (mode === "before-binding") placeholder.metadata = { ...placeholder.metadata, fileUpload: undefined, storageKey: "resource:stored-image", content: "/api/resources/stored-image/file", fileUploadBindingPending: true };
     nodesRef.current = [placeholder];
     recoveredUploads = [
         {
             nodeId: placeholder.id,
             state: "ready",
+            assetId: mode === "before-binding" ? "already-registered" : undefined,
             resource: {
                 id: "stored-image",
                 userId: "upload-behavior-test",
@@ -278,9 +415,44 @@ test("重开画布补绑服务器已保存的文件，保留原位且无需重�
     ];
     deferUploads = true;
     uploadRecoveryReady = true;
-    await act(async () => root!.render(<Harness />));
+    recoveryUnavailable = mode === "temporary" || mode === "manual";
+    const timers: Array<{ handler: () => void; delay: number }> = [];
+    const original = window.setTimeout.bind(window);
+    const timer = spyOn(window, "setTimeout").mockImplementation(((handler: () => void, delay: number) => {
+        if (delay < 1000 || !delay) return original(handler, delay);
+        timers.push({ handler, delay });
+        return -timers.length;
+    }) as typeof window.setTimeout);
+    try {
+        await act(async () => root!.render(<Harness />));
+        if (mode === "temporary") {
+            recoveryUnavailable = false;
+            expect(timers[0]?.delay).toBe(1500);
+            await act(async () => timers.shift()!.handler());
+            expect(recoveryRequests).toHaveLength(2);
+        }
+        if (mode === "manual") {
+            for (const delay of [1500, 3000, 6000, 12000, 24000]) {
+                expect(timers[0]?.delay).toBe(delay);
+                await act(async () => timers.shift()!.handler());
+            }
+            expect(recoveryRequests).toHaveLength(6);
+            expect(timers).toHaveLength(0);
+            expect(confirmed).toHaveLength(0);
+            recoveryUnavailable = false;
+            await act(async () => api.retryUploadRecovery());
+            expect(recoveryRequests).toHaveLength(7);
+        }
+        expect(timers).toHaveLength(0);
+    } finally {
+        timer.mockRestore();
+    }
 
     expect(recoveryRequests).toContainEqual([{ nodeId: placeholder.id, nodeType: CanvasNodeType.Image, uploadId }]);
+    if (mode === "before-binding") {
+        expect(recoveryAssetReads).toEqual([["already-registered"]]);
+        expect(persisted[0]?.metadata?.assetId).toBe("already-registered");
+    }
     expect([...pending.keys()]).toEqual([]);
     expect(nodesRef.current).toHaveLength(1);
     expect(nodesRef.current[0]).toMatchObject({
@@ -289,9 +461,10 @@ test("重开画布补绑服务器已保存的文件，保留原位且无需重�
         position: placeholder.position,
         width: placeholder.width,
         height: placeholder.height,
-        metadata: { storageKey: "resource:stored-image", status: "success", assetId: "asset:interrupted" },
+        metadata: { storageKey: "resource:stored-image", status: "success", assetId: mode === "before-binding" ? "already-registered" : "asset:interrupted" },
     });
     expect(nodesRef.current[0].metadata?.fileUpload).toBeUndefined();
+    expect(nodesRef.current[0].metadata?.fileUploadErrorCode).toBeUndefined();
     expect(nodesRef.current[0].metadata?.fileUploadId).toBeUndefined();
     expect(confirmed).toHaveLength(1);
 });
@@ -438,6 +611,27 @@ test("concurrent uploads complete in either order without crossing names or iden
         ["one", "one.md", "one.md"],
         ["two", "two.md", "two.md"],
     ]);
+});
+
+test("同批文件合并绑定，删除其中一个不会复活节点或丢失其他文件", async () => {
+    let calls = 0;
+    const binding = Promise.withResolvers<void>();
+    bindingGate = async () => {
+        calls++;
+        binding.resolve();
+    };
+    await act(async () => {
+        await api.handleUploadFiles(["one.md", "two.md", "three.md"].map((name) => new File([name], name, { type: "text/markdown" })));
+    });
+    expect(nodesRef.current).toHaveLength(3);
+    expect(confirmed).toHaveLength(0);
+    nodesRef.current = nodesRef.current.slice(1);
+    await act(async () => {
+        await binding.promise;
+    });
+    expect(calls).toBe(1);
+    expect(confirmed.map((node) => node.id).sort()).toEqual(nodesRef.current.map((node) => node.id).sort());
+    expect(nodesRef.current.every((node) => !node.metadata?.fileUploadBindingPending)).toBe(true);
 });
 
 for (const entry of ["upload dialog", "direct batch upload"] as const) {
