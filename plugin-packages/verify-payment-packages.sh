@@ -33,11 +33,22 @@ case "$expected_goarch" in
     ;;
 esac
 
+if [ "${PAYMENT_PLUGIN_SMOKE_TEST:-0}" = "1" ]; then
+  current_sys=$(uname -s)
+  case "$expected_goos:$current_sys" in
+    linux:Linux|darwin:Darwin) ;;
+    *)
+      echo "cannot run payment smoke test for $expected_goos/$expected_goarch on $current_sys" >&2
+      exit 1
+      ;;
+  esac
+fi
+
 temporary_dir=$(mktemp -d)
 trap 'rm -rf "$temporary_dir"' EXIT HUP INT TERM
 
-file_magic() {
-  od -An -tx1 -N4 "$1" | tr -d '[:space:]'
+read_hex() {
+  od -An -tx1 -j"$2" -N"$3" "$1" | tr -d '[:space:]'
 }
 
 payment_artifact_name() {
@@ -54,16 +65,14 @@ verify_platform_magic() {
   path=$1
   goos=$2
   goarch=$3
-  magic=$(file_magic "$path")
+  magic=$(read_hex "$path" 0 4)
   case "$goos" in
     linux)
       if [ "$magic" != "7f454c46" ]; then
         echo "$path is not an ELF executable (magic=$magic)" >&2
         return 1
       fi
-      class=$(od -An -tx1 -j4 -N1 "$path" | tr -d '[:space:]')
-      byte_order=$(od -An -tx1 -j5 -N1 "$path" | tr -d '[:space:]')
-      if [ "$class" != "02" ] || [ "$byte_order" != "01" ]; then
+      if [ "$(read_hex "$path" 4 2)" != "0201" ]; then
         echo "$path is not a 64-bit little-endian ELF executable" >&2
         return 1
       fi
@@ -71,29 +80,37 @@ verify_platform_magic() {
       if [ "$goarch" = "arm64" ]; then
         expected_machine=b700
       fi
-      machine=$(od -An -tx1 -j18 -N2 "$path" | tr -d '[:space:]')
-      if [ "$machine" != "$expected_machine" ]; then
-        echo "$path architecture does not match linux/$goarch (ELF machine=$machine)" >&2
-        return 1
-      fi
+      machine=$(read_hex "$path" 18 2)
       ;;
     darwin)
-      case "$magic" in
-        cffaedfe|cefaedfe|feedfacf|feedface|cafebabe|bebafeca) ;;
-        *)
-          echo "$path is not a Mach-O executable (magic=$magic)" >&2
-          return 1
-          ;;
-      esac
-      ;;
-    windows)
-      mz=$(od -An -tx1 -N2 "$path" | tr -d '[:space:]')
-      if [ "$mz" != "4d5a" ]; then
-        echo "$path is not a Windows PE executable (magic=$mz)" >&2
+      if [ "$magic" != "cffaedfe" ]; then
+        echo "$path is not a 64-bit little-endian Mach-O executable (magic=$magic)" >&2
         return 1
       fi
+      expected_machine=07000001
+      if [ "$goarch" = "arm64" ]; then
+        expected_machine=0c000001
+      fi
+      machine=$(read_hex "$path" 4 4)
+      ;;
+    windows)
+      # DOS e_lfanew points to the PE signature followed by the COFF machine.
+      pe_offset=$(od -An -tu4 -j60 -N4 "$path" | tr -d '[:space:]')
+      if [ "${magic%????}" != "4d5a" ] || [ -z "$pe_offset" ] || [ "$(read_hex "$path" "$pe_offset" 4)" != "50450000" ]; then
+        echo "$path is not a Windows PE executable (magic=$magic)" >&2
+        return 1
+      fi
+      expected_machine=6486
+      if [ "$goarch" = "arm64" ]; then
+        expected_machine=64aa
+      fi
+      machine=$(read_hex "$path" "$((pe_offset + 4))" 2)
       ;;
   esac
+  if [ "$machine" != "$expected_machine" ]; then
+    echo "$path architecture does not match $goos/$goarch (machine=$machine)" >&2
+    return 1
+  fi
 }
 
 verify_packaged_file() {
@@ -106,6 +123,24 @@ verify_packaged_file() {
     echo "$relative_path in $package_file differs from the directory file" >&2
     return 1
   fi
+}
+
+# The Alpine smoke image has no JSON runtime. Accept only the three scalar
+# fields of the one-line invalid_request reply, independent of field order.
+verify_smoke_response() {
+  LC_ALL=C awk '
+    NR != 1 || !sub(/^[ \t]*\{[ \t]*/, "") { exit 1 }
+    {
+      do {
+        if (sub(/^"ok"[ \t]*:[ \t]*false/, "")) ok++
+        else if (sub(/^"code"[ \t]*:[ \t]*"invalid_request"/, "")) code++
+        else if (sub(/^"message"[ \t]*:[ \t]*"([^"\\[:cntrl:]]|\\["\\\/bfnrt]|\\u[[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]])*"/, "")) message++
+        else exit 1
+      } while (sub(/^[ \t]*,[ \t]*/, ""))
+      if (ok != 1 || code != 1 || message > 1 || !/^[ \t]*\}[ \t]*$/) exit 1
+    }
+    END { if (!NR) exit 1 }
+  ' "$1"
 }
 
 all_targets="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
@@ -151,17 +186,10 @@ for package_id in official-payment-wechat-native official-payment-alipay-page of
   done
 
   if [ "${PAYMENT_PLUGIN_SMOKE_TEST:-0}" = "1" ]; then
-    current_sys=$(uname -s)
-    can_smoke=0
-    if [ "$expected_goos" = "linux" ] && [ "$current_sys" = "Linux" ]; then
-      can_smoke=1
-    fi
-    if [ "$expected_goos" = "darwin" ] && [ "$current_sys" = "Darwin" ]; then
-      can_smoke=1
-    fi
-    if [ "$can_smoke" = "1" ]; then
-      response=$(printf 'invalid-json\n' | "$provider")
-      printf '%s\n' "$response" | grep -F '"code":"invalid_request"' >/dev/null
+    printf 'invalid-json\n' | "$provider" >"$temporary_dir/response"
+    if ! verify_smoke_response "$temporary_dir/response"; then
+      echo "$package_id returned an unexpected payment smoke response" >&2
+      exit 1
     fi
   fi
 done
