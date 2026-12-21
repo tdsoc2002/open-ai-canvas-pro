@@ -5,7 +5,7 @@ import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pri
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { formatCreditQuote, formatMicrocreditQuote } from "@/lib/credit-format";
 import type { LogicalModelQuote, ModelQuoteRequest, ModelRequestIntent } from "@/services/api/logical-models";
-import { modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
+import { decodeChannelModel, modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
 export type ModelPriceTier = NonNullable<NonNullable<AiConfig["channels"][number]["modelCosts"]>[number]["logicalPriceTiers"]>[number];
 
@@ -140,6 +140,15 @@ export function formatPriceRange(values: number[], suffix: string) {
     const min = formatCreditQuote(Math.min(...values), { fixed });
     const max = formatCreditQuote(Math.max(...values), { fixed });
     return `${min === max ? min : `${min}-${max}`} ${suffix}`;
+}
+
+export function videoDraftQuoteRequest(config: AiConfig, model: string, canvasId: string, sourceTaskId: string | undefined, resolution: string): ModelQuoteRequest | undefined {
+    const selected = decodeChannelModel(model);
+    if (!canvasId || !sourceTaskId || !resolution || !selected) return undefined;
+    const channel = config.channels.find((item) => item.id === selected.channelId);
+    const modelKey = selected.model;
+    if (channel?.scope !== "system" || channel.enabled === false || !channel.models.includes(modelKey) || channel.modelCosts?.find((cost) => cost.model === modelKey)?.logicalModelId) return undefined;
+    return { channelId: channel.id, modelKey, canvasId, videoDraftSourceTaskId: sourceTaskId, intent: { capability: "video", options: { vquality: resolution } } };
 }
 
 export function modelQuoteDescription(quote: LogicalModelQuote) {

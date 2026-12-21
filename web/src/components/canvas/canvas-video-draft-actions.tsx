@@ -1,30 +1,58 @@
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { Button } from "antd";
 import { useId, useState } from "react";
 
 import { SubmitButton } from "@/components/ui/base/buttons/submit-button";
+import { videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
+import { readNodeGenerationSpec, resolveGenerationSelection } from "@/lib/canvas/generation-contract";
+import { formatMicrocreditQuote } from "@/lib/credit-format";
+import { generationErrorMessage } from "@/lib/generation-error";
+import { modelQuoteDescription, videoDraftQuoteRequest } from "@/lib/model-pricing";
+import { getActiveUserScope } from "@/lib/user-scope";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
+import { quoteModel } from "@/services/api/logical-models";
+import type { AiConfig } from "@/stores/use-config-store";
+import { useUserStore } from "@/stores/use-user-store";
+import type { CanvasNodeData } from "@/types/canvas";
 
 export function CanvasVideoDraftActions({
     open,
     running,
     locked,
-    error,
-    resolutions,
+    config,
+    node,
+    canvasId,
     onOpenChange,
     onGenerate,
 }: {
     open: boolean;
     running: boolean;
     locked: boolean;
-    error?: string;
-    resolutions: readonly string[];
+    config: AiConfig;
+    node: CanvasNodeData;
+    canvasId: string;
     onOpenChange: (open: boolean) => void;
     onGenerate: (resolution: string) => void;
 }) {
     const panelId = useId();
+    const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const [preferredResolution, setPreferredResolution] = useState<string>();
+    const model = resolveGenerationSelection(config, readNodeGenerationSpec(node)?.modelSelection);
+    const error = node.metadata?.videoDraftError;
+    const resolutions = videoDraftFinalResolutions(config, model);
     const resolution = preferredResolution && resolutions.includes(preferredResolution) ? preferredResolution : resolutions[0];
     const label = resolution ? `生成 ${formatVideoResolutionLabel(resolution)} 成片` : "生成成片";
+    const request = open && creditsEnabled && !locked && !running && resolution ? videoDraftQuoteRequest(config, model, canvasId, node.metadata?.videoDraftSourceTaskId, resolution) : undefined;
+    const pricing = useQuery({
+        queryKey: ["canvas-video-draft-quote", getActiveUserScope(), request],
+        queryFn: request ? ({ signal }) => quoteModel(request, signal) : skipToken,
+        retry: false,
+        staleTime: 0,
+    });
+    const quotePending = pricing.fetchStatus !== "idle";
+    const quote = request && !quotePending && pricing.isSuccess ? pricing.data.quote : undefined;
+    const cost = quote ? `${quote.estimated ? "≈" : ""}${formatMicrocreditQuote(quote.amountMicrocredits, { fixed: true })}` : undefined;
+    const quoteError = request && pricing.isError && !quotePending ? generationErrorMessage(pricing.error) : undefined;
 
     return (
         <div className="mx-auto flex w-full max-w-[300px] flex-col items-center gap-1.5 pb-1.5">
@@ -60,12 +88,26 @@ export function CanvasVideoDraftActions({
                                     </div>
                                 </>
                             ) : null}
-                            {error ? (
+                            {quoteError || error ? (
                                 <div role="alert" className="break-words text-[var(--text-secondary)]">
-                                    {error}
+                                    {quoteError || error}
+                                    {quoteError ? (
+                                        <Button size="small" type="link" onClick={() => void pricing.refetch()}>
+                                            重新报价
+                                        </Button>
+                                    ) : null}
                                 </div>
                             ) : null}
-                            <SubmitButton block size="small" label={label} disabled={locked || running} onClick={() => onGenerate(resolution)}>
+                            <SubmitButton
+                                block
+                                size="small"
+                                label={label}
+                                title={quote ? modelQuoteDescription(quote) : label}
+                                cost={cost}
+                                costPending={quotePending}
+                                disabled={locked || running || Boolean(request && !quote)}
+                                onClick={() => onGenerate(resolution)}
+                            >
                                 {label}
                             </SubmitButton>
                         </>

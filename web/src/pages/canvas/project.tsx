@@ -131,7 +131,7 @@ import { expandBatchSourceNodeIds } from "@/lib/canvas/canvas-batch-connection";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
 import { CanvasOperationChangeToast, CanvasUploadStatusToast } from "./canvas-project-feedback";
-import { getGenerationCount, videoDraftFinalResolutions } from "@/lib/canvas/canvas-project-generation";
+import { getGenerationCount } from "@/lib/canvas/canvas-project-generation";
 import { canvasReferenceImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { cancelGenerationTask } from "@/services/api/task-center";
 import { CanvasShotPanel } from "./canvas-shot-panel";
@@ -3549,8 +3549,9 @@ function CanvasViewportPage() {
                                             open={showVideoDraftFinal}
                                             running={isCanvasNodeGenerating(dialogNode, runningNodeId)}
                                             locked={Boolean(dialogNode.metadata?.locked) || dialogDraftStage !== "draft_ready"}
-                                            error={dialogNode.metadata?.videoDraftError}
-                                            resolutions={videoDraftFinalResolutions(effectiveConfig, dialogNode.metadata?.model ?? "")}
+                                            config={effectiveConfig}
+                                            node={dialogNode}
+                                            canvasId={projectId}
                                             onOpenChange={(open) => setVideoDraftFinalNodeId(open ? dialogNode.id : null)}
                                             onGenerate={(resolution) => void handleGenerateNode(dialogNode.id, "video", "", { videoDraftFinalResolution: resolution })}
                                         />

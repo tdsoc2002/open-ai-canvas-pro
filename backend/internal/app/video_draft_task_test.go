@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,10 +47,45 @@ func TestFinalizeCompactedVideoDraft(t *testing.T) {
 
 func TestFinalizeCompactedVideoDraftReferenceBilling(t *testing.T) {
 	svc, db, channel, channelModel, _ := newVideoTokenQuoteFixture(t)
-	if err := db.Model(&model.ChannelModel{}).Where("id = ?", channelModel.ID).Update("reference_video_billing", true).Error; err != nil {
+	const provider = model.ChannelInterfaceVolcengineArkSeedance25
+	const upstream = "doubao-seedance-2-5-260628"
+	t.Setenv("CANVAS_OFFICIAL_PLUGIN_DIR", t.TempDir())
+	runtime, err := newPluginRuntime(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&model.ChannelModelPriceTier{}).Where("id = ?", "video-audio").Update("reference_video_output_token_price_microcredits", 32_000_000).Error; err != nil {
+	svc.pluginRuntime = runtime
+	name := string(provider) + ".yingce-plugin"
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := runtime.install(data, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := DefaultModelCapabilityConfigForModel(string(provider), upstream)
+	profile.Video.Resolutions = append(profile.Video.Resolutions, "4k")
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", channelModel.ID).Updates(map[string]any{
+		"protocol": provider, "provider_model_key": upstream, "protocol_release": release.SHA256,
+		"capability_config_json": mustEncodeModelCapabilityConfig(t, profile), "reference_video_billing": true,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.ChannelModelPriceTier{}).Where("channel_model_id = ?", channelModel.ID).Updates(map[string]any{
+		"provider_model_key": upstream, "reference_video_output_token_price_microcredits": 32_000_000,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	connection, err := svc.protocolConnectionRef(&channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, err := json.Marshal(taskProtocolBinding{
+		ChannelID: channel.ID, ChannelModelID: channelModel.ID, ConnectionRef: connection,
+		ProviderID: string(provider), UpstreamModel: upstream, Digest: release.SHA256,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	raw := `{"mode":"video","metadata":{"videoDraft":true},
@@ -67,14 +104,14 @@ func TestFinalizeCompactedVideoDraftReferenceBilling(t *testing.T) {
 	source := model.Task{
 		ID: "draft", UserID: "quote-user", ProjectID: "board", Type: "canvas_video", Status: model.TaskStatusSucceeded,
 		ProviderRequestID: "upstream", Operation: "reference_to_video", InputJSON: stored,
-		ProtocolBindingJSON: `{"channelId":"channel","channelModelId":"key","providerId":"td","packageSHA256":"digest","upstreamModel":"model"}`,
+		ProtocolBindingJSON: string(binding),
 	}
 	if err := db.Create(&source).Error; err != nil {
 		t.Fatal(err)
 	}
 	req := &CreateTaskRequest{Type: source.Type, ProjectID: source.ProjectID}
 	input := map[string]any{
-		"mode": "video", "config": map[string]any{"vquality": "1080p", "providerModelKey": channelModel.ProviderModelKey},
+		"mode": "video", "config": map[string]any{"vquality": "1080p", "providerModelKey": upstream},
 		"metadata":        map[string]any{"videoDraftSourceTaskId": source.ID},
 		"referenceVideos": []any{map[string]any{"storageKey": "resource:other", "durationMs": 1}},
 	}
@@ -96,6 +133,49 @@ func TestFinalizeCompactedVideoDraftReferenceBilling(t *testing.T) {
 	if !order.ReferenceVideoBilled || order.ReferenceVideoCount != 1 || order.ReferenceVideoMillis != 4100 || order.OutputTokenPriceMicrocredits != 32_000_000 || order.Quantity != 433_026 {
 		t.Fatalf("wrong reference order: %#v", order)
 	}
+	request := ChannelModelQuoteRequest{
+		ChannelID: channel.ID, ModelKey: channelModel.ModelKey, CanvasID: "other", VideoDraftSourceTaskID: source.ID,
+		Intent: ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "1080p"}},
+	}
+	if _, err := svc.QuoteChannelModel(source.UserID, request); err == nil || !strings.Contains(err.Error(), "当前画布") {
+		t.Fatalf("expected draft canvas check before quoting, got %v", err)
+	}
+	request.CanvasID = source.ProjectID
+	request.Intent = ModelRequestIntent{
+		Capability: "video", Operation: "text_to_video", Inputs: map[string]int{"video": 1}, ReferenceVideoDurationsMs: []int64{1},
+		Options: map[string]any{"vquality": "1080p", "size": "9:16", "videoSeconds": 12, "videoGenerateAudio": false},
+	}
+	quote, err := svc.QuoteChannelModel(source.UserID, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.AmountMicrocredits != order.ReservedAmountMicrocredits || quote.Quantity != order.Quantity ||
+		quote.ReferenceVideo == nil || !quote.ReferenceVideo.Billed || quote.ReferenceVideo.ReferenceSeconds != 4.1 ||
+		quote.VideoTokenEstimate == nil || quote.VideoTokenEstimate.OutputWidth != 1920 {
+		t.Fatalf("draft quote did not match the original billing inputs: %#v", quote)
+	}
+	request.Intent = ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "4k"}}
+	quote, err = svc.QuoteChannelModel(source.UserID, request)
+	if err != nil || quote.Quantity != 4*order.Quantity {
+		t.Fatalf("4k upgrade quote: %#v, %v", quote, err)
+	}
+	for _, options := range []map[string]any{nil, {"vquality": ""}, {"vquality": "480p"}, {"vquality": "720p"}} {
+		request.Intent.Options = options
+		if _, err := svc.QuoteChannelModel(source.UserID, request); err == nil {
+			t.Fatalf("accepted invalid upgrade options %v", options)
+		}
+	}
+	request.Intent.Options = map[string]any{"vquality": "1080p"}
+	if err := db.Model(&channel).Update("base_url", "https://changed.invalid").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.QuoteChannelModel(source.UserID, request); err == nil || !strings.Contains(err.Error(), "已变化") {
+		t.Fatalf("expected changed connection to invalidate draft, got %v", err)
+	}
+	if result := db.Delete(&source); result.Error != nil || result.RowsAffected != 1 {
+		t.Fatalf("expected the original draft to remain after quoting: %v", result.Error)
+	}
+	assertVideoQuoteHasNoFinancialWrites(t, db)
 }
 
 func TestFinalizeVideoDraftKeepsBillableReferencesPrivate(t *testing.T) {

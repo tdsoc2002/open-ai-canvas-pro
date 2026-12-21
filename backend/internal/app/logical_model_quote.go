@@ -46,12 +46,14 @@ type ImageQuote struct {
 }
 
 type ChannelModelQuoteRequest struct {
-	ChannelID             string             `json:"channelId"`
-	ModelKey              string             `json:"modelKey"`
-	Intent                ModelRequestIntent `json:"intent"`
-	SourceImageResourceID string             `json:"sourceImageResourceId,omitempty"`
-	SourceVideoResourceID string             `json:"sourceVideoResourceId,omitempty"`
-	OutputFPS             *int               `json:"outputFps,omitempty"`
+	ChannelID              string             `json:"channelId"`
+	ModelKey               string             `json:"modelKey"`
+	Intent                 ModelRequestIntent `json:"intent"`
+	SourceImageResourceID  string             `json:"sourceImageResourceId,omitempty"`
+	SourceVideoResourceID  string             `json:"sourceVideoResourceId,omitempty"`
+	VideoDraftSourceTaskID string             `json:"videoDraftSourceTaskId,omitempty"`
+	CanvasID               string             `json:"canvasId,omitempty"`
+	OutputFPS              *int               `json:"outputFps,omitempty"`
 }
 
 // QuoteChannelModel uses the same admission/defaults/SKU selection as task
@@ -79,9 +81,30 @@ func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID
 	if err != nil {
 		return nil, err
 	}
-	input := quoteInput(req.Intent, req.ModelKey)
-	config := input["config"].(map[string]any)
-	config["channelId"] = req.ChannelID
+	var input map[string]any
+	var draftBinding *taskProtocolBinding
+	if req.VideoDraftSourceTaskID != "" {
+		resolution, _ := req.Intent.Options["vquality"].(string)
+		sourceID := strings.TrimSpace(req.VideoDraftSourceTaskID)
+		if req.Intent.Capability != "video" || sourceID == "" || strings.TrimSpace(resolution) == "" || req.SourceVideoResourceID != "" || req.SourceImageResourceID != "" || req.OutputFPS != nil {
+			return nil, BadAuthRequest("成片报价需要样片任务和目标分辨率")
+		}
+		// 成片只允许更换分辨率，报价和提交均从同一份已完成样片恢复计价依据。
+		input = map[string]any{
+			"mode":     "video",
+			"config":   map[string]any{"channelId": req.ChannelID, "model": req.ModelKey, "vquality": resolution},
+			"metadata": map[string]any{"videoDraftSourceTaskId": sourceID},
+		}
+		task := CreateTaskRequest{Type: "canvas_video", ProjectID: strings.TrimSpace(req.CanvasID)}
+		draftBinding, err = s.prepareVideoDraftTask(ownerID, &task, input)
+		if err != nil {
+			return nil, err
+		}
+		req.Intent.Operation = task.Operation
+	} else {
+		input = quoteInput(req.Intent, req.ModelKey)
+		input["config"].(map[string]any)["channelId"] = req.ChannelID
+	}
 	var processing *videoProcessingAdmission
 	topaz := false
 	enhance := req.Intent.Operation == VideoProcessingOperationEnhance
@@ -119,11 +142,23 @@ func (s *Service) QuoteWorkspaceChannelModel(ctx context.Context, userID, teamID
 			}
 		}
 	}
-	input, err = s.resolveSystemChannelModelSelection(access, input, "canvas_"+req.Intent.Capability, req.Intent.Operation)
+	input, selected, err := s.resolveSystemChannelModelSelectionWithModel(access, input, "canvas_"+req.Intent.Capability, req.Intent.Operation)
 	if err != nil {
 		return nil, err
 	}
-	config = input["config"].(map[string]any)
+	if draftBinding != nil {
+		if err := s.ValidateTaskCapability(input); err != nil {
+			return nil, err
+		}
+		current, err := s.captureTaskProtocolBinding(input, selected)
+		if err != nil {
+			return nil, err
+		}
+		if err := requireSameVideoDraftBinding(*draftBinding, current); err != nil {
+			return nil, err
+		}
+	}
+	config := input["config"].(map[string]any)
 	estimate := estimateTaskBillingTokens(input, req.Intent.Capability)
 	intent := ModelRequestIntentFromTaskInput(input, "canvas_"+req.Intent.Capability, req.Intent.Operation)
 	protocolID := stringValue(config["interfaceType"])

@@ -180,6 +180,8 @@ export type ModelQuoteRequest = {
     modelKey?: string;
     sourceImageResourceId?: string;
     sourceVideoResourceId?: string;
+    videoDraftSourceTaskId?: string;
+    canvasId?: string;
     outputFps?: number;
     intent: ModelRequestIntent;
 };

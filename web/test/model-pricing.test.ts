@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 
 import {
     modelQuoteDescription,
@@ -8,6 +9,7 @@ import {
     priceTierSummaryLabel,
     priceTiersForCurrentSelection,
     requestCreditCost,
+    videoDraftQuoteRequest,
     videoPriceResolutionLabel,
     videoPriceTierSummaryLabel,
     type ModelPriceTier,
@@ -81,6 +83,30 @@ const textVideoRequirements: ModelRequirements = {
 };
 
 describe("model request pricing", () => {
+    test("团队画布成片报价的档位、重试与缓存隔离", () => {
+        const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-video-draft-pricing.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
+        expect(result.exitCode, new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr)).toBe(0);
+    }, 30000);
+
+    test("成片报价只发送样片来源和目标档位，不使用编辑中的时长与参考素材", () => {
+        const config = systemConfig({ tiers: [] });
+        const request = videoDraftQuoteRequest(config, config.videoModel, "board", "source", "1080p");
+        expect(request).toEqual({
+            canvasId: "board",
+            videoDraftSourceTaskId: "source",
+            channelId: "system-channel",
+            modelKey: "agnes-video-2.5",
+            intent: { capability: "video", options: { vquality: "1080p" } },
+        });
+        expect(videoDraftQuoteRequest(config, config.videoModel, "board", "source", "720p")?.intent.options).toEqual({ vquality: "720p" });
+        expect(videoDraftQuoteRequest(config, config.videoModel, "board", undefined, "1080p")).toBeUndefined();
+        expect(videoDraftQuoteRequest(config, config.videoModel, "", "source", "1080p")).toBeUndefined();
+        expect(videoDraftQuoteRequest(config, "removed::agnes-video-2.5", "board", "source", "1080p")).toBeUndefined();
+        expect(videoDraftQuoteRequest({ ...config, channels: [{ ...config.channels[0], enabled: false }] }, config.videoModel, "board", "source", "1080p")).toBeUndefined();
+        const logical = systemConfig({ tiers: [], logicalModelId: "logical" });
+        expect(videoDraftQuoteRequest(logical, logical.videoModel, "board", "source", "1080p")).toBeUndefined();
+    });
+
     test("源点动力 H3 按秒报价包含单次 IR 费用", () => {
         const summary = modelQuoteDescription({
             logicalModelId: "",

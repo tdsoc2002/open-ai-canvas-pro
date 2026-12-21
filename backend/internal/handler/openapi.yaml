@@ -2388,6 +2388,12 @@ paths:
                 sourceVideoResourceId:
                   type: string
                   description: 画质增强的源视频资源 ID。按分辨率与帧率计费的模型由服务端探测该资源后报价。
+                videoDraftSourceTaskId:
+                  type: string
+                  description: 直连系统渠道的已完成样片任务 ID。成片报价须同时指定 canvasId 与 intent.options.vquality，服务端核对原绑定并沿用原样片参数和参考素材。
+                canvasId:
+                  type: string
+                  description: 样片所在的画布 ID，用于成片报价。
                 outputFps:
                   type: integer
                   description: 模型允许选择帧率时指定的输出帧率。保持原帧率时省略。
