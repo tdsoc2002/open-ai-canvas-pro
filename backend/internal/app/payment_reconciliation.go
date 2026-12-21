@@ -273,7 +273,7 @@ func (s *Service) checkPaymentReconciliationItem(ctx context.Context, repo *repo
 	recovered, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, repository.PaymentEvidence{
 		ProviderTradeNo: confirmed.ProviderTradeNo, ProviderStatus: confirmed.ProviderStatus,
 		AmountFen: confirmed.AmountFen, Currency: confirmed.Currency, PaidAt: paidAt,
-	})
+	}, referralRateAtCredit)
 	if err != nil {
 		if errors.Is(err, repository.ErrPaymentOrderStateConflict) || errors.Is(err, repository.ErrPaymentEvidenceMismatch) ||
 			errors.Is(err, repository.ErrPaymentTradeNoConflict) || errors.Is(err, repository.ErrPaymentCreditOverflow) {

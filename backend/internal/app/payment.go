@@ -694,7 +694,7 @@ func (s *Service) applyPaymentResult(providerID string, result payment.Result) (
 		completed, granted, err := s.repo.CompletePaymentOrder(providerID, result.MerchantOrderNo, repository.PaymentEvidence{
 			ProviderTradeNo: result.ProviderTradeNo, ProviderStatus: result.ProviderStatus,
 			AmountFen: result.AmountFen, Currency: result.Currency, PaidAt: result.PaidAt,
-		})
+		}, referralRateAtCredit)
 		if err == nil && granted {
 			s.afterStorageOrderGranted(completed)
 		}

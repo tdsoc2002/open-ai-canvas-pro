@@ -183,7 +183,7 @@ func TestWalletHistoryIncomeSources(t *testing.T) {
 		}
 		if _, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, PaymentEvidence{
 			ProviderTradeNo: "trade-" + user, ProviderStatus: "SUCCESS", AmountFen: 100, Currency: "CNY", PaidAt: time.Now(),
-		}); err != nil || !granted {
+		}, nil); err != nil || !granted {
 			t.Fatalf("credit payment: granted %t, error %v", granted, err)
 		}
 	}

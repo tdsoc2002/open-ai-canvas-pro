@@ -154,6 +154,8 @@ type PaymentOrder struct {
 	LastError           string                     `json:"lastError,omitempty" gorm:"size:1000"`
 	CreatedAt           time.Time                  `json:"createdAt" gorm:"index"`
 	UpdatedAt           time.Time                  `json:"updatedAt"`
+	// 首次入账时按推广资格确定。0 表示不返佣，nil 表示没有可用的入账快照。
+	ReferralRateBasisPoints *int64 `json:"-"`
 }
 
 // PaymentNotification is a durable, verified inbox. NormalizedJSON contains

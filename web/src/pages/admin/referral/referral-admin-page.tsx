@@ -4,7 +4,17 @@ import { Gift, RefreshCw, Save } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { PaginationBar } from "@/components/layout/workspace-page";
-import { formatReferralCredits, formatReferralRate, formatReferralYuan, getAdminReferralSetting, listAdminReferralCommissions, updateAdminReferralSetting, type ReferralCommission, type ReferralMode, type ReferralSetting } from "@/services/api/referral";
+import {
+    formatReferralCredits,
+    formatReferralOrderAmount,
+    formatReferralRate,
+    getAdminReferralSetting,
+    listAdminReferralCommissions,
+    updateAdminReferralSetting,
+    type ReferralCommission,
+    type ReferralMode,
+    type ReferralSetting,
+} from "@/services/api/referral";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminDataTable, AdminTableEmpty, SettingsSectionCard } from "../components/admin-ui";
 import { Switch } from "../ui/controls";
@@ -45,7 +55,7 @@ export default function AdminReferralPage() {
             title="推广中心"
             scroll
             actions={
-                <Button icon={<RefreshCw className="size-3.5" />} loading={setting.isFetching || commissions.isFetching} onClick={() => void Promise.all([setting.refetch(), commissions.refetch()])}>
+                <Button icon={<RefreshCw className="size-3.5" />} loading={setting.isFetching || commissions.isFetching} onClick={() => void queryClient.invalidateQueries({ queryKey: ["admin", "referral"] })}>
                     刷新
                 </Button>
             }
@@ -109,25 +119,40 @@ export default function AdminReferralPage() {
                     )}
                 </SettingsSectionCard>
                 <SettingsSectionCard title="返佣记录" layout="stacked">
-                    <AdminDataTable<ReferralCommission>
-                        empty={<AdminTableEmpty title="暂无返佣记录" />}
-                        footer={commissions.data && commissions.data.total > PAGE_SIZE ? <PaginationBar current={page} pageSize={PAGE_SIZE} total={commissions.data.total} pageSizeOptions={[PAGE_SIZE]} onChange={(next) => setPage(next)} /> : undefined}
-                        table={{
-                            rowKey: "id",
-                            loading: commissions.isPending,
-                            dataSource: commissions.data?.commissions ?? [],
-                            pagination: false,
-                            columns: [
-                                { key: "inviter", title: "推广人", dataIndex: "inviterName" },
-                                { key: "invitee", title: "被邀请用户", dataIndex: "inviteeName" },
-                                { key: "amount", title: "充值金额", dataIndex: "orderAmountFen", align: "right", render: (value: number) => <span className="tabular-nums">{formatReferralYuan(value)}</span> },
-                                { key: "credits", title: "到账积分", dataIndex: "orderCreditsMicrocredits", align: "right", render: (value: number) => <span className="tabular-nums">{formatReferralCredits(value)}</span> },
-                                { key: "rate", title: "比例", dataIndex: "rateBasisPoints", align: "center", render: (value: number) => formatReferralRate(value) },
-                                { key: "commission", title: "返佣积分", dataIndex: "commissionMicrocredits", align: "right", render: (value: number) => <span className="tabular-nums">+{formatReferralCredits(value)}</span> },
-                                { key: "createdAt", title: "入账时间", dataIndex: "createdAt", align: "center", render: (value: string) => <span className="tabular-nums">{new Date(value).toLocaleString("zh-CN", { hour12: false })}</span> },
-                            ],
-                        }}
-                    />
+                    {commissions.isError ? (
+                        <div className="px-3 py-3 text-sm" role="alert">
+                            {commissions.error.message}
+                            <Button type="link" onClick={() => void commissions.refetch()}>
+                                重试
+                            </Button>
+                        </div>
+                    ) : (
+                        <AdminDataTable<ReferralCommission>
+                            empty={<AdminTableEmpty title="暂无返佣记录" />}
+                            footer={commissions.data && commissions.data.total > PAGE_SIZE ? <PaginationBar current={page} pageSize={PAGE_SIZE} total={commissions.data.total} pageSizeOptions={[PAGE_SIZE]} onChange={(next) => setPage(next)} /> : undefined}
+                            table={{
+                                rowKey: "id",
+                                loading: commissions.isPending,
+                                dataSource: commissions.data?.commissions ?? [],
+                                pagination: false,
+                                columns: [
+                                    { key: "inviter", title: "推广人", dataIndex: "inviterName" },
+                                    { key: "invitee", title: "被邀请用户", dataIndex: "inviteeName" },
+                                    {
+                                        key: "amount",
+                                        title: "充值金额",
+                                        dataIndex: "orderAmountFen",
+                                        align: "right",
+                                        render: (value: number, record) => <span className="tabular-nums">{formatReferralOrderAmount(value, record.orderCurrency)}</span>,
+                                    },
+                                    { key: "credits", title: "到账积分", dataIndex: "orderCreditsMicrocredits", align: "right", render: (value: number) => <span className="tabular-nums">{formatReferralCredits(value)}</span> },
+                                    { key: "rate", title: "比例", dataIndex: "rateBasisPoints", align: "center", render: (value: number) => formatReferralRate(value) },
+                                    { key: "commission", title: "返佣积分", dataIndex: "commissionMicrocredits", align: "right", render: (value: number) => <span className="tabular-nums">+{formatReferralCredits(value)}</span> },
+                                    { key: "createdAt", title: "入账时间", dataIndex: "createdAt", align: "center", render: (value: string) => <span className="tabular-nums">{new Date(value).toLocaleString("zh-CN", { hour12: false })}</span> },
+                                ],
+                            }}
+                        />
+                    )}
                 </SettingsSectionCard>
             </div>
         </AdminPageFrame>

@@ -15,11 +15,16 @@ import (
 var ErrReferralCodeTaken = errors.New("referral code taken")
 
 type ReferralStats struct {
-	InviteeCount           int64 `json:"inviteeCount"`
-	PaidInviteeCount       int64 `json:"paidInviteeCount"`
-	CommissionCount        int64 `json:"commissionCount"`
-	OrderAmountFen         int64 `json:"orderAmountFen"`
-	CommissionMicrocredits int64 `json:"commissionMicrocredits"`
+	InviteeCount           int64                 `json:"inviteeCount"`
+	PaidInviteeCount       int64                 `json:"paidInviteeCount"`
+	CommissionCount        int64                 `json:"commissionCount"`
+	OrderAmounts           []ReferralOrderAmount `json:"orderAmounts" gorm:"-"`
+	CommissionMicrocredits int64                 `json:"commissionMicrocredits"`
+}
+
+type ReferralOrderAmount struct {
+	Currency  string `json:"currency"`
+	AmountFen *int64 `json:"amountFen"`
 }
 
 type ReferralInviteeRow struct {
@@ -31,6 +36,7 @@ type ReferralInviteeRow struct {
 
 type ReferralCommissionRow struct {
 	model.ReferralCommission
+	OrderCurrency      string `json:"orderCurrency"`
 	InviterUsername    string `json:"inviterUsername,omitempty"`
 	InviterDisplayName string `json:"inviterDisplayName,omitempty"`
 	InviteeUsername    string `json:"inviteeUsername,omitempty"`
@@ -94,26 +100,22 @@ func (r *Repository) ReferralBindingByInvitee(inviteeID string) (*model.Referral
 
 func (r *Repository) ReferralStats(inviterID string) (ReferralStats, error) {
 	var stats ReferralStats
+	if err := r.db.Model(&model.ReferralCommission{}).
+		Select("COUNT(*) AS commission_count, COUNT(DISTINCT invitee_user_id) AS paid_invitee_count, COALESCE(SUM(commission_microcredits), 0) AS commission_microcredits").
+		Where("inviter_user_id = ?", inviterID).Scan(&stats).Error; err != nil {
+		return stats, err
+	}
 	if err := r.db.Model(&model.ReferralBinding{}).Where("inviter_user_id = ?", inviterID).Count(&stats.InviteeCount).Error; err != nil {
 		return stats, err
 	}
-	commissions := r.db.Model(&model.ReferralCommission{}).Where("inviter_user_id = ?", inviterID)
-	if err := commissions.Session(&gorm.Session{}).Count(&stats.CommissionCount).Error; err != nil {
-		return stats, err
-	}
-	if err := commissions.Session(&gorm.Session{}).Distinct("invitee_user_id").Count(&stats.PaidInviteeCount).Error; err != nil {
-		return stats, err
-	}
-	var sums struct {
-		OrderAmountFen         int64
-		CommissionMicrocredits int64
-	}
-	if err := commissions.Session(&gorm.Session{}).Select("COALESCE(SUM(order_amount_fen), 0) AS order_amount_fen, COALESCE(SUM(commission_microcredits), 0) AS commission_microcredits").Scan(&sums).Error; err != nil {
-		return stats, err
-	}
-	stats.OrderAmountFen = sums.OrderAmountFen
-	stats.CommissionMicrocredits = sums.CommissionMicrocredits
-	return stats, nil
+	// 混合订单只统计返佣快照中的积分商品金额。原订单币种缺失时保留提示，不把来源不明的金额相加。
+	stats.OrderAmounts = make([]ReferralOrderAmount, 0)
+	err := r.db.Table("referral_commissions AS c").
+		Select("COALESCE(o.currency, '') AS currency, SUM(CASE WHEN o.currency <> '' THEN c.order_amount_fen END) AS amount_fen").
+		Joins("LEFT JOIN payment_orders AS o ON o.id = c.payment_order_id").
+		Where("c.inviter_user_id = ?", inviterID).
+		Group("COALESCE(o.currency, '')").Order("currency").Scan(&stats.OrderAmounts).Error
+	return stats, err
 }
 
 func (r *Repository) ReferralInvitees(inviterID string, limit, offset int) ([]ReferralInviteeRow, int64, error) {
@@ -141,7 +143,8 @@ func (r *Repository) ReferralCommissions(inviterID string, limit, offset int) ([
 		return nil, 0, err
 	}
 	query := r.db.Table("referral_commissions AS c").
-		Select("c.*, iu.username AS inviter_username, iu.display_name AS inviter_display_name, eu.username AS invitee_username, eu.display_name AS invitee_display_name").
+		Select("c.*, o.currency AS order_currency, iu.username AS inviter_username, iu.display_name AS inviter_display_name, eu.username AS invitee_username, eu.display_name AS invitee_display_name").
+		Joins("LEFT JOIN payment_orders AS o ON o.id = c.payment_order_id").
 		Joins("LEFT JOIN users AS iu ON iu.id = c.inviter_user_id").
 		Joins("LEFT JOIN users AS eu ON eu.id = c.invitee_user_id")
 	if strings.TrimSpace(inviterID) != "" {

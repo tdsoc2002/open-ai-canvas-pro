@@ -1,4 +1,5 @@
-import { formatCredits } from "@/lib/credit-format";
+import { formatExactCredits } from "@/lib/credit-format";
+import { formatPaymentAmount, type PaymentCurrency } from "./payments";
 import { http } from "./request";
 
 export type ReferralMode = "all" | "assigned";
@@ -15,7 +16,7 @@ export type ReferralStats = {
     inviteeCount: number;
     paidInviteeCount: number;
     commissionCount: number;
-    orderAmountFen: number;
+    orderAmounts: { currency: PaymentCurrency | ""; amountFen: number | null }[];
     commissionMicrocredits: number;
 };
 
@@ -34,6 +35,7 @@ export type ReferralCommission = {
     inviterName?: string;
     inviteeName: string;
     orderAmountFen: number;
+    orderCurrency: PaymentCurrency | "";
     orderCreditsMicrocredits: number;
     rateBasisPoints: number;
     commissionMicrocredits: number;
@@ -77,9 +79,9 @@ export function formatReferralRate(basisPoints: number) {
 }
 
 export function formatReferralCredits(microcredits: number) {
-    return formatCredits(microcredits);
+    return formatExactCredits(microcredits);
 }
 
-export function formatReferralYuan(fen: number) {
-    return `¥${(fen / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function formatReferralOrderAmount(amountFen: number | null, currency: PaymentCurrency | "") {
+    return currency && amountFen !== null ? formatPaymentAmount(amountFen, currency) : "币种未知";
 }

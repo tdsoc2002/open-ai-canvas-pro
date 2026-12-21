@@ -24,14 +24,14 @@ func TestCompletePaymentOrderGrantsCreditsExactlyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	evidence := PaymentEvidence{ProviderTradeNo: "wechat-trade-1", ProviderStatus: "SUCCESS", AmountFen: 100, Currency: "CNY", PaidAt: time.Now()}
-	completed, granted, err := repo.CompletePaymentOrder("wechat-native", "merchant-order-1", evidence)
+	completed, granted, err := repo.CompletePaymentOrder("wechat-native", "merchant-order-1", evidence, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !granted || completed.Status != model.PaymentOrderCredited {
 		t.Fatalf("first completion = %#v, granted=%v", completed, granted)
 	}
-	completed, granted, err = repo.CompletePaymentOrder("wechat-native", "merchant-order-1", evidence)
+	completed, granted, err = repo.CompletePaymentOrder("wechat-native", "merchant-order-1", evidence, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestCompletePaymentOrderGrantsCreditsExactlyOnce(t *testing.T) {
 	}
 	conflictingEvidence := evidence
 	conflictingEvidence.ProviderTradeNo = "wechat-trade-other"
-	if _, _, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, conflictingEvidence); !errors.Is(err, ErrPaymentEvidenceMismatch) {
+	if _, _, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, conflictingEvidence, nil); !errors.Is(err, ErrPaymentEvidenceMismatch) {
 		t.Fatalf("conflicting trade number error = %v, want %v", err, ErrPaymentEvidenceMismatch)
 	}
 }
@@ -78,7 +78,7 @@ func TestCompleteCombinedPaymentGrantsEachStorageDurationAndCreditsOnce(t *testi
 	}
 	evidence := PaymentEvidence{AmountFen: order.ChargeAmountFen, Currency: order.ChargeCurrency, ProviderTradeNo: "mixed-trade"}
 	for _, wantGranted := range []bool{true, false} {
-		got, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, evidence)
+		got, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, evidence, nil)
 		if err != nil || granted != wantGranted || got.Status != model.PaymentOrderCredited {
 			t.Fatalf("combined completion granted=%v, want %v, order=%+v, err=%v", granted, wantGranted, got, err)
 		}
@@ -137,7 +137,7 @@ func TestCompletePaymentOrderRejectsAmountMismatchWithoutGrant(t *testing.T) {
 	}
 	_, _, err := repo.CompletePaymentOrder("alipay-page-pay", "merchant-order-2", PaymentEvidence{
 		ProviderTradeNo: "alipay-trade-2", ProviderStatus: "TRADE_SUCCESS", AmountFen: 199, Currency: "CNY",
-	})
+	}, nil)
 	if !errors.Is(err, ErrPaymentEvidenceMismatch) {
 		t.Fatalf("error = %v", err)
 	}
@@ -180,13 +180,13 @@ func TestCompletePaymentOrderScopesTradeNumberUniquenessByProvider(t *testing.T)
 	for _, order := range []model.PaymentOrder{orders[0], orders[2]} {
 		if _, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, PaymentEvidence{
 			ProviderTradeNo: sharedTradeNo, ProviderStatus: "SUCCESS", AmountFen: order.AmountFen, Currency: order.Currency,
-		}); err != nil || !granted {
+		}, nil); err != nil || !granted {
 			t.Fatalf("complete %s = granted %v, error %v", order.ProviderID, granted, err)
 		}
 	}
 	if _, _, err := repo.CompletePaymentOrder(orders[1].ProviderID, orders[1].MerchantOrderNo, PaymentEvidence{
 		ProviderTradeNo: sharedTradeNo, ProviderStatus: "SUCCESS", AmountFen: orders[1].AmountFen, Currency: orders[1].Currency,
-	}); !errors.Is(err, ErrPaymentTradeNoConflict) {
+	}, nil); !errors.Is(err, ErrPaymentTradeNoConflict) {
 		t.Fatalf("same-provider duplicate error = %v, want %v", err, ErrPaymentTradeNoConflict)
 	}
 }
@@ -213,7 +213,7 @@ func TestCompletePaymentOrderRejectsInconsistentExistingLedger(t *testing.T) {
 
 	_, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, PaymentEvidence{
 		ProviderTradeNo: "wechat-trade-inconsistent", ProviderStatus: "SUCCESS", AmountFen: order.AmountFen, Currency: order.Currency,
-	})
+	}, nil)
 	if !errors.Is(err, ErrPaymentOrderStateConflict) {
 		t.Fatalf("error = %v, want %v", err, ErrPaymentOrderStateConflict)
 	}
@@ -248,7 +248,7 @@ func TestCompletePaymentOrderRejectsCreditBalanceOverflow(t *testing.T) {
 
 	_, granted, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, PaymentEvidence{
 		ProviderTradeNo: "wechat-trade-overflow", ProviderStatus: "SUCCESS", AmountFen: order.AmountFen, Currency: order.Currency,
-	})
+	}, nil)
 	if !errors.Is(err, ErrPaymentCreditOverflow) {
 		t.Fatalf("error = %v, want %v", err, ErrPaymentCreditOverflow)
 	}

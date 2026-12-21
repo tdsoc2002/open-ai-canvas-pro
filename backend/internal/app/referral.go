@@ -63,6 +63,7 @@ type ReferralCommissionView struct {
 	InviterName              string    `json:"inviterName,omitempty"`
 	InviteeName              string    `json:"inviteeName"`
 	OrderAmountFen           int64     `json:"orderAmountFen"`
+	OrderCurrency            string    `json:"orderCurrency"`
 	OrderCreditsMicrocredits int64     `json:"orderCreditsMicrocredits"`
 	RateBasisPoints          int64     `json:"rateBasisPoints"`
 	CommissionMicrocredits   int64     `json:"commissionMicrocredits"`
@@ -90,8 +91,8 @@ func validateReferralSetting(setting ReferralSetting) error {
 	return nil
 }
 
-func (s *Service) referralSetting() (ReferralSetting, error) {
-	stored, err := s.repo.SystemSetting(referralSettingKey)
+func readReferralSetting(repo *repository.Repository) (ReferralSetting, error) {
+	stored, err := repo.SystemSetting(referralSettingKey)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return defaultReferralSetting(), nil
 	}
@@ -112,7 +113,7 @@ func (s *Service) AdminReferralSetting(actor *model.User) (ReferralSetting, erro
 	if err := s.RequireAdmin(actor); err != nil {
 		return ReferralSetting{}, err
 	}
-	return s.referralSetting()
+	return readReferralSetting(s.repo)
 }
 
 func (s *Service) UpdateReferralSetting(actor *model.User, setting ReferralSetting) (ReferralSetting, error) {
@@ -152,7 +153,7 @@ func (s *Service) ReferralAvailable(user *model.User) (bool, error) {
 	if user == nil {
 		return false, nil
 	}
-	setting, err := s.referralSetting()
+	setting, err := readReferralSetting(s.repo)
 	if err != nil {
 		return false, err
 	}
@@ -163,7 +164,7 @@ func (s *Service) requireReferralAccess(user *model.User) (ReferralSetting, erro
 	if user == nil {
 		return ReferralSetting{}, Unauthorized("请先登录")
 	}
-	setting, err := s.referralSetting()
+	setting, err := readReferralSetting(s.repo)
 	if err != nil {
 		return ReferralSetting{}, err
 	}
@@ -228,7 +229,7 @@ func (s *Service) referralCommissionPage(inviterID string, page, limit int, admi
 	items := make([]ReferralCommissionView, 0, len(rows))
 	for _, row := range rows {
 		view := ReferralCommissionView{
-			ID: row.ID, OrderAmountFen: row.OrderAmountFen, OrderCreditsMicrocredits: row.OrderCreditsMicrocredits,
+			ID: row.ID, OrderAmountFen: row.OrderAmountFen, OrderCurrency: row.OrderCurrency, OrderCreditsMicrocredits: row.OrderCreditsMicrocredits,
 			RateBasisPoints: row.RateBasisPoints, CommissionMicrocredits: row.CommissionMicrocredits, CreatedAt: row.CreatedAt,
 			InviteeName: maskReferralName(row.InviteeDisplayName, row.InviteeUsername),
 		}
@@ -320,7 +321,7 @@ func (s *Service) tryBindReferral(inviteeID, code string) error {
 	if err != nil {
 		return err
 	}
-	setting, err := s.referralSetting()
+	setting, err := readReferralSetting(s.repo)
 	if err != nil {
 		return err
 	}
@@ -329,6 +330,41 @@ func (s *Service) tryBindReferral(inviteeID, code string) error {
 	}
 	_, err = s.repo.CreateReferralBinding(&model.ReferralBinding{InviteeUserID: inviteeID, InviterUserID: inviter.ID, Code: code, CreatedAt: time.Now()})
 	return err
+}
+
+// referralRateAtCredit 只在首次入账事务内计算，重复通知沿用当时的资格与比例。
+func referralRateAtCredit(repo *repository.Repository, order *model.PaymentOrder) *int64 {
+	var rate int64
+	// 用保存点隔离推广查询失败，避免 PostgreSQL 将买家的入账事务也置为失败。
+	err := repo.Transaction(func(tx *repository.Repository) error {
+		binding, err := tx.ReferralBindingByInvitee(order.UserID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		setting, err := readReferralSetting(tx)
+		if err != nil || !setting.Enabled {
+			return err
+		}
+		inviter, err := tx.User(binding.InviterUserID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if referralEligible(inviter, setting) {
+			rate = setting.CommissionRateBasisPoints
+		}
+		return nil
+	})
+	if err != nil {
+		stdlog.Printf("referral eligibility unresolved: payment_order_id=%s error=%v", order.ID, err)
+		return nil
+	}
+	return &rate
 }
 
 // grantReferralCommission 在积分充值订单入账后发放返佣。可对同一订单重复调用：
@@ -344,30 +380,17 @@ func (s *Service) grantReferralCommission(order *model.PaymentOrder) {
 }
 
 func (s *Service) tryGrantReferralCommission(order *model.PaymentOrder) error {
-	binding, err := s.repo.ReferralBindingByInvitee(order.UserID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if order.ReferralRateBasisPoints == nil {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	setting, err := s.referralSetting()
-	if err != nil {
-		return err
-	}
-	inviter, err := s.repo.User(binding.InviterUserID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !referralEligible(inviter, setting) {
-		return nil
-	}
-	amount := referralCommissionAmount(order.CreditsMicrocredits, setting.CommissionRateBasisPoints)
+	rate := *order.ReferralRateBasisPoints
+	amount := referralCommissionAmount(order.CreditsMicrocredits, rate)
 	if amount <= 0 {
 		return nil
+	}
+	binding, err := s.repo.ReferralBindingByInvitee(order.UserID)
+	if err != nil {
+		return err
 	}
 	orderAmount := order.AmountFen
 	if order.ProductKind == model.TopupProductKindMixed {
@@ -379,9 +402,9 @@ func (s *Service) tryGrantReferralCommission(order *model.PaymentOrder) error {
 		}
 	}
 	_, err = s.repo.GrantReferralCommission(&model.ReferralCommission{
-		ID: newID(), InviterUserID: inviter.ID, InviteeUserID: order.UserID, PaymentOrderID: order.ID,
+		ID: newID(), InviterUserID: binding.InviterUserID, InviteeUserID: order.UserID, PaymentOrderID: order.ID,
 		OrderAmountFen: orderAmount, OrderCreditsMicrocredits: order.CreditsMicrocredits,
-		RateBasisPoints: setting.CommissionRateBasisPoints, CommissionMicrocredits: amount,
+		RateBasisPoints: rate, CommissionMicrocredits: amount,
 	}, "推广返佣 · 邀请用户充值")
 	return err
 }

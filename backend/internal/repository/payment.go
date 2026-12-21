@@ -336,7 +336,7 @@ func (r *Repository) RetryPaymentNotification(id, message string, next time.Time
 
 // CompletePaymentOrder atomically records provider success and grants credits.
 // The unique ledger reference is the final guard against callback/query races.
-func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, evidence PaymentEvidence) (*model.PaymentOrder, bool, error) {
+func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, evidence PaymentEvidence, referralRate func(*Repository, *model.PaymentOrder) *int64) (*model.PaymentOrder, bool, error) {
 	var order model.PaymentOrder
 	granted := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
@@ -365,6 +365,10 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		if duplicate > 0 {
 			return ErrPaymentTradeNoConflict
 		}
+		var rate *int64
+		if hasCredits && referralRate != nil {
+			rate = referralRate(New(tx), &order)
+		}
 		referenceKey := "payment:" + providerID + ":" + merchantOrderNo
 		now := time.Now()
 		if hasStorage {
@@ -385,7 +389,7 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		updated := tx.Model(&model.PaymentOrder{}).Where("id = ? AND status <> ?", order.ID, model.PaymentOrderCredited).Updates(map[string]any{
 			"status": model.PaymentOrderCredited, "stock_reserved": false, "provider_trade_no": &tradeNo,
 			"provider_status": evidence.ProviderStatus, "provider_paid_at": &paidAt,
-			"credited_at": &now, "last_error": "", "updated_at": now,
+			"credited_at": &now, "referral_rate_basis_points": rate, "last_error": "", "updated_at": now,
 		})
 		if updated.Error != nil {
 			return updated.Error

@@ -4284,7 +4284,11 @@ paths:
     get:
       tags: [referral]
       summary: 推广中心概览（推广码、返佣比例与累计收益）
-      description: 推广中心关闭、账号停用或指定推广人模式下非推广人返回 403。首次访问时生成推广码。
+      description: >-
+        推广中心关闭、账号停用或指定推广人模式下非推广人返回 403。首次访问时生成推广码。
+        stats.orderAmounts 按原订单 currency 分组，amountFen 为参与返佣的积分商品金额合计（分或美分），不换汇。
+        无记录返回空数组。无法确定币种时 currency 为空字符串，amountFen 为 null。
+        stats.paidInviteeCount 按用户跨币种去重，stats.commissionMicrocredits 按微积分累计。
       responses:
         "200":
           $ref: "#/components/responses/Envelope"
@@ -4310,6 +4314,7 @@ paths:
     get:
       tags: [referral]
       summary: 我的返佣记录
+      description: 每条记录的 orderCurrency 为原订单币种，无法关联时为空。
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
         - {
@@ -4360,6 +4365,7 @@ paths:
     get:
       tags: [admin]
       summary: 全站推广返佣记录
+      description: 每条记录的 orderCurrency 为原订单币种，无法关联时为空。
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
         - {

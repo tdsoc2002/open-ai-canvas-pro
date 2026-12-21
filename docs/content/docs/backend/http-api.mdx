@@ -1025,11 +1025,17 @@ operations 的结构化配额在提交事务内实时统计账号的素材/画�
 
 ## 推广中心
 
+`GET /referral` 的 `stats.orderAmounts` 按原订单币种汇总参与返佣的金额，替代单一的 `stats.orderAmountFen`。例如，12 元和 4.25 美元分别返回 `[{"currency":"CNY","amountFen":1200},{"currency":"USD","amountFen":425}]`。金额以分或美分为单位，混合订单只计算积分商品部分，不使用支付渠道的实收币种或当前汇率。已充值人数跨币种去重，返佣积分继续按微积分累计。
+
+没有返佣时 `orderAmounts` 为空数组。找不到原订单或币种缺失时，保留 `{"currency":"","amountFen":null}` 提示项，相关记录仍参与笔数和积分统计。用户和管理员的返佣明细均使用 `orderCurrency` 与 `orderAmountFen` 展示原订单金额，币种为空时显示「币种未知」。
+
 推广设置保存在 `system_settings` 的 `referral` 键，管理员通过 `GET/PATCH /admin/settings/referral` 读写 `{ enabled, mode, commissionRateBasisPoints }`，保存记录管理员审计。`mode` 为 `all`（全民推广）或 `assigned`（指定推广人）；返佣比例为万分比，范围 0–5000。推广人标记通过 `PATCH /admin/users/:id` 的可选布尔字段 `isPromoter` 修改，省略表示不变。
 
 `GET /auth/session` 的 `data.referralAvailable` 表示当前账号能否进入推广中心：推广已开启、账号正常，并且是全民模式或账号为推广人。用户接口 `GET /referral`、`GET /referral/invitees`、`GET /referral/commissions`（`page`、`pageSize`）在无资格时返回 403 `forbidden`；被邀请用户名称只返回首字加 `**`。`GET /admin/referral/commissions` 返回全站返佣，名称不脱敏。
 
-`POST /auth/register` 接受可选 `referralCode`（来自推广链接 `/register?ref=推广码`）。推广码无效、推广人当时无资格或绑定写入失败时注册照常成功，只是不记录归属。积分充值订单入账后按当时设置计算返佣：`floor(到账积分 × 比例 / 10000)`，以积分写入推广人账户，流水类型 `referral_commission`；同一订单只返佣一次，存储空间订单不返佣。
+`POST /auth/register` 接受可选 `referralCode`（来自推广链接 `/register?ref=推广码`）。推广码无效、推广人当时无资格或绑定写入失败时注册照常成功，只是不记录归属。积分充值订单首次入账时确定推广资格和比例，按 `floor(到账微积分 × 比例 / 10000)` 写入推广人账户，流水类型为 `referral_commission`。同一订单只返佣一次，纯存储空间订单不返佣。
+
+支付通知重放时，返佣发放失败的订单按入账快照补发。此后修改比例、开启推广或恢复推广人资格均不改变已入账订单的判定。没有入账快照的旧订单不会按当前配置补发。
 
 ## 欢迎页开放配置
 

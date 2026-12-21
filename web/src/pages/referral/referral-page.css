@@ -47,6 +47,7 @@
 
 .referral-page-stat {
     display: grid;
+    align-content: start;
     gap: var(--space-1);
     padding: var(--space-3) var(--space-4);
 }
@@ -57,6 +58,8 @@
 }
 
 .referral-page-stat strong {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
     font-size: var(--text-xl);
     font-variant-numeric: tabular-nums;
     font-weight: 600;

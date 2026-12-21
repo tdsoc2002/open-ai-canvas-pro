@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Skeleton } from "antd";
 import { Copy, RefreshCw } from "@/components/ui/icons";
 import { useState } from "react";
@@ -6,7 +6,7 @@ import { Navigate } from "react-router";
 import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { ApiError } from "@/services/api/request";
-import { formatReferralCredits, formatReferralRate, formatReferralYuan, getReferralOverview, listReferralCommissions, listReferralInvitees, referralLink } from "@/services/api/referral";
+import { formatReferralCredits, formatReferralOrderAmount, formatReferralRate, getReferralOverview, listReferralCommissions, listReferralInvitees, referralLink } from "@/services/api/referral";
 import { useUserStore } from "@/stores/use-user-store";
 import "./referral-page.css";
 
@@ -16,6 +16,7 @@ const PAGE_SIZE = 20;
 
 export default function ReferralPage() {
     const { message } = App.useApp();
+    const queryClient = useQueryClient();
     const referralAvailable = useUserStore((state) => state.referralAvailable);
     const hydrated = useUserStore((state) => state.hydrated);
     const [tab, setTab] = useState<RecordTab>("invitees");
@@ -40,18 +41,18 @@ export default function ReferralPage() {
         }
     };
     const refresh = () => {
-        void overview.refetch();
-        void (tab === "invitees" ? invitees.refetch() : commissions.refetch());
+        window.dispatchEvent(new CustomEvent("wallet:updated"));
+        void queryClient.invalidateQueries({ queryKey: ["referral"] });
     };
     const records = tab === "invitees" ? invitees : commissions;
-    const total = records.data?.total ?? 0;
+    const total = records.isSuccess ? records.data.total : 0;
 
     return (
         <WorkspacePage className="referral-page">
             <PageHeader
                 title="推广中心"
                 actions={
-                    <Button icon={<RefreshCw className="size-3.5" />} loading={overview.isFetching} onClick={refresh}>
+                    <Button icon={<RefreshCw className="size-3.5" />} loading={overview.isFetching || records.isFetching} onClick={refresh}>
                         刷新
                     </Button>
                 }
@@ -87,7 +88,7 @@ export default function ReferralPage() {
                         <section className="referral-page-stats" aria-label="推广收益">
                             <Stat label="邀请注册" value={`${data.stats.inviteeCount} 人`} />
                             <Stat label="已充值用户" value={`${data.stats.paidInviteeCount} 人`} />
-                            <Stat label="邀请充值金额" value={formatReferralYuan(data.stats.orderAmountFen)} />
+                            <Stat label="邀请充值金额" value={data.stats.orderAmounts.map(({ amountFen, currency }) => formatReferralOrderAmount(amountFen, currency)).join("\n") || "—"} />
                             <Stat label="累计返佣积分" value={formatReferralCredits(data.stats.commissionMicrocredits)} />
                         </section>
                     </>
@@ -110,7 +111,12 @@ export default function ReferralPage() {
                         {records.isPending ? (
                             <Skeleton active paragraph={{ rows: 3 }} title={false} />
                         ) : records.error ? (
-                            <div className="referral-page-empty">{records.error instanceof Error ? records.error.message : "读取记录失败"}</div>
+                            <div className="referral-page-empty" role="alert">
+                                {records.error.message}
+                                <Button type="link" onClick={() => void records.refetch()}>
+                                    重试
+                                </Button>
+                            </div>
                         ) : tab === "invitees" ? (
                             invitees.data?.invitees.length ? (
                                 invitees.data.invitees.map((item, index) => (
@@ -128,7 +134,7 @@ export default function ReferralPage() {
                             commissions.data.commissions.map((item) => (
                                 <div key={item.id} className="referral-page-record-row">
                                     <div>
-                                        {item.inviteeName} 充值 {formatReferralYuan(item.orderAmountFen)}（{formatReferralCredits(item.orderCreditsMicrocredits)} 积分）
+                                        {item.inviteeName} 充值 {formatReferralOrderAmount(item.orderAmountFen, item.orderCurrency)}（{formatReferralCredits(item.orderCreditsMicrocredits)} 积分）
                                         <small>
                                             {formatTime(item.createdAt)} · 返佣比例 {formatReferralRate(item.rateBasisPoints)}
                                         </small>
