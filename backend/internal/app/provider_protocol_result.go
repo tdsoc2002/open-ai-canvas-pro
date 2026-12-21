@@ -205,7 +205,7 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 	}
 	if input.Mode == "video" && hasTask && metadata.Service != nil {
 		id := adapter.Metadata().ID
-		ranged := id == "tack2ai-video" || id == tack2aiTopazProtocol || isTack2AIConnection("", input.Config.BaseURL, "")
+		ranged := id == "tack2ai-video" || id == tack2aiSeedanceTDProtocol || id == tack2aiTopazProtocol || isTack2AIConnection("", input.Config.BaseURL, "")
 		return metadata.Service.queueProtocolVideoArchive(ctx, &task, input.Config, taskID, spec, result, ranged)
 	}
 	download := func(ctx context.Context) ([]byte, string, error) {

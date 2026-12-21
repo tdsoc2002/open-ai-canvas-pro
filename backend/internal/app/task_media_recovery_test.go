@@ -554,6 +554,14 @@ func TestProtocolVideoContentStreamsIntoTaskArchive(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil || !mediaProbeAvailable() {
 		t.Skip("video archive verification requires ffmpeg and ffprobe")
 	}
+	for _, provider := range []string{"tack2ai-video", tack2aiSeedanceTDProtocol} {
+		t.Run(provider, func(t *testing.T) {
+			testProtocolVideoArchiveResume(t, provider)
+		})
+	}
+}
+
+func testProtocolVideoArchiveResume(t *testing.T, provider string) {
 	allowLoopbackProviderTest(t)
 	t.Setenv("REDIS_URL", "")
 	s, db := newMediaRecoveryTestService(t)
@@ -562,9 +570,15 @@ func TestProtocolVideoContentStreamsIntoTaskArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.coordinator = coordinator
-	adapter, ok := tack2aiTestRuntime(t).registrySnapshot().Resolve("tack2ai-video")
-	if !ok {
-		t.Fatal("missing Tack2AI video adapter")
+	var adapter protocol.Adapter
+	if provider == tack2aiSeedanceTDProtocol {
+		adapter = loadOfficialProtocolAdapterForTest(t, provider+".yingce-plugin")
+	} else {
+		var ok bool
+		adapter, ok = tack2aiTestRuntime(t).registrySnapshot().Resolve(provider)
+		if !ok {
+			t.Fatal("missing Tack2AI video adapter")
+		}
 	}
 	const resultSize = maxProviderResponseBytes + 1
 	fixture, err := os.ReadFile("testdata/rotation-90.mp4")
@@ -606,7 +620,7 @@ func TestProtocolVideoContentStreamsIntoTaskArchive(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	config := providerConfig{BaseURL: server.URL + "/v1", APIKey: "test-only-key", InterfaceType: "tack2ai-video"}
+	config := providerConfig{BaseURL: server.URL + "/v1", APIKey: "test-only-key", InterfaceType: provider}
 	input := canvasGenerationInput{Mode: "video", Config: config}
 	task := seedMediaTask(t, db, config)
 	task.Type = "canvas_video"
@@ -628,6 +642,9 @@ func TestProtocolVideoContentStreamsIntoTaskArchive(t *testing.T) {
 	checkpoint, err := s.decodeMediaCheckpoint(saved)
 	if err != nil || checkpoint.VideoResultRequest == nil {
 		t.Fatalf("missing result endpoint in archive checkpoint: %v", err)
+	}
+	if checkpoint.StandardVideo {
+		t.Fatal("expected a resumable Tack2AI video archive on the local gateway")
 	}
 	if _, err := s.resumeTaskMedia(ctx, saved); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("interrupted download returned %v", err)
