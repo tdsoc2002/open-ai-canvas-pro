@@ -186,7 +186,7 @@ func TestMediaRecoveryInterruptedRegistrationRepairsOriginal(t *testing.T) {
 	if err := os.Chtimes(s.mediaTempPath(name), old, old); err != nil {
 		t.Fatal(err)
 	}
-	s.cleanupDetachedResources()
+	s.cleanupDetachedResources(nil)
 	if err := s.cleanupMediaStaging(); err != nil {
 		t.Fatal(err)
 	}

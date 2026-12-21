@@ -18,12 +18,17 @@ const resourceDeletionLease = 2 * time.Minute
 const incompleteResourceRetention = time.Hour
 const detachedReadyResourceRetention = 24 * time.Hour
 
+type resourceCleanupCursor struct {
+	archived *model.Asset
+	detached *model.Resource
+}
+
 func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 	s.runWorkerLoop(func(ctx context.Context) {
 		s.backfillTaskResourceReferences(ctx)
 		s.drainResourceDeletionJobs(32)
 		s.cleanupExpiredTeamAssetPublications()
-		after := s.runPeriodicResourceCleanup(nil)
+		after := s.runPeriodicResourceCleanup(resourceCleanupCursor{})
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		lastPeriodicCleanup := time.Now()
@@ -44,14 +49,14 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 	})
 }
 
-func (s *Service) runPeriodicResourceCleanup(after *model.Asset) *model.Asset {
+func (s *Service) runPeriodicResourceCleanup(after resourceCleanupCursor) resourceCleanupCursor {
 	s.cleanupStaleAnnouncementImageDrafts()
-	next := s.cleanupExpiredArchivedAssets(after)
-	s.cleanupDetachedResources()
+	after.archived = s.cleanupExpiredArchivedAssets(after.archived)
+	after.detached = s.cleanupDetachedResources(after.detached)
 	if err := s.cleanupMediaStaging(); err != nil {
 		slog.Warn("media staging cleanup failed", "error", err)
 	}
-	return next
+	return after
 }
 
 func (s *Service) backfillTaskResourceReferences(ctx context.Context) {
@@ -60,16 +65,17 @@ func (s *Service) backfillTaskResourceReferences(ctx context.Context) {
 	}
 }
 
-func (s *Service) cleanupDetachedResources() {
+func (s *Service) cleanupDetachedResources(after *model.Resource) *model.Resource {
+	const batchSize = 500
 	now := time.Now()
 	candidates, err := s.repo.ResourceCleanupCandidates(
 		now.Add(-incompleteResourceRetention),
 		now.Add(-detachedReadyResourceRetention),
-		500,
+		after, batchSize,
 	)
 	if err != nil {
 		log.Printf("detached resource cleanup query failed: %v", err)
-		return
+		return after
 	}
 	byUser := map[string][]model.Resource{}
 	for _, resource := range candidates {
@@ -80,6 +86,12 @@ func (s *Service) cleanupDetachedResources() {
 			log.Printf("detached resource cleanup failed for user %s: %v", userID, err)
 		}
 	}
+	// 已引用的原件仍会留在候选集，按扫描位置推进，不能只依赖删除腾出下一批。
+	if len(candidates) == batchSize {
+		last := candidates[batchSize-1]
+		return &model.Resource{ID: last.ID, CreatedAt: last.CreatedAt}
+	}
+	return nil
 }
 
 func (s *Service) cleanupDetachedUserResources(userID string, candidates []model.Resource) error {

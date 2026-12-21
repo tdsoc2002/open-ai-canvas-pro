@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -195,6 +196,40 @@ func TestDeleteAssetKeepsResourceSharedByIndependentAsset(t *testing.T) {
 	if targetCount != 0 || independentCount != 1 || resourceCount != 1 || jobCount != 0 {
 		t.Fatalf("unexpected delete result: target=%d independent=%d resource=%d jobs=%d", targetCount, independentCount, resourceCount, jobCount)
 	}
+}
+
+func TestCanvasTextOriginalFollowsLastAssetReference(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	old := time.Now().Add(-48 * time.Hour)
+	resource := model.Resource{ID: "original", UserID: "user-1", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "users/user-1/text/notes.md", CreatedAt: old, UpdatedAt: old}
+	if err := db.Create(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"first", "second"} {
+		asset := model.Asset{ID: id, UserID: resource.UserID, Kind: "text", PayloadJSON: `{"metadata":{"source":"canvas-upload","resourceKey":"resource:original"},"data":{"content":"正文"}}`}
+		if err := db.Create(&asset).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int64) {
+		t.Helper()
+		var count int64
+		if err := db.Model(&model.Resource{}).Where("id = ?", resource.ID).Count(&count).Error; err != nil || count != want {
+			t.Fatalf("text original count = %d, want %d, err = %v", count, want, err)
+		}
+	}
+	if err := svc.cleanupDetachedUserResources(resource.UserID, []model.Resource{resource}); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	if err := svc.DeleteUserAsset(resource.UserID, "first"); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	if err := svc.DeleteUserAsset(resource.UserID, "second"); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
 }
 
 func TestDeleteAssetStillRejectsLiveCanvasResourceReference(t *testing.T) {
@@ -540,6 +575,54 @@ func TestDetachedResourceCleanupRemovesOrphanAndKeepsAssetBackedResource(t *test
 	}
 }
 
+func TestDetachedResourceCleanupAdvancesPastReferencedBatch(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	old := time.Now().Add(-48 * time.Hour)
+	var resources []model.Resource
+	var assets []model.Asset
+	for i := 0; i <= 500; i++ {
+		id := fmt.Sprintf("record-%03d", i)
+		resources = append(resources, model.Resource{
+			ID: id, UserID: "user-1", Status: model.ResourceStatusReady, Provider: "local",
+			ObjectKey: "users/user-1/text/" + id, CreatedAt: old, UpdatedAt: old,
+		})
+		if i < 500 {
+			assets = append(assets, model.Asset{
+				ID: "asset-" + id, UserID: "user-1", Title: id,
+				PayloadJSON: fmt.Sprintf(`{"metadata":{"resourceKey":"resource:%s"}}`, id),
+				CreatedAt:   old, UpdatedAt: old,
+			})
+		}
+	}
+	if err := db.CreateInBatches(resources, 50).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateInBatches(assets, 50).Error; err != nil {
+		t.Fatal(err)
+	}
+	after := svc.cleanupDetachedResources(nil)
+	if after == nil || after.ID != "record-499" {
+		t.Fatal("expected cursor at the last referenced resource")
+	}
+	if next := svc.cleanupDetachedResources(after); next != nil {
+		t.Fatal("expected cursor to wrap after the last page")
+	}
+	var remaining int64
+	if err := db.Model(&model.Resource{}).Where("user_id = ?", "user-1").Count(&remaining).Error; err != nil || remaining != 500 {
+		t.Fatalf("expected 500 referenced resources, remaining=%d err=%v", remaining, err)
+	}
+	if _, err := svc.repo.ResourceForUser("user-1", "record-500"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("last detached resource not released: %v", err)
+	}
+	if err := db.Delete(&assets[0]).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc.cleanupDetachedResources(nil)
+	if _, err := svc.repo.ResourceForUser("user-1", "record-000"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("released resource not collected on next scan: %v", err)
+	}
+}
+
 func TestDetachedResourceCleanupKeepsAppearanceAssets(t *testing.T) {
 	for _, setting := range []string{
 		`{"logoResourceId":"logo","darkLogoResourceId":"dark","authVideoResourceId":"video","authVideoPosterResourceId":"poster"}`,
@@ -584,7 +667,7 @@ func TestResourceCleanupCandidatesUseStatusSpecificRetention(t *testing.T) {
 		}
 	}
 
-	candidates, err := repository.New(db).ResourceCleanupCandidates(now.Add(-time.Hour), now.Add(-24*time.Hour), 100)
+	candidates, err := repository.New(db).ResourceCleanupCandidates(now.Add(-time.Hour), now.Add(-24*time.Hour), nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
