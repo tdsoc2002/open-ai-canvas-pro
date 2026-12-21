@@ -3,7 +3,7 @@ import { createCanvasEditLeaseClient } from "../src/services/canvas-edit-leases"
 import type { changeCanvasEditLease } from "../src/services/api/user-data";
 import { ApiError } from "../src/services/api/request";
 
-function fixture() {
+function fixture(isUnpublished?: (id: string) => boolean) {
     let now = 0;
     let scope = "account-a";
     let fail = false;
@@ -11,6 +11,7 @@ function fixture() {
     let sequence = 0;
     const calls: string[] = [];
     const client = createCanvasEditLeaseClient({
+        isUnpublished,
         now: () => now,
         scope: () => scope,
         sessionId: () => `browser-${scope}`,
@@ -51,6 +52,22 @@ const settle = async () => {
     for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 const nodes = new Set(["node"]);
+
+test("新画布首次落库前本地输入不申请编辑权，后续编辑仍需云端授权", async () => {
+    let draft = true;
+    const { client, calls } = fixture((id) => id === "canvas" && draft);
+    expect(client.input("canvas", "node")).toBe(true);
+    const first = client.versions("canvas");
+    expect(client.input("canvas", "node")).toBe(true);
+    expect(client.pending("canvas", "node")).toBe(true);
+    expect(client.state("canvas", "node").error).toBeUndefined();
+    expect(calls).toEqual([]);
+    draft = false;
+    client.acknowledged("canvas", first);
+    expect(client.pending("canvas", "node")).toBe(true);
+    expect(await client.proofs("canvas", nodes)).toHaveLength(1);
+    expect(calls).toEqual(["acquire"]);
+});
 
 test("admission rejection immediately blocks a different run and an older poll cannot unlock it", () => {
     const f = fixture();
@@ -115,12 +132,28 @@ test("admission observations reject malformed or foreign data and invalidate acr
         {
             revision: 1,
             serverTime: new Date(0).toISOString(),
-            leases: [],
+            leases: [{ nodeId: "node", sessionId: "old-browser", expiresAt: new Date(30000).toISOString() }],
             agent: activity,
         },
         oldPoll,
     );
     expect(f.client.agent("canvas")).toBeUndefined();
+    expect(f.client.state("canvas", "node").remote).toBe(false);
+});
+
+test("多个节点续租期间切换账号会停止旧会话的后续请求", async () => {
+    const f = fixture();
+    f.client.input("canvas", "a");
+    f.client.input("canvas", "b");
+    await settle();
+    f.time(5000);
+    f.pause(async () => {
+        f.scope("account-b");
+        f.client.reset();
+    });
+    await f.client.tick("canvas");
+    expect(f.calls).toEqual(["acquire", "acquire", "renew"]);
+    expect(f.client.versions("canvas")).toEqual({});
 });
 
 test("Agent occupancy follows server status, stays isolated per canvas and account, and clears on completion", () => {

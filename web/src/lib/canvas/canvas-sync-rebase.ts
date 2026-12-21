@@ -137,8 +137,15 @@ function rebaseValue(before: unknown, remote: unknown, local: unknown, verified:
     return local;
 }
 
-export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remote: CanvasProject, local: CanvasProject): CanvasProject {
+export type CanvasTitleConflict = { nodeId?: string; localTitle: string; remoteTitle: string };
+
+export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remote: CanvasProject, local: CanvasProject, conflicts?: CanvasTitleConflict[]): CanvasProject {
     const merged = { ...(rebaseValue(baseline, remote, local, Boolean(baseline)) as CanvasProject) };
+    // 名称是完整字段，不能像正文一样拼接两份改名。只有已知共同名称才判断并发修改。
+    const checkTitle = (before: string | undefined, remoteTitle: string, localTitle: string, nodeId?: string) => {
+        if (before !== undefined && before !== remoteTitle && before !== localTitle && remoteTitle !== localTitle) conflicts?.push({ nodeId, localTitle, remoteTitle });
+    };
+    checkTitle(baseline?.title, remote.title, local.title);
     const oldNodes = new Map(baseline?.nodes.map((node) => [node.id, node]));
     const remoteNodes = new Map(remote.nodes.map((node) => [node.id, node]));
     const localNodes = new Map(local.nodes.map((node) => [node.id, node]));
@@ -165,7 +172,8 @@ export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remo
                 const before = base?.type === "doc" ? base : { type: "doc", content: (old?.metadata?.content || "").split("\n").map((line) => ({ type: "paragraph", ...(line ? { content: [{ type: "text", text: line }] } : {}) })) };
                 Object.assign(metadata, mergeCanvasRichText(before, incoming.metadata.richText, edited.metadata.richText));
             }
-            node = { ...node, title: text(old?.title, incoming.title, edited.title) as string, metadata: node.metadata || Object.keys(metadata).length ? metadata : undefined };
+            checkTitle(old?.title, incoming.title, edited.title, node.id);
+            node = { ...node, metadata: node.metadata || Object.keys(metadata).length ? metadata : undefined };
         }
         const oldTask = old?.metadata?.taskId;
         const remoteTask = incoming.metadata?.taskId;

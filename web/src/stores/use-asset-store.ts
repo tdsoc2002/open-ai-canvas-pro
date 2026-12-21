@@ -117,6 +117,12 @@ const assetPersistTokens = new Map<string, number>();
 const assetOperations = new Set<Promise<unknown>>();
 const generationAssetFailures = new Map<string, unknown>();
 const generationAssetDefaults = new Map<string, Map<string, Asset>>();
+const freshAssets = new WeakSet<Asset>();
+
+/** 仅本次随机 ID 的首次写入可以省去远端查重。重试、重载和已编辑副本都需要核对远端。 */
+export function consumeFreshAsset(asset: Asset) {
+    return freshAssets.delete(asset);
+}
 
 // 只记录本次实际创建的生成输入，不能把重读的缓存（可能已编辑）当作默认值。
 export function getGenerationAssetDefaults(id: string): Asset | undefined {
@@ -342,7 +348,9 @@ export const useAssetStore = create<AssetStore>()(
             addAsset: (asset) => {
                 const now = new Date().toISOString();
                 const id = nanoid();
-                set((state) => ({ assets: [parseAssetRecord({ ...asset, id, createdAt: now, updatedAt: now }), ...state.assets] }));
+                const created = parseAssetRecord({ ...asset, id, createdAt: now, updatedAt: now });
+                freshAssets.add(created);
+                set((state) => ({ assets: [created, ...state.assets] }));
                 return id;
             },
             addGenerationAsset: (effectKey, asset, signal) => {

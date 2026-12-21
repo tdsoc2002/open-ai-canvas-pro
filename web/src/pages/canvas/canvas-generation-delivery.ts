@@ -3,7 +3,7 @@ import { createClientUUID } from "@/lib/client-id";
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { runCanvasGenerationTaskToConsumer } from "@/lib/canvas/canvas-project-generation";
 import { ownsCanvasTaskUpdate } from "@/lib/canvas/canvas-task-state";
-import { clearPendingTaskCanvasMutation, registerPendingTaskCanvasMutation, waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
+import { capturePendingTaskCanvasMutation, clearPendingTaskCanvasMutation, registerPendingTaskCanvasMutation, waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
 import { prepareTaskCanvasMutations, refreshCanvasAfterAgent } from "@/services/user-data-sync";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
@@ -32,8 +32,8 @@ export async function prepareCanvasMediaDelivery({ projectId, nodesRef, connecti
     store.materializeDraft(projectId);
     for (const { clientOperationId } of targets) clearPendingTaskCanvasMutation(clientOperationId);
     const mutations = await prepareTaskCanvasMutations(projectId, targets);
-    for (const [clientOperationId, { onAccepted, ...mutation }] of mutations) {
-        registerPendingTaskCanvasMutation(clientOperationId, mutation, onAccepted);
+    for (const [clientOperationId, { onAccepted, onReleased, ...mutation }] of mutations) {
+        registerPendingTaskCanvasMutation(clientOperationId, mutation, onAccepted, onReleased);
     }
     const live = new Map(nodesRef.current.map((node) => [node.id, node.metadata]));
     if (targets.some(({ nodeId, clientOperationId }) => live.get(nodeId)?.taskClientOperationId !== clientOperationId || live.get(nodeId)?.status !== "loading")) {
@@ -45,8 +45,14 @@ export async function prepareCanvasMediaDelivery({ projectId, nodesRef, connecti
 
 export async function runBoundCanvasTask(editor: CanvasDeliveryEditor, ...[input, consumer]: Parameters<typeof runCanvasGenerationTaskToConsumer>) {
     const [clientOperationId] = await prepareCanvasMediaDelivery(editor, [input.nodeId], input.clientOperationId);
-    if (input.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    return runCanvasGenerationTaskToConsumer({ ...input, clientOperationId, metadata: { ...input.metadata, serverDelivery: true } }, consumer);
+    const pending = capturePendingTaskCanvasMutation(clientOperationId);
+    try {
+        if (input.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        return await runCanvasGenerationTaskToConsumer({ ...input, clientOperationId, metadata: { ...input.metadata, serverDelivery: true } }, consumer);
+    } finally {
+        // 参考媒体准备和报价确认都可能在发出创建任务请求前结束。
+        pending?.release();
+    }
 }
 
 /** 只同步云端节点，迟到的完成回执不能在浏览器重新创建已删除的节点。 */

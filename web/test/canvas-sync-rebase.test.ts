@@ -24,10 +24,23 @@ test("concurrent authored text retains both inputs while unrelated cloud fields 
     local.nodes[0]!.title = "Current title";
     local.nodes[0]!.position.x = 50;
     local.nodes[0]!.metadata!.content = "Current text";
-    const merged = rebaseCanvasLocalEdits(base, remote, local);
-    expect(merged.nodes[0]).toMatchObject({ title: "Cloud titleCurrent title", position: { x: 50 }, height: 200, metadata: { content: "Cloud textCurrent text" } });
+    const conflicts: import("../src/lib/canvas/canvas-sync-rebase").CanvasTitleConflict[] = [];
+    const merged = rebaseCanvasLocalEdits(base, remote, local, conflicts);
+    expect(merged.nodes[0]).toMatchObject({ title: "Current title", position: { x: 50 }, height: 200, metadata: { content: "Cloud textCurrent text" } });
+    expect(conflicts).toEqual([{ nodeId: "node", localTitle: "Current title", remoteTitle: "Cloud title" }]);
     expect(merged.revision).toBe(2);
     expect(remote.nodes[0]!.title).toBe("Cloud title");
+});
+
+test("单端改名或双方改成相同名称时不产生冲突", () => {
+    const base = project();
+    const other = structuredClone(base);
+    other.nodes[0]!.title = "远端新名称";
+    const conflicts: import("../src/lib/canvas/canvas-sync-rebase").CanvasTitleConflict[] = [];
+    expect(rebaseCanvasLocalEdits(base, other, base, conflicts).nodes[0]?.title).toBe("远端新名称");
+    expect(rebaseCanvasLocalEdits(base, base, other, conflicts).nodes[0]?.title).toBe("远端新名称");
+    expect(rebaseCanvasLocalEdits(base, other, other, conflicts).nodes[0]?.title).toBe("远端新名称");
+    expect(conflicts).toEqual([]);
 });
 
 test("unverified cache preserves same-ID local edits and cloud-only nodes without inferring deletions", () => {

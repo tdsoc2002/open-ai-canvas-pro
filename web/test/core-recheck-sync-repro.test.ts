@@ -152,9 +152,10 @@ for (const switchAccount of [false, true]) {
             const request = `${config.method} ${config.url}`;
             requests.push(request);
             const response = (data: unknown, status = 200) => ({ config, status, statusText: "", headers: {}, data: { code: status === 200 ? 0 : status, data, msg: "fixture" } });
-            if (request === `get /assets/${target}`) {
+            if (request === "post /assets/batch") {
+                expect(JSON.parse(config.data)).toEqual({ ids: [target] });
                 if (switchAccount) setActiveUserScope("other-user");
-                return response(null, 404);
+                return response({ assets: [] });
             }
             if (request === `put /assets/${target}`) {
                 expect(JSON.parse(config.data).asset).toMatchObject({ id: target, data: { content: target } });
@@ -174,11 +175,11 @@ for (const switchAccount of [false, true]) {
         });
         if (switchAccount) {
             await expect(link).rejects.toThrow();
-            expect(requests).toEqual([`get /assets/${target}`]);
+            expect(requests).toEqual(["post /assets/batch"]);
             return;
         }
         expect(await link).toMatchObject({ assetId: target, linkedToProject: true, syncPending: false });
-        expect(requests).toEqual([`get /assets/${target}`, `put /assets/${target}`, `post /projects/${projectId}/assets`, `put /assets/${target}`]);
+        expect(requests).toEqual(["post /assets/batch", `put /assets/${target}`, `post /projects/${projectId}/assets`, `put /assets/${target}`]);
         expect(remote.title).toBe("baseline");
         expect(mutations).toHaveLength(0);
     });

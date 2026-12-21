@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { CanvasTitleConflict } from "@/lib/canvas/canvas-sync-rebase";
 
 export type LocalCanvasPersistencePhase = "saved" | "pending" | "error";
 
@@ -9,12 +10,14 @@ export type SyncProjectProgress = {
     phase: "local" | "pending" | "uploading" | "saving" | "done" | "error";
     message?: string;
     errorKind?: "local" | "network" | "conflict" | "resources";
+    leaseWait?: { nodeId: string; until: number };
     localPhase?: LocalCanvasPersistencePhase;
     localSavedAt?: string;
     localError?: string;
     pendingWrites?: number;
     pendingChanges?: number;
     cloudRevision?: number;
+    titleConflicts?: CanvasTitleConflict[];
 };
 
 type SyncProgressStore = {

@@ -7,7 +7,7 @@ import { syncGenerationTaskToCanvasStore } from "@/lib/canvas/canvas-generation-
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { isBatchCostUncertain } from "@/lib/canvas/canvas-generation-batch";
 import { canvasTaskBindingStatus, markCanvasDeliveryFailure, markCanvasTaskRecoveryUnconfirmed, ownsCanvasTaskUpdate, resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
-import { observeCanvasMediaDelivery, prepareCanvasMediaDelivery } from "@/pages/canvas/canvas-generation-delivery";
+import { observeCanvasMediaDelivery, prepareCanvasMediaDelivery, runBoundCanvasTask } from "@/pages/canvas/canvas-generation-delivery";
 import { executeImageGeneration } from "@/pages/canvas/canvas-image-generation-executor";
 import { executeAudioGeneration, executeVideoDraftUpgrade, executeVideoGeneration } from "@/pages/canvas/canvas-media-generation-executors";
 import { executeTextGeneration } from "@/pages/canvas/canvas-text-generation-executor";
@@ -21,7 +21,7 @@ import * as imageStorage from "@/services/image-storage";
 import { recoverArchivedCanvasMedia } from "@/services/canvas-generation-consumer";
 import { useAssetStore, withAssetStorePersistenceSuppressed, type ImageAsset } from "@/stores/use-asset-store";
 import { ApiError, apiClient } from "@/services/api/request";
-import { createGenerationTask, registerPendingTaskCanvasMutation, waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
+import { clearPendingTaskCanvasMutation, createGenerationTask, registerPendingTaskCanvasMutation, waitForCanvasTaskDelivery, type GenerationTask } from "@/services/api/task-center";
 import { CanvasSyncPendingError } from "@/lib/canvas/sync-recovery";
 import { generationErrorMessage, generationFailureMetadata } from "@/lib/generation-error";
 import * as sync from "@/services/user-data-sync";
@@ -238,10 +238,49 @@ test("目标节点前置准备失败或准备期间目标被替换时阻止提�
     expect(unsubmitted.metadata).toMatchObject({ status: "error", submissionFailed: true, errorDetails: "画布仍在同步到云端，本次生成尚未提交，请稍后重新提交" });
 });
 
+test("接单前取消或校验失败时释放画布占位，迟到的取消不能清除同操作的新占位", async () => {
+    const releases: boolean[] = [];
+    const mutation = { mutationId: "pending", operations: [{ type: "create_node" as const, node: node("a") }] };
+    spyOn(sync, "prepareTaskCanvasMutations").mockImplementation(async (_id, [{ clientOperationId }]) => new Map([[clientOperationId, { ...mutation, onReleased: (uncertain?: boolean) => releases.push(Boolean(uncertain)) }]]));
+    const replacementReleased = mock(() => {});
+    const operation = "retry-replaced";
+    const run = (runTask: () => Promise<never>, clientOperationId?: string) => {
+        const canvas = editor();
+        return withCanvasStorePersistenceSuppressed(() =>
+            runBoundCanvasTask(canvas, { projectId: canvas.projectId, nodeId: "a", mode: "image", prompt: "风景", config: defaultConfig, clientOperationId }, { bindTask: () => {}, consumeTask: async () => {}, runTask }),
+        );
+    };
+    for (const error of [new DOMException("取消报价", "AbortError"), new Error("参考图不可用")]) {
+        await expect(
+            run(async () => {
+                throw error;
+            }),
+        ).rejects.toBe(error);
+    }
+    expect(releases).toEqual([false, false]);
+    try {
+        await expect(
+            run(async () => {
+                registerPendingTaskCanvasMutation(operation, mutation, undefined, replacementReleased);
+                throw new DOMException("取消报价", "AbortError");
+            }, operation),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(releases).toEqual([false, false, false]);
+        expect(replacementReleased).not.toHaveBeenCalled();
+    } finally {
+        clearPendingTaskCanvasMutation(operation);
+    }
+    expect(replacementReleased).toHaveBeenCalledTimes(1);
+});
+
 test("接单夹带画布操作冲突时自动回退整画布对账重提，网络中断标记为提交结果待确认而非未扣费", async () => {
     Object.defineProperty(globalThis, "window", { configurable: true, value: { dispatchEvent: () => true } });
-    registerPendingTaskCanvasMutation("op-conflict", { mutationId: "m-conflict", operations: [{ type: "patch_node", id: "a", patch: { "metadata.status": "loading" }, before: { "metadata.status": "idle" } }] });
-    const fallback = spyOn(sync, "prepareCanvasForGeneration").mockResolvedValue(undefined);
+    const releases: boolean[] = [];
+    const mutation = { mutationId: "m-conflict", operations: [{ type: "patch_node", id: "a", patch: { "metadata.status": "loading" }, before: { "metadata.status": "idle" } }] };
+    registerPendingTaskCanvasMutation("op-conflict", mutation, undefined, (uncertain) => releases.push(Boolean(uncertain)));
+    const fallback = spyOn(sync, "prepareCanvasForGeneration").mockImplementation(async () => {
+        expect(releases).toEqual([false]);
+    });
     const postedBodies: Array<Record<string, unknown>> = [];
     let attempt = 0;
     apiClient.defaults.adapter = async (config) => {
@@ -261,6 +300,7 @@ test("接单夹带画布操作冲突时自动回退整画布对账重提，网�
     expect(postedBodies[1]?.canvas).toBeUndefined();
 
     // POST /tasks 遭遇 502 / 断网时，服务端可能已接单扣费，必须进入 submission_unknown 而不能误标 submissionFailed。
+    registerPendingTaskCanvasMutation("op-502", { ...mutation, mutationId: "m-502" }, undefined, (uncertain) => releases.push(Boolean(uncertain)));
     apiClient.defaults.adapter = async () => {
         throw new ApiError("Bad Gateway", { status: 502 });
     };
@@ -273,6 +313,8 @@ test("接单夹带画布操作冲突时自动回退整画布对账重提，网�
     const uncertainNode = markCanvasDeliveryFailure(node("a", { status: "loading", serverDelivery: true, taskClientOperationId: "op-502" }), "op-502", generationFailureMetadata(caught, "风景"), false);
     expect(uncertainNode.metadata?.taskStage).toBe("submission_unknown");
     expect(uncertainNode.metadata?.submissionFailed).toBeUndefined();
+    expect(releases).toEqual([false, true]);
+    expect(fallback).toHaveBeenCalledTimes(1);
 });
 
 test("重新打开未收到接单回执的节点保留操作 ID，不接收同节点旧任务", () => {

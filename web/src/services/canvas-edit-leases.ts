@@ -1,6 +1,7 @@
 import { createClientUUID } from "@/lib/client-id";
 import { changeCanvasEditLease, type CanvasEditProof, type CanvasSyncStatus } from "@/services/api/user-data";
 import { getActiveUserScope } from "@/lib/user-scope";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 
 type LeaseResponse = Awaited<ReturnType<typeof changeCanvasEditLease>>;
 type OwnedEdit = {
@@ -18,6 +19,7 @@ type Dependencies = {
     now: () => number;
     scope: () => string;
     sessionId: () => string;
+    isUnpublished?: (canvasId: string) => boolean;
 };
 
 // Presence is transient and separate from document persistence. Only a server
@@ -94,7 +96,7 @@ export function createCanvasEditLeaseClient(deps: Dependencies) {
         const now = deps.now();
         const remoteOwner = Boolean(other && other.sessionId !== sessionId && other.expires > now);
         const acquiring = Boolean(entry?.pending && entry.expires <= now);
-        const expiredDraft = Boolean(entry && entry.version > entry.savedVersion && entry.expires <= now && !acquiring);
+        const expiredDraft = Boolean(entry && entry.version > entry.savedVersion && entry.expires <= now && !acquiring && !deps.isUnpublished?.(canvasId));
         const error = entry?.error?.message || (expiredDraft ? "编辑权限已过期，草稿已保留" : undefined);
         // Pending input remains a local draft; proofs() waits for the server grant.
         return {
@@ -181,7 +183,8 @@ export function createCanvasEditLeaseClient(deps: Dependencies) {
             const wasPending = entry.savedVersion < entry.version;
             entry.version++;
             entry.lastInput = deps.now();
-            const acquiring = !entry.pending && !entry.error && entry.expires <= deps.now() && !state(canvasId, nodeId).remote;
+            // 首次创建尚无可加租的云端画布。保留输入版本，创建期间新增的编辑由 proofs 在下一次提交前申请。
+            const acquiring = !entry.pending && !entry.error && entry.expires <= deps.now() && !deps.isUnpublished?.(canvasId) && !state(canvasId, nodeId).remote;
             if (acquiring) void acquire(canvasId, nodeId, entry);
             // 每次按键都 emit 会让所有订阅者（Agent 面板、文本编辑器）逐字重渲染；
             // 只有可观察状态（草稿待保存、开始申请租约）变化时才通知。
@@ -212,7 +215,7 @@ export function createCanvasEditLeaseClient(deps: Dependencies) {
             for (const proof of previousProofs) {
                 if (!nodeIds.has(proof.nodeId) || own.get(canvasId)?.has(proof.nodeId)) continue;
                 let entries = own.get(canvasId);
-                if (!entries) own.set(canvasId, entries = new Map());
+                if (!entries) own.set(canvasId, (entries = new Map()));
                 entries.set(proof.nodeId, { proof: { nodeId: proof.nodeId, sessionId, token: "" }, version: 1, savedVersion: 0, lastInput: deps.now(), lastRenew: 0, expires: 0 });
             }
             for (const [nodeId, entry] of own.get(canvasId) || []) {
@@ -249,7 +252,8 @@ export function createCanvasEditLeaseClient(deps: Dependencies) {
             for (const [nodeId, entry] of own.get(canvasId) || []) {
                 while (entry.pending) await entry.pending;
                 if (!valid(canvasId, nodeId, entry, startedScope) || !entry.proof.token || entry.expires <= deps.now()) continue;
-                const pending = deps.change(canvasId, entry.proof, "release")
+                const pending = deps
+                    .change(canvasId, entry.proof, "release")
                     .then(() => {
                         if (!valid(canvasId, nodeId, entry, startedScope)) return;
                         entry.expires = 0;
@@ -274,16 +278,15 @@ export function createCanvasEditLeaseClient(deps: Dependencies) {
         },
         status(canvasId: string, status: CanvasSyncStatus, token?: symbol) {
             checkScope();
-            // A poll already in flight cannot undo a newer admission verdict.
+            // 显示的 Agent 占用和节点租约必须都来自当前会话的有效轮询。
+            if (token && token !== observation(canvasId)) return;
             let changed = false;
-            if (!token || token === observation(canvasId)) {
-                const previous = agents.get(canvasId);
-                const next = status.agent ?? null;
-                // 轮询每 2 秒返回新对象；内容相同则保留旧引用并跳过通知。
-                if (!sameAgentActivity(previous, next) || !agents.has(canvasId)) {
-                    agents.set(canvasId, next);
-                    changed = true;
-                }
+            const previous = agents.get(canvasId);
+            const next = status.agent ?? null;
+            // 轮询每 2 秒返回新对象；内容相同则保留旧引用并跳过通知。
+            if (!sameAgentActivity(previous, next) || !agents.has(canvasId)) {
+                agents.set(canvasId, next);
+                changed = true;
             }
             const previousLeases = remote.get(canvasId);
             const nextLeases = new Map(
@@ -303,6 +306,7 @@ export function createCanvasEditLeaseClient(deps: Dependencies) {
             checkScope();
             const startedScope = scope;
             for (const [nodeId, entry] of own.get(canvasId) || []) {
+                if (!valid(canvasId, nodeId, entry, startedScope)) return;
                 const now = deps.now();
                 if (entry.pending || entry.error || !entry.proof.token || entry.expires <= now) continue;
                 const saved = entry.savedVersion === entry.version;
@@ -346,6 +350,7 @@ function sameAgentActivity(left: CanvasSyncStatus["agent"] | undefined, right: C
 
 export const canvasEditLeases = createCanvasEditLeaseClient({
     change: changeCanvasEditLease,
+    isUnpublished: (id) => useCanvasStore.getState().openProject(id)?.revision === 0,
     now: () => Date.now(),
     scope: getActiveUserScope,
     sessionId: () => createClientUUID(),

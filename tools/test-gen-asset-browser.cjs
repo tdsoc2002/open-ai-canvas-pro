@@ -106,10 +106,10 @@ function load(file) {
     let source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '({})');
     const mutations = {
         adoption: ['/services/project-asset-sync.ts', 'if (!asset && options.node.metadata?.assetId)', 'if (false)'],
-        managed: ['/services/project-asset-sync.ts', 'if ((options.taskId || options.node.metadata?.taskId) && options.node.metadata?.storageKey?.startsWith("resource:"))', 'if (false)'],
-        lookup: ['/services/user-data-sync.ts', 'if (!baseline) {\n            // 空缓存', 'if (false) {\n            // 空缓存'],
-        skipPut: ['/services/user-data-sync.ts', 'if (adoptedAssetIds.has(dirty.id)) continue;', ''],
-        lookupFailure: ['/services/user-data-sync.ts', 'if (error instanceof ApiError && error.status === 404) continue;', 'if (error instanceof ApiError) continue;'],
+        managed: ['/services/project-asset-sync.ts', 'if (requiresMaterializedCanvasAsset(options.node, options.taskId))', 'if (false)'],
+        lookup: ['/services/user-data-sync.ts', 'const remote = recovered.get(source.id);', 'const remote = undefined;'],
+        skipPut: ['/services/user-data-sync.ts', 'adoptedAssetIds.has(dirty.id) || remoteDeletedAssets.has(dirty.id)', 'remoteDeletedAssets.has(dirty.id)'],
+        lookupFailure: ['/services/user-data-sync.ts', 'for (const id of batch) options.failedAssets.set(id, error);', 'void error;'],
         repair: ['/services/canvas-asset-repair.ts', 'if (node.metadata?.taskId && node.metadata.storageKey?.startsWith("resource:")) return undefined;', ''],
         dropLocal: ['/services/user-data-sync.ts', 'const mergedContent = mergeThreeWayValue(content(source), defaults ? content(defaults) : undefined, remoteContent) as Asset;', 'const mergedContent = remoteContent;'],
         dropRemote: ['/services/user-data-sync.ts', 'const mergedContent = mergeThreeWayValue(content(source), defaults ? content(defaults) : undefined, remoteContent) as Asset;', 'const mergedContent = content(source);'],
