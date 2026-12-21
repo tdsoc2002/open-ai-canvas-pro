@@ -37,24 +37,29 @@ if (input.scenario === 'remote-absent') remoteAssets.clear();
 const uploadedAssets = [];
 let duringAssetGet;
 let remoteProject;
-class ApiError extends Error {
-    constructor(message, options = {}) { super(message); Object.assign(this, options); }
+let remoteReadError;
+// 单条读取和批量核对模拟同一远端。在请求发出时取快照，回包前允许本机编辑。
+async function readRemoteAssets(ids) {
+    const records = ids.flatMap(id => remoteAssets.has(id) ? [structuredClone(remoteAssets.get(id))] : []);
+    if (ids.includes(input.asset.id)) {
+        if (remoteReadError) throw remoteReadError;
+        if (duringAssetGet) {
+            const edit = duringAssetGet;
+            duringAssetGet = undefined;
+            await edit();
+        }
+    }
+    return records;
 }
 const mocks = {
     localforage: { __esModule: true, default: storage },
-    '@/services/api/request': { ApiError, apiBaseURL: '/api', http: new Proxy({}, { get: (_, name) => () => { throw Error(`Unexpected HTTP ${name}`); } }) },
     '@/services/api/user-data': {
         getRemoteAsset: async id => {
-            if (duringAssetGet) {
-                const edit = duringAssetGet;
-                duringAssetGet = undefined;
-                await edit();
-            }
-            if (input.scenario === 'remote-unavailable') throw new ApiError('Unavailable', { status: 503 });
-            if (!remoteAssets.has(id)) throw new ApiError('Not found', { status: 404 });
-            return { asset: structuredClone(remoteAssets.get(id)) };
+            const [asset] = await readRemoteAssets([id]);
+            if (!asset) throw new ApiError('Not found', { status: 404 });
+            return { asset };
         },
-        getRemoteAssetsByIds: async ids => ({ assets: ids.flatMap(id => remoteAssets.has(id) ? [remoteAssets.get(id)] : []) }),
+        getRemoteAssetsByIds: async ids => ({ assets: await readRemoteAssets(ids) }),
         getRemoteCanvasProject: async () => ({ project: structuredClone(remoteProject) }),
         upsertRemoteAsset: async asset => {
             uploadedAssets.push(structuredClone(asset));
@@ -144,6 +149,9 @@ function load(file) {
     return module.exports;
 }
 const src = file => load(path.join(root, 'web/src', file));
+// 使用生产错误类型保留 retryable 语义，HTTP 传输仍严格隔离。
+const { ApiError } = src('services/api/request.ts');
+mocks['@/services/api/request'] = { ApiError, apiBaseURL: '/api', http: new Proxy({}, { get: (_, name) => () => { throw Error(`Unexpected HTTP ${name}`); } }) };
 
 async function run() {
     src('lib/user-scope.ts').setActiveUserScope('media-user');
@@ -203,6 +211,8 @@ async function run() {
                 await assets.flushAssetStorePersistence();
             };
             await assert.rejects(sync.saveRemoteUserDataNow(), /素材仍在编辑/, 'GET edit must stop stale adoption');
+            assert.equal(duringAssetGet, undefined, '远端读取期间的编辑必须实际触发');
+            assert.equal(assets.useAssetStore.getState().assets[0].title, localPatch.title, '读取回执不能覆盖编辑中的标题');
             assert.equal(uploadedAssets.length, 0);
         } else {
             edit();
@@ -260,7 +270,7 @@ async function run() {
             }
             assert.equal(uploadedAssets.length, 1, 'merged local edits must be saved');
             const expectedPut = input.scenario === 'edit-display-url'
-                ? { ...localAsset, data: { ...localAsset.data, dataUrl: input.asset.data.dataUrl } }
+                ? { ...localAsset, coverUrl: input.asset.data.dataUrl, data: { ...localAsset.data, dataUrl: input.asset.data.dataUrl } }
                 : localAsset;
             assert.deepEqual(uploadedAssets[0], expectedPut, 'PUT must contain the merged content');
             await sync.saveRemoteUserDataNow();
@@ -271,8 +281,18 @@ async function run() {
         return;
     }
     if (input.scenario === 'agent-without-id' || input.scenario === 'remote-unavailable') {
-        if (input.scenario === 'agent-without-id') assert.equal(repair.repairMissingCanvasAssets(undefined, true).createdAssets, 0, '修复不能为受管产物建立随机素材');
-        await assert.rejects(pipeline.ensureCanvasNodeAsset({ canvasId: remoteProject.id, node: nodesRef.current[0], source: 'canvas-generation', taskId: input.task.id }), input.scenario === 'remote-unavailable' ? /Unavailable/ : /生成素材尚未加载/);
+        const options = { canvasId: remoteProject.id, node: nodesRef.current[0], source: 'canvas-generation', taskId: input.task.id };
+        if (input.scenario === 'agent-without-id') {
+            assert.equal(repair.repairMissingCanvasAssets(undefined, true).createdAssets, 0, '修复不能为受管产物建立随机素材');
+            await assert.rejects(pipeline.ensureCanvasNodeAsset(options), /生成素材尚未加载/);
+        } else {
+            remoteReadError = new ApiError('Unavailable', { status: 503 });
+            await assert.rejects(sync.saveRemoteAssetNow(input.asset.id), { name: 'ApiError', message: 'Unavailable', status: 503, retryable: true });
+            assert.deepEqual(await pipeline.ensureCanvasNodeAsset(options), { assetId: input.asset.id, created: false, linkedToProject: false, syncPending: true });
+            assert.equal(uploadedAssets.length, 0, '503 不能视为素材不存在');
+            remoteReadError = new ApiError('Unavailable', { status: 403 });
+            await assert.rejects(pipeline.ensureCanvasNodeAsset(options), { name: 'ApiError', message: 'Unavailable', status: 403, retryable: false });
+        }
         assert.equal(uploadedAssets.length, 0, '读取失败不能创建素材');
         process.stdout.write(JSON.stringify({ assets: [], nodeAssetId: input.asset.id, repairCreated: 0 }));
         return;
