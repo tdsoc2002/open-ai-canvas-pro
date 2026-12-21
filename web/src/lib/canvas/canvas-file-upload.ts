@@ -1,3 +1,4 @@
+import { translate } from "@/i18n";
 import { fitImageNodeSize, fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
@@ -15,6 +16,11 @@ const activeCanvasUploads = new Map<string, { uploadId?: string; previousUploadI
 
 function activeUploadKey(canvasId: string, nodeId: string) {
     return `${getActiveUserScope()}\0${canvasId}\0${nodeId}`;
+}
+
+export function isCanvasUploadActive(canvasId: string, nodeId: string, uploadId?: string) {
+    const active = activeCanvasUploads.get(activeUploadKey(canvasId, nodeId));
+    return active?.uploadId === uploadId && !!active?.isCurrent();
 }
 
 export function trackCanvasUpload(canvasId: string, nodeId: string, uploadId: string | undefined, isCurrent: () => boolean, previousUploadId?: string) {
@@ -66,7 +72,7 @@ export function uploadPreviewClarity(percent?: number) {
 
 export function createQueuedFileUploadPlaceholder(id: string, file: File, position: Position) {
     const type = uploadNodeType(file);
-    if (!type) throw new Error("请选择图片、视频、音频或 TXT / Markdown 文件");
+    if (!type) throw new Error(translate("canvasPage.upload.selectSupportedFiles"));
     const { width, height } = NODE_DEFAULT_SIZE[type];
     return {
         width,
@@ -91,15 +97,15 @@ async function readUploadVideoSize(file: File): Promise<[number, number]> {
     const video = document.createElement("video");
     try {
         return await new Promise((resolve, reject) => {
-            const timer = window.setTimeout(() => reject(new Error("视频尺寸读取超时，请确认文件可播放")), 15000);
+            const timer = window.setTimeout(() => reject(new Error(translate("canvasPage.upload.videoTimeout"))), 15000);
             video.onloadedmetadata = () => {
                 window.clearTimeout(timer);
                 if (video.videoWidth && video.videoHeight) resolve([video.videoWidth, video.videoHeight]);
-                else reject(new Error("无法读取视频尺寸"));
+                else reject(new Error(translate("canvasPage.upload.videoDimensions")));
             };
             video.onerror = () => {
                 window.clearTimeout(timer);
-                reject(new Error("无法读取视频，请确认格式受浏览器支持"));
+                reject(new Error(translate("canvasPage.upload.videoUnreadable")));
             };
             video.preload = "metadata";
             video.src = url;
@@ -119,8 +125,12 @@ export async function readUploadImageSize(file: File): Promise<{ width: number; 
     const image = new Image();
     try {
         image.src = url;
-        await image.decode();
-        if (!image.naturalWidth || !image.naturalHeight) throw new Error("无法读取图片尺寸，请重新选择图片");
+        try {
+            await image.decode();
+        } catch {
+            throw new Error(translate("canvasPage.upload.imageDamaged"));
+        }
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error(translate("canvasPage.upload.imageDimensions"));
         return { width: image.naturalWidth, height: image.naturalHeight };
     } finally {
         URL.revokeObjectURL(url);
@@ -141,5 +151,5 @@ export function createImageUploadPlaceholder(id: string, file: Pick<File, "name"
 
 export function interruptFileUpload(node: CanvasNodeData): CanvasNodeData {
     if (node.metadata?.fileUpload !== "uploading" && node.metadata?.fileUpload !== "queued") return node;
-    return { ...node, metadata: { ...node.metadata, fileUpload: "error", fileUploadProgress: undefined, errorDetails: "上传已中断，请重新选择文件上传" } };
+    return { ...node, metadata: { ...node.metadata, fileUpload: "error", fileUploadErrorCode: "interrupted", fileUploadProgress: undefined, errorDetails: translate("canvasPage.upload.interrupted") } };
 }

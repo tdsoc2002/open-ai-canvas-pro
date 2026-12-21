@@ -344,6 +344,7 @@ export type CanvasNodeMetadata = {
     status?: CanvasNodeStatus;
     /** 浏览器文件上传，与模型生成任务状态独立。 */
     fileUpload?: "queued" | "uploading" | "error";
+    fileUploadErrorCode?: "interrupted";
     fileUploadId?: string;
     fileUploadName?: string;
     fileUploadBindingPending?: boolean;

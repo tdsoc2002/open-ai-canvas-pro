@@ -9,6 +9,9 @@ export async function restoreCanvasUploadResource(canvasId: string, original: Ca
     const key = resourceStorageKey(resource.id);
     const metadata = original.metadata;
     const alreadyApplied = metadata?.storageKey === key;
+    if (alreadyApplied && !metadata.fileUpload && metadata.status === "success" && metadata.content) {
+        return assetId && assetId !== metadata.assetId ? { ...original, metadata: { ...metadata, assetId } } : original;
+    }
     const localKey = metadata?.fileUploadId ? canvasUploadStorageKey(canvasId, original.id, original.type, metadata.fileUploadId) : undefined;
     const sameFile = alreadyApplied || (localKey && metadata?.storageKey === localKey);
     const replacesMedia = !sameFile && Boolean(metadata?.content || metadata?.storageKey);
@@ -35,10 +38,11 @@ export async function restoreCanvasUploadResource(canvasId: string, original: Ca
             fileUploadName: undefined,
             status: "success",
             fileUpload: undefined,
+            fileUploadErrorCode: undefined,
             fileUploadBindingPending: true,
             fileUploadProgress: undefined,
             errorDetails: undefined,
-            ...(original.type === CanvasNodeType.Text && !sameFile ? { prompt: content } : {}),
+            ...(original.type === CanvasNodeType.Text && !sameFile ? { prompt: undefined } : {}),
             ...(sameFile ? {} : { taskId: undefined, taskClientOperationId: undefined, serverDelivery: undefined, previewContent: undefined, videoPreview: undefined, waveform: undefined, waveformVersion: undefined }),
         },
     };

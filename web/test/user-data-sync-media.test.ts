@@ -20,7 +20,11 @@ describe("画布资源引用同步", () => {
             return { id } as resources.RemoteResource;
         });
         try {
-            const sync = (ids: number[]) => ensureRemoteResourceReferences(ids.map((id) => ({ storageKey: `video:local:${id}` })), uploaded);
+            const sync = (ids: number[]) =>
+                ensureRemoteResourceReferences(
+                    ids.map((id) => ({ storageKey: `video:local:${id}` })),
+                    uploaded,
+                );
             const batches = await Promise.all([sync([1, 2, 3]), sync([1, 4, 5, 6])]);
             expect(peak).toBe(4);
             expect(upload).toHaveBeenCalledTimes(6);
@@ -88,6 +92,26 @@ describe("画布资源引用同步", () => {
         } finally {
             read.mockRestore();
             upload.mockRestore();
+        }
+    });
+
+    test.each(["file", "video"])("离线 %s 素材的原件和元数据同时转为云端引用，和节点共用一次上传", async (kind) => {
+        const key = kind + ":canvas-upload:canvas:node:id";
+        const read = spyOn(files, "getMediaBlob").mockResolvedValue(new Blob(["raw"], { type: kind === "file" ? "text/plain" : "video/mp4" }));
+        const upload = spyOn(resources, "uploadResourceFile").mockResolvedValue({ id: "saved" } as resources.RemoteResource);
+        const asset = { metadata: { source: "canvas-upload", resourceKey: key }, data: kind === "file" ? { content: "raw" } : { storageKey: key, url: "blob:raw" } };
+        try {
+            expect(collectLocalMediaKeys(asset)).toEqual([key]);
+            const uploaded = new Map<string, string>();
+            const saved = await ensureRemoteResourceReferences(asset, uploaded);
+            expect(saved.metadata.resourceKey).toBe("resource:saved");
+            expect(asset.metadata.resourceKey).toBe(key);
+            const node = await ensureRemoteResourceReferences({ storageKey: key }, uploaded);
+            expect(node.storageKey).toBe(saved.metadata.resourceKey);
+            expect(upload).toHaveBeenCalledTimes(1);
+        } finally {
+            upload.mockRestore();
+            read.mockRestore();
         }
     });
 

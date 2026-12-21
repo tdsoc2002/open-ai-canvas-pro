@@ -101,6 +101,7 @@ export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyM
     const remapReference = options.preserveExternalReferences ? remapReferenceId : remapOwnedNodeId;
     const metadata = resetGenerationTaskMetadata(node.metadata, clearMediaResult ? "idle" : node.metadata?.content ? "success" : "idle");
     delete metadata.fileUpload;
+    delete metadata.fileUploadErrorCode;
     delete metadata.fileUploadId;
     delete metadata.fileUploadName;
     delete metadata.fileUploadBindingPending;

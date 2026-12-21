@@ -24,6 +24,7 @@ export function collectLocalMediaKeys(value: unknown, set = new Set<string>()): 
         return [...set];
     }
     const record = value as Record<string, unknown>;
+    if (typeof record.resourceKey === "string" && record.resourceKey.startsWith("file:canvas-upload:")) set.add(record.resourceKey);
     const storageKey = typeof record.storageKey === "string" ? record.storageKey : "";
     if (isLocalStorageKey(storageKey) && !resourceIdFromStorageKey(storageKey)) {
         set.add(storageKey);
@@ -110,6 +111,12 @@ async function ensureRemoteResourceReferencesValue<T>(value: T, uploaded: Map<st
     for (let index = 0; index < entries.length; index += 1) {
         next[entries[index]![0]] = resolvedChildren[index];
     }
+    // 媒体素材的 data 和 metadata 指向同一份原件，必须同时替换，避免重开时另建素材。
+    const metadata = next.metadata as Record<string, unknown> | undefined;
+    if (metadata?.source === "canvas-upload" && typeof metadata.resourceKey === "string") {
+        const promoted = uploaded.get(metadata.resourceKey);
+        if (promoted && (next.data as Record<string, unknown> | undefined)?.storageKey === promoted) metadata.resourceKey = promoted;
+    }
 
     const storageKey = typeof next.storageKey === "string" ? next.storageKey : "";
     const remoteResourceId = resourceIdFromStorageKey(storageKey);
@@ -135,6 +142,11 @@ async function ensureRemoteResourceReferencesValue<T>(value: T, uploaded: Map<st
         return pending;
     };
 
+    // 文本素材没有 data.storageKey，原件身份在 metadata.resourceKey 中。与画布正文共用上传回执。
+    if (typeof next.resourceKey === "string" && next.resourceKey.startsWith("file:canvas-upload:")) {
+        const key = next.resourceKey;
+        next.resourceKey = await uploadWithDedup(key, () => uploadLocalStorageKey(key, next));
+    }
     if (!isLocalStorageKey(storageKey)) {
         const inline = inlineMediaDataUrl(next);
         if (!inline) return next as T;

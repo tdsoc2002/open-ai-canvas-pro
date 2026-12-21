@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import "../src/i18n";
 import { createImageUploadPlaceholder, createFileUploadPlaceholder, interruptFileUpload, readUploadImageSize, uploadNodeType, uploadPercent, uploadPreviewClarity, uploadVeilOpacity } from "../src/lib/canvas/canvas-file-upload";
 import { CanvasNodeType } from "../src/types/canvas";
+import { createCanvasStateWriter } from "../src/lib/canvas/canvas-editor-state";
+import { stampCanvasNodeChanges, updateCanvasNodes } from "../src/lib/canvas/canvas-node-timestamps";
 import { isCanvasImageSourceNode } from "../src/lib/canvas/canvas-image-source";
 import { CanvasFileUploadContent } from "../src/components/canvas/canvas-file-upload-content";
 import { CanvasNodeActionContext } from "../src/components/canvas/canvas-node-action-context";
@@ -35,10 +37,33 @@ describe("图片上传占位", () => {
         });
     }
 
+    test("排队图片开始上传后，延迟的媒体尺寸更新不回退上传标识", () => {
+        const first = { ...placeholder(), id: "preview" };
+        const second = placeholder();
+        const ref = { current: [first, { ...second, metadata: { ...second.metadata, fileUpload: "queued" as const } }] };
+        const renders: Array<() => void> = [];
+        let rendered = ref.current;
+        const publish = (next: typeof rendered) =>
+            renders.push(() => {
+                rendered = next;
+            });
+        const write = createCanvasStateWriter(ref, publish, stampCanvasNodeChanges);
+        const content = createCanvasStateWriter(ref, publish);
+        write((current) => current.map((node) => (node.id === second.id ? { ...node, metadata: { ...node.metadata, fileUpload: "uploading", fileUploadId: "active" } } : node)));
+        content((current) => updateCanvasNodes(current, new Map([[first.id, (node) => ({ ...node, metadata: { ...node.metadata, naturalWidth: 800 } })]])));
+        expect(rendered[1]!.metadata?.fileUpload).toBe("queued");
+        expect(ref.current[1]!.metadata).toMatchObject({ fileUpload: "uploading", fileUploadId: "active" });
+        renders.forEach((render) => render());
+        expect(rendered).toBe(ref.current);
+        expect(rendered[0]!.metadata?.naturalWidth).toBe(800);
+        expect(/setNodesState\s*\(/.test(read("pages/canvas/project.tsx"))).toBe(false);
+    });
+
     test("重新打开画布将中断上传转为可重试错误，不修改其他节点", () => {
         const node = placeholder();
         const interrupted = interruptFileUpload(node);
         expect(interrupted.metadata?.fileUpload).toBe("error");
+        expect(interrupted.metadata?.fileUploadErrorCode).toBe("interrupted");
         expect(interrupted.metadata?.errorDetails).toContain("中断");
         expect(interrupted.position).toEqual(node.position);
         expect(node.metadata?.fileUpload).toBe("uploading");
@@ -69,7 +94,7 @@ describe("图片上传占位", () => {
             const input = new File(["test"], "test.png", { type: "image/png" });
             expect(await readUploadImageSize(input)).toEqual({ width: 1200, height: 800 });
             fail = true;
-            await expect(readUploadImageSize(input)).rejects.toThrow("decode failed");
+            await expect(readUploadImageSize(input)).rejects.toThrow("图片损坏或格式不受支持");
             expect(revoked).toEqual(["blob:upload-test", "blob:upload-test"]);
         } finally {
             globalThis.Image = originalImage;

@@ -12,7 +12,8 @@ type CanvasNodeAssetOptions = {
 };
 
 export function canvasNodeToAsset(node: CanvasNodeData, options: CanvasNodeAssetOptions): NewAsset | null {
-    const content = node.metadata?.content?.trim() || "";
+    const rawContent = node.metadata?.content ?? "";
+    const content = rawContent.trim();
     const storageKey = node.metadata?.storageKey?.trim() || undefined;
     const isMedia = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio;
 
@@ -29,7 +30,7 @@ export function canvasNodeToAsset(node: CanvasNodeData, options: CanvasNodeAsset
         canvasId: options.canvasId,
         nodeId: node.id,
         taskId: options.taskId || node.metadata?.taskId,
-        prompt: node.metadata?.prompt,
+        prompt: node.type === CanvasNodeType.Text && storageKey && node.metadata?.prompt === node.metadata?.content ? undefined : node.metadata?.prompt,
         originalFileName: node.metadata?.originalFileName,
         resourceKey: storageKey,
     };
@@ -44,7 +45,7 @@ export function canvasNodeToAsset(node: CanvasNodeData, options: CanvasNodeAsset
     };
 
     if (node.type === CanvasNodeType.Text) {
-        return { ...base, kind: "text", data: { content } };
+        return { ...base, kind: "text", data: { content: storageKey ? rawContent : content } };
     }
     if (node.type === CanvasNodeType.Image) {
         const dataUrl = storageKey ? "" : content;

@@ -1,4 +1,5 @@
 import { canvasNodeToAsset } from "@/lib/canvas/canvas-node-asset";
+import { canvasUploadStorageKey } from "@/lib/canvas/canvas-file-upload";
 import { refreshResource, resourceIdFromStorageKey } from "@/services/api/resources";
 import { ApiError } from "@/services/api/request";
 import { useAssetStore, type Asset, type NewAsset } from "@/stores/use-asset-store";
@@ -11,6 +12,12 @@ export type CanvasAssetRepairResult = {
     createdAssets: number;
     updatedProjects: number;
 };
+
+// 原件已有云端地址，素材 PUT 可能仍在途或只丢了回执。仅由上传流程核对并补齐它的素材身份。
+export function awaitingCanvasUploadAsset(node: CanvasNodeData) {
+    const metadata = node.metadata;
+    return Boolean(metadata?.fileUploadBindingPending && !metadata.assetId && resourceIdFromStorageKey(metadata.storageKey));
+}
 
 export function repairMissingCanvasAssets(projectIds?: Set<string>, partialAssets = false): CanvasAssetRepairResult {
     const assetStore = useAssetStore.getState();
@@ -87,7 +94,9 @@ function repairProject(
 ): Pick<CanvasProject, "nodes" | "timeline"> | null {
     let changed = false;
     const nodes = project.nodes.map((node) => {
-        if (!isDurableMediaNode(node)) return node;
+        if (!isDurableMediaNode(node) || awaitingCanvasUploadAsset(node)) return node;
+        // 素材的上传回执可能早于画布回执，此时节点仍使用原来的本地上传键。
+        if (node.metadata?.fileUploadId && node.metadata.assetId && knownAssetIds.has(node.metadata.assetId) && node.metadata.storageKey === canvasUploadStorageKey(project.id, node.id, node.type, node.metadata.fileUploadId)) return node;
         const assetId = matchingAssetId(node.metadata?.assetId, node.metadata?.storageKey, knownAssetIds, assetIdByStorageKey, storageKeyByAssetId) || createAsset(node);
         if (!assetId || node.metadata?.assetId === assetId) return node;
         changed = true;
@@ -165,15 +174,17 @@ export async function repairMissingCanvasVideoPreviews(projectIds?: Set<string>,
     const invalidIds = new Set<string>();
     const ids = [...previewResourceIds];
     for (let offset = 0; offset < ids.length; offset += 8) {
-        await Promise.all(ids.slice(offset, offset + 8).map(async (id) => {
-            try {
-                const resource = await lookup(id);
-                if (resource.status !== "ready") invalidIds.add(id);
-            } catch (error) {
-                if (error instanceof ApiError && error.status === 404) invalidIds.add(id);
-                else throw error;
-            }
-        }));
+        await Promise.all(
+            ids.slice(offset, offset + 8).map(async (id) => {
+                try {
+                    const resource = await lookup(id);
+                    if (resource.status !== "ready") invalidIds.add(id);
+                } catch (error) {
+                    if (error instanceof ApiError && error.status === 404) invalidIds.add(id);
+                    else throw error;
+                }
+            }),
+        );
     }
     if (getActiveUserScope() !== scope) throw new Error("账号已切换，已停止修复视频封面");
     if (!invalidIds.size) return { clearedPreviews: 0, updatedProjects: 0 };
@@ -257,7 +268,7 @@ export function rebindInconsistentCanvasAssets(records: Asset[], projectIds?: Se
             return assetId;
         };
         const nodes = project.nodes.map((node) => {
-            if (!isCanvasMediaNodeType(node)) return node;
+            if (!isCanvasMediaNodeType(node) || awaitingCanvasUploadAsset(node)) return node;
             const identity = mediaNodeIdentity(node.metadata?.storageKey, node.metadata?.content);
             if (!identity) return node;
             const assetId = resolveAssetId(node.metadata?.assetId, identity, () => canvasNodeToAsset(node, { canvasId: project.id, source: "canvas-manual" }));
