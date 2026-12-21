@@ -22,16 +22,16 @@ type DatabasePoolStats struct {
 }
 
 type PostgresRuntimeStats struct {
-	ServerVersion  string  `json:"serverVersion,omitempty"`
-	DatabaseBytes  int64   `json:"databaseBytes,omitempty"`
-	Connections    int64   `json:"connections,omitempty"`
-	MaxConnections int64   `json:"maxConnections,omitempty"`
-	Transactions   int64   `json:"transactions,omitempty"`
-	Rollbacks      int64   `json:"rollbacks,omitempty"`
-	CacheHitRate   float64 `json:"cacheHitRate,omitempty"`
-	TempFiles      int64   `json:"tempFiles,omitempty"`
-	TempBytes      int64   `json:"tempBytes,omitempty"`
-	Deadlocks      int64   `json:"deadlocks,omitempty"`
+	ServerVersion  string   `json:"serverVersion"`
+	DatabaseBytes  int64    `json:"databaseBytes"`
+	Connections    int64    `json:"connections"`
+	MaxConnections int64    `json:"maxConnections,omitempty"`
+	Transactions   int64    `json:"transactions"`
+	Rollbacks      int64    `json:"rollbacks"`
+	CacheHitRate   *float64 `json:"cacheHitRate,omitempty"`
+	TempFiles      int64    `json:"tempFiles"`
+	TempBytes      int64    `json:"tempBytes"`
+	Deadlocks      int64    `json:"deadlocks"`
 }
 
 type DatabaseRuntimeStats struct {
@@ -87,7 +87,7 @@ func databasePoolStats(stats sql.DBStats) DatabasePoolStats {
 func (r *Repository) postgresRuntimeStats(ctx context.Context) (*PostgresRuntimeStats, error) {
 	stats := &PostgresRuntimeStats{}
 	if err := r.db.WithContext(ctx).Raw("SHOW server_version").Scan(&stats.ServerVersion).Error; err != nil {
-		return stats, err
+		return nil, err
 	}
 	var maxConnections string
 	if err := r.db.WithContext(ctx).Raw("SHOW max_connections").Scan(&maxConnections).Error; err == nil {
@@ -100,8 +100,12 @@ func (r *Repository) postgresRuntimeStats(ctx context.Context) (*PostgresRuntime
 		       blks_read, blks_hit, temp_files, temp_bytes, deadlocks
 		FROM pg_stat_database WHERE datname = current_database()
 	`).Row().Scan(&stats.DatabaseBytes, &stats.Connections, &stats.Transactions, &stats.Rollbacks, &blocksRead, &blocksHit, &stats.TempFiles, &stats.TempBytes, &stats.Deadlocks)
-	if blocksRead+blocksHit > 0 {
-		stats.CacheHitRate = float64(blocksHit) / float64(blocksRead+blocksHit) * 100
+	if err != nil {
+		return nil, err
 	}
-	return stats, err
+	if blocksRead+blocksHit > 0 {
+		rate := float64(blocksHit) / float64(blocksRead+blocksHit) * 100
+		stats.CacheHitRate = &rate
+	}
+	return stats, nil
 }

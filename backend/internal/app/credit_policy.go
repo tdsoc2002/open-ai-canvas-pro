@@ -99,10 +99,7 @@ func (s *Service) UpdateCreditPolicy(actor *model.User, policy CreditPolicy) (Cr
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return CreditPolicy{}, err
 	}
-	if err := s.repo.SaveSystemSetting(&setting); err != nil {
-		return CreditPolicy{}, err
-	}
-	if err := s.appendAdminAudit(actor, "credit_policy.update", "system_setting", creditPolicySettingKey, "更新积分策略", policy); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "credit_policy.update", "system_setting", "更新积分策略", policy); err != nil {
 		return CreditPolicy{}, err
 	}
 	return policy, nil

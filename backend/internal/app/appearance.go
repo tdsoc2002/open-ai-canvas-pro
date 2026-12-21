@@ -281,10 +281,7 @@ func (s *Service) UpdateAppearance(actor *model.User, value AppearanceSetting) (
 	if current != nil {
 		setting.CreatedAt = current.CreatedAt
 	}
-	if err := s.repo.SaveSystemSetting(&setting); err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "appearance.update", "system_setting", appearanceSettingKey, "更新外观配置", map[string]any{"before": before, "after": value}); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "appearance.update", "system_setting", "更新外观配置", map[string]any{"before": before, "after": value}); err != nil {
 		return nil, err
 	}
 	return s.AdminAppearance(actor)
@@ -528,15 +525,13 @@ func (s *Service) resolveAvailableAppearanceAssets(value AppearanceSetting) Appe
 	if value.Canvas.AvatarBundleResourceID != "" && !s.agentAvatarBundleAvailable(value.Canvas.AvatarBundleResourceID) {
 		value.Canvas.AvatarBundleResourceID = ""
 	}
-	if len(value.HomeCarousel.Slides) > 0 {
-		availableSlides := make([]HomeCarouselSlide, 0, len(value.HomeCarousel.Slides))
-		for _, slide := range value.HomeCarousel.Slides {
-			if slide.ResourceID != "" && s.appearanceAssetAvailable(AppearanceAssetCarouselImage, slide.ResourceID) {
-				availableSlides = append(availableSlides, slide)
-			}
+	availableSlides := make([]HomeCarouselSlide, 0, len(value.HomeCarousel.Slides))
+	for _, slide := range value.HomeCarousel.Slides {
+		if slide.ResourceID != "" && s.appearanceAssetAvailable(AppearanceAssetCarouselImage, slide.ResourceID) {
+			availableSlides = append(availableSlides, slide)
 		}
-		value.HomeCarousel.Slides = availableSlides
 	}
+	value.HomeCarousel.Slides = availableSlides
 	return value
 }
 

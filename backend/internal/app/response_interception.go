@@ -68,10 +68,7 @@ func (s *Service) UpdateResponseInterceptionSetting(actor *model.User, value Res
 	if current != nil {
 		setting.CreatedAt = current.CreatedAt
 	}
-	if err := s.repo.SaveSystemSetting(setting); err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "response_interception.update", "system_setting", responseInterceptionSettingKey, "更新模型响应拦截", map[string]any{"before": before, "after": value}); err != nil {
+	if err := s.saveAdminSetting(actor, setting, "response_interception.update", "system_setting", "更新模型响应拦截", map[string]any{"before": before, "after": value}); err != nil {
 		return nil, err
 	}
 	return &value, nil

@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"context"
 	"time"
 
 	"yingce/backend/internal/kernel"
@@ -13,17 +14,19 @@ const TaskWorkerConcurrency = defaultWorkerConcurrency
 // Host 由组合根注入，避免 platform → app 回环。
 type Host interface {
 	RequireAdmin(user *model.User) error
-	AppendAudit(actor *model.User, action, targetType, targetID, summary string, metadata any) error
-	ChannelConcurrencyLimit(channelID string) (int, error)
+	AppendAudit(tx *repository.Repository, actor *model.User, action, targetType, targetID, summary string, metadata any) error
+	ApplyAgentSessionLimit(limit int) error
+	ChannelConcurrencyLimit(ctx context.Context, channelID string) (int, error)
 }
 
 type nopHost struct{}
 
-func (nopHost) RequireAdmin(*model.User) error { return nil }
-func (nopHost) AppendAudit(*model.User, string, string, string, string, any) error {
+func (nopHost) RequireAdmin(*model.User) error   { return nil }
+func (nopHost) ApplyAgentSessionLimit(int) error { return nil }
+func (nopHost) AppendAudit(*repository.Repository, *model.User, string, string, string, string, any) error {
 	return nil
 }
-func (nopHost) ChannelConcurrencyLimit(string) (int, error) {
+func (nopHost) ChannelConcurrencyLimit(context.Context, string) (int, error) {
 	return 0, nil
 }
 
@@ -55,9 +58,11 @@ func (s *Service) requireAdmin(user *model.User) error {
 	return s.host.RequireAdmin(user)
 }
 
-func (s *Service) appendAdminAudit(actor *model.User, action, targetType, targetID, summary string, metadata any) error {
-	if s == nil || s.host == nil {
-		return nil
-	}
-	return s.host.AppendAudit(actor, action, targetType, targetID, summary, metadata)
+func (s *Service) saveAdminSetting(actor *model.User, setting *model.SystemSetting, action, summary string, before, after any) error {
+	return s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.SaveSystemSetting(setting); err != nil {
+			return err
+		}
+		return s.host.AppendAudit(tx, actor, action, "system_setting", setting.Key, summary, map[string]any{"before": before, "after": after})
+	})
 }

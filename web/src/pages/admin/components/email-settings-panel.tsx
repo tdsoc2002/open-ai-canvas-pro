@@ -166,12 +166,12 @@ export default function EmailSettingsPanel() {
     };
 
     const submitSave = async () => {
-        let values: EmailFormValues;
         try {
-            values = await form.validateFields();
+            await form.validateFields();
         } catch {
             return;
         }
+        const values = form.getFieldsValue(true);
         const validationError = validateEmailDraft(values, setting);
         if (validationError) {
             message.error(validationError);

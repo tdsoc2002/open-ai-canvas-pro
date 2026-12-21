@@ -145,10 +145,7 @@ func (s *Service) UpdateEcommerceOrchestrationSetting(actor *model.User, setting
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return EcommerceOrchestrationSetting{}, err
 	}
-	if err := s.repo.SaveSystemSetting(&row); err != nil {
-		return EcommerceOrchestrationSetting{}, err
-	}
-	if err := s.appendAdminAudit(actor, "ecommerce_agent.orchestration.update", "system_setting", ecommerceOrchestrationSettingKey, "保存电商 Agent 阶段模型", map[string]any{"version": 1, "vision": setting.Vision.Model, "marketing": setting.Marketing.Model, "director": setting.Director.Model, "directorReuse": setting.Director.Reuse}); err != nil {
+	if err := s.saveAdminSetting(actor, &row, "ecommerce_agent.orchestration.update", "system_setting", "保存电商 Agent 阶段模型", map[string]any{"version": 1, "vision": setting.Vision.Model, "marketing": setting.Marketing.Model, "director": setting.Director.Model, "directorReuse": setting.Director.Reuse}); err != nil {
 		return EcommerceOrchestrationSetting{}, err
 	}
 	return setting, nil

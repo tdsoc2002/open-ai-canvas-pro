@@ -84,8 +84,7 @@ export function ArkAdminCreateModal({ open, resume, onClose, onCreated }: { open
         }
     };
 
-    const submit = async () => {
-        const values = await form.validateFields();
+    const submit = async (values: CreateForm) => {
         if (mode === "liveness") {
             await run("start", async () => {
                 const result = await createAdminArkSession({ name: values.name.trim(), description: values.description?.trim(), lang: "zh" });
@@ -144,7 +143,7 @@ export function ArkAdminCreateModal({ open, resume, onClose, onCreated }: { open
                         <Button disabled={Boolean(working)} onClick={onClose}>
                             取消
                         </Button>
-                        <Button type="primary" loading={working === "create" || working === "start"} onClick={() => void submit()}>
+                        <Button type="primary" loading={working === "create" || working === "start"} onClick={() => form.submit()}>
                             {mode === "liveness" ? "发起真人认证" : mode === "register" ? "登记素材组" : "创建素材组"}
                         </Button>
                     </div>
@@ -172,7 +171,7 @@ export function ArkAdminCreateModal({ open, resume, onClose, onCreated }: { open
                     </div>
                 </div>
             ) : (
-                <Form form={form} layout="vertical" requiredMark={false} className="pt-2">
+                <Form form={form} layout="vertical" requiredMark={false} className="pt-2" onFinish={submit}>
                     <Form.Item label="素材组类型">
                         <AdminSegmented<ArkGroupKind>
                             ariaLabel="素材组类型"

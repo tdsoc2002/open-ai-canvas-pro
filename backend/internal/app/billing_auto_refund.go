@@ -69,14 +69,11 @@ func (s *Service) UpdateBillingAutoRefundSetting(actor *model.User, req BillingA
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return BillingAutoRefundSetting{}, err
 	}
-	if err := s.repo.SaveSystemSetting(&setting); err != nil {
-		return BillingAutoRefundSetting{}, err
-	}
 	summary := "关闭冻结积分自动退回"
 	if req.Enabled {
 		summary = "开启冻结积分自动退回"
 	}
-	if err := s.appendAdminAudit(actor, "billing_auto_refund.update", "system_setting", billingAutoRefundSettingKey, summary, map[string]any{"enabled": req.Enabled}); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "billing_auto_refund.update", "system_setting", summary, map[string]any{"enabled": req.Enabled}); err != nil {
 		return BillingAutoRefundSetting{}, err
 	}
 	if req.Enabled {

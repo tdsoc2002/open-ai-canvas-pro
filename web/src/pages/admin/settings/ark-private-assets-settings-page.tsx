@@ -259,12 +259,13 @@ function ArkPrivateAssetsSettingsForm() {
 
     const submitSave = async () => {
         if (!setting) return;
-        let values: ArkPrivateAssetForm;
         try {
-            values = await form.validateFields();
+            await form.validateFields();
         } catch {
             return;
         }
+        // 未配置凭据或未开启收费时，相关表单项会卸载，仍需提交已保存的限额和价格。
+        const values = form.getFieldsValue(true);
         const validationError = validateArkPrivateAssetDraft(values, setting);
         if (validationError) {
             message.error(validationError);
@@ -350,13 +351,12 @@ function ArkPrivateAssetsSettingsForm() {
                 layout="vertical"
                 requiredMark={false}
                 disabled={loading || refreshing || saving}
-                onValuesChange={(_, values: ArkPrivateAssetForm) => {
-                    let nextValues = values;
+                onValuesChange={() => {
+                    const values = form.getFieldsValue(true);
                     if ((values.enabled || values.realEnabled || values.virtualEnabled) && !arkPrivateAssetPrerequisitesReady(values, setting)) {
                         form.setFieldsValue({ enabled: false, realEnabled: false, virtualEnabled: false });
-                        nextValues = { ...values, enabled: false, realEnabled: false, virtualEnabled: false };
                     }
-                    setDirty(hasArkPrivateAssetChanges(nextValues, setting));
+                    setDirty(hasArkPrivateAssetChanges(form.getFieldsValue(true), setting));
                     setSaveError("");
                 }}
             >

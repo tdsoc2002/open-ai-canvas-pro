@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"runtime"
 	"strconv"
@@ -46,6 +47,7 @@ type SystemPerformanceAgent struct {
 	Limit           int    `json:"limit"`
 	Queued          int    `json:"queued"`
 	ConfiguredLimit int    `json:"configuredLimit"`
+	NeedsReapply    bool   `json:"needsReapply,omitempty"`
 	StatusMessage   string `json:"statusMessage,omitempty"`
 }
 
@@ -109,18 +111,18 @@ type SystemPerformanceRedis struct {
 	Mode            string                        `json:"mode"`
 	LatencyMs       int64                         `json:"latencyMs,omitempty"`
 	Version         string                        `json:"version,omitempty"`
-	UptimeSeconds   int64                         `json:"uptimeSeconds,omitempty"`
-	UsedMemoryBytes int64                         `json:"usedMemoryBytes,omitempty"`
-	PeakMemoryBytes int64                         `json:"peakMemoryBytes,omitempty"`
-	MaxMemoryBytes  int64                         `json:"maxMemoryBytes,omitempty"`
+	UptimeSeconds   *int64                        `json:"uptimeSeconds,omitempty"`
+	UsedMemoryBytes *int64                        `json:"usedMemoryBytes,omitempty"`
+	PeakMemoryBytes *int64                        `json:"peakMemoryBytes,omitempty"`
+	MaxMemoryBytes  *int64                        `json:"maxMemoryBytes,omitempty"`
 	MaxMemoryPolicy string                        `json:"maxMemoryPolicy,omitempty"`
-	Keys            int64                         `json:"keys,omitempty"`
-	Clients         int64                         `json:"clients,omitempty"`
-	BlockedClients  int64                         `json:"blockedClients,omitempty"`
-	OpsPerSecond    int64                         `json:"opsPerSecond,omitempty"`
-	HitRate         float64                       `json:"hitRate,omitempty"`
-	ExpiredKeys     int64                         `json:"expiredKeys,omitempty"`
-	EvictedKeys     int64                         `json:"evictedKeys,omitempty"`
+	Keys            *int64                        `json:"keys,omitempty"`
+	Clients         *int64                        `json:"clients,omitempty"`
+	BlockedClients  *int64                        `json:"blockedClients,omitempty"`
+	OpsPerSecond    *int64                        `json:"opsPerSecond,omitempty"`
+	HitRate         *float64                      `json:"hitRate,omitempty"`
+	ExpiredKeys     *int64                        `json:"expiredKeys,omitempty"`
+	EvictedKeys     *int64                        `json:"evictedKeys,omitempty"`
 	Pool            SystemPerformanceRedisPool    `json:"pool"`
 	CacheGroups     []SystemPerformanceCacheGroup `json:"cacheGroups"`
 	StatusMessage   string                        `json:"statusMessage,omitempty"`
@@ -194,12 +196,15 @@ func (s *Service) UpdateAgentSessionLimit(ctx context.Context, actor *model.User
 	if err != nil {
 		return nil, err
 	}
+	reapply := policy.Task.AgentMaxSessions == maxSessions
 	policy.Task.AgentMaxSessions = maxSessions
 	if _, err := s.UpdateRuntimePolicySetting(actor, policy); err != nil {
 		return nil, err
 	}
-	if err := s.applyAgentSessionLimit(ctx, maxSessions); err != nil {
-		return nil, err
+	if reapply {
+		if err := s.applyAgentSessionLimit(ctx, maxSessions); err != nil {
+			return nil, err
+		}
 	}
 	agents := s.collectAgentServices(ctx)
 	if len(agents) == 0 {
@@ -214,7 +219,10 @@ func (s *Service) applyAgentSessionLimit(ctx context.Context, maxSessions int) e
 	if endpoint == "" {
 		return nil
 	}
-	return yingceagent.SetLimit(ctx, endpoint, os.Getenv("YINGCE_AGENT_TOKEN"), maxSessions)
+	if err := yingceagent.SetLimit(ctx, endpoint, os.Getenv("YINGCE_AGENT_TOKEN"), maxSessions); err != nil {
+		return WrapAppError(http.StatusBadGateway, "配置已保存，但 Agent 上限未能同步，请在系统性能页重新应用。", err)
+	}
+	return nil
 }
 
 func (s *Service) collectAgentServices(ctx context.Context) []SystemPerformanceAgent {
@@ -226,13 +234,16 @@ func (s *Service) collectAgentServices(ctx context.Context) []SystemPerformanceA
 	if endpoint == "" {
 		active, limit := agentruntime.ProcessUsage()
 		message := "本地开发由后端进程直接启动，不单独占用容器。"
-		if cap := agentruntime.ProcessHardCap(); configured > cap {
+		cap := agentruntime.ProcessHardCap()
+		if configured > cap {
 			message = fmt.Sprintf("已保存并发 %d，当前受部署硬上限 %d 限制；调整 YINGCE_AGENT_SESSION_CAP 并重启服务后才可提高。", configured, cap)
+		} else if limit != configured {
+			message = "运行中的上限与已保存配置不一致，请重新应用。"
 		}
 		return []SystemPerformanceAgent{{
 			ID: "embedded", Name: "画布 Agent", Mode: "embedded", Endpoint: "本进程",
 			Healthy: true, Active: active, Limit: limit, ConfiguredLimit: configured,
-			StatusMessage: message,
+			NeedsReapply: configured <= cap && limit != configured, StatusMessage: message,
 		}}
 	}
 	service := SystemPerformanceAgent{
@@ -251,7 +262,8 @@ func (s *Service) collectAgentServices(ctx context.Context) []SystemPerformanceA
 	if status.SessionCap > 0 && configured > status.SessionCap {
 		service.StatusMessage = fmt.Sprintf("已保存并发 %d，当前受部署硬上限 %d 限制；调整 YINGCE_AGENT_SESSION_CAP 并重建 Agent 容器后才可提高。", configured, status.SessionCap)
 	} else if status.Limit != configured {
-		service.StatusMessage = "运行中的上限与已保存配置不一致，重新保存一次即可应用。"
+		service.NeedsReapply = status.OK
+		service.StatusMessage = "运行中的上限与已保存配置不一致，请重新应用。"
 	}
 	return []SystemPerformanceAgent{service}
 }
@@ -306,7 +318,7 @@ func (s *Service) collectRedisPerformance(ctx context.Context) SystemPerformance
 	result.LatencyMs = max(1, time.Since(started).Milliseconds())
 	result.StatusMessage = "Redis 连接正常"
 	if size, err := s.coordinator.Redis().DBSize(ctx).Result(); err == nil {
-		result.Keys = size
+		result.Keys = &size
 	}
 	if info, err := s.coordinator.Redis().Info(ctx, "server", "clients", "memory", "stats").Result(); err == nil {
 		values := parseRedisInfo(info)
@@ -322,8 +334,9 @@ func (s *Service) collectRedisPerformance(ctx context.Context) SystemPerformance
 		result.ExpiredKeys = redisInfoInt(values, "expired_keys")
 		result.EvictedKeys = redisInfoInt(values, "evicted_keys")
 		hits, misses := redisInfoInt(values, "keyspace_hits"), redisInfoInt(values, "keyspace_misses")
-		if hits+misses > 0 {
-			result.HitRate = float64(hits) / float64(hits+misses) * 100
+		if hits != nil && misses != nil && *hits+*misses > 0 {
+			rate := float64(*hits) / float64(*hits+*misses) * 100
+			result.HitRate = &rate
 		}
 	}
 	pool := s.coordinator.Redis().PoolStats()
@@ -402,9 +415,12 @@ func parseRedisInfo(info string) map[string]string {
 	return values
 }
 
-func redisInfoInt(values map[string]string, key string) int64 {
-	value, _ := strconv.ParseInt(values[key], 10, 64)
-	return value
+func redisInfoInt(values map[string]string, key string) *int64 {
+	value, err := strconv.ParseInt(values[key], 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &value
 }
 
 func scanRedisKeyCount(ctx context.Context, client *redis.Client, pattern string) (int64, error) {

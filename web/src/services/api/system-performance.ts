@@ -119,6 +119,7 @@ export type SystemPerformanceAgent = {
     limit: number;
     queued: number;
     configuredLimit: number;
+    needsReapply?: boolean;
     statusMessage?: string;
 };
 

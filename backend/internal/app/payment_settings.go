@@ -193,10 +193,7 @@ func (s *Service) UpdatePaymentSettings(actor *model.User, req PaymentSettings) 
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return PaymentSettings{}, err
 	}
-	if err := s.repo.SaveSystemSetting(&setting); err != nil {
-		return PaymentSettings{}, err
-	}
-	if err := s.appendAdminAudit(actor, "payment_settings.update", "system_setting", paymentSettingsKey, "更新充值货币与汇率", next); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "payment_settings.update", "system_setting", "更新充值货币与汇率", next); err != nil {
 		return PaymentSettings{}, err
 	}
 	return next, nil

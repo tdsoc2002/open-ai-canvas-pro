@@ -220,6 +220,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 | `GET /api/admin/channel-websites` | 返回 `data.websites[]`，包含 `id/name/baseUrl/apiFormat/proxyUrl/headers/keyCount/createdAt/updatedAt` |
 | `POST /api/admin/channel-websites`、`PATCH /api/admin/channel-websites/:id` | `{name,baseUrl,apiFormat,proxyUrl,headers,expectedUpdatedAt?}`；编辑携带读取时的 `updatedAt`，公共连接同步到网站下的 Key，返回 `data.website`。公共头仅接受 `Anthropic-Version`、`OpenAI-Beta` |
 | `DELETE /api/admin/channel-websites/:id` | 仅允许删除空网站，返回 `data.ok` |
+| `POST /api/admin/channels/:id/models/test` | 管理员可在启用 Key 分组前测试模型。按草稿的模型、能力和协议向上游发送实际请求，受渠道并发及熔断策略限制，可能产生供应商费用。返回 `data.durationMs`，不保存草稿、不创建用户任务或计费订单。普通任务仍不能使用停用渠道。 |
 | `POST /api/admin/channels`、`PATCH /api/admin/channels/:id` | 原合同增加 `websiteId`；编辑可携带 `expectedUpdatedAt`。关联网站后公共连接从网站取得，Key 凭据和模型独立 |
 | `GET /api/admin/channels/:id/catalog-status` | 返回最近目录 `models/readAt?/stale`，不请求上游 |
 | `POST /api/admin/channels/:id/models/fetch` | 读取该 Key 的目录，返回 `models/added/retained/missing/firstRead/baselineReset/readAt/previousReadAt?`；缺失型号不会自动删除 |
@@ -592,18 +593,21 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 ## 生成任务并发
 
-管理员通过 `GET /admin/settings/runtime-policy` 读取策略，使用 `PUT /admin/settings/runtime-policy` 提交完整策略。以下字段位于 `task`，视频归档两项允许 1–128 的整数，其他并发项允许 1–999 的整数。
+管理员通过 `GET /admin/settings/runtime-policy` 读取策略，使用 `PUT /admin/settings/runtime-policy` 提交完整策略。以下字段位于 `task`，Agent 会话上限允许 1–64，视频归档两项允许 1–128，其他并发项允许 1–999，均为整数。
 
 | 字段 | 默认值 | 范围 |
 | --- | ---: | --- |
 | `workerConcurrency` | 32 | 集群同时执行的普通任务，文字、图片、视频、音频生成共用。已排队的视频归档单独调度 |
 | `channelConcurrency` | 64 | 每个跟随系统的渠道同时发出的上游请求，含视频分段 |
 | `activeTaskLimit` | 16 | 单账号或团队跨项目排队和运行的任务总数 |
+| `agentMaxSessions` | 8 | 同时执行的画布 Agent 轮次，允许 1–64，实际值受部署硬上限约束 |
 | `modelConcurrencyLimits` | `[]` | 渠道模型限额列表。每项指定 `channelModelId` 和 1–999 的 `concurrency` |
 | `imageSaveConcurrency` | 8 | 每个后端实例同时保存的图片任务 |
 | `videoSaveConcurrency` | 48 | 每个后端实例同时归档的视频总数 |
 | `videoSaveChannelConcurrency` | 32 | 每个实例中同一渠道同时归档的视频数，实际不超过归档总并发 |
 | `audioSaveConcurrency` | 8 | 每个后端实例同时保存的音频任务 |
+
+保存或重置资源策略时，Agent 并发配置发生变化会在事务提交后同步到运行服务。若远端同步失败，接口返回 502，配置已保存。`GET /admin/system-performance` 的 `agents[]` 分别以 `configuredLimit`、`limit` 返回保存值和运行值。若 `needsReapply=true`，可通过 `PUT /admin/system-performance/agent-limit` 再次提交相同的 `maxSessions`。受部署硬上限约束时查看 `statusMessage`。
 
 未保存策略时，`CANVAS_WORKER_CONCURRENCY` 和 `CANVAS_CHANNEL_CONCURRENCY` 可覆盖 Worker 和渠道请求并发默认值。`VIDEO_ARCHIVE_CONCURRENCY`、`VIDEO_ARCHIVE_CHANNEL_CONCURRENCY` 分别设置视频归档总并发和单渠道归档并发。已有策略保留已保存的数值，新增字段按默认值读取。渠道单独指定的请求并发优先于全局渠道请求并发。后台入口为「资源与策略 → 任务与并发」。
 

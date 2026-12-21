@@ -10,7 +10,7 @@ import { getAdminLinuxDOSetting, getAdminRegistrationSetting, updateAdminLinuxDO
 import { useAuthSettingsStore } from "@/stores/use-auth-settings-store";
 import { AdminStatusBadge, configuredSecretText, SettingsSectionCard } from "./admin-ui";
 import { Select } from "@/components/ui/base/select";
-import { getVerificationPolicy, saveVerificationPolicy, type VerificationPolicy } from "@/services/api/verification";
+import { getVerificationPolicy, registrationMethods, saveVerificationPolicy, type VerificationPolicy } from "@/services/api/verification";
 import { getAdminWechatSetting, type WechatSetting } from "@/services/api/wechat";
 import { WechatSettingsSection } from "./wechat-settings-section";
 
@@ -44,6 +44,7 @@ const REGISTRATION_METHODS = [
 export default function AccessSettingsPanel() {
     const { message, modal } = App.useApp();
     const brandName = useAppearanceStore((state) => state.appearance.brandName) || "平台";
+    const publicSettings = useAuthSettingsStore((state) => (state.status === "ready" ? state.settings : null));
     const [linuxdo, setLinuxdo] = useState<LinuxDOSetting | null>(null);
     const [wechat, setWechat] = useState<WechatSetting | null>(null);
     const [wechatDirty, setWechatDirty] = useState(false);
@@ -75,6 +76,7 @@ export default function AccessSettingsPanel() {
             if (initial) setLoading(true);
             else setRefreshing(true);
             setLoadError("");
+            void useAuthSettingsStore.getState().load({ maxAgeMs: 0 });
             try {
                 const [linuxdoData, registrationData, wechatData, policy] = await Promise.all([getAdminLinuxDOSetting(), getAdminRegistrationSetting(), getAdminWechatSetting(), getVerificationPolicy()]);
                 if (requestVersion !== requestVersionRef.current) return;
@@ -184,6 +186,7 @@ export default function AccessSettingsPanel() {
             setAgreementTitle(data.setting.agreementTitle || "");
             setAgreementContent(data.setting.agreementContent || "");
             setAgreementDirty(false);
+            void useAuthSettingsStore.getState().load({ maxAgeMs: 0 });
             message.success("服务协议已保存，注册页将立即生效");
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : "保存服务协议失败";
@@ -278,6 +281,7 @@ export default function AccessSettingsPanel() {
             const result = await updateAdminLinuxDOSetting(expected);
             if (!linuxDOResponseMatches(result.setting, expected)) throw new Error("服务端返回的 Linux.do 配置与本次保存内容不一致，请重新读取后核对");
             setLinuxdo(result.setting);
+            void useAuthSettingsStore.getState().load({ maxAgeMs: 0 });
             setDirty(false);
             message.success("Linux.do 登录配置已保存");
         } catch (error) {
@@ -291,12 +295,12 @@ export default function AccessSettingsPanel() {
     };
 
     const submitLinuxDOSave = async () => {
-        let values: LinuxDOFormValues;
         try {
-            values = await form.validateFields();
+            await form.validateFields();
         } catch {
             return;
         }
+        const values = form.getFieldsValue(true);
         const validationError = validateLinuxDODraft(values, linuxdo);
         if (validationError) {
             message.error(validationError);
@@ -346,6 +350,8 @@ export default function AccessSettingsPanel() {
         );
     }
 
+    const registrationBusy = savingRegistration || Boolean(savingEmailPolicy) || savingVerificationPolicy || savingAgreement;
+    const registrationUnavailable = registration.enabled && registration.emailVerificationRequired !== false && publicSettings && registrationMethods(publicSettings).length === 0;
     const registrationMethod = REGISTRATION_METHODS.find(
         ({ policy }) => policy.emailRegistration === verificationPolicy.emailRegistration && policy.smsRegistration === verificationPolicy.smsRegistration && policy.smsAndEmailRegistration === verificationPolicy.smsAndEmailRegistration,
     )?.value;
@@ -368,7 +374,7 @@ export default function AccessSettingsPanel() {
                             撤销调整
                         </Button>
                     ) : null}
-                    <Button icon={<RefreshCw className="size-4" />} loading={refreshing} disabled={savingLinuxDO || savingRegistration || wechatSaving || savingVerificationPolicy} onClick={requestRefresh}>
+                    <Button icon={<RefreshCw className="size-4" />} loading={refreshing} disabled={savingLinuxDO || registrationBusy || wechatSaving} onClick={requestRefresh}>
                         刷新状态
                     </Button>
                 </div>
@@ -396,7 +402,7 @@ export default function AccessSettingsPanel() {
                             <strong>允许创建新账号</strong>
                             <span>{formatSettingTime(registration.updatedAt, "当前来自部署环境默认值")}</span>
                         </div>
-                        <Switch checked={registration.enabled} loading={savingRegistration} disabled={loading || refreshing || savingLinuxDO} onChange={requestRegistrationChange} aria-label="允许创建新账号，切换后立即生效" />
+                        <Switch checked={registration.enabled} loading={savingRegistration} disabled={loading || refreshing || registrationBusy || savingLinuxDO} onChange={requestRegistrationChange} aria-label="允许创建新账号，切换后立即生效" />
                     </div>
                     <div className="admin-access-registration-policy">
                         <span className="admin-access-policy-icon">
@@ -408,7 +414,7 @@ export default function AccessSettingsPanel() {
                         <Switch
                             checked={Boolean(registration.emailRequired)}
                             loading={savingEmailPolicy === "emailRequired"}
-                            disabled={loading || refreshing || Boolean(savingEmailPolicy)}
+                            disabled={loading || refreshing || registrationBusy}
                             onChange={(value) => void changeEmailPolicy("emailRequired", value)}
                             aria-label="注册必须填写邮箱，切换后立即生效"
                         />
@@ -423,7 +429,7 @@ export default function AccessSettingsPanel() {
                         <Switch
                             checked={registration.emailVerificationRequired !== false}
                             loading={savingEmailPolicy === "emailVerificationRequired"}
-                            disabled={loading || refreshing || Boolean(savingEmailPolicy) || savingVerificationPolicy}
+                            disabled={loading || refreshing || registrationBusy}
                             onChange={(value) => void changeEmailPolicy("emailVerificationRequired", value)}
                             aria-label="注册必须通过验证码，切换后立即生效"
                         />
@@ -442,10 +448,16 @@ export default function AccessSettingsPanel() {
                             placeholder="选择验证方式"
                             options={REGISTRATION_METHODS.map(({ value, label }) => ({ value, label }))}
                             loading={savingVerificationPolicy}
-                            disabled={loading || refreshing || Boolean(savingEmailPolicy) || savingVerificationPolicy}
+                            disabled={loading || refreshing || registrationBusy}
                             onChange={(value) => void changeRegistrationMethod(value)}
                         />
                     </div>
+                    {registrationUnavailable ? (
+                        <div className="admin-access-inline-alert" role="alert">
+                            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                            <span>当前没有可用的注册验证码渠道，新用户无法完成验证。请检查所选方式对应的邮件或短信服务。</span>
+                        </div>
+                    ) : null}
                 </SettingsSectionCard>
             </div>
 
@@ -578,7 +590,7 @@ export default function AccessSettingsPanel() {
                 </SettingsSectionCard>
             </div>
 
-            <WechatSettingsSection setting={wechat} refreshing={refreshing || savingLinuxDO} onSaved={setWechat} onDirtyChange={setWechatDirty} onSavingChange={setWechatSaving} onRefresh={requestRefresh} />
+            <WechatSettingsSection setting={wechat} refreshing={refreshing || savingLinuxDO || registrationBusy} onSaved={setWechat} onDirtyChange={setWechatDirty} onSavingChange={setWechatSaving} onRefresh={requestRefresh} />
 
             <div id="admin-access-agreement" className="admin-settings-anchor">
                 <SettingsSectionCard
@@ -593,7 +605,7 @@ export default function AccessSettingsPanel() {
                                     撤销
                                 </Button>
                             ) : null}
-                            <Button type="primary" icon={<Save className="size-4" />} loading={savingAgreement} disabled={!agreementDirty || loading || refreshing} onClick={() => void saveAgreement()}>
+                            <Button type="primary" icon={<Save className="size-4" />} loading={savingAgreement} disabled={!agreementDirty || loading || refreshing || registrationBusy} onClick={() => void saveAgreement()}>
                                 保存服务协议
                             </Button>
                         </div>

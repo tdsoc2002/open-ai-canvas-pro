@@ -43,6 +43,14 @@ func (s *Service) appendAdminAudit(actor *model.User, action string, targetType 
 	return s.repo.AppendAdminAudit(event)
 }
 
+func (s *Service) saveAdminSetting(actor *model.User, setting *model.SystemSetting, action, targetType, summary string, metadata any, related ...*model.SystemSetting) error {
+	event, err := newAdminAuditEvent(actor, action, targetType, setting.Key, summary, metadata)
+	if err != nil {
+		return err
+	}
+	return s.repo.SaveSystemSettingsWithAudit(event, append([]*model.SystemSetting{setting}, related...)...)
+}
+
 func newAdminAuditEvent(actor *model.User, action string, targetType string, targetID string, summary string, metadata any) (*model.AdminAuditEvent, error) {
 	if actor == nil {
 		return nil, Unauthorized("请先登录")

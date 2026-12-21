@@ -162,14 +162,14 @@ func (r *Repository) SystemSettingsWithPrefix(prefix string, limit int) ([]model
 	return settings, err
 }
 
-func (r *Repository) SaveSystemSettings(settings ...*model.SystemSetting) error {
+func (r *Repository) SaveSystemSettingsWithAudit(audit *model.AdminAuditEvent, settings ...*model.SystemSetting) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		for _, setting := range settings {
 			if err := tx.Save(setting).Error; err != nil {
 				return err
 			}
 		}
-		return nil
+		return tx.Create(audit).Error
 	})
 }
 

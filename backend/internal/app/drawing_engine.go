@@ -88,10 +88,7 @@ func (s *Service) UpdateDrawingEngineSetting(actor *model.User, value DrawingEng
 	if currentLicenseSetting != nil {
 		licenseSetting.CreatedAt = currentLicenseSetting.CreatedAt
 	}
-	if err := s.repo.SaveSystemSettings(&setting, &licenseSetting); err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "drawing_engine.update", "system_setting", drawingEngineSettingKey, "更新绘图工具配置", map[string]any{"before": drawingEngineAuditValue(before), "after": drawingEngineAuditValue(value)}); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "drawing_engine.update", "system_setting", "更新绘图工具配置", map[string]any{"before": drawingEngineAuditValue(before), "after": drawingEngineAuditValue(value)}, &licenseSetting); err != nil {
 		return nil, err
 	}
 	return publicDrawingEngineSetting(&setting, value), nil

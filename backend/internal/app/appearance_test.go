@@ -46,6 +46,9 @@ func TestAppearanceDefaultsPreserveBuiltInBrand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if adminAppearance.HomeCarousel.Slides == nil {
+		t.Fatal("default admin carousel must serialize slides as an empty array")
+	}
 	if len(adminAppearance.SkinThemes) != 1 || adminAppearance.SkinThemes[0] != defaultAppearanceSkin {
 		t.Fatalf("AdminAppearance() skin library = %#v", adminAppearance.SkinThemes)
 	}
@@ -292,6 +295,9 @@ func TestResetAppearanceRestoresBuiltInBrandWithoutDeletingResources(t *testing.
 	}
 	if reset.Public.BrandName != "乐见画布" || reset.Public.BrandSlug != "joysee-canvas" || reset.Public.Canvas.AgentName != "小源" {
 		t.Fatalf("恢复外观后仍未使用乐见品牌：%s / %s / %s", reset.Public.BrandName, reset.Public.BrandSlug, reset.Public.Canvas.AgentName)
+	}
+	if reset.HomeCarousel.Slides == nil {
+		t.Fatal("reset admin carousel must serialize slides as an empty array")
 	}
 	if reset.Public.AuthVideoURL != "" || reset.Public.AuthVideoPosterURL != "" {
 		t.Fatal("恢复默认后不应请求上游登录素材")

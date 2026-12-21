@@ -165,10 +165,10 @@ func (s *Service) UpdateArkPrivateAssetSetting(actor *model.User, req ArkPrivate
 	if currentSetting != nil {
 		setting.CreatedAt = currentSetting.CreatedAt
 	}
-	if err := s.saveArkPrivateAssetSetting(setting, next); err != nil {
+	if err := s.encodeArkPrivateAssetSetting(setting, next); err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "ark_private_assets.update", "system_setting", arkPrivateAssetSettingKey, "更新方舟素材库配置", map[string]any{
+	if err := s.saveAdminSetting(actor, setting, "ark_private_assets.update", "system_setting", "更新方舟素材库配置", map[string]any{
 		"enabled": next.Enabled, "realEnabled": next.RealEnabled, "virtualEnabled": next.VirtualEnabled,
 		"billingEnabled": next.BillingEnabled, "realGroupPriceMicrocredits": next.RealGroupPriceMicrocredits, "virtualGroupPriceMicrocredits": next.VirtualGroupPriceMicrocredits,
 		"realGroupLimit": next.RealGroupLimit, "virtualGroupLimit": next.VirtualGroupLimit,
@@ -211,6 +211,13 @@ func (s *Service) readArkPrivateAssetSetting() (*model.SystemSetting, arkPrivate
 }
 
 func (s *Service) saveArkPrivateAssetSetting(setting *model.SystemSetting, value arkPrivateAssetSettingValue) error {
+	if err := s.encodeArkPrivateAssetSetting(setting, value); err != nil {
+		return err
+	}
+	return s.repo.SaveSystemSetting(setting)
+}
+
+func (s *Service) encodeArkPrivateAssetSetting(setting *model.SystemSetting, value arkPrivateAssetSettingValue) error {
 	stored := normalizeArkPrivateAssetSetting(value)
 	var err error
 	stored.AccessKeySecret, err = s.encryptSettingSecret(stored.AccessKeySecret)
@@ -222,7 +229,7 @@ func (s *Service) saveArkPrivateAssetSetting(setting *model.SystemSetting, value
 		return err
 	}
 	setting.ValueJSON = string(encoded)
-	return s.repo.SaveSystemSetting(setting)
+	return nil
 }
 
 func arkPrivateAssetSettingFromRequest(req ArkPrivateAssetSettingRequest, current arkPrivateAssetSettingValue) (arkPrivateAssetSettingValue, error) {

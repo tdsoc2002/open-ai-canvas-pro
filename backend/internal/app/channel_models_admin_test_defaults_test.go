@@ -4,11 +4,52 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
 )
+
+func TestAdminChannelModelTestBeforeEnablingChannel(t *testing.T) {
+	allowLoopbackProviderTest(t)
+	t.Setenv("REDIS_URL", "")
+	service, db := newMediaRecoveryTestService(t)
+	var err error
+	service.coordinator, err = platform.NewCoordinator("sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"OK"}}]}`))
+	}))
+	defer upstream.Close()
+	channel := model.ModelChannel{ID: "pending", Scope: model.ChannelScopeSystem, Enabled: false, BaseURL: upstream.URL, APIKey: "fixture", ConcurrencyLimit: 3}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	req := ChannelModelRequest{ModelKey: "demo", Capability: "text", Protocol: "chat-completion"}
+	req.CapabilityConfig = DefaultModelCapabilityConfigForModel(req.Protocol, req.ModelKey)
+	user := &model.User{ID: "user", Role: model.UserRoleUser}
+	if _, err := service.TestAdminChannelModel(t.Context(), user, channel.ID, req); authStatus(err) != http.StatusForbidden {
+		t.Fatalf("non-admin test should be forbidden, got %v", err)
+	}
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	if _, err := service.TestAdminChannelModel(t.Context(), admin, channel.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("expected one upstream test, got %d", calls.Load())
+	}
+	if release, _, err := service.AcquireChannelSlot(t.Context(), channel.ID, "", time.Minute); err == nil {
+		release()
+		t.Fatal("normal traffic acquired a disabled channel")
+	}
+}
 
 func TestAdminChannelModelSendsDeclaredVideoDefaults(t *testing.T) {
 	allowLoopbackProviderTest(t)

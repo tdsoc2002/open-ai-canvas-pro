@@ -30,6 +30,10 @@ function formatNumber(value?: number) {
     return value === undefined || !Number.isFinite(value) ? "--" : new Intl.NumberFormat("zh-CN").format(value);
 }
 
+function formatRate(value?: number) {
+    return value === undefined ? "--" : `${value.toFixed(2)}%`;
+}
+
 function metricTone(value: number) {
     if (value >= 90) return "exception" as const;
     if (value >= 75) return "active" as const;
@@ -173,7 +177,7 @@ export default function SystemPerformancePage() {
     const databaseLimit = data?.database.postgres?.maxConnections || data?.database.pool.maxOpenConnections || 0;
     const databasePercent = databaseLimit ? (databaseConnections / databaseLimit) * 100 : undefined;
     const redisPoolRequests = (data?.redis.pool.hits || 0) + (data?.redis.pool.misses || 0);
-    const redisPoolHitRate = redisPoolRequests ? ((data?.redis.pool.hits || 0) / redisPoolRequests) * 100 : 0;
+    const redisPoolHitRate = redisPoolRequests ? ((data?.redis.pool.hits || 0) / redisPoolRequests) * 100 : undefined;
 
     return (
         <AdminPageFrame
@@ -281,12 +285,12 @@ export default function SystemPerformancePage() {
                                 {data?.database.postgres ? (
                                     <>
                                         <Fact label="版本" value={data.database.postgres.serverVersion || "未知"} mono />
-                                        <Fact label="缓存命中" value={`${(data.database.postgres.cacheHitRate || 0).toFixed(2)}%`} />
+                                        <Fact label="缓存命中" value={formatRate(data.database.postgres.cacheHitRate)} />
                                         <Fact label="事务 / 回滚" value={`${formatNumber(data.database.postgres.transactions)} / ${formatNumber(data.database.postgres.rollbacks)}`} />
                                         <Fact label="临时文件 / 死锁" value={`${formatNumber(data.database.postgres.tempFiles)} / ${formatNumber(data.database.postgres.deadlocks)}`} />
                                     </>
                                 ) : (
-                                    <Fact label="PostgreSQL 指标" value="当前使用 SQLite，不适用" />
+                                    <Fact label="PostgreSQL 指标" value={data.database.driver === "sqlite" ? "当前使用 SQLite，不适用" : "未获取到指标"} />
                                 )}
                             </FactGrid>
                         </SettingsSectionCard>
@@ -303,9 +307,9 @@ export default function SystemPerformancePage() {
                                 <Fact label="内存峰值" value={data?.redis.connected ? formatBytes(data.redis.peakMemoryBytes) : "--"} />
                                 <Fact label="淘汰策略" value={data?.redis.maxMemoryPolicy || "未配置"} mono />
                                 <Fact label="客户端" value={`${formatNumber(data?.redis.clients)} 连接 · ${formatNumber(data?.redis.blockedClients)} 阻塞`} />
-                                <Fact label="Key 命中率" value={`${(data?.redis.hitRate || 0).toFixed(2)}%`} />
-                                <Fact label="客户端池命中" value={`${redisPoolHitRate.toFixed(2)}% · ${formatNumber(data?.redis.pool.totalConnections)} 连接`} />
-                                <Fact label="超时 / 淘汰" value={`${formatNumber(data?.redis.pool.timeouts)} / ${formatNumber(data?.redis.evictedKeys)}`} />
+                                <Fact label="Key 命中率" value={formatRate(data.redis.hitRate)} />
+                                <Fact label="客户端池命中" value={data.redis.connected ? `${formatRate(redisPoolHitRate)} · ${formatNumber(data.redis.pool.totalConnections)} 连接` : "--"} />
+                                <Fact label="超时 / 淘汰" value={data.redis.connected ? `${formatNumber(data.redis.pool.timeouts)} / ${formatNumber(data.redis.evictedKeys)}` : "--"} />
                             </FactGrid>
                         </SettingsSectionCard>
                     </div>
@@ -324,29 +328,32 @@ export default function SystemPerformancePage() {
                                 <>
                                     <span className="admin-performance-cache-note">
                                         <Gauge className="size-3.5" />
-                                        新安装默认 30，一般不用再改
+                                        Agent 同时对话上限
                                     </span>
                                     <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                                        <InputNumber min={1} max={64} precision={0} value={draft} onChange={(value) => setAgentLimitDraft(typeof value === "number" ? value : draft)} />
+                                        <InputNumber aria-label="Agent 同时对话上限" min={1} max={64} precision={0} value={draft} onChange={(value) => setAgentLimitDraft(typeof value === "number" ? value : draft)} />
                                         <Button
                                             type="primary"
                                             loading={savingAgentLimit}
-                                            disabled={draft === agent.configuredLimit}
+                                            disabled={draft === agent.configuredLimit && !agent.needsReapply}
                                             onClick={() => {
                                                 setSavingAgentLimit(true);
                                                 void updateAgentSessionLimit(draft)
-                                                    .then(() => {
-                                                        message.success("已应用 Agent 同时对话上限");
+                                                    .then((saved) => {
+                                                        if (saved.healthy && saved.limit === saved.configuredLimit) message.success("已应用 Agent 同时对话上限");
+                                                        else message.warning(saved.statusMessage || "已保存配置，暂未确认 Agent 运行上限");
                                                         setAgentLimitDraft(null);
-                                                        return load(false);
                                                     })
                                                     .catch((error: unknown) => {
                                                         message.error(error instanceof Error ? error.message : "保存 Agent 上限失败");
                                                     })
-                                                    .finally(() => setSavingAgentLimit(false));
+                                                    .finally(async () => {
+                                                        await load(false);
+                                                        setSavingAgentLimit(false);
+                                                    });
                                             }}
                                         >
-                                            保存上限
+                                            {draft === agent.configuredLimit && agent.needsReapply ? "重新应用" : "保存上限"}
                                         </Button>
                                     </span>
                                 </>

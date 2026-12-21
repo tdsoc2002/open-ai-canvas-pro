@@ -10,6 +10,7 @@ import (
 	"yingce/backend/internal/kernel"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 const runtimePolicySettingKey = model.RuntimePolicySettingKey
@@ -340,15 +341,11 @@ func (s *Service) UpdateRuntimePolicySetting(actor *model.User, value RuntimePol
 	if current != nil {
 		setting.CreatedAt = current.CreatedAt
 	}
-	if err := s.repo.SaveSystemSetting(&setting); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "runtime_policy.update", "更新资源与请求策略", before, value); err != nil {
 		return nil, err
 	}
 
-	s.concurrencyCache.Clear()
-	if s.runtimePolicyCache != nil {
-		s.runtimePolicyCache.Clear()
-	}
-	if err := s.appendAdminAudit(actor, "runtime_policy.update", "system_setting", runtimePolicySettingKey, "更新资源与请求策略", map[string]any{"before": before, "after": value}); err != nil {
+	if err := s.applyRuntimePolicyChange(before, value); err != nil {
 		return nil, err
 	}
 	return publicRuntimePolicy(&setting, value), nil
@@ -362,19 +359,31 @@ func (s *Service) ResetRuntimePolicySetting(actor *model.User) (*PublicRuntimePo
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.DeleteSystemSetting(runtimePolicySettingKey); err != nil {
+	after := DefaultRuntimePolicy()
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.DeleteSystemSetting(runtimePolicySettingKey); err != nil {
+			return err
+		}
+		return s.host.AppendAudit(tx, actor, "runtime_policy.reset", "system_setting", runtimePolicySettingKey, "重置资源与请求策略", map[string]any{"before": before, "after": after})
+	}); err != nil {
 		return nil, err
 	}
 
+	if err := s.applyRuntimePolicyChange(before, after); err != nil {
+		return nil, err
+	}
+	return publicRuntimePolicy(nil, after), nil
+}
+
+func (s *Service) applyRuntimePolicyChange(before, after RuntimePolicySetting) error {
 	s.concurrencyCache.Clear()
 	if s.runtimePolicyCache != nil {
 		s.runtimePolicyCache.Clear()
 	}
-	after := DefaultRuntimePolicy()
-	if err := s.appendAdminAudit(actor, "runtime_policy.reset", "system_setting", runtimePolicySettingKey, "重置资源与请求策略", map[string]any{"before": before, "after": after}); err != nil {
-		return nil, err
+	if before.Task.AgentMaxSessions != after.Task.AgentMaxSessions {
+		return s.host.ApplyAgentSessionLimit(after.Task.AgentMaxSessions)
 	}
-	return publicRuntimePolicy(nil, after), nil
+	return nil
 }
 
 func (s *Service) readRuntimePolicy() (*model.SystemSetting, RuntimePolicySetting, error) {

@@ -8,6 +8,7 @@ import (
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
+	"yingce/backend/internal/repository"
 )
 
 type (
@@ -47,18 +48,30 @@ func (h platformHost) RequireAdmin(user *model.User) error {
 	return h.svc.RequireAdmin(user)
 }
 
-func (h platformHost) AppendAudit(actor *model.User, action, targetType, targetID, summary string, metadata any) error {
-	if h.svc == nil {
-		return nil
+func (h platformHost) AppendAudit(tx *repository.Repository, actor *model.User, action, targetType, targetID, summary string, metadata any) error {
+	event, err := newAdminAuditEvent(actor, action, targetType, targetID, summary, metadata)
+	if err != nil {
+		return err
 	}
-	return h.svc.appendAdminAudit(actor, action, targetType, targetID, summary, metadata)
+	return tx.AppendAdminAudit(event)
 }
 
-func (h platformHost) ChannelConcurrencyLimit(channelID string) (int, error) {
+func (h platformHost) ApplyAgentSessionLimit(limit int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), systemPerformanceTimeout)
+	defer cancel()
+	return h.svc.applyAgentSessionLimit(ctx, limit)
+}
+
+func (h platformHost) ChannelConcurrencyLimit(ctx context.Context, channelID string) (int, error) {
 	if h.svc == nil {
 		return 0, nil
 	}
-	channel, err := h.svc.repo.SystemChannel(channelID)
+	lookup := h.svc.repo.SystemChannel
+	// 管理员可在上线前测试指定的停用渠道，普通任务仍只读取已启用渠道。
+	if ctx.Value(adminModelTestChannelKey{}) == channelID {
+		lookup = h.svc.repo.AdminSystemChannel
+	}
+	channel, err := lookup(channelID)
 	if err != nil {
 		return 0, err
 	}

@@ -3690,6 +3690,35 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "429": {$ref: "#/components/responses/Error"}
         "502": {$ref: "#/components/responses/Error"}
+  /admin/channels/{id}/models/test:
+    post:
+      tags: [admin]
+      summary: 发送模型测试请求
+      description: 仅管理员可用，允许在启用渠道前测试。受渠道并发和熔断策略限制，真实上游可能收费。不会保存模型草稿或创建用户任务和计费订单。
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modelKey, capability, protocol]
+              properties:
+                modelKey: {type: string}
+                providerModelKey: {type: string}
+                capability: {type: string, enum: [text, image, video, audio]}
+                protocol: {type: string}
+                protocolRelease: {type: string}
+                capabilityConfig: {type: object}
+      responses:
+        "200": {description: 信封 data.durationMs 为测试耗时（毫秒）}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "504": {$ref: "#/components/responses/Error"}
   /admin/channels/{id}/protocol-suggestion:
     get:
       tags: [admin]

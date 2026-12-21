@@ -103,10 +103,7 @@ func (s *Service) UpdateFeatureAvailability(actor *model.User, value FeatureAvai
 	if current != nil {
 		setting.CreatedAt = current.CreatedAt
 	}
-	if err := s.repo.SaveSystemSetting(&setting); err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "feature_availability.update", "system_setting", featureAvailabilitySettingKey, "更新功能开放配置", map[string]any{"before": before, "after": value}); err != nil {
+	if err := s.saveAdminSetting(actor, &setting, "feature_availability.update", "更新功能开放配置", before, value); err != nil {
 		return nil, err
 	}
 	return publicFeatureAvailability(&setting, value), nil

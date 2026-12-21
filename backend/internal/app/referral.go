@@ -134,10 +134,7 @@ func (s *Service) UpdateReferralSetting(actor *model.User, setting ReferralSetti
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return ReferralSetting{}, err
 	}
-	if err := s.repo.SaveSystemSetting(&record); err != nil {
-		return ReferralSetting{}, err
-	}
-	if err := s.appendAdminAudit(actor, "referral.setting.update", "setting", referralSettingKey, "更新推广中心设置", setting); err != nil {
+	if err := s.saveAdminSetting(actor, &record, "referral.setting.update", "setting", "更新推广中心设置", setting); err != nil {
 		return ReferralSetting{}, err
 	}
 	return setting, nil

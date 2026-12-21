@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	agentruntime "yingce/backend/internal/agent/runtime"
 	"yingce/backend/internal/database"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
@@ -22,6 +25,80 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestAdminRuntimePolicyAppliesAndResetsAgentLimit(t *testing.T) {
+	t.Setenv("YINGCE_AGENT_URL", "")
+	_, original := agentruntime.ProcessUsage()
+	t.Cleanup(func() { agentruntime.SetProcessLimit(original) })
+	svc, db := newSystemPerformanceTestService(t)
+	if err := db.AutoMigrate(&model.SystemSetting{}); err != nil {
+		t.Fatal(err)
+	}
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	policy := platform.DefaultRuntimePolicy()
+	policy.Task.AgentMaxSessions = 1
+	if _, err := svc.UpdateRuntimePolicySetting(admin, policy); err != nil {
+		t.Fatal(err)
+	}
+	if _, limit := agentruntime.ProcessUsage(); limit != 1 {
+		t.Fatalf("running limit after update = %d, want 1", limit)
+	}
+	if _, err := svc.ResetRuntimePolicySetting(admin); err != nil {
+		t.Fatal(err)
+	}
+	if _, limit := agentruntime.ProcessUsage(); limit != min(platform.DefaultRuntimeAgentSessions, agentruntime.ProcessHardCap()) {
+		t.Fatalf("running limit after reset = %d", limit)
+	}
+}
+
+func TestAdminAgentLimitRemoteFailureCanBeReapplied(t *testing.T) {
+	_, original := agentruntime.ProcessUsage()
+	t.Cleanup(func() { agentruntime.SetProcessLimit(original) })
+	var puts, applied atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Path == "/v1/limit" {
+			if puts.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			var request AgentSessionLimitRequest
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Error(err)
+			}
+			applied.Store(int32(request.MaxSessions))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "limit": applied.Load()})
+	}))
+	defer server.Close()
+	t.Setenv("YINGCE_AGENT_URL", server.URL)
+	t.Setenv("YINGCE_AGENT_TOKEN", strings.Repeat("t", 32))
+	svc, db := newSystemPerformanceTestService(t)
+	if err := db.AutoMigrate(&model.SystemSetting{}); err != nil {
+		t.Fatal(err)
+	}
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	policy := platform.DefaultRuntimePolicy()
+	policy.Task.AgentMaxSessions = 5
+	if _, err := svc.UpdateRuntimePolicySetting(admin, policy); authStatus(err) != http.StatusBadGateway {
+		t.Fatalf("remote apply error = %v", err)
+	}
+	if status := svc.collectAgentServices(t.Context())[0]; status.ConfiguredLimit != 5 || status.Limit == 5 || !status.NeedsReapply {
+		t.Fatalf("saved and running limits after failure = %+v", status)
+	}
+	status, err := svc.UpdateAgentSessionLimit(t.Context(), admin, 5)
+	if err != nil || status.Limit != 5 || status.NeedsReapply || puts.Load() != 2 {
+		t.Fatalf("reapply status = %+v, err = %v, attempts = %d", status, err, puts.Load())
+	}
+	policy.Task.ActiveTaskLimit++
+	if _, err := svc.UpdateRuntimePolicySetting(admin, policy); err != nil || puts.Load() != 2 {
+		t.Fatalf("unrelated policy change err = %v, attempts = %d", err, puts.Load())
+	}
+	if _, err := svc.UpdateAgentSessionLimit(t.Context(), admin, 6); err != nil || puts.Load() != 3 || applied.Load() != 6 {
+		t.Fatalf("dedicated update err = %v, attempts = %d, limit = %d", err, puts.Load(), applied.Load())
+	}
+}
+
 func TestAdminAgentStatusExplainsDeploymentHardCap(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -31,7 +108,7 @@ func TestAdminAgentStatusExplainsDeploymentHardCap(t *testing.T) {
 	t.Setenv("YINGCE_AGENT_URL", server.URL)
 	svc, _ := newSystemPerformanceTestService(t)
 	agents := svc.collectAgentServices(context.Background())
-	if len(agents) != 1 || agents[0].Limit != 2 || !strings.Contains(agents[0].StatusMessage, "部署硬上限 2") || strings.Contains(agents[0].StatusMessage, "重新保存") {
+	if len(agents) != 1 || agents[0].Limit != 2 || agents[0].NeedsReapply || !strings.Contains(agents[0].StatusMessage, "部署硬上限 2") {
 		t.Fatalf("hard cap not explained: %+v", agents)
 	}
 }
@@ -166,8 +243,11 @@ func TestClearAdminRuntimeCacheUsesRedisWhitelist(t *testing.T) {
 	}
 
 	before := svc.collectRedisPerformance(ctx)
-	if !before.Configured || !before.Connected || before.Mode != "redis" || before.Keys != int64(len(clearable)+len(preserved)) {
+	if !before.Configured || !before.Connected || before.Mode != "redis" || before.Keys == nil || *before.Keys != int64(len(clearable)+len(preserved)) {
 		t.Fatalf("redis performance = %#v", before)
+	}
+	if before.BlockedClients == nil || *before.BlockedClients != 0 || before.EvictedKeys == nil || *before.EvictedKeys != 0 {
+		t.Fatalf("missing zero counters: %+v", before)
 	}
 
 	result, err := svc.ClearAdminRuntimeCache(ctx, admin, AdminCacheClearRequest{Scope: "runtime"})
