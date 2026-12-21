@@ -1,16 +1,17 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Button, Input, Tag, Image as AntImage, Segmented } from "antd";
+import { Alert, App, Button, Input, Tag, Image as AntImage, Segmented } from "antd";
 import { Archive, Bug, CheckCircle2, Clock, Inbox, Lightbulb, ListChecks, MessageSquare, MessageSquarePlus, Paperclip, Play, RefreshCw, X } from "@/components/ui/icons";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { submitFeedback, getMyFeedbacks, uploadFeedbackAttachment, type FeedbackItem, type FeedbackType, type FeedbackAttachment } from "@/services/api/feedback";
+import { submitFeedback, uploadFeedbackAttachment, type FeedbackItem, type FeedbackType, type FeedbackAttachment } from "@/services/api/feedback";
 import type { GenerationTask } from "@/services/api/task-center";
 import { useUserStore } from "@/stores/use-user-store";
 import { currentLocale } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { FeedbackTaskPicker, feedbackTaskTitle } from "./feedback-task-picker";
+import { useFeedbackInbox } from "./use-feedback-inbox";
 
 import "./feedback-modal.css";
 
@@ -30,8 +31,7 @@ export function FeedbackModal({ open, onClose, initialTab = "submit" }: Feedback
 
     const [activeTab, setActiveTab] = useState<"submit" | "inbox">(initialTab);
     const [submitting, setSubmitting] = useState(false);
-    const [loadingInbox, setLoadingInbox] = useState(false);
-    const [myFeedbacks, setMyFeedbacks] = useState<FeedbackItem[]>([]);
+    const { activeFeedbacks, archivedFeedbacks, total, error, loading, refresh } = useFeedbackInbox(user?.id, open && activeTab === "inbox");
 
     const [content, setContent] = useState("");
     const [attachments, setAttachments] = useState<FeedbackAttachment[]>([]);
@@ -51,26 +51,6 @@ export function FeedbackModal({ open, onClose, initialTab = "submit" }: Feedback
         if (!opening) return;
         setActiveTab(initialTab);
     }, [open, initialTab]);
-
-    // Fetch user inbox
-    const fetchInbox = useCallback(async () => {
-        if (!user) return;
-        setLoadingInbox(true);
-        try {
-            const list = await getMyFeedbacks();
-            setMyFeedbacks(list);
-        } catch {
-            // Silently handle if unauthenticated or network issue
-        } finally {
-            setLoadingInbox(false);
-        }
-    }, [user]);
-
-    useEffect(() => {
-        if (open && activeTab === "inbox") {
-            void fetchInbox();
-        }
-    }, [open, activeTab, fetchInbox]);
 
     const uploadFiles = async (files: File[]) => {
         if (files.length === 0 || uploading || submitting || !user) return;
@@ -122,8 +102,6 @@ export function FeedbackModal({ open, onClose, initialTab = "submit" }: Feedback
 
     const [inboxFilter, setInboxFilter] = useState<"active" | "archived">("active");
 
-    const activeFeedbacks = myFeedbacks.filter((item) => !item.archived);
-    const archivedFeedbacks = myFeedbacks.filter((item) => item.archived);
     const displayedFeedbacks = inboxFilter === "active" ? activeFeedbacks : archivedFeedbacks;
     const countWithReply = activeFeedbacks.filter((f) => Boolean(f.adminReply)).length;
     const inboxCount = activeFeedbacks.length > 0 ? activeFeedbacks.length : archivedFeedbacks.length;
@@ -152,7 +130,7 @@ export function FeedbackModal({ open, onClose, initialTab = "submit" }: Feedback
                                 label: (
                                     <span className="feedback-tab-label">
                                         {t("account.feedback.tabInboxShort")}
-                                        {myFeedbacks.length > 0 ? <span className="feedback-tab-count">{inboxCount}</span> : null}
+                                        {total > 0 ? <span className="feedback-tab-count">{inboxCount}</span> : null}
                                         {countWithReply > 0 && activeTab !== "inbox" ? <span className="feedback-tab-dot" aria-hidden="true" /> : null}
                                     </span>
                                 ),
@@ -268,17 +246,19 @@ export function FeedbackModal({ open, onClose, initialTab = "submit" }: Feedback
                                 ]}
                                 className="bg-muted/40 text-xs"
                             />
-                            <Button size="small" icon={<RefreshCw className={cn("size-3", loadingInbox && "animate-spin")} />} onClick={() => void fetchInbox()}>
+                            <Button size="small" icon={<RefreshCw className={cn("size-3", loading && "animate-spin")} />} onClick={() => void refresh()}>
                                 {t("common.refresh")}
                             </Button>
                         </div>
 
-                        {loadingInbox && myFeedbacks.length === 0 ? (
+                        {error ? (
+                            <Alert type="error" showIcon title={error.message} />
+                        ) : loading && total === 0 ? (
                             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground text-xs gap-2">
                                 <Clock className="size-6 animate-pulse text-primary/60" />
                                 <span>{t("account.feedback.loading")}</span>
                             </div>
-                        ) : myFeedbacks.length === 0 ? (
+                        ) : total === 0 ? (
                             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground text-xs gap-2 border border-dashed rounded-xl border-border/60">
                                 <Inbox className="size-8 text-muted-foreground/40" />
                                 <span>{t("account.feedback.empty")}</span>

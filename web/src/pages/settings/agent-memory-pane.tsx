@@ -1,6 +1,7 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input } from "antd";
 import { BookMarked, Check, History, Pencil, Plus, Trash2, Undo2, X } from "@/components/ui/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { WorkspaceErrorState, WorkspaceState } from "@/components/layout/workspace-state";
@@ -26,6 +27,7 @@ import {
     type AgentMemorySection,
 } from "@/services/api/agent-memory";
 import { currentLocale, translate } from "@/i18n";
+import { useUserStore } from "@/stores/use-user-store";
 
 const ENTRY_MAX_CHARS = 400;
 
@@ -130,38 +132,22 @@ function MemoryEditor({ open, doc, onClose, onSaved }: { open: boolean; doc: Age
 function MemoryHistory({ open, onClose, onChanged }: { open: boolean; onClose: () => void; onChanged: (next: AgentMemoryDocument) => void }) {
     const { t } = useTranslation();
     const { message } = App.useApp();
-    const [revisions, setRevisions] = useState<AgentMemoryDocRevision[]>([]);
-    const [loading, setLoading] = useState(false);
+    const userId = useUserStore((state) => state.user?.id);
+    const history = useQuery({
+        queryKey: ["agent-memory", userId, "history"],
+        queryFn: ({ signal }) => listAgentMemoryRevisions(undefined, 50, signal),
+        enabled: open && !!userId,
+        staleTime: 0,
+    });
+    const revisions = history.isError ? [] : (history.data?.revisions ?? []);
     const [busyId, setBusyId] = useState<string | null>(null);
-
-    const load = useCallback(
-        async (signal?: AbortSignal) => {
-            setLoading(true);
-            try {
-                const data = await listAgentMemoryRevisions(undefined, 50, signal);
-                setRevisions(data.revisions || []);
-            } catch (error) {
-                if (!signal?.aborted) message.error(errorText(error, t("account.settings.memory.historyFailed")));
-            } finally {
-                if (!signal?.aborted) setLoading(false);
-            }
-        },
-        [message, t],
-    );
-
-    useEffect(() => {
-        if (!open) return;
-        const controller = new AbortController();
-        void load(controller.signal);
-        return () => controller.abort();
-    }, [load, open]);
 
     const undo = async (revision: AgentMemoryDocRevision) => {
         setBusyId(revision.id);
         try {
             onChanged(await undoAgentMemoryRevision(revision.id));
             message.success(t("account.settings.memory.undone"));
-            await load();
+            await history.refetch();
         } catch (error) {
             message.error(errorText(error, t("account.settings.memory.undoFailed")));
         } finally {
@@ -172,8 +158,13 @@ function MemoryHistory({ open, onClose, onChanged }: { open: boolean; onClose: (
     return (
         <AppModal open={open} title={t("account.settings.memory.historyTitle")} footer={null} onCancel={onClose} width={640}>
             <div className="thin-scrollbar max-h-[60vh] space-y-2 overflow-y-auto pt-2">
-                {loading && !revisions.length ? <div className="h-16 animate-pulse rounded-2xl bg-surface-secondary" aria-busy="true" /> : null}
-                {!loading && !revisions.length ? <p className="py-6 text-center text-caption text-muted-foreground">{t("account.settings.memory.historyEmpty")}</p> : null}
+                {history.isError ? (
+                    <WorkspaceErrorState compact title={t("account.settings.memory.historyFailed")} description={history.error.message} onRetry={() => void history.refetch()} />
+                ) : history.isPending ? (
+                    <div className="h-16 animate-pulse rounded-2xl bg-surface-secondary" aria-busy="true" />
+                ) : !revisions.length ? (
+                    <p className="py-6 text-center text-caption text-muted-foreground">{t("account.settings.memory.historyEmpty")}</p>
+                ) : null}
                 {revisions.map((revision) => (
                     <article key={revision.id} className="rounded-2xl bg-surface-secondary/80 px-4 py-3">
                         <div className="flex items-start gap-2">
@@ -204,50 +195,31 @@ function MemoryHistory({ open, onClose, onChanged }: { open: boolean; onClose: (
 export default function AgentMemoryPane({ compact = false }: { compact?: boolean }) {
     const { t } = useTranslation();
     const { message, modal } = App.useApp();
-    const [doc, setDoc] = useState<AgentMemoryDocument | null>(null);
-    const [pending, setPending] = useState<AgentMemoryDocRevision[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [loadError, setLoadError] = useState("");
+    const userId = useUserStore((state) => state.user?.id);
+    const client = useQueryClient();
+    const queryKey = ["agent-memory", userId, "document"];
+    const memory = useQuery({ queryKey, queryFn: ({ signal }) => getAgentMemory(signal), enabled: !!userId, staleTime: 0 });
+    const doc = memory.data ?? null;
+    const pendingQuery = useQuery({
+        queryKey: ["agent-memory", userId, "pending", doc?.revision, doc?.pendingCount],
+        queryFn: ({ signal }) => listAgentMemoryRevisions("pending", 20, signal),
+        enabled: !!doc?.pendingCount,
+        staleTime: 0,
+    });
+    const pending = pendingQuery.data?.revisions ?? [];
     const [savingMode, setSavingMode] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [editorOpen, setEditorOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
-    const seqRef = useRef(0);
-
-    const applyDoc = useCallback(async (next: AgentMemoryDocument) => {
-        setDoc(next);
-        if (!next.pendingCount) {
-            setPending([]);
-            return;
-        }
-        const data = await listAgentMemoryRevisions("pending", 20);
-        setPending(data.revisions || []);
-    }, []);
-
-    const load = useCallback(async () => {
-        const seq = ++seqRef.current;
-        setLoading(true);
-        try {
-            const next = await getAgentMemory();
-            if (seq !== seqRef.current) return;
-            setLoadError("");
-            await applyDoc(next);
-        } catch (error) {
-            if (seq === seqRef.current) setLoadError(errorText(error, translate("account.settings.memory.loadFailed")));
-        } finally {
-            if (seq === seqRef.current) setLoading(false);
-        }
-    }, [applyDoc]);
-
-    useEffect(() => {
-        void load();
-    }, [load]);
+    const applyDoc = (next: AgentMemoryDocument) => {
+        client.setQueryData(queryKey, next);
+    };
 
     const changeMode = async (mode: AgentMemoryMode) => {
         if (mode === doc?.mode) return;
         setSavingMode(true);
         try {
-            await applyDoc(await updateAgentMemoryMode(mode));
+            applyDoc(await updateAgentMemoryMode(mode));
             message.success(mode === "off" ? t("account.settings.memory.modeOff") : t("account.settings.memory.modeUpdated"));
         } catch (error) {
             message.error(errorText(error, t("account.settings.memory.saveFailed")));
@@ -265,8 +237,12 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
             okButtonProps: { danger: true },
             onOk: async () => {
                 const entries = doc.entries.filter((entry) => entry.id !== entryId).map((entry) => ({ id: entry.id, section: entry.section, text: entry.text }));
-                await applyDoc(await saveAgentMemory(doc.revision, entries));
-                message.success(t("account.settings.memory.deleted"));
+                try {
+                    applyDoc(await saveAgentMemory(doc.revision, entries));
+                    message.success(t("account.settings.memory.deleted"));
+                } catch (error) {
+                    message.error(errorText(error, t("account.settings.memory.saveFailed")));
+                }
             },
         });
     };
@@ -274,7 +250,7 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
     const decide = async (revision: AgentMemoryDocRevision, decision: "approve" | "reject") => {
         setBusyId(revision.id);
         try {
-            await applyDoc(await decideAgentMemoryRevision(revision.id, decision));
+            applyDoc(await decideAgentMemoryRevision(revision.id, decision));
             message.success(decision === "approve" ? t("account.settings.memory.approved") : t("account.settings.memory.statusRejected"));
         } catch (error) {
             message.error(errorText(error, t("account.settings.memory.decideFailed")));
@@ -287,11 +263,11 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
     const usageText = doc ? t("account.settings.memory.usageValue", { used: doc.charCount.toLocaleString(currentLocale()), capacity: doc.capacity.toLocaleString(currentLocale()) }) : "";
     const heading = compact ? null : <h2 className="text-[var(--fs-body-lg)] font-semibold text-foreground">{t("settings.sections.agent-memory.label")}</h2>;
 
-    if (loadError && !doc) {
+    if (memory.isError) {
         return (
             <div className="flex flex-col gap-6">
                 {heading}
-                <WorkspaceErrorState compact title={t("account.settings.memory.loadFailed")} description={loadError} onRetry={() => void load()} />
+                <WorkspaceErrorState compact title={t("account.settings.memory.loadFailed")} description={memory.error.message} onRetry={() => void memory.refetch()} />
             </div>
         );
     }
@@ -323,8 +299,10 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
                     </div>
                 ) : null}
             </div>
-            {pending.length ? (
-                <Callout tone="warning" title={t("account.settings.memory.pendingTitle", { count: pending.length })}>
+            {pendingQuery.isError ? (
+                <WorkspaceErrorState compact title={t("account.settings.memory.pendingTitle", { count: doc?.pendingCount })} description={pendingQuery.error.message} onRetry={() => void pendingQuery.refetch()} />
+            ) : pending.length ? (
+                <Callout tone="warning" title={t("account.settings.memory.pendingTitle", { count: doc?.pendingCount })}>
                     <div className="space-y-2">
                         {pending.map((revision) => (
                             <div key={revision.id} className="flex items-start gap-2">
@@ -345,7 +323,7 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
             ) : null}
 
             <div className={compact ? "thin-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto border-t border-border/60 pt-3" : "flex grow flex-col gap-4 border-t border-border/60 py-6"}>
-                {loading && !doc ? (
+                {memory.isPending ? (
                     <div className="space-y-2" aria-busy="true" aria-live="polite">
                         {[0, 1].map((index) => (
                             <div key={index} className="h-[72px] animate-pulse rounded-2xl bg-surface-secondary" />
@@ -388,8 +366,8 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
                       })
                     : null}
             </div>
-            <MemoryEditor open={editorOpen} doc={doc} onClose={() => setEditorOpen(false)} onSaved={(next) => void applyDoc(next)} />
-            <MemoryHistory open={historyOpen} onClose={() => setHistoryOpen(false)} onChanged={(next) => void applyDoc(next)} />
+            <MemoryEditor open={editorOpen} doc={doc} onClose={() => setEditorOpen(false)} onSaved={applyDoc} />
+            <MemoryHistory open={historyOpen} onClose={() => setHistoryOpen(false)} onChanged={applyDoc} />
         </div>
     );
 }

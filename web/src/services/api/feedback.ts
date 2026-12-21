@@ -65,8 +65,8 @@ export async function submitFeedback(content: string, attachments: readonly Feed
     });
 }
 
-export async function getMyFeedbacks(): Promise<FeedbackItem[]> {
-    return http.get<FeedbackItem[]>("/feedbacks/my");
+export async function getMyFeedbacks(signal?: AbortSignal): Promise<FeedbackItem[]> {
+    return http.get<FeedbackItem[]>("/feedbacks/my", { signal });
 }
 
 export async function uploadFeedbackAttachment(file: File): Promise<FeedbackAttachment> {

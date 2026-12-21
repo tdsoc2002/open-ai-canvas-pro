@@ -1,10 +1,11 @@
-import { useEffect, useState, useCallback } from "react";
-import { App, Button, Modal, Tag, Image as AntImage, Segmented } from "antd";
+import { useState } from "react";
+import { Alert, Button, Modal, Tag, Image as AntImage, Segmented } from "antd";
 import { Archive, Bug, CheckCircle2, Clock, Inbox, Lightbulb, MessageSquare, Paperclip, Play, Plus, RefreshCw } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
-import { getMyFeedbacks, type FeedbackItem, type FeedbackType, type FeedbackAttachment } from "@/services/api/feedback";
+import type { FeedbackItem, FeedbackType, FeedbackAttachment } from "@/services/api/feedback";
 import { FeedbackModal } from "@/components/feedback/feedback-modal";
+import { useFeedbackInbox } from "@/components/feedback/use-feedback-inbox";
 import { currentLocale } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useUserStore } from "@/stores/use-user-store";
@@ -12,30 +13,11 @@ import { useUserStore } from "@/stores/use-user-store";
 export function FeedbackInboxPane() {
     const { t } = useTranslation();
     const userId = useUserStore((state) => state.user?.id);
-    const [loading, setLoading] = useState(false);
-    const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
+    const { activeFeedbacks, archivedFeedbacks, total, error, loading, refresh } = useFeedbackInbox(userId);
     const [submitModalOpen, setSubmitModalOpen] = useState(false);
     const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<"active" | "archived">("active");
 
-    const loadData = useCallback(async () => {
-        setLoading(true);
-        try {
-            const list = await getMyFeedbacks();
-            setFeedbacks(list);
-        } catch {
-            // handled
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void loadData();
-    }, [loadData]);
-
-    const activeFeedbacks = feedbacks.filter((i) => !i.archived);
-    const archivedFeedbacks = feedbacks.filter((i) => i.archived);
     const displayedFeedbacks = activeTab === "active" ? activeFeedbacks : archivedFeedbacks;
 
     return (
@@ -44,7 +26,7 @@ export function FeedbackInboxPane() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
                 <h3 className="text-base font-semibold text-foreground">{t("account.settings.feedbacks.title")}</h3>
                 <div className="flex items-center gap-2">
-                    <Button size="small" icon={<RefreshCw className={cn("size-3.5", loading && "animate-spin")} />} onClick={() => void loadData()}>
+                    <Button size="small" icon={<RefreshCw className={cn("size-3.5", loading && "animate-spin")} />} onClick={() => void refresh()}>
                         {t("common.refresh")}
                     </Button>
                     <Button type="primary" size="small" icon={<Plus className="size-3.5" />} onClick={() => setSubmitModalOpen(true)}>
@@ -54,7 +36,7 @@ export function FeedbackInboxPane() {
             </div>
 
             {/* Tabs & Controls */}
-            {feedbacks.length > 0 ? (
+            {total > 0 ? (
                 <div className="flex items-center justify-between">
                     <Segmented
                         value={activeTab}
@@ -69,12 +51,14 @@ export function FeedbackInboxPane() {
             ) : null}
 
             {/* List */}
-            {loading && feedbacks.length === 0 ? (
+            {error ? (
+                <Alert type="error" showIcon title={error.message} />
+            ) : loading && total === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-muted-foreground text-xs gap-2">
                     <Clock className="size-6 animate-pulse text-primary/60" />
                     <span>{t("account.settings.feedbacks.loading")}</span>
                 </div>
-            ) : feedbacks.length === 0 ? (
+            ) : total === 0 ? (
                 <div className="flex grow flex-col items-center justify-center py-16 text-muted-foreground text-xs gap-3 rounded-2xl border border-dashed border-border/60 bg-muted/10">
                     <Inbox className="size-10 text-muted-foreground/30" />
                     <p className="text-center font-medium text-foreground">{t("account.settings.feedbacks.empty")}</p>
@@ -112,14 +96,7 @@ export function FeedbackInboxPane() {
                 </div>
             )}
 
-            <FeedbackModal
-                key={userId}
-                open={submitModalOpen}
-                onClose={() => {
-                    setSubmitModalOpen(false);
-                    void loadData();
-                }}
-            />
+            <FeedbackModal key={userId} open={submitModalOpen} onClose={() => setSubmitModalOpen(false)} />
 
             {previewVideoUrl ? (
                 <Modal open={Boolean(previewVideoUrl)} onCancel={() => setPreviewVideoUrl(null)} footer={null} width={720} destroyOnHidden title={t("account.feedback.videoPreview")} centered>

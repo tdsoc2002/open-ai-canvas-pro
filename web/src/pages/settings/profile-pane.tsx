@@ -660,22 +660,30 @@ function ConsumptionReportCard() {
                     <h4 id="profile-report-title">{t("account.settings.profile.reportTitle")}</h4>
                 </div>
             </div>
-            {query.isLoading ? (
+            {query.isPending ? (
                 <Skeleton active paragraph={{ rows: 1 }} title={false} />
+            ) : query.isError ? (
+                <Callout
+                    tone="error"
+                    role="alert"
+                    className="profile-feedback"
+                    action={
+                        <Button size="small" onClick={() => void query.refetch()}>
+                            {t("common.retry")}
+                        </Button>
+                    }
+                >
+                    {errorMessage(query.error, t("account.settings.profile.tryLater"))}
+                </Callout>
             ) : (
                 <div className="profile-report-row">
                     <span>{enabled && settings?.email ? t("account.settings.profile.reportOn", { email: settings.email }) : t("account.settings.profile.reportOff")}</span>
                     <Switch checked={enabled} loading={saving} disabled={saving || (!enabled && !settings?.emailAvailable)} aria-label={t("account.settings.profile.reportToggle")} onChange={(next) => void toggle(next)} />
                 </div>
             )}
-            {!query.isLoading && !enabled && settings && !settings.emailAvailable ? (
+            {query.isSuccess && !enabled && !settings?.emailAvailable ? (
                 <Callout tone="warning" className="profile-feedback">
                     {t("account.settings.profile.reportUnavailable")}
-                </Callout>
-            ) : null}
-            {query.isError ? (
-                <Callout tone="error" role="alert" className="profile-feedback">
-                    {errorMessage(query.error, t("account.settings.profile.reportFailed"))}
                 </Callout>
             ) : null}
         </section>
