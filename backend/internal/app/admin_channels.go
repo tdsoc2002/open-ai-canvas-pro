@@ -31,9 +31,26 @@ func (s *Service) PublicSystemChannels() ([]PublicModelChannel, error) {
 }
 
 func (s *Service) SystemChannel(id string) (*model.ModelChannel, error) {
-	channel, err := s.repo.SystemChannel(id)
+	return s.channelForRequest(s.repo.SystemChannel(id))
+}
+
+func (s *Service) systemChannelProxyURL(id string) string {
+	if id == "" || useDevTDChannel(id) {
+		return ""
+	}
+	if channel, err := s.repo.SystemChannel(id); err == nil {
+		return channel.ProxyURL
+	}
+	return ""
+}
+
+// 请求连接也用于任务绑定。复制、编辑和导出渠道仍然读取原始持久配置。
+func (s *Service) channelForRequest(channel *model.ModelChannel, err error) (*model.ModelChannel, error) {
 	if err != nil {
 		return nil, err
+	}
+	if useDevTDChannel(channel.ID) {
+		return devTDConnection(*channel)
 	}
 	if err := s.decryptSystemChannelSecrets(channel); err != nil {
 		return nil, err

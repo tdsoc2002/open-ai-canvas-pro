@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"yingce/backend/internal/model"
 )
 
 func withMediaDownloadTimeouts(t *testing.T, maxDuration, stall time.Duration) {
@@ -17,6 +19,47 @@ func withMediaDownloadTimeouts(t *testing.T, maxDuration, stall time.Duration) {
 	previousMax, previousStall := mediaDownloadMaxDuration, mediaDownloadStallTimeout
 	mediaDownloadMaxDuration, mediaDownloadStallTimeout = maxDuration, stall
 	t.Cleanup(func() { mediaDownloadMaxDuration, mediaDownloadStallTimeout = previousMax, previousStall })
+}
+
+func TestDownloadTaskMediaKeepsDevTDOnOriginalPort(t *testing.T) {
+	s, db := newMediaRecoveryTestService(t)
+	picture := mediaTestPNG(t)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected proxy or cross-port request, authenticated=%t", r.Header.Get("Authorization") != "")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer other.Close()
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer local-test-key" {
+			t.Error("missing local gateway authorization")
+		}
+		switch r.URL.Path {
+		case "/same":
+			http.Redirect(w, r, "/result.png", http.StatusFound)
+		case "/other":
+			http.Redirect(w, r, other.URL+"/result.png", http.StatusFound)
+		case "/result.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(picture)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gateway.Close()
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", gateway.Listener.Addr().String()+","+other.Listener.Addr().String())
+	t.Setenv("CANVAS_DEV_TD_CHANNEL_ID", "dev-td")
+	channel := model.ModelChannel{ID: "dev-td", Scope: model.ChannelScopeSystem, Enabled: true, ProxyURL: other.URL}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	config := providerConfig{ChannelID: channel.ID, BaseURL: gateway.URL, APIKey: "local-test-key"}
+	if _, _, err := s.downloadTaskMedia(t.Context(), config, "/same", "image", 0); err != nil {
+		t.Fatalf("same-origin redirect failed: %v", err)
+	}
+	// 两个端口分别获准直连，仍不可将本地网关凭据随重定向转给另一个端口。
+	if _, _, err := s.downloadTaskMedia(t.Context(), config, "/other", "image", 0); err == nil {
+		t.Fatal("expected cross-port redirect to fail")
+	}
 }
 
 // 慢速结果服务器：总耗时远超停滞阈值，但每段之间都有进度，必须完整下载而不是被总时限截断。

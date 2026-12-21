@@ -20,7 +20,7 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	channel, err := s.adminSystemChannel(channelID)
+	channel, err := s.channelForRequest(s.repo.AdminSystemChannel(channelID))
 	if err != nil {
 		return nil, err
 	}

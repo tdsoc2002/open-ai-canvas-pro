@@ -336,10 +336,8 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 	if metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok {
 		proxyURL = metadata.ProxyURL
 	}
-	if strings.TrimSpace(proxyURL) == "" && strings.TrimSpace(config.ChannelID) != "" {
-		if ch, err := s.repo.SystemChannel(config.ChannelID); err == nil {
-			proxyURL = ch.ProxyURL
-		}
+	if strings.TrimSpace(proxyURL) == "" {
+		proxyURL = s.systemChannelProxyURL(config.ChannelID)
 	}
 	client, err := providerOutboundClient(req.URL, mediaDownloadMaxDuration, proxyURL)
 	if err != nil {
