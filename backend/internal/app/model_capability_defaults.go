@@ -5,6 +5,7 @@ package app
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -105,9 +106,9 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 			image.MaxOutputs = 1
 		}
 	case model.ChannelInterfaceOpenAIImage:
-		// OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，
-		// 否则运行时换算会被静默跳过（见 imageSizePresetMissing），实际出图档位与所选档位不一致。
+		// 只有比例且无独立分辨率时，使用内置 1K 预设，显式像素尺寸仍保留各自的档位。
 		image.Size.Presets = openAIImageDefaultSizePresets()
+		image.Size.DefaultTier = "1k"
 	case "km-kemei-seedream":
 		image.References.MaxImages = 10
 		image.References.MaskSupported = false
@@ -150,8 +151,11 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 			image.Size = ImageSizeConfig{Parameter: "size", Values: values, Default: "2048x2048", AllowCustom: true, Presets: presets}
 			image.Resolution = ImageResolutionConfig{Supported: true, Values: []string{"1k", "1.5k", "2k"}, Default: "2k"}
 			image.MaxOutputs = 1
+		} else {
+			image.Size = volcengineImageSizes("2k", map[string][2]int{"16:9": {2560, 1440}, "9:16": {1440, 2560}, "21:9": {3024, 1296}})
 		}
 	case model.ChannelInterfaceVolcengineJiMengImage:
+		image.Size = volcengineImageSizes("1k", map[string][2]int{"21:9": {2352, 1008}})
 		image.References.MaxImages = 14
 		image.References.MaskSupported = false
 		image.Quality.Supported = false
@@ -180,6 +184,30 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 		image.MaxOutputs = 1
 	}
 	return image
+}
+
+// 方舟与即梦只有一个尺寸字段。比例沿用各自协议的默认像素，显式像素不受默认档限制。
+func volcengineImageSizes(defaultTier string, overrides map[string][2]int) ImageSizeConfig {
+	values := slices.DeleteFunc(defaultImageSizeValues(), func(value string) bool { return strings.Contains(value, ":") })
+	config := ImageSizeConfig{Parameter: "size", DefaultTier: defaultTier, Values: values, AllowCustom: true}
+	var otherTiers []ImageSizePreset
+	for _, preset := range openAIImageDefaultSizePresets() {
+		if preset.Tier != defaultTier {
+			otherTiers = append(otherTiers, preset)
+			continue
+		}
+		if dimensions, ok := overrides[preset.Ratio]; ok {
+			preset.Width, preset.Height = dimensions[0], dimensions[1]
+			preset.Size = fmt.Sprintf("%dx%d", preset.Width, preset.Height)
+			config.Values = append(config.Values, preset.Size)
+		}
+		if preset.Ratio == "1:1" {
+			config.Default = preset.Size
+		}
+		config.Presets = append(config.Presets, preset)
+	}
+	config.Presets = append(config.Presets, otherTiers...)
+	return config
 }
 
 func defaultImageSizeValues() []string {

@@ -57,11 +57,21 @@ export function editorSectionForField(name: (string | number)[]): EditorSection 
     return name[0] === "priceTiers" ? "pricing" : name[0] === "capabilityConfig" ? "capabilities" : "identity";
 }
 
+export function defaultChannelModelCapability(protocol: string | undefined, upstreamModel: string) {
+    const config = defaultModelCapabilityConfig(protocol, upstreamModel);
+    const size = config.image?.size;
+    if (protocol === "openai-image" && size?.presets?.length) {
+        // 有独立分辨率时按比例保存支持值，档位对应的像素只放在映射表中。
+        size.values = ["auto", ...new Set(size.presets.map((preset) => preset.ratio))];
+    }
+    return config;
+}
+
 export function initialChannelModelValues(item: ChannelModel | null, protocols: ModelProtocolDefinition[]): ChannelModelFormValues {
     const capability = item?.capability || "text";
     const protocol = item ? item.protocol : protocols.find((p) => p.capability === capability && p.enabled !== false)?.value;
     const upstreamModel = item?.providerModelKey || item?.modelKey || "";
-    const rawCapabilityConfig = item?.capabilityConfig || defaultModelCapabilityConfig(protocol, upstreamModel);
+    const rawCapabilityConfig = item?.capabilityConfig || defaultChannelModelCapability(protocol, upstreamModel);
     let capabilityConfig =
         capability === "audio"
             ? undefined
@@ -78,12 +88,7 @@ export function initialChannelModelValues(item: ChannelModel | null, protocols: 
     }
     const definitions = target?.imageParameters;
     if (capabilityConfig?.image && capability === "image" && (definitions || capabilityConfig.image.parameters || standardImageSizeEncoding(target?.create))) {
-        const image = capabilityConfig.image;
-        if (!item?.capabilityConfig?.image && protocol === "openai-image" && image.size.presets?.length) {
-            image.size.defaultTier = "1k";
-            image.size.values = ["auto", ...new Set(image.size.presets.map((preset) => preset.ratio))];
-        }
-        capabilityConfig = { ...capabilityConfig, image: resolveImageParameters(image, definitions || [], upstreamModel, protocol, target?.create) };
+        capabilityConfig = { ...capabilityConfig, image: resolveImageParameters(capabilityConfig.image, definitions || [], upstreamModel, protocol, target?.create) };
     }
     return {
         modelKey: item?.modelKey || "",
@@ -120,7 +125,7 @@ export function changeChannelModelCapability(values: ChannelModelFormValues, pro
     const capability = values.capability;
     const protocol = protocols.find((p) => p.value === values.protocol && p.capability === capability && p.enabled !== false)?.value || protocols.find((p) => p.capability === capability && p.enabled !== false)?.value;
     const upstreamModel = values.providerModelKey?.trim() || values.modelKey.trim();
-    const capabilityConfig = capability === "audio" ? undefined : defaultModelCapabilityConfig(protocol, upstreamModel);
+    const capabilityConfig = capability === "audio" ? undefined : defaultChannelModelCapability(protocol, upstreamModel);
     const definitions = protocols.find((p) => p.value === protocol)?.imageParameters;
     if (capabilityConfig?.image && definitions && (!definitions.length || definitions.some((field) => imageParameterAppliesTo(field, upstreamModel)))) {
         capabilityConfig.image.parameters = [];
@@ -155,7 +160,7 @@ export function changeChannelModelProtocol(values: ChannelModelFormValues, proto
         ...values,
         protocol,
         protocolRelease: protocols.find((p) => p.value === protocol)?.releases?.find((release) => release.current)?.sha256,
-        capabilityConfig: values.capability === "audio" ? undefined : (!changingUpscaleProtocol && values.capabilityConfig) || defaultModelCapabilityConfig(protocol, values.providerModelKey?.trim() || values.modelKey.trim()),
+        capabilityConfig: values.capability === "audio" ? undefined : (!changingUpscaleProtocol && values.capabilityConfig) || defaultChannelModelCapability(protocol, values.providerModelKey?.trim() || values.modelKey.trim()),
     };
     const resolved = updateChannelModelUpstreamCapabilities(next, protocols);
     if (values.capability === "image" && resolved.capabilityConfig?.image?.parameters && !values.capabilityConfig?.image?.parameters) {

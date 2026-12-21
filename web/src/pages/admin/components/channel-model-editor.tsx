@@ -22,6 +22,7 @@ import { priceSelectorIssues } from "./channel-model-templates";
 import {
     changeChannelModelCapability,
     changeChannelModelProtocol,
+    defaultChannelModelCapability,
     editorSectionForField,
     initialChannelModelValues,
     opensModelParameters,
@@ -67,6 +68,7 @@ export function ChannelModelEditor({
     const dirtyRef = useRef(false);
     const explicitProtocol = useRef(false);
     const preserveTemplateCapability = useRef(false);
+    const useImageDefaults = useRef(!editing && !draftValues);
     const [protocolSuggestion, setProtocolSuggestion] = useState<ChannelProtocolSuggestion>();
     const [suggestionError, setSuggestionError] = useState("");
     const modelCapability = Form.useWatch("capability", form);
@@ -93,11 +95,21 @@ export function ChannelModelEditor({
         value: capabilityConfig,
         onChange: (next: ModelCapabilityConfig) => {
             dirtyRef.current = true;
+            useImageDefaults.current = false;
             form.setFieldValue("capabilityConfig", { ...next, mediaTransport: form.getFieldValue(["capabilityConfig", "mediaTransport"]) });
         },
     };
     const busy = saving || testing;
     const selectorIssues = modelCapability ? priceSelectorIssues({ capability: modelCapability, protocol: modelProtocol, capabilityConfig, priceTiers, protocols }) : [];
+
+    function currentModelValues(protocol?: string): FormValues {
+        const values = form.getFieldsValue(true);
+        const target = protocol || values.protocol;
+        if (!useImageDefaults.current || values.capability !== "image" || !target) return values;
+        // 新增模型时，首个候选协议的默认配置不能覆盖实际选择的协议与型号。
+        const defaults = defaultChannelModelCapability(target, values.providerModelKey?.trim() || values.modelKey.trim());
+        return { ...values, capabilityConfig: { ...values.capabilityConfig, version: defaults.version, image: defaults.image } };
+    }
 
     useEffect(() => {
         // 复制草稿保留预填协议，但预填本身不构成新的明确选择事件。
@@ -117,7 +129,7 @@ export function ChannelModelEditor({
                 }
                 setProtocolSuggestion(suggestion);
                 if (definition && (suggestion.source === "selection" || suggestion.source === "history")) {
-                    const current = form.getFieldsValue(true);
+                    const current = currentModelValues(definition.value);
                     const next = changeChannelModelProtocol(current, definition.value, protocols);
                     form.setFieldValue("protocol", definition.value);
                     form.setFieldValue("protocolRelease", next.protocolRelease);
@@ -148,6 +160,7 @@ export function ChannelModelEditor({
         if (changed.capability) {
             explicitProtocol.current = false;
             preserveTemplateCapability.current = false;
+            useImageDefaults.current = true;
             setProtocolSuggestion(undefined);
             replaceChannelModelFormValues(form, changeChannelModelCapability(form.getFieldsValue(true), protocols));
             setConfigurationChanged(true);
@@ -155,22 +168,22 @@ export function ChannelModelEditor({
             explicitProtocol.current = true;
             preserveTemplateCapability.current = false;
             setProtocolSuggestion(undefined);
-            replaceChannelModelFormValues(form, changeChannelModelProtocol(form.getFieldsValue(true), changed.protocol, protocols));
+            replaceChannelModelFormValues(form, changeChannelModelProtocol(currentModelValues(changed.protocol), changed.protocol, protocols));
             setConfigurationChanged(true);
         } else if (changed.protocolRelease) {
-            const values = form.getFieldsValue(true);
+            const values = currentModelValues();
             const next = updateChannelModelUpstreamCapabilities(values, protocols);
             form.setFieldValue("capabilityConfig", next.capabilityConfig);
             setConfigurationChanged(true);
         } else if (changed.providerModelKey !== undefined || changed.modelKey !== undefined) {
-            const values = form.getFieldsValue(true);
+            const values = currentModelValues();
             const upstream = normalizeUpstreamModelKey(values.providerModelKey || values.modelKey);
             if (!values.channelLabel?.trim() || values.channelLabel.trim() === previousUpstream.current) {
                 form.setFieldValue("channelLabel", upstream);
             }
             previousUpstream.current = upstream;
             const next = updateChannelModelUpstreamCapabilities(values, protocols);
-            if (next !== values) {
+            if (next.capabilityConfig !== form.getFieldValue("capabilityConfig")) {
                 form.setFieldValue("capabilityConfig", next.capabilityConfig);
                 setConfigurationChanged(true);
             }
@@ -503,6 +516,7 @@ export function ChannelModelEditor({
                                                 onApplied={() => {
                                                     dirtyRef.current = true;
                                                     preserveTemplateCapability.current = true;
+                                                    useImageDefaults.current = false;
                                                 }}
                                             />
                                         }

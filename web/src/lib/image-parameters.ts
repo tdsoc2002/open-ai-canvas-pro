@@ -323,6 +323,11 @@ export function resolveImageParameters(profile: ImageCapabilityConfig, definitio
                 enabled = profile.size.parameter !== "none";
                 values = profile.size.values;
                 initial = profile.size.default;
+                if (definition.encoding === "pixels" && !profile.resolution.supported && profile.size.defaultTier) {
+                    const aliases = new Map(profile.size.presets?.filter((preset) => preset.tier === profile.size.defaultTier && profile.size.values.includes(preset.size)).map((preset) => [preset.ratio, preset.size]));
+                    initial = aliases.get(profile.size.default) ?? initial;
+                    values = values.filter((value) => !aliases.has(value));
+                }
                 break;
             case "quality":
                 enabled = profile.quality.supported;

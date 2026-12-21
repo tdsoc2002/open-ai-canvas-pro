@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ImageParameterSizeEditor } from "../src/components/image-parameter-fields";
 import { imageParameterRequest, projectImageParameters, resolveImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter } from "../src/lib/image-parameters";
 import { IMAGE_RATIOS, imagePresetForRatio, imageSizeConfigWithPresets } from "../src/lib/image-size-presets";
-import { defaultImageCapabilityConfig, type ImageCapabilityConfig } from "../src/lib/model-capabilities";
+import { defaultImageCapabilityConfig, modelCapabilityConfigFor, type ImageCapabilityConfig } from "../src/lib/model-capabilities";
 import { projectLogicalCapability } from "../src/lib/user-session";
 import { capabilitySpecFromChannelModel } from "../src/pages/admin/logical-models/model-routing-capabilities";
 import type { ChannelModel } from "../src/services/api/wallet";
@@ -12,6 +12,38 @@ const definitions: ImageParameter[] = [
     { name: "size", label: "画幅", type: "string", encoding: "pixels" },
     { name: "imageResolution", label: "分辨率", type: "string" },
 ];
+
+test("即梦与方舟仅将比例换算到各自默认尺寸，保留显式像素和管理员自定义配置", () => {
+    for (const [protocol, model, square, wide, extraWide] of [
+        ["volcengine-jimeng-image", "jimeng_seedream46_cvtob", "1024x1024", "1824x1024", "2352x1008"],
+        ["volcengine-ark-image", "doubao-seedream-4-0-250828", "2048x2048", "2560x1440", "3024x1296"],
+        ["volcengine-ark-agent-plan-image", "doubao-seedream-4-5-251128", "2048x2048", "2560x1440", "3024x1296"],
+    ] as const) {
+        const original = defaultImageCapabilityConfig(protocol, model);
+        const profile = resolveImageParameters(original, [], model, protocol, protocol === "volcengine-jimeng-image" ? "/" : "/api/v3/images/generations");
+        expect(profile.size.parameter).toBe("size");
+        expect(profile.size.default).toBe(square);
+        expect(profile.resolution.supported).toBe(false);
+        for (const [size, expected] of Object.entries({ "1:1": square, "16:9": wide, "21:9": extraWide, "1024x1024": "1024x1024", "2752x1536": "2752x1536", "3840x2160": "3840x2160" })) {
+            expect(imageParameterRequest(profile, { size }, true).size).toBe(expected);
+        }
+        const custom: ImageCapabilityConfig = { ...original, size: { parameter: "size", default: "1536x1536", values: ["1536x1536"], allowCustom: false } };
+        const channels = [{ id: "channel", models: [model], modelCosts: [{ model, protocol, capabilityConfig: { version: 1, image: custom } }] }];
+        expect(modelCapabilityConfigFor({ channels }, model).image?.size).toEqual(custom.size);
+    }
+});
+
+test("内置像素模型的默认比例与明确尺寸不会形成重复选择", () => {
+    const original = defaultImageCapabilityConfig("openai-image", "gpt-image-1");
+    const profile = resolveImageParameters(original, [definitions[0]], "gpt-image-1");
+    expect(profile.size.default).toBe("1024x1024");
+    expect(profile.size.values).not.toContain("1:1");
+    for (const size of ["1024x1024", "2048x2048", "2880x2880"]) {
+        expect(profile.size.values).toContain(size);
+        expect(imageParameterRequest(profile, { size }, true).size).toBe(size);
+    }
+    expect(original.size.values).toContain("1:1");
+});
 
 function change(profile: ImageCapabilityConfig, name: string, patch: Partial<ImageParameter>, declared = definitions) {
     return updateImageParameterSchema(

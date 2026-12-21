@@ -374,6 +374,21 @@ const defaultImageSizes = [
     "2160x3840",
 ];
 
+function volcengineImageSizes(defaultTier: "1k" | "2k", overrides: Record<string, [number, number]>): ImageCapabilityConfig["size"] {
+    const values = defaultImageSizes.filter((value) => !value.includes(":"));
+    const tiers = [defaultTier, ...IMAGE_RESOLUTIONS.filter((tier) => tier !== defaultTier)];
+    const presets = tiers.flatMap((tier) =>
+        IMAGE_RATIOS.map((ratio) => {
+            if (tier !== defaultTier || !overrides[ratio]) return imagePresetForRatio(tier, ratio);
+            const [width, height] = overrides[ratio];
+            const size = `${width}x${height}`;
+            values.push(size);
+            return { tier, ratio, width, height, size };
+        }),
+    );
+    return { parameter: "size", defaultTier, values, default: imagePresetForRatio(defaultTier, "1:1").size, allowCustom: true, presets };
+}
+
 const MEDIAKIT_IMAGE_UPSCALE_PROTOCOLS = ["volcengine-mediakit-enhance-image-standard", "volcengine-mediakit-enhance-image-professional", "volcengine-mediakit-enhance-image-max"];
 
 export function isMediaKitImageUpscaleProtocol(protocol?: ModelProtocol) {
@@ -503,14 +518,16 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
             image.size = { parameter: "size", values: presets.map((preset) => preset.size), default: "2048x2048", allowCustom: true, presets };
             image.resolution = { supported: true, values: ["1k", "1.5k", "2k"], default: "2k" };
             image.maxOutputs = 1;
+        } else {
+            image.size = volcengineImageSizes("2k", { "16:9": [2560, 1440], "9:16": [1440, 2560], "21:9": [3024, 1296] });
         }
     }
     if (protocol === "openai-image") {
-        // OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，
-        // 否则运行时换算会被静默跳过，实际出图档位与所选档位不一致。取值来自本地唯一那张比例表。
+        image.size.defaultTier = "1k";
         image.size.presets = IMAGE_RESOLUTIONS.flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
     }
     if (protocol === "volcengine-jimeng-image") {
+        image.size = volcengineImageSizes("1k", { "21:9": [2352, 1008] });
         image.references.maxImages = 14;
         image.references.maskSupported = false;
         image.quality.supported = false;
@@ -822,8 +839,7 @@ export function modelCapabilityConfigFor(
                   ...fallback.image!,
                   ...configuredImage,
                   size: {
-                      ...fallback.image!.size,
-                      ...configuredSize,
+                      ...(configuredSize ?? fallback.image!.size),
                       values,
                       default: defaultValue,
                       allowCustom,

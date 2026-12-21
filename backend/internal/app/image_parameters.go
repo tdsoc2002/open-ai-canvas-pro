@@ -122,6 +122,19 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 			case "size":
 				enabled = image.Size.Parameter != "none"
 				values, initial = image.Size.Values, image.Size.Default
+				// 无独立档位时，省略已由同一组像素选项表达的比例别名。保留只声明比例的模型。
+				if p.Encoding == "pixels" && !image.Resolution.Supported && image.Size.DefaultTier != "" {
+					aliases := make(map[string]string)
+					for _, preset := range image.Size.Presets {
+						if preset.Tier == image.Size.DefaultTier && slices.Contains(values, preset.Size) {
+							aliases[preset.Ratio] = preset.Size
+						}
+					}
+					if size := aliases[initial]; size != "" {
+						initial = size
+					}
+					values = slices.DeleteFunc(slices.Clone(values), func(value string) bool { return aliases[value] != "" })
+				}
 			case "imageResolution":
 				enabled = image.Resolution.Supported
 				values, initial = image.Resolution.Values, image.Resolution.Default

@@ -393,6 +393,82 @@ func TestImageParametersDisabledResolutionUsesDefaultAndPreservesGroups(t *testi
 	}
 }
 
+func TestOpenAIImageDefaultSizeAndExplicitPixels(t *testing.T) {
+	md := imageParameterTestAdapter(t, "openai-images", "openai-image").Metadata()
+	profile := DefaultModelCapabilityConfigForModel("openai-image", "gpt-image-1")
+	image := profile.Image
+	if err := resolveImageCapabilityParameters(image, md.ImageParameters, "gpt-image-1", md.Create); err != nil {
+		t.Fatal(err)
+	}
+	projectImageParameters(image)
+	if err := validateImageSizePresetRequirement("image", "openai-image", profile); err != nil {
+		t.Fatal(err)
+	}
+	if image.Size.Default != "1024x1024" || containsCapabilityString(image.Size.Values, "1:1") {
+		t.Fatalf("ambiguous default size: %s %v", image.Size.Default, image.Size.Values)
+	}
+	for input, want := range map[string]string{"": "1024x1024", "1:1": "1024x1024", "4:3": "1360x1024", "1024x1024": "1024x1024", "2048x2048": "2048x2048", "2880x2880": "2880x2880"} {
+		config := providerConfig{InterfaceType: "openai-image", Size: input}
+		if err := applyImageParameterValues(&config, image); err != nil || config.Size != want {
+			t.Errorf("%q: got %q, want %q, err %v", input, config.Size, want, err)
+		}
+	}
+}
+
+func TestVolcengineImageDefaultSizesReachPlugin(t *testing.T) {
+	registry := loadOfficialFallbackRegistry()
+	for _, tc := range []struct {
+		provider, model, square, landscape, portrait, wide string
+	}{
+		{"volcengine-jimeng-image", "jimeng_seedream46_cvtob", "1024x1024", "1824x1024", "1024x1824", "2352x1008"},
+		{"volcengine-ark-image", "doubao-seedream-4-0-250828", "2048x2048", "2560x1440", "1440x2560", "3024x1296"},
+		{"volcengine-ark-agent-plan-image", "doubao-seedream-4-5-251128", "2048x2048", "2560x1440", "1440x2560", "3024x1296"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			defaults := DefaultModelCapabilityConfigForModel(tc.provider, tc.model)
+			profile, err := NormalizeModelCapabilityConfigForModel("image", tc.provider, tc.model, defaults, registry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := validateImageSizePresetRequirement("image", tc.provider, profile); err != nil {
+				t.Fatal(err)
+			}
+			adapter, ok := registry.Resolve(tc.provider)
+			if !ok {
+				t.Fatal("missing official image plugin")
+			}
+			if profile.Image.Resolution.Supported || profile.Image.Size.Parameter != "size" {
+				t.Fatal("expected a single pixel size field")
+			}
+			for input, want := range map[string]string{
+				"": tc.square, "1:1": tc.square, "16:9": tc.landscape, "9:16": tc.portrait, "21:9": tc.wide,
+				"1024x1024": "1024x1024", "2752x1536": "2752x1536", "3840x2160": "3840x2160",
+			} {
+				config := providerConfig{InterfaceType: tc.provider, Model: tc.model, Size: input}
+				if err := applyImageParameterValues(&config, profile.Image); err != nil {
+					t.Fatalf("input %q: %v", input, err)
+				}
+				request := protocolRequestFromInput(canvasGenerationInput{Mode: "image", Prompt: "sunset", Config: config})
+				spec, err := adapter.BuildCreate(t.Context(), protocol.RequestContext{Request: request})
+				if err != nil {
+					t.Fatalf("input %q: %v", input, err)
+				}
+				body, ok := spec.Body.(map[string]any)
+				if !ok {
+					t.Fatalf("unexpected body type %T", spec.Body)
+				}
+				got := body["size"]
+				if tc.provider == "volcengine-jimeng-image" {
+					got = stringValue(body["width"]) + "x" + stringValue(body["height"])
+				}
+				if got != want {
+					t.Errorf("input %q: outbound size = %v, want %v", input, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestImageParametersDisabledResolutionRejectsAmbiguousPixels(t *testing.T) {
 	profile := DefaultModelCapabilityConfigForModel("opaque-provider", "opaque-model")
 	profile.Image.Parameters = []protocol.ImageParameter{{Name: "size", Label: "Frame", Type: "string", Values: []any{"1:1"}, Default: "1:1", Binding: "aspectRatio", Encoding: "pixels"}}

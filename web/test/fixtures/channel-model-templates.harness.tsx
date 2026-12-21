@@ -766,6 +766,83 @@ test("完整模型编辑器：手动选择优先于待返回建议，保存明�
     }
 });
 
+for (const suggested of [false, true]) {
+    test(`完整模型编辑器：新增图片模型按目标协议初始化画幅（建议协议 ${suggested}）`, async () => {
+        const protocol = "volcengine-jimeng-image";
+        const catalog = [...protocols, { ...protocols[0], value: protocol, label: "即梦", create: "POST /", imageParameters: undefined }];
+        const fixture = await mountEditor(null, catalog);
+        try {
+            await inputValue('input[id="modelKey"]', "jimeng_seedream46_cvtob");
+            const imageCapability = [...document.querySelectorAll("label.ant-segmented-item")].find((item) => item.textContent === "图片")!.querySelector("input") as HTMLInputElement;
+            await act(async () => imageCapability.click());
+            if (suggested) {
+                await act(async () => fixture.suggestions.at(-1)!.resolve({ protocol, source: "selection", candidates: [protocol] }));
+            } else {
+                await act(async () => (document.querySelector(`.choice-browser input[value="${protocol}"]`) as HTMLInputElement).click());
+            }
+            await click("添加模型");
+            expect(fixture.saves).toHaveLength(1);
+            expect(fixture.saves[0]).toMatchObject({ protocol, protocolSelectionExplicit: !suggested });
+            const image = fixture.saves[0].capabilityConfig!.image!;
+            expect(image.size.presets).toHaveLength(30);
+            expect(image.size.presets).toContainEqual(expect.objectContaining({ tier: "1k", ratio: "21:9", size: "2352x1008" }));
+            expect(image.references.maxImages).toBe(14);
+        } finally {
+            await fixture.close();
+        }
+    });
+}
+
+test("先选 OpenAI 图片协议再输入模型名，提交的全部映射都有对应的比例选项", async () => {
+    const fixture = await mountEditor(null, [{ ...protocols[0], value: "other-image", label: "其他图片协议" }, ...protocols]);
+    try {
+        const imageCapability = [...document.querySelectorAll("label.ant-segmented-item")].find((item) => item.textContent === "图片")!.querySelector("input") as HTMLInputElement;
+        await act(async () => imageCapability.click());
+        await act(async () => (document.querySelector('.choice-browser input[value="openai-image"]') as HTMLInputElement).click());
+        await inputValue('input[id="modelKey"]', "gpt-image-2");
+        await click("添加模型");
+        expect(fixture.saves).toHaveLength(1);
+        const { size } = fixture.saves[0].capabilityConfig.image;
+        expect(size.presets).toHaveLength(30);
+        expect(size.values).toContain("4:5");
+        expect(size.values).toContain("5:4");
+        expect(size.values).toEqual(["auto", ...new Set(size.presets.map((preset: { ratio: string }) => preset.ratio))]);
+    } finally {
+        await fixture.close();
+    }
+});
+
+test("编辑方舟单档尺寸不会重复追加其他档位，切换兼容协议保留改动", async () => {
+    const catalog = ["volcengine-ark-agent-plan-image", "volcengine-ark-image"].map((value) => ({
+        ...protocols[0],
+        value,
+        label: value,
+        create: "POST /v3/images/generations",
+        imageParameters: undefined,
+    }));
+    const fixture = await mountEditor(null, [...protocols, ...catalog]);
+    try {
+        await inputValue('input[id="modelKey"]', "doubao-seedream-4-5-251128");
+        const imageCapability = [...document.querySelectorAll("label.ant-segmented-item")].find((item) => item.textContent === "图片")!.querySelector("input") as HTMLInputElement;
+        await act(async () => imageCapability.click());
+        await act(async () => (document.querySelector('.choice-browser input[value="volcengine-ark-agent-plan-image"]') as HTMLInputElement).click());
+        await tab("能力与参数");
+        expect(document.querySelector(".image-size-mappings summary")?.textContent).toContain("30 项映射");
+        await inputValue('input[aria-label="21:9 宽度像素"]', "2912");
+        await inputValue('input[aria-label="21:9 高度像素"]', "1248");
+        expect(document.querySelector(".image-size-mappings summary")?.textContent).toContain("30 项映射");
+        await tab("基本信息");
+        await act(async () => (document.querySelector('.choice-browser input[value="volcengine-ark-image"]') as HTMLInputElement).click());
+        await click("添加模型");
+        expect(fixture.saves).toHaveLength(1);
+        const presets = fixture.saves[0].capabilityConfig.image.size.presets;
+        expect(presets).toHaveLength(30);
+        expect(presets).toContainEqual(expect.objectContaining({ tier: "2k", ratio: "21:9", size: "2912x1248" }));
+    } finally {
+        await fixture.close();
+    }
+});
+
 test("完整模型编辑器：能力模板应用和撤销均不记录明确协议选择", async () => {
     for (const undo of [false, true]) {
         const fixture = await mountEditor(null, protocols);

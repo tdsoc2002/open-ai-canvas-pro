@@ -487,8 +487,10 @@ export function ImageParameterSizeEditor({
         );
     const updateSize = (size: ImageCapabilityConfig["size"]) => {
         if (!grouped) {
-            const retained = (profile.size.presets || []).filter((p) => p.tier !== (singleTier ?? ""));
-            const merged = imageSizeConfigWithPresets(profile, [...retained, ...(size.presets || [])]);
+            const tier = singleTier ?? "";
+            const retained = (profile.size.presets || []).filter((p) => p.tier !== tier);
+            const edited = (size.presets || []).filter((p) => p.tier === tier);
+            const merged = imageSizeConfigWithPresets(profile, [...retained, ...edited]);
             onChange(updateImageParameterSize(profile, { ...merged, default: size.default, defaultTier: singleTier }));
         } else onChange(updateImageParameterSize(profile, size));
     };
