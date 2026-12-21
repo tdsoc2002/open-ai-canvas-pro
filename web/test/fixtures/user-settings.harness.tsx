@@ -46,6 +46,12 @@ const settle = () =>
     });
 const button = (label: string) => [...document.querySelectorAll("button")].find((el) => el.textContent?.replace(/\s/g, "") === label)!;
 
+async function waitForText(read: () => string | null | undefined, value: string) {
+    const deadline = Date.now() + 1500;
+    while (!read()?.includes(value) && Date.now() < deadline) await settle();
+    expect(read()).toContain(value);
+}
+
 async function renderSettings(pane: ReactNode) {
     await act(async () =>
         root.render(
@@ -148,20 +154,18 @@ test("长期记忆正文可读时，待确认请求失败提供重试且成功�
     };
 
     await renderSettings(<AgentMemoryPane />);
+    const memory = () => host.textContent;
+    await waitForText(memory, "待确认建议读取失败");
     expect(host.textContent).toContain("已有偏好");
-    expect(host.textContent).toContain("待确认建议读取失败");
     await act(async () => button("重新加载").click());
-    await settle();
-    expect(host.textContent).toContain("新增偏好建议");
+    await waitForText(memory, "新增偏好建议");
     await act(async () => button("采纳").click());
-    await settle();
+    await waitForText(memory, "新偏好已保存");
     expect(host.textContent).not.toContain("新增偏好建议");
-    expect(host.textContent).toContain("新偏好已保存");
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="记忆修改历史"]')!.click());
-    await settle();
-    const history = document.querySelector('[role="dialog"]');
-    expect(history?.textContent).toContain("历史接口异常");
-    expect(history?.textContent).not.toContain("还没有修改记录");
+    const history = () => document.querySelector('[role="dialog"]')?.textContent;
+    await waitForText(history, "历史接口异常");
+    expect(history()).not.toContain("还没有修改记录");
 });
 
 test("删除长期记忆失败明确报错并保留正文，重试成功才移除", async () => {
