@@ -56,19 +56,29 @@ func TestDownloadTaskMediaFinishesSlowButSteadyUpstream(t *testing.T) {
 	}
 }
 
-// 上游发出响应头和部分内容后不再传输：按停滞放弃，错误可重试，且不必等满总时限。
 func TestDownloadTaskMediaStopsStalledUpstreamAsRetryable(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
-	withMediaDownloadTimeouts(t, 10*time.Second, 200*time.Millisecond)
+	t.Run("before-headers", func(t *testing.T) {
+		checkStalledMediaDownload(t, nil)
+	})
+	t.Run("partial-body", func(t *testing.T) {
+		checkStalledMediaDownload(t, mediaTestPNG(t)[:8])
+	})
+}
+
+func checkStalledMediaDownload(t *testing.T, prefix []byte) {
+	t.Helper()
+	// 看门狗从发起请求前开始计时。为本地 HTTP 建连留出时间，避免半文件场景提前在响应头前超时。
+	withMediaDownloadTimeouts(t, 10*time.Second, time.Second)
 	s, _ := newMediaRecoveryTestService(t)
-	picture := mediaTestPNG(t)
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Content-Length", "4096")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(picture[:8])
-		w.(http.Flusher).Flush()
+		if len(prefix) > 0 {
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Content-Length", "4096")
+			_, _ = w.Write(prefix)
+			w.(http.Flusher).Flush()
+		}
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -89,8 +99,17 @@ func TestDownloadTaskMediaStopsStalledUpstreamAsRetryable(t *testing.T) {
 		t.Fatalf("stalled download waited for the total deadline: %s", elapsed)
 	}
 	entries, err := os.ReadDir(filepath.Join(s.dataDir, "media-staging"))
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("partial staging file left behind: %d %v", len(entries), err)
+	if len(prefix) == 0 {
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected staging directory before response headers: %v", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("expected partial download to reach staging: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("partial staging files left behind: %d", len(entries))
 	}
 }
 
