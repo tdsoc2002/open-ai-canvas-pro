@@ -234,10 +234,17 @@ func TestLatestProviderRequestIDsForTasksReturnsNewestPerTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.ApiCallLog{}); err != nil {
+	if err := db.AutoMigrate(&model.ApiCallLog{}, &model.Task{}); err != nil {
 		t.Fatal(err)
 	}
 	base := time.Now().Add(-time.Hour)
+	if err := db.Create(&[]model.Task{
+		{ID: "task-1"}, {ID: "task-2"}, {ID: "task-3"}, {ID: "stream"}, {ID: "media"},
+		{ID: "paid", RouteRun: 2, BillingOrderID: "current", StartedAt: &base},
+		{ID: "free", RouteRun: 2, StartedAt: &base},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, log := range []model.ApiCallLog{
 		{ID: "old-task-1", TaskID: "task-1", RequestKind: "create", ProviderRequestID: "provider-old", CreatedAt: base},
 		{ID: "new-task-1", TaskID: "task-1", RequestKind: "create", ProviderRequestID: "provider-new", CreatedAt: base.Add(2 * time.Minute)},
@@ -245,12 +252,19 @@ func TestLatestProviderRequestIDsForTasksReturnsNewestPerTask(t *testing.T) {
 		{ID: "empty", TaskID: "task-3", RequestKind: "create", CreatedAt: base},
 		{ID: "poll", TaskID: "task-1", RequestKind: "poll", ProviderRequestID: "trace", CreatedAt: base.Add(3 * time.Minute)},
 		{ID: "upload", TaskID: "task-3", RequestKind: "upload", ProviderRequestID: "asset", CreatedAt: base.Add(time.Minute)},
+		{ID: "paid-current", TaskID: "paid", BillingOrderID: "current", RequestKind: "create", ProviderRequestID: "paid-ok", StartedAt: base, CreatedAt: base},
+		{ID: "paid-late", TaskID: "paid", BillingOrderID: "other", RequestKind: "create", ProviderRequestID: "paid-old", StartedAt: base, CreatedAt: base.Add(time.Second)},
+		{ID: "free-current", TaskID: "free", RequestKind: "create", ProviderRequestID: "free-ok", StartedAt: base, CreatedAt: base},
+		{ID: "free-late", TaskID: "free", RequestKind: "create", ProviderRequestID: "free-old", StartedAt: base.Add(-time.Minute), CreatedAt: base.Add(time.Second)},
+		{ID: "stream", TaskID: "stream", RequestKind: "create", ProviderRequestID: "accepted", Status: model.ApiCallStatusFailed, StatusCode: 200, ProviderStatus: "failed", CreatedAt: base},
+		{ID: "limited", TaskID: "stream", RequestKind: "create", ProviderRequestID: "diagnostic", Status: model.ApiCallStatusFailed, StatusCode: 429, CreatedAt: base.Add(time.Second)},
+		{ID: "media", TaskID: "media", RequestKind: "create", ProviderRequestID: "polled", Status: model.ApiCallStatusFailed, StatusCode: 503, PollCount: 1, CreatedAt: base},
 	} {
 		if err := db.Create(&log).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	ids, err := New(db).LatestProviderRequestIDsForTasks([]string{"task-1", "task-2", "task-3"})
+	ids, err := New(db).LatestProviderRequestIDsForTasks([]string{"task-1", "task-2", "task-3", "paid", "free", "stream", "media"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +274,9 @@ func TestLatestProviderRequestIDsForTasksReturnsNewestPerTask(t *testing.T) {
 	if _, ok := ids["task-3"]; ok {
 		t.Fatalf("empty provider ID should be omitted: %#v", ids)
 	}
-	if id, err := New(db).LatestProviderRequestIDForTask("task-1"); err != nil || id != ids["task-1"] {
-		t.Fatalf("single recovery ID = %q, err=%v", id, err)
+	for taskID, want := range map[string]string{"task-1": "provider-new", "paid": "paid-ok", "free": "free-ok", "stream": "accepted", "media": "polled"} {
+		if id, err := New(db).LatestProviderRequestIDForTask(taskID); err != nil || id != want || ids[taskID] != want {
+			t.Errorf("%s recovery IDs = %q, %q, want %q, err=%v", taskID, id, ids[taskID], want, err)
+		}
 	}
 }

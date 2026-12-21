@@ -120,13 +120,16 @@ func (r *Repository) BillingOrdersByIDs(ids []string) (map[string]model.BillingO
 	return result, nil
 }
 
-func (r *Repository) BillingOrdersByTaskIDs(userID string, taskIDs []string) (map[string]model.BillingOrder, error) {
+func (r *Repository) BillingOrdersByTaskIDs(userID string, taskIDs []string, orderIDs ...string) (map[string]model.BillingOrder, error) {
 	result := make(map[string]model.BillingOrder, len(taskIDs))
 	if len(taskIDs) == 0 {
 		return result, nil
 	}
 	var orders []model.BillingOrder
 	query := r.db.Where("task_id IN ?", taskIDs)
+	if len(orderIDs) > 0 {
+		query = query.Where("id IN ?", orderIDs)
+	}
 	if membershipID, team := model.TeamAgentMembershipID(userID); team {
 		query = query.Where("membership_id = ?", membershipID)
 	} else {

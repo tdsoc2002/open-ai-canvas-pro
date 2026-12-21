@@ -66,7 +66,7 @@ func TestTaskLeaseFencesExpiredAndReclaimedWriters(t *testing.T) {
 	}
 	next := time.Now().Add(time.Minute)
 	current.ProviderRequestID, current.PollStage, current.NextPollAt = "provider-1", "accepted", &next
-	if err := repo.UpdateTaskProviderState(current.ID, current.ProviderRequestID, current.PollStage, current.NextPollAt); err != nil {
+	if err := repo.UpdateTaskProviderState(current.ID, current.RouteRun, current.ProviderRequestID, current.PollStage, current.NextPollAt); err != nil {
 		t.Fatal(err)
 	}
 	current.Status = model.TaskStatusSucceeded
@@ -129,6 +129,35 @@ func TestTaskLeaseTerminalStopsPolling(t *testing.T) {
 	}
 }
 
+func TestRequeuedTaskKeepsOnlySameRunReceipt(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	next := time.Now().Add(time.Minute)
+	task := model.Task{ID: "task", Status: model.TaskStatusRunning, RouteRun: 2, LeaseOwner: "worker", LeaseExpiresAt: &next}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RequeueTaskForModel(task.ID, task.LeaseOwner); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateTaskProviderState(task.ID, task.RouteRun, "same-run", "accepted", &next); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateTaskProviderState(task.ID, task.RouteRun-1, "previous-run", "accepted", &next); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := repo.Task(task.ID)
+	if err != nil || stored.Status != model.TaskStatusQueued || stored.ProviderRequestID != "same-run" || stored.NextPollAt != nil {
+		t.Fatalf("wrong receipt or scheduling state after requeue: %+v %v", stored, err)
+	}
+}
+
 func TestLateProviderReceiptDoesNotRestartTerminalPolling(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -149,10 +178,10 @@ func TestLateProviderReceiptDoesNotRestartTerminalPolling(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := repo.UpdateTaskProviderState(task.ID, "receipt", "accepted", &next); err != nil {
+		if err := repo.UpdateTaskProviderState(task.ID, task.RouteRun, "receipt", "accepted", &next); err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.UpdateTaskProviderState(task.ID, "", "poll", &next); err != nil {
+		if err := repo.UpdateTaskProviderState(task.ID, task.RouteRun, "", "poll", &next); err != nil {
 			t.Fatal(err)
 		}
 		stored, err := repo.Task(task.ID)

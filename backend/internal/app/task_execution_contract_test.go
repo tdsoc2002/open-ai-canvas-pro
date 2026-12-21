@@ -87,6 +87,108 @@ func TestOrdinaryFailedAndCancelledTasksKeepRetryIdentity(t *testing.T) {
 	}
 }
 
+func TestTaskRetryDoesNotReusePreviousProviderReceipt(t *testing.T) {
+	s, db, _ := agentMediaFixture(t)
+	task := model.Task{ID: "retry", UserID: "user", Type: "canvas_text", Operation: "text", Status: model.TaskStatusFailed, InputJSON: "{}", RouteRun: 1}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ApiCallLog{ID: "old", TaskID: task.ID, UserID: task.UserID, RequestKind: "create", ProviderRequestID: "old-receipt", Status: model.ApiCallStatusSucceeded, StatusCode: 200}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RetryTask(task.UserID, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := s.Task(task.UserID, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.ProviderRequestID != "" {
+		t.Errorf("retried task inherited previous upstream ID: %q", detail.ProviderRequestID)
+	}
+	items, err := s.Tasks(task.UserID, 1)
+	if err != nil || len(items) != 1 || items[0].ProviderRequestID != "" {
+		t.Errorf("retried task list inherited previous upstream ID: %+v %v", items, err)
+	}
+	// 旧执行的接单回调在重试入队后才到达，也不能让新一轮变成已提交。
+	if err := s.repo.UpdateTaskProviderState(task.ID, task.RouteRun, "old-receipt", "accepted", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CancelTask(t.Context(), task.UserID, task.ID); err != nil {
+		t.Fatalf("unsubmitted retry was not cancellable: %v", err)
+	}
+}
+
+func TestRunningRetryIgnoresPreviousProviderResponses(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	start := time.Now().Add(-time.Minute)
+	previousStart := start.Add(-time.Minute)
+	for _, name := range []string{"paid", "free"} {
+		t.Run(name, func(t *testing.T) {
+			current := model.Task{ID: name, UserID: "user", Type: "canvas_video", Status: model.TaskStatusRunning, RouteRun: 2, StartedAt: &start}
+			previous := current
+			previous.RouteRun, previous.StartedAt = 1, &previousStart
+			if name == "paid" {
+				previous.BillingOrderID, current.BillingOrderID = "old", "new"
+			}
+			if err := db.Create(&current).Error; err != nil {
+				t.Fatal(err)
+			}
+			logReceipt := func(source model.Task, id string) {
+				t.Helper()
+				if err := s.LogAPICall(model.ApiCallLog{
+					UserID: source.UserID, TaskID: source.ID, BillingOrderID: source.BillingOrderID, StartedAt: *source.StartedAt,
+					Capability: "video", RequestKind: "create", StatusCode: 200, Status: model.ApiCallStatusSucceeded, ProviderRequestID: id,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(want string) {
+				t.Helper()
+				task, err := s.repo.Task(current.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if task.ProviderRequestID != want || (task.NextPollAt != nil) != (want != "") {
+					t.Errorf("upstream ID = %q, next poll = %v, want ID %q", task.ProviderRequestID, task.NextPollAt, want)
+				}
+			}
+			logReceipt(previous, "old-receipt")
+			check("")
+			logReceipt(current, "new-receipt")
+			check("new-receipt")
+			if err := recordProtocolProviderTask(withProviderAnalytics(t.Context(), s, previous), "old-protocol"); err != nil {
+				t.Fatal(err)
+			}
+			check("new-receipt")
+			if err := recordProtocolProviderTask(withProviderAnalytics(t.Context(), s, current), "new-protocol"); err != nil {
+				t.Fatal(err)
+			}
+			check("new-protocol")
+		})
+	}
+}
+
+func TestTaskListUsesCurrentBillingOrderAfterRetry(t *testing.T) {
+	s, db, _ := agentMediaFixture(t)
+	task := model.Task{ID: "retry", UserID: "user", Type: "canvas_text", Status: model.TaskStatusQueued, RouteRun: 2, BillingOrderID: "current"}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, order := range []model.BillingOrder{
+		{ID: "current", UserID: task.UserID, TaskID: task.ID, IdempotencyKey: "current", Status: model.BillingStatusReserved},
+		{ID: "prior", UserID: task.UserID, TaskID: task.ID, IdempotencyKey: "prior", Status: model.BillingStatusRefunded, ProviderRequestID: "prior-receipt"},
+	} {
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := s.Tasks(task.UserID, 1)
+	if err != nil || len(items) != 1 || items[0].Billing == nil || items[0].Billing.Status != model.BillingStatusReserved || items[0].ProviderRequestID != "" {
+		t.Fatalf("task list used a different billing order: %+v %v", items, err)
+	}
+}
+
 func TestTaskCancellationPersistsFirstSourceAndDiagnostic(t *testing.T) {
 	s, db, _ := agentMediaFixture(t)
 	task := model.Task{ID: "cancel-child", UserID: "user", AgentRunID: "parent", Status: model.TaskStatusQueued}

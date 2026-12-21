@@ -248,11 +248,20 @@ func (r *Repository) APICallLogTasks(ids []string) ([]model.Task, error) {
 	return tasks, err
 }
 
+func (r *Repository) taskProviderReceiptQuery() *gorm.DB {
+	query := r.db.Model(&model.ApiCallLog{}).
+		Joins("JOIN tasks ON tasks.id = api_call_logs.task_id").
+		Where("api_call_logs.request_kind = 'create' AND api_call_logs.provider_request_id <> ''").
+		// HTTP 拒绝中的跟踪 ID 不是接单回执。合并过轮询的媒体日志记录的是最后一次轮询状态。
+		Where("api_call_logs.status <> ? OR api_call_logs.status_code BETWEEN 200 AND 299 OR api_call_logs.poll_count > 0", model.ApiCallStatusFailed).
+		Order("api_call_logs.created_at desc")
+	return taskProviderCallForRun(query, clause.Column{Table: "api_call_logs", Name: "billing_order_id"}, clause.Column{Table: "api_call_logs", Name: "started_at"})
+}
+
 func (r *Repository) LatestProviderRequestIDForTask(taskID string) (string, error) {
 	var log model.ApiCallLog
-	err := r.db.Select("provider_request_id").
-		Where("task_id = ? AND request_kind = 'create' AND provider_request_id <> ''", taskID).
-		Order("created_at desc").
+	err := r.taskProviderReceiptQuery().Select("api_call_logs.provider_request_id").
+		Where("api_call_logs.task_id = ?", taskID).
 		First(&log).Error
 	return strings.TrimSpace(log.ProviderRequestID), err
 }
@@ -267,9 +276,8 @@ func (r *Repository) LatestProviderRequestIDsForTasks(taskIDs []string) (map[str
 		return result, nil
 	}
 	var logs []model.ApiCallLog
-	err := r.db.Select("task_id", "provider_request_id", "created_at").
-		Where("task_id IN ? AND request_kind = 'create' AND provider_request_id <> ''", taskIDs).
-		Order("created_at desc").
+	err := r.taskProviderReceiptQuery().Select("api_call_logs.task_id", "api_call_logs.provider_request_id").
+		Where("api_call_logs.task_id IN ?", taskIDs).
 		Find(&logs).Error
 	if err != nil {
 		return nil, err

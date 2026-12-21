@@ -61,7 +61,7 @@ func (s *Service) requestProviderCancellation(ctx context.Context, task *model.T
 	}
 	s.hydrateTaskProviderRequestID(task)
 	if task.ProviderRequestID != "" {
-		if err := s.repo.UpdateTaskProviderState(task.ID, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
+		if err := s.repo.UpdateTaskProviderState(task.ID, task.RouteRun, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
 			return err
 		}
 	}

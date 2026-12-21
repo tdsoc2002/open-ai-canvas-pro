@@ -270,7 +270,7 @@ func TestTencentVODImageResumesOriginalTaskAfterPollFailure(t *testing.T) {
 	}
 	config := providerConfig{ChannelID: channel.ID, Model: channelModel.ModelKey, InterfaceType: tencentVODImageProtocol}
 	task := seedMediaTask(t, db, config)
-	if err := service.repo.UpdateTaskProviderState(task.ID, providerTaskID, "accepted", nil); err != nil {
+	if err := service.repo.UpdateTaskProviderState(task.ID, task.RouteRun, providerTaskID, "accepted", nil); err != nil {
 		t.Fatal(err)
 	}
 	task.ProviderRequestID = providerTaskID

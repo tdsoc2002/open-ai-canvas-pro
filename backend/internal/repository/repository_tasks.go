@@ -196,8 +196,25 @@ func (r *Repository) RenewTaskLease(id string, owner string, leaseDuration time.
 	return nil
 }
 
-func (r *Repository) UpdateTaskProviderState(id string, providerRequestID string, pollStage string, nextPollAt *time.Time) error {
-	// 接单回执可能晚于任务终态，仍需保存上游 ID，但只有执行中的任务能安排下一轮生成回查。
+func (r *Repository) UpdateTaskProviderState(id string, routeRun int, providerRequestID string, pollStage string, nextPollAt *time.Time) error {
+	query := r.db.Model(&model.Task{}).Where("id = ? AND route_run = ?", id, routeRun)
+	return updateTaskProviderState(query, providerRequestID, pollStage, nextPollAt)
+}
+
+// 调用日志不含轮次。重试时按本轮订单匹配，免费任务则按本轮开始时间排除迟到的旧请求。
+func taskProviderCallForRun(query *gorm.DB, billingOrderID, startedAt any) *gorm.DB {
+	return query.Where(`COALESCE(tasks.route_run, 0) <= 1 OR (
+		COALESCE(tasks.billing_order_id, '') = COALESCE(?, '')
+		AND (tasks.billing_order_id <> '' OR tasks.started_at <= ?))`, billingOrderID, startedAt)
+}
+
+func (r *Repository) UpdateTaskProviderStateFromLog(log *model.ApiCallLog, providerRequestID string, pollStage string, nextPollAt *time.Time) error {
+	query := r.db.Model(&model.Task{}).Where("id = ?", log.TaskID)
+	return updateTaskProviderState(taskProviderCallForRun(query, log.BillingOrderID, log.StartedAt), providerRequestID, pollStage, nextPollAt)
+}
+
+func updateTaskProviderState(query *gorm.DB, providerRequestID string, pollStage string, nextPollAt *time.Time) error {
+	// 同一轮重新排队或进入终态后仍需保存迟到的回执，只有执行中的任务能安排下一轮生成回查。
 	updates := map[string]any{
 		"poll_stage":   pollStage,
 		"next_poll_at": gorm.Expr("CASE WHEN status = ? THEN ? ELSE next_poll_at END", model.TaskStatusRunning, nextPollAt),
@@ -206,7 +223,7 @@ func (r *Repository) UpdateTaskProviderState(id string, providerRequestID string
 	if strings.TrimSpace(providerRequestID) != "" {
 		updates["provider_request_id"] = strings.TrimSpace(providerRequestID)
 	}
-	return r.db.Model(&model.Task{}).Where("id = ?", id).Updates(updates).Error
+	return query.Updates(updates).Error
 }
 
 func (r *Repository) DeferRunningTaskForProviderPoll(id string, owner string, stage string, delay time.Duration) error {

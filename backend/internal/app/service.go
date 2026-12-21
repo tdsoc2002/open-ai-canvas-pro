@@ -318,18 +318,20 @@ func (s *Service) taskListSummaries(userID string, tasks []model.Task, member *m
 	if member != nil {
 		billingUser = member.UserID
 	}
-	orders, err := s.repo.BillingOrdersByTaskIDs(billingUser, taskBillingTaskIDs(tasks))
+	// 重试会复用任务 ID，展示和取消判断只能使用任务当前绑定的订单。
+	taskIDs := make([]string, 0, len(tasks))
+	var orderIDs []string
+	for _, task := range tasks {
+		taskIDs = append(taskIDs, task.ID)
+		if task.BillingOrderID != "" {
+			orderIDs = append(orderIDs, task.BillingOrderID)
+		}
+	}
+	orders, err := s.repo.BillingOrdersByTaskIDs(billingUser, taskBillingTaskIDs(tasks), orderIDs...)
 	if err != nil {
 		return nil, err
 	}
-	// Active task lists are the primary source for the canvas cancel affordance.
-	// The worker may have already logged an upstream request while the task row
-	// is waiting for its next lease update, so hydrate the list read model from
-	// the API log in one query instead of briefly exposing a stale cancel button.
-	taskIDs := make([]string, 0, len(tasks))
-	for _, task := range tasks {
-		taskIDs = append(taskIDs, task.ID)
-	}
+	// 上游回执可能先于任务行写入日志，批量补齐后再判断是否允许取消。
 	providerRequestIDs, err := s.repo.LatestProviderRequestIDsForTasks(taskIDs)
 	if err != nil {
 		return nil, err

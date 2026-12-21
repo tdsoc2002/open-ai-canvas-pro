@@ -189,7 +189,7 @@ func recordProtocolProviderTask(ctx context.Context, providerTaskID string) erro
 	}
 	next := time.Now().Add(detachedProviderPollDelay)
 	repo := metadata.Service.repo
-	if err := repo.UpdateTaskProviderState(metadata.TaskID, providerTaskID, "accepted", &next); err != nil {
+	if err := repo.UpdateTaskProviderState(metadata.TaskID, metadata.RouteRun, providerTaskID, "accepted", &next); err != nil {
 		return err
 	}
 	if metadata.BillingOrderID != "" {

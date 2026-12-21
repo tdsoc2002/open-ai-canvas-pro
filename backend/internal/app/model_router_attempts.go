@@ -53,7 +53,7 @@ func (s *Service) beginTaskRouteAttempt(task *model.Task) (*model.RouteAttempt, 
 			if existing.ProviderRequestID != "" || task.ProviderRequestID != "" {
 				if task.ProviderRequestID == "" {
 					task.ProviderRequestID = existing.ProviderRequestID
-					if err := s.repo.UpdateTaskProviderState(task.ID, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
+					if err := s.repo.UpdateTaskProviderState(task.ID, task.RouteRun, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
 						return nil, err
 					}
 				}
@@ -64,7 +64,7 @@ func (s *Service) beginTaskRouteAttempt(task *model.Task) (*model.RouteAttempt, 
 			if existing.ProviderRequestID != "" || task.ProviderRequestID != "" {
 				if task.ProviderRequestID == "" {
 					task.ProviderRequestID = existing.ProviderRequestID
-					if err := s.repo.UpdateTaskProviderState(task.ID, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
+					if err := s.repo.UpdateTaskProviderState(task.ID, task.RouteRun, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
 						return nil, err
 					}
 				}
