@@ -731,6 +731,74 @@ func TestMediaRecoveryExpiredLeaseAndStagingFiles(t *testing.T) {
 	}
 }
 
+func TestTack2AIAudioRecoveryRedownloadsUndecodableFile(t *testing.T) {
+	requireFFmpegTools(t)
+	allowLoopbackProviderTest(t)
+	s, db := newMediaRecoveryTestService(t)
+	path := filepath.Join(t.TempDir(), "clip.wav")
+	if err := exec.Command("ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=0.1", path).Run(); err != nil {
+		t.Fatal(err)
+	}
+	audio, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var downloads atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/clip.wav" {
+			t.Errorf("unexpected recovery request: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		if downloads.Add(1) == 1 {
+			_, _ = w.Write(make([]byte, len(audio)))
+			return
+		}
+		_, _ = w.Write(audio)
+	}))
+	defer server.Close()
+	config := providerConfig{InterfaceType: tack2aiAudioTaskProtocol, BaseURL: server.URL}
+	input, err := json.Marshal(canvasGenerationInput{Mode: "audio", Config: config, Prompt: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expires := time.Now().Add(time.Hour)
+	task := model.Task{ID: newID(), UserID: "media-user", Type: "canvas_audio", Status: model.TaskStatusRunning, InputJSON: string(input), LeaseOwner: "worker-a", LeaseExpiresAt: &expires, RouteRun: 1, CreatedAt: time.Now()}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(withProviderAnalytics(t.Context(), s, task), mediaExecutionTaskKey{}, task)
+	_, handled, failure := recoverProtocolMedia(ctx, config, "audio", []protocol.MediaReference{{URL: server.URL + "/clip.wav"}})
+	var stage *mediaRecoveryError
+	if !handled || !errors.As(failure, &stage) {
+		t.Fatalf("未拦截损坏音频: %v", failure)
+	}
+	saved, err := s.repo.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.resumeTaskMedia(t.Context(), saved)
+	if err != nil || result["audio"] == nil || downloads.Load() != 2 || stage.stage != "download" || !stage.retryable {
+		t.Fatalf("恢复损坏的音频失败: downloads=%d stage=%s retryable=%v err=%v", downloads.Load(), stage.stage, stage.retryable, err)
+	}
+}
+
+func TestTack2AIAudioRecoveryStopsOnBrokenInlineSource(t *testing.T) {
+	requireFFmpegTools(t)
+	s, db := newMediaRecoveryTestService(t)
+	expires := time.Now().Add(time.Hour)
+	task := model.Task{ID: newID(), UserID: "media-user", Type: "canvas_audio", Status: model.TaskStatusRunning, LeaseOwner: "worker-a", LeaseExpiresAt: &expires, RouteRun: 1, CreatedAt: time.Now()}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(withProviderAnalytics(t.Context(), s, task), mediaExecutionTaskKey{}, task)
+	config := providerConfig{InterfaceType: tack2aiAudioTaskProtocol}
+	_, handled, err := recoverProtocolMedia(ctx, config, "audio", []protocol.MediaReference{{DataURL: dataURL("audio/mpeg", make([]byte, 8192))}})
+	var failure *mediaRecoveryError
+	if !handled || !errors.As(err, &failure) || failure.stage != "download" || failure.retryable {
+		t.Fatalf("没有可恢复链接的损坏内联音频不应重取: %v", err)
+	}
+}
+
 func TestMediaRecoveryAudioKeepsAllReturnedResults(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	s, db := newMediaRecoveryTestService(t)

@@ -96,13 +96,19 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 				return nil, err
 			}
 		}
-		if mode == "audio" && config.InterfaceType == tack2aiAudioProtocol {
+		if mode == "audio" && isTack2AIAudioProtocol(config.InterfaceType) {
 			if mimeType == "application/ogg" {
 				mimeType = "audio/ogg"
 			}
 			mimeType, err = validateGeneratedAudio(mimeType, data, config.AudioFormat)
 			if err != nil {
 				return nil, err
+			}
+			// 管理端测连没有后续归档。带合法文件头的残缺音频也必须完整解码。
+			if config.InterfaceType == tack2aiAudioTaskProtocol {
+				if _, err := measureAudioReader(bytes.NewReader(data), int64(len(data))); err != nil {
+					return nil, err
+				}
 			}
 		}
 		item := map[string]interface{}{"dataUrl": dataURL(mimeType, data), "mimeType": mimeType}
@@ -160,6 +166,12 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 			}
 			if err := recordProtocolImageUsage(ctx, input, request, media); err != nil {
 				return nil, err
+			}
+		} else if input.Mode == "audio" && manifest != nil {
+			// 签名过期时重新下载原任务的产物清单，进度端点可能只返回状态。
+			cp := &mediaCheckpoint{Mode: "audio", SourceTaskID: taskID, Manifest: manifest}
+			if output, handled, err := recoverProtocolOutputs(ctx, input.Config, media.Audios, cp); handled {
+				return output, err
 			}
 		}
 		return finishProtocolResult(ctx, input.Config, input.Mode, taskID, media, pollPolicy)

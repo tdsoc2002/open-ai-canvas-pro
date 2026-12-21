@@ -187,7 +187,7 @@ func (s *Service) processMediaOutput(ctx context.Context, row *model.TaskMediaOu
 		if err != nil {
 			return err
 		}
-		resource, _, err = s.storeTaskMediaFile(task, index, path, mime, "image", resource, true)
+		resource, _, err = s.storeTaskMediaFile(task, index, path, mime, "image", resource, taskMediaStorageOptions{allowLocalFallback: true})
 		if err != nil {
 			return err
 		}

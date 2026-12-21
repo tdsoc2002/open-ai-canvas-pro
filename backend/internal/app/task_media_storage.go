@@ -516,8 +516,13 @@ func probeArchiveImageFile(path string) (int, int, error) {
 	return info.Width, info.Height, nil
 }
 
+type taskMediaStorageOptions struct {
+	allowLocalFallback    bool
+	requireDecodableAudio bool
+}
+
 // fallbackCause 非 nil 表示对象存储写入失败，作品已保存在本地并登记了补传任务。
-func (s *Service) storeTaskMediaFile(task *model.Task, index int, path, mimeType, kind string, existing *model.Resource, allowLocalFallback bool) (resource *model.Resource, fallbackCause error, err error) {
+func (s *Service) storeTaskMediaFile(task *model.Task, index int, path, mimeType, kind string, existing *model.Resource, options taskMediaStorageOptions) (resource *model.Resource, fallbackCause error, err error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, nil, err
@@ -548,7 +553,11 @@ func (s *Service) storeTaskMediaFile(task *model.Task, index int, path, mimeType
 			return nil, nil, err
 		}
 	} else if kind == "audio" {
-		durationMs, _ = measureAudioFile(path)
+		var measureErr error
+		durationMs, measureErr = measureAudioFile(path)
+		if measureErr != nil && options.requireDecodableAudio {
+			return nil, nil, measureErr
+		}
 	} else if kind == "video" {
 		probed, probeErr := probeMediaFile(context.Background(), path)
 		if probeErr != nil {
@@ -585,7 +594,7 @@ func (s *Service) storeTaskMediaFile(task *model.Task, index int, path, mimeType
 		}
 	}()
 	writeObject := s.storeResourceObject
-	if allowLocalFallback {
+	if options.allowLocalFallback {
 		writeObject = s.taskMediaObjectWriter(task, path, &fallbackCause)
 	}
 	if existing == nil {

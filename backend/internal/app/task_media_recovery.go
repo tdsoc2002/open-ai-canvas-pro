@@ -679,8 +679,17 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 		}
 		started := time.Now()
 		var fallbackCause error
-		allowLocalFallback := checkpoint.VideoResultTaskID == "" || checkpoint.StandardVideo
-		resource, fallbackCause, err = s.storeTaskMediaFile(task, index, path, item.MIMEType, checkpoint.Mode, resource, allowLocalFallback)
+		options := taskMediaStorageOptions{
+			allowLocalFallback:    checkpoint.VideoResultTaskID == "" || checkpoint.StandardVideo,
+			requireDecodableAudio: config.InterfaceType == tack2aiAudioTaskProtocol,
+		}
+		resource, fallbackCause, err = s.storeTaskMediaFile(task, index, path, item.MIMEType, checkpoint.Mode, resource, options)
+		// 仅已确认内容损坏时重取上游文件；FFmpeg 缺失或超时仍保留暂存原件。
+		var decodeErr *AppError
+		invalidAudio := options.requireDecodableAudio && errors.As(err, &decodeErr) && decodeErr.Reason == "audio_duration_unverified"
+		if invalidAudio {
+			stage = "download"
+		}
 		if fallbackCause != nil {
 			// 直传失败已由本地兜底接住：分别记录失败的上传和成功的兜底保存。
 			s.logMediaStage(*task, stage, started, fallbackCause)
@@ -689,7 +698,7 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 			s.logMediaStage(*task, stage, started, err)
 		}
 		if err != nil {
-			if errors.Is(err, errInvalidArchivedImage) {
+			if errors.Is(err, errInvalidArchivedImage) || invalidAudio {
 				if checkpoint.OriginalImageRequest != nil && len(checkpoint.Items) == 1 {
 					checkpoint.ImageRequest = checkpoint.OriginalImageRequest
 				} else if item.Reference.URL == "" {
