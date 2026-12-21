@@ -26,6 +26,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
             baseUrlImported: "Adresse de connexion directe locale importée",
         },
         storage: {
+            reserved: "{{size}} réservés aux envois",
             manage: "Gérer le stockage",
             used: "{{size}} utilisés",
             unavailable: "Capacité indisponible",

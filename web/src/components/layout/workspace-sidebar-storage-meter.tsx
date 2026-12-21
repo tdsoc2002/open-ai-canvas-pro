@@ -31,7 +31,8 @@ export function WorkspaceSidebarStorageMeter({ collapsed, onOpen }: { collapsed:
                 : t("account.layout.storage.remaining", { size: meter.remainingLabel })
         : "";
     const totalText = query.data ? t("account.layout.storage.total", { size: meter.totalLabel }) : "";
-    const summary = query.data ? t("account.layout.storage.summary", { used: usedText, remaining: remainingText, total: totalText }) : usedText;
+    const reservedText = meter.reservedLabel ? t("account.layout.storage.reserved", { size: meter.reservedLabel }) : "";
+    const summary = query.data ? t("account.layout.storage.summary", { used: [usedText, reservedText].filter(Boolean).join(" · "), remaining: remainingText, total: totalText }) : usedText;
     const stateMessage = accountStorageStateMessage(meter);
 
     const track = (
@@ -41,7 +42,7 @@ export function WorkspaceSidebarStorageMeter({ collapsed, onOpen }: { collapsed:
             aria-label={t("account.layout.storage.progress")}
             aria-valuemin={0}
             aria-valuemax={query.data?.totalBytes ?? 0}
-            aria-valuenow={query.data ? Math.min(query.data.usedBytes, query.data.totalBytes) : 0}
+            aria-valuenow={query.data ? Math.min(meter.occupiedBytes, query.data.totalBytes) : 0}
             aria-valuetext={summary}
         >
             <span style={progressFillStyle(meter.percent)} />
@@ -77,7 +78,7 @@ export function WorkspaceSidebarStorageMeter({ collapsed, onOpen }: { collapsed:
                 collapsed && "is-collapsed",
                 meter.tone === "warn" && "is-warn",
                 (meter.tone === "critical" || meter.state !== "ok") && "is-critical",
-                query.data?.usedBytes ? "has-usage" : null,
+                meter.occupiedBytes ? "has-usage" : null,
                 query.isPending && !query.data && "is-pending",
             )}
             title={stateMessage ? t("account.layout.storage.titleWithState", { summary, state: stateMessage }) : t("account.layout.storage.title", { summary })}
@@ -101,6 +102,7 @@ export function WorkspaceSidebarStorageMeter({ collapsed, onOpen }: { collapsed:
                         {totalText ? <span className="app-workspace-sidebar-storage-total">{totalText}</span> : null}
                     </span>
                     {track}
+                    {reservedText ? <span className="app-workspace-sidebar-storage-remain">{reservedText}</span> : null}
                     <span className="app-workspace-sidebar-storage-foot">
                         {remainingText ? <span className="app-workspace-sidebar-storage-remain">{remainingText}</span> : null}
                         <span className="app-workspace-sidebar-storage-action" aria-hidden="true">

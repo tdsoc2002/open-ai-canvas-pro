@@ -83,6 +83,11 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
                         </span>
                     </div>
                     <Progress percent={Math.round(meter.percent)} size="small" showInfo={false} status={meter.state !== "ok" || meter.full ? "exception" : "normal"} />
+                    {meter.reservedLabel ? (
+                        <div className="mt-1 text-xs text-foreground/60">
+                            上传预留 {meter.reservedLabel} · 剩余 {meter.remainingLabel}
+                        </div>
+                    ) : null}
                     {stateMessage ? <div className="mt-2 text-xs text-status-error">{stateMessage}</div> : null}
                 </div>
             ) : null}

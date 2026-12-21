@@ -26,6 +26,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
             baseUrlImported: "ローカル直結アドレスをインポートしました",
         },
         storage: {
+            reserved: "アップロード予約分 {{size}}",
             manage: "ストレージ管理",
             used: "{{size}} 使用中",
             unavailable: "容量情報を取得できません",

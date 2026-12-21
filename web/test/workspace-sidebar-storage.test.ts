@@ -19,6 +19,17 @@ describe("account storage meter", () => {
         expect(meter.full).toBe(false);
     });
 
+    test("deducts active upload reservations without adding them to used storage", () => {
+        const meter = accountStorageMeter({ usedBytes: 2 * GB, reservedBytes: GB, totalBytes: 10 * GB, baseBytes: 10 * GB, purchasedBytes: 0, overLimit: false, readOnly: false });
+        expect(meter.usedLabel).toBe("2.0 GB");
+        expect(meter.reservedLabel).toBe("1.0 GB");
+        expect(meter.percent).toBe(30);
+        expect(meter.remainingBytes).toBe(7 * GB);
+        expect(meter.state).toBe("ok");
+        expect(accountStorageMeter({ usedBytes: 0, reservedBytes: 51 << 20, totalBytes: 20 * GB, baseBytes: 20 * GB, purchasedBytes: 0, overLimit: false, readOnly: false }).remainingLabel).toBe("19.95 GB");
+        expect(accountStorageMeter().reservedLabel).toBe("");
+    });
+
     test("warns when usage reaches seventy percent", () => {
         const meter = accountStorageMeter({ usedBytes: 7 * GB, totalBytes: 10 * GB });
 

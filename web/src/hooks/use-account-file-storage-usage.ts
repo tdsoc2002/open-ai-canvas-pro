@@ -9,6 +9,7 @@ export function useAccountFileStorageUsage(enabled = true) {
         queryFn: getAccountFileStorageUsage,
         enabled,
         staleTime: 30_000,
+        refetchInterval: (query) => (query.state.data?.reservedBytes ? 5_000 : false),
         refetchOnMount: "always",
     });
 }

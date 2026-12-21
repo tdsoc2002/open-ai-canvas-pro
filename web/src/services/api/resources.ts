@@ -1,3 +1,6 @@
+import { nanoid } from "nanoid";
+import { accountFileStorageUsageQueryKey } from "@/lib/account-storage-usage";
+import { appQueryClient } from "@/lib/query-client";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { resourceIdFromStorageKey } from "@/lib/resource-storage-key";
 import { workspaceApiPath } from "@/lib/workspace-routes";
@@ -74,6 +77,7 @@ export type UserOSSSettingInput = Pick<UserOSSSetting, "enabled" | "provider" | 
 /** totalBytes = baseBytes（后台全局容量）+ purchasedBytes（当前生效的扩容）。 */
 export type AccountFileStorageUsage = {
     usedBytes: number;
+    reservedBytes: number;
     totalBytes: number;
     baseBytes: number;
     purchasedBytes: number;
@@ -288,9 +292,8 @@ export function resourceIdFromFileUrl(url: unknown) {
     return /^\/(?:teams\/[^/]+\/workspace\/)?resources\/([\w-]{1,80})\/file$/.exec(relative || "")?.[1];
 }
 
-// 超过该阈值（与后端单请求 multipart 上限 50MB 一致）的本地媒体走分片上传，避免大视频导入失败。
+// 仅决定传输方式，实际单文件限制由服务端运行策略决定。
 const CHUNK_UPLOAD_THRESHOLD = 50 << 20;
-const CHUNK_UPLOAD_RETRIES = 2;
 
 export async function uploadResourceFile(file: Blob, kind: "image" | "video" | "audio" | "file", meta?: ResourceUploadMeta, onProgress?: (uploadedBytes: number, totalBytes: number) => void): Promise<RemoteResource> {
     const name = meta?.fileName || (file instanceof File ? file.name : `${kind}.${extensionFromMime(file.type, kind)}`);
@@ -317,51 +320,107 @@ export async function uploadResourceFile(file: Blob, kind: "image" | "video" | "
                 : undefined,
         });
         resourceCache.set(resourceCacheKey(data.resource.id), data.resource);
+        void appQueryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
         return data.resource;
     } catch (error) {
         throw normalizeUploadError(error);
     }
 }
 
-// 分片上传：POST 开始会话 → 逐片 PUT 原始二进制（每片 8MB）→ POST 合并落库。
-// 单请求体积小、可断点续传/失败重试；单文件不再受 50MB 限制（仅日/总量配额约束）。
-async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
-    // 片级失败通常意味着会话过期/网络抖动：整体重开一次会话重传（整传重试）。
-    for (let attempt = 0; attempt < CHUNK_UPLOAD_RETRIES; attempt++) {
+// 同一幂等标识复用分片会话或已完成的原件。每次只重放当前步骤。
+async function retryUploadStep<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    try {
+        return await send();
+    } catch (error) {
+        if (!(error instanceof ApiError) || (error.status !== undefined && !error.retryable)) throw error;
+        signal?.throwIfAborted();
+        const delay = error.retryAfterMs ?? 350;
+        await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(() => {
+                signal?.removeEventListener("abort", abort);
+                resolve();
+            }, delay);
+            const abort = () => {
+                clearTimeout(timer);
+                reject(new DOMException("已取消上传", "AbortError"));
+            };
+            signal?.addEventListener("abort", abort, { once: true });
+        });
         try {
-            return await runChunkedUpload(file, name, kind, meta, onProgress);
-        } catch (error) {
-            if (meta?.signal?.aborted || (meta?.expectedUserId && meta.expectedUserId !== getActiveUserScope())) throw error;
-            if (attempt === CHUNK_UPLOAD_RETRIES - 1) throw error;
+            return await send();
+        } catch (retryError) {
+            // 第一次合并执行失败且会话已释放，保留原始的上游错误及其可恢复语义。
+            if (retryError instanceof ApiError && retryError.status === 404) throw error;
+            throw retryError;
         }
     }
-    throw new Error("上传失败");
 }
 
-async function runChunkedUpload(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
-    const session = await http.post<{ uploadId: string; chunkSize: number; chunkCount: number }>(
-        "/resources/uploads",
-        { fileName: name, kind, size: file.size, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs, idempotencyKey: meta?.idempotencyKey },
-        scopedUploadConfig(meta, uploadRequestConfig(meta?.idempotencyKey)),
+async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
+    const idempotencyKey = meta?.idempotencyKey?.trim() || `chunk:${nanoid()}`;
+    const scoped = { ...meta, expectedUserId: meta?.expectedUserId ?? getActiveUserScope() };
+    const session = await retryUploadStep(
+        () =>
+            http.post<{ resource: RemoteResource } | { uploadId: string; chunkSize: number; chunkCount: number }>(
+                "/resources/uploads",
+                {
+                    fileName: name,
+                    kind,
+                    size: file.size,
+                    width: meta?.width ? Math.round(meta.width) : undefined,
+                    height: meta?.height ? Math.round(meta.height) : undefined,
+                    durationMs: meta?.durationMs ? Math.round(meta.durationMs) : undefined,
+                    idempotencyKey,
+                },
+                scopedUploadConfig(scoped, uploadRequestConfig(idempotencyKey)),
+            ),
+        scoped.signal,
     );
-    for (let index = 0; index < session.chunkCount; index++) {
-        const start = index * session.chunkSize;
-        const end = Math.min(file.size, start + session.chunkSize);
-        const blob = file.slice(start, end);
-        // raw 二进制直传，与后端按裸 body 逐片落盘对齐。
-        await http.put<{ index: number }>(`/resources/uploads/${encodeURIComponent(session.uploadId)}/chunks/${index}`, blob, {
-            ...scopedUploadConfig(meta),
-            timeout: uploadTimeoutMs(blob.size),
-            headers: { ...scopedUploadConfig(meta).headers, "Content-Type": "application/octet-stream" },
-            onUploadProgress: onProgress ? ({ loaded }) => onProgress(start + Math.min(loaded, blob.size), file.size) : undefined,
-        });
-        onProgress?.(Math.min(end, file.size), file.size);
+    // 已挂载的容量表只有在看到首笔预留后才开始轮询。
+    void appQueryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
+    if ("resource" in session) {
+        onProgress?.(file.size, file.size);
+        return session.resource;
     }
-    // 合并时后端要把整份文件写入存储（对象存储为同步上传），超时按整份大小计算。
-    const complete = await http.post<{ resource: RemoteResource }>(`/resources/uploads/${encodeURIComponent(session.uploadId)}/complete`, undefined, { ...scopedUploadConfig(meta), timeout: uploadTimeoutMs(file.size) });
-    return complete.resource;
+    const path = `/resources/uploads/${encodeURIComponent(session.uploadId)}`;
+    let transferred = 0;
+    const report = (total: number) => {
+        if (total <= transferred) return;
+        transferred = total;
+        onProgress?.(total, file.size);
+    };
+    try {
+        for (let index = 0; index < session.chunkCount; index++) {
+            const start = index * session.chunkSize;
+            const end = Math.min(file.size, start + session.chunkSize);
+            const blob = file.slice(start, end);
+            await retryUploadStep(() => {
+                const config = scopedUploadConfig(scoped);
+                return http.put<{ index: number }>(`${path}/chunks/${index}`, blob, {
+                    ...config,
+                    timeout: uploadTimeoutMs(blob.size),
+                    headers: { ...config.headers, "Content-Type": "application/octet-stream" },
+                    onUploadProgress: onProgress ? ({ loaded }) => report(start + Math.min(loaded, blob.size)) : undefined,
+                });
+            }, scoped.signal);
+            report(end);
+        }
+        const complete = await retryUploadStep(() => http.post<{ resource: RemoteResource }>(`${path}/complete`, undefined, scopedUploadConfig(scoped, uploadRequestConfig(idempotencyKey, file.size))), scoped.signal);
+        return complete.resource;
+    } catch (error) {
+        // 取消请求的信号不能再用于清理。账号变化后由原会话的到期清理负责释放。
+        if (scoped.expectedUserId === getActiveUserScope()) {
+            try {
+                await http.delete(path, { ...scopedUploadConfig({ expectedUserId: scoped.expectedUserId }), timeout: 5000 });
+            } catch (cleanupError) {
+                if (!(cleanupError instanceof ApiError && cleanupError.status === 404)) console.warn("分片会话释放失败，将在到期时清理", cleanupError);
+            }
+        }
+        throw error;
+    } finally {
+        if (scoped.expectedUserId === getActiveUserScope()) void appQueryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
+    }
 }
-
 // 失败分类直接复用 request() 已经算好的 ApiError.retryable（408/425/429/5xx 可重试），
 // 不在这里另起一套响应码判断，避免两处规则漂移。
 // 差别只有一处：没有拿到任何 HTTP 响应（断网、超时）时 retryable 为 false，
@@ -373,11 +432,8 @@ function normalizeUploadError(error: unknown): ResourceUploadError {
     if (error instanceof ApiError) {
         const status = error.status;
         const permanent = status !== undefined && !error.retryable;
-        // 即使误超 50MB multipart 上限（后端 http.MaxBytesError），也给出可读中文而非英文裸错。
-        if (status === 400 && /body too large|MaxBytes/i.test(error.message)) {
-            return new ResourceUploadError("文件过大，请使用小于 50MB 的文件或稍后重试", { status, permanent: true, cause: error });
-        }
-        if (status === 413) return new ResourceUploadError("文件过大，无法上传", { status, permanent: true, cause: error });
+        // 分片阈值不是上传上限，代理拒绝时不能凭此推断允许的文件大小。
+        if (status === 413 || (status === 400 && /body too large|MaxBytes/i.test(error.message))) return new ResourceUploadError("文件过大，无法上传", { status, permanent: true, cause: error });
         return new ResourceUploadError(error.message || "上传失败", { status, permanent, cause: error });
     }
     return new ResourceUploadError(error instanceof Error ? error.message : "上传失败", { permanent: false, cause: error });

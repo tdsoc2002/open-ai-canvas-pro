@@ -10,8 +10,10 @@ export type AccountStorageState = "ok" | "grace" | "read_only";
 
 export type AccountStorageMeter = {
     percent: number;
+    occupiedBytes: number;
     remainingBytes: number;
     usedLabel: string;
+    reservedLabel: string;
     totalLabel: string;
     baseLabel: string;
     purchasedLabel: string;
@@ -51,21 +53,25 @@ export function formatStorageDate(value?: string) {
 export function accountStorageMeter(usage?: AccountFileStorageUsage | null): AccountStorageMeter {
     const usedBytes = usage && Number.isFinite(usage.usedBytes) ? Math.max(0, usage.usedBytes) : 0;
     const totalBytes = usage && Number.isFinite(usage.totalBytes) ? Math.max(0, usage.totalBytes) : 0;
-    const remainingBytes = Math.max(0, totalBytes - usedBytes);
-    const percent = totalBytes > 0 ? Math.min(100, (usedBytes / totalBytes) * 100) : 0;
-    const full = totalBytes > 0 && usedBytes >= totalBytes;
+    const reserved = usage && usage.reservedBytes > 0 ? usage.reservedBytes : 0;
+    const occupiedBytes = usedBytes + reserved;
+    const remainingBytes = Math.max(0, totalBytes - occupiedBytes);
+    const percent = totalBytes > 0 ? Math.min(100, (occupiedBytes / totalBytes) * 100) : 0;
+    const full = totalBytes > 0 && occupiedBytes >= totalBytes;
     const tone: AccountStorageTone = full || percent >= 90 ? "critical" : percent >= 70 ? "warn" : "ok";
     const state: AccountStorageState = usage?.readOnly ? "read_only" : usage?.overLimit ? "grace" : "ok";
 
     return {
         percent,
+        occupiedBytes,
         remainingBytes,
         usedLabel: formatStorageBytes(usedBytes),
+        reservedLabel: reserved ? formatStorageBytes(reserved) : "",
         totalLabel: formatStorageBytes(totalBytes),
         baseLabel: formatStorageCapacity(usage?.baseBytes ?? totalBytes),
         purchasedLabel: usage?.purchasedBytes ? formatStorageCapacity(usage.purchasedBytes) : "",
-        remainingLabel: formatStorageBytes(remainingBytes),
-        percentLabel: usedBytes && percent < 0.1 ? "<0.1%" : `${Math.round(percent * 10) / 10}%`,
+        remainingLabel: reserved && remainingBytes >= 1024 ** 3 && remainingBytes % 1024 ** 3 ? `${(remainingBytes / 1024 ** 3).toFixed(2)} GB` : formatStorageBytes(remainingBytes),
+        percentLabel: occupiedBytes && percent < 0.1 ? "<0.1%" : `${Math.round(percent * 10) / 10}%`,
         tone,
         full,
         state,

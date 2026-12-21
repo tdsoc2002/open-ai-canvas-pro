@@ -307,7 +307,7 @@ export function WorkspaceWalletModal({
     const isZh = locale.startsWith("zh");
     const storageMeter = accountStorageMeter(storageQuery.data);
     const hasStorageUsage = Boolean(storageQuery.data && storageQuery.data.totalBytes > 0);
-    const storageFillPercent = storageQuery.data && storageQuery.data.usedBytes > 0 ? Math.max(3, storageMeter.percent) : 0;
+    const storageFillPercent = storageMeter.occupiedBytes > 0 ? Math.max(3, storageMeter.percent) : 0;
 
     return (
         <>
@@ -382,6 +382,7 @@ export function WorkspaceWalletModal({
                                     <div className="workspace-wallet-sidebar-track" aria-hidden="true">
                                         <span style={{ width: `${storageFillPercent}%` }} />
                                     </div>
+                                    {storageMeter.reservedLabel ? <small>{t("account.layout.storage.reserved", { size: storageMeter.reservedLabel })}</small> : null}
                                 </div>
                             ) : null}
                         </div>

@@ -26,6 +26,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
             baseUrlImported: "로컬 직접 연결 주소를 가져왔습니다",
         },
         storage: {
+            reserved: "업로드 예약 {{size}}",
             manage: "저장 공간 관리",
             used: "{{size}} 사용",
             unavailable: "용량 정보를 사용할 수 없음",
