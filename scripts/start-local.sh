@@ -16,7 +16,8 @@ bun -e 'const pkg = await Bun.file(process.argv[1]).json(); if (!Bun.semver.sati
 CONFIG="$ROOT/.local/config/ljcanvas-dev.env"
 [[ -f "$CONFIG" ]] || { echo '缺少 .local/config/ljcanvas-dev.env；拒绝使用默认 SQLite。' >&2; exit 1; }
 source "$CONFIG"
-exec python3 - "$ROOT" "${1:-}" <<'PY'
+# Python 源码占用标准输入，另外保留启动终端供本机 SSH 隧道交互。
+exec python3 - "$ROOT" "${1:-}" 3<&0 <<'PY'
 import fcntl
 import json
 import os
@@ -114,7 +115,7 @@ try:
             if record.exists():
                 previous = record.read_text().strip()
                 require(not previous.isdigit() or subprocess.run(['ps', '-p', previous], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0, f'{role} 已有未就绪的进程，请先查看日志，不重复启动')
-    subprocess.run([str(root / '.local/ljcanvas-dev-db.sh')], check=True)
+    subprocess.run([str(root / '.local/ljcanvas-dev-db.sh')], stdin=3, check=True)
     for role, port in (('backend', 8080), ('frontend', 3000)):
         pid = listener(port)
         child = None
