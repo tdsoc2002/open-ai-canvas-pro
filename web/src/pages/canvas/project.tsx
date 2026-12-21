@@ -1,4 +1,5 @@
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { translate } from "@/i18n";
 import { CanvasWorkspacePanel } from "@/components/canvas/canvas-workspace-panel";
 import { CanvasGestureRenderWindow } from "./canvas-gesture-render-window";
 import { CanvasNodeResizeMotionProvider } from "@/components/canvas/canvas-node-resize-motion";
@@ -140,7 +141,7 @@ import { CanvasShortcuts, CANVAS_SHORTCUTS_PANEL_ID } from "./canvas-shortcuts-m
 import { CanvasAssetView } from "@/components/canvas/canvas-asset-view";
 import type { CanvasAssetVersion } from "@/lib/canvas/canvas-asset-catalog";
 import { canDownloadCanvasNodeMedia } from "@/lib/canvas/canvas-media-download";
-import { CanvasSyncStatus } from "./canvas-sync-status";
+import { CanvasSyncStatus, CanvasTitleConflicts } from "./canvas-sync-status";
 import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
 import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectMediaDialogs } from "./canvas-project-media-dialogs";
@@ -422,8 +423,12 @@ function CanvasViewportPage() {
         [backgroundMode, message],
     );
 
-    const { getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
+    const onHistoryConflict = useCallback(() => {
+        void message.info(translate("canvasPage.syncStatus.historyConflict"));
+    }, [message]);
+    const { acceptSyncedHistory, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
         projectLoaded,
+        onHistoryConflict,
         nodes,
         connections,
         chatSessions,
@@ -480,6 +485,7 @@ function CanvasViewportPage() {
             setViewport,
             setProjectLoaded,
             resetHistory,
+            acceptSyncedHistory,
             cleanupAssetImages,
             cleanupCanvasFiles,
         });
@@ -856,12 +862,14 @@ function CanvasViewportPage() {
         enqueueUploadFiles,
         removeUploadQueueItem,
         retryUploadQueue,
+        retryUploadRecovery,
         clearCompletedUploadQueue,
         uploadStatus,
     } = useCanvasUpload({
         canvasId: projectId,
         domainProjectId: linkedProjectId,
         uploadRecoveryReady: readyForTaskRecovery,
+        nodes,
         nodesRef,
         selectedNodeIdsRef,
         getCanvasCenter,
@@ -1709,31 +1717,31 @@ function CanvasViewportPage() {
     }, []);
     const duplicateNodeFromContent = useCallback((node: CanvasNodeData) => duplicateNode(node.id), [duplicateNode]);
     const deleteNodeFromContent = useCallback((node: CanvasNodeData) => deleteNodes(new Set([node.id])), [deleteNodes]);
-    const updateNodeFromContent = useCallback((nodeId: string, update: (node: CanvasNodeData) => CanvasNodeData) => {
-        setNodesState((current) => {
-            const next = updateCanvasNode(current, nodeId, update);
-            nodesRef.current = next;
-            return next;
-        });
-    }, []);
+    // 内容更新已按节点写入时间戳。同步读取最新编辑快照，避免 React 重放旧回调时把上传中的节点退回排队。
+    const writeContentNodes = useMemo(() => createCanvasStateWriter(nodesRef, setNodesState), []);
+    const updateNodeFromContent = useCallback(
+        (nodeId: string, update: (node: CanvasNodeData) => CanvasNodeData) => {
+            writeContentNodes((current) => updateCanvasNode(current, nodeId, update));
+        },
+        [writeContentNodes],
+    );
     const pendingMediaUpdatesRef = useRef(new Map<string, (node: CanvasNodeData) => CanvasNodeData>());
     const mediaUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const updateMediaNodeFromContent = useCallback((nodeId: string, update: (node: CanvasNodeData) => CanvasNodeData) => {
-        const previous = pendingMediaUpdatesRef.current.get(nodeId);
-        pendingMediaUpdatesRef.current.set(nodeId, previous ? (node) => update(previous(node)) : update);
-        if (mediaUpdateTimerRef.current) return;
-        mediaUpdateTimerRef.current = setTimeout(() => {
-            const updates = pendingMediaUpdatesRef.current;
-            pendingMediaUpdatesRef.current = new Map();
-            mediaUpdateTimerRef.current = null;
-            if (!updates.size) return;
-            setNodesState((current) => {
-                const next = updateCanvasNodes(current, updates);
-                nodesRef.current = next;
-                return next;
-            });
-        }, 120);
-    }, []);
+    const updateMediaNodeFromContent = useCallback(
+        (nodeId: string, update: (node: CanvasNodeData) => CanvasNodeData) => {
+            const previous = pendingMediaUpdatesRef.current.get(nodeId);
+            pendingMediaUpdatesRef.current.set(nodeId, previous ? (node) => update(previous(node)) : update);
+            if (mediaUpdateTimerRef.current) return;
+            mediaUpdateTimerRef.current = setTimeout(() => {
+                const updates = pendingMediaUpdatesRef.current;
+                pendingMediaUpdatesRef.current = new Map();
+                mediaUpdateTimerRef.current = null;
+                if (!updates.size) return;
+                writeContentNodes((current) => updateCanvasNodes(current, updates));
+            }, 120);
+        },
+        [writeContentNodes],
+    );
     const updateNodeMetadataFromContent = useCallback(
         (nodeId: string, patch: CanvasNodeMetadata) => {
             updateNodeFromContent(nodeId, (node) => ({ ...node, metadata: { ...node.metadata, ...patch } }));
@@ -3048,6 +3056,24 @@ function CanvasViewportPage() {
         shortDramaGuide,
     };
     const openClearCanvasConfirm = () => setClearConfirmOpen(true);
+    const syncIcon = (
+        <>
+            <CanvasSyncStatus projectId={projectId} nodes={nodes} queue={uploadQueue} onRetryUploads={retryUploadRecovery} />
+            <CanvasTitleConflicts
+                projectId={projectId}
+                apply={({ nodeId, localTitle, remoteTitle }) => {
+                    const current = nodeId ? nodesRef.current.find((node) => node.id === nodeId)?.title : currentProject?.title;
+                    if (current === remoteTitle) return true;
+                    if (current !== localTitle || (nodeId && !handleNodeTitleChange(nodeId, remoteTitle))) {
+                        message.warning(translate("canvasPage.syncStatus.renameChanged"));
+                        return false;
+                    }
+                    if (!nodeId) renameCurrentProject(remoteTitle);
+                    return true;
+                }}
+            />
+        </>
+    );
     const projectMenu = (
         <CanvasProjectMenu
             {...canvasAuxiliaryCommands}
@@ -3087,7 +3113,7 @@ function CanvasViewportPage() {
             onStartTitleEditing={startTitleEditing}
             onFinishTitleEditing={finishTitleEditing}
             onCancelTitleEditing={() => setTitleEditing(false)}
-            syncIcon={<CanvasSyncStatus projectId={projectId} />}
+            syncIcon={syncIcon}
             onOpenSearch={() => setNodeSearchOpen(true)}
             projectContext={
                 shortDramaEnabled && currentProject?.projectId
@@ -3383,7 +3409,7 @@ function CanvasViewportPage() {
 
                                     {focusMode ? (
                                         <CanvasFocusModeBar
-                                            syncIcon={<CanvasSyncStatus projectId={projectId} />}
+                                            syncIcon={syncIcon}
                                             collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
                                             verticalTools={joyseeEditor}
                                             dockRevealed={focusDockRevealed}

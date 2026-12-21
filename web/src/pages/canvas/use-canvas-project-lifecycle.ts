@@ -20,8 +20,7 @@ import { retainActiveCanvasUploads } from "@/lib/canvas/canvas-file-upload";
 import { readCanvasViewportPreference } from "@/lib/canvas/canvas-viewport-preference";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { ApiError } from "@/services/api/request";
-import { deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, saveRemoteUserDataNow, prepareCanvasForCloudAction, subscribeAgentCanvasRefresh, refreshCanvasAfterAgent } from "@/services/user-data-sync";
-import { getCanvasSyncStatus } from "@/services/api/user-data";
+import { deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, saveRemoteUserDataNow, prepareCanvasForCloudAction, subscribeAgentCanvasRefresh, refreshCanvasAfterAgent, readCanvasSyncStatus } from "@/services/user-data-sync";
 import { canvasEditLeases } from "@/services/canvas-edit-leases";
 import { startCanvasSyncPolling } from "@/services/canvas-sync-polling";
 import { subscribeCanvasRealtime } from "@/services/canvas-realtime";
@@ -64,6 +63,7 @@ type UseCanvasProjectLifecycleOptions = {
     setViewport: Dispatch<SetStateAction<ViewportTransform>>;
     setProjectLoaded: Dispatch<SetStateAction<boolean>>;
     resetHistory: (snapshot: CanvasHistorySnapshot) => void;
+    acceptSyncedHistory: (editor: CanvasHistorySnapshot, merged: CanvasHistorySnapshot) => void;
     cleanupAssetImages: (options?: unknown) => void;
     cleanupCanvasFiles: (extra?: unknown) => void;
 };
@@ -97,6 +97,7 @@ export function useCanvasProjectLifecycle({
     setViewport,
     setProjectLoaded,
     resetHistory,
+    acceptSyncedHistory,
     cleanupAssetImages,
     cleanupCanvasFiles,
 }: UseCanvasProjectLifecycleOptions) {
@@ -328,6 +329,7 @@ export function useCanvasProjectLifecycle({
                         backgroundMode: project.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE,
                         showImageInfo: project.showImageInfo || false,
                     };
+                    acceptSyncedHistory({ nodes: editor.nodes, connections: editor.connections, chatSessions: editor.chatSessions, activeChatId: editor.activeChatId, canvasAppearance, backgroundMode, showImageInfo }, snapshot);
                     nodesRef.current = snapshot.nodes;
                     connectionsRef.current = snapshot.connections;
                     chatSessionsRef.current = snapshot.chatSessions;
@@ -379,6 +381,7 @@ export function useCanvasProjectLifecycle({
             connectionsRef,
             chatSessionsRef,
             activeChatIdRef,
+            acceptSyncedHistory,
             canvasAppearance,
             backgroundMode,
             showImageInfo,
@@ -423,13 +426,19 @@ export function useCanvasProjectLifecycle({
             async (signal) => {
                 if (scope !== getActiveUserScope()) return;
                 const token = canvasEditLeases.statusToken(projectId);
-                const status = await getCanvasSyncStatus(projectId, signal);
+                const waiting = useSyncProgressStore.getState().syncingProjects[projectId]?.leaseWait;
+                const status = await readCanvasSyncStatus(projectId, signal);
                 if (signal.aborted || scope !== getActiveUserScope()) return;
                 agentActive = Boolean(status.agent);
                 canvasEditLeases.status(projectId, status, token);
                 const current = useCanvasStore.getState().openProject(projectId);
                 // Agent 运行时 SSE 增量会先把本地 revision 推前；轮询响应落后时不应再拉整份快照。
                 if (current && (!Number.isSafeInteger(current.revision) || status.revision > current.revision!)) await refreshCanvasAfterAgent(projectId, "sync");
+                // 另一窗口提前交还编辑权时立即重放草稿，旧轮询不能解除后来的等待。
+                if (waiting && !signal.aborted && scope === getActiveUserScope() && !status.leases.some((lease) => lease.nodeId === waiting.nodeId) && useSyncProgressStore.getState().syncingProjects[projectId]?.leaseWait === waiting) {
+                    useSyncProgressStore.getState().setProjectProgress(projectId, { leaseWait: undefined });
+                    await saveRemoteUserDataNow(projectId);
+                }
             },
             undefined,
             {

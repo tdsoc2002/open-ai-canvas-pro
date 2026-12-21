@@ -67,6 +67,29 @@ afterEach(async () => {
 });
 afterAll(() => dom.happyDOM.abort());
 
+test("批量保存只在云端版本停滞时提示超时，继续确认新版本后恢复同步状态", async () => {
+    const set = useSyncProgressStore.getState().setProjectProgress;
+    const timer = spyOn(window, "setTimeout");
+    const delays = () => timer.mock.calls.filter((args) => args[1] === 15_000);
+    try {
+        set("bulk-test", { phase: "saving", cloudRevision: 7 });
+        await act(async () => root.render(<CanvasSyncStatus projectId="bulk-test" />));
+        const expire = delays()[0]![0] as () => void;
+        await act(async () => expire());
+        expect(container.innerHTML).toContain("canvas-sync-status-trigger--warning");
+        await act(async () => set("bulk-test", { completed: 9 }));
+        expect(delays()).toHaveLength(1);
+        expect(container.innerHTML).toContain("canvas-sync-status-trigger--warning");
+        await act(async () => set("bulk-test", { cloudRevision: 8 }));
+        expect(delays()).toHaveLength(2);
+        expect(container.innerHTML).toContain("canvas-sync-status-spinner");
+        expect(container.innerHTML).not.toContain("canvas-sync-status-trigger--warning");
+    } finally {
+        timer.mockRestore();
+        await act(async () => set("bulk-test", null));
+    }
+});
+
 test("同步错误显示原因，本机落盘不能掩盖云端失败，保存完成才清除提示", async () => {
     const setProgress = useSyncProgressStore.getState().setProjectProgress;
     try {
@@ -97,6 +120,31 @@ test("同步错误显示原因，本机落盘不能掩盖云端失败，保存�
     } finally {
         await act(async () => {
             setProgress("status-test", null);
+        });
+    }
+});
+
+test("服务端已保存画布时，未收到原件回执的节点仍显示待确认并能手动恢复", async () => {
+    const node: CanvasNodeData = { id: "pending", title: "文件", type: "image", position: { x: 0, y: 0 }, width: 80, height: 80, metadata: { fileUpload: "uploading", fileUploadId: "pending" } };
+    let retries = 0;
+    const progress = useSyncProgressStore.getState();
+    progress.setProjectProgress("recovery-test", { phase: "done" });
+    try {
+        await act(async () => {
+            root.render(<CanvasSyncStatus projectId="recovery-test" nodes={[node]} onRetryUploads={() => retries++} />);
+        });
+        expect(container.querySelector('[aria-label="已同步"]')).toBeNull();
+        const button = container.querySelector("button")!;
+        expect(button.textContent).toContain("1 个上传待确认");
+        button.click();
+        expect(retries).toBe(1);
+        await act(async () => {
+            root.render(<CanvasSyncStatus projectId="recovery-test" nodes={[]} />);
+        });
+        expect(container.querySelector('[aria-label="已同步"]')).not.toBeNull();
+    } finally {
+        await act(async () => {
+            progress.setProjectProgress("recovery-test", null);
         });
     }
 });
@@ -144,6 +192,7 @@ test("手动保存缺图画布时直接提示缺失的节点，不提示全量�
             setViewport: noop,
             setProjectLoaded: noop,
             resetHistory: noop,
+            acceptSyncedHistory: noop,
             cleanupAssetImages: noop,
             cleanupCanvasFiles: noop,
         });
@@ -272,6 +321,7 @@ test("重开旧快照自动发现同节点新结果和未保存的新节点，�
         renderedNodes = nodes;
         const { handleProjectAssetsInsert, handleRecoveredAssetInsert } = useCanvasUpload({
             canvasId: "board",
+            nodes,
             nodesRef: { current: nodes },
             selectedNodeIdsRef: { current: new Set() },
             getCanvasCenter: center,
