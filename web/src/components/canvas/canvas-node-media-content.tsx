@@ -577,6 +577,8 @@ export function EmptyMediaIcon({ icon, label, theme, iconWidth = 52, className =
 
 const EmptyMediaContent = EmptyMediaIcon;
 
+type ImageSourceSize = { width?: number; height?: number; thumbnail?: boolean };
+
 export function ImageContent({
     renderLOD = "full",
     disableMediaEffects,
@@ -597,7 +599,7 @@ export function ImageContent({
     const inPreviewWindow = resourceVariant === "thumbnail" && renderLOD === "preview" && Boolean(resourceIdFromStorageKey(node.metadata?.storageKey));
     const nearViewport = useNearViewport(imageContainerRef, inPreviewWindow);
     const showImage = nearViewport || hasFinishedUploadPreview(node.id, node.metadata?.storageKey);
-    const { url, loading, failed: accessFailed, originalWidth, originalHeight, reloadLocalImage } = useNodeResourceUrl(node, showImage, resourceVariant);
+    const { url, loading, failed: accessFailed, originalWidth, originalHeight, thumbnail, reloadLocalImage } = useNodeResourceUrl(node, showImage, resourceVariant);
     const importedFromLibTV = node.metadata?.importSource?.provider === "libtv";
     const { updateMediaNode } = useCanvasNodeActions();
     const measuredSizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -612,14 +614,14 @@ export function ImageContent({
      * 存过 naturalWidth 的旧节点永远得不到修正（第一版就是这么写的，所以没生效）。
      * 手动拉过（manualSize）或自由比例（freeResize）的节点只补记尺寸、不动宽高。
      */
-    const fitToImage = (element: HTMLImageElement, sourceSize?: { width?: number; height?: number }) => {
+    const fitToImage = (element: HTMLImageElement, sourceSize?: ImageSourceSize) => {
         // LibTV 已提供原图尺寸和节点尺寸；960px 缩略图不能反向覆盖这些数据。
         if (importedFromLibTV) return;
         const saved = node.metadata;
         // 上传节点的初始布局按本地原图尺寸计算。缩略图的舍入尺寸不能再次改变布局。
         const uploadSize = saved?.originalFileName && saved.naturalWidth && saved.naturalHeight ? { width: saved.naturalWidth, height: saved.naturalHeight } : undefined;
-        const naturalWidth = uploadSize?.width || sourceSize?.width || element.naturalWidth;
-        const naturalHeight = uploadSize?.height || sourceSize?.height || element.naturalHeight;
+        const naturalWidth = uploadSize?.width || sourceSize?.width || (sourceSize?.thumbnail ? saved?.naturalWidth : element.naturalWidth);
+        const naturalHeight = uploadSize?.height || sourceSize?.height || (sourceSize?.thumbnail ? saved?.naturalHeight : element.naturalHeight);
         if (!naturalWidth || !naturalHeight) return;
         if (measuredSizeRef.current?.width === naturalWidth && measuredSizeRef.current.height === naturalHeight) return;
         measuredSizeRef.current = { width: naturalWidth, height: naturalHeight };
@@ -662,7 +664,7 @@ export function ImageContent({
                         src={url}
                         storageKey={node.metadata?.storageKey}
                         fallbackSrc={node.metadata?.content || ""}
-                        originalSize={{ width: originalWidth, height: originalHeight }}
+                        originalSize={{ width: originalWidth, height: originalHeight, thumbnail }}
                         alt={node.title}
                         fitToImage={fitToImage}
                         className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`}
@@ -714,9 +716,9 @@ export function RetainedCanvasImage({
     src: string;
     storageKey?: string;
     fallbackSrc: string;
-    originalSize: { width?: number; height?: number };
+    originalSize: ImageSourceSize;
     alt?: string;
-    fitToImage: (image: HTMLImageElement, size?: { width?: number; height?: number }) => void;
+    fitToImage: (image: HTMLImageElement, size?: ImageSourceSize) => void;
     className: string;
     loading: boolean;
     /** 访问地址换取失败且没有回退地址。 */
@@ -725,7 +727,7 @@ export function RetainedCanvasImage({
     theme: CanvasTheme;
 }) {
     const [displayed, setDisplayed] = useState<{ identity: string; src: string; previousSrc?: string; replaced?: boolean } | null>(null);
-    const [incoming, setIncoming] = useState<{ identity: string; requestSrc: string; url: string; size: { width?: number; height?: number } } | null>(null);
+    const [incoming, setIncoming] = useState<{ identity: string; requestSrc: string; url: string; size: ImageSourceSize } | null>(null);
     const fadePrevious = useCallback(
         (image: HTMLImageElement | null) => {
             if (!image) return;
@@ -839,7 +841,7 @@ export function RetainedCanvasImage({
         const slowTimer = window.setTimeout(() => setSlowIdentity(identity), IMAGE_SLOW_HINT_MS);
         const isCurrent = () => !controller.signal.aborted && currentRef.current.identity === identity && currentRef.current.src === target.src;
         const isAbort = (error: unknown) => controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
-        const show = (image: HTMLImageElement, url: string, size: { width?: number; height?: number }) => {
+        const show = (image: HTMLImageElement, url: string, size: ImageSourceSize) => {
             const current = displayedRef.current;
             if (current?.identity === identity && current.src !== url) {
                 if (current.previousSrc) setDisplayed({ ...current, previousSrc: undefined });
@@ -1011,7 +1013,7 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
     const identity = `${scope}:${node.id}:${storageKey || fallback}:${variant}`;
     const [localReload, setLocalReload] = useState(0);
     const initialResource = { identity, url: initialUrl, loading: !initialUrl && needsAccess && eager };
-    const [resolved, setResolved] = useState<{ identity: string; url: string; loading: boolean; failed?: boolean; originalWidth?: number; originalHeight?: number }>(initialResource);
+    const [resolved, setResolved] = useState<{ identity: string; url: string; loading: boolean; failed?: boolean; originalWidth?: number; originalHeight?: number; thumbnail?: boolean }>(initialResource);
     const current: typeof resolved = resolved.identity === identity ? resolved : initialResource;
 
     useEffect(() => {
@@ -1034,7 +1036,12 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
         const fallbackUrl = isLocalImage && fallback.startsWith("blob:") ? "" : fallback;
         const resolve = isLocalImage
             ? resolveImageUrl(storageKey, fallbackUrl).then((url) => ({ url }))
-            : getDisplayImageAccess(storageKey, variant, controller.signal).then((access) => ({ url: resolveResourceAccessURL(access.url), originalWidth: access.originalWidth, originalHeight: access.originalHeight }));
+            : getDisplayImageAccess(storageKey, variant, controller.signal).then((access) => ({
+                  url: resolveResourceAccessURL(access.url),
+                  originalWidth: access.originalWidth,
+                  originalHeight: access.originalHeight,
+                  thumbnail: access.actualVariant === "thumbnail",
+              }));
         void resolve
             .then((result) => {
                 if (!controller.signal.aborted) setResolved({ identity, ...result, loading: false, failed: !result.url });
@@ -1052,6 +1059,7 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
         failed: Boolean(current.failed),
         originalWidth: isThumbnail ? current.originalWidth : undefined,
         originalHeight: isThumbnail ? current.originalHeight : undefined,
+        thumbnail: current.thumbnail,
         reloadLocalImage: isLocalImage ? () => setLocalReload((count) => count + 1) : undefined,
     };
 }

@@ -166,7 +166,7 @@ func canvasDeliveryOperations(project model.CanvasProject, nodeID string, task m
 	var ops []CanvasOperation
 	if len(outputs) == 1 {
 		if rootID == "" && node.Type != "text" {
-			recordDeliveryVersion(next, task)
+			recordDeliveryVersion(next, task, submission.RequestedSize)
 		} else if rootID != "" && submission.ServerDelivery {
 			root := nodes[rootID]
 			patch, err := deliveryMetadataPatch(root, deliveredBatchRoot(nodes, root, nodeID, next))
@@ -178,7 +178,7 @@ func canvasDeliveryOperations(project model.CanvasProject, nodeID string, task m
 	} else {
 		if node.Type == "video" || node.Type == "audio" {
 			// 音视频首个结果落原节点，其余各自占用独立节点。
-			recordDeliveryVersion(next, task)
+			recordDeliveryVersion(next, task, submission.RequestedSize)
 			for i := 1; i < len(outputs); i++ {
 				sibling := node
 				sibling.ID = deliverySiblingID(node.Type, task.ID, i)
@@ -191,7 +191,7 @@ func canvasDeliveryOperations(project model.CanvasProject, nodeID string, task m
 				for _, key := range []string{"mediaVersions", "currentMediaVersionId", "versionOfNodeId", "versionLabel", "versionPrimary", "batchRowId", "batchSourceNodeId"} {
 					delete(sibling.Metadata, key)
 				}
-				recordDeliveryVersion(sibling.Metadata, task)
+				recordDeliveryVersion(sibling.Metadata, task, submission.RequestedSize)
 				raw, err := json.Marshal(sibling)
 				if err != nil {
 					return nil, "batch_invalid", err
@@ -378,7 +378,7 @@ func deliveryMetadata(node deliveryNode, task model.Task, output canvasDeliveryO
 	return m
 }
 
-func recordDeliveryVersion(m map[string]any, task model.Task) {
+func recordDeliveryVersion(m map[string]any, task model.Task, requestedSize string) {
 	versions, _ := m["mediaVersions"].([]any)
 	var number float64
 	for _, raw := range versions {
@@ -401,10 +401,19 @@ func recordDeliveryVersion(m map[string]any, task model.Task) {
 		return values
 	}
 	id := "generated-" + task.ID
+	generation := selectFields("prompt", "model", "producedModel", "size", "quality", "seconds", "references", "taskId", "taskDurationMs")
+	// 用户在等待期间可能改了下一次的尺寸，版本记录必须取本次接单的配置。
+	if task.Type == "canvas_image" {
+		if requestedSize == "" {
+			delete(generation, "size")
+		} else {
+			generation["size"] = requestedSize
+		}
+	}
 	version := map[string]any{
 		"id": id, "number": number + 1, "createdAt": m["taskCompletedAt"], "source": "generate",
 		"media":      selectFields("content", "storageKey", "assetId", "mimeType", "bytes", "naturalWidth", "naturalHeight", "durationMs", "videoPreview", "waveform", "waveformVersion"),
-		"generation": selectFields("prompt", "model", "producedModel", "size", "quality", "seconds", "references", "taskId", "taskDurationMs"),
+		"generation": generation,
 	}
 	// 与编辑器 MEDIA_VERSION_LIMIT 一致。
 	versions = append(slices.Clone(versions), version)

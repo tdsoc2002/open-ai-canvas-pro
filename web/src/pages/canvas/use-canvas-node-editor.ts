@@ -1,5 +1,5 @@
 import { translate } from "@/i18n";
-import { createElement, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { createElement, Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button } from "antd";
 
@@ -8,7 +8,16 @@ import { assetCategoryLabel } from "@/lib/asset-category";
 import { isAssetInLibrary } from "@/lib/asset-library-membership";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode } from "@/lib/canvas/canvas-frame";
-import { buildCanvasMediaDownloadFileName, canDownloadCanvasNodeMedia, canvasMediaFileExtension, downloadImageConvertedToFormat, isCanvasMediaCompositePending, preferredImageDownloadFormat, withFileExtension } from "@/lib/canvas/canvas-media-download";
+import {
+    buildCanvasMediaDownloadFileName,
+    canDownloadCanvasNodeMedia,
+    canvasMediaFileExtension,
+    downloadImageConvertedToFormat,
+    isCanvasMediaCompositePending,
+    preferredImageDownloadFormat,
+    requestedImageDownload,
+    withFileExtension,
+} from "@/lib/canvas/canvas-media-download";
 import { resourceIdFromStorageKey, resourceFileUrl } from "@/services/api/resources";
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
 import { applyBatchPrimaryImage, applyNodeConfigPatch } from "@/lib/canvas/canvas-project-domain";
@@ -17,7 +26,7 @@ import { CONTENT_MODERATION_ERROR_CODE, isContentModerationError } from "@/lib/g
 import { downloadBrowserMedia, resolveBrowserMediaDownloadHref, startBrowserDownload } from "@/services/browser-download";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { saveExistingAssetToLibrary } from "@/services/asset-library";
-import { getActiveUserScope } from "@/lib/user-scope";
+import { assertCurrentUserSession, captureUserSession, getActiveUserScope, isUserSessionInvalidated } from "@/lib/user-scope";
 import { canvasEditLeases } from "@/services/canvas-edit-leases";
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasFolderStyle, type CanvasFolderTheme, type CanvasNodeData, type CanvasNodeMetadata, type Position } from "@/types/canvas";
@@ -40,7 +49,7 @@ type UseCanvasNodeEditorOptions = {
 };
 
 export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProjectId, nodesRef, setNodes, setSelectedNodeIds, setSelectedConnectionId, setDialogNodeId, setToolbarNodeId, setHoveredNodeId }: UseCanvasNodeEditorOptions) {
-    const { message } = App.useApp();
+    const { message, modal } = App.useApp();
     const queryClient = useQueryClient();
     const [collapsingBatchIds, setCollapsingBatchIds] = useState<Set<string>>(new Set());
     const [openingBatchIds, setOpeningBatchIds] = useState<Set<string>>(new Set());
@@ -114,9 +123,10 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
     const handleNodeTitleChange = useCallback(
         (nodeId: string, title: string) => {
             const node = nodesRef.current.find((node) => node.id === nodeId);
-            if (!node || node.metadata?.locked || node.title === title || !canvasEditLeases.input(canvasId, nodeId)) return;
+            if (!node || node.metadata?.locked || node.title === title || !canvasEditLeases.input(canvasId, nodeId)) return false;
             // 标记为用户命名：之后原位重新生成沿用这个名称，不再用提示词开头覆盖。标题逐字输入时 metadata 只换一次引用。
             setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, title, metadata: node.metadata?.manualTitle ? node.metadata : { ...node.metadata, manualTitle: true } } : node)));
+            return true;
         },
         [canvasId, nodesRef, setNodes],
     );
@@ -354,6 +364,44 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                 // 兑现图像设置里的输出格式：模型/渠道可能忽略 output_format 仍返回 PNG。
                 const targetFormat = preferredImageDownloadFormat(node);
                 const currentExtension = canvasMediaFileExtension(node);
+                const resize = requestedImageDownload(node);
+                if (resize) {
+                    const session = captureUserSession();
+                    const { actual, requested, size } = resize;
+                    const choice = await new Promise<"original" | "resized" | undefined>((resolve) => {
+                        const dialog = modal.confirm({
+                            title: translate("canvasPage.common.sizeMismatch", { actual, requested }),
+                            centered: true,
+                            icon: null,
+                            closable: true,
+                            okText: translate("canvasPage.common.downloadResized", { requested }),
+                            onOk: () => resolve("resized"),
+                            onCancel: () => resolve(undefined),
+                            footer: (_, { OkBtn }) =>
+                                createElement(
+                                    Fragment,
+                                    null,
+                                    createElement(
+                                        Button,
+                                        {
+                                            onClick: () => {
+                                                resolve("original");
+                                                dialog.destroy();
+                                            },
+                                        },
+                                        translate("canvasPage.common.downloadOriginal"),
+                                    ),
+                                    createElement(OkBtn),
+                                ),
+                        });
+                    });
+                    if (!choice) return;
+                    assertCurrentUserSession(session);
+                    if (choice === "original") return await downloadBrowserMedia({ storageKey, url: content, fileName: downloadName });
+                    const fileName = downloadName.replace(/\.[^.]+$/, `_${size.join("x")}$&`);
+                    await downloadImageConvertedToFormat({ storageKey, url: content, fileName, format: targetFormat ?? "png", size });
+                    return;
+                }
                 const needsConversion = Boolean(targetFormat && currentExtension !== targetFormat && currentExtension !== (targetFormat === "jpeg" ? "jpg" : targetFormat));
                 if (targetFormat && needsConversion) {
                     // jpeg：平台端转码（/file?format=jpeg 同源输出，<a download> 可命名，无跨域限制）。
@@ -364,26 +412,24 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                             return;
                         }
                     }
-                    // webp：客户端转码，能读到字节时生效；失败回退原图直下。
-                    try {
-                        await downloadImageConvertedToFormat({ storageKey, url: content, fileName: downloadName, format: targetFormat });
-                        return;
-                    } catch {
-                        // 落到原图下载，保证下载永远可用。
-                    }
+                    await downloadImageConvertedToFormat({ storageKey, url: content, fileName: downloadName, format: targetFormat });
+                    return;
                 }
                 await downloadBrowserMedia({ storageKey, url: content, fileName: downloadName });
             } catch (error) {
-                message.error(error instanceof Error ? error.message : translate("canvasPage.nodeEditor.downloadFailed"));
+                if (error instanceof DOMException && error.name === "AbortError") return;
+                message.error(error instanceof Error && !(error instanceof TypeError) ? error.message : translate("canvasPage.nodeEditor.downloadFailed"));
             }
         },
-        [canvasTitle, message],
+        [canvasTitle, message, modal],
     );
 
     // 框选批量下载：每个媒体节点单独下载一次。先并发换取全部下载地址（资源访问请求会合并为一次），
     // 再按固定间隔逐个交给浏览器，避免连续点击被浏览器合并或丢弃。
     const downloadNodesMedia = useCallback(
         async (nodes: CanvasNodeData[]) => {
+            const { signal } = captureUserSession(true);
+            if (isUserSessionInvalidated()) return;
             const media = nodes.filter(canDownloadCanvasNodeMedia);
             const pendingCount = media.filter(isCanvasMediaCompositePending).length;
             const targets = media.filter((node) => !isCanvasMediaCompositePending(node));
@@ -402,6 +448,7 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                     }),
                 ),
             );
+            if (signal.aborted) return;
             let started = 0;
             const failures: string[] = [];
             for (const [index, result] of resolved.entries()) {
@@ -410,6 +457,7 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                     continue;
                 }
                 if (started > 0) await new Promise((resolve) => window.setTimeout(resolve, BATCH_DOWNLOAD_INTERVAL_MS));
+                if (signal.aborted) return;
                 startBrowserDownload(result.value, items[index].fileName);
                 started += 1;
             }

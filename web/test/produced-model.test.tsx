@@ -151,11 +151,12 @@ describe("produced model badge", () => {
         expect(renderMedia(CanvasNodeType.Image, false)).not.toContain("flux-dev");
         const image = renderMedia(CanvasNodeType.Image, true);
         expect(image).toContain("flux-dev");
-        expect(image).toContain("1280 x 720");
+        expect(image).toContain('title="1280×720"');
+        expect(image).toContain("1280×720 · 2.0 KB");
         const video = renderMedia(CanvasNodeType.Video, true, true);
         expect(video).toContain("bottom-16");
         expect(video).toContain("flux-dev");
-        expect(video).not.toContain("1280 x 720");
+        expect(video).not.toContain('title="1280×720"');
         expect(renderMedia(CanvasNodeType.Audio, true)).toContain("flux-dev");
         expect(renderMedia(CanvasNodeType.Image, true, false, "compact")).not.toContain("flux-dev");
     });

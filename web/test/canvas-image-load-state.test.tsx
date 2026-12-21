@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { CanvasNodeData } from "../src/types/canvas";
+import { mediaDimensions } from "../src/lib/canvas/canvas-media-versions";
 
 // 图片加载失败不再留下透明空白：先强制重签一次原图地址自动重试，仍失败才显示「重新加载」。
 const dom = new Window({ url: "http://localhost/" });
@@ -259,6 +260,23 @@ test("最大倍率只提升单个焦点，小幅往返取消降级，稳定缩�
     } finally {
         await act(async () => root.unmount());
     }
+});
+
+test("图片信息比较当前版本的请求尺寸与原件尺寸，不使用布局或下一次生成设置", () => {
+    const node: CanvasNodeData = {
+        id: "result",
+        title: "结果",
+        type: CanvasNodeType.Image,
+        position: { x: 0, y: 0 },
+        width: 560,
+        height: 315,
+        metadata: { storageKey: "resource:actual", size: "2048x2048", mediaVersions: [{ id: "v1", number: 1, createdAt: "2026-01-01", source: "generate", media: { storageKey: "resource:actual" }, generation: { size: "1024x1024" } }] },
+    };
+    expect(mediaDimensions(node)).toBeNull();
+    node.metadata = { ...node.metadata, naturalWidth: 1254, naturalHeight: 1254 };
+    expect(mediaDimensions(node)).toEqual({ actual: "1254×1254", requested: "1024×1024" });
+    node.metadata.storageKey = "resource:different";
+    expect(mediaDimensions(node)?.requested).toBeUndefined();
 });
 
 test("上传图片的缩略图尺寸不改变节点最初的宽高", async () => {

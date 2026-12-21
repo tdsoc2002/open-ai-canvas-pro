@@ -1,8 +1,87 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App } from "antd";
 
 import { buildImageGenerationNodeTitle } from "@/lib/canvas/canvas-generation-title";
-import { buildCanvasMediaDownloadFileName, canvasMediaFileExtension, preferredImageDownloadFormat } from "@/lib/canvas/canvas-media-download";
+import { buildCanvasMediaDownloadFileName, canvasMediaFileExtension, preferredImageDownloadFormat, requestedImageDownload } from "@/lib/canvas/canvas-media-download";
+import * as mediaDownload from "@/lib/canvas/canvas-media-download";
+import { useCanvasNodeEditor } from "@/pages/canvas/use-canvas-node-editor";
+import * as browser from "@/services/browser-download";
+import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { getActiveUserScope, setActiveUserScope } from "@/lib/user-scope";
+import { apiClient } from "@/services/api/request";
+import { clearResourceAccessCache, getResourceBlob } from "@/services/api/resources";
+
+test("仅私有图片下载在直连被拒读时尝试一次授权原件，保留取消、权限和账号边界", async () => {
+    const previous = apiClient.defaults.adapter;
+    const scope = getActiveUserScope();
+    setActiveUserScope("download-owner");
+    let url = "https://media.example.com/one";
+    let request = "cors";
+    const requests: string[] = [];
+    apiClient.defaults.adapter = async (config) => ({
+        config,
+        headers: {},
+        status: 200,
+        statusText: "OK",
+        data: { code: 0, data: { items: [{ access: { resourceId: "one", url, delivery: "origin", actualVariant: "original" } }] } },
+    });
+    const get = spyOn(globalThis, "fetch").mockImplementation(async (input, options) => {
+        requests.push(String(input));
+        if (String(input) === url) {
+            expect(options?.credentials).toBe("omit");
+            if (request === "denied") return new Response(null, { status: 403 });
+            if (request === "aborted") throw new DOMException("cancelled", "AbortError");
+            if (request === "switch") setActiveUserScope("different-owner");
+            if (request !== "success") throw new TypeError("Failed to fetch");
+        } else {
+            expect(options?.credentials).toBe("include");
+            expect(options?.cache).toBe("no-store");
+            expect(options?.redirect).toBe("error");
+            if (request === "denied-backup") return new Response(null, { status: 403 });
+            if (request === "missing-backup") return new Response(null, { status: 404 });
+            if (request === "html-backup") return new Response("<html></html>", { headers: { "Content-Type": "text/html" } });
+            if (request === "empty-backup") return new Response(null, { headers: { "Content-Type": "image/png" } });
+        }
+        return new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+    });
+    const download = () => getResourceBlob("resource:one", "browser-process", { imageDownload: true });
+    try {
+        expect((await download())?.size).toBe(3);
+        expect(requests).toEqual([url, expect.stringContaining("/resources/one/file?download=1&fallback=1")]);
+        request = "denied-backup";
+        await expect(download()).rejects.toThrow("403");
+        request = "missing-backup";
+        await expect(download()).rejects.toThrow("404");
+        for (request of ["html-backup", "empty-backup"]) {
+            await expect(download()).rejects.toThrow("未能读取有效的图片原件");
+        }
+        requests.length = 0;
+        request = "success";
+        expect((await download())?.size).toBe(3);
+        request = "denied";
+        await expect(download()).rejects.toThrow("403");
+        request = "aborted";
+        await expect(download()).rejects.toMatchObject({ name: "AbortError" });
+        request = "cors";
+        await expect(getResourceBlob("resource:one")).rejects.toThrow("Failed to fetch");
+        request = "switch";
+        await expect(download()).rejects.toMatchObject({ name: "AbortError" });
+        expect(requests).toEqual(Array(5).fill(url));
+        url = "/api/public/resources/one";
+        request = "cors";
+        await expect(download()).rejects.toThrow("Failed to fetch");
+        expect(requests.length).toBe(6);
+    } finally {
+        get.mockRestore();
+        apiClient.defaults.adapter = previous;
+        clearResourceAccessCache();
+        setActiveUserScope(scope);
+    }
+});
 
 function mediaNode(overrides: Partial<CanvasNodeData> = {}): CanvasNodeData {
     return {
@@ -17,7 +96,100 @@ function mediaNode(overrides: Partial<CanvasNodeData> = {}): CanvasNodeData {
     };
 }
 
+test("下载确认或批量签名期间切换账号，不能继续下载旧画布文件", async () => {
+    const scope = getActiveUserScope();
+    const client = new QueryClient();
+    const node = mediaNode({
+        metadata: {
+            storageKey: "resource:original",
+            naturalWidth: 2048,
+            naturalHeight: 2048,
+            mimeType: "image/png",
+            mediaVersions: [{ id: "v1", number: 1, source: "generate", createdAt: "2026-01-01", media: { storageKey: "resource:original" }, generation: { size: "1024x1024" } }],
+        },
+    });
+    let switchAccount = true;
+    const message = { success: mock(() => {}), error: mock(() => {}) };
+    const confirm = mock(({ onOk }: { onOk: () => void }) => {
+        if (switchAccount) setActiveUserScope("new-owner");
+        onOk();
+    });
+    const app = spyOn(App, "useApp").mockReturnValue({ message, modal: { confirm } } as unknown as ReturnType<typeof App.useApp>);
+    const convert = spyOn(mediaDownload, "downloadImageConvertedToFormat").mockResolvedValue(undefined);
+    const resolve = spyOn(browser, "resolveBrowserMediaDownloadHref").mockImplementation(async () => {
+        if (switchAccount) setActiveUserScope("new-owner");
+        return "https://media.example.com/private";
+    });
+    const start = spyOn(browser, "startBrowserDownload").mockImplementation(() => {});
+    let editor!: ReturnType<typeof useCanvasNodeEditor>;
+    function Editor() {
+        editor = useCanvasNodeEditor({
+            config: defaultConfig,
+            canvasId: "canvas",
+            canvasTitle: "画布",
+            nodesRef: { current: [node] },
+            setNodes: () => {},
+            setSelectedNodeIds: () => {},
+            setSelectedConnectionId: () => {},
+            setDialogNodeId: () => {},
+            setToolbarNodeId: () => {},
+            setHoveredNodeId: () => {},
+        });
+        return null;
+    }
+    try {
+        renderToString(createElement(QueryClientProvider, { client }, createElement(Editor)));
+        setActiveUserScope("old-owner");
+        await editor.downloadNodeImage(node);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        setActiveUserScope("old-owner");
+        await editor.downloadNodesMedia([node]);
+        expect(resolve).toHaveBeenCalledTimes(1);
+        expect([convert.mock.calls.length, start.mock.calls.length]).toEqual([0, 0]);
+        expect(message.success).not.toHaveBeenCalled();
+        expect(message.error).not.toHaveBeenCalled();
+        switchAccount = false;
+        setActiveUserScope("old-owner");
+        await editor.downloadNodeImage(node);
+        expect(convert).toHaveBeenCalledWith(expect.objectContaining({ fileName: expect.stringMatching(/_1024x1024\.png$/), format: "png", size: [1024, 1024] }));
+        await editor.downloadNodesMedia([node]);
+        expect(start).toHaveBeenCalledWith("https://media.example.com/private", expect.stringMatching(/\.png$/));
+        expect(message.success).toHaveBeenCalledTimes(1);
+    } finally {
+        start.mockRestore();
+        resolve.mockRestore();
+        convert.mockRestore();
+        app.mockRestore();
+        client.clear();
+        setActiveUserScope(scope);
+    }
+});
+
 describe("canvas media download", () => {
+    test("只允许按当前生成版本的真实请求等比缩小，不用后来修改的生成设置", () => {
+        const node = mediaNode({
+            metadata: {
+                storageKey: "resource:original",
+                size: "2048x2048",
+                naturalWidth: 1254,
+                naturalHeight: 1254,
+                mimeType: "image/png",
+                mediaVersions: [{ id: "v1", number: 1, source: "generate", createdAt: "2026-01-01", media: { storageKey: "resource:original" }, generation: { size: "1024x1024" } }],
+            },
+        });
+        expect(requestedImageDownload(node)).toEqual({ size: [1024, 1024], actual: "1254×1254", requested: "1024×1024" });
+        const version = node.metadata!.mediaVersions![0]!;
+        for (const size of ["1254x1254", "1024x768", "2048x2048", "0x0", "auto", "1:1", "1K"]) {
+            version.generation!.size = size;
+            expect(requestedImageDownload(node)).toBeUndefined();
+        }
+        version.generation!.size = "1024x1024";
+        for (const patch of [{ storageKey: "resource:changed" }, { mimeType: "image/gif" }, { naturalWidth: undefined }, { mediaVersions: [{ ...version, source: "upload" as const }] }]) {
+            expect(requestedImageDownload({ ...node, metadata: { ...node.metadata, ...patch } })).toBeUndefined();
+        }
+        expect(requestedImageDownload({ ...node, type: CanvasNodeType.Video })).toBeUndefined();
+    });
+
     test("GIF 使用原文件扩展名且不经过静态画布转码", () => {
         const node = mediaNode({ metadata: { content: "data:image/gif;base64,R0lGODlh", mimeType: "image/gif", imageParameters: JSON.stringify({ outputFormat: "gif" }) } });
         expect(buildCanvasMediaDownloadFileName("画布", node, new Date(2026, 10, 17, 12))).toBe("画布_女明星角色三视图_20261117.gif");
@@ -40,6 +212,21 @@ describe("canvas media download", () => {
     test("优先按媒体 MIME 类型确定视频扩展名", () => {
         expect(canvasMediaFileExtension(mediaNode({ type: CanvasNodeType.Video, metadata: { content: "https://example.com/video", mimeType: "video/webm" } }))).toBe("webm");
         expect(canvasMediaFileExtension(mediaNode({ type: CanvasNodeType.Video, metadata: { content: "https://example.com/video", mimeType: "video/quicktime" } }))).toBe("mov");
+        expect(canvasMediaFileExtension(mediaNode({ type: CanvasNodeType.Video, metadata: { mimeType: "video/ogg" } }))).toBe("ogv");
+        expect(canvasMediaFileExtension(mediaNode({ type: CanvasNodeType.Video, metadata: { mimeType: "video/x-matroska" } }))).toBe("mkv");
+    });
+
+    test("音频下载文件名跟随原件 MIME，保留 PCM、WebM 与 M4A 的真实格式", () => {
+        for (const [mimeType, extension] of [
+            ["audio/pcm", "pcm"],
+            ["AUDIO/WEBM; codecs=opus", "webm"],
+            ["audio/x-m4a", "m4a"],
+            ["audio/vnd.wave", "wav"],
+            ["audio/x-flac", "flac"],
+        ]) {
+            const node = mediaNode({ type: CanvasNodeType.Audio, metadata: { storageKey: "resource:voice", mimeType } });
+            expect(buildCanvasMediaDownloadFileName("画布", node).endsWith("." + extension)).toBe(true);
+        }
     });
 
     test("MIME 类型不明确时从远程资源 URL 识别扩展名", () => {

@@ -22,15 +22,20 @@ type canvasSubmission struct {
 	Edit               string `json:"edit"`
 	VideoDraft         bool   `json:"videoDraft"`
 	VideoDraftSource   string `json:"videoDraftSourceTaskId"`
+	RequestedSize      string `json:"-"`
 }
 
 func canvasSubmissionFromInput(raw string) canvasSubmission {
 	var input struct {
 		Metadata canvasSubmission `json:"metadata"`
+		Config   struct {
+			Size any `json:"size"`
+		} `json:"config"`
 	}
 	if json.Unmarshal([]byte(raw), &input) != nil {
 		return canvasSubmission{}
 	}
+	input.Metadata.RequestedSize, _ = input.Config.Size.(string)
 	return input.Metadata
 }
 

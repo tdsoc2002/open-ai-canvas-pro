@@ -78,6 +78,26 @@ func stageDeliveryMedia(t *testing.T, s *Service, db *gorm.DB, kind string, coun
 
 const waitingCanvasNode = `[{"id":"original","type":"image","title":"保留标题","position":{"x":31,"y":50},"width":320,"height":240,"metadata":{"status":"loading","taskId":"$task","prompt":"保留提示词"}}]`
 
+func TestCanvasTaskDeliveryKeepsRequestedAndOriginalSize(t *testing.T) {
+	task := model.Task{ID: "a", Type: "canvas_image", InputJSON: `{"config":{"size":"1024x1024"}}`}
+	m := map[string]any{"size": "2048x2048", "storageKey": "resource:result", "naturalWidth": 1254, "naturalHeight": 1254}
+	recordDeliveryVersion(m, task, canvasSubmissionFromInput(task.InputJSON).RequestedSize)
+	version := m["mediaVersions"].([]any)[0].(map[string]any)
+	if m["size"] != "2048x2048" || version["generation"].(map[string]any)["size"] != "1024x1024" || version["media"].(map[string]any)["naturalWidth"] != 1254 {
+		t.Fatalf("请求、输出尺寸与当前设置互相覆盖: %v", m)
+	}
+}
+
+func TestCanvasTaskDeliveryWithoutRequestedSize(t *testing.T) {
+	task := model.Task{ID: "b", Type: "canvas_image", InputJSON: `{"config":{}}`}
+	m := map[string]any{"size": "1024x1024", "storageKey": "resource:result", "naturalWidth": 2048, "naturalHeight": 2048}
+	recordDeliveryVersion(m, task, canvasSubmissionFromInput(task.InputJSON).RequestedSize)
+	version := m["mediaVersions"].([]any)[0].(map[string]any)
+	if _, ok := version["generation"].(map[string]any)["size"]; ok || m["size"] != "1024x1024" {
+		t.Fatalf("未指定尺寸的任务误记录了用户后续设置: %v", m)
+	}
+}
+
 func TestCanvasTaskDeliveryPostgres(t *testing.T) {
 	s, db := newProjectNameConflictPostgresService(t)
 	sqlDB, err := db.DB()

@@ -40,7 +40,7 @@ import { isCanvasGestureActive } from "@/lib/canvas/canvas-live-viewport";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
 import { nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
 import { STORYBOARD_MIN_NODE_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
-import { currentMediaVersion, hasMediaVersionHistory } from "@/lib/canvas/canvas-media-versions";
+import { currentMediaVersion, hasMediaVersionHistory, mediaDimensions } from "@/lib/canvas/canvas-media-versions";
 import { resourceStorageLabel, resourceStorageLocation, resourceStorageTitle } from "@/lib/canvas/resource-storage-status";
 import { useActiveTheme } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId, type Position } from "@/types/canvas";
@@ -166,7 +166,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const isVideoNode = data.type === CanvasNodeType.Video;
     const hasVideoContent = isVideoNode && Boolean(data.metadata?.content);
     const hasAudioContent = data.type === CanvasNodeType.Audio && Boolean(data.metadata?.content || data.metadata?.storageKey);
-    const mediaDimensionLabel = formatMediaDimensionLabel(data, hasImageContent || hasVideoContent);
+    const mediaDimensionLabel = hasImageContent || hasVideoContent ? mediaDimensions(data) : null;
     const hasMediaContent = hasImageContent || hasVideoContent || hasAudioContent;
     const producedModelStored = data.metadata?.producedModel;
     const showProducedModel = showImageInfo && hasMediaContent && Boolean(producedModelStored);
@@ -849,13 +849,6 @@ function ResizeHandle({ corner, onPointerDown }: { corner: NodeResizeCorner; onP
     return <div data-resize-corner={corner} className={`absolute z-[var(--node-z-handle)] size-7 touch-none ${positionClass}`} onPointerDown={(event) => onPointerDown(event, corner)} onMouseDown={(event) => event.stopPropagation()} />;
 }
 
-function formatMediaDimensionLabel(node: CanvasNodeData, hasVisualMediaContent: boolean) {
-    const width = node.metadata?.naturalWidth;
-    const height = node.metadata?.naturalHeight;
-    if (!hasVisualMediaContent || !Number.isFinite(width) || !Number.isFinite(height) || !width || !height || width <= 0 || height <= 0) return null;
-    return `${Math.round(width)}*${Math.round(height)}`;
-}
-
 function NodeExternalHeader({
     node,
     scale,
@@ -873,7 +866,7 @@ function NodeExternalHeader({
 }: {
     node: CanvasNodeData;
     scale: number;
-    dimensionLabel: string | null;
+    dimensionLabel: ReturnType<typeof mediaDimensions>;
     active: boolean;
     editable: boolean;
     editing: boolean;
@@ -957,9 +950,14 @@ function NodeExternalHeader({
             ) : null}
             {showDimension || batchToggle ? (
                 <div className="ml-auto flex shrink-0 items-center gap-2">
-                    {showDimension ? (
-                        <span className="shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums" style={{ color: theme.node.muted }}>
-                            {dimensionLabel}
+                    {showDimension && dimensionLabel ? (
+                        <span
+                            className="shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums"
+                            style={{ color: theme.node.muted }}
+                            title={dimensionLabel.requested ? translate("canvasPage.common.sizeMismatch", dimensionLabel) : undefined}
+                        >
+                            {dimensionLabel.actual}
+                            {dimensionLabel.requested ? " ⓘ" : ""}
                         </span>
                     ) : null}
                     {batchToggle ? <BatchToggleBadge expanded={batchToggle.expanded} isLayerGroup={batchToggle.isLayerGroup} theme={theme} onToggle={batchToggle.onToggle} /> : null}

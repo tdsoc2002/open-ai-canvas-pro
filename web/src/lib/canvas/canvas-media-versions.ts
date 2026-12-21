@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 
 import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
+import { pixelDimensions } from "@/lib/image-resolution-tiers";
 import { CanvasNodeType, type CanvasMediaVersion, type CanvasMediaVersionGeneration, type CanvasMediaVersionMedia, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 /** 每个节点保留最近的版本数；超出时丢弃最早的非当前版本，资源回收仍由引用检查兜底。 */
@@ -81,6 +82,20 @@ export function currentMediaVersion(node: CanvasNodeData | null | undefined): Ca
     const pointed = versions.find((version) => version.id === node?.metadata?.currentMediaVersionId);
     if (pointed && mediaIdentity(pointed.media) === identity) return pointed;
     return versions.find((version) => mediaIdentity(version.media) === identity);
+}
+
+export function requestedImagePixels(node: CanvasNodeData) {
+    const version = node.type === CanvasNodeType.Image ? currentMediaVersion(node) : undefined;
+    const size = version?.source === "generate" ? version.generation?.size : undefined;
+    return size ? pixelDimensions(size) : undefined;
+}
+
+export function mediaDimensions(node: CanvasNodeData) {
+    const { naturalWidth: width, naturalHeight: height } = node.metadata ?? {};
+    if (!width || !height || width <= 0 || height <= 0 || !Number.isFinite(width) || !Number.isFinite(height)) return null;
+    const actual = `${Math.round(width)}×${Math.round(height)}`;
+    const requested = requestedImagePixels(node)?.join("×");
+    return { actual, requested: requested !== actual ? requested : undefined };
 }
 
 /** 存在可回看的版本（不只是当前显示的那一个）时才提供版本入口。 */

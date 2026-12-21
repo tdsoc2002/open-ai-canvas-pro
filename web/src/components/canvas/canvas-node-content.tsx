@@ -12,6 +12,8 @@ import { useConfigStore } from "@/stores/use-config-store";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatBytes } from "@/lib/image-utils";
+import { mediaDimensions } from "@/lib/canvas/canvas-media-versions";
+import { translate } from "@/i18n";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { isResourceUrl } from "@/services/api/resources";
 import { getNodeDefinition } from "@/lib/canvas/node-registry";
@@ -287,6 +289,30 @@ function DrawingContent({ node, theme, drawingProjectId, isSelected = false, isH
     );
 }
 
+// 大文件按完整行分块，浏览器只对滚动窗口附近的正文排版。保留原始换行，选中复制与编辑共享同一份文本。
+function PlainTextPreview({ text }: { text: string }) {
+    return useMemo(() => {
+        const linesPerBlock = 1024;
+        if (text.length < linesPerBlock) return text;
+        const blocks: ReactNode[] = [];
+        let start = 0;
+        let lines = 0;
+        for (let pos = text.indexOf("\n"); pos >= 0; pos = text.indexOf("\n", pos + 1)) {
+            if (++lines < linesPerBlock) continue;
+            blocks.push(
+                <span key={start} className="inline-block w-full align-top" style={{ contentVisibility: "auto", containIntrinsicBlockSize: `auto ${lines}lh` }}>
+                    {text.slice(start, pos + 1)}
+                </span>,
+            );
+            lines = 0;
+            start = pos + 1;
+        }
+        if (!blocks.length) return text;
+        if (start < text.length) blocks.push(text.slice(start));
+        return blocks;
+    }, [text]);
+}
+
 function TextContent({ node, theme, draftPrompt = "", isEditingContent, contentReadOnly, textareaRef, mentionReferences, onContentChange, onStopEditing }: CanvasNodeContentProps) {
     const fontSize = canvasTextFontSize(node.width, node.height, node.metadata?.fontSize);
     const textStyle = { fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.65)}px`, color: theme.node.text, boxSizing: "border-box" } as CSSProperties;
@@ -344,7 +370,7 @@ function TextContent({ node, theme, draftPrompt = "", isEditingContent, contentR
                 />
             ) : (
                 <div className="thin-scrollbar block h-full w-full select-text overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 pb-4 pt-0 font-mono" style={textStyle} onWheel={(event) => event.stopPropagation()}>
-                    {textContent}
+                    <PlainTextPreview text={textContent} />
                 </div>
             )}
         </div>
@@ -425,13 +451,13 @@ function skillOutputModeLabel(mode?: string) {
 }
 
 export function CanvasNodeImageInfo({ node }: { node: CanvasNodeData }) {
-    const width = Math.round(node.metadata?.naturalWidth || node.width);
-    const height = Math.round(node.metadata?.naturalHeight || node.height);
+    const dimensions = mediaDimensions(node);
+    const label = dimensions?.requested ? translate("canvasPage.common.sizeMismatch", dimensions) : dimensions?.actual;
     const size = formatBytes(node.metadata?.bytes || 0);
+    if (!label && !size) return null;
     return (
-        <span className="ml-auto max-w-full shrink-0 truncate rounded-[var(--r-sm)] bg-black/55 px-2 py-1 text-[var(--fs-label)] font-medium leading-none text-white backdrop-blur-sm">
-            {width} x {height}
-            {size ? ` · ${size}` : ""}
+        <span title={label} className="ml-auto max-w-full shrink-0 truncate rounded-[var(--r-sm)] bg-black/55 px-2 py-1 text-[var(--fs-label)] font-medium leading-none text-white backdrop-blur-sm">
+            {[label, size].filter(Boolean).join(" · ")}
         </span>
     );
 }
