@@ -17,6 +17,8 @@ import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
 import "./eagle.css";
 
+const eagleBatchSize = 100;
+
 export default function EagleLibraryPage() {
     const navigate = useNavigate();
     const { message } = App.useApp();
@@ -33,11 +35,13 @@ export default function EagleLibraryPage() {
     const savedBaseUrl = installation?.config.baseUrl;
     const baseUrl = typeof savedBaseUrl === "string" && savedBaseUrl.trim() ? savedBaseUrl.trim() : EAGLE_DEFAULT_BASE_URL;
     const userId = useUserStore((state) => state.user?.id);
-    const provider = useMemo(() => createEagleAssetSource(baseUrl), [baseUrl, userId]);
+    const source = useRef<ReturnType<typeof createEagleAssetSource> | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const loadController = useRef<AbortController | null>(null);
     const [folders, setFolders] = useState<ExternalAssetFolder[]>([]);
     const [items, setItems] = useState<ExternalAssetItem[]>([]);
+    const [hasMore, setHasMore] = useState(false);
+    const [appliedKeyword, setAppliedKeyword] = useState("");
     const [selectedFolder, setSelectedFolder] = useState("");
     const [keyword, setKeyword] = useState("");
     const [folderName, setFolderName] = useState("");
@@ -61,23 +65,35 @@ export default function EagleLibraryPage() {
         ensurePlugin(eagleAssetPlugin.manifest);
     }, [ensurePlugin]);
 
-    const load = async (folderId = selectedFolder, search = keyword) => {
+    const load = async (folderId = selectedFolder, search = keyword, mode: "replace" | "refresh" | "append" = "replace") => {
         if (!enabled) return;
         loadController.current?.abort();
         const controller = new AbortController();
         loadController.current = controller;
+        // 连接器按实例缓存 Eagle 文件夹，手动刷新时需重新读取外部目录。
+        if (mode === "refresh" || !source.current) source.current = createEagleAssetSource(baseUrl);
+        const provider = source.current;
+        const offset = mode === "append" ? items.length : 0;
         setLoading(true);
         setError("");
         try {
-            const [nextFolders, nextItems] = await Promise.all([provider.listFolders?.(controller.signal), provider.list?.({ folderId: folderId || undefined, keyword: search.trim() || undefined, limit: 100, offset: 0, signal: controller.signal })]);
+            const nextFolders = await provider.listFolders?.(controller.signal);
+            // Eagle 接口没有总数，多读一条判断是否还有下一批。
+            const nextItems = (await provider.list?.({ folderId: folderId || undefined, keyword: search.trim() || undefined, limit: eagleBatchSize + 1, offset, signal: controller.signal })) ?? [];
             if (controller.signal.aborted) return;
             setFolders(nextFolders || []);
-            setItems(nextItems || []);
-            setPage(1);
+            const batch = nextItems.slice(0, eagleBatchSize);
+            setItems(mode === "append" ? [...items, ...batch] : batch);
+            setHasMore(nextItems.length > eagleBatchSize);
+            setAppliedKeyword(search);
+            setPage(Math.floor(offset / pageSize) + 1);
         } catch (reason) {
             if (controller.signal.aborted) return;
             setError(reason instanceof Error ? reason.message : "连接 Eagle 失败，请确认 Eagle 已启动");
-            setItems([]);
+            if (mode !== "append") {
+                setItems([]);
+                setHasMore(false);
+            }
         } finally {
             if (!controller.signal.aborted) setLoading(false);
         }
@@ -91,11 +107,13 @@ export default function EagleLibraryPage() {
         if (!enabled) return;
         setSelectedFolder("");
         setKeyword("");
-        void load("", "");
-        return () => loadController.current?.abort();
-        // provider 随本机 API 地址变化；页面进入或配置变化时重新读取 Eagle。
+        void load("", "", "refresh");
+        return () => {
+            loadController.current?.abort();
+            source.current = null;
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [enabled, provider]);
+    }, [enabled, baseUrl, userId]);
 
     const handleFolderSelect = (nextFolder: string) => {
         const folderId = nextFolder === "root" ? "" : nextFolder;
@@ -108,7 +126,8 @@ export default function EagleLibraryPage() {
 
     const handleCreateFolder = async () => {
         const name = folderName.trim();
-        if (!name || !provider.createFolder || creatingFolder) return;
+        const provider = source.current;
+        if (!name || !provider?.createFolder || creatingFolder) return;
         setCreatingFolder(true);
         setError("");
         try {
@@ -126,7 +145,8 @@ export default function EagleLibraryPage() {
     const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(event.target.files || []);
         event.target.value = "";
-        if (!files.length || !provider.uploadFile || working) return;
+        const provider = source.current;
+        if (!files.length || !provider?.uploadFile || working) return;
         setWorking(true);
         setError("");
         let uploaded = 0;
@@ -202,7 +222,7 @@ export default function EagleLibraryPage() {
                             void load(selectedFolder, "");
                         }}
                         trailing={
-                            <Button icon={<RefreshCw className="size-3.5" />} loading={loading} onClick={() => void load()}>
+                            <Button icon={<RefreshCw className="size-3.5" />} loading={loading} onClick={() => void load(selectedFolder, keyword, "refresh")}>
                                 刷新
                             </Button>
                         }
@@ -236,7 +256,7 @@ export default function EagleLibraryPage() {
                         <aside className="eagle-folder-sidebar thin-scrollbar flex gap-2 overflow-x-auto py-3 lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-190px)] lg:overflow-y-auto lg:pr-3">
                             <div className="eagle-folder-sidebar-header">
                                 <span className="text-[var(--fs-label)] font-semibold">Eagle 文件夹</span>
-                                <IconButton size="sm" variant="ghost" icon={RefreshCw} aria-label="刷新 Eagle 文件夹" loading={loading} onClick={() => void load()} />
+                                <IconButton size="sm" variant="ghost" icon={RefreshCw} aria-label="刷新 Eagle 文件夹" loading={loading} onClick={() => void load(selectedFolder, keyword, "refresh")} />
                             </div>
                             <button type="button" className={"assets-filter-item " + (selectedFolder === "" ? "is-active" : "")} aria-pressed={selectedFolder === ""} onClick={() => handleFolderSelect("root")}>
                                 <span className="assets-filter-item-label">全部素材</span>
@@ -282,7 +302,10 @@ export default function EagleLibraryPage() {
                                 <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h2 className="text-base font-semibold">{currentFolder?.name || "全部素材"}</h2>
-                                        <span className="app-projects-header-meta">{items.length} 个素材</span>
+                                        <span className="app-projects-header-meta">
+                                            {hasMore ? "已加载 " : ""}
+                                            {items.length} 个素材
+                                        </span>
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
@@ -340,6 +363,11 @@ export default function EagleLibraryPage() {
                                             setPageSize(nextPageSize);
                                         }}
                                     />
+                                    {hasMore ? (
+                                        <Button className="mx-auto" aria-label="加载更多 Eagle 素材" onClick={() => void load(selectedFolder, appliedKeyword, "append")}>
+                                            加载更多
+                                        </Button>
+                                    ) : null}
                                 </>
                             ) : (
                                 <div className="eagle-empty-state">
@@ -424,7 +452,7 @@ function EagleAssetDrawer({ item, onClose, totalBytes }: { item: ExternalAssetIt
                         <EagleFact label="尺寸" value={formatDimensions(item)} />
                         <EagleFact label="文件大小" value={formatBytes(item.bytes || 0)} />
                         <EagleFact label="所在文件夹" value={item.folderPath?.join(" / ") || "Eagle 根目录"} />
-                        <EagleFact label="素材库总大小" value={formatBytes(totalBytes)} />
+                        <EagleFact label="已加载素材大小" value={formatBytes(totalBytes)} />
                     </div>
                     {item.tags?.length ? (
                         <div>

@@ -48,11 +48,13 @@ mock.module("@/lib/localforage-storage", () => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter } = await import("react-router");
-const { App } = await import("antd");
+const { App, ConfigProvider } = await import("antd");
+const { EAGLE_DEFAULT_BASE_URL, EAGLE_PLUGIN_ID } = await import("@/lib/plugins/builtin/eagle");
 const { apiClient } = await import("@/services/api/request");
 const { useUserStore } = await import("@/stores/use-user-store");
 const { usePluginStore } = await import("@/stores/use-plugin-store");
 const { default: PluginsPage } = await import("@/pages/plugins");
+const { default: EagleLibraryPage } = await import("@/pages/plugins/eagle");
 const { AdminPluginDetailModal } = await import("@/pages/admin/plugins/plugin-detail-modal");
 
 const customProtocolWithNullPermissions = {
@@ -99,7 +101,7 @@ let request: ReturnType<typeof spyOn<typeof apiClient, "request">>;
 beforeEach(() => {
     memoryStorage.clear();
     useUserStore.setState({ hydrated: true, user: { id: "admin-1", username: "admin", displayName: "Admin", role: "admin", status: "active" } });
-    usePluginStore.setState({ pluginStates: {}, runtimeStatuses: {} });
+    usePluginStore.setState({ installations: [], pluginStates: {}, runtimeStatuses: {} });
     request = spyOn(apiClient, "request").mockImplementation((async (config) => {
         if (config.url === "/plugins") {
             return { data: { code: 0, data: { plugins: [customProtocolWithNullPermissions], states: {} }, msg: "ok" }, status: 200, headers: {} };
@@ -120,6 +122,138 @@ afterEach(async () => {
 
 afterAll(() => {
     dom.happyDOM.abort();
+});
+
+async function renderUserPlugins(activate?: () => Promise<boolean>, readFolders?: () => Promise<unknown>) {
+    useUserStore.setState({ user: { id: "creator", username: "creator", displayName: "Creator", role: "user", status: "active" } });
+    const state = { pluginId: EAGLE_PLUGIN_ID, platformAvailable: true, userEnabled: false, userConfigured: true, effectiveEnabled: false, canToggle: true, canConfigure: true };
+    request.mockImplementation((async (config) => {
+        if (config.url === "/plugins") return { data: { code: 0, data: { plugins: [customProtocolWithNullPermissions], states: { [EAGLE_PLUGIN_ID]: state } }, msg: "ok" }, status: 200, headers: {} };
+        if (config.url === "/plugins/eagle/library" && readFolders) return { data: { code: 0, data: await readFolders(), msg: "ok" }, status: 200, headers: {} };
+        if (config.url === `/plugins/${EAGLE_PLUGIN_ID}/activation` && activate) {
+            const enabled = await activate();
+            return { data: { code: 0, data: { state: { ...state, userEnabled: enabled, effectiveEnabled: enabled } }, msg: "ok" }, status: 200, headers: {} };
+        }
+        throw new Error(`Unexpected request: ${config.method} ${config.url}`);
+    }) as typeof apiClient.request);
+    await act(async () =>
+        root.render(
+            <MemoryRouter>
+                <ConfigProvider theme={{ token: { motion: false } }}>
+                    <App>
+                        <PluginsPage />
+                    </App>
+                </ConfigProvider>
+            </MemoryRouter>,
+        ),
+    );
+    expect(host.textContent).not.toContain("自定义视频请求协议");
+}
+
+test("启用请求进行中防止重复提交，收到服务端确认后才更新开关", async () => {
+    const gate = Promise.withResolvers<boolean>();
+    const activate = mock(() => gate.promise);
+    await renderUserPlugins(activate);
+    const toggle = host.querySelector<HTMLButtonElement>('button.plugin-state-switch[aria-label*="Eagle"]')!;
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await act(async () => toggle.click());
+    const refresh = host.querySelector<HTMLButtonElement>(".plugins-toolbar-actions button")!;
+    expect(refresh.disabled).toBe(true);
+    await act(async () => gate.resolve(true));
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.disabled).toBe(false);
+    expect(refresh.disabled).toBe(false);
+});
+
+test("启用被拒绝后维持原设置并可重试", async () => {
+    await renderUserPlugins(async () => {
+        throw new Error("插件启用失败");
+    });
+    const toggle = host.querySelector<HTMLButtonElement>('button.plugin-state-switch[aria-label*="Eagle"]')!;
+    await act(async () => toggle.click());
+    expect(document.body.textContent).toContain("插件启用失败");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.disabled).toBe(false);
+});
+
+test("取消 Eagle 设置后重开使用已保存值，没有保存过时使用插件声明的默认地址", async () => {
+    await renderUserPlugins();
+    const settings = host.querySelector<HTMLButtonElement>(".plugin-settings-button")!;
+    await act(async () => settings.click());
+    await act(async () => document.querySelector<HTMLButtonElement>("#eagle-auto-upload-generated")!.click());
+    expect(document.getElementById("eagle-auto-upload-generated")?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => document.querySelector<HTMLButtonElement>(".plugin-settings-modal .ant-modal-close")!.click());
+    await act(async () => settings.click());
+    expect(document.getElementById("eagle-auto-upload-generated")?.getAttribute("aria-checked")).toBe("false");
+    expect(document.querySelector<HTMLInputElement>("#eagle-base-url")?.value).toBe(EAGLE_DEFAULT_BASE_URL);
+});
+
+test("旧的文件夹请求失败不影响重开的 Eagle 设置", async () => {
+    const gate = Promise.withResolvers<unknown>();
+    const readFolders = mock(() => gate.promise);
+    await renderUserPlugins(undefined, readFolders);
+    const settings = host.querySelector<HTMLButtonElement>(".plugin-settings-button")!;
+    await act(async () => settings.click());
+    const load = Array.from(document.querySelectorAll<HTMLButtonElement>(".plugin-settings-modal button")).find((button) => button.textContent?.includes("读取文件夹"))!;
+    await act(async () => load.click());
+    expect(readFolders).toHaveBeenCalledTimes(1);
+    await act(async () => document.querySelector<HTMLButtonElement>(".plugin-settings-modal .ant-modal-close")!.click());
+    await act(async () => settings.click());
+    await act(async () => gate.reject(new Error("旧的文件夹请求失败")));
+    expect(document.body.textContent).not.toContain("旧的文件夹请求失败");
+});
+
+async function renderEagle(total: number) {
+    useUserStore.setState({ user: { id: "creator", username: "creator", displayName: "Creator", role: "user", status: "active" } });
+    usePluginStore.setState({ hydrated: true, runtimeStatuses: { [EAGLE_PLUGIN_ID]: "enabled" } });
+    const records = Array.from({ length: total }, (_, i) => ({ id: String(i + 1), name: "飞船" + (i + 1), extension: "png", size: 30, tags: [], folderIds: ["folder"] }));
+    const offsets: number[] = [];
+    let folderName = "角色";
+    request.mockImplementation((async (config) => {
+        if (config.url === "/plugins/eagle/library") return { data: { code: 0, data: { library: { folders: [{ id: "folder", name: folderName }] } }, msg: "ok" }, status: 200, headers: {} };
+        if (config.url === "/plugins/eagle/items") {
+            const { limit, offset } = config.params;
+            offsets.push(offset);
+            return { data: { code: 0, data: { items: records.slice(offset, offset + limit) }, msg: "ok" }, status: 200, headers: {} };
+        }
+        throw new Error("Unexpected request " + config.url);
+    }) as typeof apiClient.request);
+    await act(async () =>
+        root.render(
+            <MemoryRouter>
+                <ConfigProvider theme={{ token: { motion: false } }}>
+                    <App>
+                        <EagleLibraryPage />
+                    </App>
+                </ConfigProvider>
+            </MemoryRouter>,
+        ),
+    );
+    await act(async () => {
+        await Bun.sleep(20);
+    });
+    expect(host.textContent).toContain("飞船1");
+    folderName = "场景";
+    return offsets;
+}
+
+test("刷新 Eagle 文件夹可以看到外部改名", async () => {
+    await renderEagle(1);
+    expect(host.querySelector(".eagle-folder-sidebar")?.textContent).toContain("角色");
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="刷新 Eagle 文件夹"]')!.click());
+    expect(host.querySelector(".eagle-folder-sidebar")?.textContent).toContain("场景");
+    expect(host.querySelectorAll('button[aria-label*="加载更多"]')).toHaveLength(0);
+});
+test("Eagle 素材库超过 100 条时可以继续翻页查看最后一条", async () => {
+    const offsets = await renderEagle(101);
+    const more = host.querySelector<HTMLButtonElement>('button[aria-label="加载更多 Eagle 素材"]');
+    expect(Boolean(more)).toBe(true);
+    await act(async () => more!.click());
+    expect(offsets).toEqual([0, 100]);
+    expect(host.textContent).toContain("飞船101");
+    expect(host.querySelectorAll('button[aria-label*="加载更多"]')).toHaveLength(0);
 });
 
 test("插件中心收到 permissions 为 null 的后端插件时正常渲染列表与详情文档", async () => {

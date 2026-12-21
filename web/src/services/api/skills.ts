@@ -255,8 +255,8 @@ export function setSkillLibraryCategory(skillId: string, categoryId: string) {
     return withSkillLibraryAccess(() => http.patch<{ skill: Skill }>(`/skills/${encodeURIComponent(skillId)}/library-category`, { categoryId }).finally(invalidateAddedSkillsCache));
 }
 
-export function getSkill(id: string) {
-    return withSkillLibraryAccess(() => http.get<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}`));
+export function getSkill(id: string, signal?: AbortSignal) {
+    return withSkillLibraryAccess(() => http.get<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}`, { signal }));
 }
 
 /** 登录用户可读取场景预设目录。 */

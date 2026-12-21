@@ -1215,20 +1215,12 @@
     width: 12px;
     height: 12px;
 }
-.skill-tile-favorite {
+.skill-tile-favorite-anchor {
     position: absolute;
     z-index: 1;
     top: var(--space-3);
     right: var(--space-3);
-    display: grid;
-    width: var(--space-10);
-    height: var(--space-10);
-    place-items: center;
-    border: var(--stroke-1) solid var(--user-border);
-    border-radius: var(--r-full);
-    background: var(--user-surface);
-    color: var(--user-ink);
-    cursor: pointer;
+    display: flex;
 }
 .skill-tile-favorite svg {
     width: var(--user-button-icon-size);
@@ -1599,10 +1591,6 @@
     height: 12px;
 }
 .skill-tile-favorite {
-    position: absolute;
-    z-index: 1;
-    top: var(--space-3);
-    right: var(--space-3);
     display: grid;
     width: var(--space-10);
     height: var(--space-10);

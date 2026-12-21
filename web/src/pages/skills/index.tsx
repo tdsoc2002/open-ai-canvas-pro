@@ -100,7 +100,7 @@ export default function SkillsPage() {
     const [loadError, setLoadError] = useState("");
     const [reloadKey, setReloadKey] = useState(0);
     const [activeSkill, setActiveSkill] = useState<Skill | null>(null);
-    const [detailLoading, setDetailLoading] = useState(false);
+    const [pendingDetailId, setPendingDetailId] = useState("");
     const [mutatingID, setMutatingID] = useState("");
     const [editorOpen, setEditorOpen] = useState(false);
     const [installOpen, setInstallOpen] = useState(false);
@@ -159,6 +159,11 @@ export default function SkillsPage() {
         listSkills({ page, pageSize, scope, sort, search: debouncedSearch || undefined, tag: !isLibraryScope && tag !== "all" ? tag : undefined, ...libraryFilter, ...(isLibraryScope ? {} : curationQuery(curation, platformCategory)) })
             .then((result) => {
                 if (cancelled) return;
+                const lastPage = Math.max(1, Math.ceil(result.totalCount / pageSize));
+                if (page > lastPage) {
+                    setPage(lastPage);
+                    return;
+                }
                 setSkills(result.skills);
                 setTotal(result.totalCount);
                 if (result.categories.length) setCategories(result.categories);
@@ -236,19 +241,9 @@ export default function SkillsPage() {
         setPage(1);
     }, []);
 
-    const openSkill = async (skill: Skill) => {
+    const openSkill = (skill: Skill) => {
         setActiveSkill(skill);
-        setDetailLoading(true);
-        try {
-            const result = await getSkill(skill.skillId);
-            setActiveSkill(result.skill);
-            patchSkill(result.skill);
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "技能详情加载失败");
-            setActiveSkill(null);
-        } finally {
-            setDetailLoading(false);
-        }
+        setPendingDetailId(skill.skillId);
     };
 
     const openEditor = async (skill?: Skill) => {
@@ -274,10 +269,29 @@ export default function SkillsPage() {
         navigate(`/skills/${encodeURIComponent(skill.skillId)}/edit`);
     };
 
-    const patchSkill = (next: Skill) => {
+    const patchSkill = useCallback((next: Skill) => {
+        // 收藏、加入和分类写入都会返回完整详情，不能被先发出的读取覆盖。
+        setPendingDetailId((id) => (id === next.skillId ? "" : id));
         setSkills((items) => items.map((item) => (item.skillId === next.skillId ? { ...item, ...next, instruction: next.instruction || item.instruction } : item)));
         setActiveSkill((current) => (current?.skillId === next.skillId ? { ...current, ...next, instruction: next.instruction || current.instruction } : current));
-    };
+    }, []);
+
+    const detailId = activeSkill?.skillId === pendingDetailId ? pendingDetailId : "";
+    useEffect(() => {
+        if (!detailId) return;
+        const controller = new AbortController();
+        void getSkill(detailId, controller.signal)
+            .then(({ skill }) => {
+                if (!controller.signal.aborted) patchSkill(skill);
+            })
+            .catch((error) => {
+                if (controller.signal.aborted) return;
+                message.error(error instanceof Error ? error.message : "技能详情加载失败");
+                setActiveSkill(null);
+                setPendingDetailId("");
+            });
+        return () => controller.abort();
+    }, [detailId, message, patchSkill]);
 
     const toggleAdded = async (skill: Skill) => {
         if (skill.isOwner) return;
@@ -424,7 +438,7 @@ export default function SkillsPage() {
                 canCategorize={isLibraryScope}
                 canManage={isAdmin && skill.isOwner}
                 loading={mutatingID === skill.skillId}
-                onOpen={() => void openSkill(skill)}
+                onOpen={() => openSkill(skill)}
                 onAdd={() => void toggleAdded(skill)}
                 onLike={() => void toggleLiked(skill)}
                 onEdit={() => void openEditor(skill)}
@@ -659,7 +673,7 @@ export default function SkillsPage() {
             </AppModal>
             <SkillDetailModal
                 skill={activeSkill}
-                loading={detailLoading}
+                loading={Boolean(detailId)}
                 mutating={Boolean(activeSkill && mutatingID === activeSkill.skillId)}
                 categories={categories}
                 onClose={() => setActiveSkill(null)}
@@ -873,11 +887,13 @@ function SkillCard({
                     </div>
                 </div>
             </div>
-            <Tooltip title={likeLabel}>
-                <button type="button" disabled={loading} className="skill-tile-favorite" aria-pressed={skill.isLike} aria-label={likeLabel} onClick={onLike}>
-                    <Heart aria-hidden="true" />
-                </button>
-            </Tooltip>
+            <span className="skill-tile-favorite-anchor">
+                <Tooltip title={likeLabel}>
+                    <button type="button" disabled={loading} className="skill-tile-favorite" aria-pressed={skill.isLike} aria-label={likeLabel} onClick={onLike}>
+                        <Heart aria-hidden="true" />
+                    </button>
+                </Tooltip>
+            </span>
         </article>
     );
 }

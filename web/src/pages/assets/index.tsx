@@ -66,7 +66,6 @@ export { ASSET_GRID_DENSITY_KEY, type LibraryAsset, assetKindIcons } from "./ass
 type AssetFormValues = {
     kind: AssetKind;
     category: AssetCategory;
-    folderId?: string;
     title: string;
     coverUrl: string;
     image: { data: ImageAsset["data"]; file?: File };
@@ -205,14 +204,17 @@ export default function AssetsPage() {
     const image = Form.useWatch("image", form);
     const imageDraft = image?.data;
     const imageFile = image?.file;
-    const [imageUploading, setImageUploading] = useState(false);
+    const [assetSaving, setAssetSaving] = useState(false);
+    const [draftFileRead, setDraftFileRead] = useState<AbortController | null>(null);
     const [imageUploadProgress, setImageUploadProgress] = useState<{ phase: "uploading" | "confirming"; percent?: number } | null>(null);
+    const imageUploading = imageUploadProgress !== null;
     const coverUrl = Form.useWatch("coverUrl", form)?.trim() || "";
     const previewUrl = coverUrl || (formKind === "image" ? imageDraft?.dataUrl : undefined);
     const title = Form.useWatch("title", form) || "";
     const tags = Form.useWatch("tags", form) || [];
     const content = Form.useWatch("content", form) || "";
     const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
+    const activeFolderId = folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : undefined;
     const hasActiveFilters = Boolean(keyword.trim() || kindFilter !== "all" || categoryFilter !== "all" || folderFilter !== "all");
 
     const foldersQuery = useQuery({
@@ -247,7 +249,7 @@ export default function AssetsPage() {
                 status: viewMode === "trash" ? "archived" : "active",
                 kind: kindFilter === "all" ? undefined : kindFilter,
                 category: categoryFilter === "all" ? undefined : categoryFilter,
-                folderId: folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : undefined,
+                folderId: activeFolderId,
                 uncategorized: folderFilter === "uncategorized",
                 query: debouncedKeyword || undefined,
                 signal,
@@ -360,6 +362,17 @@ export default function AssetsPage() {
         await Promise.all([queryClient.invalidateQueries({ queryKey: ASSET_LIBRARY_QUERY_KEY }), queryClient.invalidateQueries({ queryKey: ASSET_FOLDER_QUERY_KEY })]);
     };
 
+    const confirmLibrarySave = async (scope: string, sync: Promise<void>, success: string, local = t("library.assets.savedLocal")) => {
+        try {
+            await sync;
+            if (scope !== getActiveUserScope()) return;
+            await invalidateAssetLibrary();
+            if (scope === getActiveUserScope()) message.success(success);
+        } catch (error) {
+            if (scope === getActiveUserScope()) message.warning(localSavedRemotePendingMessage(local, error));
+        }
+    };
+
     const retryUpload = async (id: string) => {
         if (batchWorking) return;
         setBatchWorking(true);
@@ -430,10 +443,8 @@ export default function AssetsPage() {
     const openCreate = () => {
         setEditingAsset(null);
         form.setFieldValue("image", undefined);
-        setImageUploading(false);
-        setImageUploadProgress(null);
         setFormKind("text");
-        form.setFieldsValue({ kind: "text", category: "other", folderId: folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : "", title: "", coverUrl: "", tags: [], source: "手动添加", note: "", content: "", arkAssetId: "" });
+        form.setFieldsValue({ kind: "text", category: "other", title: "", coverUrl: "", tags: [], source: "手动添加", note: "", content: "", arkAssetId: "" });
         setIsAssetOpen(true);
     };
 
@@ -456,14 +467,11 @@ export default function AssetsPage() {
             return;
         }
         setEditingAsset(editableAsset);
-        setImageUploading(false);
-        setImageUploadProgress(null);
         setFormKind(editableAsset.kind);
         form.setFieldValue("image", editableAsset.kind === "image" ? { data: editableAsset.data } : undefined);
         form.setFieldsValue({
             kind: editableAsset.kind,
             category: editableAsset.category || "other",
-            folderId: editableAsset.folderId || "",
             title: editableAsset.title,
             coverUrl: editableAsset.kind === "image" && editableAsset.coverUrl === editableAsset.data.dataUrl ? "" : editableAsset.coverUrl,
             tags: editableAsset.tags || [],
@@ -481,108 +489,119 @@ export default function AssetsPage() {
     };
 
     const saveAsset = async (values: AssetFormValues) => {
+        if (assetSaving || draftFileRead) return;
+        setAssetSaving(true);
         const scope = getActiveUserScope();
-        let imageData = values.image?.data;
-        if (values.kind === "image" && values.image.file) {
-            setImageUploading(true);
-            setImageUploadProgress({ phase: "uploading", percent: 0 });
-            try {
+        let savedId = editingAsset?.id;
+        try {
+            let imageData = values.image?.data;
+            if (values.kind === "image" && values.image.file) {
+                setImageUploadProgress({ phase: "uploading", percent: 0 });
                 const image = await uploadImage(values.image.file);
                 if (scope !== getActiveUserScope()) return;
                 setImageUploadProgress({ phase: "confirming" });
                 imageData = { dataUrl: image.url, storageKey: image.storageKey, width: image.width, height: image.height, bytes: image.bytes, mimeType: image.mimeType };
                 form.setFieldValue("image", { data: imageData });
                 void queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
-            } catch (error) {
-                message.error(error instanceof Error ? error.message : t("library.assets.imageUploadFailed"));
-                return;
-            } finally {
-                setImageUploading(false);
-                setImageUploadProgress(null);
             }
-        }
 
-        // 方舟认证绑定认证时的图片文件：换图后认证失效，恢复认证前的分类，之后可以重新提交认证。
-        const certification = editingAsset?.arkCertification;
-        const previousStorageKey = editingAsset?.kind === "image" ? editingAsset.data.storageKey : undefined;
-        const certificationLost = Boolean(certification && values.kind === "image" && imageData && imageData.storageKey !== previousStorageKey);
-        const keptCertification = certification && !certificationLost ? certification : undefined;
-        const restoredCategory = normalizeAssetCategory(certification?.previousCategory, defaultAssetCategoryForKind(values.kind));
-        const base = {
-            ...(userId ? pendingLibraryChange(editingAsset ?? undefined) : {}),
-            title: values.title.trim(),
-            category: certificationLost ? (restoredCategory === ARK_ASSET_CATEGORY ? defaultAssetCategoryForKind(values.kind) : restoredCategory) : keptCertification ? ARK_ASSET_CATEGORY : values.category,
-            folderId: values.folderId || undefined,
-            status: editingAsset?.status || ("confirmed" as const),
-            primaryVersionId: editingAsset?.primaryVersionId,
-            coverUrl: values.coverUrl?.trim() || (values.kind === "image" ? imageData.dataUrl : ""),
-            tags: values.tags || [],
-            source: values.source?.trim(),
-            note: values.note?.trim(),
-            arkAssetId: keptCertification ? editingAsset?.arkAssetId : certificationLost ? undefined : values.arkAssetId?.trim() || undefined,
-            arkCertification: keptCertification,
-            metadata: { ...(editingAsset?.metadata || { source: "manual" }), librarySaved: true },
-        };
+            // 方舟认证绑定认证时的图片文件：换图后认证失效，恢复认证前的分类，之后可以重新提交认证。
+            const certification = editingAsset?.arkCertification;
+            const previousStorageKey = editingAsset?.kind === "image" ? editingAsset.data.storageKey : undefined;
+            const certificationLost = Boolean(certification && values.kind === "image" && imageData && imageData.storageKey !== previousStorageKey);
+            const keptCertification = certification && !certificationLost ? certification : undefined;
+            const restoredCategory = normalizeAssetCategory(certification?.previousCategory, defaultAssetCategoryForKind(values.kind));
+            const base = {
+                ...(userId ? pendingLibraryChange(editingAsset ?? undefined) : {}),
+                title: values.title.trim(),
+                category: certificationLost ? (restoredCategory === ARK_ASSET_CATEGORY ? defaultAssetCategoryForKind(values.kind) : restoredCategory) : keptCertification ? ARK_ASSET_CATEGORY : values.category,
+                folderId: editingAsset ? editingAsset.folderId : activeFolderId,
+                status: editingAsset?.status || ("confirmed" as const),
+                primaryVersionId: editingAsset?.primaryVersionId,
+                coverUrl: values.coverUrl?.trim() || (values.kind === "image" ? imageData.dataUrl : ""),
+                tags: values.tags || [],
+                source: values.source?.trim(),
+                note: values.note?.trim(),
+                arkAssetId: keptCertification ? editingAsset?.arkAssetId : certificationLost ? undefined : values.arkAssetId?.trim() || undefined,
+                arkCertification: keptCertification,
+                metadata: { ...(editingAsset?.metadata || { source: "manual" }), librarySaved: true },
+            };
 
-        let asset: NewAsset;
-        if (values.kind === "text") {
-            asset = { ...base, kind: "text", data: { content: (values.content || "").trim() } };
-        } else {
-            asset = { ...base, kind: "image", data: imageData };
-        }
+            let asset: NewAsset;
+            if (values.kind === "text") {
+                asset = { ...base, kind: "text", data: { content: (values.content || "").trim() } };
+            } else {
+                asset = { ...base, kind: "image", data: imageData };
+            }
 
-        if (editingAsset) updateAsset(editingAsset.id, asset);
-        const savedId = editingAsset?.id ?? addAsset(asset);
-        await flushAssetStorePersistence();
-        if (scope !== getActiveUserScope()) return;
-        if (!editingAsset) setPage(1);
-        try {
-            await saveRemoteAssetNow(savedId);
-            await invalidateAssetLibrary();
-            message.success(editingAsset ? t("library.assets.updated") : t("library.assets.saved"));
+            if (savedId) updateAsset(savedId, asset);
+            else savedId = addAsset(asset);
+            await flushAssetStorePersistence();
+            if (scope !== getActiveUserScope()) return;
+            if (!editingAsset) setPage(1);
+            await confirmLibrarySave(scope, saveRemoteAssetNow(savedId), editingAsset ? t("library.assets.updated") : t("library.assets.saved"), editingAsset ? t("library.assets.updatedLocal") : undefined);
+            setIsAssetOpen(false);
         } catch (error) {
-            message.warning(localSavedRemotePendingMessage(editingAsset ? t("library.assets.updatedLocal") : t("library.assets.savedLocal"), error));
+            if (scope !== getActiveUserScope()) return;
+            // addAsset 已经更新内存，缓存写入失败后重试必须复用这条记录。
+            if (savedId && !editingAsset) setEditingAsset(useAssetStore.getState().assets.find((item) => item.id === savedId) ?? null);
+            message.error(error instanceof Error ? error.message : String(error));
+        } finally {
+            setAssetSaving(false);
+            setImageUploadProgress(null);
         }
-        setIsAssetOpen(false);
     };
 
-    const readCoverFile = async (file?: File) => {
-        if (!file) return;
-        const dataUrl = await readFileAsDataUrl(file);
-        form.setFieldValue("coverUrl", dataUrl);
-    };
-
-    const readImageFile = async (file?: File) => {
-        if (!file || !file.type.startsWith("image/") || imageUploading) return;
+    const readDraftFile = async (target: "cover" | "image", file?: File) => {
+        if (!file || (target === "image" && !file.type.startsWith("image/")) || assetSaving || draftFileRead) return;
+        const controller = new AbortController();
+        setDraftFileRead(controller);
         try {
             const dataUrl = await readFileAsDataUrl(file);
-            const meta = await readImageMeta(dataUrl);
+            if (controller.signal.aborted) return;
+            if (target === "cover") {
+                form.setFieldValue("coverUrl", dataUrl);
+                return;
+            }
+            const meta = await readImageMeta(dataUrl, controller.signal);
+            if (controller.signal.aborted) return;
             const draft = { dataUrl, storageKey: "", width: meta.width, height: meta.height, bytes: file.size, mimeType: file.type || meta.mimeType };
             form.setFieldValue("image", { data: draft, file });
             if (!form.getFieldValue("title")) form.setFieldValue("title", file.name);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : t("library.assets.imageReadFailed"));
+            if (!controller.signal.aborted) message.error(error instanceof Error ? error.message : t("library.assets.imageReadFailed"));
+        } finally {
+            if (!controller.signal.aborted) setDraftFileRead(null);
         }
     };
 
     const readModelFile = async (file?: File) => {
         if (!file || !/\.(glb|gltf)$/i.test(file.name)) return;
         const scope = getActiveUserScope();
-        const uploaded = await uploadMediaFile(file, "model");
-        if (scope !== getActiveUserScope()) return;
-        void queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
-        addAsset({
-            kind: "model",
-            title: file.name.replace(/\.(glb|gltf)$/i, ""),
-            coverUrl: "",
-            tags: ["3D模型"],
-            source: "手动上传",
-            data: { url: uploaded.url, storageKey: uploaded.storageKey, bytes: uploaded.bytes, mimeType: uploaded.mimeType, fileName: file.name },
-            metadata: { source: "manual", librarySaved: true },
-        });
-        // 直传失败时文件只落在本机，云端同步会重传；此时不能说成"已保存"。
-        if (uploaded.pendingRemoteUpload) message.warning(uploaded.remoteUploadError ? t("library.assets.modelPendingWithError", { error: uploaded.remoteUploadError }) : t("library.assets.modelPending"));
-        else message.success(t("library.assets.modelSaved"));
+        try {
+            const uploaded = await uploadMediaFile(file, "model");
+            if (scope !== getActiveUserScope()) return;
+            void queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
+            const id = addAsset({
+                kind: "model",
+                title: file.name.replace(/\.(glb|gltf)$/i, ""),
+                folderId: activeFolderId,
+                coverUrl: "",
+                tags: ["3D模型"],
+                source: "手动上传",
+                data: { url: uploaded.url, storageKey: uploaded.storageKey, bytes: uploaded.bytes, mimeType: uploaded.mimeType, fileName: file.name },
+                metadata: { source: "manual", librarySaved: true },
+            });
+            await flushAssetStorePersistence();
+            if (scope !== getActiveUserScope()) return;
+            if (uploaded.pendingRemoteUpload) {
+                message.warning(uploaded.remoteUploadError ? t("library.assets.modelPendingWithError", { error: uploaded.remoteUploadError }) : t("library.assets.modelPending"));
+                return;
+            }
+            await confirmLibrarySave(scope, saveRemoteAssetNow(id), t("library.assets.modelSaved"));
+        } catch (error) {
+            if (scope === getActiveUserScope()) message.error(error instanceof Error ? error.message : String(error));
+        }
     };
 
     const copyAssetText = async (asset: LibraryAsset) => {
@@ -688,9 +707,11 @@ export default function AssetsPage() {
                 }
                 addAsset(payload as Parameters<typeof addAsset>[0]);
             });
-            message.success(t("library.assets.imported", { count: importedAssets.length }));
-        } catch {
-            message.error(t("library.assets.importFailed"));
+            await flushAssetStorePersistence();
+            if (scope !== getActiveUserScope()) return;
+            await confirmLibrarySave(scope, saveRemoteUserDataNow([]), t("library.assets.imported", { count: importedAssets.length }));
+        } catch (error) {
+            if (scope === getActiveUserScope()) message.error(error instanceof Error && !(error instanceof SyntaxError) ? error.message : t("library.assets.importFailed"));
         } finally {
             if (assetInputRef.current) assetInputRef.current.value = "";
         }
@@ -1138,19 +1159,23 @@ export default function AssetsPage() {
                 title={editingAsset ? t("library.assets.form.editTitle") : t("library.assets.page.create")}
                 open={isAssetOpen}
                 onCancel={() => {
-                    if (!imageUploading) setIsAssetOpen(false);
+                    if (assetSaving) return;
+                    draftFileRead?.abort();
+                    setDraftFileRead(null);
+                    setIsAssetOpen(false);
                 }}
                 onOk={() => form.submit()}
                 okText={imageUploading ? t("library.assets.form.uploading") : t("common.save")}
                 cancelText={t("common.cancel")}
-                confirmLoading={imageUploading}
-                cancelButtonProps={{ disabled: imageUploading }}
-                closable={!imageUploading}
+                confirmLoading={assetSaving}
+                okButtonProps={{ disabled: Boolean(draftFileRead) }}
+                cancelButtonProps={{ disabled: assetSaving }}
+                closable={!assetSaving}
                 destroyOnHidden
                 centered
             >
                 <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-                    <Form form={form} layout="vertical" initialValues={{ kind: "text", category: "other", tags: [] }} onFinish={saveAsset} scrollToFirstError={{ block: "center", focus: true }}>
+                    <Form form={form} disabled={assetSaving || Boolean(draftFileRead)} layout="vertical" initialValues={{ kind: "text", category: "other", tags: [] }} onFinish={saveAsset} scrollToFirstError={{ block: "center", focus: true }}>
                         <Form.Item name="kind" label={t("library.assets.form.kind")}>
                             <Select
                                 appearance="field"
@@ -1164,7 +1189,7 @@ export default function AssetsPage() {
                         <Form.Item name="category" label={t("library.assets.batch.category")} extra={editingAsset?.category === ARK_ASSET_CATEGORY ? t("library.assets.form.arkCategoryLocked") : undefined}>
                             <Select appearance="field" disabled={editingAsset?.category === ARK_ASSET_CATEGORY} options={editingAsset?.category === ARK_ASSET_CATEGORY ? arkLockedCategoryOptions : ASSET_ASSIGNABLE_CATEGORY_OPTIONS} />
                         </Form.Item>
-                        <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, message: t("library.assets.form.titleRequired") }]}>
+                        <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, whitespace: true, message: t("library.assets.form.titleRequired") }]}>
                             <Input placeholder={t("library.assets.form.titlePlaceholder")} />
                         </Form.Item>
                         {formKind === "image" && (
@@ -1193,7 +1218,7 @@ export default function AssetsPage() {
                                     )
                                 }
                             >
-                                <Button disabled={imageUploading} icon={<Upload className="size-4" />} onClick={() => imageInputRef.current?.click()}>
+                                <Button icon={<Upload className="size-4" />} onClick={() => imageInputRef.current?.click()}>
                                     {imageUploading ? t("library.assets.form.imageUploading") : t("library.assets.form.chooseImage")}
                                 </Button>
                             </Form.Item>
@@ -1229,7 +1254,7 @@ export default function AssetsPage() {
                             </Form.Item>
                         </div>
                         {formKind === "text" && (
-                            <Form.Item name="content" label={t("library.assets.form.content")} rules={[{ required: true, message: t("library.assets.form.contentRequired") }]}>
+                            <Form.Item name="content" label={t("library.assets.form.content")} rules={[{ required: true, whitespace: true, message: t("library.assets.form.contentRequired") }]}>
                                 <Input.TextArea rows={8} placeholder={t("library.assets.form.contentPlaceholder")} />
                             </Form.Item>
                         )}
@@ -1282,7 +1307,7 @@ export default function AssetsPage() {
                     accept="image/*"
                     className="hidden"
                     onChange={(event) => {
-                        void readCoverFile(event.target.files?.[0]);
+                        void readDraftFile("cover", event.target.files?.[0]);
                         event.target.value = "";
                     }}
                 />
@@ -1292,7 +1317,7 @@ export default function AssetsPage() {
                     accept="image/*"
                     className="hidden"
                     onChange={(event) => {
-                        void readImageFile(event.target.files?.[0]);
+                        void readDraftFile("image", event.target.files?.[0]);
                         event.target.value = "";
                     }}
                 />
@@ -1343,7 +1368,7 @@ export default function AssetsPage() {
 
             <AssetBatchUploadModal
                 open={batchUploadOpen}
-                defaultFolderId={folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : ""}
+                defaultFolderId={activeFolderId ?? ""}
                 folders={folders}
                 onClose={() => setBatchUploadOpen(false)}
                 onComplete={async () => {

@@ -2,7 +2,6 @@ package repository
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -52,11 +51,7 @@ func (r *Repository) UserCharacterReferencesResource(userID, resourceID string) 
 
 func (r *Repository) characterAssetQuery(userID string, query string) *gorm.DB {
 	db := r.db.Model(&model.Asset{}).Where("user_id = ? AND category = ? AND kind = ? AND status <> ?", userID, model.AssetCategoryCharacter, "entity", model.AssetVersionStatusArchived)
-	if query = strings.TrimSpace(query); query != "" {
-		pattern := "%" + strings.ToLower(query) + "%"
-		db = db.Where("LOWER(title) LIKE ? OR LOWER(payload_json) LIKE ?", pattern, pattern)
-	}
-	return db
+	return assetKeywordQuery(db, query)
 }
 
 func (r *Repository) UserCharacterAssetsPage(userID string, query string, page int, pageSize int) ([]model.Asset, int64, error) {

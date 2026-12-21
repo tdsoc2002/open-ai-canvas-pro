@@ -25,6 +25,41 @@ func newAssetLibraryTestRepository(t *testing.T) (*Repository, *gorm.DB) {
 	return New(db), db
 }
 
+func TestUserLibrarySearchMatchesLiteralKeywords(t *testing.T) {
+	repo, db := newAssetLibraryTestRepository(t)
+	if err := db.AutoMigrate(&model.OfficialAsset{}, &model.Skill{}, &model.User{}); err != nil {
+		t.Fatal(err)
+	}
+	for index, title := range []string{"Clip_A", "Clip%A", "ClipXA", "Clip\\A"} {
+		id := fmt.Sprintf("clip-%d", index)
+		for _, row := range []any{
+			&model.Asset{ID: id, UserID: "owner", Kind: "entity", Category: model.AssetCategoryCharacter, Title: title, PayloadJSON: "{}"},
+			&model.OfficialAsset{ID: id, Title: title, Status: model.OfficialAssetStatusPublished},
+			&model.Skill{ID: id, Name: title, Status: 1},
+		} {
+			if err := db.Create(row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, keyword := range []string{"clip_a", "clip%a", "clip\\a"} {
+		check := func(source string, total int64, err error) {
+			t.Helper()
+			if err != nil || total != 1 {
+				t.Errorf("%s keyword %q returned %d matches, want 1, err=%v", source, keyword, total, err)
+			}
+		}
+		_, total, err := repo.UserAssetsPage("owner", 1, 1, UserAssetPageFilter{Query: keyword})
+		check("assets", total, err)
+		_, total, err = repo.UserCharacterAssetsPage("owner", keyword, 1, 1)
+		check("characters", total, err)
+		_, total, err = repo.OfficialAssetsPage(1, 1, OfficialAssetPageFilter{Query: keyword}, true)
+		check("official", total, err)
+		_, total, err = repo.Skills(SkillListFilter{Search: keyword, Limit: 1})
+		check("skills", total, err)
+	}
+}
+
 func TestUserCharacterAssetsPageReturnsStablePages(t *testing.T) {
 	repo, db := newAssetLibraryTestRepository(t)
 	now := time.Now().UTC()

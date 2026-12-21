@@ -73,9 +73,12 @@ func (r *Repository) Skills(filter SkillListFilter) ([]model.Skill, int64, error
 		query = query.Where("skills.is_private = ?", false)
 	}
 	if filter.Search != "" {
-		pattern := "%" + strings.ToLower(filter.Search) + "%"
+		pattern := "%" + escapeLike(strings.ToLower(filter.Search)) + "%"
 		query = query.Joins("LEFT JOIN users skill_owners ON skill_owners.id = skills.owner_id").
-			Where("lower(skills.name) LIKE ? OR lower(skills.description) LIKE ? OR lower(skills.instruction) LIKE ? OR lower(skills.extra_info) LIKE ? OR lower(skills.author_name) LIKE ? OR lower(skill_owners.display_name) LIKE ? OR lower(skill_owners.username) LIKE ?", pattern, pattern, pattern, pattern, pattern, pattern, pattern)
+			Where(`lower(skills.name) LIKE ? ESCAPE '\' OR lower(skills.description) LIKE ? ESCAPE '\'
+				OR lower(skills.instruction) LIKE ? ESCAPE '\' OR lower(skills.extra_info) LIKE ? ESCAPE '\'
+				OR lower(skills.author_name) LIKE ? ESCAPE '\' OR lower(skill_owners.display_name) LIKE ? ESCAPE '\'
+				OR lower(skill_owners.username) LIKE ? ESCAPE '\'`, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
 	}
 	if filter.Tag != "" {
 		query = query.Where("skills.tag = ?", filter.Tag)

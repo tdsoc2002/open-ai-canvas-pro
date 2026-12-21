@@ -93,10 +93,15 @@ func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeS
 		query = query.Where("status = ?", strings.TrimSpace(filter.Status))
 	}
 	if includeSearch {
-		if value := strings.ToLower(strings.TrimSpace(filter.Query)); value != "" {
-			pattern := "%" + value + "%"
-			query = query.Where("LOWER(title) LIKE ? OR LOWER(payload_json) LIKE ?", pattern, pattern)
-		}
+		query = assetKeywordQuery(query, filter.Query)
+	}
+	return query
+}
+
+func assetKeywordQuery(query *gorm.DB, keyword string) *gorm.DB {
+	if value := strings.TrimSpace(keyword); value != "" {
+		pattern := "%" + escapeLike(strings.ToLower(value)) + "%"
+		query = query.Where("LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(payload_json) LIKE ? ESCAPE '\\'", pattern, pattern)
 	}
 	return query
 }

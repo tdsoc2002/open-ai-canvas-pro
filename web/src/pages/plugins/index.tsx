@@ -3,7 +3,7 @@ import { App, Button, Input, Typography } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CalendarDays, CheckCircle2, Clock3, ExternalLink, FolderOpen, PlugZap, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal } from "@/components/ui/icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { EmptyState } from "@/components/ui/product/empty-state";
@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/layout/workspace-page";
 import { listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
 import { pluginMatchesSearch } from "@/lib/plugins/plugin-search";
 import "@/lib/plugins/builtin";
-import { EAGLE_PLUGIN_ID } from "@/lib/plugins/builtin/eagle";
+import { EAGLE_DEFAULT_BASE_URL, EAGLE_PLUGIN_ID } from "@/lib/plugins/builtin/eagle";
 import { PROMPT_OPTIMIZER_PLUGIN_ID } from "@/lib/plugins/builtin/prompt-optimizer";
 import { isOfficialApplicationPluginId } from "@/lib/plugins/official-applications";
 import type { PluginManifest, RegisteredPlugin } from "@/lib/plugins/plugin-types";
@@ -71,6 +71,7 @@ export default function PluginsPage() {
     const builtinPlugins = useMemo(() => listRegisteredPlugins().filter((plugin) => isOfficialApplicationPluginId(plugin.manifest.id)), []);
     const [backendPlugins, setBackendPlugins] = useState<BackendPlugin[]>([]);
     const [backendPluginsLoading, setBackendPluginsLoading] = useState(false);
+    const [changingPluginIds, setChangingPluginIds] = useState<string[]>([]);
     const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
     const [detailsPluginId, setDetailsPluginId] = useState<string | null>(null);
     const [detailsRestoreFocus, setDetailsRestoreFocus] = useState(false);
@@ -78,12 +79,13 @@ export default function PluginsPage() {
     const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
     const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
     const [trustFilter, setTrustFilter] = useState<"all" | "trusted">("all");
-    const [eagleBaseUrl, setEagleBaseUrl] = useState("http://localhost:41595");
+    const [eagleBaseUrl, setEagleBaseUrl] = useState(EAGLE_DEFAULT_BASE_URL);
     const [eagleAutoUploadGenerated, setEagleAutoUploadGenerated] = useState(false);
     const [eagleGeneratedFolderId, setEagleGeneratedFolderId] = useState("");
     const [eagleFolders, setEagleFolders] = useState<EagleFolder[]>([]);
     const [eagleFoldersLoading, setEagleFoldersLoading] = useState(false);
     const [eagleFoldersError, setEagleFoldersError] = useState("");
+    const folderRequest = useRef<AbortController | null>(null);
 
     useEffect(() => {
         for (const plugin of builtinPlugins) ensurePlugin(plugin.manifest);
@@ -118,13 +120,21 @@ export default function PluginsPage() {
     const eagle = installations.find((item) => item.manifest.id === EAGLE_PLUGIN_ID);
 
     useEffect(() => {
+        if (settingsPluginId !== EAGLE_PLUGIN_ID) return;
         const configured = eagle?.config.baseUrl;
-        if (typeof configured === "string" && configured.trim()) setEagleBaseUrl(configured);
+        setEagleBaseUrl(typeof configured === "string" && configured.trim() ? configured : EAGLE_DEFAULT_BASE_URL);
         const autoUpload = eagle?.config.autoUploadGenerated;
         setEagleAutoUploadGenerated(autoUpload === true || autoUpload === "true");
         const folderId = eagle?.config.generatedFolderId;
         setEagleGeneratedFolderId(typeof folderId === "string" ? folderId : "");
-    }, [eagle?.config.baseUrl, eagle?.config.autoUploadGenerated, eagle?.config.generatedFolderId]);
+    }, [settingsPluginId, eagle?.config.baseUrl, eagle?.config.autoUploadGenerated, eagle?.config.generatedFolderId]);
+
+    useEffect(() => {
+        setEagleFolders([]);
+        setEagleFoldersLoading(false);
+        setEagleFoldersError("");
+        return () => folderRequest.current?.abort();
+    }, [settingsPluginId, eagleBaseUrl]);
 
     const filteredPlugins = useMemo(() => {
         const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -152,27 +162,35 @@ export default function PluginsPage() {
     const isPluginEnabled = (plugin: RegisteredPlugin, installation = installations.find((item) => item.manifest.id === plugin.manifest.id)) => pluginStates[plugin.manifest.id]?.effectiveEnabled ?? Boolean(installation?.enabled);
 
     const togglePlugin = async (plugin: RegisteredPlugin, enabled: boolean) => {
+        const id = plugin.manifest.id;
+        setChangingPluginIds((ids) => [...ids, id]);
         try {
-            const next = await setUserPluginEnabled(plugin.manifest.id, enabled);
-            setEnabled(plugin.manifest.id, enabled);
+            const next = await setUserPluginEnabled(id, enabled);
+            setEnabled(id, next.userEnabled);
             setPluginStates({ ...usePluginStore.getState().pluginStates, [next.pluginId]: next });
             message.success(`${plugin.manifest.name}${enabled ? "已启用" : "已停用"}`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "更新插件状态失败");
+        } finally {
+            setChangingPluginIds((ids) => ids.filter((item) => item !== id));
         }
     };
 
-    const loadEagleFolders = async (url = eagleBaseUrl) => {
+    const loadEagleFolders = async () => {
+        const controller = new AbortController();
+        folderRequest.current = controller;
         setEagleFoldersLoading(true);
         setEagleFoldersError("");
         try {
-            const result = await getEagleLibrary(url.trim().replace(/\/$/, ""));
+            const result = await getEagleLibrary(eagleBaseUrl.trim().replace(/\/$/, ""), controller.signal);
+            if (controller.signal.aborted) return;
             setEagleFolders(result.library.folders || []);
         } catch (reason) {
+            if (controller.signal.aborted) return;
             setEagleFoldersError(reason instanceof Error ? reason.message : "读取 Eagle 文件夹失败");
             setEagleFolders([]);
         } finally {
-            setEagleFoldersLoading(false);
+            if (!controller.signal.aborted) setEagleFoldersLoading(false);
         }
     };
 
@@ -200,7 +218,7 @@ export default function PluginsPage() {
                             label="插件筛选"
                             trailing={
                                 <div className="plugins-toolbar-actions">
-                                    <Button icon={<RefreshCw className="size-4" />} loading={backendPluginsLoading} onClick={() => void reloadBackendPlugins()}>
+                                    <Button icon={<RefreshCw className="size-4" />} loading={backendPluginsLoading} disabled={changingPluginIds.length > 0} onClick={() => void reloadBackendPlugins()}>
                                         刷新插件
                                     </Button>
                                 </div>
@@ -317,7 +335,7 @@ export default function PluginsPage() {
                                                 </span>
                                                 <Switch
                                                     className="plugin-state-switch"
-                                                    disabled={!state?.canToggle}
+                                                    disabled={!state?.canToggle || backendPluginsLoading || changingPluginIds.includes(plugin.manifest.id)}
                                                     checked={enabled}
                                                     aria-label={`${plugin.manifest.name}，当前${enabled ? "已启用，点击停用" : "已停用，点击启用"}`}
                                                     title={state?.blockedReason}
@@ -392,7 +410,16 @@ export default function PluginsPage() {
                                             <div className="plugin-settings-fields">
                                                 <div className="min-w-0">
                                                     <label htmlFor="eagle-base-url">Eagle 本地 API 地址</label>
-                                                    <Input id="eagle-base-url" aria-label="Eagle 本地 API 地址" value={eagleBaseUrl} onChange={(event) => setEagleBaseUrl(event.target.value)} placeholder="http://localhost:41595" />
+                                                    <Input
+                                                        id="eagle-base-url"
+                                                        aria-label="Eagle 本地 API 地址"
+                                                        value={eagleBaseUrl}
+                                                        onChange={(event) => {
+                                                            setEagleBaseUrl(event.target.value);
+                                                            setEagleGeneratedFolderId("");
+                                                        }}
+                                                        placeholder={EAGLE_DEFAULT_BASE_URL}
+                                                    />
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="plugin-setting-label-row">

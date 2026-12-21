@@ -1,5 +1,6 @@
 import { saveAs } from "file-saver";
 import { translate } from "@/i18n";
+import { parseAssetRecordList } from "@/lib/asset-record";
 import { readZip } from "@/lib/zip";
 import { MediaPackage } from "@/lib/media-package";
 import { createClientUUID } from "@/lib/client-id";
@@ -42,6 +43,7 @@ export async function exportAssets(assets: Asset[]): Promise<void> {
 }
 
 export async function readAssetPackage(file: File): Promise<Asset[]> {
+    const session = captureUserSession();
     const archive = await readZip(file);
     const manifestBlob = archive.get("assets.json");
     if (!manifestBlob) throw new Error(translate("library.assets.transfer.missingManifest"));
@@ -59,10 +61,10 @@ export async function readAssetPackage(file: File): Promise<Asset[]> {
         !Array.isArray(manifest.files)
     )
         throw new Error(translate("library.assets.transfer.unsupported"));
+    const assets = parseAssetRecordList(manifest.assets);
     const images = new Set<string>();
-    for (const asset of manifest.assets) {
-        if (!asset || typeof asset !== "object" || typeof asset.id !== "string" || !asset.data || typeof asset.data !== "object" || typeof asset.kind !== "string") throw new Error(translate("library.assets.transfer.invalidAsset"));
-        if (asset.kind === "image" && typeof asset.data.storageKey === "string") images.add(asset.data.storageKey);
+    for (const asset of assets) {
+        if (asset.kind === "image" && asset.data.storageKey) images.add(asset.data.storageKey);
     }
     // Validate the whole manifest before making the first persistent write.
     const writes = manifest.files.map((entry: unknown) => {
@@ -85,18 +87,20 @@ export async function readAssetPackage(file: File): Promise<Asset[]> {
     });
     const importedMedia = new Map<string, { storageKey: string; url: string }>();
     for (const { key, blob } of writes) {
+        assertCurrentUserSession(session);
         const kind = images.has(key) || key.startsWith("image:") ? "image" : blob.type.startsWith("video/") ? "video" : blob.type.startsWith("audio/") ? "audio" : "file";
         // 导出包里的 resource ID 属于来源账号；新本地键由现有同步流程上传到目标账号。
         const storageKey = `${kind}:${createClientUUID()}`;
         const url = await (kind === "image" ? setImageBlob(storageKey, blob) : setMediaBlob(storageKey, blob));
         importedMedia.set(key, { storageKey, url });
     }
-    const assets = structuredClone(manifest.assets) as Asset[];
+    assertCurrentUserSession(session);
     for (const asset of assets) {
         // 包里没有目标账号的文件夹与素材版本，导入记录从未分类的新素材开始。
         delete asset.folderId;
         delete asset.primaryVersionId;
         delete asset.pendingLibraryUpload;
+        delete asset.pendingLibraryBaseUpdatedAt;
         if (asset.kind === "text" || asset.kind === "entity") continue;
         const media = asset.data.storageKey ? importedMedia.get(asset.data.storageKey) : undefined;
         if (!media) continue;

@@ -95,7 +95,9 @@ describe("skills library", () => {
         expect(page).toContain('className="skill-tile-open" data-no-press');
         expect(css).toMatch(/\.skill-tile-cover \{[^}]*aspect-ratio: 16 \/ 9;/);
         expect(css).toMatch(/\.skill-tile-name-text \{[^}]*text-overflow: ellipsis;/);
-        expect(css).toMatch(/\.skill-tile-favorite \{[^}]*position: absolute;/);
+        expect(page).toMatch(/className="skill-tile-favorite-anchor">\s*<Tooltip title=\{likeLabel\}>/);
+        expect(css).toMatch(/\.skill-tile-favorite-anchor \{[^}]*position: absolute;/);
+        expect(css).not.toMatch(/\.skill-tile-favorite \{[^}]*position: absolute;/);
         expect(css).toMatch(/\.skill-tile-actions \{[^}]*z-index: 1;/);
     });
 });
