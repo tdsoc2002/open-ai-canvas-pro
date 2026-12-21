@@ -289,7 +289,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const [undoStates, setUndoStates] = useState<Record<string, AgentCanvasUndoState>>({});
     const undoRequestsRef = useRef(new Set<string>());
     const [exporting, setExporting] = useState(false);
-    const [stopping, setStopping] = useState(false);
+    const [stoppingRunId, setStoppingRunId] = useState("");
     const [withdrawingInterjectionId, setWithdrawingInterjectionId] = useState<string | null>(null);
     const [approval, setApproval] = useState<ApprovalState | null>(null);
     const approvalDetail = approval?.detail;
@@ -469,6 +469,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         [],
     );
     const running = cloudAgentRunIsActive(run);
+    const stopping = running && stoppingRunId === run?.id;
     const outbox = outboxStore?.conversationId === activeConversationId ? outboxStore.outbox : EMPTY_AGENT_OUTBOX;
     const outboxReady = outboxStore?.conversationId === activeConversationId;
     // 只订阅本画布的 Agent 活动。租约每次续期、保存确认都会通知；按整体版本号订阅会让面板跟着画布编辑反复重渲染。
@@ -479,8 +480,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         () => null,
     );
     const otherAgentRunning = Boolean(canvasAgent && canvasAgent.runId !== run?.id);
-    const cloudLiveState = useRef({ activeConversationId, run, prompt, messages, busy, running, approvalSubmitting, canvasId, pendingHydrated, outboxCount: outbox.items.length });
-    cloudLiveState.current = { activeConversationId, run, prompt, messages, busy, running, approvalSubmitting, canvasId, pendingHydrated, outboxCount: outbox.items.length };
+    const currentCloudState = { activeConversationId, run, prompt, messages, busy, running, stopping, approval, approvalSubmitting, canvasId, pendingHydrated, outboxCount: outbox.items.length };
+    const cloudLiveState = useRef(currentCloudState);
+    cloudLiveState.current = currentCloudState;
     const canvasCloudConversation = useMemo(() => canvasCloudAgentConversation(conversations, canvasId, canvasAgent?.runId), [conversations, canvasId, canvasAgent?.runId]);
     const canvasCloudConversationIsCurrent = Boolean(canvasCloudConversation && (canvasCloudConversation.id === activeConversationId || cloudAgentConversationServerId(canvasCloudConversation) === run?.conversationId));
     const restoredModelResolution = useMemo(() => (restoredModel ? resolveCloudAgentModel(restoredModel, selectableModelsByCapability(config, "text")) : null), [config, restoredModel]);
@@ -1188,7 +1190,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                     lastSeqRef.current = event.seq;
                     replayCursorRef.current = { runId: run.id, seq: event.seq };
                 }
-                setMessages((current) => (current.some((item) => item.id === `stream-error-${run.id}`) ? current.filter((item) => item.id !== `stream-error-${run.id}`) : current));
+                const cancelled = event.type === "run_cancelled" || (event.type === "run_status" && event.payload.status === "cancelled");
+                setMessages((current) => {
+                    const resolved = (item: CloudAgentChatMessage) => item.id === `stream-error-${run.id}` || (cancelled && item.id === `cancel-${run.id}`);
+                    return current.some(resolved) ? current.filter((item) => !resolved(item)) : current;
+                });
                 setContextUsage((current) => reduceAgentContextUsage(current, event));
                 if (event.type === "approval_decided" && approvalRequestRef.current && approvalRequestRef.current === event.payload.approvalId) {
                     approvalRequestRef.current = null;
@@ -1857,41 +1863,46 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const stop = async () => {
         const activeRun = run;
         if (!activeRun?.id || stopping || otherAgentRunning) return;
+        // 同一会话可先通过事件流结束旧轮并进入下一轮，取消回执只能更新原轮次。
+        const isCurrentStop = () => accountIsCurrent() && currentScope.current === conversationScope && cloudRunTransitionRef.current === activeRun.id && cloudLiveState.current.running;
         // 用户主动停止：排队消息不再自动续发，等用户点「继续发送」。
         pauseOutbox("stopped");
         setEscapeArmedAt(0);
-        setStopping(true);
+        setStoppingRunId(activeRun.id);
         try {
             await cancelAgentRun(activeRun.id);
+            if (!isCurrentStop()) return;
             const snapshot = await getAgentRun(activeRun.id, AbortSignal.timeout(5_000));
-            if (accountIsCurrent() && currentScope.current === conversationScope) {
+            if (isCurrentStop() && (cloudLiveState.current.run?.revision ?? 0) <= (snapshot.run.revision ?? 0)) {
                 setRun((current) => (current?.id === activeRun.id ? snapshot.run : current));
                 if (!snapshot.run.approval) setApproval(null);
                 setConnectionEpoch((value) => value + 1);
             }
         } catch (cause) {
-            if (accountIsCurrent() && currentScope.current === conversationScope) {
+            if (isCurrentStop()) {
                 // An ambiguous cancellation is not proof of a terminal run. Keep
                 // the run and approval until the server confirms their state.
                 setConnectionEpoch((value) => value + 1);
                 setMessages((current) => appendAgentError(current, `cancel-${activeRun.id}`, cause, "取消结果未确认，正在重新核对运行状态"));
             }
         } finally {
-            setStopping(false);
+            setStoppingRunId((id) => (id === activeRun.id ? "" : id));
         }
     };
 
     // 审批卡暂时不能提交的原因。卡片据此禁用按钮并说明，不再把它显示成“正在提交”：
     // 连接断开时没有请求在路上，转圈会让人以为审批卡死了。
-    const approvalBlockedReason = otherAgentRunning
-        ? "画布上有别的 Agent 在运行，它结束后才能确认"
-        : connectionStatus === "disconnected"
-          ? "连接已断开，重新连接后才能确认"
-          : connectionStatus !== "connected"
-            ? "正在连接服务端，连上后即可确认"
-            : approval?.checking
-              ? "正在核对审批结果"
-              : undefined;
+    const approvalBlockedReason = stopping
+        ? "正在停止本轮，暂时无法确认"
+        : otherAgentRunning
+          ? "画布上有别的 Agent 在运行，它结束后才能确认"
+          : connectionStatus === "disconnected"
+            ? "连接已断开，重新连接后才能确认"
+            : connectionStatus !== "connected"
+              ? "正在连接服务端，连上后即可确认"
+              : approval?.checking
+                ? "正在核对审批结果"
+                : undefined;
 
     const submitApproval = async (decision: "approve" | "reject", mediaSettings?: AgentMediaSettings) => {
         if (!run || !approval || approvalBlockedReason || approvalRequestRef.current === approval.approvalId) return;
@@ -1909,7 +1920,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             if (decision === "approve" && run.canvasId) {
                 await prepareCanvasForCloudAction(run.canvasId);
             }
-            if (!isCurrentApproval()) return;
+            // 等待画布保存期间，用户可能已停止本轮，或另一端已处理了这张审批卡。
+            if (!isCurrentApproval() || cloudLiveState.current.stopping || cloudLiveState.current.approval?.approvalId !== approvalId) return;
             submitted = true;
             await decideAgentApproval(runId, approvalId, decision, approval.reason, AbortSignal.timeout(15_000), mediaSettings);
             if (isCurrentApproval()) {
@@ -2166,6 +2178,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             const matching = next.find((item) => cloudAgentConversationServerId(item) === id);
             if (!matching) throw new Error("云端对话尚未确认，请刷新后重试");
             const restored = { ...matching, localSelectedCanvasId: openingCanvas || "global" };
+            setCloudHistoryError(undefined);
             setConversations(next.map((item) => (item.id === restored.id ? restored : item)));
             restoreConversation(restored);
         } catch (cause) {

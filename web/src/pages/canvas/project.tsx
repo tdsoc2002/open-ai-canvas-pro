@@ -3372,7 +3372,7 @@ function CanvasViewportPage() {
                                     <CanvasCollaborationLayer
                                         key={`${canvasStorageScope}:${projectId}`}
                                         canvasId={projectId}
-                                        enabled={projectLoaded && savedProject}
+                                        enabled={projectLoaded && hasCloudRevision}
                                         containerRef={containerRef}
                                         nodesRef={nodesRef}
                                         viewportRef={viewportRef}

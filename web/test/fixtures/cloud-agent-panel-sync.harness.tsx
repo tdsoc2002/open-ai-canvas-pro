@@ -53,6 +53,11 @@ const sent: string[] = [];
 const sendInputs: Array<Record<string, any>> = [];
 let sendFailure: Error | undefined;
 let approvalTimeout = false;
+let cancelOverride: typeof agent.cancelAgentRun | undefined;
+let snapshotOverride: typeof agent.getAgentRun | undefined;
+let decisionOverride: typeof agent.decideAgentApproval | undefined;
+let preparePending: Promise<void> | undefined;
+let historyLoadError: Error | undefined;
 let capabilitiesOverride: (() => Promise<unknown>) | undefined;
 let sendOverride: (() => Promise<{ run: AgentRun }>) | undefined;
 let deleteOverride: ((id: string) => Promise<{ deleted: boolean }>) | undefined;
@@ -122,12 +127,18 @@ mock.module("@/services/api/agent", () => ({
         if (!deleteOverride) throw new Error("测试禁止删除云端对话");
         return deleteOverride(id);
     },
-    decideAgentApproval: async () => {
+    cancelAgentRun: async (id: string) => {
+        if (!cancelOverride) throw new Error("测试禁止取消");
+        return cancelOverride(id);
+    },
+    decideAgentApproval: async (...args: Parameters<typeof agent.decideAgentApproval>) => {
         generated++;
+        if (decisionOverride) return decisionOverride(...args);
         if (approvalTimeout) throw new DOMException("timeout", "TimeoutError");
         throw new Error("测试禁止审批");
     },
     getAgentRun: async (...args: Parameters<typeof agent.getAgentRun>) => {
+        if (snapshotOverride) return snapshotOverride(...args);
         if (approvalTimeout) throw new DOMException("timeout", "TimeoutError");
         return realGetAgentRun(...args);
     },
@@ -164,7 +175,10 @@ mock.module("@/services/cloud-agent-history", () => ({
         }
         return refreshOverride ? refreshOverride() : remote;
     },
-    loadCloudAgentConversation: async (id: string) => remote.find((item) => item.serverConversationId === id)!,
+    loadCloudAgentConversation: async (id: string) => {
+        if (historyLoadError) throw historyLoadError;
+        return remote.find((item) => item.serverConversationId === id)!;
+    },
 }));
 mock.module("@/services/api/skills", () => ({
     ...skillsApi,
@@ -188,6 +202,7 @@ mock.module("@/services/api/skills", () => ({
 mock.module("@/services/user-data-sync", () => ({
     prepareCanvasForCloudAction: async (canvasId: string) => {
         cloudCalls.push("prepare");
+        if (preparePending) await preparePending;
         canvasPrepared = true;
         const { canvas, setCanvas } = useGlobalAgentStore.getState();
         if (canvas?.canvasId === canvasId && !canvas.hasCloudRevision) setCanvas({ ...canvas, hasCloudRevision: true });
@@ -325,6 +340,11 @@ async function mount(
     sendInputs.length = 0;
     sendFailure = undefined;
     approvalTimeout = false;
+    cancelOverride = undefined;
+    snapshotOverride = undefined;
+    decisionOverride = undefined;
+    preparePending = undefined;
+    historyLoadError = undefined;
     capabilitiesOverride = undefined;
     sendOverride = undefined;
     deleteOverride = undefined;
@@ -437,6 +457,224 @@ test("发送时按当前技能目录移除在另一端卸载的固定技能", as
             await settle();
         });
         expect(sendInputs[0]?.pinnedSkillIds).toEqual([kept.skillId]);
+    } finally {
+        await mounted.close();
+    }
+});
+
+function waitingRun(id: string): AgentRun {
+    return { ...makeRun(id, "waiting_approval"), approval: { approvalId: "approval-" + id, call: { id: "call", function: { name: "canvas_apply_ops", arguments: "{}" } } } };
+}
+
+test("停止等待审批的轮次时，不允许再从审批按钮提交决定", async () => {
+    const waiting = waitingRun("first");
+    const mounted = await mount(chat("desktop-local", waiting), [chat("server", waiting)]);
+    try {
+        const gate = Promise.withResolvers<{ accepted: boolean }>();
+        const cancel = mock((_id: string) => gate.promise);
+        cancelOverride = cancel;
+        snapshotOverride = async (id) => ({ run: { ...makeRun(id, "cancelled"), revision: 2 } });
+        decisionOverride = async () => ({ accepted: true });
+        await act(async () => {
+            void composer.onStop();
+        });
+        expect(composer.stopping).toBe(true);
+        const reason = conversationUI.approvalBlockedReason;
+        await act(async () => {
+            conversationUI.onApprove();
+            await settle();
+        });
+        await act(async () => {
+            gate.resolve({ accepted: true });
+            await settle();
+        });
+        expect(cancel).toHaveBeenCalledWith("first");
+        expect(generated).toBe(0);
+        expect(reason).toContain("停止");
+        expect(conversationUI.approval).toBeNull();
+        expect(composer.onStop).toBeUndefined();
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("取消请求未确认且没有收到终态时保留执行状态和异常提示", async () => {
+    const first = makeRun("first", "running");
+    const mounted = await mount(chat("desktop-local", first), [chat("server", first)]);
+    try {
+        cancelOverride = async () => {
+            throw new DOMException("取消请求超时", "TimeoutError");
+        };
+        await act(async () => {
+            await composer.onStop();
+        });
+        expect(composer.stopping).toBe(false);
+        expect(composer.onStop).toBeFunction();
+        expect(conversationUI.messages.filter((message: any) => message.role === "error")).toHaveLength(1);
+        await act(async () => subscriptions.at(-1)!.event({ eventId: "cancelled", runId: first.id, seq: 0, type: "run_status", payload: { status: "cancelled", revision: 3 }, createdAt: first.updatedAt }));
+        expect(conversationUI.messages.filter((message: any) => message.role === "error")).toHaveLength(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("停止请求回执丢失，但事件流已确认停止时不显示未确认错误", async () => {
+    const first = makeRun("first", "running");
+    const mounted = await mount(chat("desktop-local", first), [chat("server", first)]);
+    try {
+        const gate = Promise.withResolvers<{ accepted: boolean }>();
+        cancelOverride = () => gate.promise;
+        await act(async () => {
+            void composer.onStop();
+        });
+        await act(async () => subscriptions.at(-1)!.event({ eventId: "terminal", runId: first.id, seq: 0, type: "run_status", payload: { status: "cancelled", revision: 3 }, createdAt: first.updatedAt }));
+        expect(composer.onStop).toBeUndefined();
+        await act(async () => {
+            gate.reject(new DOMException("取消请求超时", "TimeoutError"));
+            await settle();
+        });
+        expect(conversationUI.messages.filter((message: any) => message.role === "error")).toHaveLength(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("旧轮停止读回迟到不会影响同一会话新轮次的审批卡和停止操作", async () => {
+    const first = makeRun("first", "running");
+    const mounted = await mount(chat("desktop-local", first), [chat("server", first)]);
+    try {
+        const gate = Promise.withResolvers<{ run: AgentRun }>();
+        cancelOverride = async () => ({ accepted: true });
+        snapshotOverride = () => gate.promise;
+        await act(async () => {
+            void composer.onStop();
+        });
+        await act(async () => subscriptions.at(-1)!.event({ eventId: "terminal", runId: first.id, seq: 0, type: "run_status", payload: { status: "cancelled", revision: 3 }, createdAt: first.updatedAt }));
+        remote = [chat("server", { ...waitingRun("second"), parentId: "first" })];
+        await focus();
+        expect(conversationUI.approval?.approvalId).toBe("approval-second");
+        const stopping = composer.stopping;
+        await act(async () => {
+            gate.resolve({ run: { ...makeRun("first", "cancelled"), revision: 2 } });
+            await settle();
+        });
+        expect(conversationUI.approval?.approvalId).toBe("approval-second");
+        expect(stopping).toBe(false);
+        expect(composer.onStop).toBeFunction();
+    } finally {
+        await mounted.close();
+    }
+});
+
+for (const [label, decision] of [
+    ["同意", "approve"],
+    ["拒绝", "reject"],
+] as const)
+    test("审批" + label + "阻止重复提交并关闭当前卡片", async () => {
+        const waiting = waitingRun("first");
+        const mounted = await mount(chat("desktop-local", waiting), [chat("server", waiting)]);
+        try {
+            const gate = Promise.withResolvers<{ accepted: boolean }>();
+            const decide = mock((_id: string, _approval: string, _decision: string) => gate.promise);
+            decisionOverride = decide;
+            await act(async () => conversationUI.onApprovalReasonChange("已经核对内容"));
+            await act(async () => {
+                const submit = decision === "approve" ? conversationUI.onApprove : conversationUI.onReject;
+                submit();
+                submit();
+                await settle();
+            });
+            expect(conversationUI.approvalSubmitting).toBe(true);
+            expect(decide).toHaveBeenCalledTimes(1);
+            expect(decide.mock.calls[0]?.slice(0, 4)).toEqual(["first", "approval-first", decision, "已经核对内容"]);
+            await act(async () => {
+                gate.resolve({ accepted: true });
+                await settle();
+            });
+            expect(conversationUI.approval).toBeNull();
+            expect(conversationUI.approvalSubmitting).toBe(false);
+            expect(Boolean(composer.onStop)).toBe(decision === "approve");
+        } finally {
+            await mounted.close();
+        }
+    });
+
+test("同意审批仍在等画布同步时停止，不得在停止后发出同意请求", async () => {
+    const waiting = waitingRun("first");
+    const mounted = await mount(chat("desktop-local", waiting), [chat("server", waiting)]);
+    try {
+        const sync = Promise.withResolvers<void>();
+        preparePending = sync.promise;
+        decisionOverride = async () => ({ accepted: true });
+        cancelOverride = async () => ({ accepted: true });
+        snapshotOverride = async (id) => ({ run: { ...makeRun(id, "cancelled"), revision: 2 } });
+        await act(async () => conversationUI.onApprove());
+        expect(conversationUI.approvalSubmitting).toBe(true);
+        await act(async () => {
+            await composer.onStop();
+        });
+        expect(conversationUI.approval).toBeNull();
+        await act(async () => {
+            sync.resolve();
+            await settle();
+        });
+        expect(generated).toBe(0);
+        expect(conversationUI.approvalSubmitting).toBe(false);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("发送被明确拒绝后异常可见，草稿可重发且不保留无效气泡", async () => {
+    const original = chat("desktop", makeRun("first"));
+    const mounted = await mount(original, [original]);
+    try {
+        sendFailure = new ApiError("当前模型暂不可用", { status: 422 });
+        await act(async () => composer.onPromptChange("检查这一段镜头"));
+        await act(async () => {
+            composer.onSubmit();
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sent).toEqual(["first"]);
+        expect(composer.prompt).toBe("检查这一段镜头");
+        expect(conversationUI.messages.some((item: any) => item.role === "error")).toBe(true);
+        expect(conversationUI.messages.some((item: any) => item.role === "user" && item.text === "检查这一段镜头")).toBe(false);
+        sendFailure = undefined;
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sent).toEqual(["first", "first"]);
+        expect(composer.prompt).toBe("");
+        expect(conversationUI.messages.filter((item: any) => item.role === "user" && item.text === "检查这一段镜头")).toHaveLength(1);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("历史重开读取失败保留当前草稿，重试成功恢复选中会话", async () => {
+    const original = { ...chat("desktop", makeRun("first")), draft: "未发送台词" };
+    const target = chat("second", { ...makeRun("other"), conversationId: "different-session" });
+    const mounted = await mount(original, [original, target]);
+    try {
+        await act(async () => header.onHistory());
+        historyLoadError = new Error("云端历史暂时不可用");
+        await act(async () => {
+            historyUI.onOpen(target);
+            await settle();
+        });
+        expect(historyUI.error).toContain("云端历史暂时不可用");
+        expect(historyUI.openingId).toBe("");
+        await persist();
+        expect(local.find((item) => item.id === original.id)?.draft).toBe(original.draft);
+        historyLoadError = undefined;
+        await act(async () => {
+            historyUI.onOpen(target);
+            await settle();
+        });
+        expect(conversationUI.messages.some((item: any) => item.text === "结果-other")).toBe(true);
+        expect(mounted.host.textContent).not.toContain("云端对话暂时未同步");
     } finally {
         await mounted.close();
     }
