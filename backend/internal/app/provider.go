@@ -343,7 +343,7 @@ func providerMediaHydrationPolicyFor(ctx context.Context, input canvasGeneration
 		policy.requireURL = true
 		policy.preferURL = true
 	}
-	if input.Mask != nil {
+	if input.Mask != nil && !(policy.requireURL && input.Config.InterfaceType == "tack2ai-image") {
 		policy.requireURL = false
 		policy.preferURL = false
 	}

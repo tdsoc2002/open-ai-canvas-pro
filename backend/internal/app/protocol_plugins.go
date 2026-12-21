@@ -2,12 +2,14 @@ package app
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -815,6 +817,14 @@ func (c *pluginRuntime) registrySnapshot() *protocol.Registry {
 	return c.registry
 }
 
+// 官方 1.2.1 声明了 multipart 编辑和同步 data，TD 图片网关要求 JSON 公网链接并会返回排队回执。
+// 仅调整已校验原包的运行时声明，保留档位、画幅等原有参数及历史版本。
+//
+//go:embed tack2ai_image_tasks.json
+var tack2AI121ImageTasks []byte
+
+const tack2AI121PackageSHA256 = "66c93563e398bed38c956fa92591b5b3ee49089405246b305ca424fe75582137"
+
 func (c *pluginRuntime) verifiedRequestManifest(id string, release requestPackageVersion, enabled bool) (*protocol.Manifest, error) {
 	digest, err := hex.DecodeString(release.SHA256)
 	if err != nil || len(digest) != sha256.Size {
@@ -835,6 +845,24 @@ func (c *pluginRuntime) verifiedRequestManifest(id string, release requestPackag
 		return nil, fmt.Errorf("请求插件 %s@%s 与原包清单不符", id, release.Version)
 	}
 	pkg.Manifest.Metadata.Enabled = enabled
+	if release.SHA256 == tack2AI121PackageSHA256 {
+		for i := range pkg.Manifest.Contributes.Providers {
+			provider := &pkg.Manifest.Contributes.Providers[i]
+			if provider.ID != "tack2ai-image" {
+				continue
+			}
+			fields := protocolBodyObject(provider.Create.Body)
+			validations := provider.Validations
+			provider.Validations = nil
+			if err := json.Unmarshal(tack2AI121ImageTasks, provider); err != nil {
+				return nil, fmt.Errorf("加载源点动力图片任务协议：%w", err)
+			}
+			// Body 是 any，反序列化会替换整个模板，需要保留原包中的创建字段。
+			maps.Copy(protocolBodyObject(provider.Create.Body), fields)
+			provider.Validations = append(validations, provider.Validations...)
+			break
+		}
+	}
 	return &pkg.Manifest, nil
 }
 

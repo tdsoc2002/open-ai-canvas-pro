@@ -1,0 +1,109 @@
+{
+  "requiresPublicMediaUrls": true,
+  "validations": [
+    {
+      "assert": { "$eq": [
+        { "$len": { "$filter": {
+          "from": { "$ref": "request.images" },
+          "as": "media",
+          "where": { "$not": { "$publicHttpsUrl": { "$ref": "media.url" } } }
+        } } },
+        0
+      ] },
+      "message": "源点动力图片编辑需要公网可访问的 HTTPS 图片链接，请先将参考图上传到对象存储"
+    }
+  ],
+  "create": {
+    "contentTypeTemplate": null,
+    "files": null,
+    "headers": { "X-TD-Contract": "td.image.v1" },
+    "body": {
+      "image": { "$omitEmpty": { "$map": {
+        "from": { "$filter": {
+          "from": { "$sortByOrder": { "$ref": "request.images" } },
+          "as": "media",
+          "where": { "$ne": [{ "$ref": "media.role" }, "mask"] }
+        } },
+        "as": "media",
+        "in": { "$ref": "media.url" }
+      } } },
+      "mask": { "$omitEmpty": { "$first": { "$map": {
+        "from": { "$filter": {
+          "from": { "$sortByOrder": { "$ref": "request.images" } },
+          "as": "media",
+          "where": { "$eq": [{ "$ref": "media.role" }, "mask"] }
+        } },
+        "as": "media",
+        "in": { "$ref": "media.url" }
+      } } } }
+    }
+  },
+  "detachedPolling": true,
+  "poll": {
+    "method": "GET",
+    "path": "/v1/tasks/{{taskId}}",
+    "headers": { "X-TD-Contract": "td.image.v1" }
+  },
+  "result": {
+    "method": "GET",
+    "path": "/v1/tasks/{{taskId}}/artifacts",
+    "headers": { "X-TD-Contract": "td.image.v1", "Accept": "application/json" }
+  },
+  "response": {
+    "taskIdPaths": ["task_id", "id"],
+    "messagePaths": ["error.message", "fail_reason", "message"],
+    "message": null,
+    "stage": { "$ref": "response.progress" },
+    "status": {
+      "$switch": {
+        "cases": [
+          {
+            "when": { "$and": [
+              { "$in": [{ "$lower": { "$trim": { "$ref": "response.status" } } }, ["", "succeeded", "completed", "complete", "success", "done", "task_status_succeed"]] },
+              { "$ne": [{ "$trim": { "$ref": "response.delivery_status" } }, ""] },
+              { "$ne": [{ "$lower": { "$trim": { "$ref": "response.delivery_status" } } }, "ready"] }
+            ] },
+            "then": "processing"
+          },
+          {
+            "when": { "$and": [
+              { "$ne": [{ "$trim": { "$coalesce": [{ "$ref": "response.task_id" }, { "$ref": "response.id" }, { "$ref": "taskId" }] } }, ""] },
+              { "$ne": [{ "$trim": { "$ref": "response.status" } }, ""] }
+            ] },
+            "then": { "$ref": "response.status" }
+          },
+          {
+            "when": { "$or": [
+              { "$gt": [{ "$len": { "$ref": "response.data" } }, 0] },
+              { "$gt": [{ "$len": { "$ref": "response.artifacts" } }, 0] }
+            ] },
+            "then": { "$coalesce": [{ "$ref": "response.status" }, "succeeded"] }
+          }
+        ],
+        "default": "failed"
+      }
+    },
+    "images": {
+      "$switch": {
+        "cases": [
+          {
+            "when": { "$not": { "$and": [
+              { "$in": [{ "$lower": { "$trim": { "$ref": "response.status" } } }, ["", "succeeded", "completed", "complete", "success", "done", "task_status_succeed"]] },
+              { "$in": [{ "$lower": { "$trim": { "$ref": "response.delivery_status" } } }, ["", "ready"]] }
+            ] } },
+            "then": null
+          },
+          {
+            "when": { "$gt": [{ "$len": { "$ref": "response.artifacts" } }, 0] },
+            "then": { "$map": {
+              "from": { "$ref": "response.artifacts" },
+              "as": "artifact",
+              "in": { "url": { "$coalesce": [{ "$ref": "artifact.content_url" }, { "$ref": "artifact.url" }] } }
+            } }
+          }
+        ],
+        "default": { "$ref": "response.data" }
+      }
+    }
+  }
+}

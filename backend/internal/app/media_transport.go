@@ -157,7 +157,7 @@ func validateMediaTransportRequest(spec protocol.RequestSpec, input canvasGenera
 func referenceMediaPolicy(policy providerMediaHydrationPolicy, mode string, hasMask bool) (providerMediaHydrationPolicy, error) {
 	switch mode {
 	case "url":
-		if hasMask {
+		if hasMask && !policy.requireURL {
 			return policy, errors.New("带遮罩的图片编辑需要文件素材，请将图片发送方式设为协议默认")
 		}
 		policy.requireURL = true

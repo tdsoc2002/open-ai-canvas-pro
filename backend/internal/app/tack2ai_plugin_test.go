@@ -93,30 +93,16 @@ func TestTack2AIInstalledHTTPGenerationAndVideoResume(t *testing.T) {
 	videoCreates, videoPolls, videoDownloads := 0, 0, 0
 	png := base64.StdEncoding.EncodeToString(testPNG(t, 1, 1))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer test-only-key" || r.Header.Get("X-TD-Contract") != "" {
+		contract := ""
+		if strings.HasPrefix(r.URL.Path, "/v1/images/") {
+			contract = "td.image.v1"
+		}
+		if r.Header.Get("Authorization") != "Bearer test-only-key" || r.Header.Get("X-TD-Contract") != contract {
 			t.Errorf("unexpected authentication or TD protocol header")
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/v1/images/edits" {
-			if err := r.ParseMultipartForm(1 << 20); err != nil {
-				t.Error(err)
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			defer r.MultipartForm.RemoveAll()
-			if r.FormValue("model") == "http-error" {
-				w.WriteHeader(http.StatusBadRequest)
-				fmt.Fprint(w, `{"error":{"message":"model is unavailable","code":"model_not_allowed"}}`)
-				return
-			}
-			if len(r.MultipartForm.File["image"]) != 1 || r.FormValue("model") != "image-model" {
-				t.Error("image edit lost the real multipart file or model")
-			}
-			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
-			return
-		}
 		var body map[string]any
 		if r.Method == http.MethodPost {
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -141,7 +127,16 @@ func TestTack2AIInstalledHTTPGenerationAndVideoResume(t *testing.T) {
 				return
 			}
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"你好"}}]}`)
+		case "/v1/images/edits":
+			refs, _ := body["image"].([]any)
+			if r.Header.Get("Content-Type") != "application/json" || len(refs) != 1 || refs[0] != "https://example.com/source.png" || body["model"] != "image-model" {
+				t.Error("image edit lost its JSON reference or model")
+			}
+			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
 		case "/v1/images/generations":
+			if body["image"] != nil || body["mask"] != nil {
+				t.Error("generation must omit edit fields")
+			}
 			if body["model"] == "square-contract" && (body["size"] != "1024x1024" || body["quality"] != "medium" || body["aspect_ratio"] != nil) {
 				t.Errorf("pixel request changed before sending: %#v", body)
 			}
@@ -222,7 +217,7 @@ func TestTack2AIInstalledHTTPGenerationAndVideoResume(t *testing.T) {
 			if _, err := runProtocolAdapterTaskWithPolicy(ctx, square, adapter, fastVideoPollPolicy()); err != nil {
 				t.Fatalf("square generation: %v", err)
 			}
-			input.ReferenceImages = []providerMedia{{DataURL: "data:image/png;base64," + png}}
+			input.ReferenceImages = []providerMedia{{URL: "https://example.com/source.png"}}
 			if _, err := runProtocolAdapterTaskWithPolicy(ctx, input, adapter, fastVideoPollPolicy()); err != nil {
 				t.Fatalf("image edit: %v", err)
 			}

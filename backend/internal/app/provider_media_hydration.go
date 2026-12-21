@@ -108,7 +108,7 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 			return nil
 		}
 		if policy.requireURL && strings.HasPrefix(strings.TrimSpace(media.DataURL), "data:") {
-			return errors.New("当前 JSON 视频协议的参考素材不能使用内嵌数据，请先上传到对象存储或提供公网素材地址")
+			return errors.New("当前协议的参考素材不能使用内嵌数据，请先上传到对象存储或提供公网素材地址")
 		}
 		return nil
 	}

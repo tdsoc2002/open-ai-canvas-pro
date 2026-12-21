@@ -161,8 +161,14 @@ func TestTack2AICatalogIndependentImageSizeAndRatio(t *testing.T) {
 					}
 					spec := tack2aiAuditCreate(t, adapter, protocolRequestFromInput(input))
 					body := protocolBodyObject(spec.Body)
-					if _, extra := body[other]; extra || body[field] != want || len(spec.Files) != refs {
-						t.Fatalf("%s=%v, refs=%d: body=%v files=%d", option, choice, refs, body, len(spec.Files))
+					sources, _ := body["image"].([]any)
+					if _, extra := body[other]; extra || body[field] != want || spec.ContentType != "application/json" || len(sources) != refs || len(spec.Files) != 0 {
+						t.Fatalf("%s=%v, refs=%d: body=%v contentType=%s", option, choice, refs, body, spec.ContentType)
+					}
+					for i, src := range sources {
+						if src != images[i].URL {
+							t.Fatalf("reference %d = %v", i, src)
+						}
 					}
 				}
 			}

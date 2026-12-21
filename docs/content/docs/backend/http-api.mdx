@@ -794,7 +794,11 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 启用支持目录输出参数的源点动力 TD 插件后，新导入的视频模型按当前 Key 可见目录预填「生成声音」和「水印」的支持状态及默认值。声音映射到视频请求 `parameters.generate_audio` 或 `parameters.audio`，水印映射到 `parameters.watermark` 或 `parameters.aigc_watermark`，具体字段由型号声明决定。关闭某项的「支持」时省略该字段，保留支持但关掉生成选项时传 `false`。
 
-随仓库提供的源点动力插件 v1.2.1 按目录分别发送图片档位 `size` 和宽高比 `aspect_ratio`，支持单独设置其中一项。使用像素尺寸时不能同时指定档位或独立宽高比。图片编辑按 multipart 上传参考图。
+随仓库提供的源点动力插件 v1.2.1 按目录分别发送图片档位 `size` 和宽高比 `aspect_ratio`，支持单独设置其中一项。使用像素尺寸时不能同时指定档位或独立宽高比。
+
+宿主校验该发行包的摘要后，按 `td.image.v1` 协议发送 JSON。文生图使用 `POST /v1/images/generations`，编辑使用 `POST /v1/images/edits`。参考图按顺序写入 `image` 数组，遮罩单独放入 `mask`。网关只接收公网可访问的 HTTPS 图片链接。已上传的素材使用临时签名地址，不能直接提交 Base64 或 Data URL。
+
+同步响应直接读取 `data`。收到排队回执后保存原任务号，通过 `GET /v1/tasks/{taskId}` 查询进度，交付就绪后从 `GET /v1/tasks/{taskId}/artifacts` 取回图片。回查暂时不可用时，后台保留原任务号并按已有等待上限继续查询，不重新发起生成或编辑。管理端连通性测试在当前请求内完成回查。
 
 Agent 的生成工具通过 `size` 接收画幅比例。如果源点动力图片模型关闭了通用尺寸、启用独立的 `aspectRatio` 并声明了所选比例，系统会将比例写入该字段。与已有草稿的比例冲突时返回可修正的参数错误。单张和同规格批量审批均展示该比例和分辨率档位。
 

@@ -74,8 +74,10 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 		}
 	}
 	detached := protocolDetachedPolling(adapter, input.Mode)
-	// 后台腾讯连通性测试没有持久任务，须在同一次调用里轮询原上游任务。
-	if metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); isTencentVODProtocol(adapter.Metadata().ID) && metadata.Operation == "admin_model_test" && metadata.TaskID == "" {
+	provider := adapter.Metadata()
+	tdImage := provider.ID == "tack2ai-image" && provider.Version == "1.2.1"
+	// 管理端连通性测试没有持久任务，须在同一次调用里轮询原上游任务。
+	if metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); (isTencentVODProtocol(provider.ID) || tdImage) && metadata.Operation == "admin_model_test" && metadata.TaskID == "" {
 		detached = false
 	}
 	var created protocol.CreateResult
@@ -232,7 +234,7 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 	return runVideoPollLoop(ctx, taskID, policy, func(ctx context.Context) (videoPollOutcome, error) {
 		state, err := pollProtocolTask(ctx, input.Config, adapter, request, taskID)
 		if err != nil {
-			if detached && input.Mode == "image" && adapter.Metadata().ID == tencentVODImageProtocol {
+			if detached && input.Mode == "image" && (provider.ID == tencentVODImageProtocol || tdImage) {
 				if retry, notFound := retryableVideoPollError(ctx, err); retry && !notFound && !isTransientResponseDecodeError(err) {
 					return videoPollOutcome{}, providerStatePendingError{
 						TaskID: taskID, Cause: err, Detached: true, Stage: "上游生图回查暂时异常，等待再次查询",
