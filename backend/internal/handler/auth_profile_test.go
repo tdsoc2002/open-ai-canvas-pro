@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"mime/multipart"
@@ -82,6 +83,44 @@ func TestProfileRoutesRejectAnonymousBeforeMutation(t *testing.T) {
 		rec := profileRequest(router, route.method, route.path, "{}", "")
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s returned %d", route.method, route.path, rec.Code)
+		}
+	}
+}
+
+func TestSessionLookupFailureDoesNotSwitchToGuest(t *testing.T) {
+	router, db, cookie := profileHandlerFixture(t)
+	const path = "/api/auth/session"
+	const diagnostic = "session database unavailable"
+	const callback = "test:session_lookup_failure"
+	if err := db.Callback().Query().Before("gorm:query").Register(callback, func(tx *gorm.DB) {
+		if tx.Statement.Table == "auth_sessions" {
+			tx.AddError(errors.New(diagnostic))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	response := profileRequest(router, http.MethodGet, path, "", cookie)
+	var result struct {
+		Code   int
+		Reason string
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusInternalServerError || result.Code == 0 || result.Reason != "internal" || strings.Contains(response.Body.String(), diagnostic) || len(response.Result().Cookies()) != 0 {
+		t.Fatalf("session lookup failure: status=%d code=%d reason=%s", response.Code, result.Code, result.Reason)
+	}
+	if err := db.Callback().Query().Remove(callback); err != nil {
+		t.Fatal(err)
+	}
+	retry := profileRequest(router, http.MethodGet, path, "", cookie)
+	if retry.Code != http.StatusOK || !strings.Contains(retry.Body.String(), `"id":"profile-user"`) {
+		t.Fatal("same session failed to recover")
+	}
+	for _, missing := range []string{"", "expired-session.unusable"} {
+		guest := profileRequest(router, http.MethodGet, path, "", missing)
+		if guest.Code != http.StatusOK || !strings.Contains(guest.Body.String(), `"user":null`) {
+			t.Fatal("missing sessions must still resolve to guest")
 		}
 	}
 }

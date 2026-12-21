@@ -719,6 +719,8 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 
 ## 密码登录与账号注册
 
+`GET /auth/session` 在未登录、会话失效或账号不可用时返回 `user: null`。查询会话或用户时发生服务端故障会返回错误响应，前端暂停恢复并提供重试，避免将已登录的画布切换为访客页面。
+
 站内登录与注册在同一个弹窗内使用两个表单。`POST /auth/login` 校验密码，`username` 接受用户名、邮箱或已验证的中国大陆手机号。数字用户名优先匹配原账号，用户也可加 `+86` 明确按手机号登录。账号不存在或密码错误返回相同的 HTTP 401。微信、Linux.do 和 OIDC 继续使用第三方授权。
 
 「立即注册」及 `/register?ref=` 推广链接打开注册表单，用户设定密码、按配置完成验证并同意服务协议，随后由 `POST /auth/register` 创建账号。邮箱、手机号和双重验证使用 `POST /auth/verification` 申请 `purpose=register` 的票据，再提交 `ticket` 和对应的 `emailCode`、`smsCode`。双重验证需分别填写收到的两条验证码。后台通过 `GET/PUT /admin/settings/auth-policy` 配置注册方式，公开设置按实际发送能力返回可用方式。已移除验证码登录接口。

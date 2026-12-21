@@ -172,7 +172,13 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/auth/session", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
-			ok(c, gin.H{"user": nil})
+			// 查询失败时让工作区保留重试入口，不能误切到匿名工作区。
+			var authErr *service.AppError
+			if errors.As(err, &authErr) && (authErr.Status == http.StatusUnauthorized || authErr.Status == http.StatusForbidden) {
+				ok(c, gin.H{"user": nil})
+				return
+			}
+			failService(c, err)
 			return
 		}
 		publicUser, err := svc.PublicAuthUser(user)
