@@ -27,6 +27,7 @@ const (
 
 type AccountFileStorageUsage struct {
 	UsedBytes      int64      `json:"usedBytes"`
+	ReservedBytes  int64      `json:"reservedBytes"`
 	TotalBytes     int64      `json:"totalBytes"`
 	BaseBytes      int64      `json:"baseBytes"`
 	PurchasedBytes int64      `json:"purchasedBytes"`
@@ -79,9 +80,17 @@ func capStoredFileLimit(value int64) int64 {
 	return value
 }
 
+type storageStatusPurpose int
+
+const (
+	storageWriteGuard storageStatusPurpose = iota
+	storageAccountView
+	storageAdminView
+)
+
 // AccountFileStorageUsage 总是实时计算并刷新只读判定缓存，用户清理或扩容后刷新用量即可解除限制。
 func (s *Service) AccountFileStorageUsage(userID string) (*AccountFileStorageUsage, error) {
-	usage, err := s.computeAccountStorageStatus(userID, time.Now(), true)
+	usage, err := s.computeAccountStorageStatus(userID, time.Now(), storageAccountView)
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +98,19 @@ func (s *Service) AccountFileStorageUsage(userID string) (*AccountFileStorageUsa
 	return usage, nil
 }
 
-// computeAccountStorageStatus 在 observe=true 时记录或清除超额起点；管理端查看只读不写。
-func (s *Service) computeAccountStorageStatus(userID string, now time.Time, observe bool) (*AccountFileStorageUsage, error) {
+// 管理端查看不改变超额起点。通用写入守卫只判断已落盘容量，不依赖分片会话。
+func (s *Service) computeAccountStorageStatus(userID string, now time.Time, purpose storageStatusPurpose) (*AccountFileStorageUsage, error) {
+	observe := purpose != storageAdminView
 	policy, err := s.RuntimePolicy()
 	if err != nil {
 		return nil, err
 	}
-	used, err := s.repo.UserStoredFileBytes(userID)
+	var used, reserved int64
+	if purpose == storageWriteGuard {
+		used, err = s.repo.UserStoredFileBytes(userID)
+	} else {
+		used, reserved, err = s.repo.UserFileStorageBytes(userID, "", now)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +120,7 @@ func (s *Service) computeAccountStorageStatus(userID string, now time.Time, obse
 	}
 	base := gigabytes(policy.Resource.StoredFileGB)
 	usage := &AccountFileStorageUsage{
-		UsedBytes: used, BaseBytes: base, PurchasedBytes: purchased,
+		UsedBytes: used, ReservedBytes: reserved, BaseBytes: base, PurchasedBytes: purchased,
 		TotalBytes: capStoredFileLimit(base + purchased), NextExpiresAt: nextExpiry,
 	}
 	usage.OverLimit = usage.UsedBytes > usage.TotalBytes
@@ -144,7 +159,7 @@ func (s *Service) cachedStorageStatus(userID string) (AccountFileStorageUsage, e
 	if ok && now.Before(entry.expires) {
 		return entry.value, nil
 	}
-	usage, err := s.computeAccountStorageStatus(userID, now, true)
+	usage, err := s.computeAccountStorageStatus(userID, now, storageWriteGuard)
 	if err != nil {
 		return AccountFileStorageUsage{}, err
 	}
@@ -206,7 +221,7 @@ func (s *Service) AdminUserStorage(actor *model.User, userID string) (*AdminUser
 	if err != nil {
 		return nil, err
 	}
-	usage, err := s.computeAccountStorageStatus(user.ID, time.Now(), false)
+	usage, err := s.computeAccountStorageStatus(user.ID, time.Now(), storageAdminView)
 	if err != nil {
 		return nil, err
 	}

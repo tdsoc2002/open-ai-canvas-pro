@@ -23,6 +23,24 @@ func lockUploadStorage(tx *gorm.DB, userID string) error {
 	}
 }
 
+// 调用方持有该空间的上传锁，过期回收和主动取消不能重复扣减。
+func releaseExpiredUploadSessions(tx *gorm.DB, userID string, now time.Time) error {
+	repo := New(tx)
+	var expired []model.UploadReservation
+	if err := tx.Where("user_id = ? AND expires_at <= ?", userID, now).Find(&expired).Error; err != nil {
+		return err
+	}
+	for _, old := range expired {
+		if err := repo.ReleaseDailyUpload(old.UserID, old.Day, old.Size); err != nil {
+			return err
+		}
+		if err := tx.Delete(&old).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *Repository) ReserveUploadSession(reservation *model.UploadReservation, dailyLimit, storedLimit int64, sessionLimit int) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockUploadStorage(tx, reservation.UserID); err != nil {
@@ -34,17 +52,8 @@ func (r *Repository) ReserveUploadSession(reservation *model.UploadReservation, 
 			return ErrUploadReservationExpired
 		}
 		reservation.Day = now.UTC().Format("2006-01-02")
-		var expired []model.UploadReservation
-		if err := tx.Where("user_id = ? AND expires_at <= ?", reservation.UserID, now).Find(&expired).Error; err != nil {
+		if err := releaseExpiredUploadSessions(tx, reservation.UserID, now); err != nil {
 			return err
-		}
-		for _, old := range expired {
-			if err := repo.ReleaseDailyUpload(old.UserID, old.Day, old.Size); err != nil {
-				return err
-			}
-			if err := tx.Delete(&old).Error; err != nil {
-				return err
-			}
 		}
 		var active int64
 		if err := tx.Model(&model.UploadReservation{}).Where("user_id = ?", reservation.UserID).Count(&active).Error; err != nil {
@@ -53,18 +62,14 @@ func (r *Repository) ReserveUploadSession(reservation *model.UploadReservation, 
 		if active >= int64(sessionLimit) {
 			return ErrUploadSessionLimit
 		}
-		stored, err := repo.UserStoredFileBytes(reservation.UserID)
+		stored, pending, err := repo.UserFileStorageBytes(reservation.UserID, "", now)
 		if err != nil {
-			return err
-		}
-		var pending int64
-		if err := tx.Model(&model.UploadReservation{}).Select("COALESCE(SUM(size),0)").Where("user_id = ?", reservation.UserID).Scan(&pending).Error; err != nil {
 			return err
 		}
 		if reservation.Size <= 0 || stored >= storedLimit || pending >= storedLimit-stored || reservation.Size >= storedLimit-stored-pending {
 			return ErrUploadStorageLimit
 		}
-		if err := repo.ReserveDailyUpload(reservation.UserID, reservation.Day, reservation.Size, dailyLimit); err != nil {
+		if err := reserveDailyUploadBytes(tx, reservation.UserID, reservation.Day, reservation.Size, dailyLimit); err != nil {
 			return err
 		}
 		return tx.Create(reservation).Error
@@ -108,11 +113,13 @@ func (r *Repository) SaveResourceWithinStorageLimit(resource *model.Resource, li
 			}
 			day := now.UTC().Format("2006-01-02")
 			if reservation.Day != day {
-				repo := New(tx)
-				if err := repo.ReserveDailyUpload(resource.UserID, day, reservation.Size, dailyLimit); err != nil {
+				if err := releaseExpiredUploadSessions(tx, resource.UserID, now); err != nil {
 					return err
 				}
-				if err := repo.ReleaseDailyUpload(resource.UserID, reservation.Day, reservation.Size); err != nil {
+				if err := reserveDailyUploadBytes(tx, resource.UserID, day, reservation.Size, dailyLimit); err != nil {
+					return err
+				}
+				if err := New(tx).ReleaseDailyUpload(resource.UserID, reservation.Day, reservation.Size); err != nil {
 					return err
 				}
 			}
@@ -122,12 +129,8 @@ func (r *Repository) SaveResourceWithinStorageLimit(resource *model.Resource, li
 		if err := tx.Save(resource).Error; err != nil {
 			return err
 		}
-		stored, err := New(tx).UserStoredFileBytes(resource.UserID)
+		stored, pending, err := New(tx).UserFileStorageBytes(resource.UserID, reservationID, now)
 		if err != nil {
-			return err
-		}
-		var pending int64
-		if err := tx.Model(&model.UploadReservation{}).Select("COALESCE(SUM(size),0)").Where("user_id = ? AND id <> ? AND expires_at > ?", resource.UserID, reservationID, now).Scan(&pending).Error; err != nil {
 			return err
 		}
 		if stored >= limit || pending >= limit-stored {

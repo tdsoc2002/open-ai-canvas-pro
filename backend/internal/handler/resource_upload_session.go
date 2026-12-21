@@ -3,6 +3,7 @@ package handler
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -10,11 +11,15 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/singleflight"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 )
 
@@ -32,6 +37,7 @@ const (
 type chunkedUploadSession struct {
 	mu             sync.Mutex
 	closed         bool
+	expiry         *time.Timer
 	release        func() error
 	ID             string
 	UserID         string
@@ -49,8 +55,14 @@ type chunkedUploadSession struct {
 
 var chunkUploadSessions = struct {
 	sync.Mutex
-	m map[string]*chunkedUploadSession
-}{m: make(map[string]*chunkedUploadSession)}
+	starts singleflight.Group
+	m      map[string]*chunkedUploadSession
+	active map[string]*chunkedUploadSession
+}{m: make(map[string]*chunkedUploadSession), active: make(map[string]*chunkedUploadSession)}
+
+func (s *chunkedUploadSession) identity() string {
+	return s.UserID + "\x00" + s.IdempotencyKey
+}
 
 func newUploadSessionID() string {
 	raw := make([]byte, 12)
@@ -86,49 +98,123 @@ func (s *chunkedUploadSession) chunkSizeAt(index int) int64 {
 	return chunkUploadChunkSize
 }
 
-func removeExpiredChunkSessions() {
-	now := time.Now()
+func registerChunkSession(session *chunkedUploadSession, ttl time.Duration) {
 	chunkUploadSessions.Lock()
 	defer chunkUploadSessions.Unlock()
-	for id, sess := range chunkUploadSessions.m {
-		if now.Sub(sess.CreatedAt) > chunkUploadTTL && sess.mu.TryLock() {
-			sess.closed = true
-			if sess.release != nil {
-				if err := sess.release(); err != nil {
-					log.Printf("release expired upload session failed: %v", err)
-				}
-			}
-			_ = os.RemoveAll(sess.Dir)
-			delete(chunkUploadSessions.m, id)
-			sess.mu.Unlock()
-		}
+	chunkUploadSessions.m[session.ID] = session
+	if session.IdempotencyKey != "" {
+		chunkUploadSessions.active[session.identity()] = session
 	}
+	session.expiry = time.AfterFunc(ttl, func() {
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		if !session.closed {
+			if err := dropChunkSession(session.ID); err != nil {
+				log.Printf("release expired upload session failed: %v", err)
+			}
+		}
+	})
 }
 
 func takeChunkSession(id string) *chunkedUploadSession {
-	removeExpiredChunkSessions()
 	chunkUploadSessions.Lock()
 	defer chunkUploadSessions.Unlock()
 	return chunkUploadSessions.m[id]
 }
 
-func dropChunkSession(id string) {
+// 调用方持有会话锁，磁盘及数据库清理不持有全局锁。
+func dropChunkSession(id string) error {
 	chunkUploadSessions.Lock()
-	defer chunkUploadSessions.Unlock()
-	if sess := chunkUploadSessions.m[id]; sess != nil {
-		// Caller holds sess.mu. Expiry uses TryLock to avoid lock inversion.
-		sess.closed = true
-		if sess.release != nil {
-			if err := sess.release(); err != nil {
-				log.Printf("release upload session failed: %v", err)
-			}
-		}
-		_ = os.RemoveAll(sess.Dir)
-		delete(chunkUploadSessions.m, id)
+	session := chunkUploadSessions.m[id]
+	delete(chunkUploadSessions.m, id)
+	if session != nil && session.IdempotencyKey != "" {
+		delete(chunkUploadSessions.active, session.identity())
+	}
+	chunkUploadSessions.Unlock()
+	if session == nil {
+		return nil
+	}
+	session.closed = true
+	session.expiry.Stop()
+	var err error
+	if session.release != nil {
+		err = session.release()
+	}
+	return errors.Join(err, os.RemoveAll(session.Dir))
+}
+
+func replayChunkCompletion(c *gin.Context, svc *service.Service, ownerKey string) {
+	resource, err := svc.CompletedChunkUpload(ownerKey, c.GetHeader("X-Idempotency-Key"), 0)
+	if err != nil {
+		failService(c, err)
+	} else if resource == nil {
+		fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期，请重新导入"))
+	} else {
+		ok(c, gin.H{"resource": resource})
 	}
 }
 
-// RegisterChunkedUploadRoutes 注册本地媒体分片上传三条接口（POST 开始 / PUT 上传片 / POST 合并）。
+// RegisterChunkedUploadRoutes 注册分片上传、合并和取消接口。
+type chunkUploadStart struct {
+	session   *chunkedUploadSession
+	completed *model.Resource
+}
+
+// 分片使用粘性路由。初始化回执丢失时复用原会话，同时到达的同标识请求只预留一次。
+func startChunkUpload(svc *service.Service, candidate *chunkedUploadSession) (chunkUploadStart, error) {
+	if candidate.IdempotencyKey == "" {
+		return createChunkSession(svc, candidate)
+	}
+	key := candidate.identity()
+	result, err, _ := chunkUploadSessions.starts.Do(key, func() (any, error) {
+		chunkUploadSessions.Lock()
+		active := chunkUploadSessions.active[key]
+		chunkUploadSessions.Unlock()
+		if active != nil {
+			active.mu.Lock()
+			defer active.mu.Unlock()
+			if !active.closed && time.Since(active.CreatedAt) < chunkUploadTTL {
+				return chunkUploadStart{session: active}, nil
+			}
+			if !active.closed {
+				if err := dropChunkSession(active.ID); err != nil {
+					return nil, err
+				}
+			}
+		}
+		completed, err := svc.CompletedChunkUpload(candidate.UserID, candidate.IdempotencyKey, candidate.Size)
+		if err != nil || completed != nil {
+			return chunkUploadStart{completed: completed}, err
+		}
+		return createChunkSession(svc, candidate)
+	})
+	if err != nil {
+		return chunkUploadStart{}, err
+	}
+	start := result.(chunkUploadStart)
+	if (start.session != nil && start.session.Size != candidate.Size) || (start.completed != nil && start.completed.Size != candidate.Size) {
+		return chunkUploadStart{}, service.NewAppError(http.StatusConflict, "上传幂等标识已用于其他文件")
+	}
+	return start, nil
+}
+
+func createChunkSession(svc *service.Service, session *chunkedUploadSession) (chunkUploadStart, error) {
+	session.ID, session.CreatedAt = newUploadSessionID(), time.Now()
+	expires := session.CreatedAt.Add(chunkUploadTTL)
+	if err := svc.ReserveChunkUploadSession(session.UserID, session.ID, session.Size, expires, chunkUploadMaxPerUser); err != nil {
+		return chunkUploadStart{}, err
+	}
+	session.release = func() error { return svc.ReleaseChunkUploadSession(session.UserID, session.ID) }
+	dir, err := os.MkdirTemp("", "canvas-chunk-upload-*")
+	if err != nil {
+		return chunkUploadStart{}, errors.Join(err, session.release())
+	}
+	session.Dir = dir
+	session.ChunkCount = int((session.Size-1)/chunkUploadChunkSize + 1)
+	registerChunkSession(session, time.Until(expires))
+	return chunkUploadStart{session: session}, nil
+}
+
 func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/resources/uploads", func(c *gin.Context) {
 		ownerKey, err := currentContentKey(c, svc)
@@ -154,7 +240,7 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		if req.FileName == "" || len(req.FileName) > 255 {
+		if strings.TrimSpace(req.FileName) == "" || utf8.RuneCountInString(req.FileName) > 255 {
 			fail(c, http.StatusBadRequest, fmt.Errorf("文件名不能为空且不能超过 255 个字符"))
 			return
 		}
@@ -162,40 +248,58 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, fmt.Errorf("文件大小必须大于 0"))
 			return
 		}
-		removeExpiredChunkSessions()
-		id, createdAt := newUploadSessionID(), time.Now()
-		if err := svc.ReserveChunkUploadSession(ownerKey, id, req.Size, createdAt.Add(chunkUploadTTL), chunkUploadMaxPerUser); err != nil {
-			failService(c, err)
-			return
-		}
-		release := func() error { return svc.ReleaseChunkUploadSession(ownerKey, id) }
-		dir, err := os.MkdirTemp("", "canvas-chunk-upload-*")
+		start, err := startChunkUpload(svc, &chunkedUploadSession{
+			UserID: ownerKey, FileName: req.FileName, Kind: req.Kind, Size: req.Size,
+			Width: req.Width, Height: req.Height, DurationMs: req.DurationMs,
+			IdempotencyKey: strings.TrimSpace(req.IdempotencyKey),
+		})
 		if err != nil {
-			if releaseErr := release(); releaseErr != nil {
-				log.Printf("release upload session failed: %v", releaseErr)
-			}
 			failService(c, err)
 			return
 		}
-		session := &chunkedUploadSession{
-			ID:             id,
-			release:        release,
-			UserID:         ownerKey,
-			FileName:       req.FileName,
-			Kind:           req.Kind,
-			Size:           req.Size,
-			Width:          req.Width,
-			Height:         req.Height,
-			DurationMs:     req.DurationMs,
-			IdempotencyKey: req.IdempotencyKey,
-			ChunkCount:     int((req.Size + chunkUploadChunkSize - 1) / chunkUploadChunkSize),
-			Dir:            dir,
-			CreatedAt:      createdAt,
+		if start.completed != nil {
+			ok(c, gin.H{"resource": start.completed})
+			return
 		}
-		chunkUploadSessions.Lock()
-		chunkUploadSessions.m[session.ID] = session
-		chunkUploadSessions.Unlock()
+		session := start.session
 		ok(c, gin.H{"uploadId": session.ID, "chunkSize": chunkUploadChunkSize, "chunkCount": session.ChunkCount})
+	})
+
+	r.DELETE("/resources/uploads/:id", func(c *gin.Context) {
+		ownerKey, err := currentContentKey(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		session := takeChunkSession(c.Param("id"))
+		if session == nil || session.UserID != ownerKey {
+			fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期"))
+			return
+		}
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		if session.closed || time.Since(session.CreatedAt) >= chunkUploadTTL {
+			if !session.closed {
+				if err := dropChunkSession(session.ID); err != nil {
+					log.Printf("release expired upload session failed: %v", err)
+				}
+			}
+			fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期"))
+			return
+		}
+		// 释放预留失败时保留会话和到期清理任务，允许客户端再次取消。
+		if session.release != nil {
+			if err := session.release(); err != nil {
+				failService(c, err)
+				return
+			}
+			session.release = nil
+		}
+		if err := dropChunkSession(session.ID); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"released": true})
 	})
 
 	r.PUT("/resources/uploads/:id/chunks/:index", func(c *gin.Context) {
@@ -258,14 +362,22 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		id := c.Param("id")
 		session := takeChunkSession(id)
-		if session == nil || session.UserID != ownerKey {
+		if session == nil {
+			replayChunkCompletion(c, svc, ownerKey)
+			return
+		}
+		if session.UserID != ownerKey {
 			fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期，请重新导入"))
 			return
 		}
 		session.mu.Lock()
 		defer session.mu.Unlock()
 		if session.closed || time.Since(session.CreatedAt) >= chunkUploadTTL {
-			fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期，请重新导入"))
+			replayChunkCompletion(c, svc, ownerKey)
+			return
+		}
+		if key := c.GetHeader("X-Idempotency-Key"); key != "" && key != session.IdempotencyKey {
+			fail(c, http.StatusConflict, fmt.Errorf("合并请求的幂等标识与上传会话不匹配"))
 			return
 		}
 		if !session.hasAllChunks() {
@@ -300,7 +412,9 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		if total != session.Size {
-			dropChunkSession(id)
+			if err := dropChunkSession(id); err != nil {
+				log.Printf("release incomplete upload failed: %v", err)
+			}
 			fail(c, http.StatusBadRequest, fmt.Errorf("上传文件不完整，请重新导入"))
 			return
 		}
@@ -311,8 +425,13 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		defer fh.Close()
 		resource, svcErr := svc.UploadReservedResourceFile(ownerKey, session.ID, session.FileName, session.Size, session.Kind, session.Width, session.Height, session.DurationMs, fh, session.IdempotencyKey)
-		// 无论成败都结束会话：失败时前端会整传重试，不需要保留残片。
-		dropChunkSession(id)
+		// 写入成功时预留已在同一事务消费。重放合并从原件按幂等标识查询，不保留临时分片。
+		if svcErr == nil {
+			session.release = nil
+		}
+		if err := dropChunkSession(id); err != nil {
+			log.Printf("release completed upload failed: %v", err)
+		}
 		if svcErr != nil {
 			failService(c, svcErr)
 			return

@@ -4696,6 +4696,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /resources/storage-usage:
+    servers: *workspaceContentServers
+    get:
+      tags: [resources]
+      summary: 读取当前空间的实际存储量和分片预留
+      responses:
+        '200':
+          description: data.usage 包含 usedBytes（已落盘原件按物理对象去重）、reservedBytes（未到期分片预留）、totalBytes、baseBytes、purchasedBytes、overLimit、readOnly 和相应时间。预留从可用容量中扣除，不触发超额或只读。
+        '401': { $ref: '#/components/responses/Error' }
+  /resources/uploads:
+    servers: *workspaceContentServers
+    post:
+      tags: [resources]
+      summary: 预留额度并建立分片上传会话
+      description: 需要同一实例处理初始化重试和后续分片。有效期 90 分钟，每个空间最多 32 个有效会话。同一空间、同一幂等标识复用有效会话，已完成时返回原件。相同标识传入不同大小返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, size]
+              properties:
+                fileName: { type: string, minLength: 1, maxLength: 255 }
+                size: { type: integer, format: int64, minimum: 1, description: 原件字节数 }
+                kind: { type: string }
+                width: { type: integer }
+                height: { type: integer }
+                durationMs: { type: integer, format: int64 }
+                idempotencyKey: { type: string }
+      responses:
+        '200': { description: 'data 含 uploadId、chunkSize、chunkCount，或已完成的 resource' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /resources/uploads/{id}/chunks/{index}:
+    servers: *workspaceContentServers
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+      - { in: path, name: index, required: true, schema: { type: integer, minimum: 0 } }
+    put:
+      tags: [resources]
+      summary: 按从 0 开始的序号写入或重传一片
+      description: 每片大小为会话返回的 chunkSize（8 MiB），末片为剩余字节。
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { description: data.index 为本次写入的分片序号 }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /resources/uploads/{id}/complete:
+    servers: *workspaceContentServers
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+    post:
+      tags: [resources]
+      summary: 合并分片或重放已成功的合并
+      parameters:
+        - in: header
+          name: X-Idempotency-Key
+          description: 与创建时的 idempotencyKey 一致，回执丢失时用于查询当前空间已完成的原件
+          schema: { type: string }
+      responses:
+        '200': { description: data.resource 为已保存的原件 }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /resources/uploads/{id}:
+    servers: *workspaceContentServers
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+    delete:
+      tags: [resources]
+      summary: 取消当前空间的分片会话并释放预留
+      responses:
+        '200': { description: data.released 为 true }
+        '404': { $ref: '#/components/responses/Error' }
   /resources/access:
     servers: *workspaceContentServers
     post:

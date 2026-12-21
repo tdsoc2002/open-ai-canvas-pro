@@ -119,18 +119,13 @@ func (s *Service) uploadResourceFile(userID, reservationID, fileName string, siz
 	}
 	kind = uploadedResourceKind(mimeType)
 	if existing != nil {
-		if reservationID != "" {
-			if err := s.ReleaseChunkUploadSession(userID, reservationID); err != nil {
-				return nil, err
-			}
-		}
-		return s.retryStoredResource(userID, existing, kind, mimeType, size, file)
+		return s.retryStoredResource(userID, existing, kind, mimeType, size, file, reservationID)
 	}
 	if reservationID != "" {
 		resource, _, err := s.storeResource(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false, reservationID)
 		return resource, err
 	}
-	day, err := s.reserveChunkedUploadQuota(userID, size)
+	day, err := s.reserveUserUploadQuota(userID, size)
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +226,25 @@ func (s *Service) resourceForUploadKey(userID string, uploadKey *string) (*model
 		return nil, nil
 	}
 	return resource, err
+}
+
+// CompletedChunkUpload 只回读当前工作区的已完成原件。分片合并的响应丢失时不再预留和写入文件。
+func (s *Service) CompletedChunkUpload(userID, identity string, size int64) (*model.Resource, error) {
+	resource, err := s.resourceForUploadKey(userID, normalizedResourceUploadKey([]string{identity}))
+	if err != nil || resource == nil {
+		return nil, err
+	}
+	if size > 0 && resource.Size != size {
+		return nil, NewAppError(http.StatusConflict, "上传幂等标识已用于其他文件")
+	}
+	if resource.Status == model.ResourceStatusPending {
+		return nil, resourceUploadInProgress()
+	}
+	if resource.Status != model.ResourceStatusReady {
+		return nil, nil
+	}
+	resource.PublicURL = ""
+	return resource, nil
 }
 
 func resourceUploadInProgress() *AppError {
@@ -421,7 +435,7 @@ func (s *Service) storeResourceObject(resource *model.Resource, setting ossSetti
 	return etag, nil
 }
 
-func (s *Service) retryStoredResource(userID string, resource *model.Resource, kind string, mimeType string, size int64, body io.Reader) (*model.Resource, error) {
+func (s *Service) retryStoredResource(userID string, resource *model.Resource, kind string, mimeType string, size int64, body io.Reader, reservationIDs ...string) (*model.Resource, error) {
 	if resource == nil {
 		return nil, errors.New("资源不存在")
 	}
@@ -456,7 +470,14 @@ func (s *Service) retryStoredResource(userID string, resource *model.Resource, k
 	resource.Status = model.ResourceStatusPending
 	resource.Error = ""
 	resource.UpdatedAt = time.Now()
-	day, err := s.reserveRetryUploadQuota(userID, size)
+	// 失败和待写入记录不占用已用容量。分片复用原预留，普通重试需在写入前重新申请。
+	var day, reservationID string
+	if len(reservationIDs) > 0 {
+		reservationID = reservationIDs[0]
+	}
+	if reservationID == "" {
+		day, err = s.reserveUserUploadQuota(userID, size)
+	}
 	if err != nil {
 		resource.Status = model.ResourceStatusFailed
 		resource.Error = err.Error()
@@ -470,7 +491,7 @@ func (s *Service) retryStoredResource(userID string, resource *model.Resource, k
 	etag, err = s.storeResourceObject(resource, setting, body)
 	resource.UpdatedAt = time.Now()
 	if err != nil {
-		s.releaseRetryUploadQuota(userID, day, size)
+		s.releaseUserUploadQuota(userID, day, size)
 		resource.Status = model.ResourceStatusFailed
 		resource.Error = err.Error()
 		if saveErr := s.repo.SaveResource(resource); saveErr != nil {
@@ -480,8 +501,11 @@ func (s *Service) retryStoredResource(userID string, resource *model.Resource, k
 	}
 	resource.Status = model.ResourceStatusReady
 	resource.ETag = etag
-	if err := s.saveResourceWithinStorageLimit(resource, ""); err != nil {
-		s.releaseRetryUploadQuota(userID, day, size)
+	if err := s.saveResourceWithinStorageLimit(resource, reservationID); err != nil {
+		s.releaseUserUploadQuota(userID, day, size)
+		if cleanupErr := s.deleteStoredResourceObject(userID, resource); cleanupErr != nil {
+			err = errors.Join(err, fmt.Errorf("清理已上传资源对象失败：%w", cleanupErr))
+		}
 		resource.Status = model.ResourceStatusFailed
 		resource.Error = "保存资源重试就绪状态失败"
 		if saveErr := s.repo.SaveResource(resource); saveErr != nil {
@@ -489,7 +513,11 @@ func (s *Service) retryStoredResource(userID string, resource *model.Resource, k
 		}
 		return nil, fmt.Errorf("保存资源重试就绪状态失败：%w", err)
 	}
+	if day != "" {
+		s.commitUserUploadQuota(userID, size)
+	}
 	s.recordActivity(userID, "resource", 1)
+	s.maybeStartPlaybackTranscode(resource)
 	return resource, nil
 }
 

@@ -54,16 +54,23 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Idempotency-Key", "test-logical-upload")
 		req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "chunk-session.test-token"})
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 		return w
 	}
 	w := call("POST", "/api/resources/uploads", `{"fileName":"large.txt","size":1048576}`)
-	if w.Code != 200 {
+	if w.Code != http.StatusBadRequest {
 		t.Fatalf("large-file admission status=%d body=%s", w.Code, w.Body.String())
 	}
-	w = call("POST", "/api/resources/uploads", `{"fileName":"test.txt","size":7}`)
+	const request = `{"fileName":"test.txt","size":7,"idempotencyKey":"test-logical-upload"}`
+	const attempts = 8
+	replies := make(chan *httptest.ResponseRecorder, attempts)
+	for range attempts {
+		go func() { replies <- call("POST", "/api/resources/uploads", request) }()
+	}
+	w = <-replies
 	if w.Code != 200 {
 		t.Fatalf("admission status=%d body=%s", w.Code, w.Body.String())
 	}
@@ -76,15 +83,31 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := response.Data.UploadID
+	for range attempts - 1 {
+		other := <-replies
+		if err := json.Unmarshal(other.Body.Bytes(), &response); err != nil || other.Code != http.StatusOK || response.Data.UploadID != id {
+			t.Fatalf("concurrent chunk admission diverged: %d %s", other.Code, other.Body.String())
+		}
+	}
+	w = call("POST", "/api/resources/uploads", request)
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Data.UploadID != id || w.Code != http.StatusOK {
+		t.Fatalf("lost admission response created a second session: %d %s", w.Code, w.Body.String())
+	}
+	w = call("POST", "/api/resources/uploads", `{"fileName":"different.txt","size":8,"idempotencyKey":"test-logical-upload"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("conflicting size status=%d", w.Code)
+	}
 	t.Cleanup(func() {
 		if sess := takeChunkSession(id); sess != nil {
 			sess.mu.Lock()
-			dropChunkSession(id)
+			if err := dropChunkSession(id); err != nil {
+				t.Error(err)
+			}
 			sess.mu.Unlock()
 		}
 	})
-	if used, _ := repo.DailyUploadBytes("chunk-user", time.Now().UTC().Format("2006-01-02")); used != (1<<20)+7 {
-		t.Fatalf("before first chunk daily bytes=%d want %d", used, (1<<20)+7)
+	if used, _ := repo.DailyUploadBytes("chunk-user", time.Now().UTC().Format("2006-01-02")); used != 7 {
+		t.Fatalf("before first chunk daily bytes=%d want 7", used)
 	}
 	var count int64
 	if err := db.Model(&model.UploadReservation{}).Where("id = ?", id).Count(&count).Error; err != nil || count != 1 {
@@ -98,11 +121,72 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"resource"`)) {
 		t.Fatalf("complete status=%d body=%s", w.Code, w.Body.String())
 	}
-	if err := db.Model(&model.UploadReservation{}).Count(&count).Error; err != nil || count != 1 {
+	if err := db.Model(&model.UploadReservation{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("remaining reservations=%d err=%v", count, err)
 	}
 	w = call("POST", fmt.Sprintf("/api/resources/uploads/%s/complete", id), "")
-	if w.Code != 404 {
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"resource"`)) {
 		t.Fatalf("duplicate completion status=%d", w.Code)
 	}
+	w = call("POST", "/api/resources/uploads", request)
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"resource"`)) {
+		t.Fatalf("duplicate admission did not reuse result: %s", w.Body.String())
+	}
+	w = call("POST", "/api/resources/uploads", `{"fileName":"abandon.txt","size":10}`)
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Data.UploadID == id {
+		t.Fatalf("new upload failed: %s", w.Body.String())
+	}
+	w = call("DELETE", "/api/resources/uploads/"+response.Data.UploadID, "")
+	if w.Code != 200 || takeChunkSession(response.Data.UploadID) != nil {
+		t.Fatalf("cancel status=%d body=%s", w.Code, w.Body.String())
+	}
+	if used, _ := repo.DailyUploadBytes("chunk-user", time.Now().UTC().Format("2006-01-02")); used != 7 {
+		t.Fatalf("replay and cancellation left daily usage %d want 7", used)
+	}
+	if err := db.Model(&model.UploadReservation{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("cancel left %d reservations, err=%v", count, err)
+	}
+	t.Run("name limit counts Unicode characters", func(t *testing.T) {
+		for _, length := range []int{255, 256} {
+			body := fmt.Sprintf(`{"fileName":"%s.txt","size":7}`, strings.Repeat("影", length-4))
+			reply := call("POST", "/api/resources/uploads", body)
+			if length > 255 {
+				if reply.Code != http.StatusBadRequest {
+					t.Fatalf("oversized filename status=%d", reply.Code)
+				}
+				continue
+			}
+			if reply.Code != http.StatusOK || json.Unmarshal(reply.Body.Bytes(), &response) != nil {
+				t.Fatalf("valid filename rejected: %s", reply.Body.String())
+			}
+			if cancel := call("DELETE", "/api/resources/uploads/"+response.Data.UploadID, ""); cancel.Code != http.StatusOK {
+				t.Fatalf("cancel status=%d", cancel.Code)
+			}
+		}
+	})
+	t.Run("expired sessions cannot be cancelled", func(t *testing.T) {
+		sess := &chunkedUploadSession{ID: newUploadSessionID(), UserID: "chunk-user", CreatedAt: time.Now().Add(-chunkUploadTTL), Dir: t.TempDir()}
+		registerChunkSession(sess, time.Hour)
+		if reply := call("DELETE", "/api/resources/uploads/"+sess.ID, ""); reply.Code != http.StatusNotFound || takeChunkSession(sess.ID) != nil {
+			t.Fatalf("expired session cancel status=%d", reply.Code)
+		}
+	})
+	t.Run("retry cancellation after release fails", func(t *testing.T) {
+		sess := &chunkedUploadSession{ID: newUploadSessionID(), UserID: "chunk-user", CreatedAt: time.Now(), Dir: t.TempDir()}
+		releases := 0
+		sess.release = func() error {
+			releases++
+			if releases == 1 {
+				return fmt.Errorf("release failed")
+			}
+			return nil
+		}
+		registerChunkSession(sess, time.Hour)
+		if reply := call("DELETE", "/api/resources/uploads/"+sess.ID, ""); reply.Code != http.StatusInternalServerError {
+			t.Fatalf("release failure status=%d", reply.Code)
+		}
+		if reply := call("DELETE", "/api/resources/uploads/"+sess.ID, ""); reply.Code != http.StatusOK || releases != 2 || takeChunkSession(sess.ID) != nil {
+			t.Fatalf("retry status=%d releases=%d", reply.Code, releases)
+		}
+	})
 }

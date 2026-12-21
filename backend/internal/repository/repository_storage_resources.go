@@ -113,27 +113,39 @@ func (r *Repository) ActivateStorageLocation(scope string, ownerID string, id st
 }
 
 func (r *Repository) ReserveDailyUpload(userID string, day string, size int64, limit int64) error {
-	usage := model.UserDailyUploadUsage{ID: userID + ":" + day, UserID: userID, Day: day}
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&usage).Error; err != nil {
-			return err
-		}
-		query := tx.Model(&model.UserDailyUploadUsage{}).Where("id = ?", usage.ID)
+		// 进程重启可能丢失分片清理定时器。限制日额度时，普通上传也必须排除已过期的预留。
 		if limit > 0 {
-			query = query.Where("bytes + ? < ?", size, limit)
+			if err := lockUploadStorage(tx, userID); err != nil {
+				return err
+			}
+			if err := releaseExpiredUploadSessions(tx, userID, time.Now()); err != nil {
+				return err
+			}
 		}
-		result := query.
-			Updates(map[string]any{"bytes": gorm.Expr("bytes + ?", size), "updated_at": time.Now()})
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return ErrDailyUploadLimitExceeded
-		}
-		return nil
+		return reserveDailyUploadBytes(tx, userID, day, size, limit)
 	})
 }
 
+func reserveDailyUploadBytes(tx *gorm.DB, userID, day string, size, limit int64) error {
+	usage := model.UserDailyUploadUsage{ID: userID + ":" + day, UserID: userID, Day: day}
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&usage).Error; err != nil {
+		return err
+	}
+	query := tx.Model(&model.UserDailyUploadUsage{}).Where("id = ?", usage.ID)
+	if limit > 0 {
+		query = query.Where("bytes + ? < ?", size, limit)
+	}
+	result := query.
+		Updates(map[string]any{"bytes": gorm.Expr("bytes + ?", size), "updated_at": time.Now()})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrDailyUploadLimitExceeded
+	}
+	return nil
+}
 func (r *Repository) ReleaseDailyUpload(userID string, day string, size int64) error {
 	id := userID + ":" + day
 	return r.db.Model(&model.UserDailyUploadUsage{}).
@@ -144,21 +156,28 @@ func (r *Repository) ReleaseDailyUpload(userID string, day string, size int64) e
 		}).Error
 }
 
+const storedFileBytesSQL = `SELECT COALESCE(SUM(physical_resources.size), 0)
+	FROM (
+		SELECT MAX(size) AS size
+		FROM resources
+		WHERE user_id = ? AND status = ?
+		GROUP BY COALESCE(NULLIF(provider, ''), 'local'), endpoint, bucket, object_key
+	) AS physical_resources`
+
 func (r *Repository) UserStoredFileBytes(userID string) (int64, error) {
 	var total int64
-	err := r.db.Raw(`
-		SELECT
-			COALESCE((
-				SELECT SUM(physical_resources.size)
-				FROM (
-					SELECT MAX(size) AS size
-					FROM resources
-					WHERE user_id = ? AND status = ?
-					GROUP BY COALESCE(NULLIF(provider, ''), 'local'), endpoint, bucket, object_key
-				) AS physical_resources
-			), 0)
-	`, userID, model.ResourceStatusReady).Scan(&total).Error
+	err := r.db.Raw(storedFileBytesSQL, userID, model.ResourceStatusReady).Scan(&total).Error
 	return total, err
+}
+
+// 同一条查询读取已落盘和有效分片预留，避免跨越合并事务而重复计算或漏算同一文件。
+func (r *Repository) UserFileStorageBytes(userID, completingID string, now time.Time) (int64, int64, error) {
+	var stored, reserved int64
+	err := r.db.Raw(`SELECT (`+storedFileBytesSQL+`),
+		(SELECT COALESCE(SUM(size), 0) FROM upload_reservations
+		 WHERE user_id = ? AND id <> ? AND expires_at > ?)`,
+		userID, model.ResourceStatusReady, userID, completingID, now).Row().Scan(&stored, &reserved)
+	return stored, reserved, err
 }
 
 func (r *Repository) DailyUploadBytes(userID string, day string) (int64, error) {

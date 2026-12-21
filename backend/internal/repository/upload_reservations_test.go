@@ -113,13 +113,37 @@ func TestUploadReservationAtomicCapacityCommit(t *testing.T) {
 	}
 }
 
+func TestUploadReservationExpiryBeforeOrdinaryUpload(t *testing.T) {
+	db, r, peer := uploadReservationTestDB(t)
+	day := time.Now().UTC().Format("2006-01-02")
+	expired := model.UploadReservation{ID: "stale", UserID: "user", Day: day, Size: 60, ExpiresAt: time.Now().Add(-time.Minute)}
+	if err := r.ReserveDailyUpload("user", day, 80, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&expired).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.ReserveDailyUpload("user", day, 70, 100); err != nil {
+		t.Fatalf("expired chunk session blocked ordinary upload: %v", err)
+	}
+	if err := r.ReleaseUploadSession("user", expired.ID); err != nil {
+		t.Fatal(err)
+	}
+	if used, err := r.DailyUploadBytes("user", day); err != nil || used != 90 {
+		t.Fatalf("stale reservation must be released once, got %d err=%v", used, err)
+	}
+	if err := peer.ReserveDailyUpload("user", day, 10, 100); !errors.Is(err, ErrDailyUploadLimitExceeded) {
+		t.Fatalf("expected daily limit to remain effective, got %v", err)
+	}
+}
+
 func TestUploadReservationCommitAndExpiry(t *testing.T) {
 	db, r, peer := uploadReservationTestDB(t)
 	old := model.UploadReservation{ID: "old", UserID: "user", Size: 60, Day: "2026-10-04", ExpiresAt: time.Now().Add(-time.Hour)}
-	if err := db.Create(&old).Error; err != nil {
+	if err := r.ReserveDailyUpload("user", old.Day, 60, 1000); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ReserveDailyUpload("user", old.Day, 60, 1000); err != nil {
+	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
 	lease := model.UploadReservation{ID: "new", UserID: "user", Size: 60, Day: "2026-10-05", ExpiresAt: time.Now().Add(time.Hour)}

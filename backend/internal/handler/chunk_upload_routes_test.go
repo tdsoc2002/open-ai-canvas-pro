@@ -2,6 +2,7 @@ package handler
 
 import (
 	"testing"
+	"time"
 
 	"yingce/backend/internal/service"
 
@@ -15,6 +16,7 @@ func TestChunkedUploadRoutesAreRegistered(t *testing.T) {
 	RegisterChunkedUploadRoutes(group, &service.Service{})
 	wanted := map[string]bool{
 		"POST /api/resources/uploads":                  false,
+		"DELETE /api/resources/uploads/:id":            false,
 		"PUT /api/resources/uploads/:id/chunks/:index": false,
 		"POST /api/resources/uploads/:id/complete":     false,
 	}
@@ -28,5 +30,24 @@ func TestChunkedUploadRoutesAreRegistered(t *testing.T) {
 		if !found {
 			t.Errorf("route %s is not registered", route)
 		}
+	}
+}
+
+func TestIdleChunkUploadReleasesWithoutAnotherRequest(t *testing.T) {
+	released := make(chan struct{})
+	session := &chunkedUploadSession{ID: newUploadSessionID(), Dir: t.TempDir(), release: func() error {
+		close(released)
+		return nil
+	}}
+	registerChunkSession(session, 10*time.Millisecond)
+	select {
+	case <-released:
+	case <-time.After(time.Second):
+		t.Fatal("idle session retained")
+	}
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	if !session.closed || takeChunkSession(session.ID) != nil {
+		t.Fatal("expired session still available")
 	}
 }

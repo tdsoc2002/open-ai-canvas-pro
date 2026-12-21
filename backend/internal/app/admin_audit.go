@@ -89,10 +89,6 @@ func (s *Service) AdminUserDetail(actor *model.User, userID string) (*AdminUserD
 	if err != nil {
 		return nil, err
 	}
-	storedFileBytes, err := s.repo.UserStoredFileBytes(user.ID)
-	if err != nil {
-		return nil, err
-	}
 	dailyUploadBytes, err := s.repo.DailyUploadBytes(user.ID, time.Now().UTC().Format("2006-01-02"))
 	if err != nil {
 		return nil, err
@@ -102,13 +98,13 @@ func (s *Service) AdminUserDetail(actor *model.User, userID string) (*AdminUserD
 		return nil, err
 	}
 	usage.AgentLimitBytes = policy.Resource.AgentHistoryMB << 20
-	capacity, err := s.computeAccountStorageStatus(user.ID, time.Now(), false)
+	capacity, err := s.computeAccountStorageStatus(user.ID, time.Now(), storageAdminView)
 	if err != nil {
 		return nil, err
 	}
 	return &AdminUserDetail{
 		User: *user, Account: *account, Counts: counts, StorageUsage: usage,
-		StoredFileBytes: storedFileBytes, DailyUploadBytes: dailyUploadBytes, Quota: policy.Resource,
+		StoredFileBytes: capacity.UsedBytes, DailyUploadBytes: dailyUploadBytes, Quota: policy.Resource,
 		StorageCapacity: *capacity,
 	}, nil
 }
