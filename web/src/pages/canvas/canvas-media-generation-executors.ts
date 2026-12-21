@@ -374,11 +374,7 @@ export async function executeAudioGeneration({
                 nodeId: audioId,
                 ...retryContext,
                 clientOperationId: operationId,
-                mode: "audio",
-                prompt: doubaoAudioPrompt(generationConfig, effectivePrompt, generationContext.referenceAudios.length, generationContext.referenceImages.length),
-                config: generationConfig,
-                referenceImages: generationContext.referenceImages,
-                referenceAudios: generationContext.referenceAudios,
+                ...canvasAudioGenerationInput(generationConfig, effectivePrompt, generationContext),
                 signal: controller.signal,
                 metadata: {
                     assetTitle: audioNode.title,
@@ -436,6 +432,16 @@ function resolveReferenceVideoNodeSize(
         if (size) return size;
     }
     return sourceNode?.type === CanvasNodeType.Video ? canvasVideoReferenceSize(sourceNode) : null;
+}
+
+export function canvasAudioGenerationInput(config: AiConfig, prompt: string, { referenceAudios, referenceImages }: CanvasGenerationExecution["generationContext"]) {
+    return {
+        mode: "audio" as const,
+        config,
+        prompt: doubaoAudioPrompt(config, prompt, referenceAudios.length, referenceImages.length),
+        referenceImages,
+        referenceAudios,
+    };
 }
 
 function doubaoAudioPrompt(config: CanvasGenerationExecution["generationConfig"], prompt: string, audioCount: number, imageCount: number) {

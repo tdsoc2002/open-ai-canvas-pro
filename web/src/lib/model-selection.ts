@@ -5,7 +5,7 @@ import { imageParameterRequest, imageParameterDefaults, imageParameterAccepts } 
 import { imageSizePresets } from "@/lib/image-size-presets";
 import { currentGenerationBatchLimit } from "./generation-batch-limit";
 import { modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
-import { isTack2AIAudioConfig } from "@/lib/audio-generation";
+import { tack2aiAudioProtocol } from "@/lib/audio-generation";
 
 export type ModelInputSummary = {
     textCount: number;
@@ -51,7 +51,7 @@ export function audioReferenceCapacity(config: AiConfig, model: string) {
 
 export function isDoubaoAudioModel(config: AiConfig, model: string) {
     if (!String(model || "").trim()) return false;
-    if (isTack2AIAudioConfig(config, model)) return false;
+    if (tack2aiAudioProtocol(config, model)) return false;
     if (audioProtocol(config, model) === "doubao-streaming-tts") return true;
     // seed-audio-1.0 与 seed-audio-1.0-multilingual 共用同一套 references 合同。
     return modelOptionName(model).toLowerCase().startsWith("seed-audio");
@@ -183,11 +183,13 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
         return "";
     }
 
-    if (isTack2AIAudioConfig(config, model)) {
+    const tdAudio = tack2aiAudioProtocol(config, model);
+    if (tdAudio) {
         const audio = modelCapabilityConfigFor(config, model).audio;
-        const references = audio?.referenceEncoding === "metadata.references" ? audio : undefined;
+        const references = audio?.referenceEncoding === "metadata.references" || audio?.referenceEncoding === "audio-tasks" ? audio : undefined;
         if (input.videoCount > 0) return "音频模型不能连接参考视频";
         if (input.imageCount > 0 && input.audioCount > 0) return "不能同时连接参考图片和参考音频";
+        if (tdAudio === "tack2ai-audio-tasks" && input.characterCount > 0) return "异步音频模型不支持角色卡的独立音色";
         if (input.characterCount > 1) return "角色配音一次只能引用一个角色卡";
         if (input.imageCount > (references?.maxImages || 0)) return references?.maxImages ? `当前音频模型最多支持 ${references.maxImages} 张参考图` : "当前音频模型不支持参考图";
         if (input.audioCount > (references?.maxAudios || 0)) return references?.maxAudios ? `当前音频模型最多支持 ${references.maxAudios} 段参考音频` : "当前音频模型不支持参考音频";

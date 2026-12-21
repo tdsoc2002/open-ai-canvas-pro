@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { doubaoAudioVoiceOptions, isDoubaoAudioConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig, normalizeAudioVoiceValue } from "../src/lib/audio-generation";
+import { doubaoAudioVoiceOptions, isDoubaoAudioConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig, normalizeAudioVoiceValue, tack2aiAudioNodeParameters } from "../src/lib/audio-generation";
 
 const config = (protocol: string) =>
     ({
@@ -37,6 +37,15 @@ describe("audio voice protocol handling", () => {
         expect(normalizeAudioVoiceForConfig(tack2ai, "")).toBe("");
         expect(normalizeAudioVoiceForConfig(tack2ai, "alloy")).toBe("alloy");
         expect(normalizeAudioVoiceForConfig(tack2ai, "voice_001")).toBe("voice_001");
+    });
+
+    test("TD audio tasks retain format and speed without inheriting a speaker or instructions", () => {
+        const task = config("tack2ai-audio-tasks");
+        const node = { audioVoice: "alloy", audioInstructions: "轻声", audioSpeed: "1.25", audioFormat: "mp3" };
+        expect(normalizeAudioVoiceForConfig(task, "")).toBe("");
+        expect(normalizeAudioVoiceForConfig(task, node.audioVoice)).toBe("");
+        expect(tack2aiAudioNodeParameters(task, task.model, node)).toEqual({ ...node, audioVoice: "", audioInstructions: "" });
+        expect(tack2aiAudioNodeParameters(config("tack2ai-audio"), task.model, node)).toEqual(node);
     });
 
     test("uses provider-specific Doubao defaults instead of OpenAI alloy", () => {

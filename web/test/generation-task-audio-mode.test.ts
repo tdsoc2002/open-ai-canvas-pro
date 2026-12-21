@@ -6,6 +6,27 @@ import { buildGenerationConfig, buildAudioGenerationMetadata } from "../src/lib/
 import { CanvasNodeType } from "../src/types/canvas";
 
 describe("audio mode reference delivery", () => {
+    test("按语音模型声明的 Unicode 字符上限，在处理参考素材前拒绝超长文本", async () => {
+        const model = "seed-audio-1.5";
+        const maxInputChars = 10000;
+        const channel = createModelChannel({
+            id: "td",
+            scope: "system",
+            models: [model],
+            modelCosts: [{ model, capability: "audio", protocol: "tack2ai-audio-tasks", billingMode: "fixed_request", unitPriceMicrocredits: 1, capabilityConfig: { version: 1, audio: { maxInputChars } } }],
+        });
+        const config = { ...defaultConfig, channels: [channel], model: encodeChannelModel(channel.id, model) };
+        const prompt = "语".repeat(maxInputChars - 1) + "🎙";
+        const task = await prepareBackendGenerationTask({ mode: "audio", prompt, config });
+        expect(task.prompt).toBe(prompt);
+        const overLimit = { mode: "audio" as const, prompt: prompt + "音", config: { ...config, audioMode: "unified_edit" } };
+        await expect(prepareBackendGenerationTask(overLimit)).rejects.toThrow("语音模型提示词最多 10000 个字符");
+        const unexpectedSubmit = async () => {
+            throw new Error("超长文本不应创建任务");
+        };
+        await expect(runBackendGenerationTask(overLimit, { createTask: unexpectedSubmit, waitTask: unexpectedSubmit, createId: () => "unused" })).rejects.toThrow("完整提示词为 10001 个字符");
+    });
+
     test("canvas execution honors node tts override and persists it on the output", async () => {
         const channel = createModelChannel({ id: "audio-test", name: "Audio", baseUrl: "https://example.com", apiKey: "test-key", interfaceType: "doubao-streaming-tts", models: ["jimeng-audio-seedaudio-1.0"] });
         const model = encodeChannelModel(channel.id, "jimeng-audio-seedaudio-1.0");

@@ -15,7 +15,7 @@ import { modelCapabilityConfigFor, referenceMediaLimitError } from "@/lib/model-
 import { grokImagePromptLimitError } from "@/lib/grok-image-prompt-limit";
 import { isVolcengineArkImageProtocol, isVolcengineArkVideoProtocol } from "@/lib/model-protocols";
 import { isArkPlanBaseUrl } from "@/lib/seedance-video";
-import { resolveVideoOperation } from "@/lib/model-selection";
+import { modelPromptLengthError, resolveVideoOperation } from "@/lib/model-selection";
 import { logicalModelIDForConfig, modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import type { ReferenceImage } from "@/types/image";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
@@ -254,6 +254,10 @@ function assertModelGeneration(config: AiConfig, mode: BackendGenerationMode) {
 
 function assertGenerationRequest(mode: BackendGenerationMode, prompt: string, config: AiConfig, metadata?: Record<string, unknown>) {
     assertModelGeneration(config, mode);
+    if (mode === "audio") {
+        const issue = modelPromptLengthError(config, config.model, mode, prompt);
+        if (issue) throw new Error(issue);
+    }
     if (mode !== "image" || metadata?.promptTemplateOperation) return;
     const requestConfig = resolveModelRequestConfig(config, config.model);
     const promptLimitError = grokImagePromptLimitError(prompt, requestConfig.interfaceType, requestConfig.model);

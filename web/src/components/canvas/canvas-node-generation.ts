@@ -835,10 +835,13 @@ function readReferenceVideo(node: CanvasNodeData): ReferenceVideo | null {
 
 function readReferenceAudio(node: CanvasNodeData): ReferenceAudio | null {
     if (node.type !== CanvasNodeType.Audio || (!node.metadata?.content && !node.metadata?.storageKey)) return null;
+    const type = node.metadata.mimeType || "audio/mpeg";
+    const title = node.title || node.id;
+    const suffix = `.${audioFileExtension(type)}`;
     return {
         id: node.id,
-        name: `${node.title || node.id}.mp3`,
-        type: node.metadata.mimeType || "audio/mpeg",
+        name: title.toLowerCase().endsWith(suffix) ? title : `${title}${suffix}`,
+        type,
         url: node.metadata.content || "",
         storageKey: node.metadata.storageKey,
         bytes: node.metadata.bytes,

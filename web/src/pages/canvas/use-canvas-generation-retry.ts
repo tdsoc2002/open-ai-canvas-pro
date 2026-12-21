@@ -19,7 +19,7 @@ import { producedModelCandidateForGeneration } from "@/lib/canvas/produced-model
 import { mediaVersionFieldsBeforeReplace } from "@/lib/canvas/canvas-media-versions";
 import { markCanvasDeliveryFailure, unconfirmedCanvasOperationId } from "@/lib/canvas/canvas-task-state";
 import { prepareCanvasMediaDelivery, runBoundCanvasTask } from "./canvas-generation-delivery";
-import { resolveVideoGenerationNodeSize } from "./canvas-media-generation-executors";
+import { canvasAudioGenerationInput, resolveVideoGenerationNodeSize } from "./canvas-media-generation-executors";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import { canvasVideoReferenceSize, videoNodeSizeFromDimensions } from "@/lib/canvas/canvas-node-size";
 import { buildEmotionImageArtifacts, emotionGenerationSizeFor, emotionProviderMask, normalizeEmotionPromptForProvider, resolveEmotionEditPlan, supportsEmotionEdit } from "@/lib/canvas/canvas-emotion";
@@ -44,6 +44,7 @@ import { canvasGenerationInputPrompt } from "@/lib/canvas/canvas-generation-inpu
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { generationErrorMessage, generationFailureMetadata, isCanvasSyncPendingGenerationError, isTaskSubmissionOutcomeUncertain, unchangedModeratedPrompt } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelCompatibilityError } from "@/lib/model-selection";
 import { videoEnhanceTaskInput } from "@/lib/canvas/canvas-video-enhance";
 import { fixedVideoProcessingTaskInput, videoProcessingSourceReference } from "@/lib/canvas/canvas-video-processing";
 import { navigateToSettings } from "@/lib/settings-navigation";
@@ -483,6 +484,10 @@ export function useCanvasGenerationRetry({
                 const contextAssets = await loadPromptMentionedAssets(retryContextPrompt);
                 const videoProfile = retryMode === "video" ? modelCapabilityConfigFor(generationConfig, generationConfig.model).video : undefined;
                 const baseContext = buildNodeGenerationContext(sourceNode.id, nodesRef.current, connectionsRef.current, retryContextPrompt, contextAssets, promptOnly, videoProfile);
+                if (retryMode === "audio") {
+                    const issue = modelCompatibilityError(generationConfig, generationConfig.model, { capability: retryMode, input: { ...baseContext, characterCount: baseContext.characterReferences.length } });
+                    if (issue) throw new Error(translate("canvasPage.generation.modelIncompatible", { error: issue }));
+                }
                 rawContext =
                     hasSavedImageMetadata && !baseContext.characterReferences.length
                         ? null
@@ -719,15 +724,20 @@ export function useCanvasGenerationRetry({
                     return;
                 }
                 if (node.type === CanvasNodeType.Audio) {
+                    if (!context) return;
                     setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, prompt, ...buildAudioGenerationMetadata(generationConfig) } } : item)));
                     await runAndConsumeRetry({
                         projectId,
                         nodeId: node.id,
-                        mode: "audio",
-                        prompt,
-                        config: generationConfig,
+                        ...canvasAudioGenerationInput(generationConfig, prompt, context),
                         signal: controller.signal,
-                        metadata: { retry: true, sourceNodeId: sourceNode.id, resolvedCharacterVersions: context?.resolvedCharacterVersions || [], resolvedCharacterVoiceKey: context?.resolvedCharacterVoices[0]?.voiceKey },
+                        metadata: {
+                            retry: true,
+                            sourceNodeId: sourceNode.id,
+                            ...(sourceNode.metadata?.audioVoiceBindings?.length ? { audioVoiceBindings: sourceNode.metadata.audioVoiceBindings } : {}),
+                            resolvedCharacterVersions: context.resolvedCharacterVersions,
+                            resolvedCharacterVoiceKey: context.resolvedCharacterVoices[0]?.voiceKey,
+                        },
                     });
                     return;
                 }

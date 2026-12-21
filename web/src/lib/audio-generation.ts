@@ -1,5 +1,5 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice } from "@/lib/doubao-audio-voices";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, type AudioCapabilityConfig } from "@/lib/model-capabilities";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
@@ -119,17 +119,27 @@ export function isDoubaoAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "doubao-streaming-tts";
 }
 
+export function tack2aiAudioProtocol(config: AiConfig, model = config.model || config.audioModel) {
+    const protocol = resolveModelRequestConfig(config, model).interfaceType;
+    return protocol === "tack2ai-audio" || protocol === "tack2ai-audio-tasks" ? protocol : undefined;
+}
+
 export function isTack2AIAudioConfig(config: AiConfig, model = config.model || config.audioModel) {
-    return resolveModelRequestConfig(config, model).interfaceType === "tack2ai-audio";
+    return Boolean(tack2aiAudioProtocol(config, model));
 }
 
 export function tack2aiAudioNodeParameters(config: AiConfig, model: string, node: Partial<Pick<AiConfig, "audioVoice" | "audioFormat" | "audioSpeed" | "audioInstructions">> | undefined) {
-    if (!isTack2AIAudioConfig(config, model)) return {};
+    const protocol = tack2aiAudioProtocol(config, model);
+    if (!protocol) return {};
+    const taskAudio = protocol === "tack2ai-audio-tasks" ? modelCapabilityConfigFor(config, model).audio : undefined;
+    const format = node?.audioFormat ?? "";
+    let speed = node?.audioSpeed ?? "";
+    if (taskAudio && (!taskAudio.speedSupported || Number(speed) < (taskAudio.speedMin ?? 0) || Number(speed) > (taskAudio.speedMax ?? Infinity))) speed = "";
     return {
-        audioVoice: node?.audioVoice ?? "",
-        audioFormat: node?.audioFormat ?? "",
-        audioSpeed: node?.audioSpeed ?? "",
-        audioInstructions: node?.audioInstructions ?? "",
+        audioVoice: protocol === "tack2ai-audio" ? (node?.audioVoice ?? "") : "",
+        audioFormat: taskAudio ? catalogAudioFormat(taskAudio, format) : format,
+        audioSpeed: speed,
+        audioInstructions: protocol === "tack2ai-audio" ? (node?.audioInstructions ?? "") : "",
     };
 }
 
@@ -168,9 +178,10 @@ export function audioFormatOptionsForConfig(config: AiConfig) {
 }
 
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
-    if (isEvoLinkSeedAudioConfig(config)) return "";
+    const protocol = tack2aiAudioProtocol(config);
+    if (protocol === "tack2ai-audio-tasks" || isEvoLinkSeedAudioConfig(config)) return "";
     const normalized = String(value || "").trim();
-    if (isTack2AIAudioConfig(config)) return normalized;
+    if (protocol === "tack2ai-audio") return normalized;
     const options = audioVoiceOptionsForConfig(config);
     if (isDoubaoAudioConfig(config)) {
         if (!normalized || normalized === "alloy") return "";
@@ -186,13 +197,16 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     return normalized || "alloy";
 }
 
+function catalogAudioFormat(audio: AudioCapabilityConfig, value: string) {
+    return audio.formats?.includes(value) ? value : audio.formatDefault || "";
+}
+
 export function normalizeAudioFormatForConfig(config: AiConfig, value: string) {
-    const options = audioFormatOptionsForConfig(config);
     if (isTack2AIAudioConfig(config)) {
         const audio = modelCapabilityConfigFor(config, config.model || config.audioModel).audio;
-        if (audio) return options.some((option) => option.value === value) ? value : audio.formatDefault || "";
+        if (audio) return catalogAudioFormat(audio, value);
     }
-    return options.some((item) => item.value === value) ? value : "mp3";
+    return audioFormatOptionsForConfig(config).some((item) => item.value === value) ? value : "mp3";
 }
 
 export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
@@ -204,11 +218,17 @@ export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
 
 export function canvasAudioSource(config: AiConfig, referenceLabels: string[]) {
     const mode = config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceLabels.length ? "unified_edit" : "tts";
-    if (mode === "unified_edit" && referenceLabels.length) {
-        return { mode, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };
+    const protocol = tack2aiAudioProtocol(config);
+    const catalogAudio = protocol ? modelCapabilityConfigFor(config, config.model || config.audioModel).audio : undefined;
+    const referenceVoice = mode === "unified_edit" && referenceLabels.length > 0;
+    const showSpeed = (!referenceVoice || protocol === "tack2ai-audio-tasks") && (!catalogAudio || Boolean(catalogAudio.speedSupported));
+    const source = { mode, protocol, catalogAudio, referenceVoice, showSpeed };
+    if (referenceVoice) {
+        return { ...source, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };
     }
+    if (mode === "unified_edit" && protocol === "tack2ai-audio-tasks") return { ...source, label: "待连接参考音频" };
     const voice = audioVoiceLabelForConfig(config, config.audioVoice);
-    return { mode, label: voice ? `音色：${voice}` : mode === "tts" ? "文本朗读" : "配音待选音色" };
+    return { ...source, label: voice ? `音色：${voice}` : mode === "tts" ? "文本朗读" : "配音待选音色" };
 }
 
 export function audioFormatLabelForConfig(config: AiConfig, value: string) {

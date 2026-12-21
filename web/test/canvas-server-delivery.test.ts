@@ -1,4 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { App } from "antd";
 
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import * as capabilities from "@/lib/model-capabilities";
@@ -10,6 +13,7 @@ import { canvasTaskBindingStatus, markCanvasDeliveryFailure, markCanvasTaskRecov
 import { observeCanvasMediaDelivery, prepareCanvasMediaDelivery, runBoundCanvasTask } from "@/pages/canvas/canvas-generation-delivery";
 import { executeImageGeneration } from "@/pages/canvas/canvas-image-generation-executor";
 import { executeAudioGeneration, executeVideoDraftUpgrade, executeVideoGeneration } from "@/pages/canvas/canvas-media-generation-executors";
+import { useCanvasGenerationRetry } from "@/pages/canvas/use-canvas-generation-retry";
 import { executeTextGeneration } from "@/pages/canvas/canvas-text-generation-executor";
 import * as generation from "@/services/api/generation-task";
 import * as resources from "@/services/api/resources";
@@ -27,6 +31,7 @@ import { generationErrorMessage, generationFailureMetadata } from "@/lib/generat
 import * as sync from "@/services/user-data-sync";
 import { useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { defaultConfig } from "@/stores/use-config-store";
+import * as configStore from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -379,6 +384,71 @@ test("服务端确认后本地还有待同步编辑，只提示页面延迟，�
     const warning = await observeCanvasMediaDelivery("canvas", "n", task, nodesRef, new AbortController().signal);
     expect(warning).toContain("服务端已交付");
     expect(nodesRef.current[0]).toBe(submitted);
+});
+
+test.each([
+    ["样本音频", "audio/wav", "样本音频.wav"],
+    ["片头.final", "audio/x-wav", "片头.final.wav"],
+    ["配乐.ogg", "audio/ogg; codecs=opus", "配乐.ogg"],
+    ["旁白", "audio/mpeg", "旁白.mp3"],
+])("参考音频 %s 的提交文件名与 MIME 一致", async (title, mimeType, name) => {
+    const reference = { ...node("a", { status: "success", storageKey: "resource:ref", mimeType }), type: CanvasNodeType.Audio, title };
+    const target = { ...node("b"), type: CanvasNodeType.Audio };
+    const context = buildNodeGenerationContext("b", [reference, target], [{ id: "edge", fromNodeId: "a", toNodeId: "b" }], "台词", []);
+    const prepared = await generation.prepareBackendMediaReference(context.referenceAudios[0]);
+    expect(prepared).toMatchObject({ name, type: mimeType, storageKey: "resource:ref" });
+});
+
+test("异步音频重试保留连接的参考音频或参考图，不会悄悄改成纯文本任务", async () => {
+    const model = "td::seed-audio-1.5";
+    const channel = configStore.createModelChannel({
+        id: "td",
+        scope: "system",
+        baseUrl: "/api/td",
+        apiKey: "system",
+        models: ["seed-audio-1.5"],
+        modelCosts: [
+            {
+                model: "seed-audio-1.5",
+                capability: "audio",
+                protocol: "tack2ai-audio-tasks",
+                billingMode: "fixed_request",
+                unitPriceMicrocredits: 1,
+                capabilityConfig: { version: 1, audio: { referenceEncoding: "audio-tasks", maxImages: 1, maxAudios: 3, maxReferences: 3 } },
+            },
+        ],
+    });
+    spyOn(configStore, "useEffectiveConfig").mockReturnValue({ ...defaultConfig, model, audioModel: model, models: [model], audioModels: [model], channels: [channel] });
+    spyOn(sync, "prepareTaskCanvasMutations").mockResolvedValue(new Map());
+    const generate = spyOn(generation, "runBackendGenerationTask").mockRejectedValue(new DOMException("Aborted", "AbortError"));
+    for (const type of [CanvasNodeType.Audio, CanvasNodeType.Image]) {
+        const canvas = editor();
+        const reference = { ...node("a", { status: "success", content: "/api/resources/ref/file", storageKey: "resource:ref", mimeType: type === CanvasNodeType.Audio ? "audio/wav" : "image/png" }), type };
+        const result = { ...node("b", { model, status: "error", prompt: "清晨", audioMode: type === CanvasNodeType.Audio ? "unified_edit" : "auto" }), type: CanvasNodeType.Audio };
+        canvas.nodesRef.current = [reference, result];
+        let retry!: ReturnType<typeof useCanvasGenerationRetry>;
+        function Editor() {
+            retry = useCanvasGenerationRetry({
+                ...canvas,
+                addedSkills: [],
+                assets: [],
+                setRunningNodeId: () => {},
+                startGenerationRequest: () => new AbortController(),
+                finishGenerationRequest: () => {},
+                bindGenerationTask: () => {},
+                applyGenerationTaskResult: async () => {},
+                processImageUpscale: async () => {},
+            });
+            return null;
+        }
+        renderToString(createElement(App, null, createElement(Editor)));
+        await withCanvasStorePersistenceSuppressed(() => retry(result));
+        const input = generate.mock.calls.at(-1)?.[0];
+        expect(input?.mode).toBe("audio");
+        expect(input?.referenceAudios?.map((item) => item.storageKey)).toEqual(type === CanvasNodeType.Audio ? ["resource:ref"] : []);
+        if (type === CanvasNodeType.Audio) expect(input?.referenceAudios?.[0]).toMatchObject({ name: "a.wav", type: "audio/wav" });
+        expect(input?.referenceImages?.map((item) => item.storageKey)).toEqual(type === CanvasNodeType.Image ? ["resource:ref"] : []);
+    }
 });
 
 for (const type of [CanvasNodeType.Image, CanvasNodeType.Video, CanvasNodeType.Text, CanvasNodeType.Audio] as const) {
