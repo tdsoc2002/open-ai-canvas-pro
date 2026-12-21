@@ -194,10 +194,16 @@ func selectModelRelease(registry *protocol.Registry, id, digest string, chooseCu
 
 func selectEditedModelRelease(registry *protocol.Registry, current *model.ChannelModel, id, digest string) (protocol.ProviderRelease, error) {
 	changedProtocol := string(current.Protocol) != id
+	newSelection := digest != "" && (changedProtocol || digest != current.ProtocolRelease)
 	if digest == "" && !changedProtocol {
 		digest = current.ProtocolRelease
 	}
-	return selectModelRelease(registry, id, digest, changedProtocol)
+	release, err := selectModelRelease(registry, id, digest, changedProtocol)
+	// 仅存量绑定可以回退到当前版本，不能用回退结果替代管理员新选的版本。
+	if err == nil && newSelection && release.SHA256 != digest {
+		return protocol.ProviderRelease{}, BadAuthRequest("所选插件发行版本未安装，请刷新后重新选择")
+	}
+	return release, err
 }
 
 func (s *Service) protocolMetadata(id string) (protocol.Metadata, bool) {

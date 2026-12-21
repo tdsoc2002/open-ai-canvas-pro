@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 )
 
 func seedBatchUpdates(t *testing.T) (*Service, *gorm.DB, *model.User) {
@@ -34,6 +35,65 @@ func batchRequest(t *testing.T, svc *Service, id string, changes BatchChannelMod
 
 func batchBool(value bool) *bool     { return &value }
 func batchText(value string) *string { return &value }
+
+func TestBatchModelReleaseRequiresInstalledNewSelection(t *testing.T) {
+	svc, db, admin := seedBatchUpdates(t)
+	adapter, ok := svc.protocolRegistry().Resolve(string(model.ChannelInterfaceChatCompletion))
+	if !ok {
+		t.Fatal("missing chat protocol")
+	}
+	registry, err := protocol.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, archived, missing := pluginHash([]byte("current")), pluginHash([]byte("archived")), pluginHash([]byte("missing"))
+	for version, digest := range map[string]string{"1.2.0": archived, "1.2.1": current} {
+		if err := registry.RegisterRelease("chat", version, digest, digest == current, true, []protocol.Adapter{adapter}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc.pluginRuntime = &pluginRuntime{registry: registry}
+	create := ChannelModelRequest{
+		ModelKey: "chat-new", Capability: "text", Protocol: string(model.ChannelInterfaceChatCompletion), ProtocolRelease: missing,
+		CapabilityConfig: DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "chat-new"),
+		PriceTiers:       []ChannelModelPriceTierRequest{{BillingMode: "fixed_request", PriceConfigured: true}},
+	}
+	if _, err := svc.SaveAdminChannelModel(admin, "channel", "", create); err == nil {
+		t.Fatal("created model with a missing release")
+	}
+	create.ProtocolRelease = ""
+	if item, err := svc.SaveAdminChannelModel(admin, "channel", "", create); err != nil || item.ProtocolRelease != current {
+		t.Fatalf("create without explicit release: item=%+v err=%v", item, err)
+	}
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "a").Update("protocol_release", missing).Error; err != nil {
+		t.Fatal(err)
+	}
+	request := func(id, digest string) BatchChannelModelUpdate {
+		return batchRequest(t, svc, id, BatchChannelModelChanges{ProtocolRelease: &digest})
+	}
+	check := func(id, digest string) {
+		t.Helper()
+		item, err := svc.repo.ChannelModelByID("channel", id)
+		if err != nil || item.ProtocolRelease != digest {
+			t.Fatalf("unexpected release for %s: %+v, err=%v", id, item, err)
+		}
+	}
+	// 已存但当前实例缺少的旧摘要可继续使用，新选择不存在的版本则整批拒绝。
+	if _, err := svc.BatchUpdateAdminChannelModels(admin, "channel", []BatchChannelModelUpdate{request("a", missing), request("b", missing)}); err == nil {
+		t.Fatal("accepted a missing release as a new selection")
+	}
+	check("a", missing)
+	check("b", "")
+	if _, err := svc.BatchUpdateAdminChannelModels(admin, "channel", []BatchChannelModelUpdate{request("a", missing), request("b", archived)}); err != nil {
+		t.Fatal(err)
+	}
+	check("a", current)
+	check("b", archived)
+	if _, err := svc.BatchUpdateAdminChannelModels(admin, "channel", []BatchChannelModelUpdate{request("b", "")}); err != nil {
+		t.Fatal(err)
+	}
+	check("b", current)
+}
 
 func TestBatchModelMetadataPreservesPricingAndIdentity(t *testing.T) {
 	svc, db, admin := seedBatchUpdates(t)

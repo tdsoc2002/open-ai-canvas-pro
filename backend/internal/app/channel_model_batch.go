@@ -316,15 +316,19 @@ func (s *Service) prepareBatchModelContract(channel *model.ModelChannel, before 
 			return nil, "", BadAuthRequest("能力模板不能为空")
 		}
 	}
-	var release protocol.ProviderRelease
-	var err error
+	var digest string
 	if changes.ProtocolRelease != nil {
 		if protocolID == "" {
 			return nil, "", BadAuthRequest("请选择有效的模型请求协议")
 		}
-		release, err = selectModelRelease(s.protocolRegistry(), protocolID, strings.TrimSpace(*changes.ProtocolRelease), true)
+		digest = strings.TrimSpace(*changes.ProtocolRelease)
+	}
+	var release protocol.ProviderRelease
+	var err error
+	if changes.ProtocolRelease != nil && digest == "" {
+		release, err = selectModelRelease(s.protocolRegistry(), protocolID, "", true)
 	} else {
-		release, err = selectEditedModelRelease(s.protocolRegistry(), &before, protocolID, "")
+		release, err = selectEditedModelRelease(s.protocolRegistry(), &before, protocolID, digest)
 	}
 	if err != nil {
 		return nil, "", err
