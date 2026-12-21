@@ -11,8 +11,7 @@ type ReferenceRepository interface {
 	ResourceForUser(ownerID, id string) (*model.Resource, error)
 	Resource(id string) (*model.Resource, error)
 	PublishedOfficialResource(id string) (bool, error)
-	OfficialAssetByResourceID(id string) (*model.OfficialAsset, error)
-	OfficialAssetImportedByUser(assetID, ownerID string) (bool, error)
+	ImportedOfficialResourceByUser(ownerID, id string) (bool, error)
 	RetainedOfficialResourceByUser(ownerID, id string) (bool, error)
 }
 
@@ -35,14 +34,7 @@ func OfficialResource(repo ReferenceRepository, ownerID, resourceID string) (*mo
 	if published {
 		return repo.Resource(resourceID)
 	}
-	official, officialErr := repo.OfficialAssetByResourceID(resourceID)
-	if officialErr != nil {
-		return nil, officialErr
-	}
-	if official.Status != model.OfficialAssetStatusUnpublished {
-		return nil, gorm.ErrRecordNotFound
-	}
-	allowed, err := repo.OfficialAssetImportedByUser(official.ID, ownerID)
+	allowed, err := repo.ImportedOfficialResourceByUser(ownerID, resourceID)
 	if err == nil && !allowed {
 		allowed, err = repo.RetainedOfficialResourceByUser(ownerID, resourceID)
 	}

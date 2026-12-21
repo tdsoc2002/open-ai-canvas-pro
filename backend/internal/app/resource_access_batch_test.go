@@ -132,7 +132,8 @@ func TestResourceAccessBatchIsolatesStorageSettingsAndItemErrors(t *testing.T) {
 func newStorageAccessBatchTestService(t *testing.T) (*Service, *gorm.DB) {
 	t.Helper()
 	db := newSQLiteTestDB(t)
-	if err := db.AutoMigrate(&model.Resource{}, &model.OfficialAsset{}, &model.StorageLocation{}, &model.SystemSetting{}, &model.UserOSSSetting{}); err != nil {
+	migrateOfficialResourceAccessTestTables(t, db)
+	if err := db.AutoMigrate(&model.Resource{}, &model.StorageLocation{}, &model.SystemSetting{}, &model.UserOSSSetting{}); err != nil {
 		t.Fatal(err)
 	}
 	return &Service{repo: repository.New(db), dataDir: t.TempDir()}, db

@@ -80,6 +80,14 @@ func (r *Repository) RetainedCanvasOfficialResource(userID, canvasID, resourceID
 	if !assets.DocumentReferences(canvas.PayloadJSON, map[string]struct{}{resourceID: {}}) {
 		return false, nil
 	}
+	return r.retainableOfficialResource(resourceID)
+}
+
+func (r *Repository) retainableOfficialResource(resourceID string) (bool, error) {
+	official, err := r.UnpublishedOfficialAssetsByResourceID(resourceID)
+	if err != nil || len(official) == 0 {
+		return false, err
+	}
 	resource, err := r.Resource(resourceID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
@@ -90,30 +98,31 @@ func (r *Repository) RetainedCanvasOfficialResource(userID, canvasID, resourceID
 	if resource.Status != model.ResourceStatusReady {
 		return false, nil
 	}
-	official, err := r.OfficialAssetByResourceID(resourceID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
+	for _, asset := range official {
+		if asset.PublishedAt != nil {
+			return true, nil
+		}
 	}
-	if err != nil {
-		return false, err
-	}
-	return official.Status == model.OfficialAssetStatusUnpublished && official.PublishedAt != nil, nil
+	return false, nil
 }
 
 // RetainedOfficialResourceByUser is used only for reading an existing canvas
 // reference; the save path additionally requires the same canvas ID.
 func (r *Repository) RetainedOfficialResourceByUser(userID, resourceID string) (bool, error) {
+	if strings.TrimSpace(userID) == "" {
+		return false, nil
+	}
+	allowed, err := r.retainableOfficialResource(resourceID)
+	if err != nil || !allowed {
+		return false, err
+	}
 	canvases, err := r.CanvasProjects(userID)
 	if err != nil {
 		return false, err
 	}
 	for _, canvas := range canvases {
-		if !assets.DocumentReferences(canvas.PayloadJSON, map[string]struct{}{resourceID: {}}) {
-			continue
-		}
-		allowed, err := r.RetainedCanvasOfficialResource(userID, canvas.ID, resourceID)
-		if err != nil || allowed {
-			return allowed, err
+		if strings.TrimSpace(canvas.ID) != "" && assets.DocumentReferences(canvas.PayloadJSON, map[string]struct{}{resourceID: {}}) {
+			return true, nil
 		}
 	}
 	return false, nil

@@ -12,8 +12,8 @@
 package repository
 
 import (
-	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,20 +53,14 @@ func officialAssetFilteredQuery(query *gorm.DB, filter OfficialAssetPageFilter, 
 		query = query.Where("category = ?", value)
 	}
 	if value := strings.TrimSpace(filter.Tag); value != "" {
-		pattern := `%"` + escapeLikeValue(value) + `"%`
+		pattern := `%"` + escapeLike(value) + `"%`
 		query = query.Where("tags_json LIKE ? ESCAPE '\\'", pattern)
 	}
 	if value := strings.ToLower(strings.TrimSpace(filter.Query)); value != "" {
-		pattern := "%" + value + "%"
-		query = query.Where("LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(tags_json) LIKE ?", pattern, pattern, pattern)
+		pattern := "%" + escapeLike(value) + "%"
+		query = query.Where("LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\' OR LOWER(tags_json) LIKE ? ESCAPE '\\'", pattern, pattern, pattern)
 	}
 	return query
-}
-
-// escapeLikeValue 转义 LIKE 模式里的通配符，配合 ESCAPE '\' 使用。
-func escapeLikeValue(value string) string {
-	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return replacer.Replace(value)
 }
 
 // OfficialAssetsPage 返回一页官方素材与总数。排序固定为
@@ -109,60 +103,54 @@ func (r *Repository) OfficialAssetByID(id string) (*model.OfficialAsset, error) 
 	return &asset, nil
 }
 
-// OfficialAssetByResourceID 按底层 Resource 反查官方素材。
-// 资源访问层用它识别“属于官方素材库、但不属于当前用户”的共享资源。
-func (r *Repository) OfficialAssetByResourceID(resourceID string) (*model.OfficialAsset, error) {
-	var asset model.OfficialAsset
+// UnpublishedOfficialAssetsByResourceID 查找复用同一资源的所有下架条目。
+// 草稿和其他角色的封面不能遮住已保存画布的授权来源。
+func (r *Repository) UnpublishedOfficialAssetsByResourceID(resourceID string) ([]model.OfficialAsset, error) {
 	id := strings.TrimSpace(resourceID)
-	if err := r.db.Where("resource_id = ? AND deleted_at IS NULL", id).First(&asset).Error; err == nil {
-		return &asset, nil
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
 	var candidates []model.OfficialAsset
-	if err := r.db.Where("deleted_at IS NULL AND character_snapshot_json <> ?", "").Find(&candidates).Error; err != nil {
+	err := r.db.Select("id", "published_at", "resource_id", "character_snapshot_json").
+		Where("status = ? AND deleted_at IS NULL", model.OfficialAssetStatusUnpublished).
+		Where("resource_id = ? OR character_snapshot_json LIKE ? ESCAPE '\\'", id, "%"+escapeLike(id)+"%").
+		Find(&candidates).Error
+	if err != nil {
 		return nil, err
 	}
+	matches := candidates[:0]
 	for _, candidate := range candidates {
-		var snapshot struct {
-			Images []struct {
-				ResourceID string `json:"resourceId"`
-			} `json:"images"`
-			Representations []struct {
-				ResourceID string `json:"resourceId"`
-			} `json:"representations"`
-			Voice *struct {
-				Profile struct {
-					SampleResourceID string `json:"sampleResourceId"`
-				} `json:"profile"`
-			} `json:"voice"`
-		}
-		if err := json.Unmarshal([]byte(candidate.CharacterSnapshotJSON), &snapshot); err != nil {
-			return nil, err
-		}
-		for _, image := range snapshot.Images {
-			if image.ResourceID == id {
-				return &candidate, nil
+		if candidate.ResourceID != id {
+			ids, err := OfficialAssetResourceIDs(&candidate)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.Contains(ids, id) {
+				continue
 			}
 		}
-		for _, image := range snapshot.Representations {
-			if image.ResourceID == id {
-				return &candidate, nil
-			}
-		}
-		if snapshot.Voice != nil && snapshot.Voice.Profile.SampleResourceID == id {
-			return &candidate, nil
-		}
+		matches = append(matches, candidate)
 	}
-	return nil, gorm.ErrRecordNotFound
+	return matches, nil
 }
 
-// OfficialAssetImportedByUser 判断用户是否已经导入过某份官方素材。
-// 已导入副本在官方素材下架后仍须保持可读。
-func (r *Repository) OfficialAssetImportedByUser(officialAssetID string, userID string) (bool, error) {
+// ImportedOfficialResourceByUser 只认导入事务保存的首版主表现。
+// 下架后替换官方资源或修改用户资产的新版本，都不能改变原导入授权。
+func (r *Repository) ImportedOfficialResourceByUser(userID, resourceID string) (bool, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return false, nil
+	}
 	var count int64
-	err := r.db.Model(&model.OfficialAssetImport{}).
-		Where("official_asset_id = ? AND scope = ? AND owner_id = ?", strings.TrimSpace(officialAssetID), model.OfficialAssetImportScopeLibrary, strings.TrimSpace(userID)).
+	err := r.db.Table("official_asset_imports AS imports").
+		Joins("JOIN official_assets AS official ON official.id = imports.official_asset_id").
+		Joins("JOIN assets AS imported ON imported.id = imports.asset_id").
+		Joins("JOIN asset_versions AS versions ON versions.asset_id = imported.id AND versions.version = 1").
+		Joins("JOIN asset_representations AS media ON media.asset_version_id = versions.id AND media.role = ?", "primary").
+		Joins("JOIN resources ON resources.id = media.resource_id").
+		Joins("LEFT JOIN project_asset_links AS links ON links.project_id = imports.owner_id AND links.asset_id = imported.id").
+		Joins("LEFT JOIN projects ON projects.id = links.project_id AND projects.user_id = imported.user_id AND projects.status = ?", model.ProjectStatusActive).
+		Where("media.resource_id = ? AND resources.status = ?", resourceID, model.ResourceStatusReady).
+		Where("official.status IN ? AND official.deleted_at IS NULL AND official.published_at IS NOT NULL", []model.OfficialAssetStatus{model.OfficialAssetStatusPublished, model.OfficialAssetStatusUnpublished}).
+		Where("imported.user_id = ? AND imported.status = ? AND versions.status = ?", userID, model.AssetVersionStatusConfirmed, model.AssetVersionStatusConfirmed).
+		Where("((imports.scope = ? AND imports.owner_id = ?) OR (imports.scope = ? AND projects.id IS NOT NULL))", model.OfficialAssetImportScopeLibrary, userID, model.OfficialAssetImportScopeProject).
 		Count(&count).Error
 	return count > 0, err
 }

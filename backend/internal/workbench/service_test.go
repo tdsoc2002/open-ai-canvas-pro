@@ -2,9 +2,13 @@ package workbench
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
+	"yingce/backend/internal/assets"
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 
@@ -100,6 +104,13 @@ func TestWorkbenchRejectsNonAdminResourcesAndInvalidPresetParent(t *testing.T) {
 
 func TestWorkbenchTaskRejectsForeignResourcesAndPreservesRoleAndPresetSnapshot(t *testing.T) {
 	s, db, _ := newWorkbenchTest(t)
+	if err := db.AutoMigrate(
+		&model.OfficialAsset{}, &model.OfficialAssetImport{},
+		&model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{},
+		&model.Project{}, &model.ProjectAssetLink{},
+	); err != nil {
+		t.Fatal(err)
+	}
 	tool := model.WorkbenchTool{ID: "tool", Kind: KindVideo, Name: "Image to video", Enabled: true, Version: 4, CapabilityJSON: `{"referenceKinds":["image"],"inputContract":{"slots":[{"key":"subject","name":"Subject","mediaTypes":["image"],"maxCount":1,"minCount":1,"required":true}]}}`}
 	preset := model.WorkbenchPreset{ID: "preset", ToolID: "tool", Name: "Motion", PromptTemplate: "move gently", Enabled: true, Version: 2}
 	image := model.Resource{ID: "image", UserID: "user", Kind: "image", Status: model.ResourceStatusReady}
@@ -134,9 +145,13 @@ func TestWorkbenchTaskRejectsForeignResourcesAndPreservesRoleAndPresetSnapshot(t
 	if len(snapshotRefs) != 1 || snapshotRefs[0]["resourceId"] != "image" || snapshotRefs[0]["role"] != "first_frame" || snapshotRefs[0]["slotKey"] != "subject" {
 		t.Fatalf("workbench reference snapshot = %#v", snapshotRefs)
 	}
-	request.References[0].ResourceID = "foreign"
-	if _, err := s.ResolveTask("user", request); err == nil {
-		t.Fatal("expected foreign resource rejection")
+	request.References[0].ResourceID = foreign.ID
+	if _, err := assets.ReferenceResource(s.repo, "user", foreign.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("expected an inaccessible foreign resource, got %v", err)
+	}
+	var appErr *kernel.AppError
+	if _, err := s.ResolveTask("user", request); !errors.As(err, &appErr) || appErr.Code != http.StatusBadRequest {
+		t.Fatalf("expected foreign resource rejection, got %v", err)
 	}
 	request.References[0] = TaskReference{ResourceID: "image", Kind: "image", Role: "unexpected"}
 	if _, err := s.ResolveTask("user", request); err == nil {

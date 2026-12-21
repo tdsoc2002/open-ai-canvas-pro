@@ -853,8 +853,9 @@ func TestHydrateNewAPIChannel1ResourceUsesSignedOSSURL(t *testing.T) {
 	if media.URL != "https://media.example.com/users/user-1/image/reference.png" || media.DataURL != "" {
 		t.Fatalf("media = %#v", media)
 	}
-	if err := svc.hydrateProviderMedia("other-user", &providerMedia{StorageKey: "resource:resource-1"}, providerMediaHydrationPolicy{requireURL: true}); err == nil {
-		t.Fatal("hydrateProviderMedia() allowed another user's resource")
+	other := providerMedia{StorageKey: "resource:resource-1"}
+	if err := svc.hydrateProviderMedia("other-user", &other, providerMediaHydrationPolicy{requireURL: true}); !errors.Is(err, gorm.ErrRecordNotFound) || other.URL != "" {
+		t.Fatalf("another user's resource must be unavailable without a URL, got %v", err)
 	}
 }
 
@@ -1104,7 +1105,8 @@ func newResourceTestService(t *testing.T) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.SystemSetting{}, &model.UserOSSSetting{}, &model.StorageLocation{}, &model.UserDailyUploadUsage{}, &model.Resource{}, &model.ResourceOffloadJob{}, &model.UploadReservation{}, &model.UserStorageGrant{}, &model.UserStorageState{}); err != nil {
+	migrateOfficialResourceAccessTestTables(t, db)
+	if err := db.AutoMigrate(&model.SystemSetting{}, &model.UserOSSSetting{}, &model.StorageLocation{}, &model.UserDailyUploadUsage{}, &model.UserDailyActivity{}, &model.Resource{}, &model.ResourceOffloadJob{}, &model.UploadReservation{}, &model.UserStorageGrant{}, &model.UserStorageState{}); err != nil {
 		t.Fatal(err)
 	}
 	return &Service{repo: repository.New(db), dataDir: t.TempDir()}

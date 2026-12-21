@@ -8,6 +8,7 @@ import (
 	"time"
 
 	canvasdomain "yingce/backend/internal/canvas"
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 
@@ -59,6 +60,9 @@ func TestConfirmChapterVisualAssetsKeepImageDefinitions(t *testing.T) {
 
 func TestProjectAssetImageReplacementKeepsExistingCanvasReferences(t *testing.T) {
 	svc, db, projectID, asset := seedProjectVisualAsset(t, model.AssetCategoryEnvironment)
+	if err := db.AutoMigrate(&model.OfficialAsset{}); err != nil {
+		t.Fatal(err)
+	}
 	first, err := svc.BindProjectAssetImage("user-1", projectID, asset.ID, BindProjectAssetImageRequest{ResourceID: "image-1", ExpectedVersionID: asset.PrimaryVersionID})
 	if err != nil {
 		t.Fatal(err)
@@ -90,8 +94,9 @@ func TestProjectAssetImageReplacementKeepsExistingCanvasReferences(t *testing.T)
 		t.Fatalf("saving snapshot failed: %v", err)
 	}
 	forged := json.RawMessage(`{"nodes":[{"id":"forged","type":"image","metadata":{"assetId":"` + asset.ID + `","storageKey":"resource:foreign-image"}}]}`)
-	if err := guard.ValidateCanvasMediaAssets("user-1", forged); err == nil {
-		t.Fatal("unowned historical image accepted")
+	var appErr *AppError
+	if err := guard.ValidateCanvasMediaAssets("user-1", forged); !errors.As(err, &appErr) || appErr.Reason != kernel.ReasonCanvasResourcesMissing {
+		t.Fatalf("expected an inaccessible historical image, got %v", err)
 	}
 }
 

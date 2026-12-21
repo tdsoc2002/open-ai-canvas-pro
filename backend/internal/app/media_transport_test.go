@@ -143,8 +143,8 @@ func TestReferenceTransportLocalResourceURLBase64AndOwnership(t *testing.T) {
 	if media.URL != "" || media.DataURL != dataURL("image/png", payload) {
 		t.Fatal("Base64 used stale URL or caller-supplied pixels")
 	}
-	if err = s.hydrateProviderMedia("synthetic-other-user", &media, providerMediaHydrationPolicy{forceBase64: true}); err == nil {
-		t.Fatal("resource ownership bypassed")
+	if err = s.hydrateProviderMedia("synthetic-other-user", &media, providerMediaHydrationPolicy{forceBase64: true}); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("another user's resource must be unavailable even with inline data, got %v", err)
 	}
 }
 

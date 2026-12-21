@@ -113,6 +113,10 @@ description: 信封、错误码与 OpenAPI
 
 用户浏览和详情使用 `/api/official-assets`，媒体条目的 `mimeType` 来自原资源。画布通过 `/api/official-assets/:id/reference` 获取引用；管理员管理使用 `/api/admin/official-assets`，发布、下架为对应资源的 PATCH 操作。推荐提交、详情和审核由官方素材推荐路由提供，保留登录及管理员鉴权。角色引用不自动创建个人素材副本。
 
+官方素材下架后，已保存的画布仍可读取原有引用。仅关联个人角色不能获得下架资源的访问权，角色另存接口仍未开放。个人库或项目已导入的媒体按导入首版的主资源校验，管理员替换资源后，原导入记录不授予新资源的访问权。项目导入还要求项目处于活动状态、归属匹配且素材关联仍然有效。
+
+管理员通过 `PATCH /api/admin/official-asset-recommendations/:id/review` 审核推荐。退回补充和拒绝都必须填写 `reviewerNote`。角色卡按提交时的快照预览和发布，缺少快照或可用图片时应退回重提。编辑已发布角色卡的描述、分类或标签时不能替换其资源。
+
 ## 系统更新来源
 
 以下接口仅管理员可用，使用登录 Cookie 和统一业务信封，由 Backend 通过已认证 Unix Socket 调用宿主机 Host Updater。

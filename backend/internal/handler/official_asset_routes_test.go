@@ -35,6 +35,7 @@ import (
 
 type officialAssetTestEnv struct {
 	db          *gorm.DB
+	svc         *service.Service
 	router      *gin.Engine
 	adminCookie string
 	userCookie  string
@@ -109,7 +110,7 @@ func setupOfficialAssetTestEnv(t *testing.T) *officialAssetTestEnv {
 	RegisterOfficialAssetRoutes(router.Group("/api"), svc)
 	RegisterOfficialAssetRecommendationRoutes(router.Group("/api"), svc)
 	return &officialAssetTestEnv{
-		db: db, router: router,
+		db: db, svc: svc, router: router,
 		adminCookie: "admin-session.test-token",
 		userCookie:  "user-session.test-token",
 	}
@@ -230,7 +231,6 @@ func TestOfficialAssetRecommendationUsesReviewedCharacterCover(t *testing.T) {
 }
 
 func TestCopyOfficialCharacterPreservesDataAndRejectsStaleVersion(t *testing.T) {
-	t.Skip("官方角色卡另存暂缓，接口未开放")
 	env := setupOfficialAssetTestEnv(t)
 	env.requireOfficialAssetPluginGate(t)
 	for _, res := range []model.Resource{
@@ -246,14 +246,40 @@ func TestCopyOfficialCharacterPreservesDataAndRejectsStaleVersion(t *testing.T) 
 	if err := env.db.Create(&asset).Error; err != nil {
 		t.Fatal(err)
 	}
-	request := map[string]any{"name": "新角色", "definition": map[string]any{"role": "新角色设定"}, "sourceVersionId": "old"}
-	status, _ := env.call(t, http.MethodPost, "/api/official-assets/copy-official/copy-character", request, env.userCookie)
-	if status == http.StatusOK {
-		t.Fatal("stale version accepted")
+	const publicPath = "/api/official-assets/copy-official"
+	status, result := env.call(t, http.MethodGet, publicPath+"/reference", nil, env.userCookie)
+	var reference struct {
+		Character struct {
+			VersionID string `json:"versionId"`
+		} `json:"character"`
 	}
-	request["sourceVersionId"] = "original-version"
+	if status != http.StatusOK || json.Unmarshal(result.Data, &reference) != nil || reference.Character.VersionID != "original-version" {
+		t.Fatalf("reference: %d %s", status, result.Msg)
+	}
+	// 产品只开放角色引用。单独挂载到测试路由，覆盖保留的另存处理器。
+	req := httptest.NewRequest(http.MethodPost, publicPath+"/copy-character", nil)
+	req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: env.userCookie})
+	res := httptest.NewRecorder()
+	env.router.ServeHTTP(res, req)
+	if res.Code != http.StatusNotFound {
+		t.Fatalf("character copy must not be available on the public router: %d", res.Code)
+	}
+	env.router.POST("/test-copy/:id", copyOfficialCharacterHandler(env.svc))
+	const copyPath = "/test-copy/copy-official"
+	request := map[string]any{"name": "新角色", "definition": map[string]any{"role": "新角色设定"}, "sourceVersionId": "old"}
+	if status, _ := env.call(t, http.MethodPost, copyPath, request, ""); status != http.StatusUnauthorized {
+		t.Fatalf("anonymous copy: %d", status)
+	}
+	if status, _ := env.call(t, http.MethodPost, copyPath, request, env.userCookie); status != http.StatusBadRequest {
+		t.Fatalf("stale version: %d", status)
+	}
+	var count int64
+	if err := env.db.Model(&model.Asset{}).Where("user_id = ?", "normal-user").Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("reference or rejected copy created personal assets: %d %v", count, err)
+	}
+	request["sourceVersionId"] = reference.Character.VersionID
 	for i := 0; i < 2; i++ {
-		status, result := env.call(t, http.MethodPost, "/api/official-assets/copy-official/copy-character", request, env.userCookie)
+		status, result := env.call(t, http.MethodPost, copyPath, request, env.userCookie)
 		if status != http.StatusOK {
 			t.Fatalf("copy: %d %s", status, result.Msg)
 		}
@@ -277,6 +303,15 @@ func TestCopyOfficialCharacterPreservesDataAndRejectsStaleVersion(t *testing.T) 
 		if out.Character.Definition["role"] != "新角色设定" || len(out.Character.Representations) != 1 || out.Character.Representations[0].ResourceID != "copy-image" || out.Character.Voice.Profile.SampleResourceID != "copy-audio" || out.Character.Voice.Profile.VoiceKey != "voice-key" {
 			t.Fatalf("incomplete card: %+v", out.Character)
 		}
+	}
+	if status, _ := env.call(t, http.MethodPatch, "/api/admin/official-assets/copy-official/unpublish", nil, env.adminCookie); status != http.StatusOK {
+		t.Fatalf("unpublish: %d", status)
+	}
+	if status, _ := env.call(t, http.MethodGet, publicPath+"/reference", nil, env.userCookie); status != http.StatusNotFound {
+		t.Fatalf("unpublished reference: %d", status)
+	}
+	if status, _ := env.call(t, http.MethodPost, copyPath, request, env.userCookie); status != http.StatusNotFound {
+		t.Fatalf("unpublished copy: %d", status)
 	}
 }
 
