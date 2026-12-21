@@ -4,7 +4,8 @@ import { Alert, Button, Input, Table } from "antd";
 import { Link, Navigate, useOutletContext, useParams } from "react-router";
 import { openTeamCreation } from "@/components/layout/team-creation-dialog";
 import { ArrowLeft, Building2, Network, Plus, Search, Users } from "@/components/ui/icons";
-import { teamCredits, teamKeys } from "@/lib/team-query-keys";
+import { formatTransactionCredits } from "@/lib/credit-format";
+import { teamKeys } from "@/lib/team-query-keys";
 import { canManageGroups, listSubteams, listTeamMembers, type CompanyGroup, type TeamSummary } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
 import { TeamRoster } from "./members";
@@ -122,7 +123,7 @@ function GroupList({ company, groups, root, userId, showBudget }: { company: Tea
                             width={148}
                             align="right"
                             dataIndex="poolAvailableMicrocredits"
-                            render={(amount?: number) => <span className="tabular-nums">{amount === undefined ? "无法读取" : teamCredits(amount)}</span>}
+                            render={(amount?: number) => <span className="tabular-nums">{amount === undefined ? "无法读取" : formatTransactionCredits(amount)}</span>}
                         />
                     )}
                     <Table.Column<CompanyGroup>

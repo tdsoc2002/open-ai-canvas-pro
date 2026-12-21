@@ -126,12 +126,12 @@ export type AdminPaymentProvider = PaymentProvider & {
     updatedAt?: string;
 };
 
-export function listPaymentProviders() {
-    return http.get<{ providers: PaymentProvider[] }>("/payments/providers");
+export function listPaymentProviders(signal?: AbortSignal) {
+    return http.get<{ providers: PaymentProvider[] }>("/payments/providers", { signal });
 }
 
-export function listTopupProducts() {
-    return http.get<{ products: TopupProduct[] }>("/payments/products");
+export function listTopupProducts(signal?: AbortSignal) {
+    return http.get<{ products: TopupProduct[] }>("/payments/products", { signal });
 }
 
 export type PaymentOrderCheckout = { productIds: string[]; providerId: string; method?: string; chargeAmountFen: number; chargeCurrency: string };
@@ -172,8 +172,8 @@ export type PaymentCurrency = "CNY" | "USD";
 /** usdCnyRate 是 1 USD 兑换的 CNY（十进制字符串），为空表示未配置，跨币种渠道不可下单。 */
 export type PaymentSettings = { defaultCurrency: PaymentCurrency; usdCnyRate: string };
 
-export function getPaymentSettings() {
-    return http.get<{ settings: PaymentSettings }>("/payments/settings");
+export function getPaymentSettings(signal?: AbortSignal) {
+    return http.get<{ settings: PaymentSettings }>("/payments/settings", { signal });
 }
 export function getAdminPaymentSettings() {
     return http.get<{ settings: PaymentSettings }>("/admin/payments/settings");

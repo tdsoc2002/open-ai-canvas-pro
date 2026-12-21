@@ -96,7 +96,7 @@ export function TeamRoster({ current, child, userId }: { current: TeamSummary; c
             await queryClient.invalidateQueries({ queryKey: teamKeys.all(userId) });
             message.success(input.kind === "invite" ? "邀请已发送" : "操作成功");
         },
-        onError: (error) => message.error(error.message),
+        onError: (error) => void message.error(error.message),
     });
 
     const [draft, setDraft] = useState<string>();
@@ -107,7 +107,7 @@ export function TeamRoster({ current, child, userId }: { current: TeamSummary; c
             await queryClient.invalidateQueries({ queryKey: teamKeys.all(userId) });
             message.success("名称已更新");
         },
-        onError: (err) => message.error(err.message),
+        onError: (err) => void message.error(err.message),
     });
     const pendingInvites = invitations.data?.filter((item) => item.status === "pending").length ?? 0;
 
@@ -117,7 +117,7 @@ export function TeamRoster({ current, child, userId }: { current: TeamSummary; c
             await queryClient.invalidateQueries({ queryKey: teamKeys.all(userId) });
             message.success("设置已更新");
         },
-        onError: (err) => message.error(err.message),
+        onError: (err) => void message.error(err.message),
     });
     const roleButton = (id: string, action: MemberAction, label: string, name: string) => (
         <Popconfirm

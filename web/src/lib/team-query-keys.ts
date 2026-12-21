@@ -1,3 +1,5 @@
+import { parseCreditAmount } from "./credit-format";
+
 export { formatCreditDisplay as teamCredits } from "./credit-format";
 
 export const teamKeys = {
@@ -15,8 +17,6 @@ export function teamIdFromPath(pathname: string): string | undefined {
 }
 
 export function parseTeamCreditAmount(value: string): number | undefined {
-    if (!/^\d+(?:\.\d{1,6})?$/.test(value.trim())) return undefined;
-    const [whole, fraction = ""] = value.trim().split(".");
-    const result = Number(whole) * 1_000_000 + Number(fraction.padEnd(6, "0"));
-    return Number.isSafeInteger(result) && result > 0 ? result : undefined;
+    const amount = parseCreditAmount(value);
+    return amount === 0 ? undefined : amount;
 }

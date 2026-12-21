@@ -1,9 +1,8 @@
 import { Coins, CreditCard, FlameFilled } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 
-import { formatCreditDisplay, formatCredits } from "@/constant/credits";
 import { currentLocale } from "@/i18n";
-import { formatMicrocreditQuote } from "@/lib/credit-format";
+import { formatExactCredits, formatMicrocreditQuote, formatTransactionCredits } from "@/lib/credit-format";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { cn } from "@/lib/utils";
 import type { WalletBillingEntry, WalletCreditEntry, WalletHistoryEntry } from "@/services/api/wallet";
@@ -47,9 +46,9 @@ export function WalletHistoryRow({ entry }: { entry: WalletCreditEntry }) {
                 ) : null}
             </div>
             <div className="workspace-wallet-ledger-meta">
-                <b title={formatCredits(entry.amountMicrocredits)}>
+                <b title={formatExactCredits(entry.amountMicrocredits)}>
                     {positive ? "+" : ""}
-                    {formatCreditDisplay(entry.amountMicrocredits, currentLocale())}
+                    {formatTransactionCredits(entry.amountMicrocredits, currentLocale())}
                 </b>
                 <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(currentLocale(), { hour12: false })}</time>
             </div>
@@ -91,7 +90,7 @@ export function WalletExpenseTable({ entries }: { entries: WalletHistoryEntry[] 
                     const titleKey = entry.scene === "ark_asset_group" ? "account.wallet.ledger.arkAssetGroup" : ledgerTitleKeys[isBilling ? "consume" : entry.type];
                     const status = isBilling && entry.billingStatus !== "settled" ? t(expenseStatusKeys[entry.billingStatus]) : "";
                     const amount = isBilling ? entry.chargedMicrocredits : entry.amountMicrocredits;
-                    const points = formatMicrocreditQuote(amount, { locale });
+                    const points = isBilling ? formatMicrocreditQuote(amount, { locale }) : formatTransactionCredits(amount, locale, false);
                     const date = new Date(entry.createdAt);
 
                     return (

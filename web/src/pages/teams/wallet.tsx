@@ -5,7 +5,8 @@ import { Alert, App, Button, Table, type RefSelectProps } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Building2, Check, Coins, Info, Layers, LockKeyhole, ReceiptText, RefreshCw, UserRound, Users, Wallet } from "@/components/ui/icons";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { parseTeamCreditAmount, teamCredits, teamKeys } from "@/lib/team-query-keys";
+import { formatExactCredits, formatTransactionCredits } from "@/lib/credit-format";
+import { parseTeamCreditAmount, teamKeys } from "@/lib/team-query-keys";
 import { getSpaceCreditOverview, getTeamLedger, getTeamWallet, listTeamMembers, transferTeamCredits, type TeamLedgerEntry, type TeamSummary } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
 import { TeamIconTile, TeamManagementPage, TeamMemberAvatar, TeamTableSection, TeamTableTabs } from "./team-management-page";
@@ -17,11 +18,6 @@ const transferDescriptions: Record<string, string> = { ...actions, member_leave:
 const billingDescriptions = { reserve: "任务冻结", consume: "任务结算", refund: "任务退回" };
 const sharePercent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
 const PRESET_CREDITS = [50, 100, 500, 1000] as const;
-
-function microToInputString(micro: number) {
-    if (micro <= 0) return "";
-    return (micro / 1_000_000).toFixed(6).replace(/\.?0+$/, "");
-}
 
 export function TeamWalletPane() {
     const team = useOutletContext<TeamSummary>();
@@ -56,6 +52,10 @@ export function TeamWalletPane() {
         setForm({ action, membershipId, idempotencyKey: crypto.randomUUID() });
     };
     const parsedAmount = parseTeamCreditAmount(amount);
+    const refreshWallet = () => {
+        window.dispatchEvent(new CustomEvent("wallet:updated"));
+        return queryClient.invalidateQueries({ queryKey: prefix });
+    };
     const transfer = useMutation({
         mutationFn: async () => {
             if (!form || parsedAmount === undefined) throw new Error("请输入大于零且最多六位小数的积分");
@@ -64,12 +64,11 @@ export function TeamWalletPane() {
         },
         onSuccess: async () => {
             setForm(undefined);
-            await queryClient.invalidateQueries({ queryKey: prefix });
+            await refreshWallet();
             if (team.parentId) await queryClient.invalidateQueries({ queryKey: teamKeys.space(userId, team.parentId) });
-            window.dispatchEvent(new CustomEvent("wallet:updated"));
             message.success("积分划转成功");
         },
-        onError: (error) => message.error(error.message),
+        onError: (error) => void message.error(error.message),
     });
 
     const account = wallet.data?.myAccount;
@@ -106,7 +105,7 @@ export function TeamWalletPane() {
                   fromMeta:
                       externalPoolAvailable !== undefined ? (
                           <>
-                              可用 <strong>{teamCredits(externalPoolAvailable)}</strong> 积分
+                              可用 <strong>{formatTransactionCredits(externalPoolAvailable)}</strong> 积分
                           </>
                       ) : spaceOverview.isPending ? (
                           "正在读取可用余额…"
@@ -117,7 +116,7 @@ export function TeamWalletPane() {
                   toName: `${team.name} · 公共池`,
                   toMeta: (
                       <>
-                          当前 <strong>{teamCredits(poolAvailable)}</strong> 积分
+                          当前 <strong>{formatTransactionCredits(poolAvailable)}</strong> 积分
                       </>
                   ),
               }
@@ -127,7 +126,7 @@ export function TeamWalletPane() {
                     fromName: `${team.name} · ${poolLabel}`,
                     fromMeta: (
                         <>
-                            可退 <strong>{teamCredits(poolAvailable)}</strong> 积分
+                            可退 <strong>{formatTransactionCredits(poolAvailable)}</strong> 积分
                         </>
                     ),
                     toIcon: ExternalIcon,
@@ -135,7 +134,7 @@ export function TeamWalletPane() {
                     toMeta:
                         externalPoolAvailable !== undefined ? (
                             <>
-                                当前 <strong>{teamCredits(externalPoolAvailable)}</strong> 积分
+                                当前 <strong>{formatTransactionCredits(externalPoolAvailable)}</strong> 积分
                             </>
                         ) : (
                             "实时入账"
@@ -147,14 +146,14 @@ export function TeamWalletPane() {
                       fromName: "公共待分配池",
                       fromMeta: (
                           <>
-                              可用 <strong>{teamCredits(poolAvailable)}</strong> 积分
+                              可用 <strong>{formatTransactionCredits(poolAvailable)}</strong> 积分
                           </>
                       ),
                       toIcon: UserRound,
                       toName: selectedMemberName || "待指定成员",
                       toMeta: selectedMemberEntry ? (
                           <>
-                              当前 <strong>{teamCredits(selectedMemberEntry.account.availableMicrocredits)}</strong> 积分
+                              当前 <strong>{formatTransactionCredits(selectedMemberEntry.account.availableMicrocredits)}</strong> 积分
                           </>
                       ) : (
                           "请在下方选择成员"
@@ -165,7 +164,7 @@ export function TeamWalletPane() {
                       fromName: selectedMemberName || "待指定成员",
                       fromMeta: selectedMemberEntry ? (
                           <>
-                              可回收 <strong>{teamCredits(selectedMemberEntry.account.availableMicrocredits)}</strong> 积分
+                              可回收 <strong>{formatTransactionCredits(selectedMemberEntry.account.availableMicrocredits)}</strong> 积分
                           </>
                       ) : (
                           "请在下方选择成员"
@@ -174,7 +173,7 @@ export function TeamWalletPane() {
                       toName: "公共待分配池",
                       toMeta: (
                           <>
-                              当前 <strong>{teamCredits(poolAvailable)}</strong> 积分
+                              当前 <strong>{formatTransactionCredits(poolAvailable)}</strong> 积分
                           </>
                       ),
                   };
@@ -196,9 +195,14 @@ export function TeamWalletPane() {
         return "所有者个人钱包";
     };
 
+    const refreshButton = (
+        <Button aria-label="刷新额度" icon={<RefreshCw className="size-4" />} loading={wallet.isFetching || ledger.isFetching || members.isFetching} onClick={refreshWallet}>
+            {owner ? null : "刷新额度"}
+        </Button>
+    );
     const headerActions = owner ? (
         <>
-            <Button aria-label="刷新额度" icon={<RefreshCw className="size-4" />} loading={wallet.isFetching} onClick={() => void wallet.refetch()} />
+            {refreshButton}
             {team.role === "owner" && (
                 <>
                     <Button icon={<ArrowUpRight aria-hidden />} onClick={() => openTransfer("withdraw")}>
@@ -211,9 +215,7 @@ export function TeamWalletPane() {
             )}
         </>
     ) : (
-        <Button icon={<RefreshCw className="size-4" />} loading={wallet.isFetching} onClick={() => void wallet.refetch()}>
-            刷新额度
-        </Button>
+        refreshButton
     );
 
     const memberQuotaTable = (
@@ -260,7 +262,7 @@ export function TeamWalletPane() {
                             const share = totalAllocatedAvailable > 0 && memberEntries.length > 1 ? avail / totalAllocatedAvailable : null;
                             return (
                                 <div>
-                                    <strong className="font-semibold">{teamCredits(avail)}</strong>
+                                    <strong className="font-semibold">{formatTransactionCredits(avail)}</strong>
                                     {share !== null && (
                                         <span className="team-cost-share">
                                             <span aria-hidden="true">
@@ -273,7 +275,7 @@ export function TeamWalletPane() {
                             );
                         },
                     },
-                    { title: "任务冻结", key: "reserved", align: "right", className: "tabular-nums", render: (_, entry) => teamCredits(entry.account.reservedMicrocredits) },
+                    { title: "任务冻结", key: "reserved", align: "right", className: "tabular-nums", render: (_, entry) => formatTransactionCredits(entry.account.reservedMicrocredits) },
                     {
                         title: "操作",
                         key: "actions",
@@ -337,10 +339,15 @@ export function TeamWalletPane() {
                         dataIndex: "availableDeltaMicrocredits",
                         align: "right",
                         className: "tabular-nums",
-                        render: (value: number) => <span className={value > 0 ? "font-medium text-[color:var(--palette-status-success)]" : undefined}>{value > 0 ? `+${teamCredits(value)}` : teamCredits(value)}</span>,
+                        render: (value: number) => (
+                            <span className={value > 0 ? "font-medium text-[color:var(--palette-status-success)]" : undefined}>
+                                {value > 0 ? "+" : ""}
+                                {formatTransactionCredits(value)}
+                            </span>
+                        ),
                     },
-                    { title: "冻结变动", dataIndex: "reservedDeltaMicrocredits", align: "right", className: "tabular-nums", render: (value: number) => teamCredits(value) },
-                    { title: "变动后可用", dataIndex: "availableAfterMicrocredits", align: "right", className: "font-semibold tabular-nums", render: (value: number) => teamCredits(value) },
+                    { title: "冻结变动", dataIndex: "reservedDeltaMicrocredits", align: "right", className: "tabular-nums", render: (value: number) => formatTransactionCredits(value) },
+                    { title: "变动后可用", dataIndex: "availableAfterMicrocredits", align: "right", className: "font-semibold tabular-nums", render: (value: number) => formatTransactionCredits(value) },
                 ]}
             />
         </TeamTableSection>
@@ -354,7 +361,7 @@ export function TeamWalletPane() {
             tone: "brand" as const,
             featured: true,
             badge: "个人可用",
-            foot: `我的冻结 ${account === undefined ? "—" : teamCredits(account.reservedMicrocredits)} 积分`,
+            foot: `我的冻结 ${account === undefined ? "—" : formatTransactionCredits(account.reservedMicrocredits)} 积分`,
         },
         {
             label: "公共待分配",
@@ -393,7 +400,7 @@ export function TeamWalletPane() {
         <TeamManagementPage>
             <h1 className="sr-only">{owner ? kind + "积分" : "我的可用额度"}</h1>
 
-            {wallet.isError ? <Alert type="error" title="额度读取失败" description={wallet.error.message} action={<Button onClick={() => void wallet.refetch()}>重试</Button>} /> : null}
+            {wallet.isError ? <Alert type="error" title="额度读取失败" description={wallet.error.message} action={<Button onClick={refreshWallet}>重试</Button>} /> : null}
 
             <section aria-label="积分额度总览" className="team-kpi-grid tabular-nums" data-cols={owner ? "4" : "3"}>
                 {kpiCards.map(({ label, value, icon, tone, featured, badge, foot }) => (
@@ -408,7 +415,7 @@ export function TeamWalletPane() {
                             </span>
                         </div>
                         <div className="team-kpi-value-row">
-                            <strong className="team-kpi-value">{value === undefined ? "—" : teamCredits(value)}</strong>
+                            <strong className="team-kpi-value">{value === undefined ? "—" : formatTransactionCredits(value)}</strong>
                             <span className="team-kpi-unit">积分</span>
                         </div>
                         <p className="team-kpi-meta">{foot}</p>
@@ -421,20 +428,20 @@ export function TeamWalletPane() {
                     <div className="team-allocation-header">
                         <div className="team-allocation-title">
                             <Coins className="size-4 text-[color:var(--team-accent)]" aria-hidden="true" />
-                            空间积分资产全景 · 合计 {teamCredits(totalPoolAssets)} 积分
+                            空间积分资产全景 · 合计 {formatTransactionCredits(totalPoolAssets)} 积分
                         </div>
                         <div className="team-allocation-legend">
                             <span>
                                 <i className="team-dot" data-kind="texts" aria-hidden="true" />
-                                公共待分配 <b>{teamCredits(poolAvailable)}</b>
+                                公共待分配 <b>{formatTransactionCredits(poolAvailable)}</b>
                             </span>
                             <span>
                                 <i className="team-dot" data-kind="success" aria-hidden="true" />
-                                成员可用 <b>{teamCredits(totalAllocatedAvailable)}</b>
+                                成员可用 <b>{formatTransactionCredits(totalAllocatedAvailable)}</b>
                             </span>
                             <span>
                                 <i className="team-dot" data-kind="warning" aria-hidden="true" />
-                                在途冻结 <b>{teamCredits(totalTeamReserved)}</b>
+                                在途冻结 <b>{formatTransactionCredits(totalTeamReserved)}</b>
                             </span>
                         </div>
                     </div>
@@ -567,7 +574,7 @@ export function TeamWalletPane() {
                                             <span className="font-medium">{option.data.display}</span>
                                             <span className="ml-1.5 text-xs text-muted-foreground">@{option.data.username}</span>
                                         </span>
-                                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">可用 {teamCredits(option.data.avail)}</span>
+                                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">可用 {formatTransactionCredits(option.data.avail)}</span>
                                     </div>
                                 )}
                                 onChange={(membershipId) => setForm({ ...form, membershipId, idempotencyKey: crypto.randomUUID() })}
@@ -581,7 +588,11 @@ export function TeamWalletPane() {
                                 积分数量
                             </label>
                             <span className="team-transfer-hint" data-error={exceedsBalance || undefined}>
-                                {exceedsBalance ? `超出可用余额（最多 ${teamCredits(sourceMaxMicro)}）` : parsedAmount !== undefined && sourceMaxMicro !== undefined ? `划转后剩余 ${teamCredits(sourceMaxMicro - parsedAmount)} 积分` : "支持最多 6 位小数"}
+                                {exceedsBalance
+                                    ? `超出可用余额（最多 ${formatTransactionCredits(sourceMaxMicro)}）`
+                                    : parsedAmount !== undefined && sourceMaxMicro !== undefined
+                                      ? `划转后剩余 ${formatTransactionCredits(sourceMaxMicro - parsedAmount)} 积分`
+                                      : "支持最多 6 位小数"}
                             </span>
                         </div>
 
@@ -621,7 +632,7 @@ export function TeamWalletPane() {
                                     );
                                 })}
                                 {sourceMaxMicro !== undefined && sourceMaxMicro > 0 ? (
-                                    <button type="button" className="team-preset-pill" data-kind="max" aria-pressed={parsedAmount === sourceMaxMicro} disabled={transfer.isPending} onClick={() => applyAmountText(microToInputString(sourceMaxMicro))}>
+                                    <button type="button" className="team-preset-pill" data-kind="max" aria-pressed={parsedAmount === sourceMaxMicro} disabled={transfer.isPending} onClick={() => applyAmountText(formatExactCredits(sourceMaxMicro, false))}>
                                         全部可用
                                     </button>
                                 ) : null}

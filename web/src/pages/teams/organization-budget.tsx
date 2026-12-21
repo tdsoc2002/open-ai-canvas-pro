@@ -5,7 +5,8 @@ import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
 import { getTeamBudget, listTeamMembers, transferTeamCredits, type TeamSpace } from "@/services/api/teams";
-import { parseTeamCreditAmount, teamCredits, teamKeys } from "@/lib/team-query-keys";
+import { formatTransactionCredits } from "@/lib/credit-format";
+import { parseTeamCreditAmount, teamKeys } from "@/lib/team-query-keys";
 
 const actions = { fund: "从公司拨入", withdraw: "退回公司", allocate: "分配给成员", reclaim: "回收成员额度" };
 type Action = keyof typeof actions;
@@ -50,7 +51,7 @@ function BudgetDialog({ team, userId, close }: BudgetProps & { close: () => void
             window.dispatchEvent(new CustomEvent("wallet:updated"));
             message.success("预算已更新");
         },
-        onError: (err) => message.error(err.message),
+        onError: (err) => void message.error(err.message),
     });
     return (
         <AppModal
@@ -81,8 +82,8 @@ function BudgetDialog({ team, userId, close }: BudgetProps & { close: () => void
                         <div key={label} className="flex flex-wrap justify-between gap-2">
                             <span className="text-muted-foreground">{label}</span>
                             <span className="font-mono font-medium">
-                                {balance === undefined ? "—" : teamCredits(balance)}
-                                {ready && balance !== undefined && <strong> → {teamCredits(balance + sign * micro)}</strong>}
+                                {balance === undefined ? "—" : formatTransactionCredits(balance)}
+                                {ready && balance !== undefined && <strong> → {formatTransactionCredits(balance + sign * micro)}</strong>}
                             </span>
                         </div>
                     ))}
@@ -120,7 +121,7 @@ function BudgetDialog({ team, userId, close }: BudgetProps & { close: () => void
                             }}
                             options={budget.data?.members.map((entry) => {
                                 const person = members.data?.find((m) => m.id === entry.membershipId);
-                                return { value: entry.membershipId, label: (person?.displayName || person?.username || entry.userId) + " · 可用 " + teamCredits(entry.account.availableMicrocredits) };
+                                return { value: entry.membershipId, label: (person?.displayName || person?.username || entry.userId) + " · 可用 " + formatTransactionCredits(entry.account.availableMicrocredits) };
                             })}
                         />
                     </div>

@@ -14,6 +14,7 @@ for (const [key, value] of Object.entries({
     Document: dom.Document,
     DocumentFragment: dom.DocumentFragment,
     Event: dom.Event,
+    CustomEvent: dom.CustomEvent,
     MouseEvent: dom.MouseEvent,
     KeyboardEvent: dom.KeyboardEvent,
     Element: dom.Element,
@@ -35,6 +36,7 @@ const { createMemoryRouter, Outlet, RouterProvider } = await import("react-route
 const { apiClient } = await import("@/services/api/request");
 const { AssetsBatchBar } = await import("@/pages/assets/asset-library-panels");
 const { TeamMembersPane } = await import("@/pages/teams/members");
+const { OrganizationBudget } = await import("@/pages/teams/organization-budget");
 const { TeamWalletPane } = await import("@/pages/teams/wallet");
 const { default: TeamConsumptionPage } = await import("@/pages/teams/consumption");
 const { teamKeys } = await import("@/lib/team-query-keys");
@@ -229,11 +231,26 @@ test("team owners can switch lists without sharing or resetting the current page
         expect(rows()[0]?.textContent).toContain("成员 11");
         await act(async () => invitationsTab!.click());
         expect(rows()[0]?.textContent).toContain("受邀人 11");
+
+        const requests: string[] = [];
+        apiClient.defaults.adapter = async (config) => {
+            requests.push(config.url!);
+            throw new Error("撤回邀请失败");
+        };
+        const revoke = () => rows()[0]!.querySelector<HTMLButtonElement>("button")!;
+        await act(async () => revoke().click());
+        await act(async () => {
+            await Bun.sleep(35);
+        });
+        expect(requests).toEqual(["/teams/team-a/invitations/invite-11/revoke"]);
+        expect(revoke().disabled).toBe(false);
+        expect(rows()[0]?.textContent).toContain("受邀人 11");
     } finally {
         await act(async () => root.unmount());
         router.dispose();
         client.clear();
         host.remove();
+        apiClient.defaults.adapter = originalAdapter;
     }
 });
 
@@ -330,6 +347,145 @@ test("team costs keep the same month, person, canvas and shot when drilling and 
     }
 });
 
+test("team transfers preserve microcredits, use the parent pool and retry with the same key", async () => {
+    const original = useUserStore.getState();
+    const team: TeamSummary = { createdBy: "owner", canCreateTeam: false, id: "group", name: "剪辑组", role: "owner", ownerUserId: "owner", membershipId: "owner-membership", parentId: "company", parentName: "星河" };
+    useUserStore.setState({ user: { id: "owner", username: "owner", displayName: "团队负责人", role: "user", status: "active" }, features: { ...defaultFeatureAvailability, teamsEnabled: true, creditsEnabled: true } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([
+        {
+            path: "/",
+            element: (
+                <>
+                    <TeamSpaceDirectoryHost userId="owner" />
+                    <OrganizationBudget team={team} userId="owner" />
+                    <Outlet context={team} />
+                </>
+            ),
+            children: [{ index: true, element: <TeamWalletPane /> }],
+        },
+    ]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const amount = 1_299_999;
+    const transfers: { path: string; amountMicrocredits: number; idempotencyKey: string }[] = [];
+    const reads: string[] = [];
+    apiClient.defaults.adapter = async (config) => {
+        const path = config.url!;
+        if (config.method === "get") reads.push(path);
+        const account = { id: "owner-account", kind: "member", availableMicrocredits: 0, reservedMicrocredits: 0, version: 1 };
+        let data: unknown;
+        if (config.method === "post") {
+            transfers.push({ path, ...JSON.parse(config.data) });
+            if (transfers.length === 1 || transfers.length === 6) throw new Error("暂时不可用");
+            data = {};
+        } else if (path === "/teams/credit-overview") {
+            data = {
+                personal: { availableMicrocredits: 99_000_000 },
+                spaces: [
+                    { teamId: "other", poolAvailableMicrocredits: 55_000_000 },
+                    { teamId: "company", poolAvailableMicrocredits: transfers.length === 0 || transfers.length === 5 ? amount : 0 },
+                ],
+            };
+        } else if (path.endsWith("/budget")) {
+            data = { pool: { ...account, availableMicrocredits: 0 }, members: [] };
+        } else if (path.endsWith("/members")) {
+            data = [{ id: "membership", userId: "user", teamId: team.id, role: "member", canCreateTeam: false, username: "user", displayName: "成员" }];
+        } else if (path.endsWith("/wallet")) {
+            data = {
+                myAccount: account,
+                poolAvailableMicrocredits: [2, 4].includes(transfers.length) ? amount : 0,
+                members: [{ membershipId: "membership", userId: "user", account: { ...account, id: "member-account", availableMicrocredits: transfers.length === 3 ? amount : 0 } }],
+            };
+        } else if (path.endsWith("/ledger")) {
+            data = { entries: [], total: 0, page: 1, limit: 20 };
+        } else throw new Error(path);
+        return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data } };
+    };
+    const settle = () =>
+        act(async () => {
+            await Bun.sleep(35);
+        });
+    const button = (label: string) => Array.from(document.querySelectorAll("button")).find((item) => item.textContent?.replace(/\s/g, "") === label)!;
+    const click = async (label: string) => {
+        await act(async () => button(label).click());
+        await settle();
+    };
+    const input = () => document.querySelector<HTMLInputElement>(".team-transfer-input")!;
+    try {
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={client}>
+                    <App>
+                        <RouterProvider router={router} />
+                    </App>
+                </QueryClientProvider>,
+            ),
+        );
+        await settle();
+        reads.length = 0;
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="刷新额度"]')!.click());
+        await settle();
+        expect(reads).toContain("/teams/group/wallet");
+        expect(reads).toContain("/teams/group/wallet/ledger");
+        expect(reads).toContain("/teams/credit-overview");
+        await click("从公司公共池转入");
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(input(), "1.30");
+            input().dispatchEvent(new dom.Event("input", { bubbles: true }));
+        });
+        expect(button("确认划转").disabled).toBe(true);
+        expect(document.querySelector(".team-transfer-hint")!.textContent).toContain("最多 1.299999");
+        await click("全部可用");
+        expect(input().value).toBe("1.299999");
+        await click("确认划转");
+        expect(input().value).toBe("1.299999");
+        expect(transfers).toHaveLength(1);
+        expect(button("确认划转").disabled).toBe(false);
+        expect(button("确认划转").className).not.toContain("ant-btn-loading");
+        await click("确认划转");
+        expect(transfers[0]?.idempotencyKey).toBeTruthy();
+        expect(transfers[0]).toEqual(transfers[1]);
+        for (const action of ["划拨", "回收", "转回公司公共池"]) {
+            const values = Array.from(host.querySelectorAll(".team-kpi-value"), (cell) => cell.textContent);
+            expect(values[1]).toBe(action === "回收" ? "0.00" : "1.299999");
+            expect(values[2]).toBe(action === "回收" ? "1.299999" : "0.00");
+            expect(host.querySelector(".team-allocation-title")?.textContent).toContain("合计 1.299999 积分");
+            if (action === "回收") expect(host.querySelector("tbody")?.textContent).toContain("1.299999");
+            await click(action);
+            await click("全部可用");
+            expect(input().value).toBe("1.299999");
+            await click("确认划转");
+        }
+        expect(new Set(transfers.map((item) => item.idempotencyKey)).size).toBe(4);
+        expect(transfers.slice(1).map((item) => [item.path, item.amountMicrocredits])).toEqual([
+            ["/teams/group/wallet/fund", amount],
+            ["/teams/group/members/membership/allocate", amount],
+            ["/teams/group/members/membership/reclaim", amount],
+            ["/teams/group/wallet/withdraw", amount],
+        ]);
+        await click("管理预算");
+        const budgetInput = document.querySelector<HTMLInputElement>('input[aria-label="积分数量"]')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(budgetInput, "0.000001");
+            budgetInput.dispatchEvent(new dom.Event("input", { bubbles: true }));
+        });
+        expect(document.body.textContent).toContain("1.299999 → 1.299998");
+        expect(document.body.textContent).toContain("0.00 → 0.000001");
+        await click("从公司拨入");
+        expect(transfers[5]?.amountMicrocredits).toBe(1);
+        expect(budgetInput.disabled).toBe(false);
+    } finally {
+        await act(async () => root.unmount());
+        router.dispose();
+        client.clear();
+        host.remove();
+        useUserStore.setState(original, true);
+        apiClient.defaults.adapter = originalAdapter;
+    }
+});
+
 test("team wallet keeps member pagination independent from the server ledger page", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
     const team: TeamSummary = { createdBy: "owner", canCreateTeam: false, id: "team-a", name: "星河", role: "owner", ownerUserId: "owner", membershipId: "owner-membership" };
@@ -354,7 +510,7 @@ test("team wallet keeps member pagination independent from the server ledger pag
         createdAt: "2026-11-24T00:00:00Z",
     };
     client.setQueryData([...prefix, "ledger", team.role, 1], { entries: Array.from({ length: 20 }, (_, index) => ({ ...ledgerEntry, id: `ledger-${index + 1}` })), total: 21, page: 1, limit: 20 });
-    client.setQueryData([...prefix, "ledger", team.role, 2], { entries: [{ ...ledgerEntry, id: "ledger-21", type: "refund" }], total: 21, page: 2, limit: 20 });
+    client.setQueryData([...prefix, "ledger", team.role, 2], { entries: [{ ...ledgerEntry, id: "ledger-21", type: "refund", availableDeltaMicrocredits: 17, reservedDeltaMicrocredits: -17 }], total: 21, page: 2, limit: 20 });
     const router = createMemoryRouter([{ path: "/", element: <Outlet context={team} />, children: [{ index: true, element: <TeamWalletPane /> }] }]);
     const host = document.createElement("div");
     document.body.append(host);
@@ -382,6 +538,8 @@ test("team wallet keeps member pagination independent from the server ledger pag
         expect(rows()).toHaveLength(20);
         await goToSecondPage();
         expect(rows()[0]?.textContent).toContain("任务退回");
+        expect(rows()[0]?.textContent).toContain("+0.000017");
+        expect(rows()[0]?.textContent).toContain("-0.000017");
 
         await act(async () => membersTab!.click());
         expect(rows()[0]?.textContent).toContain("user-11");

@@ -91,12 +91,27 @@ describe("wallet order history", () => {
             expect(adjustment).toContain(type === "admin_grant" ? "+1" : "-1");
         }
     });
+
+    test("小额调账和团队划转保留微积分方向，鼠标悬停可核对完整金额", () => {
+        const base = { id: "small", createdAt: settled.createdAt, type: "admin_adjustment" as const };
+        for (const [amountMicrocredits, expected] of [
+            [-1, "-0.000001"],
+            [2381, "+0.002381"],
+            [1_299_999, "+1.299999"],
+        ] as const) {
+            const html = renderToStaticMarkup(<WalletHistoryRow entry={{ ...base, amountMicrocredits }} />);
+            expect(html).toContain(">" + expected + "</b>");
+        }
+        expect(renderToStaticMarkup(<WalletHistoryRow entry={{ ...base, amountMicrocredits: 1_234_567 }} />)).toContain('title="1.234567"');
+        const transfer = renderToStaticMarkup(<WalletExpenseTable entries={[{ ...base, type: "team_transfer", amountMicrocredits: -1 }]} />);
+        expect(transfer).toContain(">-0.000001</strong>");
+    });
 });
 
 test("the real wallet modal supports redemption and separate income and expense histories", () => {
     const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/workspace-wallet-modal.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 30000 });
     const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
     expect(result.exitCode, output).toBe(0);
-    expect(output).toContain("3 pass");
+    expect(output).toContain("9 pass");
     expect(output).toContain("0 fail");
-}, 30000);
+}, 35000);

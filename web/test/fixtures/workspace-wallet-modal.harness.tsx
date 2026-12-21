@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { WalletHistoryEntry, WalletHistoryType, WalletSummary } from "../../src/services/api/wallet";
 
@@ -13,6 +13,7 @@ for (const [key, value] of Object.entries({
     Element: dom.Element,
     ShadowRoot: dom.ShadowRoot,
     Event: dom.Event,
+    KeyboardEvent: dom.KeyboardEvent,
     CustomEvent: dom.CustomEvent,
     getComputedStyle: dom.getComputedStyle.bind(dom),
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -25,6 +26,7 @@ const { App } = await import("antd");
 const { MemoryRouter } = await import("react-router");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { WorkspaceWalletModal } = await import("../../src/components/layout/workspace-wallet-modal");
+const { usePaymentOrderFlow } = await import("../../src/components/payment/use-payment-order-flow");
 const { apiClient } = await import("../../src/services/api/request");
 
 afterAll(() => dom.happyDOM.abort());
@@ -56,7 +58,7 @@ const income: WalletHistoryEntry = {
     createdAt,
 };
 
-async function renderWallet(initialTab: "income" | "history" | "topup" = "history") {
+async function renderWallet(initialTab: "income" | "history" | "topup" | "redeem" = "history", actions?: { redeem?: () => Promise<void>; products?: () => Promise<string> }) {
     const requests: WalletRequest[] = [];
     apiClient.defaults.adapter = async (request) => {
         const response = (data: unknown) => ({ status: 200, statusText: "OK", headers: {}, config: request, data: { code: 0, data } });
@@ -68,7 +70,7 @@ async function renderWallet(initialTab: "income" | "history" | "topup" = "histor
                     reply: (entries, total = entries.length) =>
                         resolve(
                             response({
-                                account: { userId: "member", availableMicrocredits: 1_000_000, reservedMicrocredits: 0, version: 1, createdAt, updatedAt: createdAt },
+                                account: { userId: "member", availableMicrocredits: 1_000_000, reservedMicrocredits: 0, imageReservedMicrocredits: 1_500_000, videoReservedMicrocredits: 750_000, version: 1, createdAt, updatedAt: createdAt },
                                 entries,
                                 total,
                                 page: request.params.page,
@@ -81,8 +83,12 @@ async function renderWallet(initialTab: "income" | "history" | "topup" = "histor
             });
         }
         switch (request.url) {
+            case "/wallet/redeem":
+                if (!actions?.redeem) throw new Error("未预期的兑换请求");
+                await actions.redeem();
+                return response({ account: { userId: "member" } });
             case "/payments/products":
-                return response({ products: [] });
+                return response({ products: actions?.products ? [{ id: "plan", name: await actions.products(), kind: "credits", enabled: true, canPurchase: true, creditsMicrocredits: 2_000_000, amountFen: 123, currency: "USD" }] : [] });
             case "/payments/providers":
                 return response({ providers: [] });
             case "/payments/settings":
@@ -99,19 +105,22 @@ async function renderWallet(initialTab: "income" | "history" | "topup" = "histor
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => {
-        root.render(
-            <MemoryRouter>
-                <QueryClientProvider client={queryClient}>
-                    <App>
-                        <WorkspaceWalletModal open initialTab={initialTab} onClose={() => {}} />
-                    </App>
-                </QueryClientProvider>
-            </MemoryRouter>,
-        );
-    });
+    const render = async (open: boolean) =>
+        act(async () => {
+            root.render(
+                <MemoryRouter>
+                    <QueryClientProvider client={queryClient}>
+                        <App>
+                            <WorkspaceWalletModal open={open} initialTab={initialTab} onClose={() => {}} />
+                        </App>
+                    </QueryClientProvider>
+                </MemoryRouter>,
+            );
+        });
+    await render(true);
     return {
         requests,
+        render,
         close: async () => {
             await act(async () => root.unmount());
             queryClient.clear();
@@ -153,6 +162,7 @@ test("income sits before expenses, paginates separately and ignores late respons
         expect(labels.indexOf("充值记录") + 1).toBe(labels.indexOf("积分消耗历史"));
         expect(modal.requests[0]).toMatchObject({ type: "expenses", page: 1 });
         await act(async () => modal.requests[0]!.reply([billing], 21));
+        expect(document.querySelector(".workspace-wallet-sidebar-reserved")?.textContent).toBe("冻结 2.25");
         const expenseTable = document.querySelector(".workspace-wallet-expenses");
         expect(expenseTable?.textContent).toContain("expense-model");
         expect(expenseTable?.querySelector("time")?.getAttribute("datetime")).toBe(createdAt);
@@ -202,6 +212,172 @@ test("opening income directly uses its own empty state and retry filter", async 
         expect(document.body.textContent).toContain("还没有充值记录");
         expect(document.body.textContent).not.toContain("充值历史暂时无法读取");
         expect(document.body.textContent).not.toContain("还没有积分记录");
+    } finally {
+        await modal.close();
+    }
+});
+
+test("兑换码回车提交时不能重复兑换，切换充值记录后到账刷新当前列表", async () => {
+    const gate = Promise.withResolvers<void>();
+    let calls = 0;
+    const modal = await renderWallet("redeem", {
+        redeem: async () => {
+            calls++;
+            await gate.promise;
+        },
+    });
+    try {
+        await act(async () => modal.requests[0]!.reply([]));
+        const input = document.querySelector<HTMLInputElement>(".workspace-wallet-redeem-row input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(input, "a".repeat(32));
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const enter = () =>
+            act(async () => {
+                for (const event of ["keydown", "keyup"]) input.dispatchEvent(new KeyboardEvent(event, { key: "Enter", code: "Enter", bubbles: true }));
+            });
+        await enter();
+        await enter();
+        await clickButton("充值记录");
+        await act(async () => modal.requests[1]!.reply([]));
+        await act(async () => gate.resolve());
+        expect(calls).toBe(1);
+        expect(modal.requests.at(-1)).toMatchObject({ type: "income", page: 1 });
+        await act(async () => modal.requests.at(-1)!.reply([{ ...income, type: "redeem" }]));
+        expect(document.body.textContent).toContain("兑换码充值");
+    } finally {
+        gate.resolve();
+        await modal.close();
+    }
+});
+
+test("钱包重开时迟到的商品响应不会覆盖新商品，读取失败后不能使用旧价格", async () => {
+    const stale = Promise.withResolvers<string>();
+    let attempt = 0;
+    const modal = await renderWallet("topup", {
+        products: async () => {
+            attempt++;
+            if (attempt === 1) return stale.promise;
+            if (attempt === 2) return "当前商品";
+            throw new Error("商品已下架");
+        },
+    });
+    const card = () => document.querySelector(".wallet-topup-card");
+    try {
+        await modal.render(false);
+        await modal.render(true);
+        expect(card()?.getAttribute("title")).toBe("当前商品");
+        await act(async () => stale.resolve("上一次的商品"));
+        expect(card()?.getAttribute("title")).toBe("当前商品");
+        await modal.render(false);
+        await modal.render(true);
+        expect(card()).toBeNull();
+        expect(document.body.textContent).toContain("商品已下架");
+    } finally {
+        stale.resolve("上一次的商品");
+        await modal.close();
+    }
+});
+
+async function renderPayment(status: (url: string) => Promise<string>) {
+    const granted: string[] = [];
+    const root = createRoot(document.createElement("div"));
+    let flow: ReturnType<typeof usePaymentOrderFlow>;
+    function Payment() {
+        flow = usePaymentOrderFlow({
+            onGranted: (order) => {
+                granted.push(order.id);
+            },
+        });
+        return flow.dialog;
+    }
+    apiClient.defaults.adapter = async (config) => {
+        const url = config.url!;
+        const id = url.split("/")[3];
+        const order = { id, status: await status(url), productName: id, productKind: "credits", creditsMicrocredits: 500_000, amountFen: 125, currency: "USD", checkout: { mode: "" }, expiresAt: createdAt };
+        return { status: 200, statusText: "OK", headers: {}, config, data: { code: 0, data: { order } } };
+    };
+    await act(async () =>
+        root.render(
+            <App>
+                <Payment />
+            </App>,
+        ),
+    );
+    return { granted, show: (id: string) => flow.showOrder(id), order: () => flow.order, dismiss: () => flow.close(), isOpen: () => flow.dialog.props.open, close: () => act(async () => root.unmount()) };
+}
+
+test("查看第二笔订单后，迟到的第一笔订单不能覆盖当前收银台", async () => {
+    const old = Promise.withResolvers<string>();
+    const modal = await renderPayment(async (url) => (url.endsWith("/A") ? old.promise : "credited"));
+    try {
+        const first = modal.show("A");
+        await act(async () => modal.show("B"));
+        await act(async () => {
+            old.resolve("pending");
+            await first;
+        });
+        expect(modal.order()?.id).toBe("B");
+        expect(modal.granted).toEqual(["B"]);
+    } finally {
+        await modal.close();
+    }
+});
+
+test("支付查询未返回时轮询不会叠加请求，到账后仅刷新一次余额", async () => {
+    const intervals = spyOn(window, "setInterval");
+    const slow = Promise.withResolvers<string>();
+    let queries = 0;
+    const modal = await renderPayment(async (url) => {
+        if (!url.endsWith("/query")) return "pending";
+        queries++;
+        return slow.promise;
+    });
+    try {
+        await act(async () => modal.show("A"));
+        const tick = intervals.mock.calls.find(([, delay]) => delay === 4000)![0] as () => void;
+        await act(async () => tick());
+        await act(async () => tick());
+        await act(async () => slow.resolve("credited"));
+        expect(queries).toBe(1);
+        expect(modal.granted).toEqual(["A"]);
+    } finally {
+        await modal.close();
+        intervals.mockRestore();
+    }
+});
+
+test("手动查单后关掉收银台，已经到账的结果仍刷新余额，且不重开弹窗", async () => {
+    const slow = Promise.withResolvers<string>();
+    const modal = await renderPayment(async (url) => (url.endsWith("/query") ? slow.promise : "pending"));
+    try {
+        await act(async () => modal.show("A"));
+        await clickButton("我已完成支付");
+        await act(async () => modal.dismiss());
+        await act(async () => slow.resolve("credited"));
+        expect(modal.granted).toEqual(["A"]);
+        expect(modal.isOpen()).toBe(false);
+    } finally {
+        slow.resolve("credited");
+        await modal.close();
+    }
+});
+
+test("重建支付入口时查到订单已到账也刷新权益，来回查看不重复触发", async () => {
+    let first = true;
+    const modal = await renderPayment(async () => {
+        if (!first) return "credited";
+        first = false;
+        return "create_failed";
+    });
+    try {
+        await act(async () => modal.show("A"));
+        await clickButton("重新生成支付入口");
+        expect(modal.granted).toEqual(["A"]);
+        await act(async () => modal.show("B"));
+        await act(async () => modal.show("A"));
+        expect(modal.granted).toEqual(["A", "B"]);
     } finally {
         await modal.close();
     }

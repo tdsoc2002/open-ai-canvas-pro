@@ -19,6 +19,9 @@ function notGrantedText(order: PaymentOrder) {
     return order.productKind === "storage" ? translate("account.payment.closedStorage") : order.productKind === "mixed" ? translate("account.payment.closedMixed") : translate("account.payment.closedCredits");
 }
 
+const orderActions = { query: queryPaymentOrder, close: closePaymentOrder, refresh: refreshPaymentCheckout };
+type OrderView = { id?: string; updating: boolean };
+
 /**
  * 在线支付下单、扫码、轮询、关单与重建收银台的共用流程。
  * onGranted 对每个订单只触发一次，调用方在其中刷新余额或容量。
@@ -33,20 +36,39 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
     const [clock, setClock] = useState(Date.now());
     const idempotencyKey = useRef("");
     const creatingRef = useRef(false);
-    const grantedOrderId = useRef("");
+    const grantedOrderIds = useRef(new Set<string>());
+    const activeOrder = useRef<OrderView | null>(null);
     const onGrantedRef = useRef(onGranted);
     onGrantedRef.current = onGranted;
 
-    const settle = async (next: PaymentOrder) => {
-        if (next.status !== "credited" || grantedOrderId.current === next.id) return;
-        grantedOrderId.current = next.id;
+    // 同一笔订单也可能被关闭再打开。只允许本次打开产生的响应更新收银台。
+    const selectOrder = (id?: string) => {
+        const current = { id, updating: false };
+        activeOrder.current = current;
+        setQuerying(false);
+        return current;
+    };
+
+    const applyOrder = async (next: PaymentOrder, current: OrderView) => {
+        if (!activeOrder.current) return;
+        // 关掉收银台只结束展示。已发出的查单确认到账后，仍需刷新当前账户的权益。
+        if (current === activeOrder.current) setOrder(next);
+        if (next.status !== "credited" || grantedOrderIds.current.has(next.id)) return;
+        grantedOrderIds.current.add(next.id);
         await onGrantedRef.current(next);
     };
+
+    useEffect(
+        () => () => {
+            activeOrder.current = null;
+        },
+        [],
+    );
 
     useEffect(() => {
         if (!open || !order || !["created", "pending", "closing"].includes(order.status)) return;
         const interval = window.setInterval(() => {
-            void refresh(order.id, true);
+            void updateOrder("query", true);
         }, 4_000);
         return () => window.clearInterval(interval);
     }, [open, order?.id, order?.status]);
@@ -65,13 +87,15 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
     const start = async (checkout: PaymentOrderCheckout) => {
         if (creatingRef.current) return false;
         creatingRef.current = true;
+        const current = selectOrder();
         setCreating(true);
         try {
             if (!idempotencyKey.current) idempotencyKey.current = createClientUUID();
             const result = await createPaymentOrder({ ...checkout, idempotencyKey: idempotencyKey.current });
             idempotencyKey.current = "";
-            setOrder(result.order);
-            await settle(result.order);
+            current.id = result.order.id;
+            await applyOrder(result.order, current);
+            if (current !== activeOrder.current) return true;
             if (result.order.checkout.mode === "redirect" && result.order.checkout.url) {
                 window.location.assign(result.order.checkout.url);
                 return true;
@@ -79,7 +103,7 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
             setOpen(true);
             return true;
         } catch (error) {
-            message.error(error instanceof Error ? error.message : t("account.payment.createFailed"));
+            if (current === activeOrder.current) message.error(error instanceof Error ? error.message : t("account.payment.createFailed"));
             return false;
         } finally {
             creatingRef.current = false;
@@ -89,64 +113,44 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
 
     /** 支付跳转返回后展示指定订单的结果。 */
     const showOrder = async (orderId: string) => {
+        const current = selectOrder(orderId);
+        setOpen(false);
         try {
             const result = await getPaymentOrder(orderId);
-            setOrder(result.order);
+            if (current !== activeOrder.current) return;
             setOpen(true);
-            await settle(result.order);
+            await applyOrder(result.order, current);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : t("account.payment.loadFailed"));
+            if (current === activeOrder.current) message.error(error instanceof Error ? error.message : t("account.payment.loadFailed"));
         }
     };
 
-    async function refresh(orderId = order?.id, silent = false) {
-        if (!orderId || querying) return;
+    async function updateOrder(action: keyof typeof orderActions, silent = false) {
+        const current = activeOrder.current;
+        if (!current?.id || current.id !== order?.id || current.updating) return;
+        current.updating = true;
         setQuerying(true);
         try {
-            const result = await queryPaymentOrder(orderId);
-            setOrder(result.order);
-            if (result.order.status === "credited") {
-                await settle(result.order);
-                if (!silent) message.success(grantedText(result.order));
-            } else if (!silent && result.order.status === "closed") message.warning(notGrantedText(result.order));
-            else if (!silent) message.info(t("account.payment.notConfirmed"));
+            const { order: next } = await orderActions[action](current.id);
+            await applyOrder(next, current);
+            if (current !== activeOrder.current || silent) return;
+            if (next.status === "credited") message.success(grantedText(next));
+            else if (action === "close" && next.status === "closed") message.success(t("account.payment.orderClosed"));
+            else if (next.status === "closed") message.warning(notGrantedText(next));
+            else if (action === "refresh" && next.checkout.mode === "redirect" && next.checkout.url) window.location.assign(next.checkout.url);
+            else if (action === "query") message.info(t("account.payment.notConfirmed"));
         } catch (error) {
-            if (!silent) message.error(error instanceof Error ? error.message : t("account.payment.queryFailed"));
+            if (!silent && current === activeOrder.current) message.error(error instanceof Error ? error.message : t(`account.payment.${action}Failed`));
         } finally {
-            setQuerying(false);
+            current.updating = false;
+            if (current === activeOrder.current) setQuerying(false);
         }
     }
 
-    const cancel = async () => {
-        if (!order) return;
-        setQuerying(true);
-        try {
-            const result = await closePaymentOrder(order.id);
-            setOrder(result.order);
-            if (result.order.status === "credited") await settle(result.order);
-            else if (result.order.status === "closed") message.success(t("account.payment.orderClosed"));
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : t("account.payment.closeFailed"));
-        } finally {
-            setQuerying(false);
-        }
+    const close = () => {
+        selectOrder();
+        setOpen(false);
     };
-
-    const retry = async () => {
-        if (!order) return;
-        setQuerying(true);
-        try {
-            const result = await refreshPaymentCheckout(order.id);
-            setOrder(result.order);
-            if (result.order.checkout.mode === "redirect" && result.order.checkout.url) window.location.assign(result.order.checkout.url);
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : t("account.payment.refreshFailed"));
-        } finally {
-            setQuerying(false);
-        }
-    };
-
-    const close = () => setOpen(false);
 
     const dialog = (
         <AppModal
@@ -165,7 +169,14 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
             centered
             width={430}
             onCancel={close}
-            footer={paymentFooter(order, querying, close, cancel, () => refresh(), retry)}
+            footer={paymentFooter(
+                order,
+                querying,
+                close,
+                () => updateOrder("close"),
+                () => updateOrder("query"),
+                () => updateOrder("refresh"),
+            )}
         >
             {order ? (
                 <div className="workspace-wallet-payment">
@@ -214,7 +225,7 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
         </AppModal>
     );
 
-    return { order, creating, start, showOrder, resetIdempotency, dialog };
+    return { order, creating, start, showOrder, resetIdempotency, close, dialog };
 }
 
 function PaymentStatus({ order, now }: { order: PaymentOrder; now: number }) {

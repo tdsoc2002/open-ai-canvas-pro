@@ -18,7 +18,7 @@ import { accountFileStorageUsageQueryKey, accountStorageMeter, formatStorageDura
 import { estimatePaymentCharge, paymentOptionsFromProviders, type PaymentOption } from "@/lib/payment-options";
 import { formatPaymentAmount, getPaymentSettings, listPaymentProviders, listTopupProducts, type PaymentOrder, type PaymentOrderCheckout, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import { listMyStorageGrants } from "@/services/api/storage-grants";
-import { getWallet, redeemCredits, totalAvailableMicrocredits, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
+import { getWallet, redeemCredits, totalAvailableMicrocredits, totalReservedMicrocredits, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
 import { openWorkspaceWallet, WORKSPACE_WALLET_OPEN_EVENT, type WorkspaceWalletOpenDetail } from "@/lib/workspace-wallet";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -30,7 +30,7 @@ const maxSelectedProducts = 20;
 
 export function WorkspaceWalletHost() {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
-    const loggedIn = useUserStore((state) => Boolean(state.user));
+    const userId = useUserStore((state) => state.user?.id);
     const { pathname, search } = useLocation();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
@@ -60,9 +60,10 @@ export function WorkspaceWalletHost() {
         navigate("/", { replace: true });
     }, [navigate, pathname, search]);
 
-    if (!loggedIn) return null;
+    if (!userId) return null;
     return (
         <WorkspaceWalletModal
+            key={userId}
             open={open}
             creditsEnabled={creditsEnabled}
             initialTab={openDetail.tab}
@@ -118,7 +119,7 @@ export function WorkspaceWalletModal({
     const requestSequence = useRef(0);
     const redeemTabRef = useRef<HTMLButtonElement>(null);
     const storageQuery = useAccountFileStorageUsage(open);
-    const grantsQuery = useQuery({ queryKey: storageGrantsQueryKey, queryFn: listMyStorageGrants, enabled: open });
+    const grantsQuery = useQuery({ queryKey: [...storageGrantsQueryKey, userId], queryFn: listMyStorageGrants, enabled: open });
     const walletBalance = useWalletBalance(userId, open && creditsEnabled);
 
     const selectedProducts = useMemo(() => products.filter((item) => selectedProductIds.includes(item.id)), [products, selectedProductIds]);
@@ -128,6 +129,8 @@ export function WorkspaceWalletModal({
     const selectedCharge = selectedCurrency && selectedOption ? estimatePaymentCharge(selectedTotal, selectedCurrency, selectedOption.settlementCurrency, usdCnyRate) : null;
     const activeTab: WalletModalTab = creditsEnabled || tab === "orders" ? tab : "topup";
     const historyType = activeTab === "income" ? "income" : "expenses";
+    const currentHistoryType = useRef<WalletHistoryType>(historyType);
+    currentHistoryType.current = historyType;
     const historyWallet = walletResult?.type === historyType ? walletResult.data : undefined;
 
     const reloadWallet = async (targetPage = page, targetType: WalletHistoryType = historyType) => {
@@ -157,20 +160,31 @@ export function WorkspaceWalletModal({
         setFocusKind(initialCategory && initialCategory !== "all" ? initialCategory : undefined);
         setPage(1);
         void reloadWallet(1, initialTab === "income" ? "income" : "expenses");
+        const controller = new AbortController();
+        const { signal } = controller;
         setPaymentsLoading(true);
-        Promise.all([listTopupProducts(), listPaymentProviders(), getPaymentSettings()])
+        setSelectedProductIds([]);
+        setProducts([]);
+        setPaymentOptions([]);
+        setUsdCnyRate("");
+        Promise.all([listTopupProducts(signal), listPaymentProviders(signal), getPaymentSettings(signal)])
             .then(([productResult, providerResult, settingsResult]) => {
+                if (signal.aborted) return;
                 const enabledProducts = productResult.products.filter((item) => item.enabled);
                 const usableProviders = providerResult.providers.filter((item) => item.enabled && item.pluginEnabled && item.configured);
                 const options = paymentOptionsFromProviders(usableProviders);
                 setProducts(enabledProducts);
                 setPaymentOptions(options);
                 setUsdCnyRate(settingsResult.settings.usdCnyRate || "");
-                setSelectedProductIds([]);
                 setSelectedOptionKey((current) => (current && options.some((item) => item.key === current) ? current : options[0]?.key || ""));
             })
-            .catch((error) => message.error(error instanceof Error ? error.message : t("account.wallet.configLoadFailed")))
-            .finally(() => setPaymentsLoading(false));
+            .catch((error) => {
+                if (!signal.aborted) message.error(error instanceof Error ? error.message : t("account.wallet.configLoadFailed"));
+            })
+            .finally(() => {
+                if (!signal.aborted) setPaymentsLoading(false);
+            });
+        return () => controller.abort();
     }, [open]);
 
     useEffect(() => {
@@ -180,13 +194,14 @@ export function WorkspaceWalletModal({
 
     const announceWalletUpdated = async () => {
         setPage(1);
-        await reloadWallet(1);
+        await reloadWallet(1, currentHistoryType.current);
         window.dispatchEvent(new CustomEvent("wallet:updated"));
     };
 
     const announceGranted = async (order: PaymentOrder) => {
+        void queryClient.invalidateQueries({ queryKey: [...paymentOrdersQueryKey, userId] });
         if (order.productKind === "storage" || order.productKind === "mixed") {
-            await Promise.all([queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey }), queryClient.invalidateQueries({ queryKey: storageGrantsQueryKey })]);
+            await Promise.all([queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey }), queryClient.invalidateQueries({ queryKey: [...storageGrantsQueryKey, userId] })]);
             if (order.productKind === "storage") return;
         }
         await announceWalletUpdated();
@@ -195,8 +210,8 @@ export function WorkspaceWalletModal({
     const payment = usePaymentOrderFlow({ onGranted: announceGranted });
 
     useEffect(() => {
-        if (payment.order) void queryClient.invalidateQueries({ queryKey: paymentOrdersQueryKey });
-    }, [payment.order, queryClient]);
+        if (payment.order && payment.order.status !== "credited") void queryClient.invalidateQueries({ queryKey: [...paymentOrdersQueryKey, userId] });
+    }, [payment.order, queryClient, userId]);
 
     useEffect(() => {
         payment.resetIdempotency();
@@ -215,6 +230,7 @@ export function WorkspaceWalletModal({
     }, [open, pendingPaymentOrderId]);
 
     const redeem = async () => {
+        if (redeeming) return;
         const normalized = code.trim().toLowerCase();
         if (normalized.length !== 32) {
             message.error(t("account.wallet.redeemCodeInvalid"));
@@ -286,7 +302,7 @@ export function WorkspaceWalletModal({
     const scopedWallet = walletResult && (!userId || walletResult.data.account.userId === userId) ? walletResult.data : undefined;
     const latestAccount = scopedWallet?.account ?? walletBalance.account;
     const availableMicrocredits = scopedWallet ? totalAvailableMicrocredits(scopedWallet.account) : walletBalance.availableMicrocredits;
-    const reservedMicrocredits = latestAccount?.reservedMicrocredits ?? 0;
+    const reservedMicrocredits = totalReservedMicrocredits(latestAccount);
     const locale = currentLocale();
     const isZh = locale.startsWith("zh");
     const storageMeter = accountStorageMeter(storageQuery.data);
@@ -303,6 +319,7 @@ export function WorkspaceWalletModal({
                 centered
                 width="min(clamp(960px, 62vw, 1160px), calc(100vw - 28px))"
                 onCancel={() => {
+                    payment.close();
                     setCheckout(null);
                     onClose();
                 }}
@@ -414,7 +431,15 @@ export function WorkspaceWalletModal({
                             <div className="workspace-wallet-stage-body">
                                 <section className="workspace-wallet-section is-redeem">
                                     <div className="workspace-wallet-redeem-row">
-                                        <Input size="large" value={code} maxLength={32} placeholder={t("account.wallet.redeemPlaceholder")} onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} onPressEnter={() => void redeem()} />
+                                        <Input
+                                            size="large"
+                                            value={code}
+                                            disabled={redeeming}
+                                            maxLength={32}
+                                            placeholder={t("account.wallet.redeemPlaceholder")}
+                                            onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))}
+                                            onPressEnter={() => void redeem()}
+                                        />
                                         <Button type="primary" size="large" loading={redeeming} disabled={code.trim().length !== 32} onClick={() => void redeem()}>
                                             {t("account.wallet.redeemSubmit")}
                                         </Button>
