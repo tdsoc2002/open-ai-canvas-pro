@@ -375,11 +375,15 @@ export function ChannelModelManager({
             title: "请求协议",
             dataIndex: "protocol",
             width: 190,
-            render: (value: ModelProtocol) =>
+            render: (value: ModelProtocol, item) =>
                 value ? (
                     <div>
                         <div className="text-xs font-medium">{modelProtocolLabel(value, availableProtocols)}</div>
-                        <div className="truncate text-[var(--fs-tiny)] text-foreground/45">{modelProtocolDefinition(value, availableProtocols)?.create}</div>
+                        {item.configurationIssue ? (
+                            <div className="break-words text-xs text-destructive">{item.configurationIssue}</div>
+                        ) : (
+                            <div className="truncate text-[var(--fs-tiny)] text-foreground/45">{modelProtocolDefinition(value, availableProtocols)?.create}</div>
+                        )}
                     </div>
                 ) : (
                     <AdminStatusBadge label="待配置" tone="warning" />

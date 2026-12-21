@@ -166,6 +166,9 @@ func selectModelRelease(registry *protocol.Registry, id, digest string, chooseCu
 	if len(releases) == 0 && digest == "" {
 		return protocol.ProviderRelease{Registry: registry}, nil
 	}
+	if len(releases) == 0 {
+		return protocol.ProviderRelease{}, BadAuthRequest("请为协议 " + id + " 选择可用的插件发行版本（本机缺少该协议，请先安装对应插件）")
+	}
 	var currentFallback *protocol.ProviderRelease
 	for index := range releases {
 		release := releases[index]
@@ -174,7 +177,7 @@ func selectModelRelease(registry *protocol.Registry, id, digest string, chooseCu
 				return release, nil
 			}
 			// 显式指向本机已知但已停用/撤下的归档版本时，拒绝回退执行。
-			return protocol.ProviderRelease{}, BadAuthRequest("请为协议 " + id + " 选择可用的插件发行版本")
+			return protocol.ProviderRelease{}, BadAuthRequest("请为协议 " + id + " 选择可用的插件发行版本（已绑定版本已停用或撤下）")
 		}
 		if release.Selectable && release.Current && currentFallback == nil {
 			copied := release

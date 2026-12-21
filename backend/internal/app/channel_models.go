@@ -107,6 +107,28 @@ func (s *Service) EnsureSystemChannelModels() error {
 	return nil
 }
 
+func adminModelCapability(item *model.ChannelModel, registry *protocol.Registry) (*ModelCapabilityConfig, error) {
+	if item.Protocol == "" || item.Capability == "" {
+		return nil, BadAuthRequest("模型尚未配置能力与请求协议，请先编辑模型")
+	}
+	release, err := selectModelRelease(registry, string(item.Protocol), item.ProtocolRelease, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := channelModelAdapter(release.Registry, string(item.Protocol), normalizeCapability(item.Capability)); err != nil {
+		return nil, err
+	}
+	config, err := resolvedChannelModelCapability(item, release.Registry)
+	if err == nil {
+		return config, nil
+	}
+	var issue *AppError
+	if errors.As(err, &issue) {
+		return nil, issue
+	}
+	return nil, BadAuthRequest("模型能力配置无效，请编辑并核对模型规格")
+}
+
 func (s *Service) AdminChannelModels(actor *model.User, channelID string) ([]model.ChannelModel, error) {
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
@@ -123,8 +145,9 @@ func (s *Service) AdminChannelModels(actor *model.User, channelID string) ([]mod
 	}
 	registry := s.protocolRegistry()
 	for index := range items {
-		normalized, normalizeErr := normalizedChannelModelCapability(&items[index], registry)
+		normalized, normalizeErr := adminModelCapability(&items[index], registry)
 		if normalizeErr != nil {
+			items[index].ConfigurationIssue = normalizeErr.Error()
 			continue
 		}
 		items[index].CapabilityConfig, err = modelCapabilityConfigToMap(normalized)
@@ -357,6 +380,17 @@ func (s *Service) normalizeChannelModelContract(channel *model.ModelChannel, req
 	return normalizeChannelModelContractWithRegistry(s.protocolRegistry(), channel, req)
 }
 
+func channelModelAdapter(registry *protocol.Registry, id, capability string) (protocol.Adapter, error) {
+	adapter, ok := registry.Resolve(strings.TrimSpace(id))
+	if !ok || !adapter.Metadata().Enabled || adapter.Metadata().UnavailableReason != "" {
+		return nil, BadAuthRequest("请选择有效的模型请求协议")
+	}
+	if expected := protocolCapabilityFromMetadata(adapter.Metadata()); expected != "" && expected != capability {
+		return nil, BadAuthRequest("模型能力与请求协议不匹配")
+	}
+	return adapter, nil
+}
+
 func normalizeChannelModelContractWithRegistry(registry *protocol.Registry, channel *model.ModelChannel, req ChannelModelRequest) (string, string, string, model.ChannelInterfaceType, error) {
 	modelKey := strings.TrimPrefix(strings.TrimSpace(req.ModelKey), "models/")
 	if modelKey == "" {
@@ -366,15 +400,12 @@ func normalizeChannelModelContractWithRegistry(registry *protocol.Registry, chan
 	if capability == "" {
 		return "", "", "", "", BadAuthRequest("请选择模型能力")
 	}
-	adapter, ok := registry.Resolve(strings.TrimSpace(req.Protocol))
-	if !ok || !adapter.Metadata().Enabled || adapter.Metadata().UnavailableReason != "" {
-		return "", "", "", "", BadAuthRequest("请选择有效的模型请求协议")
+	adapter, err := channelModelAdapter(registry, req.Protocol, capability)
+	if err != nil {
+		return "", "", "", "", err
 	}
 	protocol := model.ChannelInterfaceType(adapter.Metadata().ID)
 	providerModelKey := firstNonEmpty(channelProviderModelKey(req.ProviderModelKey, protocol), modelKey)
-	if expected := protocolCapabilityFromMetadata(adapter.Metadata()); expected != "" && expected != capability {
-		return "", "", "", "", BadAuthRequest("模型能力与请求协议不匹配")
-	}
 	if protocolAuthUsesSecretKey(adapter.Metadata().Auth) && (strings.TrimSpace(channel.APIKey) == "" || strings.TrimSpace(channel.SecretKey) == "") {
 		return "", "", "", "", BadAuthRequest(adapter.Metadata().Name + " 协议需要先在渠道中配置 API Key 和 Secret Key")
 	}

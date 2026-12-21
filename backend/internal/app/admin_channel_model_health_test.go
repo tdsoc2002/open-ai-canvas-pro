@@ -1,11 +1,82 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"yingce/backend/internal/model"
 )
+
+func TestAdminChannelModelReportsMissingReleaseAndRejectsEnable(t *testing.T) {
+	svc, db, admin := seedBatchUpdates(t)
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "a").Updates(map[string]any{"enabled": false, "protocol": "missing-provider", "protocol_release": strings.Repeat("1", 64)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.AdminChannelModels(admin, "channel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var issue string
+	for _, item := range items {
+		if item.ID == "a" {
+			issue = item.ConfigurationIssue
+		} else if item.ID == "b" && item.ConfigurationIssue != "" {
+			t.Fatal("healthy model marked unavailable", item.ConfigurationIssue)
+		}
+	}
+	if !strings.Contains(issue, "missing-provider") || !strings.Contains(issue, "安装") {
+		t.Fatalf("missing repair instructions: %q", issue)
+	}
+	if _, err := svc.SetAdminChannelModelEnabled(admin, "channel", "a", true); err == nil || err.Error() != issue {
+		t.Fatalf("enable with missing release: %v", err)
+	}
+	item, err := svc.repo.ChannelModelByID("channel", "a")
+	if err != nil || item.Enabled {
+		t.Fatal("unavailable model enabled", err)
+	}
+}
+
+func TestAdminModelEnableValidatesProtocolForUnpinnedAndAudioModels(t *testing.T) {
+	for _, tc := range []struct {
+		name, capability, protocol, digest string
+	}{
+		{"uninstalled without a digest", "text", "missing-provider", ""},
+		{"audio without a capability form", "audio", "missing-audio", strings.Repeat("2", 64)},
+		{"protocol belongs to a different capability", "text", "openai-image", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, db, admin := seedBatchUpdates(t)
+			if err := db.Model(&model.ChannelModel{}).Where("id = ?", "a").Updates(map[string]any{
+				"enabled": true, "capability": tc.capability, "protocol": tc.protocol, "protocol_release": tc.digest,
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.SetAdminChannelModelEnabled(admin, "channel", "a", false); err != nil {
+				t.Fatal("must still allow disabling an unavailable model:", err)
+			}
+			items, err := svc.AdminChannelModels(admin, "channel")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var issue string
+			for _, item := range items {
+				if item.ID == "a" {
+					issue = item.ConfigurationIssue
+				}
+			}
+			if issue == "" {
+				t.Error("unusable protocol was not reported in the model list")
+			}
+			if _, err := svc.SetAdminChannelModelEnabled(admin, "channel", "a", true); err == nil || err.Error() != issue {
+				t.Errorf("enable error %v differs from model issue %q", err, issue)
+			}
+			if saved, err := svc.repo.ChannelModelByID("channel", "a"); err != nil || saved.Enabled {
+				t.Fatal("model should stay disabled", err)
+			}
+		})
+	}
+}
 
 func TestBuildAdminChannelModelHealthCountsWindowsAndRecentResults(t *testing.T) {
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)

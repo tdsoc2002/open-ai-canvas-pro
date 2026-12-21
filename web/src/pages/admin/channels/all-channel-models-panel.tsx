@@ -22,6 +22,10 @@ import { ChannelModelBatchEditDialog } from "../components/channel-model-batch-e
 
 type StatusFilter = "all" | "enabled" | "disabled" | "unhealthy";
 
+function isModelAvailable(item: AdminChannelModelListItem) {
+    return item.enabled && item.channelEnabled && !item.configurationIssue;
+}
+
 const capabilityOptions = [
     { label: "全部能力", value: "all" },
     { label: "文本", value: "text" },
@@ -136,8 +140,8 @@ export function AllChannelModelsPanel({
                 if (query && !`${item.modelKey} ${item.providerModelKey} ${item.displayName} ${item.channelLabel || ""}`.toLowerCase().includes(query)) return false;
                 if (capability !== "all" && item.capability !== capability) return false;
                 if (channelFilter !== "all" && item.channelId !== channelFilter) return false;
-                if (status === "enabled" && !(item.enabled && item.channelEnabled)) return false;
-                if (status === "disabled" && item.enabled && item.channelEnabled) return false;
+                if (status === "enabled" && !isModelAvailable(item)) return false;
+                if (status === "disabled" && isModelAvailable(item)) return false;
                 if (status === "unhealthy") {
                     const stats = health.get(channelModelHealthKey(item.channelId, item.modelKey));
                     if (!stats || stats.successRate24h === null || stats.successRate24h >= 0.8) return false;
@@ -148,7 +152,7 @@ export function AllChannelModelsPanel({
     }, [capability, channelFilter, health, items, keyword, status]);
 
     const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
-    const enabledCount = filtered.filter((item) => item.enabled && item.channelEnabled).length;
+    const availableCount = filtered.filter(isModelAvailable).length;
 
     const applyEnabled = async (item: AdminChannelModelListItem, enabled: boolean) => {
         setTogglingId(item.id);
@@ -198,6 +202,7 @@ export function AllChannelModelsPanel({
                             {item.displayName || item.modelKey}
                         </div>
                         <div className="admin-monospace truncate text-xs text-foreground/45">{item.modelKey}</div>
+                        {item.configurationIssue && <div className="break-words text-xs text-destructive">{item.configurationIssue}</div>}
                     </div>
                 </div>
             ),
@@ -221,7 +226,12 @@ export function AllChannelModelsPanel({
         {
             title: "状态",
             width: 90,
-            render: (_, item) => (item.enabled ? item.channelEnabled ? <AdminStatusBadge label="启用" tone="success" /> : <AdminStatusBadge label="渠道停用" tone="warning" /> : <AdminStatusBadge label="停用" tone="neutral" />),
+            render: (_, item) => {
+                if (!item.enabled) return <AdminStatusBadge label="停用" tone="neutral" />;
+                if (!item.channelEnabled) return <AdminStatusBadge label="渠道停用" tone="warning" />;
+                if (item.configurationIssue) return <AdminStatusBadge label="配置异常" tone="error" />;
+                return <AdminStatusBadge label="启用" tone="success" />;
+            },
         },
         {
             title: "操作",
@@ -266,7 +276,7 @@ export function AllChannelModelsPanel({
                             value={status}
                             options={[
                                 { label: "全部状态", value: "all" },
-                                { label: "可用（模型与渠道均启用）", value: "enabled" },
+                                { label: "可用", value: "enabled" },
                                 { label: "不可用", value: "disabled" },
                                 { label: "24h 成功率低于 80%", value: "unhealthy" },
                             ]}
@@ -285,7 +295,7 @@ export function AllChannelModelsPanel({
                 }
                 toolbarActive={hasFilters}
                 onReset={() => updateFilter({ q: "", capability: "", modelStatus: "", modelChannel: "" })}
-                trailing={<span className="text-xs text-foreground/50 tabular-nums">{loading ? "读取中…" : `${filtered.length} 个模型 · ${enabledCount} 个可用`}</span>}
+                trailing={<span className="text-xs text-foreground/50 tabular-nums">{loading ? "读取中…" : `${filtered.length} 个模型 · ${availableCount} 个可用`}</span>}
                 batchActions={
                     <AdminBatchBar count={selectedIds.length} onClear={() => setSelectedIds([])}>
                         <Button size="small" disabled={loading || Boolean(loadError)} onClick={() => setBatchEditItems(items.filter((item) => selectedIds.includes(item.id)))}>

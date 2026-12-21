@@ -143,6 +143,45 @@ async function mount(overrides: Partial<ComponentProps<typeof ChannelModelProtoc
     };
 }
 
+test("全部模型的可用计数与筛选排除协议配置异常的已启用模型", async () => {
+    get.mockImplementation(async (path) => {
+        if (path === "/admin/references") return { users: [], channels: [] };
+        if (path === "/plugins/catalog") return { providers: [] };
+        if (path === "/admin/channel-models") {
+            return {
+                models: models.map((item, index) => ({ ...item, enabled: true, channelEnabled: true, channelName: "组", displayName: index ? "正常模型" : "待修模型", configurationIssue: index ? undefined : "协议未安装" })),
+            };
+        }
+        throw new Error("Unexpected GET");
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        for (const status of ["all", "enabled", "disabled"]) {
+            await act(async () =>
+                root.render(
+                    <MemoryRouter key={status} initialEntries={[`/admin/channels?modelStatus=${status}`]}>
+                        <ConfigProvider theme={{ token: { motion: false } }}>
+                            <App>
+                                <AdminProvider>
+                                    <AllChannelModelsPanel channels={[]} health={new Map()} healthLoading={false} onChanged={async () => {}} onOpenChannel={() => {}} />
+                                </AdminProvider>
+                            </App>
+                        </ConfigProvider>
+                    </MemoryRouter>,
+                ),
+            );
+            expect(host.textContent).toContain(status === "all" ? "2 个模型 · 1 个可用" : status === "enabled" ? "1 个模型 · 1 个可用" : "1 个模型 · 0 个可用");
+            expect(host.textContent?.includes("协议未安装")).toBe(status !== "enabled");
+            expect(host.textContent?.includes("正常模型")).toBe(status !== "disabled");
+        }
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
+
 test("按网站名搜索可叠加状态和分类，新增网站后定位到新网站", async () => {
     const baseUrl = "https://example.invalid/v1";
     const group = (id: string, capability: string, enabled = true) => ({ id, name: id, enabled, capabilities: [capability], websiteId: "site", baseUrl, apiFormat: "openai", models: [] });

@@ -70,6 +70,7 @@ type ChannelModel struct {
 	CapabilityConfigJSON string         `json:"-" gorm:"type:text"`
 	CapabilityVersion    int64          `json:"capabilityVersion"`
 	CapabilityConfig     map[string]any `json:"capabilityConfig,omitempty" gorm:"-"`
+	ConfigurationIssue   string         `json:"configurationIssue,omitempty" gorm:"-"`
 	// CatalogModelKey 记录来自服务商目录的推荐模型 key，便于排查来源。
 	CatalogModelKey string `json:"catalogModelKey" gorm:"size:120;not null;default:''"`
 	// ReferenceVideoBilling 仅对视频模型生效：开启后挂参考视频的请求按价格档的“带参考视频”价格计费，

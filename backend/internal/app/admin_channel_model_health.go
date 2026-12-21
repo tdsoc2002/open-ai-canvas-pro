@@ -213,11 +213,13 @@ func (s *Service) SetAdminChannelModelEnabled(actor *model.User, channelID strin
 	if err != nil {
 		return nil, err
 	}
+	if enabled {
+		if _, err := adminModelCapability(item, s.protocolRegistry()); err != nil {
+			return nil, err
+		}
+	}
 	if item.Enabled == enabled {
 		return item, nil
-	}
-	if enabled && (item.Protocol == "" || item.Capability == "") {
-		return nil, BadAuthRequest("模型尚未配置能力与请求协议，请先编辑模型")
 	}
 	if err := s.repo.SetChannelModelEnabled(channelID, item.ID, enabled); err != nil {
 		return nil, err

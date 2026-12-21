@@ -243,10 +243,6 @@ func normalizedChannelModelCapability(channelModel *model.ChannelModel, registri
 	if channelModel == nil {
 		return nil, errors.New("渠道模型为空")
 	}
-	capability := normalizeCapability(channelModel.Capability)
-	if capability == "audio" && channelModel.Protocol != tack2aiAudioProtocol {
-		return nil, nil
-	}
 	var registry *protocolcontract.Registry
 	if len(registries) > 0 && registries[0] != nil {
 		release, err := selectModelRelease(registries[0], string(channelModel.Protocol), channelModel.ProtocolRelease, false)
@@ -254,6 +250,14 @@ func normalizedChannelModelCapability(channelModel *model.ChannelModel, registri
 			return nil, err
 		}
 		registry = release.Registry
+	}
+	return resolvedChannelModelCapability(channelModel, registry)
+}
+
+func resolvedChannelModelCapability(channelModel *model.ChannelModel, registry *protocolcontract.Registry) (*ModelCapabilityConfig, error) {
+	capability := normalizeCapability(channelModel.Capability)
+	if capability == "audio" && channelModel.Protocol != tack2aiAudioProtocol {
+		return nil, nil
 	}
 	if capability != "text" && capability != "image" && capability != "video" && capability != "audio" {
 		return nil, fmt.Errorf("不支持的渠道模型能力：%s", channelModel.Capability)
