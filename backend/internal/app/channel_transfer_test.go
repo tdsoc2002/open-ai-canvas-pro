@@ -91,6 +91,18 @@ func TestExportChannelModelMapsOnlyTack2AIChannels(t *testing.T) {
 	}
 }
 
+func TestTack2AITransferPreservesSeedanceDraftProtocol(t *testing.T) {
+	item := model.ChannelModel{ModelKey: "doubao-seedance-2-5-260628", Capability: "video", Protocol: tack2aiSeedanceTDProtocol, ProtocolRelease: "source-release"}
+	exported, err := exportChannelModel(item, true)
+	if err != nil || exported.Protocol != tack2aiSeedanceTDProtocol || exported.ProtocolRelease != "" {
+		t.Fatalf("exported protocol %q release %q: %v", exported.Protocol, exported.ProtocolRelease, err)
+	}
+	imported, err := normalizeTack2AIImportedModel(SystemChannelExportChannel{BaseURL: "https://ai.tack2ai.cn/v1"}, exported)
+	if err != nil || imported.Protocol != tack2aiSeedanceTDProtocol || imported.ProtocolRelease != "" {
+		t.Fatalf("imported protocol %q release %q: %v", imported.Protocol, imported.ProtocolRelease, err)
+	}
+}
+
 func TestNormalizeTack2AIImportedModel(t *testing.T) {
 	channel := SystemChannelExportChannel{Name: "源点动力", BaseURL: "https://ai.tack2ai.cn"}
 	item := SystemChannelExportModel{ChannelModelRequest: ChannelModelRequest{ModelKey: "wan3", Capability: "video", Protocol: "wan3", ProtocolRelease: "old-release"}}

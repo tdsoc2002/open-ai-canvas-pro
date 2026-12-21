@@ -214,6 +214,9 @@ func tack2AIExportProtocol(capability, protocol, modelKey string) (string, strin
 		}
 	case "video":
 		target = "tack2ai-video"
+		if protocol == tack2aiSeedanceTDProtocol {
+			target = tack2aiSeedanceTDProtocol
+		}
 	case "audio":
 		target = tack2aiAudioProtocol
 		if protocol == tack2aiAudioTaskProtocol {
