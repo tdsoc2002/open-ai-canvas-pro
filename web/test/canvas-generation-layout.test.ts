@@ -8,6 +8,19 @@ function node(id: string, x: number, y: number, width = 340, height = 240): Canv
 }
 
 describe("findAvailableGenerationGroupPosition", () => {
+    test("连续在同一视口中心添加节点时保留第一个位置，后续使用最近空位", () => {
+        const nodes: CanvasNodeData[] = [];
+        for (let i = 0; i < 4; i++) {
+            const next = node(String(i), -190, -140, 380, 280);
+            next.position = findAvailableGenerationGroupPosition(nodes, next.position, next);
+            for (const other of nodes) {
+                expect(Math.abs(other.position.x - next.position.x) >= next.width || Math.abs(other.position.y - next.position.y) >= next.height).toBe(true);
+            }
+            nodes.push(next);
+        }
+        expect(nodes[0]?.position).toEqual({ x: -190, y: -140 });
+    });
+
     test("已有存储标识但预览未恢复的媒体不能当作空节点覆盖", () => {
         expect(canGenerateImageInPlace({ ...node("stored", 0, 0), metadata: { storageKey: "resource:image" } })).toBe(false);
         expect(canGenerateMediaInPlace({ ...node("video", 0, 0), type: CanvasNodeType.Video, metadata: { storageKey: "resource:video" } }, CanvasNodeType.Video)).toBe(false);

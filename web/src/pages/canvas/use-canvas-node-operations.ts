@@ -22,6 +22,7 @@ import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { useUserStore } from "@/stores/use-user-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { withNewNodePreferences } from "@/lib/canvas/canvas-generation-preferences";
+import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 
 type CanvasClipboard = {
     scope: string;
@@ -164,6 +165,7 @@ export function useCanvasNodeOperations({
             }
             const metadata = type === CanvasNodeType.Drawing ? { drawingEngine: defaultDrawingEngine } : undefined;
             const node = withNewNodePreferences(createCanvasNode(type, position || getCanvasCenter(), metadata), config);
+            if (!position) node.position = findAvailableGenerationGroupPosition(nodesRef.current, node.position, node);
             commitNodes([...nodesRef.current, node]);
             selectNodes(new Set([node.id]));
             if (type === CanvasNodeType.Script) setDialogNodeId(null);
@@ -200,6 +202,7 @@ export function useCanvasNodeOperations({
             folder.title = linked?.title || translate("canvasPage.nodeOps.myFiles");
             folder.width = FOLDER_COLLAPSED_WIDTH;
             folder.height = FOLDER_COLLAPSED_HEIGHT;
+            if (!position) folder.position = findAvailableGenerationGroupPosition(nodesRef.current, folder.position, folder);
             commitNodes([...nodesRef.current, folder]);
             selectNodes(new Set([folder.id]));
             message.success(linked ? translate("canvasPage.nodeOps.assetFolderPlaced") : translate("canvasPage.nodeOps.folderCreated"));
