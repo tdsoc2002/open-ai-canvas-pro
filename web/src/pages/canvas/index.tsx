@@ -1,6 +1,10 @@
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { nanoid } from "nanoid";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
+import { localForageStorageForScope } from "@/lib/localforage-storage";
+import { assertCanvasPayloadFits } from "@/lib/canvas/canvas-payload-size";
+import { fingerprintCanvasImport, parseCanvasImport, remapImportedProject } from "@/lib/canvas/canvas-import";
 import { useTeamCanvasCosts } from "./use-team-canvas-costs";
-import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,27 +19,22 @@ import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
 
 import { readZip } from "@/lib/zip";
-import { setMediaBlob } from "@/services/file-storage";
-import { setImageBlob } from "@/services/image-storage";
+import { importCanvasFiles, registerImportedCanvasAssets } from "@/services/canvas-import-files";
 import { CanvasFolderCard } from "@/components/canvas/canvas-folder-card";
 import { CanvasHistoryDrawer } from "@/components/canvas/canvas-history-drawer";
-import type { CanvasExportFile } from "@/types/canvas-export";
-import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { flushAssetStorePersistence } from "@/stores/use-asset-store";
+import { CanvasNodeType } from "@/types/canvas";
 import { canvasDraftNavigationState, flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
-import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
 import { saveCanvasDrawing, type CanvasDrawingRenderDraft } from "@/lib/canvas/canvas-drawing-storage";
-import { hasRemoteUserDataSyncSession, loadCanvasProjectForEditing, saveRemoteUserDataNow, scheduleRemoteUserDataSync } from "@/services/user-data-sync";
+import { hasRemoteUserDataSyncSession, isRetryableRemoteSyncError, loadCanvasProjectForEditing, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { canvasLibraryFolders, listRemoteCanvasProjectsPage, type CanvasLibraryFolder, type CanvasLibrarySummary } from "@/services/api/user-data";
 import { useUserStore } from "@/stores/use-user-store";
 import { listProjects } from "@/services/api/projects";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
 import { canvasFolderQuery } from "@/hooks/use-recent-canvas-projects";
-import { resourceFileUrl, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
-import { primeResourceBlobCache } from "@/services/resource-blob-cache";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
-import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { CANVAS_LIBRARY_DRAG_TYPE, CanvasLibraryFolderCard, CanvasLibraryFolderDialog, type CanvasFolderAction } from "./canvas-library-folders";
@@ -49,10 +48,13 @@ export default function CanvasPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const inputRef = useRef<HTMLInputElement>(null);
+    const [importing, setImporting] = useState(false);
     const autoOpenRef = useRef(false);
     const [keyword, setKeyword] = useState("");
     const [sort, setSort] = useState<"updated" | "name" | "nodes">("updated");
-    const [projectFilter, setProjectFilter] = useState("all");
+    const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled) && !workspaceTeamId;
+    const [selectedProjectFilter, setProjectFilter] = useState("all");
+    const projectFilter = shortDramaEnabled ? selectedProjectFilter : "all";
     const loadMoreRef = useRef<HTMLDivElement>(null);
     const [loadedProjectCount, setLoadedProjectCount] = useState(50);
     const [openingProjectId, setOpeningProjectId] = useState("");
@@ -128,7 +130,7 @@ export default function CanvasPage() {
     const [historyOpen, setHistoryOpen] = useState(false);
     const [associationOpen, setAssociationOpen] = useState(false);
     const [associationProjectId, setAssociationProjectId] = useState("");
-    const projectQuery = useQuery({ queryKey: ["projects"], queryFn: () => listProjects(), enabled: !workspaceTeamId });
+    const projectQuery = useQuery({ queryKey: ["projects"], queryFn: () => listProjects(), enabled: shortDramaEnabled });
 
     const agentMode = mode === "new" || mode === "recent" || mode === "choose";
     const handoffMode = mode === "handoff";
@@ -227,9 +229,11 @@ export default function CanvasPage() {
     };
     const exportSelected = async () => {
         try {
+            const session = captureUserSession();
             const selected = [];
             for (const id of selectedIds) {
                 const project = await loadCanvasProjectForEditing(id);
+                assertCurrentUserSession(session);
                 if (!project) throw new Error("画布不存在，无法导出");
                 selected.push(project);
             }
@@ -239,35 +243,51 @@ export default function CanvasPage() {
         }
     };
     const importCanvas = async (file?: File) => {
-        if (!file) return;
+        if (!file || importing) return;
+        setImporting(true);
         const hideLoading = message.loading({ content: "正在解压并准备导入画布...", duration: 0 });
         try {
+            const session = captureUserSession();
             const zip = await readZip(file);
             const projectFile = zip.get("projects.json");
             if (!projectFile) throw new Error("缺少 projects.json 元数据文件");
-            const data = JSON.parse(await projectFile.text()) as CanvasExportFile;
-            if (!Array.isArray(data.projects)) throw new Error("projects.json 中缺少画布列表");
-            for (const item of data.projects) {
-                item.project = migrateCanvasNodeModel(item.project);
-                if (!Array.isArray(item.files)) throw new Error(`画布「${item.project?.title || "未命名画布"}」的媒体清单无效`);
-                const missing = item.files.find((entry) => !zip.get(entry.path));
-                if (missing) throw new Error(`压缩包缺少媒体文件：${missing.path}`);
-            }
+            const data = parseCanvasImport(await projectFile.text(), zip);
+            assertCurrentUserSession(session);
             const remoteSyncEnabled = hasRemoteUserDataSyncSession();
             // 源画布所属项目可能属于其他账号或已被删除，项目素材关联会直接拒绝；不属于当前账号时按自由画布导入。
-            const ownedProjectIds = !workspaceTeamId && remoteSyncEnabled && data.projects.some((item) => item.project?.projectId) ? new Set((await listProjects()).projects.map(({ project }) => project.id)) : new Set<string>();
+            const ownedProjectIds = shortDramaEnabled && remoteSyncEnabled && data.projects.some((item) => item.project?.projectId) ? new Set((await listProjects()).projects.map(({ project }) => project.id)) : new Set<string>();
+            const storage = localForageStorageForScope(session.scope);
+            const archive = remoteSyncEnabled ? await fingerprintCanvasImport(zip, session.signal) : undefined;
+            const stored = archive ? await storage.getItem(archive.key) : null;
+            const checkpoint: unknown = stored && JSON.parse(stored);
+            const ids: string[] = Array.isArray(checkpoint) && checkpoint.every((id) => typeof id === "string") ? checkpoint : [];
+            const existing = (id: string) => useCanvasStore.getState().openProject(id);
+            assertCurrentUserSession(session);
+            // 只续传未完成的包。上一次已全部确认后再次选择文件，用户仍然可以创建新副本。
+            if (ids.length === data.projects.length && ids.every((id) => existing(id)?.revision)) ids.length = 0;
             hideLoading();
-            let remoteSyncWarning: unknown;
+            let remoteSyncPending = false;
+            let linksPending = false;
+            const syncImport = async (id: string) => {
+                try {
+                    await saveRemoteUserDataNow(id);
+                } catch (error) {
+                    assertCurrentUserSession(session);
+                    if (!isRetryableRemoteSyncError(error)) throw error;
+                    remoteSyncPending = true;
+                }
+            };
 
-            for (const item of data.projects) {
+            for (const [index, item] of data.projects.entries()) {
+                assertCurrentUserSession(session);
+                const prior = ids[index] && existing(ids[index]);
+                if (prior) {
+                    if (!prior.revision) await syncImport(prior.id);
+                    continue;
+                }
                 const totalFiles = item.files.length;
                 const domainProjectId = item.project.projectId && ownedProjectIds.has(item.project.projectId) ? item.project.projectId : undefined;
-                const importedProjectId = importProject({
-                    ...item.project,
-                    projectId: domainProjectId,
-                    title: item.project.title || "导入画布",
-                    nodes: item.project.nodes || [],
-                });
+                const importedProjectId = nanoid();
 
                 if (totalFiles > 0) {
                     useSyncProgressStore.getState().setProjectProgress(importedProjectId, {
@@ -280,135 +300,12 @@ export default function CanvasPage() {
                 }
 
                 try {
-                    const storageKeyMap = new Map<string, { storageKey: string; url: string }>();
-                    const concurrency = 4;
-                    let fileIndex = 0;
-                    const workers = new Array(Math.min(item.files.length, concurrency)).fill(null).map(async () => {
-                        while (fileIndex < item.files.length) {
-                            const current = fileIndex++;
-                            const fileItem = item.files[current];
-                            const blob = zip.get(fileItem.path)!;
-                            const mime = fileItem.mimeType || blob.type || "image/png";
-                            const typedBlob = blob.type ? blob : blob.slice(0, blob.size, mime);
-                            const kind: "image" | "video" | "audio" | "file" = mime.startsWith("image/") ? "image" : mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "audio" : "file";
-
-                            try {
-                                const resource = await uploadResourceFile(typedBlob, kind, { fileName: fileItem.path.split("/").pop() });
-                                const newStorageKey = resourceStorageKey(resource.id);
-                                const newUrl = resourceFileUrl(resource.id);
-                                await primeResourceBlobCache(newStorageKey, typedBlob).catch(() => "");
-                                storageKeyMap.set(fileItem.storageKey, { storageKey: newStorageKey, url: newUrl });
-                            } catch (uploadErr) {
-                                console.warn("上传资源到后端失败，降级保存本地", uploadErr);
-                                const localUrl = await (fileItem.storageKey.startsWith("image:") ? setImageBlob(fileItem.storageKey, typedBlob) : setMediaBlob(fileItem.storageKey, typedBlob));
-                                if (localUrl) {
-                                    storageKeyMap.set(fileItem.storageKey, { storageKey: fileItem.storageKey, url: localUrl });
-                                }
-                            } finally {
-                                useSyncProgressStore.getState().incrementProjectCompleted(importedProjectId);
-                            }
-                        }
-                    });
-                    await Promise.all(workers);
-
-                    const drawingEngineById = new Map((item.drawingDocuments || []).map((document) => [document.drawingId, document.engine || "tldraw"]));
-                    const remapNodeMedia = (node: CanvasNodeData): CanvasNodeData => {
-                        const oldKey = node.metadata?.storageKey;
-                        const mapped = oldKey ? storageKeyMap.get(oldKey) : undefined;
-                        const isDeadBlob = (val?: string) => typeof val === "string" && val.startsWith("blob:");
-                        const nextStorageKey = mapped ? mapped.storageKey : oldKey && !isDeadBlob(oldKey) ? oldKey : undefined;
-                        const content = mapped ? mapped.url : isDeadBlob(node.metadata?.content) ? "" : node.metadata?.content;
-                        const previewContent = mapped ? mapped.url : isDeadBlob(node.metadata?.previewContent) ? "" : node.metadata?.previewContent;
-                        const isMedia = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio;
-                        // 包内媒体已重新写入当前账号，节点是导入副本：与复制节点一致，不继承源画布的任务绑定和素材 ID。
-                        // 否则素材登记会把它当作未加载的受管生成结果拒绝，或去读取当前账号无权访问的旧素材，整次导入失败。
-                        let baseMetadata = node.metadata;
-                        if (mapped && isMedia) {
-                            baseMetadata = resetGenerationTaskMetadata(node.metadata, "success");
-                            delete baseMetadata.assetId;
-                        }
-                        return {
-                            ...node,
-                            metadata: {
-                                ...baseMetadata,
-                                ...(nextStorageKey !== undefined ? { storageKey: nextStorageKey } : {}),
-                                ...(content !== undefined ? { content } : {}),
-                                ...(previewContent !== undefined ? { previewContent } : {}),
-                                drawingEngine: node.type === "drawing" && node.metadata?.drawingId ? drawingEngineById.get(node.metadata.drawingId) || node.metadata.drawingEngine || "tldraw" : node.metadata?.drawingEngine,
-                            },
-                        };
-                    };
-
-                    let remappedNodes = (item.project.nodes || []).map(remapNodeMedia);
-                    let remappedTimeline = item.project.timeline
-                        ? {
-                              ...item.project.timeline,
-                              clips: item.project.timeline.clips.map((clip) => {
-                                  const directMedia = clip.directMedia;
-                                  if (!directMedia?.storageKey) return clip;
-                                  const mapped = storageKeyMap.get(directMedia.storageKey);
-                                  return mapped
-                                      ? {
-                                            ...clip,
-                                            // 旧素材不引用新资源，保留会被后端判为素材与资源不匹配；清空后由下方重新登记。
-                                            directMedia: {
-                                                ...directMedia,
-                                                assetId: undefined,
-                                                storageKey: mapped.storageKey,
-                                                url: mapped.url,
-                                                dataUrl: directMedia.dataUrl ? mapped.url : directMedia.dataUrl,
-                                                content: directMedia.content ? mapped.url : directMedia.content,
-                                            },
-                                        }
-                                      : clip;
-                              }),
-                          }
-                        : undefined;
-                    updateProject(importedProjectId, { nodes: remappedNodes, timeline: remappedTimeline });
-
-                    const assetIdByStorageKey = new Map<string, string>();
-                    for (let index = 0; index < remappedNodes.length; index += 1) {
-                        const node = remappedNodes[index];
-                        const isMedia = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio;
-                        if (!isMedia || !node.metadata?.content) continue;
-                        const storageKey = node.metadata.storageKey || "";
-                        let assetId = storageKey ? assetIdByStorageKey.get(storageKey) : undefined;
-                        if (!assetId) {
-                            const result = await ensureCanvasNodeAsset({ canvasId: importedProjectId, domainProjectId, node, source: "canvas-upload" });
-                            assetId = result.assetId;
-                            if (storageKey) assetIdByStorageKey.set(storageKey, assetId);
-                        }
-                        remappedNodes[index] = { ...node, metadata: { ...node.metadata, assetId } };
-                    }
-                    if (remappedTimeline) {
-                        const clips: typeof remappedTimeline.clips = [];
-                        for (const clip of remappedTimeline.clips) {
-                            const media = clip.directMedia;
-                            const content = media?.url || media?.dataUrl || media?.content || "";
-                            if (!media || media.assetId || !media.storageKey || !content || media.kind === "text") {
-                                clips.push(clip);
-                                continue;
-                            }
-                            let assetId = assetIdByStorageKey.get(media.storageKey);
-                            if (!assetId) {
-                                const type = media.kind === "audio" ? CanvasNodeType.Audio : media.kind === "video" ? CanvasNodeType.Video : CanvasNodeType.Image;
-                                const node: CanvasNodeData = {
-                                    id: media.id,
-                                    type,
-                                    title: media.title,
-                                    position: { x: 0, y: 0 },
-                                    width: media.width || 320,
-                                    height: media.height || (type === CanvasNodeType.Audio ? 120 : 240),
-                                    metadata: { content, storageKey: media.storageKey, naturalWidth: media.width, naturalHeight: media.height, durationMs: media.durationMs, bytes: media.bytes, mimeType: media.mimeType },
-                                };
-                                const result = await ensureCanvasNodeAsset({ canvasId: importedProjectId, domainProjectId, node, source: "canvas-upload" });
-                                assetId = result.assetId;
-                                assetIdByStorageKey.set(media.storageKey, assetId);
-                            }
-                            clips.push({ ...clip, directMedia: { ...media, assetId } });
-                        }
-                        remappedTimeline = { ...remappedTimeline, clips };
-                    }
+                    const resources = await importCanvasFiles(item.files, zip, session, archive?.files, () => useSyncProgressStore.getState().incrementProjectCompleted(importedProjectId));
+                    assertCurrentUserSession(session);
+                    const prepared = remapImportedProject(item, resources);
+                    const registered = await registerImportedCanvasAssets(prepared, importedProjectId, domainProjectId, session);
+                    assertCurrentUserSession(session);
+                    linksPending ||= registered.linksPending;
                     const drawings = new Map(
                         await Promise.all(
                             (item.drawingDocuments || []).map(async (document) => {
@@ -449,27 +346,31 @@ export default function CanvasPage() {
                             }),
                         ),
                     );
-                    remappedNodes = remappedNodes.map((node) => {
+                    const remappedNodes = registered.nodes.map((node) => {
                         if (node.type !== "drawing" || !node.metadata?.drawingId) return node;
                         const saved = drawings.get(node.metadata.drawingId);
                         return saved ? { ...node, metadata: { ...node.metadata, drawingDocument: saved.drawingDocument, drawingRevision: saved.revision, drawingUpdatedAt: saved.updatedAt } } : node;
                     });
-                    updateProject(importedProjectId, { nodes: remappedNodes, timeline: remappedTimeline });
+                    assertCurrentUserSession(session);
+                    // 首次暴露给自动同步的快照就必须只包含当前账号的原件与素材。
+                    const ready = { ...prepared, projectId: domainProjectId, nodes: remappedNodes, timeline: registered.timeline };
+                    assertCanvasPayloadFits(ready);
+                    importProject(ready, importedProjectId);
 
                     useSyncProgressStore.getState().setProjectProgress(importedProjectId, {
                         phase: "saving",
                         message: remoteSyncEnabled ? "正在保存画布结构" : "正在保存本地画布",
                     });
-                    if (remoteSyncEnabled) {
-                        try {
-                            await saveRemoteUserDataNow(importedProjectId);
-                        } catch (syncError) {
-                            remoteSyncWarning ||= syncError;
-                            scheduleRemoteUserDataSync();
-                            console.warn("导入画布云端同步失败，等待自动重试", syncError);
-                        }
+                    if (archive) {
+                        await Promise.all([flushAssetStorePersistence(), flushCanvasStorePersistence()]);
+                        assertCurrentUserSession(session);
+                        ids[index] = importedProjectId;
+                        await storage.setItem(archive.key, JSON.stringify(ids));
+                        assertCurrentUserSession(session);
+                        await syncImport(importedProjectId);
                     }
                 } catch (error) {
+                    assertCurrentUserSession(session);
                     useSyncProgressStore.getState().setProjectProgress(importedProjectId, {
                         phase: "error",
                         message: error instanceof Error ? error.message : "画布导入未完成",
@@ -480,9 +381,11 @@ export default function CanvasPage() {
                 }
             }
 
-            if (!remoteSyncEnabled) await flushCanvasStorePersistence();
-            if (remoteSyncWarning) {
-                message.warning(`已导入 ${data.projects.length} 个画布，云端同步未完成，将自动重试`);
+            if (!remoteSyncEnabled) await Promise.all([flushAssetStorePersistence(), flushCanvasStorePersistence()]);
+            if (archive && !remoteSyncPending) await storage.removeItem(archive.key);
+            assertCurrentUserSession(session);
+            if (remoteSyncPending || linksPending) {
+                message.warning(`已在本机保存 ${data.projects.length} 个画布，云端同步未完成，将自动重试，无需重复导入`);
             } else {
                 message.success(remoteSyncEnabled ? `已导入 ${data.projects.length} 个画布并完成云端同步` : `已导入 ${data.projects.length} 个画布并保存到本地`);
             }
@@ -491,6 +394,7 @@ export default function CanvasPage() {
             console.error("导入画布失败", error);
             message.error(error instanceof Error ? `导入失败：${error.message}` : "导入失败，请选择有效的画布压缩包");
         } finally {
+            setImporting(false);
             if (inputRef.current) inputRef.current.value = "";
         }
     };
@@ -542,7 +446,7 @@ export default function CanvasPage() {
                                 新建画布
                             </Button>
                             {!folderId && (
-                                <Button disabled={!hydrated} icon={<FileUp />} onClick={() => inputRef.current?.click()}>
+                                <Button disabled={!hydrated} loading={importing} icon={<FileUp />} onClick={() => inputRef.current?.click()}>
                                     导入
                                 </Button>
                             )}
@@ -550,7 +454,7 @@ export default function CanvasPage() {
                     }
                 >
                     <ListSearchInput value={keyword} placeholder={folderId ? "搜索此文件夹" : userId ? "搜索画布或文件夹" : "搜索画布"} aria-label={folderId ? "搜索此文件夹" : "搜索画布"} onValueChange={setKeyword} />
-                    {!workspaceTeamId && (
+                    {shortDramaEnabled && (
                         <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "canvas-list-project-menu" }} menu={{ items: projectFilterItems, selectedKeys: [projectFilter], onClick: ({ key }) => setProjectFilter(String(key)) }}>
                             <Button className="canvas-list-project-filter" icon={<SlidersHorizontal />} aria-label="按所属项目筛选" title={projectFilterLabel}>
                                 <span className="truncate">{projectFilterLabel}</span>
@@ -582,7 +486,7 @@ export default function CanvasPage() {
                                 移动到文件夹
                             </Button>
                         )}
-                        {!workspaceTeamId && (
+                        {shortDramaEnabled && (
                             <Button
                                 size="small"
                                 disabled={!hydrated || projectQuery.isLoading}
@@ -594,7 +498,7 @@ export default function CanvasPage() {
                                 加入项目
                             </Button>
                         )}
-                        {selectedProjects.some((project) => project.projectId) ? (
+                        {shortDramaEnabled && selectedProjects.some((project) => project.projectId) ? (
                             <Button
                                 size="small"
                                 disabled={!hydrated}
@@ -704,7 +608,7 @@ export default function CanvasPage() {
             <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />
             <AppModal
                 title="加入项目"
-                open={associationOpen}
+                open={shortDramaEnabled && associationOpen}
                 width={440}
                 okText="保存关联"
                 cancelText="取消"

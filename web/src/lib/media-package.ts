@@ -1,6 +1,7 @@
 import { createZip } from "@/lib/zip";
 import { getImageBlob } from "@/services/image-storage";
 import { getMediaBlob } from "@/services/file-storage";
+import { resourceIdFromFileUrl, resourceStorageKey } from "@/services/api/resources";
 import type { CanvasExportAsset } from "@/types/canvas-export";
 
 /** UTF-8 percent encoding keeps distinct storage IDs distinct inside an archive. */
@@ -39,6 +40,16 @@ export class MediaPackage {
     }
 }
 
+// 时间线直连素材可以仅有文件 URL。导出清单和导入重绑须识别同一个原件。
+export function archiveMediaStorageKey(record: Record<string, unknown>) {
+    if (typeof record.storageKey === "string" && record.storageKey) return record.storageKey;
+    if (record.kind !== "image" && record.kind !== "video" && record.kind !== "audio") return;
+    const id = resourceIdFromFileUrl(record.url || record.dataUrl || record.content);
+    return id && resourceStorageKey(id);
+}
+
+export const archiveReferenceKeyFields = new Set(["resourceKey", "previewStorageKey", "drawingPreviewStorageKey"]);
+
 export function referencedStorageKeys(root: unknown): Set<string> {
     const result = new Set<string>();
     const visited = new Set<object>();
@@ -47,8 +58,10 @@ export function referencedStorageKeys(root: unknown): Set<string> {
         const item = queue.pop();
         if (item === null || typeof item !== "object" || visited.has(item)) continue;
         visited.add(item);
+        const key = archiveMediaStorageKey(item as Record<string, unknown>);
+        if (key?.includes(":")) result.add(key);
         for (const [name, child] of Object.entries(item)) {
-            if (name === "storageKey" && typeof child === "string" && child.includes(":")) result.add(child);
+            if (archiveReferenceKeyFields.has(name) && typeof child === "string" && child.includes(":")) result.add(child);
             else if (child && typeof child === "object") queue.push(child);
         }
     }
