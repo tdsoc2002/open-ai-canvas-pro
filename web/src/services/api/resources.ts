@@ -778,10 +778,18 @@ export function playbackVariantUrl(id: string) {
     return `${base}/resources/${encodeURIComponent(id)}/file?variant=playback`;
 }
 
-export async function getResourceBlob(storageKey: string, purpose: ResourceAccessPurpose = "browser-process") {
+export function resourceOriginalFallbackUrl(id: string) {
+    return resourceFileUrl(id) + "?download=1&fallback=1";
+}
+
+export async function getResourceBlob(storageKey: string, purpose: ResourceAccessPurpose = "browser-process", options?: { imageDownload?: boolean; signal?: AbortSignal }) {
     const id = resourceIdFromStorageKey(storageKey);
     if (!id) return null;
+    const scope = getActiveUserScope();
+    const generation = accessGeneration;
+    options?.signal?.throwIfAborted();
     const access = await getResourceAccess(storageKey, purpose);
+    assertResourceRequestCurrent(generation, scope);
     const resolvedUrl = resolveResourceAccessURL(access.url);
     const isPublicSigned = access.url.includes("/public/resources/");
     // CDN/origin/public-signed URLs carry their own authorization and must not
@@ -790,9 +798,26 @@ export async function getResourceBlob(storageKey: string, purpose: ResourceAcces
     // so both browsers and edge caches can reuse them safely.
     const credentials = !isPublicSigned && (access.delivery === "platform-local" || access.delivery === "platform-proxy") ? "include" : "omit";
     const cacheMode: RequestCache = isPublicSigned || credentials === "omit" ? "default" : "no-store";
-    const response = await fetch(resolvedUrl, { credentials, mode: "cors", cache: cacheMode, signal: AbortSignal.timeout(60_000) });
-    if (!response.ok) throw new Error(`资源读取失败（${response.status}）`);
-    return response.blob();
+    const timeout = AbortSignal.timeout(60_000);
+    const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    try {
+        const response = await fetch(resolvedUrl, { credentials, mode: "cors", cache: cacheMode, signal });
+        if (!response.ok) throw new Error(`资源读取失败（${response.status}）`);
+        const blob = await response.blob();
+        assertResourceRequestCurrent(generation, scope);
+        return blob;
+    } catch (error) {
+        // 仅在用户下载图片副本、直连原件被浏览器拒读或断流时使用工作区的授权备用下载。
+        if (!options?.imageDownload || purpose !== "browser-process" || isPublicSigned || credentials !== "omit" || !(error instanceof TypeError)) throw error;
+        signal.throwIfAborted();
+        assertResourceRequestCurrent(generation, scope);
+        const response = await fetch(resourceOriginalFallbackUrl(id), { credentials: "include", cache: "no-store", redirect: "error", signal, referrerPolicy: "no-referrer" });
+        if (response.status !== 200) throw new Error(`图片原件下载失败（${response.status}）`);
+        const blob = await response.blob();
+        assertResourceRequestCurrent(generation, scope);
+        if (!blob.size || !blob.type.startsWith("image/")) throw new Error("未能读取有效的图片原件");
+        return blob;
+    }
 }
 
 function extensionFromMime(mimeType: string, kind: string) {

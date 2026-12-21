@@ -2,7 +2,7 @@ import { useState } from "react";
 import { App, Button } from "antd";
 import { useTranslation } from "react-i18next";
 import { Download } from "@/components/ui/icons";
-import { resourceFileUrl } from "@/services/api/resources";
+import { resourceOriginalFallbackUrl } from "@/services/api/resources";
 import { downloadTaskOriginal } from "@/services/task-original-download";
 
 export function TaskOriginalDownload({ resourceId, number }: { resourceId: string; number?: number }) {
@@ -26,7 +26,7 @@ export function TaskOriginalDownload({ resourceId, number }: { resourceId: strin
                 {t("library.tasks.detail.downloadOriginal")}
                 {number === undefined ? "" : ` ${number}`}
             </Button>
-            <Button type="link" href={resourceFileUrl(resourceId) + "?download=1&fallback=1"} download>
+            <Button type="link" href={resourceOriginalFallbackUrl(resourceId)} download>
                 {t("library.tasks.detail.fallbackDownload")}
                 {number === undefined ? "" : ` ${number}`}
             </Button>

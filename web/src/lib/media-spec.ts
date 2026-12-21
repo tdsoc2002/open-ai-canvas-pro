@@ -106,6 +106,16 @@ export function mediaFormatLabel(mimeType?: string) {
     return /^[a-z0-9]{2,5}$/.test(subtype) ? subtype.toUpperCase() : normalized;
 }
 
+/** 下载原件只接受具体媒体类型；OGG 视频与音频使用不同扩展名。 */
+export function mediaDownloadExtension(mimeType?: string | null) {
+    const mime = mimeType?.split(";", 1)[0].trim().toLowerCase();
+    if (!mime) return undefined;
+    const subtype = mime.match(/^(?:image|video|audio)\/([a-z0-9][a-z0-9.+-]*)$/)?.[1];
+    if (!subtype) return undefined;
+    if (mime === "video/ogg") return "ogv";
+    return MIME_FORMAT_LABELS[mime]?.toLowerCase() ?? subtype;
+}
+
 export function isLosslessAudioMimeType(mimeType?: string) {
     return ["WAV", "FLAC", "AIFF"].includes(mediaFormatLabel(mimeType));
 }

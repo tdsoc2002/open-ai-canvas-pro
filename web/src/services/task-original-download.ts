@@ -1,5 +1,6 @@
+import { mediaDownloadExtension } from "@/lib/media-spec";
 import { assertCurrentUserSession, captureUserSession, getActiveUserScope } from "@/lib/user-scope";
-import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
+import { resourceOriginalFallbackUrl, resourceStorageKey } from "@/services/api/resources";
 import { resolveBrowserMediaDownloadHref, startBrowserDownload } from "@/services/browser-download";
 
 type Destination = { createWritable(): Promise<WritableStream<Uint8Array>> };
@@ -11,7 +12,7 @@ export async function downloadTaskOriginal(resourceId: string) {
         assertCurrentUserSession(session);
         if (session.scope !== getActiveUserScope()) throw new DOMException("Workspace changed", "AbortError");
     };
-    const fallback = resourceFileUrl(resourceId) + "?download=1&fallback=1";
+    const fallback = resourceOriginalFallbackUrl(resourceId);
     const picker = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker;
     let destination: Destination | undefined;
     const transfer = async (href: string, origin: boolean) => {
@@ -24,9 +25,9 @@ export async function downloadTaskOriginal(resourceId: string) {
         } finally {
             clearTimeout(timer);
         }
-        const mime = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() ?? "";
+        const extension = mediaDownloadExtension(response.headers.get("Content-Type"));
         const length = response.headers.get("Content-Length");
-        if (response.status !== 200 || length === "0" || !/^(image|video)\/[a-z0-9.+-]+$/.test(mime)) {
+        if (response.status !== 200 || length === "0" || !extension) {
             await response.body?.cancel();
             throw new Error("Original unavailable");
         }
@@ -38,7 +39,7 @@ export async function downloadTaskOriginal(resourceId: string) {
         if (!response.body) throw new Error("Missing original");
         if (!destination) {
             try {
-                destination = await picker.call(window, { suggestedName: resourceId + "." + mime.split("/")[1].replace("jpeg", "jpg") });
+                destination = await picker.call(window, { suggestedName: resourceId + "." + extension });
             } catch (error) {
                 await response.body.cancel();
                 if (error instanceof DOMException && error.name === "SecurityError") {
