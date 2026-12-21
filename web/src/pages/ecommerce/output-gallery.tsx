@@ -12,6 +12,7 @@ import { imageTypes, labelOf } from "./catalog";
 import { commerceCanvasAspect } from "./canvas-layout";
 import { CommerceGeneratingArtwork, CommerceResultImage } from "./result-image";
 import { SingleImageEditor, imageResultAsset } from "./result-gallery";
+import { canRetryGenerationTask } from "@/lib/generation-task-display";
 import "./output-gallery.css";
 
 type OutputImage = { image: EcommercePlanImage; index: number; task?: GenerationTask; src?: string; assetId?: string; resourceId?: string };
@@ -323,9 +324,9 @@ function OutputCard({
             {image.copy ? <p className="commerce-output-card-copy">{image.copy}</p> : null}
             {issues?.length ? <p className="commerce-output-issue">需要检查：{issues.join("；")}</p> : null}
             <footer>
-                {failed ? (
+                {canRetryGenerationTask(task) ? (
                     <Button size="small" onClick={onRetry}>
-                        {task!.canRecoverMedia ? "重新保存" : "重试"}
+                        {task?.canRecoverMedia ? "重新保存" : "重试"}
                     </Button>
                 ) : null}
                 <Button size="small" type="text" icon={<RotateCcw size={14} />} onClick={onEdit}>

@@ -1,4 +1,5 @@
 import { createClientUUID } from "@/lib/client-id";
+import { canRetryGenerationTask } from "@/lib/generation-task-display";
 import { formatCreditQuote } from "@/lib/credit-format";
 import { App, Button, Input, Select } from "antd";
 import { AlertCircle, ArrowDownToLine, ChevronDown, Clapperboard, History as HistoryIcon, Image as ImageIcon, Lightbulb as LightbulbIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "@/components/ui/icons";
@@ -593,6 +594,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
             setDraft(mergeCanvasModels(mergeReferences(nextDraft)));
             setPlan(nextPlan);
             setTasks({});
+            setSelectedExportIds(new Set());
             setSubmittedDraft(restoreSubmittedCommerceRequest(saved, nextPlan, useCache ? compatibleCache.submittedDraft : undefined));
             const submittedFingerprint = saved && sessionStorage.getItem(`ecommerce-composer-submitted:${scope}:${saved.id}`);
             if (submittedFingerprint && submittedFingerprint === composerFingerprint(nextDraft)) clearSubmittedComposer(nextDraft, true);
@@ -664,10 +666,29 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     useEffect(() => {
         if (plan?.images.length && plan.images.every((image) => image.id.startsWith("direct-"))) setCreationMode("direct");
     }, [plan]);
+    const imageSubscriptions = useRef(new Map<string, () => void>());
     useEffect(() => {
-        if (!taskIds.length) return;
-        return subscribeGenerationTasks(taskIds, (task) => setTasks((current) => ({ ...current, [task.id]: mergeTaskAssets(task, current[task.id]) })));
-    }, [taskIds.join("|")]);
+        // 终态订阅不再轮询。同一 ID 重试时，只为重新排队的图片建立新订阅。
+        const active = new Set(taskIds.filter((id) => !tasks[id] || !terminal(tasks[id].status)));
+        const subscriptions = imageSubscriptions.current;
+        for (const [id, stop] of subscriptions) {
+            if (active.has(id)) continue;
+            stop();
+            subscriptions.delete(id);
+        }
+        for (const id of active) {
+            if (subscriptions.has(id)) continue;
+            const stop = subscribeGenerationTasks([id], (task) => setTasks((current) => ({ ...current, [task.id]: mergeTaskAssets(task, current[task.id]) })));
+            subscriptions.set(id, stop);
+        }
+    }, [taskIds, tasks]);
+    useEffect(() => {
+        const subscriptions = imageSubscriptions.current;
+        return () => {
+            for (const stop of subscriptions.values()) stop();
+            subscriptions.clear();
+        };
+    }, []);
     useEffect(() => {
         for (const id of taskIds) {
             const task = tasks[id];
@@ -1554,43 +1575,17 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         }
     };
     const retryImage = async (image: EcommercePlanImage) => {
-        if (!image.taskId || !projectRef.current || !plan) return;
-        if (!session.beginSubmission()) return;
-        const receiptKey = `ecommerce-retry:${projectRef.current.id}:${image.id}`;
+        if (!image.taskId || !projectRef.current || !plan || !canRetryGenerationTask(tasks[image.taskId]) || !session.beginSubmission()) return;
+        const recoverMedia = tasks[image.taskId].canRecoverMedia;
         setBusy(true);
         try {
-            // 作品已生成、只是保存失败时，重新保存原任务：不重新生成、不重复扣费，任务 ID 不变。
-            if (tasks[image.taskId]?.canRecoverMedia) {
-                const recovered = await recoverGenerationTaskMedia(image.taskId);
-                if (!isCurrent(session)) return;
-                setTasks((current) => ({ ...current, [recovered.id]: recovered }));
-                message.success("已重新开始保存，不会重新生成或扣费");
-                return;
-            }
-            const priorId = sessionStorage.getItem(receiptKey);
-            const task = priorId ? await queryGenerationTask(priorId) : await retryGenerationTask(image.taskId);
-            sessionStorage.setItem(receiptKey, task.id);
-            if (isCurrent(session)) setTasks((current) => ({ ...current, [task.id]: task }));
-            const target = image.roundId ? await ensureRoundTarget(image.id) : null;
-            if (image.roundId && !target) throw new Error("历史轮次已更新，请刷新后重试");
-            if (target) {
-                const updatedRound = await patchEcommerceRoundImage(projectRef.current.id, target.round.id, image.id, {
-                    version: target.round.version,
-                    image: { ...image, taskId: task.id, roundId: target.round.id },
-                });
-                applyRoundUpdate(updatedRound);
-            } else {
-                await save(
-                    draft,
-                    updateCommerceCanvasImage(plan, image.id, (entry) => ({ ...entry, taskId: task.id })),
-                );
-            }
-            sessionStorage.removeItem(receiptKey);
+            // 两个操作均沿用原任务 ID，不需要重写项目或把下一轮的本地输入保存到当前轮。
+            const task = recoverMedia ? await recoverGenerationTaskMedia(image.taskId) : await retryGenerationTask(image.taskId);
             if (!isCurrent(session)) return;
-            setPlan(updateCommerceCanvasImage(plan, image.id, (entry) => ({ ...entry, taskId: task.id })));
-            message.success("重试任务已提交");
+            setTasks((current) => ({ ...current, [task.id]: task }));
+            message.success(recoverMedia ? "已重新开始保存，不会重新生成或扣费" : "重试任务已提交");
         } catch (cause) {
-            if (isCurrent(session)) message.error(`重试提交状态未确认：${errorText(cause)}。请先查看创作历史，避免重复扣费。`);
+            if (isCurrent(session)) message.error(recoverMedia ? `重新保存失败：${errorText(cause)}` : `重试提交状态未确认：${errorText(cause)}。请先查看创作历史，避免重复扣费。`);
         } finally {
             session.endSubmission();
             if (isCurrent(session)) setBusy(false);
@@ -1939,10 +1934,17 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
           }
         : null;
     const pendingScreenCount = draft.referenceMode === "detail" && (!plan || plan.inputSignature !== commerceInputSignature(draft));
-    const agentEstimate = (quote?.agent || 0) + (quote?.vision || 0);
-    const estimate = pendingScreenCount || !quote || quote.imageTotal === null || (creationMode === "ai" && (quote.agent === null || quote.vision === null)) ? null : (creationMode === "direct" ? 0 : agentEstimate) + quote.imageTotal;
+    const estimateFor = (action: "quick" | "plan") => {
+        if (quote?.imageTotal == null) return null;
+        if (creationMode === "direct") return quote.imageTotal;
+        const vision = action === "plan" ? 0 : quote.vision;
+        if (quote.agent === null || vision === null) return null;
+        return quote.agent + vision + (pendingScreenCount ? 0 : quote.imageTotal);
+    };
+    const estimate = pendingScreenCount ? null : estimateFor("quick");
     const estimatedCost = estimate === null ? undefined : formatCreditQuote(estimate);
-    const confirmedCost = estimatedCost ?? (quote?.agent == null ? undefined : formatCreditQuote(agentEstimate));
+    const confirmedEstimate = estimateFor(confirmAction);
+    const confirmedCost = confirmedEstimate === null ? undefined : formatCreditQuote(confirmedEstimate);
     const confirmLabel = creationMode === "direct" ? "确认并出图" : confirmAction === "plan" ? "确认并策划" : "确认并开始";
     const startDirect = async () => {
         if (draft.imageType === "detail") {
@@ -2021,7 +2023,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                 message.error(adminModelIssue);
                 return;
             }
-            if (estimate === null && (creationMode === "direct" || quote?.agent == null)) {
+            if (estimateFor(action) === null) {
                 message.error("当前配置尚未完成服务端报价，请稍后重试");
                 return;
             }
@@ -2309,9 +2311,9 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                                     取消任务
                                                 </Button>
                                             ) : null}
-                                            {image.taskId && ["failed", "cancelled"].includes(tasks[image.taskId]?.status || "") ? (
+                                            {image.taskId && canRetryGenerationTask(tasks[image.taskId]) ? (
                                                 <Button size="small" type="text" disabled={busy} onClick={() => void retryImage(image)}>
-                                                    重试
+                                                    {tasks[image.taskId].canRecoverMedia ? "重新保存" : "重试"}
                                                 </Button>
                                             ) : null}
                                             <Button size="small" type="text" danger disabled={submitted > 0 || draft.imageType === "sku" || plan.images.length <= 1} onClick={() => resizePlan(plan.images.filter((entry) => entry.id !== image.id))}>
@@ -2374,6 +2376,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     />
                 </div>
                 <EcommerceOutputGallery
+                    key={session.id}
                     config={config}
                     draft={project ? projectDraft(project) : draft}
                     plan={plan}
@@ -2754,13 +2757,13 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     <span>下次不再弹出确认窗</span>
                 </label>
                 <div className="commerce-confirm-footer">
-                    <span>{estimatedCost === undefined ? "图片费用按识别屏数另行报价" : null}</span>
+                    <span>{pendingScreenCount ? "图片费用按识别屏数另行报价" : null}</span>
                     <Button onClick={() => setConfirmOpen(false)}>取消</Button>
                     <SubmitButton
-                        cost={confirmedCost !== undefined && estimatedCost === undefined ? `${confirmedCost} 起` : confirmedCost}
-                        label={confirmedCost === undefined ? confirmLabel : `${confirmLabel}（预估消耗 ${confirmedCost} 积分${estimatedCost === undefined ? "起" : ""}）`}
+                        cost={confirmedCost !== undefined && pendingScreenCount ? `${confirmedCost} 起` : confirmedCost}
+                        label={confirmedCost === undefined ? confirmLabel : `${confirmLabel}（预估消耗 ${confirmedCost} 积分${pendingScreenCount ? "起" : ""}）`}
                         onClick={() => beginConfirmedGeneration()}
-                        disabled={estimate === null && (creationMode === "direct" || quote?.agent == null)}
+                        disabled={confirmedEstimate === null}
                     >
                         {confirmLabel}
                     </SubmitButton>

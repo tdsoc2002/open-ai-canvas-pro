@@ -855,6 +855,98 @@ describe("真实电商页面生命周期", () => {
         expect(Array.from(host.querySelectorAll("button")).some((button) => button.textContent?.includes("推荐下一组视觉方向"))).toBe(true);
     });
 
+    for (const recoverMedia of [false, true]) {
+        test(`${recoverMedia ? "重新保存" : "重试"}失败商品图时恢复同一任务的监听，不覆盖新商品编辑`, async () => {
+            const image = { ...planImage("failed-image", "failed-task"), deliveryStatus: undefined };
+            const saved = project(draft);
+            saved.planJson = JSON.stringify({ inputSignature: commerceInputSignature(draft), productSummary: "商品", confirmedFacts: [], uncertainFacts: [], qualityChecks: [], visualStrategy: "方向", images: [image] });
+            projects.set(saved.id, saved);
+            const task: GenerationTask = { ...runningTask(image.taskId!), type: "canvas_image", status: "failed", error: "暂时中断", canRecoverMedia: recoverMedia };
+            tasks.set(task.id, task);
+            const subscriptions = taskApi.createGenerationTaskSubscriptionService({
+                queryTask: async (id) => structuredClone(tasks.get(id)!),
+                waitTask: async (id) => ({ ...tasks.get(id)!, status: "succeeded", outputs: [{ outputIndex: 0, materializedAssetId: "recovered-asset" }], resultJson: JSON.stringify({ images: [{ dataUrl: "/recovered.png" }] }) }),
+            });
+            spyOn(taskApi, "subscribeGenerationTasks").mockImplementation(subscriptions.subscribe);
+            const restart = async (id: string): Promise<GenerationTask> => {
+                const queued = { ...runningTask(id), type: "canvas_image", status: "queued" as const };
+                tasks.set(id, queued);
+                return queued;
+            };
+            const retry = spyOn(taskApi, "retryGenerationTask").mockImplementation(restart);
+            const recover = spyOn(taskApi, "recoverGenerationTaskMedia").mockImplementation(restart);
+            await render(`/ecommerce?project=${saved.id}`);
+            const card = () => host.querySelector('[data-ecommerce-image-id="failed-image"]')!;
+            expect(card().getAttribute("data-status")).toBe("failed");
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(productInput(), "待提交的另一商品");
+                productInput()!.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            const action = [...card().querySelectorAll("button")].find((entry) => entry.textContent?.replace(/\s/g, "") === (recoverMedia ? "重新保存" : "重试"))!;
+            await act(async () => {
+                action.click();
+                action.click();
+            });
+            expect(retry).toHaveBeenCalledTimes(recoverMedia ? 0 : 1);
+            expect(recover).toHaveBeenCalledTimes(recoverMedia ? 1 : 0);
+            expect(projects.get(saved.id)?.draftJson).toEqual(saved.draftJson);
+            expect(saveBodies).toHaveLength(0);
+            expect(card().getAttribute("data-status")).toBe("done");
+            expect(card().querySelector<HTMLButtonElement>(".commerce-output-card-media")?.disabled).toBe(false);
+            expect(productInput()?.value).toBe("待提交的另一商品");
+            expect(paidSubmissions).toHaveLength(0);
+        });
+    }
+
+    test("被审核拒绝的商品图不能原样重试，仍可修改提示词", async () => {
+        const image = planImage("blocked-image", "blocked-task");
+        const saved = project(draft);
+        saved.planJson = JSON.stringify({ inputSignature: commerceInputSignature(draft), productSummary: "商品", confirmedFacts: [], uncertainFacts: [], qualityChecks: [], visualStrategy: "方向", images: [image] });
+        projects.set(saved.id, saved);
+        await render(`/ecommerce?project=${saved.id}`);
+        await act(async () => observers.get(image.taskId!)?.forEach((listener) => listener({ ...runningTask(image.taskId!), status: "failed", errorCode: "sensitive_words_detected", error: "内容审核未通过" })));
+        const card = host.querySelector('[data-ecommerce-image-id="blocked-image"]')!;
+        expect(card.getAttribute("data-status")).toBe("failed");
+        expect(card.textContent?.replace(/\s/g, "")).not.toContain("重试");
+        expect(card.textContent).toContain("修改这张");
+    });
+
+    test("预览并勾选第二个项目后浏览器返回，第一项目显示自己的作品和导出入口", async () => {
+        const records = ["first", "second"].map((key) => {
+            const value = { ...draft, productName: key };
+            const saved = project(value);
+            const image = planImage(key, key + "-task");
+            saved.planJson = JSON.stringify({ inputSignature: commerceInputSignature(value), productSummary: key, confirmedFacts: [], uncertainFacts: [], qualityChecks: [], visualStrategy: "方向", images: [image] });
+            projects.set(saved.id, saved);
+            tasks.set(image.taskId!, {
+                ...runningTask(image.taskId!),
+                type: "canvas_image",
+                status: "succeeded",
+                outputs: [{ outputIndex: 0, materializedAssetId: "asset-" + key }],
+                resultJson: JSON.stringify({ images: [{ dataUrl: "/" + key + ".png" }] }),
+            });
+            return saved;
+        });
+        const publish = async (key: string) => await act(async () => observers.get(key + "-task")?.forEach((listener) => listener(tasks.get(key + "-task")!)));
+        const countExport = () => host.querySelector<HTMLButtonElement>('[aria-label="导出图片，共 1 张"]');
+        await render("/ecommerce?project=" + records[0].id);
+        await publish("first");
+        expect(countExport()).not.toBeNull();
+        await act(async () => navigate("/ecommerce?project=" + records[1].id));
+        await publish("second");
+        await act(async () => host.querySelector<HTMLInputElement>('.commerce-output-card input[type="checkbox"]')!.click());
+        expect(countExport()?.textContent).toContain("导出已选");
+        await act(async () => host.querySelector<HTMLButtonElement>(".commerce-output-card-media")!.click());
+        expect(document.querySelector(".commerce-output-preview")?.textContent).toContain("提示词 second");
+        await act(async () => navigate(-1));
+        await publish("first");
+        expect(productInput()?.value).toBe("first");
+        expect(host.querySelector('[data-ecommerce-image-id="first"]')).not.toBeNull();
+        expect(Boolean(document.querySelector(".commerce-output-preview"))).toBe(false);
+        expect(countExport()?.textContent?.replace(/\s/g, "")).toBe("导出");
+        expect(paidSubmissions).toHaveLength(0);
+    });
+
     test("刷新部分提交的项目不自动续交剩余图片，需用户点击继续", async () => {
         draft = { ...draft, instruction: "生成详情页", creativeDirectionId: "chosen", creativeRecommendationId: "rec-partial" };
         const images = Array.from({ length: 9 }, (_, index) => ({
@@ -986,7 +1078,7 @@ describe("真实电商页面生命周期", () => {
         });
         expect(document.body.textContent).toContain("确认生成配置");
         const confirm = document.querySelector('.commerce-confirm-footer [data-slot="submit-button"]');
-        expect(confirm?.getAttribute("aria-label")).toContain("预估消耗");
+        expect(confirm?.getAttribute("aria-label")).toBe("确认并开始（预估消耗 3 积分）");
         expect(confirm?.closest('[data-slot="submit-button-group"]')?.querySelector('[data-slot="submit-cost"]')?.textContent).toMatch(/\d/);
         expect(paidSubmissions).toHaveLength(0);
         const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent?.replace(/\s/g, "") === "取消");
@@ -994,6 +1086,10 @@ describe("真实电商页面生命周期", () => {
         await act(async () => {
             cancel!.click();
         });
+        await act(async () => host.querySelector<HTMLButtonElement>(".ecommerce-plan-button")!.click());
+        const planOnly = document.querySelector('.commerce-confirm-footer [data-slot="submit-button"]');
+        expect(planOnly?.getAttribute("aria-label")).toBe("确认并策划（预估消耗 2 积分）");
+        expect(host.querySelector(".ecs-submit")?.getAttribute("aria-label")).toContain("预估消耗 3 积分");
         expect(paidSubmissions).toHaveLength(0);
     });
     test("提交失败时保留输入内容供用户重试", async () => {
@@ -1376,7 +1472,11 @@ describe("真实电商页面生命周期", () => {
         spyOn(referenceMedia, "prepareCommerceReferenceViews").mockImplementation(async (source) => ({ draft: source, views: [] }));
         await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
         await render();
-        await press("跳过选方向");
+        await act(async () => host.querySelector<HTMLButtonElement>(".ecommerce-plan-button")!.click());
+        const confirm = document.querySelector<HTMLButtonElement>('.commerce-confirm-footer [data-slot="submit-button"]')!;
+        expect(confirm.getAttribute("aria-label")).toBe("确认并策划（预估消耗 1 积分起）");
+        expect(document.querySelector(".commerce-confirm-footer")?.textContent).toContain("图片费用按识别屏数另行报价");
+        await act(async () => confirm.click());
         expect(paidSubmissions).toHaveLength(1);
         const input = paidSubmissions[0] as { referenceImages: unknown[]; metadata: { ecommerceDraft: EcommerceDraft } };
         expect(input.referenceImages).toHaveLength(24);
