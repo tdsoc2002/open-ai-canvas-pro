@@ -186,7 +186,7 @@ func TestCanvasOperationsHTTPFailureDiagnostics(t *testing.T) {
 		{"invalid patch type", `{"mutationId":"rejected","operations":[{"type":"create_canvas","patch":"private-sentinel"}]}`, "decode_request", "operations.patch", "JSON 字段类型不匹配"},
 		{"unknown create field", `{"mutationId":"rejected","editProofs":[{"nodeId":"node","sessionId":"window","token":"private-sentinel"}],"operations":[{"type":"create_canvas","patch":{"title":"private-sentinel","unknownField":true}}]}`, "apply_operations", "", "unknownField"},
 		{"invalid projectId type", `{"mutationId":"rejected","operations":[{"type":"create_canvas","patch":{"title":"private-sentinel","projectId":{"apiKey":"private-sentinel"}}}]}`, "apply_operations", "projectId", "JSON 字段类型不匹配"},
-		{"oversized JSON", `{"mutationId":"rejected","operations":[],"padding":"` + strings.Repeat("x", 5<<20) + `"}`, "decode_request", "", "画布操作请求超过大小限制"},
+		{"oversized JSON", `{"mutationId":"rejected","operations":[],"padding":"` + strings.Repeat("x", 9<<20) + `"}`, "decode_request", "", "画布操作请求超过大小限制"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			logs.Reset()
@@ -196,7 +196,14 @@ func TestCanvasOperationsHTTPFailureDiagnostics(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "session.test-token"})
 			out := httptest.NewRecorder()
 			router.ServeHTTP(out, req)
-			if out.Code != http.StatusBadRequest {
+			wantStatus := http.StatusBadRequest
+			if test.name == "oversized JSON" {
+				wantStatus = http.StatusRequestEntityTooLarge
+				if !strings.Contains(out.Body.String(), "payload_too_large") {
+					t.Fatalf("incorrect reason: %s", out.Body.String())
+				}
+			}
+			if out.Code != wantStatus {
 				t.Fatalf("status %d: %s", out.Code, out.Body.String())
 			}
 			var entry struct {
@@ -211,7 +218,7 @@ func TestCanvasOperationsHTTPFailureDiagnostics(t *testing.T) {
 			if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); err != nil {
 				t.Fatalf("missing structured rejection log: %v: %s", err, logs.String())
 			}
-			if entry.Message != "canvas operations rejected" || entry.Stage != test.stage || entry.CanvasID != "rejected" || entry.Status != http.StatusBadRequest || entry.Field != test.field || !strings.Contains(entry.Error, test.want) {
+			if entry.Message != "canvas operations rejected" || entry.Stage != test.stage || entry.CanvasID != "rejected" || entry.Status != wantStatus || entry.Field != test.field || !strings.Contains(entry.Error, test.want) {
 				t.Fatalf("incomplete rejection diagnostics: %+v", entry)
 			}
 			if entry.RequestID == "" || entry.RequestID != out.Header().Get("X-Request-ID") {

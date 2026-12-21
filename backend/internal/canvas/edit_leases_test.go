@@ -30,6 +30,14 @@ func TestCanvasEditLeaseOwnershipAndExpiry(t *testing.T) {
 	}
 	if _, err := change("browser-b", "", "acquire"); err == nil {
 		t.Fatal("concurrent acquisition accepted")
+	} else {
+		var conflict *kernel.AppError
+		if !errors.As(err, &conflict) || conflict.Reason != "canvas_edit_lease_conflict" || len(conflict.Details) != 2 || conflict.Details["nodeId"] != "node" {
+			t.Fatalf("missing lease retry metadata: %+v", conflict)
+		}
+		if wait, ok := conflict.Details["retryAfterMs"].(int64); !ok || wait <= 0 || wait > 30_000 {
+			t.Fatalf("invalid remaining lease: %v", conflict.Details)
+		}
 	}
 	if _, err := change("browser-a", "wrong", "renew"); err == nil {
 		t.Fatal("wrong token renewed")

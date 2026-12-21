@@ -2703,7 +2703,7 @@ paths:
         "404":
           description: 画布不存在或不属于当前用户
         "409":
-          description: reason 为 canvas_edit_lease_conflict；节点被其他窗口占用或证明已过期
+          description: reason 为 canvas_edit_lease_conflict。其他窗口持有有效租约时，details 包含 nodeId 和剩余等待毫秒数 retryAfterMs。证明失效时可不返回等待时间。
         "429":
           description: 请求超过频率限制
   /canvas-projects/{id}/operations:
@@ -2772,7 +2772,9 @@ paths:
         "404":
           description: 更新的画布或新建时指定的目录不存在或不属于当前空间
         "409":
-          description: 对象并发冲突、同一 mutationId 对应的请求摘要不同或编辑证明失效（reason 为 canvas_edit_lease_conflict）；原事务不会被覆盖
+          description: 对象并发冲突、同一 mutationId 对应不同请求、编辑证明失效或缺少引用资源。原事务不会被覆盖。
+        "413":
+          description: reason 为 payload_too_large。请求体上限为 9 MiB，操作合并后的单份画布正文上限为 4 MiB。
         "428":
           description: 缺少执行所需的对象基线
   /features:
@@ -6898,6 +6900,7 @@ components:
                   403,
                   404,
                   409,
+                  413,
                   429,
                   500,
                   502,
@@ -6906,14 +6909,22 @@ components:
                   40301,
                   40302,
                   40901,
+                  40902,
                   42901,
                 ]
             data:
               nullable: true
+            details:
+              type: object
+              additionalProperties: true
+              description: 冲突等错误的补充数据，具体字段由 reason 决定
             reason:
               type: string
               enum:
                 - invalid_argument
+                - payload_too_large
+                - canvas_edit_lease_conflict
+                - canvas_history_resources_missing
                 - unauthorized
                 - forbidden
                 - not_found

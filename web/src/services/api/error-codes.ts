@@ -7,6 +7,8 @@ import { DEFAULT_LOCALE } from "@/i18n/locales";
  */
 export const API_ERROR_REASONS = [
     "invalid_argument",
+    "payload_too_large",
+    "canvas_edit_lease_conflict",
     "unauthorized",
     "forbidden",
     "not_found",

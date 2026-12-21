@@ -1035,7 +1035,11 @@ MiniMax 视频协议的标准版 `MiniMax-H3` 规格可在「Context-IR 每次�
 | --- | --- |
 | `GET /canvas-projects/:id` | 返回当前完整画布及权威 `revision`；响应包含基于数据库版本的弱 `ETag` 和 `Cache-Control: private, no-cache`。请求可用 `If-None-Match` 做条件读取，版本未变化时返回 `304`。 |
 | `PATCH /canvas-projects/:id/operations` | 接收 `{ mutationId, baseRevision?, operations[] }`，返回当前项目摘要和 `mutationId`。支持 `create_canvas`、`create_node`、`patch_node`、`remove_node`、`create_connection`、`update_connection`、`remove_connection`、`set_field`。 |
+| `POST /canvas-projects/:id/upload-recovery` | 接收 `{ targets: [{ nodeId, nodeType, uploadId? }] }`，每批 1–100 个。返回匹配的 `items`。存储中为 `pending`，已完成为 `ready` 并附原件和已有的素材标识。 |
+| `POST /canvas-projects/:id/edit-lease` | 以 `acquire`、`renew`、`release` 管理 30 秒编辑租约。其他会话占用时，409 响应的 `details` 含 `nodeId` 和 `retryAfterMs`。 |
 | `DELETE /canvas-projects/:id` | 显式删除画布。删除后迟到的更新不会重新创建画布；只有新的 `create_canvas` 操作可以显式创建同 ID 画布。 |
+
+operations 请求体上限为 9 MiB，容纳变更前后的字段值。单份画布合并后的 JSON 上限仍为 4 MiB。超限返回 HTTP 413，缩短正文或移除超限内容后再提交。
 
 `create_node`、`create_connection` 和 `create_canvas` 是唯一的创建语义；更新、删除和连接操作都要求目标存在并通过对象基线校验。当前值已等于本次目标值的补丁、字段、连线更新和同内容的重复新增按已应用处理；整对象基线忽略节点 `updatedAt`，规则见 [画布 operations 同步协议](./canvas-operations-sync)。节点删除会同步移除关联连接，迟到媒体回写或编辑更新返回结构化冲突，不会复活已删除节点。请求摘要与确定性结果写入 `canvas_mutation_receipts`，画布内容、版本递增和 receipt 在同一数据库事务完成；同一 `mutationId` 和相同摘要返回原结果，摘要不同返回 `canvas_mutation_id_reused`。
 
@@ -1370,6 +1374,9 @@ VOD 生图使用图片输入结构传递参考素材。所有 Base64 参考图�
 | --- | --- | --- | --- |
 | 0 | 200 | — | 成功 |
 | 400 | 400 | `invalid_argument` | 请求不合法 |
+| 413 | 413 | `payload_too_large` | 请求或持久化的 JSON 内容超限 |
+| 409 | 409 | `canvas_edit_lease_conflict` | 节点被其他会话占用或编辑凭据失效 |
+| 40902 | 409 | `canvas_history_resources_missing` | 画布引用的历史资源缺失 |
 | 401 | 401 | `unauthorized` | 未登录 |
 | 403 | 403 | `forbidden` | 无权限 |
 | 404 | 404 | `not_found` | 资源不存在 |

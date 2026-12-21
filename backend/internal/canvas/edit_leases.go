@@ -40,6 +40,15 @@ func (s *Service) UserCanvasSyncStatus(userID, canvasID string) (CanvasSyncStatu
 	return CanvasSyncStatus{Revision: project.Revision, ServerTime: now, Leases: leases, Agent: agent}, err
 }
 
+func canvasEditLeaseError(err error) *kernel.AppError {
+	conflict := canvasMutationError("canvas_edit_lease_conflict", err.Error())
+	var busy *repository.CanvasEditLeaseBusy
+	if errors.As(err, &busy) {
+		conflict.Details = map[string]any{"nodeId": busy.NodeID, "retryAfterMs": max(0, time.Until(busy.ExpiresAt).Milliseconds())}
+	}
+	return conflict
+}
+
 func (s *Service) ChangeUserCanvasEditLease(userID, canvasID string, req CanvasEditLeaseRequest) (map[string]any, error) {
 	if req.NodeID == "" || len(req.NodeID) > 160 || req.SessionID == "" || len(req.SessionID) > 160 || len(req.Token) > 80 {
 		return nil, kernel.BadAuthRequest("节点或浏览器标识无效")
@@ -67,7 +76,7 @@ func (s *Service) ChangeUserCanvasEditLease(userID, canvasID string, req CanvasE
 		return err
 	})
 	if errors.Is(err, repository.ErrCanvasEditLease) {
-		return nil, canvasMutationError("canvas_edit_lease_conflict", err.Error())
+		return nil, canvasEditLeaseError(err)
 	}
 	if err != nil {
 		return nil, err

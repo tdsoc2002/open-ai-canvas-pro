@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 )
 
@@ -136,6 +137,17 @@ func TestAssetFromJSONRejectsPrimaryVersionIDOverLimit(t *testing.T) {
 	_, err = AssetFromJSON("user-1", raw)
 	if err == nil || !strings.Contains(err.Error(), "素材主版本 ID 不能超过 36 个字符") {
 		t.Fatalf("assetFromJSON error = %v", err)
+	}
+}
+
+func TestValidateSyncedPayloadSizeUsesEncodedBytes(t *testing.T) {
+	raw := json.RawMessage(`"` + strings.Repeat("x", (4<<20)-2) + `"`)
+	if err := ValidateSyncedPayload(raw, "画布"); err != nil {
+		t.Fatal(err)
+	}
+	err, ok := ValidateSyncedPayload(append(raw, ' '), "画布").(*kernel.AppError)
+	if !ok || err.Status != 413 || err.Reason != kernel.ReasonPayloadTooLarge {
+		t.Fatalf("oversized document: %#v", err)
 	}
 }
 

@@ -547,6 +547,11 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			Asset json.RawMessage `json:"asset"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				fail(c, http.StatusRequestEntityTooLarge, errors.New("素材请求过大，请缩短文本后重试"))
+				return
+			}
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
@@ -725,10 +730,16 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		if !available || !enforceRateLimit(c, "canvas-write:"+ownerKey, policy.Request.CanvasWritePerMinute, time.Minute) {
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 5<<20)
+		// 字段级并发校验同时提交 before 和 patch，允许各一份 4 MiB 文档及操作信封。
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 9<<20)
 		var req service.CanvasOperationsRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			logCanvasOperationsFailure(c, "decode_request", nil, err)
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				fail(c, http.StatusRequestEntityTooLarge, errors.New("画布操作请求超过 9 MiB，请缩短文本或分次保存"))
+				return
+			}
 			fail(c, http.StatusBadRequest, service.BadAuthRequest("画布操作请求格式错误"))
 			return
 		}

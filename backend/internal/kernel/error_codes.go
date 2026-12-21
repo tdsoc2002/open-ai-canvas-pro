@@ -10,6 +10,7 @@ const (
 	CodeForbidden       = 403
 	CodeNotFound        = 404
 	CodeConflict        = 409
+	CodePayloadTooLarge = 413
 	CodeTooManyRequests = 429
 	CodeInternal        = 500
 	CodeBadGateway      = 502
@@ -28,6 +29,7 @@ type ErrorReason string
 
 const (
 	ReasonInvalidArgument              ErrorReason = "invalid_argument"
+	ReasonPayloadTooLarge              ErrorReason = "payload_too_large"
 	ReasonUnauthorized                 ErrorReason = "unauthorized"
 	ReasonForbidden                    ErrorReason = "forbidden"
 	ReasonNotFound                     ErrorReason = "not_found"
@@ -74,6 +76,8 @@ func ReasonForStatus(status int) ErrorReason {
 		return ReasonNotFound
 	case CodeConflict:
 		return ReasonConflict
+	case CodePayloadTooLarge:
+		return ReasonPayloadTooLarge
 	case CodeTooManyRequests:
 		return ReasonRateLimited
 	case CodeBadGateway:

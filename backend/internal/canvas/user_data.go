@@ -465,7 +465,7 @@ func (s *Service) ApplyUserCanvasOperations(userID, canvasID string, req CanvasO
 		return UserDataSummary{}, retry
 	}
 	if errors.Is(err, repository.ErrCanvasEditLease) {
-		return UserDataSummary{}, canvasMutationError("canvas_edit_lease_conflict", err.Error())
+		return UserDataSummary{}, canvasEditLeaseError(err)
 	}
 	return result, err
 }
@@ -541,7 +541,7 @@ func (s *Service) upsertUserCanvasProjectWithHistory(userID string, raw json.Raw
 		}
 		if err := SaveDocumentWithHistory(s.repo, existing, &project, reason); err != nil {
 			if errors.Is(err, repository.ErrCanvasEditLease) {
-				return canvasMutationError("canvas_edit_lease_conflict", err.Error())
+				return canvasEditLeaseError(err)
 			}
 			if errors.Is(err, repository.ErrCanvasRevisionConflict) {
 				return canvasRevisionConflict()
@@ -575,7 +575,7 @@ func (s *Service) DeleteUserCanvasProject(userID string, id string) error {
 			Details: map[string]any{"canvasId": id, "agent": busy.Activity}}
 	}
 	if errors.Is(err, repository.ErrCanvasEditLease) {
-		return canvasMutationError("canvas_edit_lease_conflict", err.Error())
+		return canvasEditLeaseError(err)
 	}
 	return err
 }
@@ -688,7 +688,7 @@ func canvasProjectFromJSONWithCanonicalFlag(userID string, raw json.RawMessage, 
 
 func ValidateSyncedPayload(raw json.RawMessage, label string) error {
 	if len(raw) > 4<<20 {
-		return kernel.BadAuthRequest(label + "数据超过 4MB，请先把媒体文件保存到资源存储")
+		return kernel.NewAppError(http.StatusRequestEntityTooLarge, label+"内容超过 4 MiB，请缩短文本、拆分画布或移除过大的内容后重试")
 	}
 	var payload interface{}
 	if err := json.Unmarshal(raw, &payload); err == nil && ContainsInlineMediaDataURL(payload) {

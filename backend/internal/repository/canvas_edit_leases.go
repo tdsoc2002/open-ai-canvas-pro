@@ -12,6 +12,14 @@ import (
 
 var ErrCanvasEditLease = errors.New("节点正在其他窗口编辑，或编辑权限已过期；本地草稿已保留")
 
+type CanvasEditLeaseBusy struct {
+	NodeID    string
+	ExpiresAt time.Time
+}
+
+func (e *CanvasEditLeaseBusy) Error() string { return ErrCanvasEditLease.Error() }
+func (e *CanvasEditLeaseBusy) Unwrap() error { return ErrCanvasEditLease }
+
 func (r *Repository) WithCanvasEditProofs(proofs []model.CanvasEditProof) *Repository {
 	copy := *r
 	copy.canvasEditProofs = proofs
@@ -48,7 +56,7 @@ func (r *Repository) ChangeCanvasEditLease(userID, canvasID string, proof model.
 		return nil, ErrCanvasEditLease
 	}
 	if action == "acquire" && active && !matches {
-		return nil, ErrCanvasEditLease
+		return nil, &CanvasEditLeaseBusy{NodeID: current.NodeID, ExpiresAt: current.ExpiresAt}
 	}
 	if !active {
 		current = model.CanvasEditLease{UserID: userID, CanvasID: canvasID, NodeID: proof.NodeID, SessionID: proof.SessionID, Token: newToken}
@@ -84,8 +92,11 @@ func (r *Repository) checkCanvasEditLeases(before *model.CanvasProject, after *m
 			continue
 		}
 		lease, exists := byNode[proof.NodeID]
-		if !exists || lease.Token != proof.Token || lease.SessionID != proof.SessionID {
+		if !exists {
 			return ErrCanvasEditLease
+		}
+		if lease.Token != proof.Token || lease.SessionID != proof.SessionID {
+			return &CanvasEditLeaseBusy{NodeID: lease.NodeID, ExpiresAt: lease.ExpiresAt}
 		}
 	}
 	for _, lease := range leases {
@@ -100,7 +111,7 @@ func (r *Repository) checkCanvasEditLeases(before *model.CanvasProject, after *m
 			}
 		}
 		if !matched {
-			return ErrCanvasEditLease
+			return &CanvasEditLeaseBusy{NodeID: lease.NodeID, ExpiresAt: lease.ExpiresAt}
 		}
 	}
 	return nil
