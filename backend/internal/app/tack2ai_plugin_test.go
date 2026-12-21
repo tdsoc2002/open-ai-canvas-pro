@@ -142,6 +142,9 @@ func TestTack2AIInstalledHTTPGenerationAndVideoResume(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"你好"}}]}`)
 		case "/v1/images/generations":
+			if body["model"] == "square-contract" && (body["size"] != "1024x1024" || body["quality"] != "medium" || body["aspect_ratio"] != nil) {
+				t.Errorf("pixel request changed before sending: %#v", body)
+			}
 			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
 		case "/v1/audio/speech":
 			if body["input"] != "你好" {
@@ -213,6 +216,12 @@ func TestTack2AIInstalledHTTPGenerationAndVideoResume(t *testing.T) {
 			}
 		}
 		if tc.mode == "image" {
+			square := input
+			square.Config.Model, square.Config.Size, square.Config.Quality = "square-contract", "1024x1024", "medium"
+			square.Config.ImageParameters = map[string]any{"size": "1024x1024", "quality": "medium"}
+			if _, err := runProtocolAdapterTaskWithPolicy(ctx, square, adapter, fastVideoPollPolicy()); err != nil {
+				t.Fatalf("square generation: %v", err)
+			}
 			input.ReferenceImages = []providerMedia{{DataURL: "data:image/png;base64," + png}}
 			if _, err := runProtocolAdapterTaskWithPolicy(ctx, input, adapter, fastVideoPollPolicy()); err != nil {
 				t.Fatalf("image edit: %v", err)

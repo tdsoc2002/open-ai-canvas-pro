@@ -2,6 +2,10 @@ import type { DeepStringRecord } from "../../zh-CN";
 import type { zhCN } from "./zh-CN";
 export const jaJP: DeepStringRecord<typeof zhCN> = {
     common: {
+        requestedPixels: "指定サイズは {{requested}} です。生成画像のサイズは異なる場合があります。",
+        downloadOriginal: "原画像をダウンロード",
+        downloadResized: "{{requested}} に縮小してダウンロード",
+        sizeMismatch: "元画像 {{actual}} · 指定 {{requested}}",
         image: "画像",
         video: "動画",
         unknownError: "不明なエラー",

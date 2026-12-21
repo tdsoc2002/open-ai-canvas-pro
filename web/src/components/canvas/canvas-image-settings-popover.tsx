@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { ImageSettingsPanel, imageQualityLabel, imageSizeLabel } from "@/components/image-settings-panel";
+import { Info } from "@/components/ui/icons";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { imagePixelSizeDisplayPresets } from "@/lib/image-size-presets";
-import { imageSizePresentation } from "@/lib/image-resolution-tiers";
+import { imageSizePresentation, pixelDimensions } from "@/lib/image-resolution-tiers";
 import { parseImageParameters } from "@/lib/image-parameters";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue } from "@/lib/media-settings";
@@ -35,6 +36,8 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, showCount =
     const parts: string[] = [];
     const resolution = profile.resolution.supported && current.imageResolution && current.imageResolution.toLowerCase() !== "auto" ? current.imageResolution.toUpperCase() : "";
     const size = profile.size.parameter !== "none" ? current.size : parseImageParameters(current.imageParameters).aspectRatio;
+    const pixels = profile.size.parameter === "size" && typeof size === "string" ? pixelDimensions(size) : undefined;
+    const sizeNotice = pixels ? t("canvasPage.common.requestedPixels", { requested: pixels.join("×") }) : undefined;
     if (typeof size === "string" && size) {
         const pixelPreset = imagePixelSizeDisplayPresets(profile).find((preset) => preset.size === size);
         const declaredPixelPreset = profile.size.presets?.find((preset) => preset.size === size);
@@ -51,7 +54,19 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, showCount =
     if (!parts.length && !profile.transparentBackground.supported && !profile.parameters?.some((p) => p.enabled !== false)) return null;
     const values = parts.length ? parts : [t("canvasB.imageSettings.background")];
     return (
-        <CanvasSettingsPopover {...popover} label={t("canvasB.imageSettings.label")} summary={values.join(" · ")} composerValues={composerTrigger ? values : undefined} width={356}>
+        <CanvasSettingsPopover
+            {...popover}
+            label={t("canvasB.imageSettings.label")}
+            summary={values.join(" · ")}
+            triggerStatus={sizeNotice ? { icon: <Info className="size-3.5" />, label: sizeNotice } : undefined}
+            composerValues={composerTrigger ? values : undefined}
+            width={356}
+        >
+            {sizeNotice ? (
+                <div className="mb-2 text-[var(--fs-label)] tabular-nums" style={{ color: theme.node.muted }}>
+                    {sizeNotice}
+                </div>
+            ) : null}
             <ImageSettingsPanel config={config} onConfigChange={onConfigChange} theme={theme} showTitle={false} showCount={showCount} quickCount={3} className="canvas-image-settings-panel space-y-2" countLimit={countLimit} showSizeAsRatio />
         </CanvasSettingsPopover>
     );

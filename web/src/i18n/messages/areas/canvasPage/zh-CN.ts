@@ -1,6 +1,10 @@
 /** 画布列表与画布页面（pages/canvas）的界面文案（源语言）。键结构是其他语言文件的约束。 */
 export const zhCN = {
     common: {
+        requestedPixels: "请求 {{requested}}，模型返回的原图尺寸可能不同",
+        downloadOriginal: "下载原图",
+        downloadResized: "缩小至 {{requested}} 下载",
+        sizeMismatch: "原图 {{actual}} · 请求 {{requested}}",
         image: "图片",
         video: "视频",
         unknownError: "未知错误",

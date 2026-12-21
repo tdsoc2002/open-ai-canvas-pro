@@ -238,7 +238,7 @@ export function ImageSizePicker({
                                   label: preset.ratio,
                                   ratio: preset.width / preset.height,
                                   title: `${preset.ratio} · ${preset.width} × ${preset.height}${hint?.title ? `\n${hint.title}` : ""}`,
-                                  hint: hint?.label,
+                                  hint: hint?.label ?? (showSizeAsRatio && (showPixelTiers || profile.size.parameter === "size") ? `${preset.width}×${preset.height}` : undefined),
                                   selected: size !== "auto" && active?.size === preset.size && active?.tier === tier,
                                   onSelect: () => select(preset),
                               };

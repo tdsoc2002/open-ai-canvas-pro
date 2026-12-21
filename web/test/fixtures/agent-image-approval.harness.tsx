@@ -90,7 +90,7 @@ for (const toolName of ["generate_media", "generate_media_batch"])
             prompt: "测试图片",
             referenceNodeIds: [],
         };
-        const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === label)!;
+        const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === label || item.querySelector(":scope > span:not([aria-hidden])")?.textContent === label)!;
         const press = async (label: string) => {
             expect(button(label), label).toBeDefined();
             await act(async () => button(label).click());
@@ -121,6 +121,7 @@ for (const toolName of ["generate_media", "generate_media_batch"])
         try {
             await act(async () => render());
             selected("1:1");
+            expect(button("1:1").querySelector("small")?.textContent).toBe("1024×1024");
             selected("1K");
             await press("16:9");
             selected("16:9");

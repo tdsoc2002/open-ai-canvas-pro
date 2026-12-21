@@ -2,6 +2,10 @@ import type { DeepStringRecord } from "../../zh-CN";
 import type { zhCN } from "./zh-CN";
 export const koKR: DeepStringRecord<typeof zhCN> = {
     common: {
+        requestedPixels: "요청한 크기는 {{requested}}입니다. 모델이 다른 크기로 반환할 수 있습니다.",
+        downloadOriginal: "원본 다운로드",
+        downloadResized: "{{requested}} 크기로 축소하여 다운로드",
+        sizeMismatch: "원본 {{actual}} · 요청 {{requested}}",
         image: "이미지",
         video: "동영상",
         unknownError: "알 수 없는 오류",

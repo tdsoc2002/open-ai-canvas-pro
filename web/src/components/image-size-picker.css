@@ -144,6 +144,20 @@
 .canvas-image-settings-panel .image-size-ratio-icon {
     scale: 0.68;
 }
+.image-size-picker .image-size-ratios:has(.image-size-ratio-hint) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr));
+}
+.canvas-image-settings-panel .image-size-ratios button:has(> .image-size-ratio-hint) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+}
+.canvas-image-settings-panel .image-size-ratio-hint {
+    margin-top: 0;
+    font-size: var(--fs-micro);
+    opacity: 0.85;
+}
 .canvas-image-settings-panel .image-size-ratio-adaptive-icon {
     width: 15px;
     height: 15px;

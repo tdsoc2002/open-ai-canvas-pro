@@ -52,7 +52,8 @@ export function ImageParameterInput({
                         data-canvas-wheel-scroll={isSize || showSizeAsRatio || undefined}
                     >
                         {options.map((option) => {
-                            const displayRatio = showSizeAsRatio && typeof option === "string" ? imageSizePresentation(option)?.ratio : undefined;
+                            const size = showSizeAsRatio && typeof option === "string" ? imageSizePresentation(option) : undefined;
+                            const displayRatio = size?.ratio;
                             const ratio = displayRatio ?? (ratios && typeof option === "string" ? option : "");
                             const [width, height] = ratio.split(":").map(Number);
                             const label =
@@ -75,6 +76,7 @@ export function ImageParameterInput({
                                 <button type="button" key={`${typeof option}:${option}`} disabled={disabled} aria-pressed={value === option} onClick={() => onChange(option)}>
                                     {width > 0 && height > 0 ? <span aria-hidden="true" className="image-size-ratio-icon" style={{ width: 24 * Math.min(1, width / height), height: 24 * Math.min(1, height / width) }} /> : null}
                                     <span>{displayRatio ?? label}</span>
+                                    {size && displayRatio !== option ? <small className="image-size-ratio-hint">{size.dimensions}</small> : null}
                                 </button>
                             );
                         })}

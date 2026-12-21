@@ -2,6 +2,10 @@ import type { DeepStringRecord } from "../../zh-CN";
 import type { zhCN } from "./zh-CN";
 export const enUS: DeepStringRecord<typeof zhCN> = {
     common: {
+        requestedPixels: "Requested {{requested}}. The model may return a different size.",
+        downloadOriginal: "Download original",
+        downloadResized: "Resize to {{requested}} and download",
+        sizeMismatch: "Original {{actual}} · Requested {{requested}}",
         image: "Image",
         video: "Video",
         unknownError: "Unknown error",
