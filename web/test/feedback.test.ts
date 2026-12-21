@@ -29,8 +29,9 @@ describe("User Feedback Plugin", () => {
             limit: 15,
         } as never);
 
-        await getAdminFeedbacks({ page: 2, limit: 15 });
+        const controller = new AbortController();
+        await getAdminFeedbacks({ page: 2, limit: 15 }, controller.signal);
 
-        expect(getAdminFeedbacksSpy).toHaveBeenCalledWith("/admin/feedbacks?page=2&pageSize=15");
+        expect(getAdminFeedbacksSpy).toHaveBeenCalledWith("/admin/feedbacks?page=2&pageSize=15", { signal: controller.signal });
     });
 });

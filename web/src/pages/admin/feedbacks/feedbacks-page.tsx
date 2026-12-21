@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { App, Button, Input, Popconfirm, Select, Space, Table, Tag, Image as AntImage, Segmented, Typography } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
 import type { ColumnsType } from "antd/es/table";
@@ -17,6 +17,7 @@ export default function AdminFeedbacksPage() {
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(15);
+    const [revision, refresh] = useReducer((value: number) => value + 1, 0);
 
     // Filters
     const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -34,29 +35,46 @@ export default function AdminFeedbacksPage() {
     // Video preview modal
     const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
 
-    const loadData = useCallback(async () => {
+    useEffect(() => {
+        const controller = new AbortController();
         setLoading(true);
-        try {
-            const res = await getAdminFeedbacks({
+        void getAdminFeedbacks(
+            {
                 type: typeFilter,
                 status: statusFilter,
                 archived: archivedTab === "all" ? "all" : archivedTab === "archived",
                 keyword: keyword.trim() || undefined,
                 page,
                 limit,
+            },
+            controller.signal,
+        )
+            .then((res) => {
+                if (controller.signal.aborted) return;
+                const lastPage = Math.max(1, Math.ceil(res.total / limit));
+                if (page > lastPage) {
+                    setPage(lastPage);
+                    return;
+                }
+                setList(res.list);
+                setTotal(res.total);
+            })
+            .catch((error) => {
+                if (controller.signal.aborted) return;
+                setList([]);
+                setTotal(0);
+                message.error(error instanceof Error ? error.message : "获取反馈列表失败");
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false);
             });
-            setList(res.list);
-            setTotal(res.total);
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "获取反馈列表失败");
-        } finally {
-            setLoading(false);
-        }
-    }, [typeFilter, statusFilter, archivedTab, keyword, page, limit, message]);
+        return () => controller.abort();
+    }, [typeFilter, statusFilter, archivedTab, keyword, page, limit, revision, message]);
 
-    useEffect(() => {
-        void loadData();
-    }, [loadData]);
+    const query = () => {
+        setPage(1);
+        refresh();
+    };
 
     const handleOpenDetail = (item: FeedbackItem) => {
         setSelectedItem(item);
@@ -74,9 +92,8 @@ export default function AdminFeedbacksPage() {
                 adminReply: replyText.trim(),
             });
             message.success("已更新反馈状态与答复内容");
-            setSelectedItem(updated);
-            // Refresh list in place
-            setList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            setSelectedItem((current) => (current?.id === updated.id ? updated : current));
+            refresh();
         } catch (error) {
             message.error(error instanceof Error ? error.message : "更新失败");
         } finally {
@@ -88,20 +105,17 @@ export default function AdminFeedbacksPage() {
         try {
             const updated = await archiveAdminFeedback(id, archive);
             message.success(archive ? "已将反馈移入历史归档" : "已将反馈移出归档并恢复活跃");
-            if (selectedItem?.id === id) {
-                setSelectedItem(updated);
-            }
-            void loadData();
+            setSelectedItem((current) => (current?.id === id ? updated : current));
+            refresh();
         } catch (error) {
             message.error(error instanceof Error ? error.message : "操作失败");
         }
     };
 
     // Calculate metrics
-    const pendingCount = list.filter((i) => i.status === "pending" && !i.archived).length;
-    const processingCount = list.filter((i) => i.status === "processing" && !i.archived).length;
-    const resolvedCount = list.filter((i) => i.status === "resolved" && !i.archived).length;
-    const archivedCount = list.filter((i) => i.archived).length;
+    const pendingCount = list.filter((i) => i.status === "pending").length;
+    const processingCount = list.filter((i) => i.status === "processing").length;
+    const resolvedCount = list.filter((i) => i.status === "resolved").length;
 
     const typeConfig: Record<FeedbackType, { label: string; color: string; icon: typeof Bug }> = {
         bug: { label: "Bug 缺陷", color: "error", icon: Bug },
@@ -268,21 +282,21 @@ export default function AdminFeedbacksPage() {
                     </div>
                     <div className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-4 flex items-center justify-between">
                         <div>
-                            <p className="text-xs text-orange-600 dark:text-orange-400">待处理</p>
+                            <p className="text-xs text-orange-600 dark:text-orange-400">本页待处理</p>
                             <p className="text-xl font-semibold text-orange-600 dark:text-orange-400 mt-0.5">{pendingCount}</p>
                         </div>
                         <Clock className="size-5 text-orange-500 opacity-60" />
                     </div>
                     <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 flex items-center justify-between">
                         <div>
-                            <p className="text-xs text-blue-600 dark:text-blue-400">处理中</p>
+                            <p className="text-xs text-blue-600 dark:text-blue-400">本页处理中</p>
                             <p className="text-xl font-semibold text-blue-600 dark:text-blue-400 mt-0.5">{processingCount}</p>
                         </div>
                         <Clock3 className="size-5 text-blue-500 opacity-60" />
                     </div>
                     <div className="rounded-xl border border-green-500/30 bg-green-500/5 p-4 flex items-center justify-between">
                         <div>
-                            <p className="text-xs text-green-600 dark:text-green-400">已解决 / 采纳</p>
+                            <p className="text-xs text-green-600 dark:text-green-400">本页已解决 / 采纳</p>
                             <p className="text-xl font-semibold text-green-600 dark:text-green-400 mt-0.5">{resolvedCount}</p>
                         </div>
                         <CheckCircle2 className="size-5 text-green-500 opacity-60" />
@@ -309,11 +323,11 @@ export default function AdminFeedbacksPage() {
                             placeholder="搜索标题、内容、用户或联系方式"
                             prefix={<Search className="size-3.5 text-muted-foreground mr-1" />}
                             value={keyword}
-                            onChange={(e) => setKeyword(e.target.value)}
-                            onPressEnter={() => {
+                            onChange={(e) => {
+                                setKeyword(e.target.value);
                                 setPage(1);
-                                void loadData();
                             }}
+                            onPressEnter={query}
                             allowClear
                             className="w-56 h-8 text-xs"
                         />
@@ -347,19 +361,12 @@ export default function AdminFeedbacksPage() {
                                 { label: "已关闭", value: "closed" },
                             ]}
                         />
-                        <Button
-                            size="small"
-                            type="primary"
-                            onClick={() => {
-                                setPage(1);
-                                void loadData();
-                            }}
-                        >
+                        <Button size="small" type="primary" onClick={query}>
                             查询
                         </Button>
                     </div>
 
-                    <Button size="small" icon={<RefreshCw className={cn("size-3.5", loading && "animate-spin")} />} onClick={() => void loadData()}>
+                    <Button size="small" icon={<RefreshCw className={cn("size-3.5", loading && "animate-spin")} />} onClick={refresh}>
                         刷新
                     </Button>
                 </div>

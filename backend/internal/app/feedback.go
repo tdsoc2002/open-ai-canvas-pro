@@ -29,7 +29,7 @@ type SubmitFeedbackRequest struct {
 
 type AdminUpdateFeedbackRequest struct {
 	Status     model.FeedbackStatus `json:"status"`
-	AdminReply string               `json:"adminReply"`
+	AdminReply *string              `json:"adminReply"`
 	Archived   *bool                `json:"archived"`
 }
 
@@ -228,12 +228,19 @@ func (s *Service) AdminUpdateFeedback(actor *model.User, id string, req AdminUpd
 		switch req.Status {
 		case model.FeedbackStatusPending, model.FeedbackStatusProcessing, model.FeedbackStatusResolved, model.FeedbackStatusClosed:
 			fb.Status = req.Status
+		default:
+			return nil, kernel.BadAuthRequest("无效的反馈处理状态")
 		}
 	}
 
-	if req.AdminReply != "" || req.Status == model.FeedbackStatusResolved || req.Status == model.FeedbackStatusClosed {
-		fb.AdminReply = req.AdminReply
-		fb.RepliedAt = &now
+	if req.AdminReply != nil {
+		reply := strings.TrimSpace(*req.AdminReply)
+		if reply == "" {
+			fb.RepliedAt = nil
+		} else if reply != fb.AdminReply {
+			fb.RepliedAt = &now
+		}
+		fb.AdminReply = reply
 	}
 
 	if req.Archived != nil {

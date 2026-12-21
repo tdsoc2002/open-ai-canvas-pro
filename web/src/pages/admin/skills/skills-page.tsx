@@ -85,7 +85,7 @@ export default function AdminSkillsPage() {
                 setSkills(data.skills);
                 setTotal(data.total);
                 if (data.categories.length) setCategories(data.categories);
-                if (page > 1 && data.skills.length === 0 && data.total > 0) update({ page: 1 }, true);
+                if (page > 1 && data.skills.length === 0) update({ page: 1 }, true);
             })
             .catch((cause) => {
                 if (controller.signal.aborted) return;
@@ -99,19 +99,19 @@ export default function AdminSkillsPage() {
         return () => controller.abort();
     }, [debouncedKeyword, status, sourceType, tag, page, pageSize, reloadKey, update]);
 
-    const replaceSkill = useCallback((next: AdminSkill) => setSkills((items) => items.map((item) => (item.skillId === next.skillId ? next : item))), []);
+    const reload = useCallback(() => setReloadKey((value) => value + 1), []);
 
     const toggleEnabled = useCallback(
         async (skill: AdminSkill) => {
             try {
                 const result = await setAdminSkillEnabled(skill.skillId, !skill.enabled);
-                replaceSkill(result.skill);
+                reload();
                 message.success(result.skill.enabled ? `已上架「${skill.skillName}」` : `已下架「${skill.skillName}」`);
             } catch (cause) {
                 message.error(cause instanceof Error ? cause.message : "修改上架状态失败");
             }
         },
-        [message, replaceSkill],
+        [message, reload],
     );
 
     const remove = useCallback(
@@ -119,12 +119,12 @@ export default function AdminSkillsPage() {
             try {
                 await deleteAdminSkill(skill.skillId);
                 message.success(`已删除「${skill.skillName}」`);
-                setReloadKey((value) => value + 1);
+                reload();
             } catch (cause) {
                 message.error(cause instanceof Error ? cause.message : "删除技能失败");
             }
         },
-        [message],
+        [message, reload],
     );
 
     const columns = useMemo<ColumnsType<AdminSkill>>(
@@ -228,7 +228,7 @@ export default function AdminSkillsPage() {
         <AdminPageFrame
             title="技能管理"
             actions={
-                <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => setReloadKey((value) => value + 1)}>
+                <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={reload}>
                     刷新
                 </Button>
             }
@@ -258,7 +258,7 @@ export default function AdminSkillsPage() {
                     error ? (
                         <div className="admin-inline-load-error" role="status">
                             <span>技能列表暂不可用：{error}</span>
-                            <Button size="small" onClick={() => setReloadKey((value) => value + 1)}>
+                            <Button size="small" onClick={reload}>
                                 重试
                             </Button>
                         </div>
@@ -275,8 +275,8 @@ export default function AdminSkillsPage() {
                 skill={editing}
                 admin={{ save: updateAdminSkillInfo }}
                 onClose={() => setEditing(null)}
-                onSaved={(next) => {
-                    replaceSkill(next as AdminSkill);
+                onSaved={() => {
+                    reload();
                     setEditing(null);
                 }}
             />

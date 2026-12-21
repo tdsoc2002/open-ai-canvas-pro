@@ -91,9 +91,10 @@ func TestFeedbackSubmitAndList(t *testing.T) {
 	}
 
 	// 4. Admin reply and resolve
+	reply := "已修复该问题，感谢您的反馈！"
 	updated, err := svc.AdminUpdateFeedback(admin, fb.ID, AdminUpdateFeedbackRequest{
 		Status:     model.FeedbackStatusResolved,
-		AdminReply: "已修复该问题，感谢您的反馈！",
+		AdminReply: &reply,
 	})
 	if err != nil {
 		t.Fatalf("AdminUpdateFeedback failed: %v", err)
@@ -109,6 +110,26 @@ func TestFeedbackSubmitAndList(t *testing.T) {
 	}
 	if myList2[0].Status != model.FeedbackStatusResolved || myList2[0].AdminReply != "已修复该问题，感谢您的反馈！" {
 		t.Fatalf("user inbox did not reflect admin reply: %+v", myList2[0])
+	}
+
+	closed, err := svc.AdminUpdateFeedback(admin, fb.ID, AdminUpdateFeedbackRequest{Status: model.FeedbackStatusClosed})
+	if err != nil || closed.AdminReply != reply || closed.RepliedAt == nil || !closed.RepliedAt.Equal(*updated.RepliedAt) {
+		t.Fatalf("changing only the status must preserve the reply: %+v, %v", closed, err)
+	}
+	empty := ""
+	if _, err := svc.AdminUpdateFeedback(admin, fb.ID, AdminUpdateFeedbackRequest{Status: "unknown", AdminReply: &empty}); !errors.As(err, &denied) || denied.Status != http.StatusBadRequest {
+		t.Fatalf("invalid status should be rejected: %v", err)
+	}
+	unchanged, err := svc.MyFeedbacks(user)
+	if err != nil || len(unchanged) != 1 || unchanged[0].AdminReply != reply || unchanged[0].Status != model.FeedbackStatusClosed {
+		t.Fatalf("invalid update changed feedback: %+v, %v", unchanged, err)
+	}
+	if _, err := svc.AdminUpdateFeedback(admin, fb.ID, AdminUpdateFeedbackRequest{Status: model.FeedbackStatusProcessing, AdminReply: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := svc.MyFeedbacks(user)
+	if err != nil || len(cleared) != 1 || cleared[0].AdminReply != "" || cleared[0].RepliedAt != nil || cleared[0].Status != model.FeedbackStatusProcessing {
+		t.Fatalf("clearing a reply should also clear the reply time: %+v, %v", cleared, err)
 	}
 
 	// 6. Admin archives feedback

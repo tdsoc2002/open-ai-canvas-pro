@@ -286,6 +286,10 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 未保存策略时两项奖励均为 0、默认倍率为 10000；已有正数配置不因升级自动覆盖。发放与展示读取最新数据库策略，不使用进程缓存；更新不影响已完成入账、已读旧策略的在途请求或已创建的计费订单。已有账号的密码、验证码和第三方登录不补发注册奖励。`POST /api/wallet/checkin` 在签到奖励为 0 时返回业务错误，不新增签到入账。历史赠送核对见[注册与签到积分赠送](./credit-rewards)。
 
+## 电商知识库
+
+`GET /api/ecommerce/knowledge/entries` 仅管理员可用。`page` 从 1 开始，`limit` 默认 20、范围 1–100。`keyword` 在标题中按字面匹配，包含 `%` 和 `_`。`status=approved` 只列出审核通过且未过期的条目，留空可查看全部条目。
+
 ## 电商连续创作与逐屏差异
 
 电商策划从当前用户拥有的项目读取最近 20 页已提交历史；只有商品参考图存在交集时才继承商品文案上下文，Logo、模特和借鉴图不用于关联商品。历史文字不作为新规格或功效的证据。
@@ -404,7 +408,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 | `GET /api/feedbacks/my` | 返回当前账号自己的反馈列表，按创建时间倒序，包含处理状态、管理员答复与归档标志 |
 | `POST /api/feedbacks/attachments` | multipart 字段 `file`；支持 PNG/JPG/JPEG/WebP/GIF/BMP 与 MP4/WebM/MOV/AVI/MKV，单文件最大 50 MiB，请求体最大 55 MiB；文件通过现有资源服务保存，返回附件元数据 |
 | `GET /api/admin/feedbacks` | 支持 `type`、`status`、`keyword`、`archived`、`page`、`pageSize`；默认每页 20 条，`pageSize` 超过 100 时使用默认值。返回 `data={list,total,page,limit}`，按创建时间倒序。附件 `url` 是提交者本人的 `/api/resources/{id}/file`，管理员读取会被资源归属校验拒绝；后台收件箱按附件 `id` 改用 `GET /api/admin/resources/{id}/file` 预览 |
-| `PATCH /api/admin/feedbacks/{id}` | 可更新 `status=pending/processing/resolved/closed`、`adminReply`、`archived`；返回更新后的反馈记录 |
+| `PATCH /api/admin/feedbacks/{id}` | 可更新 `status=pending/processing/resolved/closed`、`adminReply`、`archived`。未知状态返回 400。省略回复保留原文和时间，提交空白回复清除两者，重复提交相同回复保留原时间 |
 | `POST /api/admin/feedbacks/{id}/archive`、`POST /api/admin/feedbacks/{id}/unarchive` | 归档或恢复历史反馈，返回更新后的反馈记录 |
 | `DELETE /api/admin/feedbacks/{id}` | 删除反馈记录，返回 `data={ok:true}` |
 

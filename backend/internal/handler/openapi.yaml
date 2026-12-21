@@ -6328,7 +6328,7 @@ components:
       type: object
       properties:
         status: { type: string, enum: [pending, processing, resolved, closed] }
-        adminReply: { type: string }
+        adminReply: { type: string, description: 省略或重复提交原文保留回复时间，空白字符串清除答复和回复时间。 }
         archived: { type: boolean }
     FeedbackListResult:
       type: object

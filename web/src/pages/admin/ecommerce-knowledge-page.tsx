@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { Alert, App, Button, Input, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { Database, RefreshCw, Search } from "@/components/ui/icons";
 import { AdminStatTile } from "./components/admin-ui";
@@ -20,28 +20,41 @@ export default function EcommerceKnowledgePage() {
     const [stats, setStats] = useState<CommerceKnowledgeStats>();
     const [data, setData] = useState<CommerceKnowledgePage>();
     const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
     const [status, setStatus] = useState("approved");
     const [keyword, setKeyword] = useState("");
     const [loading, setLoading] = useState(false);
     const [syncing, setSyncing] = useState(false);
     const [error, setError] = useState("");
     const [sourceSearch, setSourceSearch] = useState("");
-    const refresh = useCallback(async () => {
-        setLoading(true);
-        try {
-            const [nextStats, nextPage] = await Promise.all([getCommerceKnowledgeStats(), listCommerceKnowledgeEntries(page, 20, status, keyword)]);
-            setStats(nextStats);
-            setData(nextPage);
-            setError("");
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : String(cause));
-        } finally {
-            setLoading(false);
-        }
-    }, [page, status, keyword]);
+    const [revision, refresh] = useReducer((value: number) => value + 1, 0);
     useEffect(() => {
-        void refresh();
-    }, [refresh]);
+        const controller = new AbortController();
+        const { signal } = controller;
+        setLoading(true);
+        void Promise.all([getCommerceKnowledgeStats(signal), listCommerceKnowledgeEntries(page, pageSize, status, keyword, signal)])
+            .then(([nextStats, nextPage]) => {
+                if (signal.aborted) return;
+                const lastPage = Math.max(1, Math.ceil(nextPage.total / pageSize));
+                if (page > lastPage) {
+                    setPage(lastPage);
+                    return;
+                }
+                setStats(nextStats);
+                setData(nextPage);
+                setError("");
+            })
+            .catch((cause) => {
+                if (signal.aborted) return;
+                setData(undefined);
+                setStats(undefined);
+                setError(cause instanceof Error ? cause.message : String(cause));
+            })
+            .finally(() => {
+                if (!signal.aborted) setLoading(false);
+            });
+        return () => controller.abort();
+    }, [page, pageSize, status, keyword, revision]);
     const visibleSources = (stats?.sources || []).filter((source) => [source.name, source.repository, source.license, source.status].some((value) => value.toLowerCase().includes(sourceSearch.trim().toLowerCase())));
 
     const runSync = async () => {
@@ -49,7 +62,7 @@ export default function EcommerceKnowledgePage() {
         try {
             const result = await syncCommerceKnowledge();
             message.success(`本次新增 ${result.imported} 条，重复 ${result.duplicates} 条，失败 ${result.failed.length} 个文件`);
-            await refresh();
+            refresh();
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : String(cause));
         } finally {
@@ -59,7 +72,7 @@ export default function EcommerceKnowledgePage() {
     const review = async (entry: CommerceKnowledgeEntry, next: "approved" | "rejected" | "pending") => {
         try {
             await reviewCommerceKnowledgeEntry(entry.id, next);
-            await refresh();
+            refresh();
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : String(cause));
         }
@@ -67,7 +80,7 @@ export default function EcommerceKnowledgePage() {
     const toggleSource = async (id: string, enabled: boolean) => {
         try {
             await setCommerceKnowledgeSourceEnabled(id, enabled);
-            await refresh();
+            refresh();
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : String(cause));
         }
@@ -76,7 +89,7 @@ export default function EcommerceKnowledgePage() {
         <EcommerceLibraryPanel
             actions={
                 <Space>
-                    <Button icon={<RefreshCw size={14} />} onClick={() => void refresh()} loading={loading}>
+                    <Button icon={<RefreshCw size={14} />} onClick={refresh} loading={loading}>
                         刷新
                     </Button>
                     <Button type="primary" icon={<Database size={14} />} onClick={() => void runSync()} loading={syncing}>
@@ -85,7 +98,7 @@ export default function EcommerceKnowledgePage() {
                 </Space>
             }
         >
-            {error ? <Alert type="error" showIcon message={error} /> : null}
+            {error ? <Alert type="error" showIcon title={error} /> : null}
             <div className="eal-stats" aria-label="知识库概况">
                 <AdminStatTile label="知识条目" value={stats?.entryCount ?? "—"} detail={`来源 ${stats?.sourceCount ?? "—"} 个`} />
                 <AdminStatTile label="有效" value={stats?.approvedCount ?? "—"} detail="已审核且未过期" />
@@ -128,7 +141,7 @@ export default function EcommerceKnowledgePage() {
                                     loading={loading}
                                     dataSource={visibleSources}
                                     pagination={false}
-
+                                    scroll={{ x: 820 }}
                                     columns={[
                                         {
                                             title: "知识源",
@@ -190,13 +203,22 @@ export default function EcommerceKnowledgePage() {
                                         ]}
                                     />
                                 </Space>
-                                {!loading && data?.total === 0 ? <Alert type="info" showIcon message="当前筛选没有匹配条目。可切换为“有效”或“全部”，或清空搜索词查看已有知识。" /> : null}
+                                {!loading && data?.total === 0 ? <Alert type="info" showIcon title="当前筛选没有匹配条目。可切换为“有效”或“全部”，或清空搜索词查看已有知识。" /> : null}
                                 <Table
                                     rowKey="id"
                                     size="small"
                                     loading={loading}
                                     dataSource={data?.entries || []}
-                                    pagination={{ current: page, pageSize: 20, total: data?.total || 0, onChange: setPage }}
+                                    scroll={{ x: 760 }}
+                                    pagination={{
+                                        current: page,
+                                        pageSize,
+                                        total: data?.total || 0,
+                                        onChange: (next, size) => {
+                                            setPage(size !== pageSize ? 1 : next);
+                                            setPageSize(size);
+                                        },
+                                    }}
                                     columns={[
                                         {
                                             title: "知识",

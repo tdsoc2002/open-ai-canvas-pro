@@ -188,10 +188,13 @@ func (r *Repository) EcommerceKnowledgeDomainCoverage() (map[string]int64, error
 func (r *Repository) EcommerceKnowledgeEntryPage(keyword, status string, page, limit int) ([]model.EcommerceKnowledgeEntry, int64, error) {
 	query := r.db.Model(&model.EcommerceKnowledgeEntry{})
 	if keyword != "" {
-		query = query.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(keyword)+"%")
+		query = query.Where("LOWER(title) LIKE ? ESCAPE '\\'", "%"+escapeLike(strings.ToLower(keyword))+"%")
 	}
 	if status != "" {
 		query = query.Where("review_status = ?", status)
+	}
+	if status == "approved" {
+		query = query.Where("valid_until IS NULL OR valid_until > ?", time.Now().UTC())
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
