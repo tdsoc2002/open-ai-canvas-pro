@@ -1,6 +1,6 @@
 import { parseImageParameters } from "@/lib/image-parameters";
 import { mediaDownloadExtension } from "@/lib/media-spec";
-import { requestedImagePixels } from "./canvas-media-versions";
+import { currentMediaVersion, requestedImagePixels } from "./canvas-media-versions";
 import { loadRasterImage } from "@/lib/image-raster";
 import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { getResourceBlob } from "@/services/api/resources";
@@ -102,9 +102,22 @@ function canDownscale(width: number, height: number, [targetWidth, targetHeight]
     return width > targetWidth && height > targetHeight && width * targetHeight === height * targetWidth;
 }
 
+/** 批次没有独立版本，封面只能使用同一批次、同一资源的当前主图任务。 */
+export function imageDownloadTaskId(node: CanvasNodeData, nodes: readonly CanvasNodeData[]) {
+    const meta = node.metadata;
+    if (node.type !== CanvasNodeType.Image || !meta?.storageKey || meta.imageLayer || meta.imageLayerGroup || meta.layerExtraction) return;
+    if (meta.isBatchRoot) {
+        const primary = nodes.find((item) => item.id === meta.primaryImageId);
+        if (primary?.type === CanvasNodeType.Image && primary.metadata?.batchRootId === node.id && primary.metadata.storageKey === meta.storageKey) return primary.metadata.taskId;
+        return;
+    }
+    if (meta.batchRootId) return meta.taskId;
+    const version = currentMediaVersion(node);
+    if (version?.source === "generate" && !version.generation?.size) return version.generation?.taskId;
+}
+
 /** 仅对当前生成版本提供等比例缩小，不裁切、放大或改写原件。 */
-export function requestedImageDownload(node: CanvasNodeData) {
-    const size = requestedImagePixels(node);
+export function requestedImageDownload(node: CanvasNodeData, size = requestedImagePixels(node)) {
     const { naturalWidth: width, naturalHeight: height } = node.metadata ?? {};
     if (!size || !width || !height || !canDownscale(width, height, size)) return;
     if (!["png", "jpg", "webp"].includes(canvasMediaFileExtension(node))) return;

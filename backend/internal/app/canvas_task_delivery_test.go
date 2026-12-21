@@ -79,7 +79,11 @@ func stageDeliveryMedia(t *testing.T, s *Service, db *gorm.DB, kind string, coun
 const waitingCanvasNode = `[{"id":"original","type":"image","title":"保留标题","position":{"x":31,"y":50},"width":320,"height":240,"metadata":{"status":"loading","taskId":"$task","prompt":"保留提示词"}}]`
 
 func TestCanvasTaskDeliveryKeepsRequestedAndOriginalSize(t *testing.T) {
-	task := model.Task{ID: "a", Type: "canvas_image", InputJSON: `{"config":{"size":"1024x1024"}}`}
+	raw := `{"mode":"image","config":{"size":"1024x1024"}}`
+	if canvasSubmissionFromInput(raw).RequestedSize != "1024x1024" {
+		t.Fatal("接单未读取本次请求尺寸")
+	}
+	task := model.Task{ID: "a", Type: "canvas_image", InputJSON: publicTaskInputJSON(raw)}
 	m := map[string]any{"size": "2048x2048", "storageKey": "resource:result", "naturalWidth": 1254, "naturalHeight": 1254}
 	recordDeliveryVersion(m, task, canvasSubmissionFromInput(task.InputJSON).RequestedSize)
 	version := m["mediaVersions"].([]any)[0].(map[string]any)
@@ -89,7 +93,7 @@ func TestCanvasTaskDeliveryKeepsRequestedAndOriginalSize(t *testing.T) {
 }
 
 func TestCanvasTaskDeliveryWithoutRequestedSize(t *testing.T) {
-	task := model.Task{ID: "b", Type: "canvas_image", InputJSON: `{"config":{}}`}
+	task := model.Task{ID: "b", Type: "canvas_image", InputJSON: `{"config":{},"generationParameters":{"size":"512x512"}}`}
 	m := map[string]any{"size": "1024x1024", "storageKey": "resource:result", "naturalWidth": 2048, "naturalHeight": 2048}
 	recordDeliveryVersion(m, task, canvasSubmissionFromInput(task.InputJSON).RequestedSize)
 	version := m["mediaVersions"].([]any)[0].(map[string]any)

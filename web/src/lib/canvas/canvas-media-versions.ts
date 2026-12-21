@@ -85,7 +85,7 @@ export function currentMediaVersion(node: CanvasNodeData | null | undefined): Ca
 }
 
 export function requestedImagePixels(node: CanvasNodeData) {
-    const version = node.type === CanvasNodeType.Image ? currentMediaVersion(node) : undefined;
+    const version = node.type === CanvasNodeType.Image && isMediaVersionNode(node) ? currentMediaVersion(node) : undefined;
     const size = version?.source === "generate" ? version.generation?.size : undefined;
     return size ? pixelDimensions(size) : undefined;
 }

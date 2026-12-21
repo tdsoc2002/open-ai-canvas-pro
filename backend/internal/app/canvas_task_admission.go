@@ -26,16 +26,23 @@ type canvasSubmission struct {
 }
 
 func canvasSubmissionFromInput(raw string) canvasSubmission {
+	type imageParameters struct {
+		Size any `json:"size"`
+	}
 	var input struct {
-		Metadata canvasSubmission `json:"metadata"`
-		Config   struct {
-			Size any `json:"size"`
-		} `json:"config"`
+		Metadata             canvasSubmission `json:"metadata"`
+		Config               *imageParameters `json:"config"`
+		GenerationParameters imageParameters  `json:"generationParameters"`
 	}
 	if json.Unmarshal([]byte(raw), &input) != nil {
 		return canvasSubmission{}
 	}
-	input.Metadata.RequestedSize, _ = input.Config.Size.(string)
+	// 交付发生在任务完成之后，此时渠道配置已压缩为公开生成参数。
+	parameters := input.GenerationParameters
+	if input.Config != nil {
+		parameters = *input.Config
+	}
+	input.Metadata.RequestedSize, _ = parameters.Size.(string)
 	return input.Metadata
 }
 

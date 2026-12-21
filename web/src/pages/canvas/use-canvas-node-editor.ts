@@ -13,11 +13,15 @@ import {
     canDownloadCanvasNodeMedia,
     canvasMediaFileExtension,
     downloadImageConvertedToFormat,
+    imageDownloadTaskId,
     isCanvasMediaCompositePending,
     preferredImageDownloadFormat,
     requestedImageDownload,
     withFileExtension,
 } from "@/lib/canvas/canvas-media-download";
+import { taskImagePixels } from "@/lib/canvas/canvas-generation-task-sync";
+import { ApiError } from "@/services/api/request";
+import { queryGenerationTask } from "@/services/api/task-center";
 import { resourceIdFromStorageKey, resourceFileUrl } from "@/services/api/resources";
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
 import { applyBatchPrimaryImage, applyNodeConfigPatch } from "@/lib/canvas/canvas-project-domain";
@@ -364,9 +368,19 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                 // 兑现图像设置里的输出格式：模型/渠道可能忽略 output_format 仍返回 PNG。
                 const targetFormat = preferredImageDownloadFormat(node);
                 const currentExtension = canvasMediaFileExtension(node);
-                const resize = requestedImageDownload(node);
+                const session = captureUserSession();
+                const taskId = imageDownloadTaskId(node, nodesRef.current);
+                let resize = requestedImageDownload(node);
+                if (taskId && storageKey) {
+                    const task = await queryGenerationTask(taskId, { signal: session.signal }).catch((error) => {
+                        assertCurrentUserSession(session);
+                        if (!(error instanceof ApiError) || (error.reason !== "not_found" && error.reason !== "forbidden")) throw error;
+                        message.warning(error.message);
+                    });
+                    assertCurrentUserSession(session);
+                    if (task) resize = requestedImageDownload(node, taskImagePixels(task, storageKey));
+                }
                 if (resize) {
-                    const session = captureUserSession();
                     const { actual, requested, size } = resize;
                     const choice = await new Promise<"original" | "resized" | undefined>((resolve) => {
                         const dialog = modal.confirm({
@@ -421,7 +435,7 @@ export function useCanvasNodeEditor({ config, canvasId, canvasTitle, domainProje
                 message.error(error instanceof Error && !(error instanceof TypeError) ? error.message : translate("canvasPage.nodeEditor.downloadFailed"));
             }
         },
-        [canvasTitle, message, modal],
+        [canvasTitle, message, modal, nodesRef],
     );
 
     // 框选批量下载：每个媒体节点单独下载一次。先并发换取全部下载地址（资源访问请求会合并为一次），

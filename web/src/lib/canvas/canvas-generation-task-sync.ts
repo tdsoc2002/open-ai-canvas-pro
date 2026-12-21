@@ -14,6 +14,7 @@ import type { GenerationTask, GenerationTaskOutput } from "@/services/api/task-c
 import { resolveMediaUrl, resolveVideoMediaUrl, type UploadedFile } from "@/services/file-storage";
 import { resolveImageUrl, uploadImage, type UploadedImage } from "@/services/image-storage";
 import { CanvasGenerationDurableAckError } from "@/lib/generation-error";
+import { pixelDimensions } from "@/lib/image-resolution-tiers";
 import { runGenerationConsumer } from "@/services/generation-consumer-lifecycle";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -32,12 +33,24 @@ export function generationTaskInput(task: GenerationTask) {
     try {
         return JSON.parse(task.inputJson) as {
             mode?: CanvasGenerationMode;
+            generationParameters?: { size?: string };
             metadata?: { nodeId?: string; sourceNodeId?: string; domainProjectId?: string; layerDecomposition?: boolean; edit?: string; imageUpscale?: CanvasNodeMetadata["imageUpscale"] };
             prompt?: string;
         };
     } catch {
         return null;
     }
+}
+
+export function taskImagePixels(task: GenerationTask, storageKey: string) {
+    if (task.type !== "canvas_image" || task.status !== "succeeded") return;
+    const size = generationTaskInput(task)?.generationParameters?.size;
+    if (typeof size !== "string") return;
+    if (task.archivedOutputs?.length) {
+        const id = resourceIdFromStorageKey(storageKey);
+        if (!id || !task.archivedOutputs.some((output) => output.mediaType === "image" && output.resourceId === id)) return;
+    } else if (!task.resultJson || !parseBackendGenerationResult(task).images?.some((image) => image.storageKey === storageKey)) return;
+    return pixelDimensions(size);
 }
 
 export function generationTaskNodeId(task: GenerationTask) {
