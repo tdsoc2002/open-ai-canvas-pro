@@ -36,7 +36,7 @@ type OutboundHeader struct {
 }
 
 var (
-	outboundTransport          = newOutboundTransport(resolveOutboundHost)
+	outboundTransport          = newAddressTransport(resolveOutboundAddress, true, privateEndpointAllowed)
 	customRelayTransport       = newOutboundTransport(resolveCustomRelayHost)
 	blockedCustomRelayPrefixes = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),
@@ -57,7 +57,7 @@ func ValidateOutboundURL(rawURL string) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := ValidateOutboundHost(parsed.Hostname()); err != nil {
+	if _, err := resolveOutboundAddress(context.Background(), parsed.Hostname(), endpointPort(parsed)); err != nil {
 		return nil, err
 	}
 	return parsed, nil
@@ -162,6 +162,14 @@ func OutboundHTTPClient(timeout time.Duration) *http.Client {
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxOutboundRedirects {
 				return errors.New("外部服务重定向次数过多")
+			}
+			if len(via) > 0 {
+				from, to := via[len(via)-1].URL, req.URL
+				fromPort, toPort := endpointPort(from), endpointPort(to)
+				sameOrigin := from.Scheme == to.Scheme && strings.EqualFold(from.Hostname(), to.Hostname()) && fromPort == toPort
+				if !sameOrigin && (privateEndpointAllowed(from.Hostname(), fromPort) || privateEndpointAllowed(to.Hostname(), toPort)) {
+					return errors.New("按端口放行的上游不允许跨源重定向")
+				}
 			}
 			_, err := ValidateOutboundURL(req.URL.String())
 			return err
@@ -344,6 +352,12 @@ func newOutboundTransport(resolveHost func(context.Context, string) ([]net.IP, e
 }
 
 func newOutboundTransportWithEnvironmentProxy(resolveHost func(context.Context, string) ([]net.IP, error), useProxy bool) *http.Transport {
+	return newAddressTransport(func(ctx context.Context, host, _ string) ([]net.IP, error) {
+		return resolveHost(ctx, host)
+	}, useProxy, nil)
+}
+
+func newAddressTransport(resolve func(context.Context, string, string) ([]net.IP, error), useProxy bool, directOnly func(host, port string) bool) *http.Transport {
 	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
@@ -352,10 +366,10 @@ func newOutboundTransportWithEnvironmentProxy(resolveHost func(context.Context, 
 				return nil, err
 			}
 			// 代理地址由部署者通过环境变量配置；目标 URL 仍在请求前经过 SSRF 校验。
-			if useProxy && configuredProxyHost(host) {
+			if useProxy && configuredProxyEndpoint(host, port) {
 				return dialer.DialContext(ctx, network, address)
 			}
-			addresses, err := resolveHost(ctx, host)
+			addresses, err := resolve(ctx, host, port)
 			if err != nil {
 				return nil, err
 			}
@@ -369,7 +383,19 @@ func newOutboundTransportWithEnvironmentProxy(resolveHost func(context.Context, 
 		ExpectContinueTimeout: time.Second,
 	}
 	if useProxy {
-		transport.Proxy = outboundProxyFromEnvironment
+		transport.Proxy = func(req *http.Request) (*url.URL, error) {
+			host, port := req.URL.Hostname(), endpointPort(req.URL)
+			if directOnly != nil && directOnly(host, port) {
+				return nil, nil
+			}
+			// 代理拨号的例外不能授权把代理本身当作请求目标。
+			if configuredProxyEndpoint(host, port) {
+				if _, err := resolve(req.Context(), host, port); err != nil {
+					return nil, err
+				}
+			}
+			return outboundProxyFromEnvironment(req)
+		}
 	}
 	return transport
 }
@@ -425,10 +451,26 @@ func newOutboundTransportWithProxy(proxyURL string) *http.Transport {
 	return transport
 }
 
-func configuredProxyHost(host string) bool {
+func endpointPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch u.Scheme {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	case "socks5", "socks5h":
+		return "1080"
+	}
+	return ""
+}
+
+func configuredProxyEndpoint(host, port string) bool {
 	host = normalizeOutboundHost(host)
-	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
-		raw := strings.TrimSpace(os.Getenv(name))
+	env := httpproxy.FromEnvironment()
+	for _, value := range []string{env.HTTPSProxy, env.HTTPProxy} {
+		raw := strings.TrimSpace(value)
 		if raw == "" {
 			continue
 		}
@@ -436,7 +478,10 @@ func configuredProxyHost(host string) bool {
 			raw = "http://" + raw
 		}
 		parsed, err := url.Parse(raw)
-		if err == nil && normalizeOutboundHost(parsed.Hostname()) == host {
+		if err != nil || normalizeOutboundHost(parsed.Hostname()) != host {
+			continue
+		}
+		if endpointPort(parsed) == port {
 			return true
 		}
 	}
@@ -451,6 +496,18 @@ func ValidateOutboundHost(host string) error {
 func validateCustomRelayHost(host string) error {
 	_, err := resolveCustomRelayHost(context.Background(), host)
 	return err
+}
+
+// A host:port grant applies only to direct system requests, never to user relays or MCP.
+func privateEndpointAllowed(host, port string) bool {
+	return port != "" && AllowedPrivateUpstreamHost(net.JoinHostPort(normalizeOutboundHost(host), port))
+}
+
+func resolveOutboundAddress(ctx context.Context, host, port string) ([]net.IP, error) {
+	if privateEndpointAllowed(host, port) {
+		return resolveOutboundHostWithPolicy(ctx, normalizeOutboundHost(host), true)
+	}
+	return resolveOutboundHost(ctx, host)
 }
 
 func resolveOutboundHost(ctx context.Context, host string) ([]net.IP, error) {

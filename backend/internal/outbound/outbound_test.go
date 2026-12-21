@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"yingce/backend/internal/outbound/outboundtest"
 )
 
 func TestPublicHTTPSMediaURLHostAndPort(t *testing.T) {
@@ -64,11 +66,44 @@ func TestOutboundTransportUsesEnvironmentProxyAndHonorsNoProxy(t *testing.T) {
 
 func TestConfiguredProxyHostIsTrustedAsDeploymentEgress(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://172.24.176.1:10808")
-	if !configuredProxyHost("172.24.176.1") {
-		t.Fatal("configuredProxyHost() rejected the configured private proxy")
+	if !configuredProxyEndpoint("172.24.176.1", "10808") {
+		t.Fatal("configuredProxyEndpoint() rejected the configured private proxy")
 	}
-	if configuredProxyHost("172.24.176.2") {
-		t.Fatal("configuredProxyHost() accepted an unrelated private host")
+	if configuredProxyEndpoint("172.24.176.2", "10808") || configuredProxyEndpoint("172.24.176.1", "5174") {
+		t.Fatal("configuredProxyEndpoint() accepted an unrelated private address")
+	}
+	t.Setenv("HTTPS_PROXY", "https://172.24.176.2")
+	if !configuredProxyEndpoint("172.24.176.2", "443") || configuredProxyEndpoint("172.24.176.2", "80") {
+		t.Fatal("incorrect implicit HTTPS proxy port")
+	}
+}
+
+func TestEnvironmentProxyIsOnlyTrustedForProxiedRequests(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "")
+	t.Setenv("REQUEST_METHOD", "")
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if !req.URL.IsAbs() || req.URL.Host != "upstream.invalid" {
+			t.Error("received a direct request to the proxy endpoint")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "127.0.0.1")
+	for _, client := range []*http.Client{OutboundHTTPClient(time.Second), CustomRelayHTTPClient(time.Second)} {
+		resp, err := client.Get("http://upstream.invalid/v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("environment proxy returned %d", resp.StatusCode)
+		}
+		if resp, err := client.Get(proxy.URL); err == nil {
+			resp.Body.Close()
+			t.Error("proxy configuration allowed an untrusted direct request")
+		}
 	}
 }
 
@@ -173,6 +208,122 @@ func TestValidateOutboundURLAllowsOnlyNamedPrivateUpstream(t *testing.T) {
 	}
 	if _, err := ValidateOutboundURL("http://127.0.0.2:8080"); err == nil {
 		t.Fatal("ValidateOutboundURL() should reject an unlisted private host")
+	}
+}
+
+func TestSystemUpstreamPortGrant(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	t.Setenv("CANVAS_MCP_ALLOWED_PRIVATE_HOSTS", "")
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7892")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", srv.Listener.Addr().String())
+	if _, err := ValidateOutboundURL(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	client := OutboundHTTPClient(time.Second)
+	resp, err := client.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatal(resp.StatusCode)
+	}
+	other := httptest.NewServer(http.NotFoundHandler())
+	defer other.Close()
+	if _, err := ValidateOutboundURL(other.URL); err == nil {
+		t.Fatal("allowed another loopback port")
+	}
+	if response, err := client.Get(other.URL); err == nil {
+		response.Body.Close()
+		t.Fatal("dialed another loopback port")
+	}
+	if _, err := ValidateCustomRelayURL(srv.URL); err == nil {
+		t.Fatal("custom relay inherited a system port grant")
+	}
+	privateHTTPS := "https://" + srv.Listener.Addr().String()
+	if _, err := ValidateCustomRelayURL(privateHTTPS); err == nil {
+		t.Fatal("HTTPS relay inherited a system port grant")
+	}
+	if _, err := ValidateMCPURL(t.Context(), privateHTTPS); err == nil {
+		t.Fatal("MCP inherited a system port grant")
+	}
+	if _, err := ValidateOutboundURLWithProxy(srv.URL, "http://127.0.0.1:7892"); err == nil {
+		t.Fatal("channel proxy inherited a system port grant")
+	}
+	if err := ValidateOutboundHost("127.0.0.1"); err == nil {
+		t.Fatal("host-only check inherited a system port grant")
+	}
+}
+
+func TestSystemUpstreamPortGrantUsesLocalDNSAndDirectDial(t *testing.T) {
+	outboundtest.DNS(t, [4]byte{127, 0, 0, 1}, "td.local.test")
+	proxy := httptest.NewServer(http.NotFoundHandler())
+	defer proxy.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	endpoint := net.JoinHostPort("td.local.test", u.Port())
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", endpoint)
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("REQUEST_METHOD", "")
+	t.Setenv("NO_PROXY", "other.invalid")
+	target := "http://" + endpoint
+	if _, err := ValidateOutboundURL(target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateOutboundURL("http://td.local.test:1"); err == nil {
+		t.Fatal("accepted a private DNS address on another port")
+	}
+	if _, err := ValidateCustomRelayURL("https://" + endpoint); err == nil {
+		t.Fatal("custom relay inherited a private DNS grant")
+	}
+	resp, err := OutboundHTTPClient(time.Second).Get(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("expected direct connection, got status %d", resp.StatusCode)
+	}
+}
+
+func TestSystemUpstreamPortGrantRedirects(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1:5174,127.0.0.1:5175,127.0.0.1:80,127.0.0.2,[::1]:5174")
+	client := OutboundHTTPClient(time.Second)
+	const local = "http://127.0.0.1:5174"
+	for _, tc := range []struct {
+		name string
+		from string
+		to   string
+		want bool
+	}{
+		{"same origin", local, local + "/next", true},
+		{"IPv6 same origin", "http://[::1]:5174", "http://[::1]:5174/next", true},
+		{"implicit default port", "http://127.0.0.1:80", "http://127.0.0.1", true},
+		{"other granted port", local, "http://127.0.0.1:5175", false},
+		{"other scheme", local, "https://127.0.0.1:5174", false},
+		{"other granted host", local, "http://127.0.0.2:5174", false},
+		{"public destination", local, "https://1.1.1.1", false},
+		{"external redirect to grant", "https://1.1.1.1", local, false},
+		{"ordinary redirect", "https://1.1.1.1", "https://8.8.8.8", true},
+		{"legacy host grant", "http://127.0.0.2:5174", "http://127.0.0.2:5175", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original, _ := http.NewRequest(http.MethodGet, tc.from, nil)
+			intermediate, _ := http.NewRequest(http.MethodGet, tc.from+"/first", nil)
+			next, _ := http.NewRequest(http.MethodGet, tc.to, nil)
+			if err := client.CheckRedirect(next, []*http.Request{original, intermediate}); (err == nil) != tc.want {
+				t.Fatalf("allowed = %t, want %t, err = %v", err == nil, tc.want, err)
+			}
+		})
 	}
 }
 
