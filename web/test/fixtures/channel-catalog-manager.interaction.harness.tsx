@@ -35,13 +35,13 @@ const { act, StrictMode } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { App } = await import("antd");
 const { MemoryRouter } = await import("react-router");
-const { apiClient } = await import("../src/services/api/request");
-const { AdminProvider } = await import("../src/pages/admin/admin-context");
-const { default: ChannelsPage } = await import("../src/pages/admin/channels/channels-page");
-const { default: LogicalModelsPage } = await import("../src/pages/admin/logical-models/logical-models-page");
-const { ChannelWebsiteDialog } = await import("../src/pages/admin/channels/channel-website-dialog");
-const { ChannelModelManager } = await import("../src/pages/admin/components/channel-model-manager");
-const { useChannelKeySort } = await import("../src/pages/admin/channels/use-channel-key-sort");
+const { apiClient } = await import("@/services/api/request");
+const { AdminProvider } = await import("@/pages/admin/admin-context");
+const { default: ChannelsPage } = await import("@/pages/admin/channels/channels-page");
+const { default: LogicalModelsPage } = await import("@/pages/admin/logical-models/logical-models-page");
+const { ChannelWebsiteDialog } = await import("@/pages/admin/channels/channel-website-dialog");
+const { ChannelModelManager } = await import("@/pages/admin/components/channel-model-manager");
+const { useChannelKeySort } = await import("@/pages/admin/channels/use-channel-key-sort");
 afterAll(() => {
     dom.happyDOM.abort();
     for (const [key, descriptor] of originals) {

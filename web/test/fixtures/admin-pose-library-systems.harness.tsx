@@ -41,7 +41,7 @@ for (const [key, value] of Object.entries({
 (globalThis as Record<string, unknown>).__APP_VERSION__ = "test";
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { PoseLibrarySystems } = await import("../src/pages/admin/pose-library/pose-library-page");
+const { PoseLibrarySystems } = await import("@/pages/admin/pose-library/pose-library-page");
 type BulkAction = "enable" | "disable" | "resync" | "delete";
 
 const systems = Array.from({ length: 13 }, (_, index) => ({

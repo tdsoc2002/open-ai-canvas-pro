@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import type { CloudAgentUserQuestion } from "../src/components/canvas/canvas-cloud-agent-chat-ui";
+import type { CloudAgentUserQuestion } from "@/components/canvas/canvas-cloud-agent-chat-ui";
 
 const dom = new Window({ url: "http://localhost/" });
 const originals = new Map<string, PropertyDescriptor | undefined>();
@@ -20,8 +20,8 @@ for (const [key, value] of Object.entries({
 }
 const { act, Profiler, StrictMode } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { AgentQuestionBar } = await import("../src/components/canvas/canvas-cloud-agent-chat-ui");
-const { canvasThemes } = await import("../src/lib/canvas-theme");
+const { AgentQuestionBar } = await import("@/components/canvas/canvas-cloud-agent-chat-ui");
+const { canvasThemes } = await import("@/lib/canvas-theme");
 
 afterAll(() => {
     dom.happyDOM.abort();
