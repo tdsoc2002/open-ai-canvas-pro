@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
 	"yingce/backend/internal/protocol"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const newAPIChannel2TaskSyncMaxAge = 5 * time.Minute
@@ -22,7 +25,11 @@ type taskWorkerCoordinator struct {
 	service *Service
 }
 
-const workerSlotLeaseDuration = time.Minute
+const (
+	workerSlotLeaseDuration = time.Minute
+	taskLeaseDuration       = 45 * time.Second
+	taskLeaseInterval       = taskLeaseDuration / 3
+)
 
 func newTaskWorkerCoordinator(service *Service) *taskWorkerCoordinator {
 	return &taskWorkerCoordinator{service: service}
@@ -152,9 +159,9 @@ func (w *taskWorkerCoordinator) dispatchPool(ctx context.Context, slots chan str
 		var task *model.Task
 		var err error
 		if videoArchive {
-			task, err = repo.ClaimNextVideoArchive(owner, 45*time.Second)
+			task, err = repo.ClaimNextVideoArchive(owner, taskLeaseDuration)
 		} else {
-			task, err = repo.ClaimNextTask(owner, 45*time.Second, setting.ModelConcurrencyLimits...)
+			task, err = repo.ClaimNextTask(owner, taskLeaseDuration, setting.ModelConcurrencyLimits...)
 		}
 		cancelClaim()
 		if err != nil || task == nil {
@@ -196,9 +203,9 @@ func (w *taskWorkerCoordinator) processNextTask() error {
 		return err
 	}
 	owner := s.workerID + ":" + newID()
-	task, err := s.repo.ClaimNextTask(owner, 45*time.Second, policy.Task.ModelConcurrencyLimits...)
+	task, err := s.repo.ClaimNextTask(owner, taskLeaseDuration, policy.Task.ModelConcurrencyLimits...)
 	if err == nil && task == nil {
-		task, err = s.repo.ClaimNextVideoArchive(owner, 45*time.Second)
+		task, err = s.repo.ClaimNextVideoArchive(owner, taskLeaseDuration)
 	}
 	if err != nil || task == nil {
 		return err
@@ -220,32 +227,26 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 	defer cancel()
 	leaseDone := make(chan struct{})
 	leaseLost := make(chan error, 1)
-	taskID, leaseOwner := task.ID, task.LeaseOwner
-	go func() {
-		ticker := time.NewTicker(15 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				renewCtx, cancelRenew := taskLeaseRenewContext(ctx)
-				var err error
-				if globalSlot != nil {
-					err = globalSlot.Renew(renewCtx)
-				}
-				if err == nil {
-					err = s.repo.WithContext(renewCtx).RenewTaskLease(taskID, leaseOwner, 45*time.Second)
-				}
-				cancelRenew()
-				if err != nil {
-					leaseLost <- err
-					cancel()
-					return
-				}
-			case <-leaseDone:
-				return
-			}
+	if task.LeaseOwner != "" || globalSlot != nil {
+		if task.LeaseOwner == "" || task.LeaseExpiresAt == nil || !task.LeaseExpiresAt.After(time.Now()) {
+			return errors.New("任务租约已失效")
 		}
-	}()
+		taskID, leaseOwner, expires := task.ID, task.LeaseOwner, *task.LeaseExpiresAt
+		go func() {
+			err := maintainTaskLease(ctx, expires, leaseDone, func(renewCtx context.Context) error {
+				if globalSlot != nil {
+					if err := globalSlot.Renew(renewCtx); err != nil {
+						return err
+					}
+				}
+				return s.repo.WithContext(renewCtx).RenewTaskLease(taskID, leaseOwner, taskLeaseDuration)
+			})
+			if err != nil {
+				leaseLost <- err
+				cancel()
+			}
+		}()
+	}
 	defer close(leaseDone)
 	// 回查已提交的上游任务（分离式回查每 15 秒领取一次）不再重复记“开始处理”，避免淹没任务日志。
 	if task.ProviderRequestID == "" || task.PollStage != "poll" {
@@ -516,13 +517,53 @@ func taskFailureMessage(err error) string {
 	return truncateRunes(redactUpstreamAddress(message), 2_000)
 }
 
-// taskLeaseRenewContext 给续租单独一份"不继承父 context 取消/时限"的上下文（仅 5 秒上限）。
-//
-// 续租必须比"这一条任务的执行时限"活得更久：父 context 一旦到点，派生的续租 context 会立刻
-// 被取消，续租请求带着 context.Canceled 失败并被误判成"租约失效"，任务于是停在 running，
-// 租约过期后又被其它 worker 重跑（实测一次上游调用被重跑成三次）。
-func taskLeaseRenewContext(parent context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
+// 仅重试续租，绝不重放生成请求。未收到确认时，仍以上次成功续租的截止时间为界。
+func maintainTaskLease(ctx context.Context, expires time.Time, done <-chan struct{}, renew func(context.Context) error) error {
+	delay := min(taskLeaseInterval, time.Until(expires)-2*taskLeaseInterval)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	var lastErr error
+	for {
+		select {
+		case <-done:
+			return nil
+		case <-timer.C:
+		}
+		started := time.Now()
+		if !started.Before(expires) {
+			return errors.Join(errors.New("任务租约续期超时"), lastErr)
+		}
+		renewCtx, cancel := taskLeaseRenewContext(ctx, expires)
+		err := renew(renewCtx)
+		cancel()
+		if !time.Now().Before(expires) {
+			return errors.Join(errors.New("任务租约续期超时"), context.DeadlineExceeded, err)
+		}
+		if err == nil {
+			// 两个租约均已确认。以发起时刻计算，避免把网络耗时加到租期上。
+			expires = started.Add(taskLeaseDuration)
+			delay, lastErr = taskLeaseInterval, nil
+		} else {
+			if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, driver.ErrBadConn) && !pgconn.Timeout(err) && !isTransientTransportError(err) {
+				return err
+			}
+			delay = time.Second
+			if lastErr != nil {
+				delay = 2 * time.Second
+			}
+			lastErr = err
+		}
+		timer.Reset(min(delay, time.Until(expires)))
+	}
+}
+
+// 任务执行超时后还要写入终态，续租独立于执行上下文，但不能超过已知租期。
+func taskLeaseRenewContext(parent context.Context, expires time.Time) (context.Context, context.CancelFunc) {
+	deadline := time.Now().Add(5 * time.Second)
+	if expires.Before(deadline) {
+		deadline = expires
+	}
+	return context.WithDeadline(context.WithoutCancel(parent), deadline)
 }
 
 // taskExecutionTimeout 解析一次任务的执行墙钟：画布 Agent 的单步调用可以配秒级超时
