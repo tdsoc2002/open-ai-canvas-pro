@@ -34,6 +34,24 @@ function rebaseNode(base: CanvasNodeData, local: CanvasNodeData, durable = base)
     return rebaseCanvasProjects({ document, baseProjects: [project(base)], localProjects: [project(local)], baseRevision: 0 });
 }
 
+test("双图交付回读的子图顺序参与落盘，不覆盖其他标签的字段或排序", () => {
+    const root = node({ batchChildIds: ["a", "b"] });
+    const a = { ...node({ batchRootId: root.id }), id: "a" };
+    const b = { ...a, id: "b" };
+    const base = { ...project(root), revision: 8, nodes: [root, a, b] };
+    const local = { ...base, revision: 9, nodes: [root, b, a] };
+    const editedA = { ...a, title: "另一端的名称" };
+    const save = (draft: CanvasProject, nodes: CanvasNodeData[]) => {
+        const document = parseCanvasStorageDocument(null, [{ ...base, nodes }]);
+        return rebaseCanvasProjects({ document, baseProjects: [base], localProjects: [draft], baseRevision: 0 }).document.state.projects[0]!.nodes;
+    };
+    expect(save(local, [root, editedA, b])).toEqual([root, b, editedA]);
+    expect(save({ ...base, title: "只改名" }, [b, root, editedA])).toEqual([b, root, editedA]);
+    expect(save(local, [b, root, editedA])).toEqual([b, root, editedA]);
+    expect(save(local, [root, editedA])).toEqual([root, editedA]);
+    expect(save({ ...base, nodes: [root, b] }, [root, editedA, b])).toEqual([root, editedA, b]);
+});
+
 test("generated image merges after JSON storage omits undefined pending resource and task fields", () => {
     const before = node({ taskId: "task", status: "loading", taskStage: "正在应用结果", content: undefined, storageKey: undefined, assetId: undefined, taskProgress: undefined, taskCompletedAt: undefined });
     const completed = {

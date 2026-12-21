@@ -50,7 +50,7 @@ type CanvasStore = {
     getDraftProject: (id: string) => CanvasProject | null;
     materializeDraft: (id: string) => void;
     createProject: (title?: string, projectId?: string) => string;
-    importProject: (project: Partial<CanvasProject>) => string;
+    importProject: (project: Partial<CanvasProject>, id?: string) => string;
     openProject: (id: string) => CanvasProject | null;
     renameProject: (id: string, title: string) => void;
     deleteProjects: (ids: string[]) => void;
@@ -103,7 +103,7 @@ type QueuedCanvasPersist = {
     baseRevision: number;
     state: PersistedCanvasState;
     token: number;
-    journal?: CanvasPersistenceJournal;
+    changedProjects: CanvasProject[];
 };
 
 type ObservedCanvasPersist = {
@@ -135,7 +135,15 @@ function canvasPersistenceJournalKey(scope: string, writerId = canvasJournalWrit
 function createCanvasPersistenceJournal(scope: string, name: string, previous: CanvasProject[], next: CanvasProject[], token: number, baseRevision: number): CanvasPersistenceJournal {
     const before = new Map(previous.map((project) => [project.id, project]));
     const after = new Map(next.map((project) => [project.id, project]));
-    const changed = new Set([...before.keys(), ...after.keys()].filter((id) => before.get(id) !== after.get(id)));
+    // IndexedDB 回读会创建新对象。恢复记录要覆盖整轮尚未落盘的改动，不能按引用或只比较上一次输入。
+    const changed = new Set<string>();
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+        const base = before.get(id);
+        const project = after.get(id);
+        if (base === project) continue;
+        // 本地合并会清空云端摘要，收到回执后才补齐。它本身不产生需要恢复的编辑。
+        if (!base || !project || !samePersistenceValue({ ...base, remoteContentHash: project.remoteContentHash }, project)) changed.add(id);
+    }
     return {
         version: 1,
         name,
@@ -184,17 +192,17 @@ function readCanvasPersistenceJournals(scope: string): CanvasPersistenceJournal[
     }
 }
 
-function writeCanvasPersistenceJournal(journal: CanvasPersistenceJournal) {
+function writeCanvasPersistenceJournal(journal: CanvasPersistenceJournal): "written" | "oversized" | "failed" {
     try {
-        if (typeof window === "undefined" || !window.localStorage) return false;
         const serialized = JSON.stringify(journal);
         // Large media stays in IndexedDB. Oversized recovery records trigger an
         // immediate full save and remain visibly pending until that write succeeds.
-        if (new TextEncoder().encode(serialized).byteLength > CANVAS_JOURNAL_MAX_BYTES) return false;
+        if (serialized.length > CANVAS_JOURNAL_MAX_BYTES || new TextEncoder().encode(serialized).byteLength > CANVAS_JOURNAL_MAX_BYTES) return "oversized";
+        if (typeof window === "undefined" || !window.localStorage) return "failed";
         window.localStorage.setItem(canvasPersistenceJournalKey(journal.scope, journal.writerId), serialized);
-        return true;
+        return "written";
     } catch {
-        return false;
+        return "failed";
     }
 }
 
@@ -359,7 +367,7 @@ export function recordCanvasStorageDocument(scope: string, document: CanvasStora
     const queued = queuedCanvasPersists.get(scope);
     if (queued || failedCanvasJournalRecoveries.has(scope)) {
         if (failedCanvasJournalRecoveries.has(scope)) return;
-        markCanvasLocalPersistencePending(queued!.state.projects);
+        markCanvasLocalPersistencePending(queued!.changedProjects);
     } else {
         markCanvasLocalPersistenceSaved(document.state.projects, savedAt);
     }
@@ -393,6 +401,13 @@ export async function commitPendingCanvasStorePersistenceLocked(scope: string) {
         if (!latest || latest.token === queued.token) {
             if (latest?.token === queued.token) queuedCanvasPersists.delete(scope);
             recordCanvasStorageDocument(scope, savedDocument);
+            if (scope === getActiveUserScope()) {
+                const savedIds = new Set(savedDocument.state.projects.map((project) => project.id));
+                const progress = useSyncProgressStore.getState();
+                for (const { id } of queued.changedProjects) {
+                    if (!savedIds.has(id) && !useCanvasStore.getState().openProject(id)) progress.setProjectProgress(id, null);
+                }
+            }
             return committed;
         }
 
@@ -407,7 +422,7 @@ async function writeQueuedCanvasPersist(scope: string, _token: number) {
         await withCanvasStorePersistenceLock(scope, () => commitPendingCanvasStorePersistenceLocked(scope));
     } catch (error) {
         const queued = queuedCanvasPersists.get(scope);
-        if (queued) markCanvasLocalPersistencePending(queued.state.projects, error instanceof Error ? error.message : "本地画布保存失败");
+        if (queued && getActiveUserScope() === scope) markCanvasLocalPersistencePending(queued.changedProjects, error instanceof Error ? error.message : "本地画布保存失败");
         throw error;
     }
 }
@@ -458,8 +473,16 @@ function hasUnconfirmedGenerationKey(localKeys?: string[], durableKeys?: string[
     return Boolean(localKeys?.some((key) => !durableKeys?.includes(key)));
 }
 
-function samePersistenceValue(left: unknown, right: unknown) {
-    return left === right || JSON.stringify(left) === JSON.stringify(right);
+function samePersistenceValue(left: unknown, right: unknown): boolean {
+    if (left === right) return true;
+    if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+    if (Array.isArray(left) || Array.isArray(right)) {
+        return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((item, index) => samePersistenceValue(item, right[index]));
+    }
+    // 同步比较 JSON 字段，避开大文本的重复序列化。对象中 undefined 与落盘后缺省等价。
+    const a = left as Record<string, unknown>;
+    const b = right as Record<string, unknown>;
+    return Object.keys(a).every((key) => samePersistenceValue(a[key], b[key])) && Object.keys(b).every((key) => b[key] === undefined || Object.hasOwn(a, key));
 }
 
 function rollbackGenerationValue(previous: unknown, attempted: unknown, live: unknown, durable: unknown): unknown {
@@ -718,9 +741,10 @@ const canvasStorage: PersistStorage<CanvasStore> = {
         const baseProjects = queued?.baseProjects ?? observed?.projects ?? previousState?.projects ?? [];
         const baseRevision = queued?.baseRevision ?? observed?.revision ?? 0;
         const queuedState = ordinaryCanvasPersistenceState(scope, nextState, observed?.projects ?? baseProjects);
-        const journalBaseProjects = queued?.baseProjects ?? observed?.projects ?? previousState?.projects ?? [];
-        const journal = createCanvasPersistenceJournal(scope, name, journalBaseProjects, queuedState.projects, token, baseRevision);
-        const journalWritten = journal ? writeCanvasPersistenceJournal(journal) : false;
+        const journal = createCanvasPersistenceJournal(scope, name, baseProjects, queuedState.projects, token, baseRevision);
+        const journalResult = writeCanvasPersistenceJournal(journal);
+        // 本轮先改再删的画布可能已不在最终差异里，完整写入后仍需清掉它的离页警告。
+        const changedProjects = [...new Map([...(queued?.changedProjects ?? []), ...journal.baseProjects, ...journal.projects].map((project) => [project.id, project])).values()];
         queuedCanvasPersists.set(scope, {
             name,
             scope,
@@ -728,9 +752,9 @@ const canvasStorage: PersistStorage<CanvasStore> = {
             baseRevision,
             state: queuedState,
             token,
-            journal: journalWritten ? journal || undefined : undefined,
+            changedProjects,
         });
-        markCanvasLocalPersistencePending(nextState.projects, journal && !journalWritten ? "本地快速恢复记录写入失败，正在等待完整画布保存" : undefined);
+        markCanvasLocalPersistencePending(changedProjects, journalResult === "failed" ? "本地快速恢复记录写入失败，正在等待完整画布保存" : undefined);
         clearCanvasSaveTimer(scope);
         const timer = setTimeout(
             () => {
@@ -740,7 +764,7 @@ const canvasStorage: PersistStorage<CanvasStore> = {
                     console.warn("画布本地持久化失败，已保留待写队列", { scope, error });
                 });
             },
-            journalWritten ? 400 : 0,
+            journalResult === "written" ? 400 : 0,
         );
         canvasSaveTimers.set(scope, timer);
     },
@@ -793,11 +817,11 @@ export const useCanvasStore = create<CanvasStore>()(
                 set((state) => ({ projects: [project, ...state.projects] }));
                 return id;
             },
-            importProject: (source) => {
+            importProject: (source, id = nanoid()) => {
                 source = migrateCanvasNodeModel({ ...source, nodes: source.nodes || [], connections: source.connections || [] });
                 const now = new Date().toISOString();
                 const project: CanvasProject = {
-                    id: nanoid(),
+                    id,
                     revision: 0,
                     projectId: source.projectId,
                     title: source.title || "导入画布",
@@ -813,6 +837,7 @@ export const useCanvasStore = create<CanvasStore>()(
                     showImageInfo: source.showImageInfo || false,
                     viewport: source.viewport || initialViewport,
                     previsScenes: source.previsScenes || [],
+                    timeline: source.timeline,
                 };
                 set((state) => ({ projects: [project, ...state.projects] }));
                 return project.id;

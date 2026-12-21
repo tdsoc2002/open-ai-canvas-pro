@@ -190,6 +190,7 @@ function mergeEntities<T extends { id: string }>(input: {
     base: T[];
     local: T[];
     durable: T[];
+    syncOrder?: boolean;
     tombstones: Record<string, number>;
     baseRevision: number;
     nextRevision: number;
@@ -258,6 +259,11 @@ function mergeEntities<T extends { id: string }>(input: {
         set(input.merge(base, local, durable));
     }
 
+    // 交付回读可能只改变图层顺序。其他写入者未重排、且合并后成员一致时，按本次顺序放回合并后的对象。
+    if (input.syncOrder && result.length === input.local.length && input.local.some((item, index) => item.id !== result[index]?.id)) {
+        const unchangedOrder = input.durable.length === input.base.length && input.durable.every((item, index) => item.id === input.base[index]?.id);
+        if (unchangedOrder && input.local.every((item) => resultPositions.has(item.id))) return input.local.map((item) => result[resultPositions.get(item.id)!]!);
+    }
     return result;
 }
 
@@ -339,6 +345,7 @@ function mergeProject(base: CanvasProject | undefined, local: CanvasProject, dur
     ) as unknown as CanvasProject;
     merged.nodes = mergeEntities<CanvasNodeData>({
         ...common,
+        syncOrder: true,
         base: base?.nodes || [],
         local: local.nodes,
         durable: durable.nodes,
@@ -355,6 +362,7 @@ function mergeProject(base: CanvasProject | undefined, local: CanvasProject, dur
     });
     merged.connections = mergeEntities<CanvasConnection>({
         ...common,
+        syncOrder: true,
         base: base?.connections || [],
         local: local.connections,
         durable: durable.connections,

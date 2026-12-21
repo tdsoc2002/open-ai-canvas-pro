@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import localforage from "localforage";
 import { readCanvasViewportPreference } from "@/lib/canvas/canvas-viewport-preference";
+import { createCanvasStateWriter } from "@/lib/canvas/canvas-editor-state";
 import { setActiveUserScope } from "@/lib/user-scope";
+import { prepareCanvasMediaDelivery } from "@/pages/canvas/canvas-generation-delivery";
 import { apiClient } from "@/services/api/request";
-import { buildCanvasOperations, deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, prepareCanvasForCloudAction, resetRemoteUserDataSync, syncRemoteUserData } from "@/services/user-data-sync";
+import { createGenerationTask } from "@/services/api/task-center";
+import { buildCanvasOperations, deleteCanvasProjectsWithRemoteSync, loadCanvasProjectForEditing, prepareCanvasForCloudAction, resetRemoteUserDataSync, saveRemoteUserDataNow, syncRemoteUserData } from "@/services/user-data-sync";
 import { canvasDraftNavigationState, flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
+import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const originalWindow = globalThis.window;
@@ -34,6 +38,7 @@ beforeEach(async () => {
             clearTimeout: () => {},
             addEventListener: () => {},
             removeEventListener: () => {},
+            dispatchEvent: () => true,
             localStorage: {
                 getItem: (key: string) => local.get(key) ?? null,
                 setItem: (key: string, value: string) => local.set(key, value),
@@ -118,6 +123,126 @@ test("view changes are scoped preferences and never update the canvas snapshot o
     store.deleteProjects([id]);
     expect(store.saveViewport(id, viewport)).toBe(false);
     expect(readCanvasViewportPreference(id)).toBeUndefined();
+});
+
+test("大文本直存只显示待保存，后续快速恢复记录排除未改动的反序列化画布", async () => {
+    const store = useCanvasStore.getState();
+    const status = (id: string) => useSyncProgressStore.getState().syncingProjects[id];
+    const large = store.importProject({ nodes: [node("large", { content: "a".repeat(2 * 1024 * 1024) })] });
+    expect(status(large)).toMatchObject({ localPhase: "pending", pendingWrites: 1 });
+    expect(status(large)?.localError).toBeUndefined();
+    await flushCanvasStorePersistence();
+    const first = store.createProject("first");
+    const second = store.createProject("second");
+    await flushCanvasStorePersistence();
+    expect(status(large)?.localPhase).toBe("saved");
+    store.renameProject(first, "A");
+    store.renameProject(second, "B");
+    const raw = [...local.entries()].find(([key]) => key.includes("canvas_store_journal"))?.[1];
+    expect(raw).toBeDefined();
+    const journal = JSON.parse(raw!);
+    expect(journal.baseProjects.map((project: { title: string }) => project.title)).toEqual(["second", "first"]);
+    expect(journal.projects.map((project: { title: string }) => project.title)).toEqual(["B", "A"]);
+    expect(status(large)?.localPhase).toBe("saved");
+    expect(status(first)?.localPhase).toBe("pending");
+    store.deleteProjects([second]);
+    const deletion = JSON.parse([...local.entries()].find(([key]) => key.includes("canvas_store_journal"))![1]);
+    expect(deletion.baseProjects.map((project: { id: string }) => project.id)).toEqual([second, first]);
+    expect(deletion.projects.map((project: { id: string }) => project.id)).toEqual([first]);
+    await flushCanvasStorePersistence();
+    expect(status(first)?.localPhase).toBe("saved");
+    expect(status(second)).toBeUndefined();
+    const transient = store.createProject("temporary");
+    store.deleteProjects([transient]);
+    await flushCanvasStorePersistence();
+    expect(status(transient)).toBeUndefined();
+});
+
+test("云端回执仅补齐 remoteContentHash 时不夹带未修改的大画布，但版本和正文变化仍记录", async () => {
+    const store = useCanvasStore.getState();
+    const large = store.importProject({ nodes: [node("large", { content: "x".repeat(2 * 1024 * 1024) })] });
+    const empty = store.createProject("empty");
+    const other = store.createProject("other");
+    await flushCanvasStorePersistence();
+    withCanvasStorePersistenceSuppressed(() => {
+        useCanvasStore.setState(({ projects }) => ({ projects: structuredClone(projects).map((project) => ({ ...project, remoteContentHash: "ack-" + project.id })) }));
+    });
+    store.renameProject(empty, "renamed");
+    const journal = () => [...local.entries()].find(([key]) => key.includes("canvas_store_journal"))?.[1];
+    const raw = journal();
+    expect(raw).toBeDefined();
+    expect(raw!.length).toBeLessThan(10_000);
+    expect(JSON.parse(raw!).baseProjects.map((p: { id: string }) => p.id)).toEqual([empty]);
+    expect(JSON.parse(raw!).projects.map((p: { id: string }) => p.id)).toEqual([empty]);
+    expect(useSyncProgressStore.getState().syncingProjects[large]?.localPhase).toBe("saved");
+    useCanvasStore.setState(({ projects }) => ({ projects: projects.map((project) => (project.id === other ? { ...project, revision: 5 } : project)) }));
+    expect(JSON.parse(journal()!).projects).toContainEqual(expect.objectContaining({ id: other, revision: 5 }));
+    await flushCanvasStorePersistence();
+    useCanvasStore.setState(({ projects }) => ({ projects: projects.map((project) => (project.id === large ? { ...project, nodes: [node("large", { content: "new" })] } : project)) }));
+    expect(useSyncProgressStore.getState().syncingProjects[large]?.localPhase).toBe("pending");
+    await flushCanvasStorePersistence();
+    expect(useCanvasStore.getState().projects.find((project) => project.id === large)?.nodes[0]?.metadata?.content).toBe("new");
+});
+
+test("真实快速恢复写入异常只报告到改动画布，完整保存成功后清除", async () => {
+    const store = useCanvasStore.getState();
+    const other = store.createProject("other");
+    const id = store.createProject("before");
+    await flushCanvasStorePersistence();
+    window.localStorage.setItem = () => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+    };
+    store.renameProject(id, "after");
+    const status = (projectId: string) => useSyncProgressStore.getState().syncingProjects[projectId];
+    expect(status(other)?.localPhase).toBe("saved");
+    expect(status(id)?.localPhase).toBe("error");
+    expect(status(id)?.localError).toContain("快速恢复记录写入失败");
+    await flushCanvasStorePersistence();
+    expect(status(id)?.localPhase).toBe("saved");
+    expect(status(id)?.localError).toBeUndefined();
+});
+
+test("超限直存真正失败时保留待写内容和错误，重试落盘后可恢复", async () => {
+    const store = useCanvasStore.getState();
+    const other = store.createProject("unchanged");
+    await flushCanvasStorePersistence();
+    const setItem = localforage.setItem;
+    const content = "大".repeat(160_000);
+    const id = store.importProject({ nodes: [node("wide", { content })] });
+    const status = (projectId: string) => useSyncProgressStore.getState().syncingProjects[projectId];
+    expect(status(id)?.localPhase).toBe("pending");
+    expect([...local.keys()].some((key) => key.includes("canvas_store_journal"))).toBe(false);
+    localforage.setItem = async () => {
+        throw new DOMException("IndexedDB quota", "QuotaExceededError");
+    };
+    try {
+        await expect(flushCanvasStorePersistence()).rejects.toThrow("IndexedDB quota");
+        expect(status(id)).toMatchObject({ localPhase: "error", localError: "IndexedDB quota", pendingWrites: 1 });
+        expect(status(other)?.localPhase).toBe("saved");
+    } finally {
+        localforage.setItem = setItem;
+    }
+    await flushCanvasStorePersistence();
+    expect(status(id)).toMatchObject({ localPhase: "saved", pendingWrites: 0 });
+    await useCanvasStore.persist.rehydrate();
+    expect(store.openProject(id)?.nodes[0]?.metadata?.content).toBe(content);
+});
+
+test("切换账号后才返回的本地保存错误不污染新会话", async () => {
+    const projectId = useCanvasStore.getState().createProject("旧账号");
+    const setItem = localforage.setItem;
+    localforage.setItem = async () => {
+        setActiveUserScope(scope + "-other");
+        useSyncProgressStore.getState().clearAll();
+        throw new Error("previous write failed");
+    };
+    try {
+        await expect(flushCanvasStorePersistence()).rejects.toThrow("previous write failed");
+        expect(useSyncProgressStore.getState().syncingProjects[projectId]).toBeUndefined();
+    } finally {
+        localforage.setItem = setItem;
+        setActiveUserScope(scope);
+    }
 });
 
 test("failed, cancelled and still-pending uploads do not materialize an empty canvas", async () => {
@@ -205,6 +330,57 @@ test("remote synchronization excludes untouched drafts across repeated syncs", a
     await syncRemoteUserData(scope);
     expect(store.getDraftProject(id)).not.toBeNull();
     expect(requests.every((request) => request === "get /user-data/snapshot")).toBe(true);
+});
+
+test("接单已提交但 HTTP 回执延迟，自动保存不重复写入生成状态，接单后只回读", async () => {
+    await syncRemoteUserData(scope);
+    const store = useCanvasStore.getState();
+    const projectId = store.createProject("接单");
+    const image = { ...node("image", { status: "idle" }), type: CanvasNodeType.Image };
+    store.updateProject(projectId, { nodes: [image] });
+    const started = Promise.withResolvers<void>();
+    const receipt = Promise.withResolvers<void>();
+    let remote = structuredClone(store.openProject(projectId)!);
+    const calls: string[] = [];
+    let submitted: { baseRevision: number; operations: unknown[] } | undefined;
+    apiClient.defaults.adapter = async (config) => {
+        let data: unknown;
+        calls.push(config.method!);
+        if (config.url === `/canvas-projects/${projectId}/operations` && config.method === "patch") {
+            const body = JSON.parse(config.data);
+            remote = { ...remote, revision: 1 };
+            data = { project: { id: projectId, revision: 1 }, mutationId: body.mutationId };
+        } else if (config.url === `/canvas-projects/${projectId}` && config.method === "get") {
+            data = { project: remote };
+        } else if (config.url === "/tasks" && config.method === "post") {
+            const body = JSON.parse(config.data);
+            submitted = body.canvas;
+            const target = store.openProject(projectId)!.nodes[0]!;
+            remote = { ...remote, revision: 2, nodes: [{ ...target, metadata: { ...target.metadata, taskId: "task" } }] };
+            started.resolve();
+            await receipt.promise;
+            data = { id: "task", type: "canvas_image", status: "running", serverDelivery: true, clientOperationId: body.input.metadata.clientOperationId, projectId, canvasRevision: 2 };
+        } else throw new Error(`Unexpected request: ${config.method} ${config.url}`);
+        return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data, msg: "ok" } };
+    };
+    await prepareCanvasForCloudAction(projectId);
+    calls.length = 0;
+    const nodesRef = { current: [{ ...image, metadata: { status: "loading" } }] as CanvasNodeData[] };
+    const editor = { projectId, nodesRef, setNodes: createCanvasStateWriter(nodesRef, () => {}), connectionsRef: { current: [] } };
+    const [clientOperationId] = await prepareCanvasMediaDelivery(editor, [image.id]);
+    const creating = createGenerationTask({ projectId, type: "canvas_image", prompt: "风景", input: { metadata: { nodeId: image.id, clientOperationId, serverDelivery: true } } });
+    await Promise.race([started.promise, creating]);
+    try {
+        expect(submitted).toMatchObject({ baseRevision: 1, operations: [{ type: "patch_node", patch: { "metadata.status": "loading", "metadata.taskClientOperationId": clientOperationId } }] });
+        await saveRemoteUserDataNow();
+        expect(calls).toEqual(["post"]);
+    } finally {
+        receipt.resolve();
+        await creating;
+    }
+    await saveRemoteUserDataNow();
+    expect(calls).toEqual(["post", "get"]);
+    expect(store.openProject(projectId)?.nodes[0].metadata?.taskId).toBe("task");
 });
 
 test("concurrent first cloud saves create exactly one canvas using the editor ID", async () => {
