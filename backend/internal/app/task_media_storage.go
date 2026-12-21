@@ -455,38 +455,58 @@ func mediaUploadKey(taskID string, index int) *string {
 
 var errInvalidArchivedImage = errors.New("图片内容校验失败")
 
-func inspectArchiveImage(file *os.File, mimeType string) (int, int, error) {
-	config, _, err := image.DecodeConfig(file)
-	if err == nil && config.Width > 0 && config.Height > 0 && config.Width <= resourceThumbnailSourcePixels/config.Height {
-		if _, err = file.Seek(0, io.SeekStart); err != nil {
-			return 0, 0, err
-		}
-		if _, _, err = image.Decode(file); err != nil {
+func inspectArchiveImage(file io.ReadSeeker, mimeType string) (int, int, error) {
+	config, _, decodeErr := image.DecodeConfig(file)
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return 0, 0, err
+	}
+	if decodeErr == nil && config.Width > 0 && config.Height > 0 && config.Width <= resourceThumbnailSourcePixels/config.Height {
+		if _, _, err := image.Decode(file); err != nil {
 			return 0, 0, errInvalidArchivedImage
 		}
 		return config.Width, config.Height, nil
 	}
 	// AVIF 和大图在外部进程中解码，限制耗时和 Go 堆内存。
-	if err != nil {
+	if decodeErr != nil {
 		var head [64]byte
-		n, _ := file.ReadAt(head[:], 0)
+		n, _ := io.ReadFull(file, head[:])
 		if mimeType != "image/avif" || n < 16 || string(head[4:8]) != "ftyp" || !(strings.Contains(string(head[:n]), "avif") || strings.Contains(string(head[:n]), "avis")) {
 			return 0, 0, errInvalidArchivedImage
 		}
 	}
+	if original, ok := file.(*os.File); ok {
+		return probeArchiveImageFile(original.Name())
+	}
+	// 只有内存中的同步结果需要给 ffmpeg 准备本地文件。
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return 0, 0, err
+	}
+	temp, err := os.CreateTemp("", "yingce-image-probe-*")
+	if err != nil {
+		return 0, 0, err
+	}
+	defer os.Remove(temp.Name())
+	_, copyErr := io.Copy(temp, file)
+	if err := errors.Join(copyErr, temp.Close()); err != nil {
+		return 0, 0, err
+	}
+	return probeArchiveImageFile(temp.Name())
+}
+
+func probeArchiveImageFile(path string) (int, int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), mediaProbeTimeout)
 	defer cancel()
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return 0, 0, err
 	}
-	if err = hideCommandWindow(exec.CommandContext(ctx, bin, "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-i", file.Name(), "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-")).Run(); err != nil {
+	if err = hideCommandWindow(exec.CommandContext(ctx, bin, "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-i", path, "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-")).Run(); err != nil {
 		if ctx.Err() != nil {
 			return 0, 0, ctx.Err()
 		}
 		return 0, 0, errInvalidArchivedImage
 	}
-	info, err := probeMediaFile(ctx, file.Name())
+	info, err := probeMediaFile(ctx, path)
 	if err != nil {
 		return 0, 0, err
 	}

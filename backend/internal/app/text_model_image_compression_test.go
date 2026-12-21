@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"math/rand"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"gorm.io/gorm/logger"
 	_ "modernc.org/sqlite"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/outbound/outboundtest"
 	"yingce/backend/internal/repository"
 )
 
@@ -228,9 +230,22 @@ func TestHydrateGenerationMediaRejectsUnreachableImageWithOriginalMessage(t *tes
 // 看图的图片必然内联真实像素：签名 URL 交付会让上游取回原始字节，压缩随之失效。
 // hydrateGenerationMedia 会用 imageOnly 覆盖 preferURL，这条守卫是给直接传组合策略的调用方兜底。
 func TestHydrateProviderMediaRejectsImageOnlyWithPreferredObjectURL(t *testing.T) {
-	s, db := textModelTestService(t)
+	outboundtest.PublicDNS(t, "oss-cn-test.aliyuncs.com")
+	s, db := newStorageAccessBatchTestService(t)
+	setting := ossSettingValue{
+		Enabled: true, Provider: aliyunOSSProvider, Endpoint: "https://oss-cn-test.aliyuncs.com",
+		Bucket: "private-bucket", AccessKeyID: "test-only", AccessKeySecret: strings.Repeat("k", 32),
+	}
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: encodeStorageSettingsForAccessTest(t, s, setting)}); err != nil {
+		t.Fatal(err)
+	}
 	original := textModelTestNoisyPNG(t, 1400, 1000, false)
-	if err := db.Create(&model.Resource{ID: "ref-oss", UserID: "user", Kind: "image", Status: model.ResourceStatusReady, Provider: "aliyun", Bucket: "private-bucket", ObjectKey: "users/user/image/ref-oss.png", MimeType: "image/png", Size: int64(len(original)), Width: 1400, Height: 1000}).Error; err != nil {
+	resource := model.Resource{
+		ID: "ref-oss", UserID: "user", Kind: "image", Status: model.ResourceStatusReady,
+		Provider: setting.Provider, Endpoint: setting.Endpoint, Bucket: setting.Bucket,
+		ObjectKey: "users/user/image/ref-oss.png", MimeType: "image/png", Size: int64(len(original)), Width: 1400, Height: 1000,
+	}
+	if err := db.Create(&resource).Error; err != nil {
 		t.Fatal(err)
 	}
 	media := providerMedia{StorageKey: "resource:ref-oss", MimeType: "image/png"}
@@ -242,12 +257,13 @@ func TestHydrateProviderMediaRejectsImageOnlyWithPreferredObjectURL(t *testing.T
 		t.Fatal("the guarded path must not fill in a signed URL")
 	}
 	// 去掉 imageOnly（普通生成任务）时仍按原协议优先公网地址，不受这条守卫影响。
-	plain := providerMedia{StorageKey: "resource:ref-oss", MimeType: "image/png"}
+	plain := providerMedia{StorageKey: "resource:ref-oss", MimeType: "image/png", DataURL: "data:image/png;base64,old"}
 	if err := s.hydrateProviderMedia("user", &plain, providerMediaHydrationPolicy{preferURL: true}); err != nil {
-		t.Skipf("本用例夹具未配置对象存储密钥，公网地址分支无法在此验证：%v", err)
+		t.Fatal(err)
 	}
-	if plain.URL == "" || plain.DataURL != "" {
-		t.Fatalf("non-vision hydration lost its preferred object URL: %#v", plain)
+	signed, err := url.Parse(plain.URL)
+	if err != nil || signed.Scheme != "https" || signed.Host != "private-bucket.oss-cn-test.aliyuncs.com" || signed.Path != "/"+resource.ObjectKey || signed.Query().Get("Signature") == "" || signed.Query().Get("Expires") == "" || plain.DataURL != "" {
+		t.Fatal("non-vision hydration must deliver a signed URL for the original object without inline data")
 	}
 }
 

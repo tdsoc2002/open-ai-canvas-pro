@@ -3,6 +3,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -80,6 +81,20 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 		}
 		if err != nil {
 			return nil, err
+		}
+		if mode == "image" {
+			// 同步调用没有后续归档阶段，文件头和尺寸都完整的图片仍可能被截断。
+			reader := bytes.NewReader(data)
+			mimeType, err = detectUploadedMimeType(reader)
+			if err != nil {
+				return nil, err
+			}
+			if uploadedResourceKind(mimeType) != "image" {
+				return nil, errInvalidArchivedImage
+			}
+			if _, _, err := inspectArchiveImage(reader, mimeType); err != nil {
+				return nil, err
+			}
 		}
 		if mode == "audio" && config.InterfaceType == tack2aiAudioProtocol {
 			if mimeType == "application/ogg" {

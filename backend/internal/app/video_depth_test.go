@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
 )
@@ -59,6 +62,7 @@ func TestVideoDepthAdmissionUsesOwnedSourceAndServerMeasurements(t *testing.T) {
 	s, db, channel, cm := createSystemChannelSelectionFixture(t, "video", model.ChannelInterfaceType(VolcengineMediaKitVideoDepthProtocol), profile, []model.ChannelModelPriceTier{
 		newSelectionPriceTier("depth", `{"operation":"depth"}`, "standard", "per_second"),
 	})
+	migrateOfficialResourceAccessTestTables(t, db)
 	if err := db.AutoMigrate(&model.Resource{}); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +117,16 @@ func TestVideoDepthAdmissionUsesOwnedSourceAndServerMeasurements(t *testing.T) {
 	if _, err := s.resolveSystemChannelModelSelection(testGroupAccess(s), input, "canvas_video", "depth"); err != nil {
 		t.Fatalf("real system channel selection failed: %v", err)
 	}
-	for _, key := range []string{"resource:foreign", "resource:missing", "resource:long", "resource:unknown", "resource:image", "resource:uploading", "https://outside.example/source.mp4"} {
+	for _, id := range []string{"foreign", "missing"} {
+		if _, err := assets.ReferenceResource(s.repo, owner, id); !errors.Is(err, gorm.ErrRecordNotFound) {
+			t.Fatalf("expected an inaccessible source %q, got %v", id, err)
+		}
+		var appErr *AppError
+		if _, err := s.prepareVideoProcessingTask(owner, inputFor("resource:"+id)); !errors.As(err, &appErr) || appErr.Code != http.StatusBadRequest {
+			t.Fatalf("expected rejection of source %q, got %v", id, err)
+		}
+	}
+	for _, key := range []string{"resource:long", "resource:unknown", "resource:image", "resource:uploading", "https://outside.example/source.mp4"} {
 		if _, err := s.prepareVideoProcessingTask(owner, inputFor(key)); err == nil {
 			t.Fatalf("accepted source %q", key)
 		}

@@ -85,7 +85,7 @@ func TestTencentVODOGDirectRequest(t *testing.T) {
 	outboundtest.PublicDNS(t, "media.example.com")
 	cfg := providerConfig{ChannelID: "channel", BaseURL: tencentVODBaseURL, tencentVODAppID: 123, TransparentBackground: "true"}
 	req := protocol.GenerationRequest{Model: "gpt-image-2.5-flare", Quality: "xhigh", Resolution: "2k", AspectRatio: "2048x2048", Prompt: "修改图片", ImageCount: 1,
-		Images: []protocol.MediaReference{{URL: "https://media.example.com/photo.png"}, {DataURL: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDioAAAAASUVORK5CYII=", Role: "mask"}}}
+		Images: []protocol.MediaReference{{URL: "https://media.example.com/photo.png"}, {DataURL: dataURL("image/png", testPNG(t, 1, 1)), Role: "mask"}}}
 	if err := prepareTencentVODImageRequest(&cfg, &req, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,7 +91,7 @@ func TestTack2AIInstalledHTTPGenerationAndVideoResume(t *testing.T) {
 	center := tack2aiTestRuntime(t)
 	ctx := withProtocolRegistry(context.Background(), center.registrySnapshot())
 	videoCreates, videoPolls, videoDownloads := 0, 0, 0
-	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDioAAAAASUVORK5CYII="
+	png := base64.StdEncoding.EncodeToString(testPNG(t, 1, 1))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-only-key" || r.Header.Get("X-TD-Contract") != "" {
 			t.Errorf("unexpected authentication or TD protocol header")

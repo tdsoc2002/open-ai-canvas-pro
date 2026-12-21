@@ -60,6 +60,7 @@ func TestWavespeedImageEditConformance(t *testing.T) {
 
 	createCalls := 0
 	pollCalls := 0
+	png := testPNG(t, 24, 24)
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -89,7 +90,7 @@ func TestWavespeedImageEditConformance(t *testing.T) {
 			_, _ = w.Write([]byte(fmt.Sprintf(`{"code":200,"data":{"id":"task-ws-001","status":"completed","outputs":[%q,%q]}}`, server.URL+"/result-1.png", server.URL+"/result-2.png")))
 		case r.Method == http.MethodGet && (r.URL.Path == "/result-1.png" || r.URL.Path == "/result-2.png"):
 			w.Header().Set("Content-Type", "image/png")
-			_, _ = w.Write([]byte("fake-png"))
+			_, _ = w.Write(png)
 		default:
 			http.NotFound(w, r)
 		}

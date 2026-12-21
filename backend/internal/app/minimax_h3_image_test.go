@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,7 +38,9 @@ func TestMiniMaxH3ImageRuntime(t *testing.T) {
 			t.Errorf("unexpected media request: %s, authorization present: %t", r.URL.Path, r.Header.Get("Authorization") != "")
 		}
 		w.Header().Set("Content-Type", "image/jpeg")
-		_, _ = w.Write([]byte("jpeg-bytes"))
+		if err := jpeg.Encode(w, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer mediaServer.Close()
 	mediaURL := mediaServer.URL + "/media/output-0.jpg"

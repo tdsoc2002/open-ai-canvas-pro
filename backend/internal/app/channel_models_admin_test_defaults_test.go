@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +49,49 @@ func TestAdminChannelModelTestBeforeEnablingChannel(t *testing.T) {
 	if release, _, err := service.AcquireChannelSlot(t.Context(), channel.ID, "", time.Minute); err == nil {
 		release()
 		t.Fatal("normal traffic acquired a disabled channel")
+	}
+}
+
+func TestAdminChannelImageTestChecksReturnedBytes(t *testing.T) {
+	allowLoopbackProviderTest(t)
+	t.Setenv("REDIS_URL", "")
+	svc, db := newMediaRecoveryTestService(t)
+	var err error
+	svc.coordinator, err = platform.NewCoordinator("sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := testPNG(t, 24, 24)
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/images/generations" {
+			t.Error("unexpected image request")
+		}
+		raw := png
+		if calls.Add(1) == 1 {
+			raw = []byte("upstream error instead of image")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(raw)}}}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer upstream.Close()
+	channel := model.ModelChannel{ID: "image-test", Scope: model.ChannelScopeSystem, Enabled: true, BaseURL: upstream.URL + "/v1", APIKey: "fixture"}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	req := ChannelModelRequest{ModelKey: "gpt-image-2.5", Capability: "image", Protocol: "openai-image"}
+	req.CapabilityConfig = DefaultModelCapabilityConfigForModel(req.Protocol, req.ModelKey)
+	if result, err := svc.TestAdminChannelModel(t.Context(), admin, channel.ID, req); result != nil || authStatus(err) != http.StatusBadGateway {
+		t.Errorf("non-image response should fail the admin test: %v", err)
+	}
+	if _, err := svc.TestAdminChannelModel(t.Context(), admin, channel.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("got %d upstream calls, want 2", calls.Load())
 	}
 }
 

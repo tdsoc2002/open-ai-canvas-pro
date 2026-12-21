@@ -97,6 +97,7 @@ func TestOpenAIImageProtocolPreservesAnimatedGIF(t *testing.T) {
 func TestOpenAIImageProtocolKeepsResolutionInSize(t *testing.T) {
 	allowLoopbackProviderTest(t)
 	adapter := imageParameterTestAdapter(t, "openai-images", "openai-image")
+	encoded := base64.StdEncoding.EncodeToString(testPNG(t, 24, 24))
 	for _, preset := range []struct{ name, tier, selection, size, quality string }{
 		{"1k", "1k", "16:9", "1824x1024", "high"},
 		{"2k", "2k", "16:9", "2752x1536", "auto"},
@@ -172,7 +173,7 @@ func TestOpenAIImageProtocolKeepsResolutionInSize(t *testing.T) {
 						}
 					}
 					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{"data":[{"b64_json":"aGVsbG8="}]}`)
+					_, _ = fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, encoded)
 				}))
 				defer server.Close()
 				input := canvasGenerationInput{Mode: "image", Prompt: "a product photo", Config: providerConfig{
@@ -189,7 +190,7 @@ func TestOpenAIImageProtocolKeepsResolutionInSize(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(fmt.Sprint(result["images"]), "data:image/png;base64,aGVsbG8=") {
+				if !strings.Contains(fmt.Sprint(result["images"]), "data:image/png;base64,"+encoded) {
 					t.Fatalf("images = %#v", result["images"])
 				}
 				if input.Config.ImageParameters["imageResolution"] != preset.tier {
