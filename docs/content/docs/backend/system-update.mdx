@@ -84,6 +84,10 @@ curl -fsSL https://raw.githubusercontent.com/ddcat-ai/open-ai-canvas/main/script
 
 ## 镜像发布与质量门禁
 
+在仓库根目录运行 `bun scripts/verify-before-push.mjs --only payments` 可单独验收支付插件。需要 Node.js、Go、zip、unzip 和能执行 `linux/amd64`、`linux/arm64` 的 Docker Buildx。检查会核对六个插件的清单和程序身份，分别重建两种 Linux 包，在断网的目标容器中执行无效请求，再单独校验仓库发行包的六个平台文件并运行默认的 Linux AMD64 入口。不会发布镜像或发起支付。
+
+默认推送检查按改动选择支付验收。缺少 Buildx 时仍会校验打包脚本和发行包身份，并在“本地未覆盖”中列出双架构容器。显式指定 `--only payments` 或 `--all` 时，容器检查无法运行会返回失败。
+
 `main` 推送、`v*` 标签和手动发布统一由 `.github/workflows/publish-images.yml` 编排。发布先调用可复用的 `quality.yml`；PR 仍直接运行质量检查。Go 测试、前端格式、类型、Lint、单测和 Chrome E2E 任一失败，都不能进入镜像构建和发布阶段。若仓库规则配置了必需检查，切换后应核对实际 check 名称，避免仍等待旧的独立 push 工作流。
 
 构建和发布分为以下阶段：
