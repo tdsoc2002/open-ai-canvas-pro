@@ -1,14 +1,15 @@
 name: Quality checks
 
 on:
+  push:
+    branches: [dev]
   pull_request:
   workflow_call:
 
 permissions:
   contents: read
 
-# 同一个 PR 连续推送时取消旧的检查，只保留最新提交；被发布流程调用（workflow_call）时
-# 每次运行使用独立分组，绝不互相取消，避免中间提交的镜像发布被跳过。
+# 同一个 PR 只保留最新检查。dev 推送和发布流程各自独立，确保每次推送都有结果。
 concurrency:
   group: quality-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -194,20 +195,21 @@ jobs:
   payment-plugins:
     name: Payment plugin artifacts
     runs-on: ubuntu-latest
+    # 发布流程会在两种架构的原生 Runner 上执行冒烟测试。dev 和 PR 需要在这里构建。
+    env:
+      CHECK_PAYMENT_IMAGES: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify canonical payment packages
         env:
           PAYMENT_PLUGIN_SMOKE_TEST: "1"
         run: sh plugin-packages/verify-payment-packages.sh --all linux amd64
-      # 发布时 backend/Dockerfile 会在两种架构的原生 Runner 上执行 smoke。
-      # PR 仍独立验证双架构，不能因没有发布任务而遗漏 ARM64 验收。
       - uses: docker/setup-qemu-action@v3
-        if: github.event_name == 'pull_request'
+        if: env.CHECK_PAYMENT_IMAGES == 'true'
       - uses: docker/setup-buildx-action@v3
-        if: github.event_name == 'pull_request'
+        if: env.CHECK_PAYMENT_IMAGES == 'true'
       - name: Build and execute payment packages for every image platform
-        if: github.event_name == 'pull_request'
+        if: env.CHECK_PAYMENT_IMAGES == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
