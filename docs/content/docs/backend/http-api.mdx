@@ -864,7 +864,7 @@ Agent 的生成工具通过 `size` 接收画幅比例。如果源点动力图片
 
 | 接口 | 请求 |
 | --- | --- |
-| `POST /model-catalog/quote` | `{ channelId, modelKey, intent }`，仅允许启用的系统渠道与可用模型，复用任务准入、默认参数和价格档选择 |
+| `POST /model-catalog/quote` | `{ channelId, modelKey, intent }`，仅允许启用的系统渠道与可用模型，复用任务准入、默认参数和价格档选择。直连系统渠道的成片报价还要传 `canvasId` 和 `videoDraftSourceTaskId`，在 `intent.options.vquality` 中选择目标档位。服务端核对画布、样片归属和原协议绑定，按原样片的参考素材与生成参数选价。报价不冻结积分，Token 费用按实际用量结算，可能补扣或退回差额。 |
 | `POST /models/:id/quote` | 直接提交 `intent`，按前台逻辑模型当前可用线路和价格策略报价 |
 
 `intent` 包含 `capability`（`text/image/video/audio`）、`operation`、`inputs`（素材类型到数量的映射）和 `options`（请求规格）。素材数量必须为 0–128 的整数，再按模型能力限制校验。视频规格包括 `vquality`、`size`、`videoSeconds`、布尔值 `videoGenerateAudio`，显式 `false` 必须保留。
@@ -968,6 +968,10 @@ MiniMax 视频协议的标准版 `MiniMax-H3` 规格可在「Context-IR 每次�
 `GET /tasks/:id/logs`、`POST /tasks/:id/query-provider` 以及携带 `taskId` 的 `POST /diagnostics/preview` 和 `/diagnostics/export` 仅平台管理员可用，并继续校验任务归属。普通用户仍可导出通用诊断包，服务端只附当前账号的基础任务摘要。任务日志和上游调用记录只进入管理员诊断包。
 
 ## 用户任务计费与作品花费口径
+
+文本任务收到 HTTP 200 后仍会检查流内错误。上游只发出角色声明就明确报错，且没有生成内容、用量或其他成功计费调用时，调用日志记录失败，任务按已有规则释放预留。已返回部分内容或用量、响应不完整、费用不确定时保留核对流程，不能仅凭连接断开判断未计费。
+
+失败终帧中的消息和工具调用也算已生成内容。流式错误报文包含敏感信息时，调用日志省略相关报文。HTTP 429 等拒绝响应中的跟踪 ID 仅用于诊断，不能作为任务已经接单的依据。
 
 任务摘要的 `clientContext.assetTitle` 为生成时捕获的素材名称，来自 `input.metadata.assetTitle`（最多 200 字符）。画布提交图片、视频、音频时携带结果节点名称；素材入库优先使用该名称，否则使用提示词摘要。服务端恢复与浏览器入库遵循同一命名规则，已存在的素材名称不会被恢复重放覆盖。
 
