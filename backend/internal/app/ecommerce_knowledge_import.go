@@ -305,7 +305,12 @@ func (s *Service) SyncEcommerceKnowledge(ctx context.Context, actor *model.User)
 		license, err := commerceFetchDocument(ctx, spec, licensePath, 32<<10)
 		mitVerified := strings.Contains(string(license), "MIT License") || (strings.Contains(string(license), "Permission is hereby granted") && strings.Contains(string(license), "THE SOFTWARE IS PROVIDED"))
 		if err != nil || (spec.License == "MIT" && !mitVerified) || (spec.License == "CC0-1.0" && !strings.Contains(string(license), "CC0 1.0 Universal")) {
-			source.Status, source.ErrorMessage = "license_unverified", fmt.Sprintf("license check failed: %v", err)
+			source.Status = "license_unverified"
+			if err != nil {
+				source.ErrorMessage = fmt.Sprintf("读取许可证失败：%v", err)
+			} else {
+				source.ErrorMessage = fmt.Sprintf("许可证内容与预期的 %s 不匹配", spec.License)
+			}
 			// A transient transport failure must not invalidate previously checked content.
 			if err != nil && source.LastSyncedAt != nil && source.LicenseText != "" {
 				failure := source.ErrorMessage
@@ -317,7 +322,9 @@ func (s *Service) SyncEcommerceKnowledge(ctx context.Context, actor *model.User)
 					}
 				}
 			}
-			_ = s.repo.UpsertEcommerceKnowledgeSource(&source)
+			if err := s.repo.UpsertEcommerceKnowledgeSource(&source); err != nil {
+				return nil, err
+			}
 			failed = append(failed, spec.Repository)
 			continue
 		}
