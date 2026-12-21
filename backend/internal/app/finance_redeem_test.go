@@ -10,6 +10,60 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestAdminCreditAndRedeemWritesRequireAudit(t *testing.T) {
+	db := newBulkUserTestDB(t)
+	if err := db.AutoMigrate(&model.RedeemBatch{}, &model.RedeemCode{}); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{repo: repository.New(db), dataDir: t.TempDir()}
+	admin := &model.User{ID: "admin", Username: "admin", Role: model.UserRoleAdmin}
+	user := &model.User{ID: "member", Username: "member", Role: model.UserRoleUser}
+	if err := db.Create(user).Error; err != nil {
+		t.Fatal(err)
+	}
+	adjustment := AdminCreditAdjustmentRequest{AmountMicrocredits: CreditScale, Note: "test adjustment"}
+	if _, err := svc.AdminAdjustCredits(admin, user.ID, adjustment); err != nil {
+		t.Fatal(err)
+	}
+	req := CreateRedeemBatchRequest{Count: 2, AmountMicrocredits: CreditScale}
+	created, err := svc.AdminCreateRedeemBatch(admin, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := svc.AdminRedeemCodePage(admin, created.Batch.ID, "available", 1, 20)
+	if err != nil || len(page.Codes) != 2 {
+		t.Fatalf("expected available codes: %v", err)
+	}
+	if err := db.Exec(`CREATE TRIGGER reject_audit BEFORE INSERT ON admin_audit_events BEGIN SELECT RAISE(ABORT, 'audit failure'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AdminAdjustCredits(admin, user.ID, adjustment); err == nil {
+		t.Fatal("adjustment succeeded without audit")
+	}
+	account, err := svc.repo.CreditAccount(user.ID)
+	if err != nil || account.AvailableMicrocredits != CreditScale {
+		t.Errorf("failed adjustment changed balance: %+v %v", account, err)
+	}
+	if _, total, err := svc.repo.CreditLedger(user.ID, "", 10, 0); err != nil || total != 1 {
+		t.Errorf("ledger count = %d, err = %v", total, err)
+	}
+	if _, err := svc.AdminCreateRedeemBatch(admin, req); err == nil {
+		t.Fatal("batch creation succeeded without audit")
+	}
+	if batches, err := svc.AdminRedeemBatchPage(admin, AdminListQuery{}); err != nil || batches.Total != 1 {
+		t.Errorf("failed creation left extra batch: %+v %v", batches, err)
+	}
+	if err := svc.AdminDisableRedeemCode(admin, created.Batch.ID, page.Codes[0].ID); err == nil {
+		t.Fatal("single disable succeeded without audit")
+	}
+	if _, err := svc.AdminDisableRedeemBatch(admin, created.Batch.ID); err == nil {
+		t.Fatal("batch disable succeeded without audit")
+	}
+	if page, err := svc.AdminRedeemCodePage(admin, created.Batch.ID, "available", 1, 20); err != nil || len(page.Codes) != 2 {
+		t.Errorf("failed disable changed code status: %v", err)
+	}
+}
+
 func TestRedeemBatchCanBeReviewedAndRecordsAuditIP(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {

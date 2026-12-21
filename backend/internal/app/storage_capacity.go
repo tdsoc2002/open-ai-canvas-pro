@@ -238,13 +238,19 @@ func (s *Service) AdminGrantUserStorage(actor *model.User, userID string, reques
 		expires := now.Add(time.Duration(request.DurationDays) * 24 * time.Hour)
 		grant.ExpiresAt = &expires
 	}
-	if err := s.repo.CreateUserStorageGrant(grant); err != nil {
+	audit, err := newAdminAuditEvent(actor, "storage_grant.create", "user", user.ID, "赠送存储空间", map[string]any{"grantId": grant.ID, "bytes": grant.Bytes, "durationDays": grant.DurationDays})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.CreateUserStorageGrant(grant); err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	}); err != nil {
 		return nil, err
 	}
 	s.invalidateStorageStatus(user.ID)
-	if err := s.appendAdminAudit(actor, "storage_grant.create", "user", user.ID, "赠送存储空间", map[string]any{"grantId": grant.ID, "bytes": grant.Bytes, "durationDays": grant.DurationDays}); err != nil {
-		return nil, err
-	}
 	return grant, nil
 }
 
@@ -256,7 +262,19 @@ func (s *Service) AdminRevokeUserStorageGrant(actor *model.User, grantID string,
 	if reason == "" {
 		return nil, BadAuthRequest("请填写撤销原因")
 	}
-	grant, err := s.repo.RevokeUserStorageGrant(grantID, actor.ID, reason, time.Now())
+	var grant *model.UserStorageGrant
+	err := s.repo.Transaction(func(tx *repository.Repository) error {
+		var err error
+		grant, err = tx.RevokeUserStorageGrant(grantID, actor.ID, reason, time.Now())
+		if err != nil {
+			return err
+		}
+		audit, err := newAdminAuditEvent(actor, "storage_grant.revoke", "user", grant.UserID, "撤销存储空间", map[string]any{"grantId": grant.ID, "bytes": grant.Bytes, "reason": reason})
+		if err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	})
 	if errors.Is(err, repository.ErrStorageGrantNotFound) {
 		return nil, NotFound(err.Error())
 	}
@@ -264,9 +282,6 @@ func (s *Service) AdminRevokeUserStorageGrant(actor *model.User, grantID string,
 		return nil, err
 	}
 	s.invalidateStorageStatus(grant.UserID)
-	if err := s.appendAdminAudit(actor, "storage_grant.revoke", "user", grant.UserID, "撤销存储空间", map[string]any{"grantId": grant.ID, "bytes": grant.Bytes, "reason": reason}); err != nil {
-		return nil, err
-	}
 	return grant, nil
 }
 

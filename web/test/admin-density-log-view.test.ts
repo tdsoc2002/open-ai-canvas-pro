@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { adminDensityStorageKey, normalizeAdminDensity } from "../src/pages/admin/components/admin-density";
-import { logBillingLabel, logStatus, normalizeLogView } from "../src/pages/admin/logs/log-view";
+import { formatLogTime, logBillingLabel, logStatus, normalizeLogView } from "../src/pages/admin/logs/log-view";
+
+test("请求列表和详情按筛选及 CSV 使用的 UTC 日期展示跨日请求", () => {
+    const local = "2026-01-01T01:02:03.120+08:00";
+    expect(formatLogTime(local, true)).toBe("12-31 17:02:03");
+    expect(formatLogTime(local)).toBe("2025-12-31 17:02:03 UTC");
+    expect(formatLogTime("2025-12-31T17:02:03Z")).toBe(formatLogTime(local));
+    expect(formatLogTime()).toBe("--");
+});
 
 test("后台默认紧凑，密度偏好按账号隔离且拒绝无效值", () => {
     expect(normalizeAdminDensity(null)).toBe("compact");

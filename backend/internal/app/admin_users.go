@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,6 +138,16 @@ func (s *Service) AdminReferences(actor *model.User) (*AdminReferenceData, error
 	return result, nil
 }
 
+func validateAdminUserRoleAndStatus(role model.UserRole, status model.UserStatus) error {
+	if role != model.UserRoleAdmin && role != model.UserRoleUser {
+		return BadAuthRequest("用户角色无效")
+	}
+	if status != model.UserStatusActive && status != model.UserStatusDisabled {
+		return BadAuthRequest("用户状态无效")
+	}
+	return nil
+}
+
 func (s *Service) CreateAdminUser(actor *model.User, req CreateAdminUserRequest) (*AdminUser, error) {
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
@@ -155,11 +166,8 @@ func (s *Service) CreateAdminUser(actor *model.User, req CreateAdminUserRequest)
 			return nil, err
 		}
 	}
-	if req.Role != model.UserRoleAdmin && req.Role != model.UserRoleUser {
-		return nil, BadAuthRequest("\u7528\u6237\u89d2\u8272\u65e0\u6548")
-	}
-	if req.Status != model.UserStatusActive && req.Status != model.UserStatusDisabled {
-		return nil, BadAuthRequest("\u7528\u6237\u72b6\u6001\u65e0\u6548")
+	if err := validateAdminUserRoleAndStatus(req.Role, req.Status); err != nil {
+		return nil, err
 	}
 	if _, err := s.repo.UserByUsername(username); err == nil {
 		return nil, BadAuthRequest("\u7528\u6237\u540d\u5df2\u5b58\u5728")
@@ -194,17 +202,22 @@ func (s *Service) CreateAdminUser(actor *model.User, req CreateAdminUserRequest)
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if err := s.repo.Create(user); err != nil {
-		return nil, err
-	}
-	if err := s.ensureSignupBonus(user.ID); err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "user.create", "user", user.ID, "\u521b\u5efa\u7528\u6237\u8d26\u53f7", map[string]any{"role": user.Role, "status": user.Status}); err != nil {
-		return nil, err
-	}
-	account, err := s.repo.CreditAccount(user.ID)
-	if err != nil {
+	var account *model.CreditAccount
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.Create(user); err != nil {
+			return err
+		}
+		writer := Service{repo: tx}
+		if err := writer.ensureSignupBonus(user.ID); err != nil {
+			return err
+		}
+		var err error
+		account, err = tx.CreditAccount(user.ID)
+		if err != nil {
+			return err
+		}
+		return writer.appendAdminAudit(actor, "user.create", "user", user.ID, "创建用户账号", map[string]any{"role": user.Role, "status": user.Status})
+	}); err != nil {
 		return nil, err
 	}
 	return &AdminUser{
@@ -225,13 +238,10 @@ func (s *Service) UpdateUser(actor *model.User, userID string, req UpdateUserReq
 	if actor.ID == user.ID && req.Status == model.UserStatusDisabled {
 		return nil, BadAuthRequest("不能禁用当前管理员账号")
 	}
-	nextRole := user.Role
-	if req.Role == model.UserRoleAdmin || req.Role == model.UserRoleUser {
-		nextRole = req.Role
-	}
-	nextStatus := user.Status
-	if req.Status == model.UserStatusActive || req.Status == model.UserStatusDisabled {
-		nextStatus = req.Status
+	nextRole := cmp.Or(req.Role, user.Role)
+	nextStatus := cmp.Or(req.Status, user.Status)
+	if err := validateAdminUserRoleAndStatus(nextRole, nextStatus); err != nil {
+		return nil, err
 	}
 	if user.Role == model.UserRoleAdmin && nextRole != model.UserRoleAdmin {
 		count, err := s.repo.ActiveAdminCountExcluding(user.ID)
@@ -254,17 +264,22 @@ func (s *Service) UpdateUser(actor *model.User, userID string, req UpdateUserReq
 	if strings.TrimSpace(req.DisplayName) != "" {
 		user.DisplayName = normalizeDisplayName(req.DisplayName, user.Username)
 	}
-	if req.Email != "" {
-		email := normalizeEmail(req.Email)
-		if err := validateEmail(email); err != nil {
-			return nil, err
+	if req.Email != nil {
+		email := normalizeEmail(*req.Email)
+		if email != "" {
+			if err := validateEmail(email); err != nil {
+				return nil, err
+			}
+			existing, err := s.repo.UserByEmail(email)
+			if err == nil && existing.ID != user.ID {
+				return nil, BadAuthRequest("邮箱已被注册")
+			}
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, err
+			}
 		}
-		existing, err := s.repo.UserByEmail(email)
-		if err == nil && existing.ID != user.ID {
-			return nil, BadAuthRequest("邮箱已被注册")
-		}
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
+		if email != normalizeEmail(user.Email) {
+			user.EmailVerifiedAt = nil
 		}
 		user.Email = email
 	}
@@ -277,14 +292,6 @@ func (s *Service) UpdateUser(actor *model.User, userID string, req UpdateUserReq
 			return nil, err
 		}
 		user.PasswordHash = hash
-		if err := s.repo.DeleteUserAuthSessions(user.ID); err != nil {
-			return nil, fmt.Errorf("清理旧登录会话失败，密码未更新：%w", err)
-		}
-	}
-	if nextStatus == model.UserStatusDisabled {
-		if err := s.repo.DeleteUserAuthSessions(user.ID); err != nil {
-			return nil, err
-		}
 	}
 	user.Role = nextRole
 	user.Status = nextStatus
@@ -299,10 +306,21 @@ func (s *Service) UpdateUser(actor *model.User, userID string, req UpdateUserReq
 		user.UserGroup = groupCode
 	}
 	user.UpdatedAt = time.Now()
-	if err := s.repo.Save(user); err != nil {
+	audit, err := newAdminAuditEvent(actor, "user.update", "user", user.ID, "更新用户账号状态或资料", map[string]any{"role": user.Role, "status": user.Status, "isPromoter": user.IsPromoter, "userGroup": normalizeUserGroupCode(user.UserGroup)})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "user.update", "user", user.ID, "更新用户账号状态或资料", map[string]any{"role": user.Role, "status": user.Status, "isPromoter": user.IsPromoter, "userGroup": normalizeUserGroupCode(user.UserGroup)}); err != nil {
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if req.Password != "" || nextStatus == model.UserStatusDisabled {
+			if err := tx.DeleteUserAuthSessions(user.ID); err != nil {
+				return fmt.Errorf("清理旧登录会话失败，用户信息未更新：%w", err)
+			}
+		}
+		if err := tx.Save(user); err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	}); err != nil {
 		return nil, err
 	}
 	return user, nil
@@ -328,19 +346,25 @@ func (s *Service) DeleteUser(actor *model.User, userID string) error {
 			return BadAuthRequest("至少需要保留一个管理员")
 		}
 	}
-	if err := s.repo.DeleteUserAuthSessions(user.ID); err != nil {
-		return err
-	}
-	if err := s.repo.DeleteUserTaskTextDeltas(user.ID); err != nil {
-		return err
-	}
 	// 有资金流水后必须保留用户主体，删除入口改为停用并清除全部登录态。
 	user.Status = model.UserStatusDisabled
 	user.UpdatedAt = time.Now()
-	if err := s.repo.Save(user); err != nil {
+	audit, err := newAdminAuditEvent(actor, "user.disable", "user", user.ID, "停用用户并清除登录态", nil)
+	if err != nil {
 		return err
 	}
-	return s.appendAdminAudit(actor, "user.disable", "user", user.ID, "停用用户并清除登录态", nil)
+	return s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.DeleteUserAuthSessions(user.ID); err != nil {
+			return err
+		}
+		if err := tx.DeleteUserTaskTextDeltas(user.ID); err != nil {
+			return err
+		}
+		if err := tx.Save(user); err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	})
 }
 
 func (s *Service) BulkDisableUsers(actor *model.User, req BulkDisableUsersRequest) (*BulkDisableUsersResult, error) {

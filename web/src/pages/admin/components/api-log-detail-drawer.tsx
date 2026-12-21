@@ -5,7 +5,7 @@ import { AdminDrawer } from "@/pages/admin/ui/overlays";
 import { Activity, Clipboard, HardDriveUpload, Link2, RefreshCw, Save, Video } from "@/components/ui/icons";
 import { formatCredits } from "@/constant/credits";
 import { getAdminApiLog, queryAdminApiLogTask, recoverAdminApiLogTaskMedia, recoverAdminApiLogVideoByURL, type ApiCallLog } from "@/services/api/auth";
-import { videoRecoveryAvailable } from "../logs/log-view";
+import { formatLogTime, videoRecoveryAvailable } from "../logs/log-view";
 import { ApiLogGenerationContent } from "./api-log-generation-content";
 
 export function ApiLogDetailDrawer({ logId, onClose, onLogUpdated }: { logId: string | null; onClose: () => void; onLogUpdated?: (log: ApiCallLog) => void }) {
@@ -123,7 +123,7 @@ export function ApiLogDetailDrawer({ logId, onClose, onLogUpdated }: { logId: st
             <div className="min-w-0">
                 <div className="truncate text-[var(--fs-body)] font-semibold text-foreground">请求日志详情</div>
                 <div className="mt-0.5 truncate text-xs font-normal text-foreground/50">
-                    {capabilityText(log.capability)} · {log.model || "未识别模型"} · {formatTime(log.startedAt || log.createdAt)}
+                    {capabilityText(log.capability)} · {log.model || "未识别模型"} · {formatLogTime(log.startedAt || log.createdAt)}
                 </div>
             </div>
         </div>
@@ -381,10 +381,6 @@ function requestKindText(value: ApiCallLog["requestKind"]) {
 
 function capabilityText(value: string) {
     return ({ text: "文本", image: "图片", video: "视频", audio: "音频" } as Record<string, string>)[value] || "未知";
-}
-
-function formatTime(value?: string) {
-    return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "--";
 }
 
 function formatDuration(value: number) {

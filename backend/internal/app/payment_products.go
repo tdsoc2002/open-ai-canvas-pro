@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 func (s *Service) TopupProducts(actor *model.User) ([]model.TopupProduct, error) {
@@ -92,10 +93,16 @@ func (s *Service) CreateTopupProduct(actor *model.User, request TopupProductRequ
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.CreateTopupProduct(product); err != nil {
+	audit, err := newAdminAuditEvent(actor, "topup_product.create", "topup_product", product.ID, "创建充值商品", map[string]any{"kind": product.Kind, "amountFen": product.AmountFen, "currency": product.Currency, "creditsMicrocredits": product.CreditsMicrocredits, "storageBytes": product.StorageBytes, "storageDurationDays": product.StorageDurationDays, "saleStrategy": product.SaleStrategy})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "topup_product.create", "topup_product", product.ID, "创建充值商品", map[string]any{"kind": product.Kind, "amountFen": product.AmountFen, "currency": product.Currency, "creditsMicrocredits": product.CreditsMicrocredits, "storageBytes": product.StorageBytes, "storageDurationDays": product.StorageDurationDays, "saleStrategy": product.SaleStrategy}); err != nil {
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.CreateTopupProduct(product); err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	}); err != nil {
 		return nil, err
 	}
 	return product, nil
@@ -106,9 +113,8 @@ func (s *Service) UpdateTopupProduct(actor *model.User, id string, request Topup
 		return nil, err
 	}
 	id = strings.TrimSpace(id)
-	var product *model.TopupProduct
 	// 已售数量必须在锁住商品行之后计算，否则会覆盖并发下单扣减或关单退回的库存。
-	err := s.repo.UpdateTopupProduct(id, func(existing *model.TopupProduct) (*model.TopupProduct, error) {
+	build := func(existing *model.TopupProduct) (*model.TopupProduct, error) {
 		// 类型决定发放的权益，已上架商品不允许改类型，避免历史订单与后台列表含义错位。
 		if topupProductKind(request.Kind) != topupProductKind(existing.Kind) {
 			return nil, BadAuthRequest("商品类型创建后不能修改，请新建商品")
@@ -120,20 +126,27 @@ func (s *Service) UpdateTopupProduct(actor *model.User, id string, request Topup
 		if existing.SaleStrategy != model.TopupSaleStrategyInventory {
 			consumed = 0
 		}
-		built, buildErr := topupProductFromRequest(id, actor.ID, request, existing.StockTotal, consumed)
-		if buildErr != nil {
-			return nil, buildErr
+		return topupProductFromRequest(id, actor.ID, request, existing.StockTotal, consumed)
+	}
+	var product *model.TopupProduct
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.UpdateTopupProduct(id, build); err != nil {
+			return err
 		}
-		product = built
-		return built, nil
-	})
-	if err != nil {
+		var err error
+		product, err = tx.TopupProduct(id)
+		if err != nil {
+			return err
+		}
+		audit, err := newAdminAuditEvent(actor, "topup_product.update", "topup_product", product.ID, "更新充值商品", map[string]any{"kind": product.Kind, "enabled": product.Enabled, "saleStrategy": product.SaleStrategy})
+		if err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	}); err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "topup_product.update", "topup_product", product.ID, "更新充值商品", map[string]any{"kind": product.Kind, "enabled": product.Enabled, "saleStrategy": product.SaleStrategy}); err != nil {
-		return nil, err
-	}
-	return s.repo.TopupProduct(product.ID)
+	return product, nil
 }
 
 func topupProductFromRequest(id, actorID string, request TopupProductRequest, stockArgs ...int64) (*model.TopupProduct, error) {

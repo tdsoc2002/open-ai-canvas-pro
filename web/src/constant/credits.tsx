@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { Coins } from "@/components/ui/icons";
 
 export { requestCreditCost } from "@/lib/model-pricing";
-export { formatCreditDisplay, formatCredits } from "@/lib/credit-format";
+export { formatCreditDisplay, formatCredits, formatExactCredits } from "@/lib/credit-format";
 
 export function CreditSymbol({ className, ...props }: ComponentProps<"span">) {
     return (

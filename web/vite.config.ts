@@ -37,6 +37,8 @@ export default defineConfig({
         },
     },
     resolve: {
+        // Drawer 和 Modal 必须共享焦点栈，否则嵌套时会争抢焦点并递归溢出。
+        dedupe: ["@rc-component/util"],
         alias: {
             "@": resolve(webDir, "src"),
         },

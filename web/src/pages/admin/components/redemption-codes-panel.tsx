@@ -4,7 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import { Ban, Eye, RefreshCw, Search, TicketCheck } from "@/components/ui/icons";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
-import { formatCredits } from "@/constant/credits";
+import { formatExactCredits } from "@/constant/credits";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { ApiError } from "@/services/api/request";
 import { createAdminRedeemBatch, disableAdminRedeemBatch, listAdminRedeemBatches, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch } from "@/services/api/wallet";
@@ -230,7 +230,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                 </div>
             ),
         },
-        { title: "单码积分", dataIndex: "amountMicrocredits", width: 120, align: "center", render: (value) => <span className="font-medium tabular-nums">{formatCredits(value)}</span> },
+        { title: "单码积分", dataIndex: "amountMicrocredits", width: 120, align: "center", render: (value) => <span className="font-medium tabular-nums">{formatExactCredits(value)}</span> },
         { title: "总数", dataIndex: "count", width: 80, align: "center", render: (value) => <span className="tabular-nums">{value}</span> },
         { title: "状态分布", width: 300, align: "center", render: (_, batch) => <BatchStatusDistribution batch={batch} /> },
         { title: "过期时间", dataIndex: "expiresAt", width: 180, align: "center", render: (value) => (value ? formatTime(value) : <AdminStatusBadge label="永久有效" tone="info" />) },
@@ -432,8 +432,8 @@ export function isMutationResultUncertain(error: unknown) {
 function formatBatchDisableImpact(batch: RedeemBatch) {
     const availableCount = batch.availableCount ?? 0;
     const affectedMicrocredits = batch.amountMicrocredits * availableCount;
-    const total = Number.isSafeInteger(affectedMicrocredits) ? `，面值合计 ${formatCredits(affectedMicrocredits)} 积分` : "";
-    return `将禁用当前 ${availableCount} 个可用兑换码（单码 ${formatCredits(batch.amountMicrocredits)} 积分${total}）`;
+    const total = Number.isSafeInteger(affectedMicrocredits) ? `，面值合计 ${formatExactCredits(affectedMicrocredits)} 积分` : "";
+    return `将禁用当前 ${availableCount} 个可用兑换码（单码 ${formatExactCredits(batch.amountMicrocredits)} 积分${total}）`;
 }
 
 export function formatTime(value?: string | null) {

@@ -19,6 +19,7 @@ import (
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/payment"
 	"yingce/backend/internal/protocol"
+	"yingce/backend/internal/repository"
 )
 
 func (s *Service) PaymentNotificationResponse(providerID string, success bool) (int, string, string) {
@@ -309,11 +310,17 @@ func (s *Service) UpdatePaymentProviderConfig(actor *model.User, providerID stri
 		Enabled: request.Enabled, CloseAfterMinutes: request.CloseAfterMinutes,
 		ConfigCipher: ciphertext, ConfigDigest: hex.EncodeToString(digest[:]), CreatedBy: actor.ID,
 	}
-	if err := s.repo.CreatePaymentProviderConfig(config); err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "payment_provider.config.update", "payment_provider", providerID, "更新支付渠道配置", map[string]any{
-		"version": config.Version, "enabled": config.Enabled, "closeAfterMinutes": config.CloseAfterMinutes,
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.CreatePaymentProviderConfig(config); err != nil {
+			return err
+		}
+		audit, err := newAdminAuditEvent(actor, "payment_provider.config.update", "payment_provider", providerID, "更新支付渠道配置", map[string]any{
+			"version": config.Version, "enabled": config.Enabled, "closeAfterMinutes": config.CloseAfterMinutes,
+		})
+		if err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
 	}); err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { accountStorageMeter, accountStorageStateMessage, formatStorageCapacity, formatStorageDate, formatStorageDuration } from "@/lib/account-storage-usage";
 import { getAdminUserStorage, grantAdminUserStorage, revokeAdminStorageGrant, storageGrantActive, type AdminUserStorage, type UserStorageGrant } from "@/services/api/storage-grants";
+import { AdminModal } from "@/pages/admin/ui/overlays";
 
 import { AdminDataTable, AdminStatusBadge, AdminTableEmpty } from "./admin-ui";
 
@@ -10,11 +11,14 @@ type GrantFormValues = { storageGB: number; durationDays: number; note?: string 
 
 /** 管理端查看用户有效文件容量、赠送与撤销扩容。撤销后已用超额同样进入 7 天宽限期。 */
 export function AdminUserStoragePanel({ userId }: { userId: string }) {
-    const { message, modal } = App.useApp();
+    const { message } = App.useApp();
     const [form] = Form.useForm<GrantFormValues>();
     const [data, setData] = useState<AdminUserStorage | null>(null);
     const [loading, setLoading] = useState(false);
     const [granting, setGranting] = useState(false);
+    const [revokeTarget, setRevokeTarget] = useState<UserStorageGrant | null>(null);
+    const [reason, setReason] = useState("");
+    const [revoking, setRevoking] = useState(false);
 
     const load = async () => {
         setLoading(true);
@@ -33,11 +37,10 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
         void load();
     }, [userId]);
 
-    const grant = async () => {
-        const values = await form.validateFields();
+    const grant = async (values: GrantFormValues) => {
         setGranting(true);
         try {
-            await grantAdminUserStorage(userId, { bytes: values.storageGB * 1024 ** 3, durationDays: values.durationDays || 0, note: values.note?.trim() });
+            await grantAdminUserStorage(userId, { bytes: values.storageGB * 1024 ** 3, durationDays: values.durationDays, note: values.note?.trim() });
             message.success("已赠送存储空间");
             await load();
         } catch (error) {
@@ -47,28 +50,19 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
         }
     };
 
-    const revoke = (item: UserStorageGrant) => {
-        let reason = "";
-        modal.confirm({
-            title: `撤销 ${formatStorageCapacity(item.bytes)} 扩容？`,
-            content: (
-                <div className="space-y-2">
-                    <p className="text-sm text-foreground/60">撤销后立即减少该用户的有效容量；如已用超出新容量，将进入 7 天宽限期后只读。</p>
-                    <Input.TextArea rows={3} maxLength={500} placeholder="撤销原因（必填），例如：线下退款" onChange={(event) => (reason = event.target.value)} />
-                </div>
-            ),
-            okText: "撤销",
-            okButtonProps: { danger: true },
-            onOk: async () => {
-                if (!reason.trim()) {
-                    message.error("请填写撤销原因");
-                    throw new Error("missing reason");
-                }
-                await revokeAdminStorageGrant(item.id, reason.trim());
-                message.success("已撤销扩容");
-                await load();
-            },
-        });
+    const revoke = async () => {
+        if (!revokeTarget || !reason.trim()) return;
+        setRevoking(true);
+        try {
+            await revokeAdminStorageGrant(revokeTarget.id, reason.trim());
+            setRevokeTarget(null);
+            message.success("已撤销扩容");
+            await load();
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "撤销扩容失败");
+        } finally {
+            setRevoking(false);
+        }
     };
 
     if (loading && !data) return <Skeleton active paragraph={{ rows: 6 }} />;
@@ -93,17 +87,32 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
                 </div>
             ) : null}
 
-            <Form form={form} layout="inline" className="flex flex-wrap gap-y-2">
-                <Form.Item name="storageGB" label="容量（GB）" rules={[{ required: true }, { type: "integer", min: 1, max: 100_000, message: "1-100000 GB" }]}>
+            <Form form={form} onFinish={grant} layout="inline" className="flex flex-wrap gap-y-2">
+                <Form.Item
+                    name="storageGB"
+                    label="容量（GB）"
+                    rules={[
+                        { required: true, message: "请输入容量" },
+                        { type: "integer", min: 1, max: 100_000, message: "1-100000 GB" },
+                    ]}
+                >
                     <InputNumber min={1} max={100_000} precision={0} />
                 </Form.Item>
-                <Form.Item name="durationDays" label="有效天数" tooltip="0 表示永久有效" rules={[{ required: true }, { type: "integer", min: 0, max: 3650, message: "0-3650 天" }]}>
+                <Form.Item
+                    name="durationDays"
+                    label="有效天数"
+                    tooltip="0 表示永久有效"
+                    rules={[
+                        { required: true, message: "请输入有效天数" },
+                        { type: "integer", min: 0, max: 3650, message: "0-3650 天" },
+                    ]}
+                >
                     <InputNumber min={0} max={3650} precision={0} />
                 </Form.Item>
                 <Form.Item name="note" rules={[{ max: 500 }]}>
                     <Input placeholder="备注（可选）" />
                 </Form.Item>
-                <Button type="primary" loading={granting} onClick={() => void grant()}>
+                <Button type="primary" loading={granting} htmlType="submit">
                     赠送空间
                 </Button>
             </Form>
@@ -133,7 +142,14 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
                             align: "center",
                             render: (_, item) =>
                                 !item.revokedAt && storageGrantActive(item) ? (
-                                    <Button size="small" danger onClick={() => revoke(item)}>
+                                    <Button
+                                        size="small"
+                                        danger
+                                        onClick={() => {
+                                            setReason("");
+                                            setRevokeTarget(item);
+                                        }}
+                                    >
                                         撤销
                                     </Button>
                                 ) : null,
@@ -143,6 +159,21 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
                 }}
                 empty={<AdminTableEmpty />}
             />
+            <AdminModal
+                title={revokeTarget ? `撤销 ${formatStorageCapacity(revokeTarget.bytes)} 扩容？` : "撤销扩容"}
+                open={Boolean(revokeTarget)}
+                okText="撤销"
+                okButtonProps={{ danger: true, disabled: !reason.trim() }}
+                confirmLoading={revoking}
+                cancelButtonProps={{ disabled: revoking }}
+                onOk={revoke}
+                onCancel={() => !revoking && setRevokeTarget(null)}
+            >
+                <div className="space-y-2">
+                    <p className="text-sm text-foreground/60">撤销后立即减少该用户的有效容量，如已用超出新容量，将进入 7 天宽限期后只读。</p>
+                    <Input.TextArea aria-label="撤销原因" rows={3} maxLength={500} disabled={revoking} placeholder="撤销原因（必填），例如：线下退款" value={reason} onChange={(event) => setReason(event.target.value)} />
+                </div>
+            </AdminModal>
         </div>
     );
 }

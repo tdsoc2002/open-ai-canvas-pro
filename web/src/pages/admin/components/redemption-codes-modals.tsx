@@ -3,7 +3,7 @@
 import { App, Button, Form, Input, InputNumber, Popconfirm, Segmented, Space, Switch } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
 import { Ban, Copy, KeyRound, TicketCheck } from "@/components/ui/icons";
-import { formatCredits } from "@/constant/credits";
+import { formatExactCredits } from "@/constant/credits";
 import { disableAdminRedeemCode, listAdminRedeemBatchCodes, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch } from "@/services/api/wallet";
 import { AdminDataTable, AdminExportButton, AdminStatusBadge, AdminTableEmpty } from "./admin-ui";
 import { useEffect, useRef, useState } from "react";
@@ -156,7 +156,7 @@ export function CreateRedeemBatchDrawer({
                         <dl className="admin-redemption-live-summary" aria-label="待生成批次摘要">
                             <div>
                                 <dt>单码积分</dt>
-                                <dd>{Number(watchedAmount) > 0 ? formatCredits(Math.round(Number(watchedAmount) * MICRO_CREDITS_PER_CREDIT)) : "--"}</dd>
+                                <dd>{Number(watchedAmount) > 0 ? formatExactCredits(Math.round(Number(watchedAmount) * MICRO_CREDITS_PER_CREDIT)) : "--"}</dd>
                             </div>
                             <div>
                                 <dt>生成数量</dt>
@@ -164,7 +164,7 @@ export function CreateRedeemBatchDrawer({
                             </div>
                             <div className="is-emphasis">
                                 <dt>批次总面值</dt>
-                                <dd>{draftTotal !== null ? formatCredits(draftTotal) : "--"}</dd>
+                                <dd>{draftTotal !== null ? formatExactCredits(draftTotal) : "--"}</dd>
                             </div>
                             <div>
                                 <dt>可用范围</dt>
@@ -204,7 +204,7 @@ export function CreateRedeemBatchDrawer({
                         <dl className="admin-operation-confirmation-grid">
                             <div>
                                 <dt>单码积分</dt>
-                                <dd>{formatCredits(pending.amountMicrocredits)}</dd>
+                                <dd>{formatExactCredits(pending.amountMicrocredits)}</dd>
                             </div>
                             <div>
                                 <dt>生成数量</dt>
@@ -212,7 +212,7 @@ export function CreateRedeemBatchDrawer({
                             </div>
                             <div>
                                 <dt>批次总面值</dt>
-                                <dd className="is-positive">{formatCredits(pending.totalMicrocredits)}</dd>
+                                <dd className="is-positive">{formatExactCredits(pending.totalMicrocredits)}</dd>
                             </div>
                             <div>
                                 <dt>过期时间</dt>
@@ -426,7 +426,7 @@ export function RedeemBatchCodesModal({ batch, onClose, onBatchChanged }: { batc
                 item.status === "unused" ? (
                     <Popconfirm
                         title={`禁用尾号 ${item.codeSuffix} 的兑换码？`}
-                        description={`该兑换码面值 ${formatCredits(item.amountMicrocredits)} 积分，禁用后无法恢复。`}
+                        description={`该兑换码面值 ${formatExactCredits(item.amountMicrocredits)} 积分，禁用后无法恢复。`}
                         okText="确认禁用"
                         cancelText="取消"
                         okButtonProps={{ danger: true }}
@@ -466,7 +466,7 @@ export function RedeemBatchCodesModal({ batch, onClose, onBatchChanged }: { batc
             {!plaintextAvailable ? <div className="admin-redemption-sensitive-notice is-warning">该批次创建于加密回看功能上线前，系统当时只保存了哈希，无法恢复完整明文；核销状态和审计信息仍可查看。</div> : null}
             <div className="admin-redemption-detail-summary">
                 <BatchStatusDistribution batch={batchSummary || batch || emptyBatchSummary} />
-                <span>单码 {formatCredits(batchSummary?.amountMicrocredits ?? batch?.amountMicrocredits ?? 0)} 积分</span>
+                <span>单码 {formatExactCredits(batchSummary?.amountMicrocredits ?? batch?.amountMicrocredits ?? 0)} 积分</span>
                 <span>总数 {batchSummary?.count ?? batch?.count ?? 0}</span>
                 <span>{batchSummary?.expiresAt || batch?.expiresAt ? `到期 ${formatTime(batchSummary?.expiresAt || batch?.expiresAt)}` : "永久有效"}</span>
                 <span>创建 {formatTime(batchSummary?.createdAt || batch?.createdAt)}</span>

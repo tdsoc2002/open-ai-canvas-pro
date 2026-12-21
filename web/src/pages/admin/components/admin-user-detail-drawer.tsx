@@ -3,7 +3,7 @@ import { App, Button, Descriptions, Progress, Skeleton, Tabs } from "antd";
 import { AdminDrawer } from "@/pages/admin/ui/overlays";
 import { ChevronLeft, ChevronRight, Trash2 } from "@/components/ui/icons";
 
-import { formatCredits } from "@/constant/credits";
+import { formatCredits, formatExactCredits } from "@/constant/credits";
 import { IconButton } from "@/pages/admin/ui/controls";
 import { AdminDataTable, AdminEmpty, AdminStatusBadge, AdminTableEmpty, PaginationBar, type AdminStatusTone } from "./admin-ui";
 import { AdminUserStoragePanel } from "./admin-user-storage-panel";
@@ -47,6 +47,8 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
     useEffect(() => {
         if (!userId) return;
         let active = true;
+        setLedger([]);
+        setLedgerTotal(0);
         void listAdminUserLedger(userId, { page: ledgerPage, pageSize: 20 })
             .then((result) => {
                 if (active) {
@@ -62,6 +64,8 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
     useEffect(() => {
         if (!userId) return;
         let active = true;
+        setTasks([]);
+        setTaskTotal(0);
         void listAdminUserTasks(userId, { page: taskPage, pageSize: 20 })
             .then((result) => {
                 if (active) {
@@ -77,6 +81,8 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
     useEffect(() => {
         if (!userId) return;
         let active = true;
+        setEvents([]);
+        setAuditTotal(0);
         void listAdminUserAuditEvents(userId, { page: auditPage, pageSize: 20 })
             .then((result) => {
                 if (active) {
@@ -207,7 +213,7 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
                                         columns: [
                                             { title: "时间", dataIndex: "createdAt", width: 170, render: formatTime },
                                             { title: "类型", dataIndex: "type", width: 130 },
-                                            { title: "变化", dataIndex: "amountMicrocredits", width: 120, align: "right", render: (value) => formatCredits(value) },
+                                            { title: "变化", dataIndex: "amountMicrocredits", width: 120, align: "right", render: (value) => formatExactCredits(value) },
                                             { title: "说明", dataIndex: "note", ellipsis: true },
                                         ],
                                         scroll: { x: 720 },

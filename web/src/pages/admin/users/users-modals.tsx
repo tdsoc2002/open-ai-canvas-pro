@@ -47,9 +47,8 @@ export function AdminUserEditModal({ user, actorId, groups, onClose, onSaved }: 
         });
     };
 
-    const save = async () => {
+    const save = async (values: UserFormValues) => {
         if (!user) return;
-        const values = await form.validateFields();
         setSaving(true);
         try {
             const result = await updateAdminUser(user.id, {
@@ -85,13 +84,13 @@ export function AdminUserEditModal({ user, actorId, groups, onClose, onSaved }: 
                     <Button disabled={saving} onClick={close}>
                         取消
                     </Button>
-                    <Button type="primary" loading={saving} onClick={() => void save()}>
+                    <Button type="primary" loading={saving} onClick={() => form.submit()}>
                         保存
                     </Button>
                 </div>
             }
         >
-            <Form form={form} layout="vertical" requiredMark={false} className="admin-user-form-grid">
+            <Form form={form} onFinish={save} layout="vertical" requiredMark={false} className="admin-user-form-grid">
                 <Form.Item label="用户名">
                     <Input value={user ? `@${user.username}` : ""} disabled />
                 </Form.Item>
@@ -170,8 +169,7 @@ export function AdminUserCreateModal({ open, groups, onClose, onCreated }: { ope
         });
     };
 
-    const save = async () => {
-        const values = await form.validateFields();
+    const save = async (values: CreateUserFormValues) => {
         setSaving(true);
         try {
             const result = await createAdminUser({
@@ -207,13 +205,13 @@ export function AdminUserCreateModal({ open, groups, onClose, onCreated }: { ope
                     <Button disabled={saving} onClick={close}>
                         取消
                     </Button>
-                    <Button type="primary" loading={saving} onClick={() => void save()}>
+                    <Button type="primary" loading={saving} onClick={() => form.submit()}>
                         创建用户
                     </Button>
                 </div>
             }
         >
-            <Form form={form} layout="vertical" requiredMark={false} className="admin-user-form-grid">
+            <Form form={form} onFinish={save} layout="vertical" requiredMark={false} className="admin-user-form-grid">
                 <Form.Item name="username" label={"\u7528\u6237\u540d"} rules={[{ required: true, whitespace: true, message: "\u8bf7\u8f93\u5165\u7528\u6237\u540d" }]}>
                     <Input placeholder={"3-32 \u4f4d\u5b57\u6bcd\u3001\u6570\u5b57\u3001\u4e0b\u5212\u7ebf\u6216\u8fde\u5b57\u7b26"} />
                 </Form.Item>

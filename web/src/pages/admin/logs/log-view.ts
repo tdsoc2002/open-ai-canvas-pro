@@ -2,6 +2,14 @@ import type { ApiCallLog } from "@/services/api/auth";
 
 export type LogView = "troubleshoot" | "billing" | "all";
 
+export function formatLogTime(value?: string, compact = false) {
+    if (!value) return "--";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "--";
+    const timestamp = date.toISOString().slice(0, 19).replace("T", " ");
+    return compact ? timestamp.slice(5) : `${timestamp} UTC`;
+}
+
 export function normalizeLogView(value: string | null): LogView {
     return value === "billing" || value === "all" ? value : "troubleshoot";
 }

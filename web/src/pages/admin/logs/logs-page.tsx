@@ -18,7 +18,7 @@ import { MediaDeliveryMonitor } from "./media-delivery-monitor";
 import { ApiLogDetailDrawer } from "../components/api-log-detail-drawer";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminBatchBar, AdminDataTable, AdminExportButton, AdminFilterChip, AdminStatusBadge, AdminTableEmpty } from "../components/admin-ui";
-import { logBillingLabel, logStatus, normalizeLogView, videoRecoveryAvailable } from "./log-view";
+import { formatLogTime, logBillingLabel, logStatus, normalizeLogView, videoRecoveryAvailable } from "./log-view";
 import "./logs-page.css";
 import { Select } from "@/components/ui/base/select";
 import { AdminSearchInput } from "../components/admin-search-input";
@@ -122,10 +122,10 @@ export default function LogsPage() {
     const fullColumns: ColumnsType<ApiCallLog> = [
         {
             title: "时间",
-            width: 168,
+            width: 196,
             render: (_, log) => (
                 <button type="button" className="admin-log-detail-link" aria-label={`查看请求 ${log.id} 详情`} onClick={() => setDetailLogId(log.id)}>
-                    {formatTime(log.startedAt || log.createdAt)}
+                    {formatLogTime(log.startedAt || log.createdAt)}
                 </button>
             ),
         },
@@ -205,8 +205,8 @@ export default function LogsPage() {
             width: narrowTroubleshoot ? 116 : 142,
             render: (_, log) => (
                 <>
-                    <button type="button" className="admin-log-detail-link" title={formatTime(log.startedAt || log.createdAt)} aria-label={`查看请求 ${log.id} 详情`} onClick={() => setDetailLogId(log.id)}>
-                        {formatCompactTime(log.startedAt || log.createdAt)}
+                    <button type="button" className="admin-log-detail-link" title={formatLogTime(log.startedAt || log.createdAt)} aria-label={`查看请求 ${log.id} 详情`} onClick={() => setDetailLogId(log.id)}>
+                        {formatLogTime(log.startedAt || log.createdAt, true)}
                     </button>
                     {narrowTroubleshoot && videoRecoveryAvailable(log) ? (
                         <Button type="link" size="small" className="px-0" onClick={() => setDetailLogId(log.id)}>
@@ -585,15 +585,6 @@ function utcDefaultRange() {
 }
 function normalizeStatus(value: string | null): "all" | "succeeded" | "failed" {
     return value === "succeeded" || value === "failed" ? value : "all";
-}
-function formatTime(value?: string) {
-    return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "--";
-}
-function formatCompactTime(value: string) {
-    if (!value) return "--";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "--";
-    return date.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
 function capabilityText(value: string) {
     return ({ text: "文本", image: "图片", video: "视频", audio: "音频" } as Record<string, string>)[value] || "未知";

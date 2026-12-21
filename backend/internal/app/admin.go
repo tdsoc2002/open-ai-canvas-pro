@@ -23,7 +23,7 @@ type CreateAdminUserRequest struct {
 
 type UpdateUserRequest struct {
 	DisplayName string           `json:"displayName"`
-	Email       string           `json:"email"`
+	Email       *string          `json:"email"` // 省略保留原邮箱，空字符串清空邮箱。
 	Password    string           `json:"password"`
 	Role        model.UserRole   `json:"role"`
 	Status      model.UserStatus `json:"status"`

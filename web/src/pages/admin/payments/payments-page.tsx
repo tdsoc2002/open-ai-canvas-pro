@@ -270,9 +270,8 @@ export default function AdminPaymentsPage() {
         setProviderDrawer(provider);
     };
 
-    const saveProvider = async () => {
+    const saveProvider = async (values: ProviderFormValues) => {
         if (!providerDrawer) return;
-        const values = await providerForm.validateFields();
         setProviderSaving(true);
         try {
             await updateAdminPaymentProvider(providerDrawer.id, {
@@ -318,9 +317,8 @@ export default function AdminPaymentsPage() {
         setProductDrawer(product || null);
     };
 
-    const saveProduct = async () => {
+    const saveProduct = async (values: ProductFormValues) => {
         if (productDrawer === undefined) return;
-        const values = await productForm.validateFields();
         const storage = values.kind === "storage";
         const input = {
             name: values.name.trim(),
@@ -1010,13 +1008,13 @@ export default function AdminPaymentsPage() {
                 destroyOnHidden
                 onClose={() => setProviderDrawer(undefined)}
                 extra={
-                    <Button type="primary" loading={providerSaving} onClick={() => void saveProvider()}>
+                    <Button type="primary" loading={providerSaving} onClick={() => providerForm.submit()}>
                         保存新版本
                     </Button>
                 }
             >
                 {providerDrawer ? (
-                    <Form form={providerForm} layout="vertical" requiredMark="optional">
+                    <Form form={providerForm} onFinish={saveProvider} layout="vertical" requiredMark="optional">
                         <Callout
                             className="mb-4"
                             tone={providerDrawer.pluginEnabled ? "info" : "warning"}
@@ -1081,13 +1079,13 @@ export default function AdminPaymentsPage() {
                 destroyOnHidden
                 onClose={() => setProductDrawer(undefined)}
                 extra={
-                    <Button type="primary" loading={productSaving} onClick={() => void saveProduct()}>
+                    <Button type="primary" loading={productSaving} onClick={() => productForm.submit()}>
                         保存
                     </Button>
                 }
             >
-                <Form form={productForm} layout="vertical" requiredMark="optional">
-                    <Form.Item name="name" label="商品名称" rules={[{ required: true, max: 120 }]}>
+                <Form form={productForm} onFinish={saveProduct} layout="vertical" requiredMark="optional">
+                    <Form.Item name="name" label="商品名称" rules={[{ required: true, whitespace: true, max: 120, message: "商品名称不能为空且不能超过 120 个字符" }]}>
                         <Input placeholder="例如：100 积分 / 50 GB 年包" />
                     </Form.Item>
                     <Form.Item name="description" label="商品说明" rules={[{ max: 500 }]}>

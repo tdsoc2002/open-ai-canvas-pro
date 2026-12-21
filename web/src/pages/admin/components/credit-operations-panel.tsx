@@ -5,7 +5,7 @@ import type { ColumnsType } from "antd/es/table";
 import { BadgeCheck, Coins, Plus, RefreshCw, Search, Trash2, Undo2 } from "@/components/ui/icons";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
-import { formatCredits } from "@/constant/credits";
+import { formatCredits, formatExactCredits } from "@/constant/credits";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { listAdminUsers, type AdminReferenceData, type AdminUser } from "@/services/api/auth";
 import { adjustAdminUserCredits, getAdminCreditPolicy, listAdminBillingOrders, resolveAdminBillingOrder, resolveAdminBillingOrders, updateAdminCreditPolicy, type BillingOrder, type CreditPolicy } from "@/services/api/wallet";
@@ -296,7 +296,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             adjustmentForm.resetFields();
             setPendingAdjustment(null);
             onOperationChange(null);
-            message.success(`用户积分已调整，当前可用积分 ${formatCredits(result.account.availableMicrocredits)}`);
+            message.success(`用户积分已调整，当前可用积分 ${formatExactCredits(result.account.availableMicrocredits)}`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "调整积分失败");
         } finally {
@@ -396,7 +396,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             render: (_, order) =>
                 order.billingMode === "image_usage" ? (
                     <div className="text-xs leading-5">
-                        <div className="font-medium tabular-nums">{order.status === "settled" ? `${formatCredits(order.actualAmountMicrocredits)} 积分` : "等待图片用量结算"}</div>
+                        <div className="font-medium tabular-nums">{billingActualAmount(order)}</div>
                         <div className="text-foreground/50">{order.imageUsage ? `输入 ${order.imageUsage.inputImages} 张 · 输出 ${order.imageUsage.outputs.length} 张` : `预留最多 ${order.imageMaxOutputImages ?? order.quantity} 张`}</div>
                         {order.imageUsage ? (
                             <div className="text-foreground/50">
@@ -410,7 +410,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                     </div>
                 ) : order.billingMode === "token" ? (
                     <div className="text-xs leading-5">
-                        <div className="font-medium tabular-nums">{order.status === "settled" ? `${formatCredits(order.actualAmountMicrocredits)} 积分` : "等待用量结算"}</div>
+                        <div className="font-medium tabular-nums">{billingActualAmount(order)}</div>
                         <div className="text-foreground/50">
                             {order.usageSource === "video_formula"
                                 ? `公式结算 · ${order.outputTokens.toLocaleString()} 视频 Token`
@@ -420,7 +420,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                         </div>
                     </div>
                 ) : (
-                    <span className="tabular-nums">{order.status === "settled" ? formatCredits(order.actualAmountMicrocredits) : "--"}</span>
+                    <span className="tabular-nums">{billingActualAmount(order)}</span>
                 ),
         },
         {
@@ -431,7 +431,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             render: (value: BillingOrder["status"]) => <AdminStatusBadge label={billingStatusLabels[value]} tone={value === "settled" ? "success" : value === "refunded" ? "neutral" : "warning"} />,
         },
         { title: "上游请求", dataIndex: "providerRequestId", width: 180, ellipsis: true, render: (value) => value || "未获取" },
-        { title: "核对原因", dataIndex: "error", width: 260, ellipsis: true, render: (value) => value || "费用状态不明确" },
+        { title: "核对原因", dataIndex: "error", width: 260, ellipsis: true, render: (value, order) => value || (order.status === "uncertain" ? "费用状态不明确" : "--") },
         {
             title: "操作",
             width: 190,
@@ -466,9 +466,9 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                         </h2>
                         {policyLoaded && policy ? (
                             <p className="mt-1 text-sm text-foreground/75">
-                                注册赠送 <strong className="tabular-nums">{formatCredits(policy.signupBonusMicrocredits)} 积分 / 新用户</strong>
+                                注册赠送 <strong className="tabular-nums">{formatExactCredits(policy.signupBonusMicrocredits)} 积分 / 新用户</strong>
                                 <span className="mx-2 text-foreground/35">·</span>
-                                每日签到 <strong className="tabular-nums">{formatCredits(policy.checkinBonusMicrocredits)} 积分 / 用户每日</strong>
+                                每日签到 <strong className="tabular-nums">{formatExactCredits(policy.checkinBonusMicrocredits)} 积分 / 用户每日</strong>
                             </p>
                         ) : policyLoadError ? (
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-foreground/65">
@@ -611,11 +611,11 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                         <p className="text-sm leading-6 text-foreground/70">本次保存包含正数赠送，以下按 1000 个新注册账号与 1000 次签到展示对应发放量；实际发放会随注册和签到持续累积。</p>
                         <dl className="grid grid-cols-2 gap-2 border-y border-border/60 py-3 text-sm">
                             <dt className="text-foreground/60">1000 个新账号</dt>
-                            <dd className="text-right tabular-nums">{formatCredits(signupGrantForecast)} 积分</dd>
+                            <dd className="text-right tabular-nums">{formatExactCredits(signupGrantForecast)} 积分</dd>
                             <dt className="text-foreground/60">1000 次签到</dt>
-                            <dd className="text-right tabular-nums">{formatCredits(checkinGrantForecast)} 积分</dd>
+                            <dd className="text-right tabular-nums">{formatExactCredits(checkinGrantForecast)} 积分</dd>
                             <dt className="font-semibold">对应发放总额</dt>
-                            <dd className="text-right font-semibold tabular-nums">{formatCredits(totalGrantForecast)} 积分</dd>
+                            <dd className="text-right font-semibold tabular-nums">{formatExactCredits(totalGrantForecast)} 积分</dd>
                         </dl>
                         <p className="text-xs leading-5 text-foreground/55">设为 0 可关闭对应赠送；策略只影响后续注册和签到，不会修改或收回历史积分。此处为积分发放额，不等同于现金成本，现金支出取决于积分后续使用的模型及成本。</p>
                     </div>
@@ -824,18 +824,18 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                                 <dt>积分变化</dt>
                                 <dd className={pendingAdjustment.amount < 0 ? "is-negative" : "is-positive"}>
                                     {pendingAdjustment.amount > 0 ? "+" : ""}
-                                    {formatCredits(toMicrocredits(pendingAdjustment.amount))}
+                                    {formatExactCredits(toMicrocredits(pendingAdjustment.amount))}
                                 </dd>
                             </div>
                             {hasCreditBalance(pendingAdjustmentUser) ? (
                                 <>
                                     <div>
                                         <dt>当前可用</dt>
-                                        <dd>{formatCredits(pendingAdjustmentUser.availableMicrocredits)}</dd>
+                                        <dd>{formatExactCredits(pendingAdjustmentUser.availableMicrocredits)}</dd>
                                     </div>
                                     <div>
                                         <dt>预计可用</dt>
-                                        <dd>{formatCredits(pendingAdjustmentUser.availableMicrocredits + toMicrocredits(pendingAdjustment.amount))}</dd>
+                                        <dd>{formatExactCredits(pendingAdjustmentUser.availableMicrocredits + toMicrocredits(pendingAdjustment.amount))}</dd>
                                     </div>
                                 </>
                             ) : null}
@@ -916,11 +916,11 @@ function CreditAccountSummary({ user }: { user: AdjustmentUser }) {
         <dl className="admin-credit-account-summary">
             <div>
                 <dt>当前可用</dt>
-                <dd>{formatCredits(user.availableMicrocredits)}</dd>
+                <dd>{formatExactCredits(user.availableMicrocredits)}</dd>
             </div>
             <div>
                 <dt>当前冻结</dt>
-                <dd>{formatCredits(user.reservedMicrocredits)}</dd>
+                <dd>{formatExactCredits(user.reservedMicrocredits)}</dd>
             </div>
         </dl>
     );
@@ -933,6 +933,13 @@ function billingOrderUserLabel(order: BillingOrder) {
 
 function canResolveBillingOrder(order: BillingOrder) {
     return order.status === "uncertain" || order.status === "running" || order.status === "reserved";
+}
+
+function billingActualAmount(order: BillingOrder) {
+    if (order.status === "settled" || order.status === "refunded") return `${formatCredits(order.actualAmountMicrocredits)} 积分`;
+    if (order.billingMode === "image_usage") return "等待图片用量结算";
+    if (order.billingMode === "token") return "等待用量结算";
+    return "--";
 }
 
 function getReservedAmount(order: BillingOrder) {

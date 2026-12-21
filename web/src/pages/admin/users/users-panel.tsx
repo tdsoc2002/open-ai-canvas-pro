@@ -1,4 +1,4 @@
-import { App, Button, Dropdown, Input } from "antd";
+import { App, Button, Dropdown } from "antd";
 import { Checkbox } from "@/pages/admin/ui/controls";
 import { Ban, Crown, Search, Settings2, UserPlus } from "@/components/ui/icons";
 import { Link } from "react-router";
@@ -32,7 +32,7 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
-    const [retry, setRetry] = useState(0);
+    const [revision, setRevision] = useState(0);
     const [detailUserId, setDetailUserId] = useState<string | null>(null);
     const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
     const [adjustingUser, setAdjustingUser] = useState<AdminUser | null>(null);
@@ -72,6 +72,7 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
         setLoadError("");
         setUsers([]);
         setTotal(0);
+        setSelectedUserIds([]);
         void listAdminUsers({
             keyword: debouncedFilter || undefined,
             role: state.role === "all" ? undefined : state.role,
@@ -84,8 +85,7 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
                 if (sequence !== requestSequence.current) return;
                 setUsers(result.users);
                 setTotal(result.total);
-                setSelectedUserIds([]);
-                if (result.total > 0 && result.users.length === 0 && state.page > 1) update({ page: 1 }, true);
+                if (result.users.length === 0 && state.page > 1) update({ page: 1 }, true);
             })
             .catch((error) => {
                 if (sequence !== requestSequence.current) return;
@@ -96,43 +96,30 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
             .finally(() => {
                 if (sequence === requestSequence.current) setLoading(false);
             });
-    }, [debouncedFilter, message, retry, state.group, state.page, state.pageSize, state.role, state.status, update]);
+    }, [debouncedFilter, message, revision, state.group, state.page, state.pageSize, state.role, state.status, update]);
 
-    const replaceUser = useCallback(
-        (nextUser: LocalUser) => {
-            setUsers((items) => items.map((item) => (item.id === nextUser.id ? { ...item, ...nextUser } : item)));
-            onUserChanged?.(nextUser);
-        },
-        [onUserChanged],
-    );
-
-    const addUser = useCallback(
-        (user: AdminUser) => {
-            setUsers((items) => [user, ...items].slice(0, state.pageSize));
-            setTotal((value) => value + 1);
-            onUserChanged?.(user);
-            setCreateUserOpen(false);
-        },
-        [onUserChanged, state.pageSize],
-    );
+    const reload = useCallback(() => setRevision((value) => value + 1), []);
+    const userSaved = (user: LocalUser) => {
+        onUserChanged?.(user);
+        reload();
+    };
 
     const toggleStatus = useCallback(
         async (user: AdminUser) => {
             try {
                 if (user.status === "active") {
                     await deleteAdminUser(user.id);
-                    replaceUser({ ...user, status: "disabled" });
                     message.success("用户已停用并清除登录状态");
-                    return;
+                } else {
+                    await updateAdminUser(user.id, { status: "active" });
+                    message.success("用户已重新启用");
                 }
-                const result = await updateAdminUser(user.id, { status: "active" });
-                replaceUser(result.user);
-                message.success("用户已重新启用");
+                reload();
             } catch (error) {
                 message.error(error instanceof Error ? error.message : "更新用户状态失败");
             }
         },
-        [message, replaceUser],
+        [message, reload],
     );
 
     const columns = useMemo(
@@ -165,8 +152,7 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
                 setBulkDisabling(true);
                 try {
                     const result = await bulkDisableAdminUsers(selectedUserIds);
-                    result.users.forEach(replaceUser);
-                    setSelectedUserIds([]);
+                    reload();
                     message.success(`已停用 ${result.disabledCount} 个用户`);
                 } catch (error) {
                     message.error(error instanceof Error ? error.message : "批量停用用户失败");
@@ -302,7 +288,7 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
                     loadError ? (
                         <div className="admin-inline-load-error" role="status">
                             <span>用户数据暂不可用：{loadError}</span>
-                            <Button size="small" onClick={() => setRetry((value) => value + 1)}>
+                            <Button size="small" onClick={reload}>
                                 重试
                             </Button>
                         </div>
@@ -314,8 +300,8 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
             />
 
             <AdminUserDetailDrawer userId={detailUserId} previousUserId={previousUserId} nextUserId={nextUserId} onNavigate={setDetailUserId} onClose={() => setDetailUserId(null)} />
-            <AdminUserCreateModal open={createUserOpen} groups={groups} onClose={() => setCreateUserOpen(false)} onCreated={addUser} />
-            <AdminUserEditModal user={editingUser} actorId={actor?.id} groups={groups} onClose={() => setEditingUser(null)} onSaved={replaceUser} />
+            <AdminUserCreateModal open={createUserOpen} groups={groups} onClose={() => setCreateUserOpen(false)} onCreated={userSaved} />
+            <AdminUserEditModal user={editingUser} actorId={actor?.id} groups={groups} onClose={() => setEditingUser(null)} onSaved={userSaved} />
             <UserCreditAdjustModal user={adjustingUser} onClose={() => setAdjustingUser(null)} onAdjusted={(patch) => setUsers((items) => items.map((item) => (item.id === patch.id ? { ...item, ...patch } : item)))} />
         </>
     );

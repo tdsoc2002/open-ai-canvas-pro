@@ -227,10 +227,16 @@ func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatc
 	// SQLite 只有一个写入器；批次生成串行进入短事务，避免并发生成占满连接池拖住全站读取。
 	s.redeemBatchMu.Lock()
 	defer s.redeemBatchMu.Unlock()
-	if err := s.repo.CreateRedeemBatch(&batch, items); err != nil {
+	audit, err := newAdminAuditEvent(actor, "redeem_batch.create", "redeem_batch", batch.ID, "创建兑换码批次", map[string]any{"count": batch.Count, "amountMicrocredits": batch.AmountMicrocredits, "onePerUser": batch.OnePerUser, "allowedCapability": batch.AllowedCapability})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "redeem_batch.create", "redeem_batch", batch.ID, "创建兑换码批次", map[string]any{"count": batch.Count, "amountMicrocredits": batch.AmountMicrocredits, "onePerUser": batch.OnePerUser, "allowedCapability": batch.AllowedCapability}); err != nil {
+	if err := s.repo.Transaction(func(tx *repository.Repository) error {
+		if err := tx.CreateRedeemBatch(&batch, items); err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	}); err != nil {
 		return nil, err
 	}
 	return &CreateRedeemBatchResult{Batch: batch, Codes: codes}, nil
@@ -328,14 +334,24 @@ func (s *Service) AdminAdjustCredits(actor *model.User, userID string, req Admin
 	if _, err := s.repo.User(userID); err != nil {
 		return nil, err
 	}
-	account, err := s.repo.AdjustCredits(userID, actor.ID, req.AmountMicrocredits, truncateRunes(note, 500))
+	note = truncateRunes(note, 500)
+	audit, err := newAdminAuditEvent(actor, "credits.adjust", "user", userID, "管理员调整用户积分", map[string]any{"amountMicrocredits": req.AmountMicrocredits, "note": note})
+	if err != nil {
+		return nil, err
+	}
+	var account *model.CreditAccount
+	err = s.repo.Transaction(func(tx *repository.Repository) error {
+		var err error
+		account, err = tx.AdjustCredits(userID, actor.ID, req.AmountMicrocredits, note)
+		if err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	})
 	if errors.Is(err, repository.ErrInsufficientCredits) {
 		return nil, BadAuthRequest("用户可用积分不足，不能执行本次扣减")
 	}
 	if err != nil {
-		return nil, err
-	}
-	if err := s.appendAdminAudit(actor, "credits.adjust", "user", userID, "管理员调整用户积分", map[string]any{"amountMicrocredits": req.AmountMicrocredits, "note": truncateRunes(note, 500)}); err != nil {
 		return nil, err
 	}
 	return account, nil
@@ -463,17 +479,27 @@ func (s *Service) AdminDisableRedeemBatch(actor *model.User, batchID string) (in
 	if err := s.RequireAdmin(actor); err != nil {
 		return 0, err
 	}
-	if _, err := s.repo.RedeemBatch(strings.TrimSpace(batchID)); err != nil {
+	batchID = strings.TrimSpace(batchID)
+	if _, err := s.repo.RedeemBatch(batchID); err != nil {
 		return 0, err
 	}
-	count, err := s.repo.DisableRedeemBatch(batchID, time.Now())
+	var count int64
+	err := s.repo.Transaction(func(tx *repository.Repository) error {
+		var err error
+		count, err = tx.DisableRedeemBatch(batchID, time.Now())
+		if err != nil {
+			return err
+		}
+		if count == 0 {
+			return BadAuthRequest("该批次没有可禁用的兑换码")
+		}
+		audit, err := newAdminAuditEvent(actor, "redeem_batch.disable", "redeem_batch", batchID, "禁用批次内全部未使用兑换码", map[string]any{"disabledCount": count})
+		if err != nil {
+			return err
+		}
+		return tx.AppendAdminAudit(audit)
+	})
 	if err != nil {
-		return 0, err
-	}
-	if count == 0 {
-		return 0, BadAuthRequest("该批次没有可禁用的兑换码")
-	}
-	if err := s.appendAdminAudit(actor, "redeem_batch.disable", "redeem_batch", batchID, "禁用批次内全部未使用兑换码", map[string]any{"disabledCount": count}); err != nil {
 		return 0, err
 	}
 	return count, nil
@@ -483,14 +509,20 @@ func (s *Service) AdminDisableRedeemCode(actor *model.User, batchID string, code
 	if err := s.RequireAdmin(actor); err != nil {
 		return err
 	}
-	disabled, err := s.repo.DisableRedeemCode(batchID, codeID, time.Now())
+	audit, err := newAdminAuditEvent(actor, "redeem_code.disable", "redeem_code", codeID, "禁用单个兑换码", map[string]any{"batchId": batchID})
 	if err != nil {
 		return err
 	}
-	if !disabled {
-		return BadAuthRequest("兑换码不存在、已使用、已禁用或已过期")
-	}
-	return s.appendAdminAudit(actor, "redeem_code.disable", "redeem_code", codeID, "禁用单个兑换码", map[string]any{"batchId": batchID})
+	return s.repo.Transaction(func(tx *repository.Repository) error {
+		disabled, err := tx.DisableRedeemCode(batchID, codeID, time.Now())
+		if err != nil {
+			return err
+		}
+		if !disabled {
+			return BadAuthRequest("兑换码不存在、已使用、已禁用或已过期")
+		}
+		return tx.AppendAdminAudit(audit)
+	})
 }
 
 func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[string]any, preparedUpscale ...*ImageUpscaleQuote) (*model.BillingOrder, error) {

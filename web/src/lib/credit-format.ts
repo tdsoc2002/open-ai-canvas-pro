@@ -23,8 +23,31 @@ export function formatCreditDisplay(microcredits: number, locale = "zh-CN") {
     return formatCreditPoints(microcredits / 1_000_000, locale);
 }
 
+// 划转和流水需逐位核对，余额上限也不能四舍五入成一个实际无法转出的数。
+export function formatTransactionCredits(microcredits: number, locale = "zh-CN", fixed = true) {
+    if (microcredits % 10_000 === 0) return formatMicrocreditQuote(microcredits, { locale, fixed });
+    return locale === "zh-CN" ? formatExactCredits(microcredits) : (microcredits / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 6 });
+}
+
 export function formatCredits(microcredits: number) {
     return formatMicrocreditQuote(microcredits);
+}
+
+export function parseCreditAmount(value: string): number | undefined {
+    if (!/^\d+(?:\.\d{1,6})?$/.test(value.trim())) return undefined;
+    const [whole, fraction = ""] = value.trim().split(".");
+    const result = Number(whole) * 1_000_000 + Number(fraction.padEnd(6, "0"));
+    return Number.isSafeInteger(result) ? result : undefined;
+}
+
+// 调账和预算需要逐位对应流水，先拆整数和余数，避免大额除法吞掉最后一位。
+export function formatExactCredits(microcredits: number, useGrouping = true) {
+    const absolute = Math.abs(microcredits);
+    const whole = Math.trunc(absolute / 1_000_000).toLocaleString("zh-CN", { useGrouping });
+    const fraction = String(absolute % 1_000_000)
+        .padStart(6, "0")
+        .replace(/0+$/, "");
+    return `${microcredits < 0 ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
 }
 
 export function formatCreditQuote(value: number, options?: CreditFormatOptions) {
