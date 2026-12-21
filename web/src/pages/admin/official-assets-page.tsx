@@ -249,8 +249,8 @@ export default function AdminOfficialAssetsPage() {
                 message.success("官方素材已创建为草稿，请发布后用户才可见");
             }
             setFormOpen(false);
-            setPage(1);
-            await reload();
+            if (page === 1) await reload();
+            else setPage(1);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "保存失败");
         } finally {
@@ -572,11 +572,11 @@ export default function AdminOfficialAssetsPage() {
                         label="标题"
                         name="title"
                         rules={[
-                            { required: true, message: "请填写标题" },
-                            { max: 120, message: "标题最多 120 字" },
+                            { required: true, whitespace: true, message: "请填写标题" },
+                            { max: 240, message: "标题最多 240 字" },
                         ]}
                     >
-                        <Input placeholder="给用户看的标题" maxLength={120} showCount />
+                        <Input placeholder="给用户看的标题" maxLength={240} showCount />
                     </Form.Item>
                     <Form.Item label="介绍" name="description">
                         <Input.TextArea rows={2} placeholder="一句话介绍这份素材" maxLength={500} showCount />
@@ -587,6 +587,7 @@ export default function AdminOfficialAssetsPage() {
                                 options={[
                                     { value: "image", label: "图片" },
                                     { value: "video", label: "视频" },
+                                    ...(editing?.mediaType === "entity" || editing?.mediaType === "audio" ? [{ value: editing.mediaType, label: MEDIA_TYPE_LABELS[editing.mediaType] }] : []),
                                 ]}
                             />
                         </Form.Item>

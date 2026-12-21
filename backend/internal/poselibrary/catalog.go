@@ -58,14 +58,14 @@ type CatalogPage struct {
 	Facets   CatalogFacets `json:"facets"`
 }
 
-func normalizePage(page int, pageSize int) (int, int) {
+func normalizePage(page, pageSize, limit int) (int, int) {
 	if page <= 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
 		pageSize = defaultPageSize
 	}
-	return page, min(pageSize, maxPageSize)
+	return page, min(pageSize, limit)
 }
 
 func itemVersion(item model.PoseLibraryItem) int64 {
@@ -80,7 +80,7 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 	if actor == nil {
 		return nil, kernel.Unauthorized("请先登录")
 	}
-	page, pageSize := normalizePage(query.Page, query.PageSize)
+	page, pageSize := normalizePage(query.Page, query.PageSize, maxPageSize)
 	filter := repository.PoseLibraryFilter{
 		VisibleOnly: true,
 		Keyword:     clip(query.Keyword, 80),

@@ -680,22 +680,22 @@ func (s *Service) UpdateOfficialAsset(actor *model.User, id string, req UpdateOf
 	}
 	fields := map[string]any{}
 	mediaType := asset.MediaType
+	resourceID := asset.ResourceID
 	if req.MediaType != nil {
 		if err := validateOfficialAssetMediaType(*req.MediaType); err != nil {
 			return OfficialAssetDetail{}, err
 		}
 		mediaType = strings.TrimSpace(*req.MediaType)
-		fields["media_type"] = mediaType
 	}
 	if req.ResourceID != nil {
-		if _, err := s.validateOfficialAssetResource(*req.ResourceID, mediaType); err != nil {
+		resourceID = strings.TrimSpace(*req.ResourceID)
+	}
+	if resourceID != asset.ResourceID || mediaType != asset.MediaType {
+		if _, err := s.validateOfficialAssetResource(resourceID, mediaType); err != nil {
 			return OfficialAssetDetail{}, err
 		}
-		fields["resource_id"] = strings.TrimSpace(*req.ResourceID)
-	} else if req.MediaType != nil {
-		if _, err := s.validateOfficialAssetResource(asset.ResourceID, mediaType); err != nil {
-			return OfficialAssetDetail{}, err
-		}
+		fields["resource_id"] = resourceID
+		fields["media_type"] = mediaType
 	}
 	if req.Title != nil {
 		if err := validateOfficialAssetTitle(*req.Title); err != nil {

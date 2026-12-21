@@ -28,8 +28,8 @@ export type OfficialAssetRecommendation = {
     characterSnapshot?: {
         versionId?: string;
         version?: number;
-        definition: Record<string, unknown>;
-        images: Array<{ resourceId?: string; role?: string }>;
+        definition: Record<string, unknown> | null;
+        images?: Array<{ resourceId?: string; role?: string }>;
         representations?: Array<{ id?: string; resourceId?: string; mediaType?: string; role?: string; status?: string; failureReason?: string }>;
         voice?: { profile: { name: string; language: string; timbre: string; sampleResourceId?: string }; instructions?: string };
         visualStatus?: string;
@@ -43,7 +43,6 @@ export type OfficialAssetRecommendationPage = {
     page: number;
     pageSize: number;
     total: number;
-    hasMore: boolean;
 };
 
 export async function createOfficialAssetRecommendation(body: { assetId: string; note?: string; consentVersion: string }) {

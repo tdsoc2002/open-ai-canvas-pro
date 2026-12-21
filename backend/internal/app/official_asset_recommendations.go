@@ -46,6 +46,20 @@ type characterRepresentationSnapshot struct {
 	FailureReason string `json:"failureReason,omitempty"`
 }
 
+func (snapshot *characterRecommendationSnapshot) coverResourceID() string {
+	for _, rep := range snapshot.Representations {
+		if rep.Status == "ready" && rep.ResourceID != "" {
+			return rep.ResourceID
+		}
+	}
+	for _, image := range snapshot.Images {
+		if image.ResourceID != "" {
+			return image.ResourceID
+		}
+	}
+	return ""
+}
+
 func (s *Service) characterRecommendationSnapshot(asset *model.Asset) (*characterRecommendationSnapshot, error) {
 	versions, reps, err := s.repo.AssetResourceRecords(asset.ID)
 	if err != nil {
@@ -329,10 +343,9 @@ func (s *Service) officialAssetRecommendationDetail(row model.OfficialAssetRecom
 				d.CharacterSnapshotSource = "current"
 			}
 		}
-		if d.AssetResourceID == "" {
+		if a.Kind != "entity" {
 			if resourceID, resourceErr := s.recommendationResourceID(a); resourceErr == nil {
 				d.AssetResourceID = resourceID
-				d.AssetPreviewURL = "/api/admin/resources/" + resourceID + "/file"
 			}
 		}
 	}
@@ -344,17 +357,10 @@ func (s *Service) officialAssetRecommendationDetail(row model.OfficialAssetRecom
 		d.AssetTitle = row.Title
 	}
 	if d.AssetKind == "entity" && d.CharacterSnapshot != nil {
-		for _, rep := range d.CharacterSnapshot.Representations {
-			if rep.Status == "ready" && rep.ResourceID != "" {
-				d.AssetResourceID = rep.ResourceID
-				d.AssetPreviewURL = "/api/admin/resources/" + rep.ResourceID + "/file"
-				break
-			}
-		}
-		if d.AssetResourceID == "" && len(d.CharacterSnapshot.Images) > 0 {
-			d.AssetResourceID = d.CharacterSnapshot.Images[0].ResourceID
-			d.AssetPreviewURL = "/api/admin/resources/" + d.AssetResourceID + "/file"
-		}
+		d.AssetResourceID = d.CharacterSnapshot.coverResourceID()
+	}
+	if d.AssetResourceID != "" {
+		d.AssetPreviewURL = "/api/admin/resources/" + d.AssetResourceID + "/file"
 	}
 	return d, nil
 }
@@ -449,20 +455,32 @@ func (s *Service) ReviewOfficialAssetRecommendation(user *model.User, id, action
 		if !ok {
 			return nil, BadAuthRequest("素材类型不支持")
 		}
-		var submittedCharacterSnapshot string
+		var resourceID string
 		if asset.Kind == "entity" {
 			if strings.TrimSpace(row.SnapshotJSON) == "" {
 				return nil, BadAuthRequest("角色卡缺少提交快照，请让用户重新提交")
 			}
 			var snapshot characterRecommendationSnapshot
-			if e := json.Unmarshal([]byte(row.SnapshotJSON), &snapshot); e != nil || strings.TrimSpace(snapshot.VersionID) == "" || len(snapshot.Representations) == 0 && len(snapshot.Images) == 0 {
+			if e := json.Unmarshal([]byte(row.SnapshotJSON), &snapshot); e != nil || strings.TrimSpace(snapshot.VersionID) == "" {
 				return nil, BadAuthRequest("角色卡提交快照不完整，请让用户重新提交")
 			}
-			submittedCharacterSnapshot = row.SnapshotJSON
-		}
-		resourceID, e := s.recommendationResourceID(asset)
-		if e != nil {
-			return nil, e
+			// 角色可能已在推荐后改版，发布必须使用管理员看到的提交快照。
+			resourceID = snapshot.coverResourceID()
+			if resourceID == "" {
+				return nil, BadAuthRequest("角色卡提交快照没有可用图片，请让用户重新提交")
+			}
+			resource, err := s.repo.ResourceForUser(row.SubmitterID, resourceID)
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, err
+			}
+			if err != nil || resource.Status != model.ResourceStatusReady || resource.Kind != "image" {
+				return nil, BadAuthRequest("角色卡封面不可用，请让用户重新提交")
+			}
+		} else {
+			resourceID, e = s.recommendationResourceID(asset)
+			if e != nil {
+				return nil, e
+			}
 		}
 		title, description, category, sourceName, sourceURL, licenseNote, usageNote := asset.Title, "", string(asset.Category), "用户推荐", "", "", ""
 		var tags []string
@@ -512,7 +530,7 @@ func (s *Service) ReviewOfficialAssetRecommendation(user *model.User, id, action
 		}
 		oa := &model.OfficialAsset{ID: "oas_" + kernel.NewID(), ResourceID: resourceID, Title: title, Description: description, MediaType: media, Category: model.AssetCategory(category), TagsJSON: tagsJSON, SourceName: sourceName, SourceURL: sourceURL, LicenseNote: licenseNote, UsageNote: usageNote, Status: model.OfficialAssetStatusPublished, CreatedBy: user.ID, CreatedAt: now, UpdatedAt: now, PublishedAt: &now}
 		if asset.Kind == "entity" {
-			oa.CharacterSnapshotJSON = submittedCharacterSnapshot
+			oa.CharacterSnapshotJSON = row.SnapshotJSON
 		}
 		fields["official_asset_id"] = oa.ID
 		if e = s.repo.ApproveOfficialAssetRecommendation(row.ID, oa, fields); e != nil {

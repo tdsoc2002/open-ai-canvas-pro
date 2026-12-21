@@ -252,7 +252,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 | `POST /api/admin/pose-library/import` | multipart：`file`（JSON，最大 16 MiB）、`baseUrl`（图片来源根地址）、`systems`（JSON 字符串数组，必填，只导入列出的体系）。接受 ai-pose-gallery-zh 的 `data/pose-zh.json` 或 `format=yingce-pose-library` 通用包；按 `来源 + 外部 ID` 新增或更新，新条目为 `pending`。`baseUrl` 经出站 SSRF 校验，私网、本机地址返回 400 |
 | `POST /api/admin/pose-library/sync` | `{ limit?, retryFailed? }`，每批默认 12、最多 40 条，单批约 40 秒预算。服务端经出站客户端下载原图与缩略图（缺缩略图时由原图生成），只接受 JPEG/PNG/WebP、单张 20 MiB、8192×8192 以内；返回本批 `processed/succeeded/failed/failures` 与最新 `stats`。`retryFailed=true` 先把失败条目放回待同步，管理页只在第一批传入 |
 | `POST /api/admin/pose-library/items` | multipart：`file`（图片，最大 20 MiB）、`name`、`system`、`category`、`angle`、`code`。新增来源为 `custom` 的自建姿势，编号相同的图合并为同一姿势的不同视角 |
-| `PATCH /api/admin/pose-library/items/:id` | 可选 `name`、`system`、`category`、`angle`、`code`、`enabled` |
+| `PATCH /api/admin/pose-library/items/:id` | 可选 `name`、`system`、`category`、`angle`、`code`、`enabled`。自建姿势修改编号时重新分组，编辑导入条目会保留来源关键词 |
 | `DELETE /api/admin/pose-library/items/:id` | 删除条目及其图片目录 |
 | `POST /api/admin/pose-library/bulk` | `{ action: "enable"\|"disable"\|"delete", ids?: string[] }` 或 `{ action, sourceKey?, system }`；不指定条目时必须给体系，避免误删全库。返回 `data={affected}` |
 

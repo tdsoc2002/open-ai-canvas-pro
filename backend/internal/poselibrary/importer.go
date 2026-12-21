@@ -203,7 +203,14 @@ func normalizeAngle(value string) string {
 	return value
 }
 
-func searchText(parts ...string) string {
+func searchText(item *model.PoseLibraryItem, keywords string) string {
+	parts := []string{item.Name, item.Category, item.System, item.Code, item.Angle}
+	if item.SourceKey != SourceCustom {
+		parts = append(parts, item.ExternalKey)
+	}
+	if keywords != "" {
+		parts = append(parts, keywords)
+	}
 	joined := strings.ToLower(strings.Join(parts, " "))
 	for len(joined) > 1000 {
 		_, size := utf8.DecodeLastRuneInString(joined)
@@ -413,7 +420,7 @@ func (s *Service) Import(actor *model.User, req ImportRequest) (*ImportResult, e
 		record.Category = entry.category
 		record.Name = entry.name
 		record.Angle = entry.angle
-		record.SearchText = searchText(append([]string{entry.name, entry.category, entry.system, entry.code, entry.angle, entry.key}, entry.keywords...)...)
+		record.SearchText = searchText(&record, strings.Join(entry.keywords, " "))
 		record.SortOrder = sortBase + item.order
 		record.RemoteThumb = item.remoteThumb
 		record.RemoteImage = item.remoteImage

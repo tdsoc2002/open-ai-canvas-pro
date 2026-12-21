@@ -107,6 +107,7 @@ func setupOfficialAssetTestEnv(t *testing.T) *officialAssetTestEnv {
 	svc := service.New(repository.New(db), t.TempDir())
 	router := gin.New()
 	RegisterOfficialAssetRoutes(router.Group("/api"), svc)
+	RegisterOfficialAssetRecommendationRoutes(router.Group("/api"), svc)
 	return &officialAssetTestEnv{
 		db: db, router: router,
 		adminCookie: "admin-session.test-token",
@@ -160,6 +161,72 @@ func (env *officialAssetTestEnv) requireOfficialAssetPluginGate(t *testing.T) {
 func TestOfficialAssetPluginGate(t *testing.T) {
 	env := setupOfficialAssetTestEnv(t)
 	env.requireOfficialAssetPluginGate(t)
+}
+
+func TestOfficialAssetRecommendationUsesReviewedCharacterCover(t *testing.T) {
+	env := setupOfficialAssetTestEnv(t)
+	for _, record := range []any{
+		&model.Asset{ID: "card", UserID: "normal-user", Kind: "entity", Title: "角色", PrimaryVersionID: "v1", Category: model.AssetCategoryCharacter},
+		&model.AssetVersion{ID: "v1", AssetID: "card", Version: 1, DefinitionJSON: `{"role":"提交版本"}`},
+		&model.AssetVersion{ID: "v2", AssetID: "card", Version: 2, DefinitionJSON: `{"role":"修改版本"}`},
+		&model.Resource{ID: "submitted", UserID: "normal-user", Kind: "image", Status: model.ResourceStatusReady, ObjectKey: "submitted.png"},
+		&model.Resource{ID: "current", UserID: "normal-user", Kind: "image", Status: model.ResourceStatusReady, ObjectKey: "current.png"},
+		&model.AssetRepresentation{ID: "first", TaskID: "first", AssetVersionID: "v1", ResourceID: "submitted", Role: "primary", MediaType: "image"},
+		&model.AssetRepresentation{ID: "second", TaskID: "second", AssetVersionID: "v2", ResourceID: "current", Role: "primary", MediaType: "image"},
+	} {
+		if err := env.db.Create(record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	const userPath = "/api/official-asset-recommendations"
+	submit := map[string]string{"assetId": "card", "consentVersion": "commercial-use-v1"}
+	status, response := env.call(t, http.MethodPost, userPath, submit, env.userCookie)
+	var recommendation model.OfficialAssetRecommendation
+	if status != http.StatusOK || json.Unmarshal(response.Data, &recommendation) != nil || recommendation.ID == "" {
+		t.Fatalf("submit: %d %s", status, response.Msg)
+	}
+	path := "/api/admin/official-asset-recommendations/" + recommendation.ID
+	review := func(action, note, cookie string, want int) {
+		t.Helper()
+		status, result := env.call(t, http.MethodPatch, path+"/review", map[string]string{"action": action, "reviewerNote": note}, cookie)
+		if status != want {
+			t.Fatalf("%s: %d %s, want %d", action, status, result.Msg, want)
+		}
+	}
+	review("approve", "", env.userCookie, http.StatusForbidden)
+	review("reject", " ", env.adminCookie, http.StatusBadRequest)
+	review("changes_requested", "请补充说明", env.adminCookie, http.StatusOK)
+	submit["note"] = "已补充"
+	if status, result := env.call(t, http.MethodPost, userPath+"/"+recommendation.ID+"/resubmit", submit, env.userCookie); status != http.StatusOK {
+		t.Fatalf("resubmit: %d %s", status, result.Msg)
+	}
+	if err := env.db.Model(&model.Asset{ID: "card"}).Update("primary_version_id", "v2").Error; err != nil {
+		t.Fatal(err)
+	}
+	status, response = env.call(t, http.MethodGet, path, nil, env.adminCookie)
+	var detail struct {
+		AssetResourceID string `json:"assetResourceId"`
+	}
+	if status != http.StatusOK || json.Unmarshal(response.Data, &detail) != nil || detail.AssetResourceID != "submitted" {
+		t.Fatalf("review preview: %d %s %s", status, response.Msg, detail.AssetResourceID)
+	}
+	review("approve", "", env.adminCookie, http.StatusOK)
+	review("approve", "", env.adminCookie, http.StatusBadRequest)
+	var published model.OfficialAsset
+	if err := env.db.First(&published, "media_type = ?", model.OfficialAssetMediaTypeEntity).Error; err != nil {
+		t.Fatal(err)
+	}
+	if published.ResourceID != detail.AssetResourceID {
+		t.Errorf("published cover=%s, reviewed cover=%s", published.ResourceID, detail.AssetResourceID)
+	}
+	update := map[string]string{"title": "角色改名", "resourceId": published.ResourceID, "mediaType": "entity"}
+	if status, result := env.call(t, http.MethodPatch, "/api/admin/official-assets/"+published.ID, update, env.adminCookie); status != http.StatusOK {
+		t.Fatalf("edit metadata: %d %s", status, result.Msg)
+	}
+	update["resourceId"] = "res-video"
+	if status, _ := env.call(t, http.MethodPatch, "/api/admin/official-assets/"+published.ID, update, env.adminCookie); status != http.StatusBadRequest {
+		t.Fatalf("invalid replacement: %d", status)
+	}
 }
 
 func TestCopyOfficialCharacterPreservesDataAndRejectsStaleVersion(t *testing.T) {

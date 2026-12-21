@@ -568,8 +568,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
     const [saving, setSaving] = useState(false);
     const systemOptions = Array.from(new Set(systems.map((entry) => entry.system))).map((value) => ({ value }));
 
-    const save = async () => {
-        const values = await form.validateFields();
+    const save = async (values: ItemFormValues) => {
         if (!item && !file) {
             message.warning("请选择姿势图片");
             return;
@@ -595,7 +594,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
             okText="保存"
             cancelText="取消"
             confirmLoading={saving}
-            onOk={() => void save()}
+            onOk={() => form.submit()}
             onCancel={() => {
                 if (saving) return;
                 setFile(null);
@@ -605,7 +604,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
                 if (visible) form.setFieldsValue({ name: item?.name || "", system: item?.system || "站点自建", category: item?.category || "", angle: item?.angle || "正面", code: item?.code || "" });
             }}
         >
-            <Form form={form} layout="vertical" requiredMark={false}>
+            <Form form={form} layout="vertical" requiredMark={false} onFinish={save}>
                 {item ? null : (
                     <Form.Item label="姿势图片" extra="JPEG / PNG / WebP，20 MB 以内，建议白底素体全身图；缩略图自动生成。">
                         <input ref={inputRef} type="file" hidden accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => setFile(event.target.files?.[0] || null)} />

@@ -78,8 +78,7 @@ func (s *Service) AdminList(actor *model.User, query AdminQuery) (*AdminPage, er
 	default:
 		return nil, kernel.BadAuthRequest("同步状态无效")
 	}
-	page, pageSize := normalizePage(query.Page, query.PageSize)
-	pageSize = min(max(pageSize, 1), 100)
+	page, pageSize := normalizePage(query.Page, query.PageSize, 100)
 	items, total, err := s.repo.AdminPoseLibraryItems(repository.PoseLibraryFilter{Keyword: clip(query.Keyword, 80), SourceKey: clip(query.SourceKey, 64), System: clip(query.System, 80), Status: query.Status}, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, err
@@ -132,6 +131,8 @@ func (s *Service) UpdateItem(actor *model.User, id string, req UpdateItemRequest
 	if err != nil {
 		return nil, err
 	}
+	// 导入包的额外关键词只存放在检索串末尾，编辑元数据时需要保留。
+	_, keywords, _ := strings.Cut(item.SearchText, searchText(item, "")+" ")
 	fields := map[string]any{}
 	text := func(value *string, limit int, column string, target *string, required bool) error {
 		if value == nil {
@@ -157,9 +158,17 @@ func (s *Service) UpdateItem(actor *model.User, id string, req UpdateItemRequest
 	if err := text(req.Code, 40, "code", &item.Code, false); err != nil {
 		return nil, err
 	}
+	if req.Code != nil && item.SourceKey == SourceCustom {
+		item.GroupKey = customGroupKey(item.ID, item.Code)
+		fields["group_key"] = item.GroupKey
+	}
 	if req.Angle != nil {
 		item.Angle = normalizeAngle(*req.Angle)
 		fields["angle"] = item.Angle
+	}
+	if len(fields) > 0 {
+		item.SearchText = searchText(item, keywords)
+		fields["search_text"] = item.SearchText
 	}
 	if req.Enabled != nil {
 		item.Enabled = *req.Enabled
@@ -168,9 +177,7 @@ func (s *Service) UpdateItem(actor *model.User, id string, req UpdateItemRequest
 	if len(fields) == 0 {
 		return &AdminItem{PoseLibraryItem: *item, Version: itemVersion(*item)}, nil
 	}
-	item.SearchText = searchText(item.Name, item.Category, item.System, item.Code, item.Angle, item.ExternalKey)
 	item.UpdatedAt = time.Now()
-	fields["search_text"] = item.SearchText
 	fields["updated_at"] = item.UpdatedAt
 	affected, err := s.repo.UpdatePoseLibraryItem(item.ID, fields)
 	if err != nil {
@@ -288,6 +295,13 @@ type CreateItemRequest struct {
 	Data     []byte
 }
 
+func customGroupKey(id, code string) string {
+	if code == "" {
+		return SourceCustom + ":" + id
+	}
+	return SourceCustom + ":" + code
+}
+
 // CreateCustomItem 保存管理员上传的一张自建姿势图。填写相同编号的多张图会合并为同一姿势的不同视角。
 func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*AdminItem, error) {
 	if err := s.admin.RequireAdmin(actor); err != nil {
@@ -327,16 +341,13 @@ func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*A
 	}
 	id := kernel.NewID()
 	code := clip(req.Code, 40)
-	group := id
-	if code != "" {
-		group = code
-	}
 	angle := normalizeAngle(req.Angle)
 	item := &model.PoseLibraryItem{
-		ID: id, SourceKey: SourceCustom, ExternalKey: id, GroupKey: SourceCustom + ":" + group, Code: code,
-		System: system, Category: category, Name: name, Angle: angle, SearchText: searchText(name, category, system, code, angle),
+		ID: id, SourceKey: SourceCustom, ExternalKey: id, GroupKey: customGroupKey(id, code), Code: code,
+		System: system, Category: category, Name: name, Angle: angle,
 		SortOrder: maxOrder + 1, Enabled: true, Status: model.PoseLibraryStatusPending, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
 	}
+	item.SearchText = searchText(item, "")
 	if err := s.repo.CreatePoseLibraryItem(item); err != nil {
 		return nil, err
 	}
