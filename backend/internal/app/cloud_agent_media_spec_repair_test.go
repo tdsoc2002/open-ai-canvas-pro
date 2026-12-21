@@ -62,6 +62,35 @@ func TestCloudAgentMediaSpecResolutionAlias(t *testing.T) {
 	}
 }
 
+func TestCloudAgentVideoResolutionAliasApproval(t *testing.T) {
+	for _, tc := range []struct {
+		requested, resolved string
+		approve             bool
+	}{
+		{"2160p", "4k", true},
+		{"4K", "2160p", true},
+		{"1080p", "4k", false},
+		{"4k", "1080p", false},
+		{"4k", "", false},
+	} {
+		t.Run(tc.requested+"-to-"+tc.resolved, func(t *testing.T) {
+			plan := &cloudAgentMediaPlan{Args: cloudAgentMediaArgs{Mode: "video", Quality: tc.requested}}
+			task := &model.Task{InputJSON: `{"mode":"video","config":{"vquality":"` + tc.resolved + `"}}`}
+			err := applyCloudAgentResolvedMediaDefaults(&CreateTaskRequest{}, plan, task)
+			if tc.approve {
+				if err != nil || plan.Args.Quality != tc.resolved {
+					t.Fatalf("expected resolved video quality %q, got %q: %v", tc.resolved, plan.Args.Quality, err)
+				}
+				return
+			}
+			var fieldErr *cloudAgentFieldArgumentError
+			if !errors.As(err, &fieldErr) || fieldErr.Field != "quality" || plan.Args.Quality != tc.requested {
+				t.Fatalf("expected a repairable quality mismatch, got %q: %v", plan.Args.Quality, err)
+			}
+		})
+	}
+}
+
 func TestCloudAgentMediaSpecRepairIsBoundedAndNeverSubmits(t *testing.T) {
 	s, db, a := agentMediaFixture(t)
 	run, state := agentMediaRun(t, s, a, "request_approval")

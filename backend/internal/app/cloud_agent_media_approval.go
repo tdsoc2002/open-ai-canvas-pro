@@ -377,6 +377,10 @@ func validateCloudAgentResolvedMediaOptions(requested, resolvedInput map[string]
 		if resolved == "" {
 			resolved = stringValue(resolvedConfig[key])
 		}
+		// 单档视频渠道会把请求改写为声明的档位名称，审批与计价共用分辨率别名。
+		if key == "vquality" && resolved != "" && capabilityOptionValuesEqual(key, requestedValue, resolved) {
+			continue
+		}
 		if requestedValue != "" && !strings.EqualFold(requestedValue, resolved) {
 			return cloudAgentMediaSpecMismatch(key, requestedValue, resolved, "")
 		}
