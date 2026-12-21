@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { InputNumber } from "antd";
+import { Input, InputNumber } from "antd";
 import { AlertTriangle } from "@/components/ui/icons";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -26,6 +26,19 @@ export const STAGE_LABEL: Record<DramaEpisodeStage, string> = {
 };
 
 export { DRAMA_CAST_KIND_LABEL as CAST_KIND_LABEL, DRAMA_STATUS_LABEL as STATUS_LABEL, formatDramaCredits as formatCredits } from "@/lib/drama/drama-format";
+
+export function DramaBudgetInput({ value, invalid, onChange }: { value: string; invalid: boolean; onChange: (value: string) => void }) {
+    return (
+        <>
+            <Input value={value} inputMode="decimal" status={invalid ? "error" : undefined} aria-invalid={invalid} aria-label="预算上限" suffix="积分" onChange={(event) => onChange(event.target.value)} />
+            {invalid && (
+                <div role="alert" className="text-[var(--fs-tiny)] text-[var(--status-error)]">
+                    请输入非负积分，最多 6 位小数
+                </div>
+            )}
+        </>
+    );
+}
 
 /** 段落衔接方式的文案：新建页与设置页共用。 */
 export const VIDEO_CONTINUITY_LABEL: Record<DramaVideoContinuity, { title: string; detail: string }> = {

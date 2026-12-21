@@ -45,6 +45,7 @@ export default function DramaListPage() {
         queryKey: ["dramas", { page, pageSize, search, status }],
         queryFn: ({ signal }) => listDramas({ page, pageSize, q: search || undefined, status: status === "all" ? undefined : status }, signal),
         placeholderData: keepPreviousData,
+        refetchOnMount: "always",
         refetchInterval: (state) => (state.state.data?.items.some((item) => item.status === "running") ? 8_000 : false),
     });
     const remove = useMutation({
@@ -56,6 +57,11 @@ export default function DramaListPage() {
         onError: (error) => message.error(error instanceof Error ? error.message : "删除失败"),
     });
     const data = query.data;
+    useEffect(() => {
+        if (!data || query.isPlaceholderData) return;
+        const lastPage = Math.max(1, Math.ceil(data.total / pageSize));
+        if (page > lastPage) setPage(lastPage);
+    }, [data, page, pageSize, query.isPlaceholderData]);
     const counts = data?.statusCounts || {};
     const total = counts.all ?? 0;
     const filtered = Boolean(search || status !== "all");

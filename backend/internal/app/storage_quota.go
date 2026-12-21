@@ -76,14 +76,19 @@ func createTaskWithStorageQuotaRepository(repo *repository.Repository, task *mod
 	}
 	if billingOrder != nil {
 		if billingOrder.CanvasTarget != nil {
-			return repo.Transaction(func(tx *repository.Repository) error {
+			err = repo.Transaction(func(tx *repository.Repository) error {
 				if err := recordCanvasTarget(tx, task, billingOrder); err != nil {
 					return err
 				}
 				return tx.CreateTaskWithCreditReservation(task, billingOrder, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
 			})
+		} else {
+			err = repo.CreateTaskWithCreditReservation(task, billingOrder, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
 		}
-		return repo.CreateTaskWithCreditReservation(task, billingOrder, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
+		if errors.Is(err, repository.ErrDramaBudget) {
+			return dramaBudgetError()
+		}
+		return err
 	}
 	return repo.CreateTaskWithActiveLimit(task, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
 }

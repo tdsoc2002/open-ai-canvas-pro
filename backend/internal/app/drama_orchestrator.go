@@ -29,7 +29,7 @@ const (
 	dramaPlanBatchRunes    = 30000
 	dramaPlanBatchChapters = 12
 	dramaBibleSampleRunes  = 40000
-	dramaBudgetPauseReason = "已达到预算上限，提高预算后可继续"
+	dramaBudgetPauseReason = "剩余预算不足，提高预算后可继续"
 	dramaCreditsReason     = "积分不足，充值后点击继续制作"
 )
 
@@ -838,7 +838,11 @@ func (r *dramaRun) dispatch(allowGeneration bool) error {
 		}
 		if err != nil {
 			message := err.Error()
+			var appErr *AppError
 			switch {
+			case errors.As(err, &appErr) && appErr.Reason == ReasonDramaBudget:
+				r.production.Status, r.production.PauseReason = model.DramaStatusPaused, dramaBudgetPauseReason
+				return nil
 			case strings.Contains(message, "同时排队或运行的任务最多"):
 				return nil
 			case strings.Contains(message, "积分不足"):

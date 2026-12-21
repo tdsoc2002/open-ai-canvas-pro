@@ -5,6 +5,7 @@ import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, Loader2, RotateCcw }
 
 import { listDramaJobs, type DramaJob, type DramaSummary } from "@/services/api/drama";
 
+import { formatExactCredits } from "@/lib/credit-format";
 import { formatCredits } from "../drama-shared";
 import { formatJobTime, JOB_KIND_LABEL, JobDetailModal, JobStatusIcon } from "./job-detail";
 import { dramaKeys } from "./use-studio";
@@ -58,7 +59,7 @@ export function QueueBar({ projectId, summary, retrying, onRetry, onJump }: { pr
                     ) : null}
                     已用 <b>{formatCredits(production.spentMicrocredits)}</b>
                     {held > 0 ? <> · 冻结 {formatCredits(held)}</> : null}
-                    {budget ? <> / {formatCredits(budget)} 积分</> : " 积分 · 不限预算"}
+                    {budget ? <> / {formatExactCredits(budget)} 积分</> : " 积分 · 不限预算"}
                 </span>
                 <button type="button" className="drama-queue-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
                     {open ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}

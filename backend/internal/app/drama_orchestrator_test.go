@@ -313,6 +313,39 @@ func TestDramaManualMediaWaitsForRelease(t *testing.T) {
 	}
 }
 
+func TestDramaManualMediaRequestsReviewOnlyAfterRelease(t *testing.T) {
+	svc, fake := newDramaTestService(t)
+	project := createTestDramaWithMedia(t, svc, DramaReviewEvery, DramaMediaManual).Project.ID
+	runDramaTicks(t, svc, project, 20)
+	summary, err := svc.DramaSummary("usr-drama", project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Inbox) != 1 || summary.Inbox[0].Kind != "media_ready" {
+		t.Fatalf("unreleased episodes should only ask for release: %+v", summary.Inbox)
+	}
+	first := summary.Episodes[0].ID
+	summary, err = svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "episodes", EpisodeIDs: []string{first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Inbox) != 2 || summary.Inbox[1].Kind != "review" || summary.Inbox[1].EpisodeID != first {
+		t.Fatalf("only the released episode needs approval: %+v", summary.Inbox)
+	}
+	runDramaTicks(t, svc, project, 20)
+	if fake.byKind["video"] != 0 {
+		t.Fatal("manual release must preserve per-episode approval")
+	}
+	if _, err := svc.ApproveDramaEpisode("usr-drama", project, first); err != nil {
+		t.Fatal(err)
+	}
+	runDramaTicks(t, svc, project, 24)
+	summary, err = svc.DramaSummary("usr-drama", project)
+	if err != nil || summary.Episodes[0].Stage != "done" || !summary.Episodes[1].AwaitingMedia || fake.byKind["video"] != 2 {
+		t.Fatalf("only the released and approved episode should run: %+v %v %v", summary.Episodes, fake.byKind, err)
+	}
+}
+
 func TestDramaEveryEpisodeRequiresPromptApproval(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := createTestDrama(t, svc, DramaReviewEvery).Project.ID

@@ -137,3 +137,64 @@ func TestDramaDirectTextTaskRespectsProjectBudget(t *testing.T) {
 		t.Fatalf("direct task must honor budget: %v", err)
 	}
 }
+
+func TestDramaBudgetIncludesIncomingReservationAndRetry(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	const project = "drama-budget"
+	const canvas = "drama-linked"
+	for _, row := range []any{
+		&model.Project{ID: project, UserID: "user", Name: "预算", Type: "short-drama"},
+		&model.DramaProduction{ProjectID: project, UserID: "user", BudgetMicrocredits: 150_000},
+		&model.CanvasProject{ID: canvas, ProjectID: project, UserID: "user", PayloadJSON: `{"nodes":[],"connections":[]}`},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := creationTextRequest()
+	request.ProjectID = project
+	first, err := s.CreateTask("user", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkBlocked := func(err error) {
+		t.Helper()
+		var appErr *AppError
+		if !errors.As(err, &appErr) || appErr.Reason != ReasonDramaBudget {
+			t.Fatalf("expected drama budget rejection, got %v", err)
+		}
+	}
+	for _, id := range []string{project, canvas} {
+		request.ProjectID = id
+		_, err = s.CreateTask("user", request)
+		checkBlocked(err)
+	}
+	if err := s.repo.RefundBillingOrder(first.BillingOrderID, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(first).Update("status", model.TaskStatusFailed).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask("user", request); err != nil {
+		t.Fatalf("linked canvas could not reuse refunded budget: %v", err)
+	}
+	_, err = s.RetryTask("user", first.ID)
+	checkBlocked(err)
+	var orders, tasks int64
+	if err := db.Model(&model.BillingOrder{}).Count(&orders).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.Task{}).Count(&tasks).Error; err != nil {
+		t.Fatal(err)
+	}
+	account, err := s.repo.CreditAccount("user")
+	if err != nil || orders != 2 || tasks != 2 || account.ReservedMicrocredits != 100_000 || account.AvailableMicrocredits != 9_900_000 {
+		t.Fatalf("budget rejection left side effects: orders=%d tasks=%d account=%+v err=%v", orders, tasks, account, err)
+	}
+	if err := s.repo.UpdateDramaProduction(project, map[string]any{"budget_microcredits": 200_000}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RetryTask("user", first.ID); err != nil {
+		t.Fatalf("retry fitting the exact remainder failed: %v", err)
+	}
+}

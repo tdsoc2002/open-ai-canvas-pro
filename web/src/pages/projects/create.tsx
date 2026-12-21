@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Select } from "antd";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Input, Select } from "antd";
 import { AlertTriangle, ArrowLeft, BookOpenText, ClipboardPaste, FileUp, Cpu, Play } from "@/components/ui/icons";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState, WorkspaceLoadingState } from "@/components/layout/workspace-state";
-import { formatMicrocreditQuote } from "@/lib/credit-format";
+import { formatExactCredits, formatMicrocreditQuote, parseCreditAmount } from "@/lib/credit-format";
+import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { DEFAULT_DRAMA_STYLE_ID, findDramaStyle } from "@/lib/drama/drama-styles";
 import { decodeNovelText } from "@/lib/canvas/canvas-document";
 import { analyzeNovel, EPISODE_GROUP_CHARS, EPISODE_SOURCE_CHARS, sourceChars, titleFromFileName, type NovelAnalysis } from "@/lib/drama/novel-parse";
@@ -34,7 +35,7 @@ import {
     type DramaVideoContinuity,
 } from "@/services/api/drama";
 
-import { EpisodeGroupField, formatCount, MEDIA_MODE_LABEL, SOURCE_FORMAT_LABEL, SourceFormatPicker, VIDEO_CONTINUITY_LABEL } from "./drama-shared";
+import { DramaBudgetInput, EpisodeGroupField, formatCount, MEDIA_MODE_LABEL, SOURCE_FORMAT_LABEL, SourceFormatPicker, VIDEO_CONTINUITY_LABEL } from "./drama-shared";
 import { AssetSchemePicker, defaultAssetSettings, useAssetSchemes } from "./asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "./drama-model-picker";
 import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField } from "./step-settings";
@@ -66,6 +67,7 @@ const EPISODE_MODES: Array<{ value: DramaEpisodeMode; title: string; detail: str
 
 export default function DramaCreatePage() {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { message } = App.useApp();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -121,7 +123,8 @@ export default function DramaCreatePage() {
     const [textThinking, setTextThinking] = useState<DramaTextThinking>({});
     const [videoResolution, setVideoResolution] = useState<string>();
     const [models, setModels] = useState<Partial<DramaModels>>({});
-    const [budgetCredits, setBudgetCredits] = useState<number | null>(null);
+    const [budgetCredits, setBudgetCredits] = useState<string | null>(null);
+    const budgetMicrocredits = parseCreditAmount(budgetCredits?.trim() || "0");
     const assetCatalog = useAssetSchemes();
     const [assetDraft, setAssetDraft] = useState<DramaAssetSettings>();
     const assets = assetDraft || defaultAssetSettings(assetCatalog.data);
@@ -196,7 +199,7 @@ export default function DramaCreatePage() {
     });
     const estimate = estimateQuery.data;
     useEffect(() => {
-        if (estimate && budgetCredits === null && estimate.maxMicrocredits > 0) setBudgetCredits(Math.ceil(estimate.maxMicrocredits / 1_000_000));
+        if (estimate && budgetCredits === null && estimate.maxMicrocredits > 0) setBudgetCredits(String(Math.ceil(estimate.maxMicrocredits / 1_000_000)));
     }, [estimate, budgetCredits]);
 
     const loadText = (text: string, fileName?: string) => {
@@ -269,7 +272,7 @@ export default function DramaCreatePage() {
         setVideoResolution(saved.videoResolution || undefined);
         if (saved.models) setModels(saved.models);
         if (saved.assets) setAssetDraft(saved.assets);
-        setBudgetCredits(Math.ceil(draft.budgetMicrocredits / 1_000_000));
+        setBudgetCredits(formatExactCredits(draft.budgetMicrocredits, false));
         pendingSelectionRef.current = { indexes: draft.selectedChapters, count: draft.chapterCount };
         setSourceText(draft.form.sourceText);
     }, [draftQuery.data]);
@@ -290,11 +293,12 @@ export default function DramaCreatePage() {
     // start=false 保存为草稿（status=draft），连同原始正文与画风一起保存，之后从作品列表回到这里继续编辑。
     const create = useMutation({
         mutationFn: (start: boolean) => {
+            if (budgetMicrocredits === undefined) throw new Error("预算上限无效");
             const input = {
                 name: name.trim(),
                 chapters: analysis!.chapters.map((chapter) => ({ title: chapter.title, text: chapter.text })),
                 settings: { ...settings, models: resolvedModels },
-                budgetMicrocredits: Math.max(0, Math.round((budgetCredits || 0) * 1_000_000)),
+                budgetMicrocredits,
                 start,
                 sourceFormat,
                 episodeMode,
@@ -305,6 +309,8 @@ export default function DramaCreatePage() {
             return draftId ? saveDramaDraft(draftId, input) : createDrama(input);
         },
         onSuccess: async (summary, start) => {
+            // 制作台会按摘要中的草稿标记跳转，开工后不能再读取开工前的缓存。
+            queryClient.setQueryData(dramaKeys.summary(summary.project.id), summary);
             const canvasId = linkCanvasRef.current;
             if (canvasId) {
                 linkCanvasRef.current = undefined;
@@ -326,7 +332,7 @@ export default function DramaCreatePage() {
     });
     const tooLong = longSelected > 0 || Boolean(oversizedGroup);
     // 草稿不要求模型齐全（服务端只在开工时检查），但画幅与续接方式仍会被服务端校验；分辨率给不出时按模型默认。
-    const canSaveDraft = Boolean(analysis && selectedIndexes.length && name.trim() && resolvedModels && !videoRatioProblem && !tailFrameProblem && !tooLong && !create.isPending);
+    const canSaveDraft = Boolean(analysis && selectedIndexes.length && name.trim() && resolvedModels && budgetMicrocredits !== undefined && !videoRatioProblem && !tailFrameProblem && !tooLong && !create.isPending);
     const canStart = canSaveDraft && missingCapabilities.length === 0;
     const reservedCount = analysis ? analysis.chapters.length - selectedIndexes.length : 0;
     // 超长章节的提示按选择拆开：选中的必须拆开才能开工，没选中的只提醒加入制作前要拆。
@@ -702,7 +708,7 @@ export default function DramaCreatePage() {
                                 <span>预算上限</span>
                                 <small>留空或 0 为不限，达到后自动暂停</small>
                             </div>
-                            <InputNumber className="!w-full" min={0} precision={0} value={budgetCredits} onChange={(value) => setBudgetCredits(value ?? 0)} suffix="积分" aria-label="预算上限" />
+                            <DramaBudgetInput value={budgetCredits ?? ""} invalid={budgetMicrocredits === undefined} onChange={setBudgetCredits} />
                         </div>
                         {unavailableCapabilities.length ? (
                             <p className="flex items-start gap-2 text-[var(--fs-tiny)] leading-5 text-[var(--status-error)]">

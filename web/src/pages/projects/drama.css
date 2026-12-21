@@ -1095,6 +1095,8 @@
 /* 窄屏顶栏折行：标题与操作一行，视图导航独占一行并可横向滚动；操作按钮只留图标。 */
 @media (max-width: 720px) {
     .drama-studio {
+        /* 队列统计在栏内横向滚动，不能用它的内容宽度撑开整张制作台。 */
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) auto;
     }
     .drama-topbar {
@@ -1415,6 +1417,7 @@
 .drama-main {
     display: flex;
     flex-direction: column;
+    container: drama-main / inline-size;
     min-width: 0;
     min-height: 0;
 }
@@ -1449,6 +1452,7 @@
 .drama-title-edit {
     display: grid;
     place-items: center;
+    flex: none;
     width: 26px;
     height: 26px;
     border-radius: var(--radius-sm);
@@ -3761,10 +3765,14 @@
 /* 窄屏统计横向滚动，不截断；展开按钮贴右侧常驻。 */
 @media (max-width: 720px) {
     .drama-queue-bar {
-        gap: 12px;
-        padding-left: 12px;
+        gap: 6px;
+        padding-left: 8px;
         overflow-x: auto;
         scrollbar-width: none;
+    }
+    .drama-queue-stat,
+    .drama-queue-budget {
+        gap: 4px;
     }
     .drama-queue-bar::-webkit-scrollbar {
         display: none;
@@ -6077,10 +6085,7 @@
 }
 .drama-ep-heading h2 {
     min-width: 0;
-    overflow: hidden;
     font-size: var(--fs-section);
-    white-space: nowrap;
-    text-overflow: ellipsis;
 }
 .drama-ep-heading p {
     flex: none;
@@ -6093,9 +6098,48 @@
     flex: 1;
     min-width: 0;
 }
-@media (max-width: 960px) {
+@container drama-main (max-width: 840px) {
     .drama-ep-heading p {
         display: none;
+    }
+}
+@container drama-main (max-width: 660px) {
+    .drama-ep-header,
+    .drama-board-toolbar {
+        flex-wrap: wrap;
+        padding-inline: 12px;
+    }
+    .drama-ep-header {
+        gap: 8px;
+    }
+    .drama-ep-heading {
+        flex-basis: 100%;
+    }
+    .drama-ep-header .drama-tab {
+        padding-inline: 6px;
+        gap: 4px;
+        white-space: nowrap;
+    }
+    .drama-board-toolbar {
+        gap: 6px;
+    }
+    .drama-board-meter {
+        flex: 1 1 auto;
+        white-space: nowrap;
+        gap: 4px;
+    }
+    .drama-board-meter i {
+        flex: 1 0 24px;
+        max-width: 72px;
+        width: auto;
+    }
+    .drama-sg-grid,
+    .drama-sg-grid.is-landscape {
+        grid-template-columns: minmax(0, 1fr);
+        padding-inline: 12px;
+    }
+    .drama-sg-actions {
+        order: -1;
     }
 }
 /* 提示条压成单行：标题与说明同排，说明过长时截断，悬停看全文。

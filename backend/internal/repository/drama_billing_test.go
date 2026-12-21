@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -9,6 +10,44 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestDramaBudgetConcurrentReservationsPostgres(t *testing.T) {
+	db := newBillingTerminalDB(t, "postgres")
+	if err := db.AutoMigrate(&model.DramaProduction{}, &model.CanvasProject{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{
+		&model.DramaProduction{UserID: "user", ProjectID: "drama", BudgetMicrocredits: 150},
+		&model.CanvasProject{UserID: "user", ID: "canvas", ProjectID: "drama"},
+		&model.CreditAccount{UserID: "user", AvailableMicrocredits: 1000},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, id := range []string{"drama", "canvas"} {
+		go func() {
+			task := &model.Task{ID: id, ProjectID: id, UserID: "user", Type: "canvas_text", Status: model.TaskStatusQueued, BillingOrderID: "order-" + id}
+			order := &model.BillingOrder{ID: task.BillingOrderID, UserID: task.UserID, TaskID: id, IdempotencyKey: id, BillingMode: "fixed_request", AmountMicrocredits: 100, Status: model.BillingStatusReserved}
+			<-start
+			results <- New(db).CreateTaskWithCreditReservation(task, order, 10)
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, ErrDramaBudget) {
+		t.Fatalf("only one reservation should fit: %v, %v", first, second)
+	}
+	account, err := New(db).CreditAccount("user")
+	if err != nil || account.AvailableMicrocredits != 900 || account.ReservedMicrocredits != 100 {
+		t.Fatalf("reservation was not atomic: account=%+v err=%v", account, err)
+	}
+}
 
 func newDramaBillingRepository(t *testing.T) (*Repository, *gorm.DB) {
 	t.Helper()

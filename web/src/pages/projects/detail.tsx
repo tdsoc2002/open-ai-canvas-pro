@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { App, Button, Dropdown } from "antd";
 import { ArrowLeft, Brush, CheckCheck, Clapperboard, FileDown, FileUp, Film, Inbox, Package, Pause, Pencil, Play, ScrollText, Settings2, UsersRound } from "@/components/ui/icons";
@@ -61,12 +61,6 @@ const AssetImportModal = lazy(() => import("./studio/asset-transfer").then((modu
 const AssetPackageModal = lazy(() => import("./studio/asset-transfer").then((module) => ({ default: module.AssetPackageModal })));
 const ChapterPickerModal = lazy(() => import("./studio/chapter-picker").then((module) => ({ default: module.ChapterPickerModal })));
 
-// 提示条在单行里会截断说明，正文同时放进悬停提示。
-const AWAITING_MEDIA_BANNER = {
-    title: "剧本与视频提示词已就绪，还没有生成视频",
-    text: "先看看剧情、镜头拆分、设定和各段视频提示词是否合适；可以改台词、动作、外观或直接改提示词，确认后再生成本集的参考图与段视频。",
-};
-
 export default function DramaStudioPage() {
     const { projectId = "", episodeId: routeEpisodeId = "" } = useParams();
     const navigate = useNavigate();
@@ -90,6 +84,17 @@ export default function DramaStudioPage() {
 
     const summaryQuery = useDramaSummary(projectId);
     const summary = summaryQuery.data;
+    const spent = summary?.production.spentMicrocredits;
+    const held = summary?.production.heldMicrocredits;
+    const previousCost = useRef<{ projectId: string; spent: number; held: number } | null>(null);
+    useEffect(() => {
+        if (spent === undefined || held === undefined) return;
+        const previous = previousCost.current;
+        previousCost.current = { projectId, spent, held };
+        if (previous?.projectId === projectId && (previous.spent !== spent || previous.held !== held)) {
+            window.dispatchEvent(new CustomEvent("wallet:updated"));
+        }
+    }, [projectId, spent, held]);
     const canvas = useOpenDramaCanvas(summary);
     const episodes = summary?.episodes || [];
     const episodeId = episodes.some((episode) => episode.id === routeEpisodeId) ? routeEpisodeId : (episodes.find((episode) => episode.stage === "review") || episodes.find((episode) => episode.stage !== "done") || episodes[0])?.id || "";
@@ -240,7 +245,7 @@ export default function DramaStudioPage() {
         mutationFn: () => approveDramaEpisode(projectId, episodeId),
         onSuccess: () => {
             invalidate(episodeId);
-            message.success(episodeRow?.number === 1 && summary?.production.settings.reviewMode === "sample" ? "样片已确认，全剧开始自动制作" : "已通过，开始生成视频");
+            message.success(episodeRow?.number === 1 && summary?.production.settings.reviewMode === "sample" ? "样片已确认" : "已通过，开始生成视频");
         },
         onError: (error) => errorMessage(error, "操作失败"),
     });
@@ -316,16 +321,22 @@ export default function DramaStudioPage() {
     // 手动模式：先看剧本、设定与段提示词，确认后再逐集或全部开始生成参考图与段视频。
     const release = useMutation({
         mutationFn: ({ target, episodeIds }: { target: "assets" | "episodes" | "all"; episodeIds?: string[] }) => releaseDramaMedia(projectId, target, episodeIds),
-        onSuccess: (_, { target }) => {
+        onSuccess: (result, { target, episodeIds }) => {
             invalidate(episodeId);
-            message.success(target === "assets" ? "开始生成角色、道具与场景参考图" : target === "all" ? "全部集开始生成参考图与段视频" : "本集开始生成参考图与段视频");
+            if (target === "assets") {
+                message.success("开始生成角色、道具与场景参考图");
+                return;
+            }
+            const needsReview = result.production.settings.reviewMode === "every" && result.episodes.some((episode) => (target === "all" || episodeIds?.includes(episode.id)) && !episode.approved);
+            const started = target === "all" ? "已开始全剧制作" : "已开始本集制作";
+            message.success(needsReview ? `${started}，确认提示词后生成视频` : started);
         },
         onError: (error) => errorMessage(error, "操作失败"),
     });
     const confirmReleaseAll = () =>
         modal.confirm({
-            title: `为 ${awaitingCount} 集开始生成视频？`,
-            content: "会生成角色、道具与场景参考图，并按剧情段为这些集生成带对白与音效的视频，按实际用量计费。建议先挑一集生成，确认画风与角色形象后再全部开始。",
+            title: `开始制作 ${awaitingCount} 集？`,
+            content: summary?.production.settings.reviewMode === "every" ? "先生成所需参考图，逐集确认提示词后再生成视频。图片与视频按实际用量计费。" : "会生成所需参考图并按审核设置生成视频，按实际用量计费。",
             okText: "全部开始",
             cancelText: "再看看",
             centered: true,
@@ -364,7 +375,8 @@ export default function DramaStudioPage() {
     const progress = episodes.length ? doneEpisodes / episodes.length : 0;
     const aspectRatio = production.settings.aspectRatio;
     const sampleReview = production.settings.reviewMode === "sample" && !production.sampleApproved && detail?.episode.number === 1 && detail.episode.stage === "done" && !detail.episode.finalStale;
-    const reviewing = sampleReview || (production.settings.reviewMode === "every" && detail?.episode.stage === "review");
+    const needsApproval = production.settings.reviewMode === "every" && episodeRow && !episodeRow.approved;
+    const reviewing = sampleReview || (needsApproval && !episodeRow.awaitingMedia && detail?.episode.stage === "review");
     const reviewBanner = sampleReview
         ? { title: "第 1 集样片已完成，确认画风与角色形象", text: "在成片页看样片；满意后确认，其余各集会全自动跑完。" }
         : { title: "本集视频提示词已就绪，等待你的确认", text: "核对各段提示词与参考图，可改镜头脚本或直接改提示词；确认后按剧情段顺序生成视频。" };
@@ -480,10 +492,10 @@ export default function DramaStudioPage() {
                                 icon={<Play className="size-4" />}
                                 loading={release.isPending && release.variables?.target === "all"}
                                 onClick={confirmReleaseAll}
-                                aria-label={`全部生成视频 · ${awaitingCount} 集`}
-                                title={`全部生成视频 · ${awaitingCount} 集`}
+                                aria-label={`全部开始制作 · ${awaitingCount} 集`}
+                                title={`全部开始制作 · ${awaitingCount} 集`}
                             >
-                                <span className="drama-topbar-action-label">全部生成视频 · </span>
+                                <span className="drama-topbar-action-label">全部开始制作 · </span>
                                 {awaitingCount} 集
                             </Button>
                         ) : null}
@@ -602,7 +614,7 @@ export default function DramaStudioPage() {
                                             第 {episodeRow.number} 集 · {STAGE_LABEL[episodeRow.stage]}
                                         </div>
                                         <h2 title={episodeRow.title}>
-                                            {episodeRow.title}
+                                            <span className="truncate">{episodeRow.title}</span>
                                             <button type="button" className="drama-title-edit" aria-label="重命名本集" onClick={() => setRenaming(episodeRow)}>
                                                 <Pencil className="size-3.5" />
                                             </button>
@@ -655,7 +667,7 @@ export default function DramaStudioPage() {
                                     <div className="drama-banner is-ready">
                                         <Clapperboard className="size-5 shrink-0 text-[var(--workspace-accent)]" />
                                         <div className="drama-banner-text">
-                                            <strong>{AWAITING_MEDIA_BANNER.title}</strong>
+                                            <strong>{needsApproval ? "先生成所需参考图，确认提示词后再生成视频" : "剧本已就绪，等待开始制作"}</strong>
                                         </div>
                                         <div className="flex shrink-0 gap-2">
                                             {tab !== "script" ? <Button onClick={() => setParams({ tab: "script" })}>看剧本与原文</Button> : null}
@@ -665,7 +677,7 @@ export default function DramaStudioPage() {
                                                 loading={release.isPending && release.variables?.target === "episodes"}
                                                 onClick={() => release.mutate({ target: "episodes", episodeIds: [episodeRow.id] })}
                                             >
-                                                生成本集视频
+                                                开始本集制作
                                             </Button>
                                         </div>
                                     </div>

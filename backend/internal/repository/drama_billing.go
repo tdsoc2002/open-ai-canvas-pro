@@ -1,6 +1,44 @@
 package repository
 
-import "yingce/backend/internal/model"
+import (
+	"errors"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"yingce/backend/internal/model"
+)
+
+var ErrDramaBudget = errors.New("短剧剩余预算不足，无法预留本次任务的积分")
+
+// 先沿用账户预留的锁顺序，再锁定作品预算。新订单此时尚未绑定到任务，
+// 不在已用与冻结汇总中。额度不足会连同预留、流水和重试前的退款一起回滚。
+func reserveTaskBillingOrder(tx *gorm.DB, task *model.Task, order *model.BillingOrder) error {
+	if err := reserveBillingOrder(tx, order); err != nil {
+		return err
+	}
+	if task.ProjectID == "" || order.AmountMicrocredits == 0 {
+		return nil
+	}
+	parent := tx.Model(&model.CanvasProject{}).Select("project_id").Where("user_id = ? AND id = ?", task.UserID, task.ProjectID)
+	var production model.DramaProduction
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("project_id", "budget_microcredits").
+		Where("user_id = ? AND project_id = COALESCE((?), ?)", task.UserID, parent, task.ProjectID).
+		Find(&production).Error; err != nil {
+		return err
+	}
+	if production.BudgetMicrocredits <= 0 {
+		return nil
+	}
+	totals, err := New(tx).DramaBillingTotals(task.UserID, []string{production.ProjectID})
+	if err != nil {
+		return err
+	}
+	spend := totals[production.ProjectID]
+	if order.AmountMicrocredits > production.BudgetMicrocredits-spend.ChargedMicrocredits()-spend.HeldMicrocredits() {
+		return ErrDramaBudget
+	}
+	return nil
+}
 
 // DramaBillingTotals 是短剧作品按计费订单汇总的花费，每次读取都按订单当前状态重算，历史数据不需要迁移：
 //   - Charged 是已结算订单的实收（actual_amount_microcredits），已扣除差额退回；

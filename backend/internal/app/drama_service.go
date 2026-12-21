@@ -471,7 +471,7 @@ func (s *Service) DramaSummary(userID string, projectID string) (DramaSummary, e
 			Stats:    DramaEpisodeStats{Segments: stat.Total, PromptReady: stat.PromptReady, VideoReady: stat.VideoReady, VideoGenerated: stat.VideoGenerated, Failed: stat.Failed},
 			Revision: episode.Revision, UpdatedAt: episode.UpdatedAt.Format(time.RFC3339),
 		})
-		if episode.Stage == model.DramaEpisodeReview {
+		if episode.Stage == model.DramaEpisodeReview && !held && settings.ReviewMode == DramaReviewEvery && !episode.Approved {
 			summary.Inbox = append(summary.Inbox, DramaInboxItem{ID: "review:" + episode.ID, Kind: "review", Severity: "info", Title: "第 " + itoa(episode.Number) + " 集视频提示词待审阅", Detail: "确认剧情段提示词后继续生成视频", EpisodeID: episode.ID})
 		}
 		if episode.Error != "" {
