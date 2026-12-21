@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -99,21 +100,29 @@ func (s *Service) settleReviewedAudio(actor *model.User, order *model.BillingOrd
 	}
 }
 
-// Build the output clock from decoded samples at their native rate. A container
-// duration, timestamp gap, or partial metadata probe cannot authorize a debit.
+// FFmpeg 6 reports the start of the last packet in -progress. Count decoded
+// PCM samples instead so the last packet is billed exactly once on all versions.
 func measureAudioFile(path string) (int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), mediaProbeTimeout)
 	defer cancel()
 	cmd := hideCommandWindow(exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror",
 		"-protocol_whitelist", "file", "-format_whitelist", "wav,mp3,flac,ogg,mov,matroska,webm,aac,aiff,amr,ac3,caf",
-		"-i", path, "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le", "-f", "null", "-", "-nostats", "-progress", "pipe:1"))
-	report, err := cmd.Output()
+		"-i", path, "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le", "-f", "framecrc", "pipe:1"))
+	report, err := cmd.StdoutPipe()
 	if err != nil {
-		if ctx.Err() != nil {
-			return 0, WrapAppError(503, "解码音频超时，暂时无法核实时长", ctx.Err())
-		}
+		return 0, err
+	}
+	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return 0, WrapAppError(503, "服务端缺少 FFmpeg，暂时无法核实音频时长", err)
+		}
+		return 0, err
+	}
+	ms, readErr := decodedAudioDuration(report)
+	_ = report.Close()
+	if err := cmd.Wait(); err != nil {
+		if ctx.Err() != nil {
+			return 0, WrapAppError(503, "解码音频超时，暂时无法核实时长", ctx.Err())
 		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -121,16 +130,45 @@ func measureAudioFile(path string) (int64, error) {
 		}
 		return 0, err
 	}
-	var durationUs int64
-	for _, line := range strings.Fields(string(report)) {
-		if value, ok := strings.CutPrefix(line, "out_time_us="); ok {
-			durationUs, _ = strconv.ParseInt(value, 10, 64)
+	return ms, readErr
+}
+
+// framecrc gives the PCM time base and one row per packet. The fourth column
+// is its duration in samples, independent of timestamp gaps and channel count.
+func decodedAudioDuration(report io.Reader) (int64, error) {
+	invalid := audioReviewError("audio_duration_unverified", "音频结果缺少有效时长")
+	var rate, samples int64
+	scanner := bufio.NewScanner(report)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if value, ok := strings.CutPrefix(line, "#tb 0: 1/"); ok {
+			n, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || n <= 0 {
+				return 0, invalid
+			}
+			rate = n
+			continue
 		}
-		if line == "progress=end" && durationUs > 0 {
-			return (durationUs-1)/1000 + 1, nil
+		if strings.HasPrefix(line, "#") {
+			continue
 		}
+		fields := strings.SplitN(line, ",", 6)
+		if len(fields) != 6 || rate == 0 {
+			return 0, invalid
+		}
+		n, err := strconv.ParseInt(strings.TrimSpace(fields[3]), 10, 64)
+		if err != nil || n <= 0 {
+			return 0, invalid
+		}
+		samples += n
 	}
-	return 0, audioReviewError("audio_duration_unverified", "音频结果缺少有效时长")
+	if err := scanner.Err(); err != nil {
+		return 0, err
+	}
+	if samples == 0 {
+		return 0, invalid
+	}
+	return (samples*1000-1)/rate + 1, nil
 }
 
 func measureAudioReader(body io.Reader, size int64) (int64, error) {

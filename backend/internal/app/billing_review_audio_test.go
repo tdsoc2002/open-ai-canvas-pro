@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +118,36 @@ func TestResolveAudioOrderFromPersistedOutput(t *testing.T) {
 	saved, err := s.ResolveBillingOrder(admin, order.ID, req)
 	if err != nil || saved.Status != model.BillingStatusSettled || saved.Quantity != 3 || saved.ActualAmountMicrocredits != 300 || saved.ResolvedBy != "admin" {
 		t.Fatal(saved, err)
+	}
+}
+
+func TestMeasureAudioFileSinglePacket(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg unavailable")
+	}
+	path := filepath.Join(t.TempDir(), "short.flac")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", "atrim=end_sample=480", path).CombinedOutput(); err != nil {
+		t.Fatalf("fixture: %s %v", out, err)
+	}
+	if ms, err := measureAudioFile(path); err != nil || ms != 10 {
+		t.Fatalf("480 stereo samples at 48 kHz: got %d ms, %v", ms, err)
+	}
+}
+
+func TestDecodedAudioDuration(t *testing.T) {
+	const header = "#tb 0: 1/44100\n#media_type 0: audio\n"
+	const first = "0, 0, 0, 22049, 44098, 0x00000000\n"
+	// Count neither the timestamp gap nor the extra millisecond from rounding each packet.
+	report := header + first + "0, 88200, 88200, 22051, 44102, 0x00000000\n"
+	if ms, err := decodedAudioDuration(strings.NewReader(report)); err != nil || ms != 1000 {
+		t.Fatalf("got %d ms, %v", ms, err)
+	}
+	for _, bad := range []string{first, header, header + first + "0, 22050, 22050, N/A, 4, 0x00000000\n"} {
+		ms, err := decodedAudioDuration(strings.NewReader(bad))
+		var detail *AppError
+		if ms != 0 || !errors.As(err, &detail) || detail.Reason != "audio_duration_unverified" {
+			t.Fatalf("accepted incomplete measurement: %d ms, %v", ms, err)
+		}
 	}
 }
 
