@@ -249,7 +249,7 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 	if id != "" {
 		previousProtocol = item.Protocol
 		previousProviderModelKey = channelProviderModelKey(item.ProviderModelKey, item.Protocol)
-		if protocol == "tack2ai-audio" && item.Protocol == protocol && previousProviderModelKey == providerModelKey &&
+		if isTack2AIAudioProtocol(string(protocol)) && item.Protocol == protocol && previousProviderModelKey == providerModelKey &&
 			(req.CapabilityConfig == nil || req.CapabilityConfig.Audio == nil) {
 			// The generic audio editor has no vendor-specific controls. Editing
 			// the name or price must not erase an imported speech contract.
@@ -298,14 +298,15 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 		item.PriceCurrency = model.PriceCurrencyCredits
 	}
 	s.applyChannelModelPriceTierSummary(item, tiers)
-	if protocol == tack2aiAudioProtocol && req.CapabilityConfig != nil && req.CapabilityConfig.Audio != nil {
+	hasAudioContract := protocol == tack2aiAudioTaskProtocol || protocol == tack2aiAudioProtocol && req.CapabilityConfig != nil && req.CapabilityConfig.Audio != nil
+	if hasAudioContract {
 		validated, validateErr := NormalizeModelCapabilityConfigForModel(capability, string(protocol), providerModelKey, req.CapabilityConfig, release.Registry)
 		if validateErr != nil {
 			return nil, validateErr
 		}
 		req.CapabilityConfig = validated
 	}
-	if capability == "text" || capability == "image" || capability == "video" || protocol == tack2aiAudioProtocol && req.CapabilityConfig != nil && req.CapabilityConfig.Audio != nil {
+	if capability == "text" || capability == "image" || capability == "video" || hasAudioContract {
 		encoded, encodeErr := json.Marshal(req.CapabilityConfig)
 		if encodeErr != nil {
 			return nil, encodeErr
@@ -454,7 +455,7 @@ func normalizeChannelModelContractWithRegistry(registry *protocol.Registry, chan
 func channelProviderModelKey(key string, protocol model.ChannelInterfaceType) string {
 	key = strings.TrimSpace(key)
 	switch protocol {
-	case "tack2ai-chat", "tack2ai-image", "tack2ai-video", "tack2ai-audio":
+	case "tack2ai-chat", "tack2ai-image", "tack2ai-video", tack2aiAudioProtocol, tack2aiAudioTaskProtocol:
 		return key
 	default:
 		return strings.TrimPrefix(key, "models/")

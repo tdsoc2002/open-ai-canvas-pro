@@ -256,7 +256,7 @@ func normalizedChannelModelCapability(channelModel *model.ChannelModel, registri
 
 func resolvedChannelModelCapability(channelModel *model.ChannelModel, registry *protocolcontract.Registry) (*ModelCapabilityConfig, error) {
 	capability := normalizeCapability(channelModel.Capability)
-	if capability == "audio" && channelModel.Protocol != tack2aiAudioProtocol {
+	if capability == "audio" && !isTack2AIAudioProtocol(string(channelModel.Protocol)) {
 		return nil, nil
 	}
 	if capability != "text" && capability != "image" && capability != "video" && capability != "audio" {
@@ -292,7 +292,10 @@ func customMediaCapability(mode string, config providerConfig, registry *protoco
 }
 
 func NormalizeModelCapabilityConfigForModel(capability string, protocol string, modelName string, input *ModelCapabilityConfig, registries ...*protocolcontract.Registry) (*ModelCapabilityConfig, error) {
-	if capability == "audio" && (protocol != tack2aiAudioProtocol || input == nil || input.Audio == nil) {
+	if protocol == tack2aiAudioTaskProtocol && (input == nil || input.Audio == nil) {
+		return nil, BadAuthRequest("请先配置异步音频模型能力")
+	}
+	if capability == "audio" && (!isTack2AIAudioProtocol(protocol) || input == nil || input.Audio == nil) {
 		return nil, nil
 	}
 	if capability != "text" && capability != "image" && capability != "video" && capability != "audio" {
@@ -312,7 +315,14 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 	}
 	if capability == "audio" {
 		audio := *input.Audio
-		if err := validateTack2AIAudioCapability(&audio); err != nil {
+		// TD 的裸 PCM 产物没有声道、采样率和位深，且可能被标成 MP3。画布只展示可独立解码的格式。
+		if protocol == tack2aiAudioTaskProtocol {
+			audio.Formats = slices.DeleteFunc(slices.Clone(audio.Formats), isRawPCM)
+			if len(input.Audio.Formats) > 0 && len(audio.Formats) == 0 || isRawPCM(audio.FormatDefault) {
+				return nil, BadAuthRequest("异步音频需要支持可独立解码的格式，不能只提供裸 PCM 或将其设为默认值")
+			}
+		}
+		if err := validateTack2AIAudioCapability(&audio, protocol); err != nil {
 			return nil, err
 		}
 		return &ModelCapabilityConfig{Version: 1, MediaTransport: transport, Audio: &audio}, nil
@@ -789,7 +799,10 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 	return spec, nil
 }
 
-func validateTack2AIAudioCapability(audio *AudioCapabilityConfig) error {
+func validateTack2AIAudioCapability(audio *AudioCapabilityConfig, protocol string) error {
+	if protocol == tack2aiAudioTaskProtocol && (audio.VoiceRequired || audio.VoiceDefault != "" || len(audio.Voices) != 0 || audio.InstructionsSupported) {
+		return BadAuthRequest("异步音频协议不支持独立音色或声音指令")
+	}
 	if audio.MaxInputChars < 0 || audio.MaxInputChars > 1000000 || audio.MaxImages < 0 || audio.MaxImages > 100 ||
 		audio.MaxAudios < 0 || audio.MaxAudios > 100 || audio.MaxReferences < 0 || audio.MaxReferences > 100 {
 		return BadAuthRequest("语音模型输入限制无效")
@@ -799,7 +812,10 @@ func validateTack2AIAudioCapability(audio *AudioCapabilityConfig) error {
 		if audio.MaxImages+audio.MaxAudios+audio.MaxReferences != 0 {
 			return BadAuthRequest("语音模型未声明参考素材的编码")
 		}
-	case "metadata.references":
+	case "metadata.references", "audio-tasks":
+		if (audio.ReferenceEncoding == "audio-tasks") != (protocol == tack2aiAudioTaskProtocol) {
+			return BadAuthRequest("音频参考素材编码与调用协议不匹配")
+		}
 		if audio.MaxReferences < 1 || audio.MaxImages+audio.MaxAudios < 1 {
 			return BadAuthRequest("语音参考素材数量无效")
 		}

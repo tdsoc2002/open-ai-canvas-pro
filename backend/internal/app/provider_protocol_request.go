@@ -159,9 +159,9 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			request.ProviderOptions["tack2ai-video"] = options
 		}
 	}
-	if input.Mode == "audio" && input.Config.InterfaceType == tack2aiAudioProtocol && input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Audio != nil {
+	if input.Mode == "audio" && isTack2AIAudioProtocol(input.Config.InterfaceType) && input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Audio != nil {
 		// 管理员声明的能力经过准入，不能再由任务的任意扩展覆盖。
-		delete(request.ProviderOptions, tack2aiAudioProtocol)
+		delete(request.ProviderOptions, input.Config.InterfaceType)
 		request.Extra["audioReferenceEncoding"] = input.Config.CapabilityConfig.Audio.ReferenceEncoding
 	}
 	if input.Mode == "image" && input.Config.InterfaceType == string(model.ChannelInterfaceGrokImage) {

@@ -547,7 +547,7 @@ export function ChannelModelEditor({
                                             ))
                                         }
                                     />
-                                    {modelCapability === "audio" && <Alert type="info" title="音频模型无需额外配置引用与参数" />}
+                                    {modelCapability === "audio" && <Alert type="info" title={modelProtocol === "tack2ai-audio-tasks" ? "请从源点动力模型目录导入异步音频模型，引用限制和参数随模型导入" : "音频模型无需额外配置引用与参数"} />}
                                 </div>
                             ),
                         },

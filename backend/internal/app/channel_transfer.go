@@ -215,7 +215,10 @@ func tack2AIExportProtocol(capability, protocol, modelKey string) (string, strin
 	case "video":
 		target = "tack2ai-video"
 	case "audio":
-		target = "tack2ai-audio"
+		target = tack2aiAudioProtocol
+		if protocol == tack2aiAudioTaskProtocol {
+			target = tack2aiAudioTaskProtocol
+		}
 	default:
 		return "", "", fmt.Errorf("模型 %s 的能力 %q 没有对应的源点动力请求协议", modelKey, capability)
 	}

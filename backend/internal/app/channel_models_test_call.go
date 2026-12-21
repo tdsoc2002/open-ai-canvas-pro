@@ -35,6 +35,21 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 	if isTencentMPSProtocol(string(protocol)) {
 		return nil, BadAuthRequest("腾讯云 MPS 需要源素材，请在画布的对应节点上测试")
 	}
+	tdAudio := capability == "audio" && isTack2AIAudioProtocol(string(protocol))
+	if tdAudio && (req.CapabilityConfig == nil || req.CapabilityConfig.Audio == nil) {
+		// 测试表单可能不回传目录导入的语音配置，只沿用同渠道、同协议、同上游模型的配置。
+		saved, lookupErr := s.repo.ChannelModelByKeyIncludingDisabled(channel.ID, modelKey)
+		if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+			return nil, lookupErr
+		}
+		if saved != nil && saved.Protocol == protocol && normalizeCapability(saved.Capability) == capability &&
+			firstNonEmpty(channelProviderModelKey(saved.ProviderModelKey, protocol), saved.ModelKey) == providerModelKey {
+			req.CapabilityConfig, err = DecodeModelCapabilityConfig(saved.CapabilityConfigJSON)
+			if err != nil {
+				return nil, BadAuthRequest("当前语音模型能力配置无效")
+			}
+		}
+	}
 	profile, err := NormalizeModelCapabilityConfigForModel(capability, string(protocol), providerModelKey, req.CapabilityConfig, release.Registry)
 	if err != nil {
 		return nil, err
@@ -112,31 +127,10 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 			input.Config.VideoWatermark = strconv.FormatBool(profile.Video.Watermark.Supported && profile.Video.Watermark.Default)
 		}
 	}
-	if capability == "audio" && string(protocol) == tack2aiAudioProtocol {
-		capabilityConfig := req.CapabilityConfig
-		if capabilityConfig == nil || capabilityConfig.Audio == nil {
-			// 导入的语音配置不会从测试表单回传。只读同渠道、同协议、
-			// 同上游模型的配置；即使新条目尚未启用也可以测试。
-			saved, lookupErr := s.repo.ChannelModelByKeyIncludingDisabled(channel.ID, modelKey)
-			if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
-				return nil, lookupErr
-			}
-			if saved != nil && saved.Protocol == protocol && normalizeCapability(saved.Capability) == capability &&
-				firstNonEmpty(channelProviderModelKey(saved.ProviderModelKey, protocol), saved.ModelKey) == providerModelKey {
-				capabilityConfig, lookupErr = DecodeModelCapabilityConfig(saved.CapabilityConfigJSON)
-				if lookupErr != nil {
-					return nil, BadAuthRequest("当前语音模型能力配置无效")
-				}
-			}
-		}
-		profile, normalizeErr := NormalizeModelCapabilityConfigForModel(capability, string(protocol), providerModelKey, capabilityConfig, s.protocolRegistry())
-		if normalizeErr != nil {
-			return nil, normalizeErr
-		}
+	if tdAudio {
 		if profile != nil && profile.Audio != nil && profile.Audio.VoiceRequired && profile.Audio.VoiceDefault == "" {
 			return nil, BadAuthRequest("测试前需要为当前语音模型配置默认音色")
 		}
-		input.Config.CapabilityConfig = profile
 		input.Config.AudioVoice, input.Config.AudioFormat, input.Config.AudioSpeed = "", "", ""
 	}
 

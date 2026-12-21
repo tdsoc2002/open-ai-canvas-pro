@@ -499,6 +499,74 @@ func TestTack2AICatalogSpeechProfileSurvivesPriceEdit(t *testing.T) {
 	}
 }
 
+func TestTack2AIAudioTaskChannelContract(t *testing.T) {
+	svc, db, admin := seedBatchUpdates(t)
+	svc.pluginRuntime = tack2aiTestRuntime(t)
+	installTack2AIAudioTasks(t, svc.pluginRuntime)
+	channel, err := svc.repo.AdminSystemChannel("channel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var item tack2aiCatalogModel
+	const raw = `{"id":"models/Audio Task","supported_endpoint_types":["audio-tasks"],"x_td":{"contract_id":"td.audio.v1","modalities":["audio"],"operations":["audio_generation"],"parameters":{"prompt":{"max_length":3000},"format":{"values":["mp3","pcm","wav"]}},"result":{"resource":"audio","content_endpoint":"/v1/tasks/{task_id}/artifacts/{key}/content"}}}`
+	if err := json.Unmarshal([]byte(raw), &item); err != nil {
+		t.Fatal(err)
+	}
+	catalog := svc.parseTack2AICatalog(channel.ID, []tack2aiCatalogModel{item})
+	draft := catalog.drafts[item.ID]
+	result, err := svc.importAdminChannelModelSelection(channel, catalog, []string{item.ID}, map[string]string{item.ID: draft.info.Fingerprint})
+	if err != nil || result.Added != 1 {
+		t.Fatalf("import: %v (%s)", err, draft.info.UnavailableReason)
+	}
+	saved, err := svc.repo.ChannelModelByKeyIncludingDisabled(channel.ID, "Audio Task")
+	if err != nil || saved.Protocol != tack2aiAudioTaskProtocol || saved.Enabled || saved.PriceConfigured || saved.ProviderModelKey != item.ID || strings.Contains(saved.CapabilityConfigJSON, "pcm") {
+		t.Fatalf("incorrect initial audio model: %+v, %v", saved, err)
+	}
+	edited, err := svc.SaveAdminChannelModel(admin, channel.ID, saved.ID, ChannelModelRequest{
+		ExpectedUpdatedAt: saved.UpdatedAt, ExpectedPriceVersion: saved.PriceVersion,
+		ModelKey: saved.ModelKey, ProviderModelKey: saved.ProviderModelKey, Protocol: string(saved.Protocol), Capability: "audio",
+		BillingMode: "fixed_request", PriceConfigured: true, UnitPriceMicrocredits: 25,
+	})
+	if err != nil || edited.CapabilityConfigJSON != draft.config || edited.ProviderModelKey != item.ID || len(edited.PriceTiers) != 1 || edited.PriceTiers[0].ProviderModelKey != item.ID {
+		t.Fatalf("price edit erased the audio contract: %+v, %v", edited, err)
+	}
+	exported, err := exportChannelModel(*edited, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := normalizeTack2AIImportedModel(SystemChannelExportChannel{CatalogProviderID: "tack2ai"}, exported)
+	if err != nil || restored.Protocol != tack2aiAudioTaskProtocol || restored.ProtocolRelease != "" || restored.CapabilityConfig == nil || restored.CapabilityConfig.Audio == nil || restored.CapabilityConfig.Audio.MaxInputChars != 3000 {
+		t.Fatalf("lost asynchronous protocol during channel transfer: %+v, %v", restored, err)
+	}
+
+	// 普通语音缺少异步任务的目录能力，任一条不兼容都应保持整批不变。
+	speech := model.ChannelModel{ID: "speech", ChannelID: channel.ID, ModelKey: "speech", Capability: "audio", Protocol: tack2aiAudioProtocol}
+	if err := db.Create(&speech).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, api := range []string{"batch", "protocol"} {
+		t.Run(api, func(t *testing.T) {
+			var n int
+			var err error
+			if api == "protocol" {
+				n, err = svc.UpdateAdminChannelModelsProtocol(admin, channel.ID, []string{saved.ID, speech.ID}, tack2aiAudioTaskProtocol)
+			} else {
+				changes := BatchChannelModelChanges{Protocol: batchText(tack2aiAudioTaskProtocol)}
+				n, err = svc.BatchUpdateAdminChannelModels(admin, channel.ID, []BatchChannelModelUpdate{batchRequest(t, svc, saved.ID, changes), batchRequest(t, svc, speech.ID, changes)})
+			}
+			if err == nil || n != 0 || !strings.Contains(err.Error(), "异步音频模型能力") {
+				t.Fatalf("invalid protocol switch: updated=%d err=%v", n, err)
+			}
+			for _, before := range []*model.ChannelModel{edited, &speech} {
+				current, err := svc.repo.ChannelModelByID(channel.ID, before.ID)
+				if err != nil || current.Protocol != before.Protocol || current.CapabilityConfigJSON != before.CapabilityConfigJSON || !current.UpdatedAt.Equal(before.UpdatedAt) {
+					t.Fatalf("partial update to %s: %v", before.ID, err)
+				}
+			}
+		})
+	}
+}
+
 func TestTack2AICatalogImportsValidatedModelsWithoutOverwriting(t *testing.T) {
 	svc, db := newChannelModelTestService(t)
 	svc.pluginRuntime = tack2aiTestRuntime(t)

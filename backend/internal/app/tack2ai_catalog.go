@@ -74,6 +74,10 @@ type tack2aiContract struct {
 	References struct {
 		Total           *int `json:"maxTotalItems"`
 		MaxVideoSeconds int  `json:"max_video_seconds"`
+		ModeOverrides   map[string]struct {
+			Total  int            `json:"maxTotalItems"`
+			Limits map[string]int `json:"maxItemsByType"`
+		} `json:"modeOverrides"`
 	} `json:"reference_media"`
 	Result struct {
 		Resource string `json:"resource"`
@@ -319,8 +323,12 @@ func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapab
 	case capability == "video" && has("openai-video") && (link == "" || link == "/v1/videos/{id}/content") && (c.Result.Resource == "" || c.Result.Resource == "video"):
 		id = "tack2ai-video"
 		cfg.Video, err = tack2aiVideoConfig(c)
+	case capability == "audio" && has("audio-tasks") && c.ContractID == "td.audio.v1" && slices.Contains(c.Operations, "audio_generation") &&
+		c.Result.Resource == "audio" && link == "/v1/tasks/{task_id}/artifacts/{key}/content":
+		id = tack2aiAudioTaskProtocol
+		cfg.Audio, err = tack2aiAudioTaskConfig(c)
 	case capability == "audio" && (has("audio-speech") || has("openai")) && slices.Contains(c.Operations, "speech") && c.Result.Resource == "audio":
-		id = "tack2ai-audio"
+		id = tack2aiAudioProtocol
 		cfg.Audio, err = tack2aiAudioConfig(c)
 	default:
 		return "", "", nil, errors.New("未声明乐见画布支持的源点动力生成协议")
@@ -518,6 +526,33 @@ func tack2aiVideoConfig(c *tack2aiContract) (*VideoCapabilityConfig, error) {
 		Resolutions: tack2aiStrings(p["resolution"].Values), DefaultResolution: tack2aiStringChoice(p["resolution"]),
 		Tack2AI: contract,
 	}, nil
+}
+
+func tack2aiAudioTaskConfig(c *tack2aiContract) (*AudioCapabilityConfig, error) {
+	p := c.Parameters
+	if _, ok := p["prompt"]; !ok || !tack2aiRequiredParamsSupported(p, "model", "prompt", "mode", "format", "speech_rate") {
+		return nil, errors.New("音频任务缺少提示词定义或含无法预填的必填参数")
+	}
+	cfg := &AudioCapabilityConfig{
+		MaxInputChars: p["prompt"].MaxLength,
+		Formats:       tack2aiStrings(p["format"].Values), FormatDefault: tack2aiDeclaredString(p["format"].Default),
+		MaxImages: c.Inputs.Images.Max, MaxAudios: c.Inputs.Audios.Max,
+	}
+	if rate, ok := p["speech_rate"]; ok && rate.Min != nil && rate.Max != nil {
+		lo, hi := (100+*rate.Min)/100, (100+*rate.Max)/100
+		cfg.SpeedSupported, cfg.SpeedMin, cfg.SpeedMax = true, &lo, &hi
+	}
+	// 同一目录还可能声明视频配音、分离等模式，只读取纯音频生成允许的参考素材。
+	if mode, ok := c.References.ModeOverrides["audio_generation"]; ok {
+		cfg.MaxImages, cfg.MaxAudios = mode.Limits["image"], mode.Limits["audio"]
+		cfg.MaxReferences = mode.Total
+	} else if c.References.Total != nil {
+		cfg.MaxReferences = *c.References.Total
+	}
+	if cfg.MaxImages+cfg.MaxAudios > 0 {
+		cfg.ReferenceEncoding = "audio-tasks"
+	}
+	return cfg, nil
 }
 
 func tack2aiAudioConfig(c *tack2aiContract) (*AudioCapabilityConfig, error) {

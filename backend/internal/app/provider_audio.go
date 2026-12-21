@@ -31,7 +31,7 @@ func isTack2AIAudioProtocol(id string) bool {
 
 func runAudioTask(ctx context.Context, input canvasGenerationInput) (map[string]interface{}, error) {
 	if _, ok := declarativeProtocolAdapterForContext(ctx, input.Config.InterfaceType); ok {
-		if input.Config.InterfaceType == tack2aiAudioProtocol {
+		if isTack2AIAudioProtocol(input.Config.InterfaceType) {
 			if err := prepareTack2AIAudioInput(&input); err != nil {
 				return nil, err
 			}
@@ -73,24 +73,28 @@ func runAudioTask(ctx context.Context, input canvasGenerationInput) (map[string]
 }
 
 func (s *Service) validateTack2AIAudioAdmission(input canvasGenerationInput) error {
-	if input.Config.InterfaceType != tack2aiAudioProtocol {
+	if !isTack2AIAudioProtocol(input.Config.InterfaceType) {
 		return nil
 	}
 	channelID := firstNonEmpty(strings.TrimSpace(input.Config.ChannelID), systemChannelIDFromBaseURL(input.Config.BaseURL))
 	var err error
 	if channelID != "" {
 		item, lookupErr := s.repo.ChannelModelByKey(channelID, providerChannelModelKey(input.Config))
-		if lookupErr != nil || string(item.Protocol) != tack2aiAudioProtocol {
+		if lookupErr != nil || string(item.Protocol) != input.Config.InterfaceType {
 			return BadAuthRequest("当前系统渠道模型未配置或已停用")
 		}
 		input.Config.CapabilityConfig, err = normalizedChannelModelCapability(item, s.protocolRegistry())
 	} else {
-		input.Config.CapabilityConfig, err = NormalizeModelCapabilityConfigForModel("audio", tack2aiAudioProtocol, input.Config.Model, input.Config.CapabilityConfig)
+		input.Config.CapabilityConfig, err = NormalizeModelCapabilityConfigForModel("audio", input.Config.InterfaceType, input.Config.Model, input.Config.CapabilityConfig)
 	}
 	if err != nil {
 		return err
 	}
 	return prepareTack2AIAudioInput(&input)
+}
+
+func isRawPCM(format string) bool {
+	return strings.EqualFold(strings.TrimSpace(format), "pcm")
 }
 
 // Both task admission and execution check the same model contract. References
@@ -107,7 +111,14 @@ func prepareTack2AIAudioInput(input *canvasGenerationInput) error {
 	if input.Mask != nil || len(input.ReferenceVideos) > 0 {
 		return BadAuthRequest("当前语音协议不支持参考视频或蒙版")
 	}
+	async := config.InterfaceType == tack2aiAudioTaskProtocol
+	if async && (config.AudioVoice != "" || config.AudioInstructions != "") {
+		return BadAuthRequest("异步音频不支持独立音色或声音指令，请在提示词中描述")
+	}
 	if profile == nil || profile.Audio == nil {
+		if async {
+			return BadAuthRequest("请先配置异步音频模型能力")
+		}
 		if hasReferences {
 			return BadAuthRequest("当前语音模型没有声明参考素材能力")
 		}
@@ -115,8 +126,8 @@ func prepareTack2AIAudioInput(input *canvasGenerationInput) error {
 	}
 	audio := profile.Audio
 	if hasReferences {
-		if audio.ReferenceEncoding != "metadata.references" || imageCount > audio.MaxImages || audioCount > audio.MaxAudios ||
-			imageCount+audioCount > audio.MaxReferences || imageCount > 1 || audioCount > 3 || imageCount > 0 && audioCount > 0 {
+		if audio.ReferenceEncoding == "" || imageCount > audio.MaxImages || audioCount > audio.MaxAudios ||
+			imageCount+audioCount > audio.MaxReferences || !async && (imageCount > 1 || audioCount > 3) || imageCount > 0 && audioCount > 0 {
 			return BadAuthRequest("参考素材类型、数量或组合超出当前语音模型支持范围")
 		}
 		if config.AudioVoice != "" {
@@ -135,6 +146,9 @@ func prepareTack2AIAudioInput(input *canvasGenerationInput) error {
 		return BadAuthRequest("语音文本长度超出当前模型限制")
 	}
 	config.AudioFormat = firstNonEmpty(config.AudioFormat, audio.FormatDefault)
+	if async && isRawPCM(config.AudioFormat) {
+		return BadAuthRequest("异步音频不支持裸 PCM，请选择可独立播放的格式")
+	}
 	if config.AudioFormat != "" && len(audio.Formats) > 0 && !slices.Contains(audio.Formats, config.AudioFormat) {
 		return BadAuthRequest("当前语音模型不支持所选音频格式")
 	}
@@ -337,6 +351,8 @@ func audioFormatMimeType(format string) string {
 		return "audio/wav"
 	case "opus":
 		return "audio/opus"
+	case "ogg_opus":
+		return "audio/ogg"
 	case "aac":
 		return "audio/aac"
 	case "flac":

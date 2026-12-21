@@ -43,7 +43,12 @@ func TestTack2AIReleaseAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	auditTack2AIModels(t, &Service{pluginRuntime: runtime}, view.Manifest.Version, items)
+	svc := &Service{pluginRuntime: runtime}
+	auditTack2AIModels(t, svc, view.Manifest.Version, items)
+	t.Run("with-audio-tasks", func(t *testing.T) {
+		installTack2AIAudioTasks(t, runtime)
+		auditTack2AIModels(t, svc, view.Manifest.Version, items)
+	})
 }
 
 func decodeTack2AIAuditSnapshot(raw []byte) ([]tack2aiCatalogModel, error) {
@@ -84,13 +89,14 @@ func TestTack2AIBundledProviderContracts(t *testing.T) {
 		{"id":"kandinsky-image-upscale","upscale":[2,4]},
 		{"id":"minimax h3","supported_endpoint_types":["openai-video"],"x_td":{"contract_id":"td.video.v1","modalities":["video"],"inputs":{"images":{"max":2}},"parameters":{"mode":{"values":["text_to_video","first_last_frame"]},"duration":{"values":[5]},"ratio":{"values":["16:9","adaptive"]},"resolution":{"values":["768p"]}}}},
 		{"id":"topaz-starlight2.6","supported_endpoint_types":["openai-video"],"x_td":{"contract_id":"td.video-upscale.v1","modalities":["video"],"operations":["video_upscale"],"inputs":{"videos":{"max":1}},"reference_media":{"max_video_seconds":75},"result":{"resource":"video","content_endpoint":"/v1/videos/{task_id}/content"}}},
-		{"id":"seed-audio-1.0 OR","supported_endpoint_types":["audio-tasks"],"x_td":{"contract_id":"td.audio.v1","modalities":["audio"],"operations":["audio_generation"]}}
+		{"id":"seed-audio-1.0 OR","supported_endpoint_types":["audio-tasks"],"x_td":{"contract_id":"td.audio.v1","modalities":["audio"],"operations":["audio_generation"],"parameters":{"prompt":{"type":"string","required":true,"max_length":3000}},"result":{"resource":"audio","content_endpoint":"/v1/tasks/{task_id}/artifacts/{key}/content"}}}
 	]}`
 	items, err := decodeTack2AIAuditSnapshot([]byte(sample))
 	if err != nil {
 		t.Fatal(err)
 	}
 	runtime := tack2aiTestRuntime(t)
+	installTack2AIAudioTasks(t, runtime)
 	video, ok := runtime.registrySnapshot().Resolve("tack2ai-video")
 	if !ok {
 		t.Fatal("bundled video provider not found")
@@ -108,7 +114,7 @@ func auditTack2AIModels(t *testing.T, service *Service, version string, items []
 	for _, item := range items {
 		t.Run(item.ID, func(t *testing.T) {
 			model := catalog.drafts[item.ID]
-			if reason := tack2aiExpectedRejection(version, item); reason != "" {
+			if reason := tack2aiExpectedRejection(service.protocolRegistry(), version, item); reason != "" {
 				if model.info.UnavailableReason != reason || model.config != "" || model.info.Fingerprint != "" {
 					t.Fatalf("expected rejection %q, got %#v", reason, model.info)
 				}
@@ -142,6 +148,12 @@ func auditTack2AIModels(t *testing.T, service *Service, version string, items []
 				}
 				spec := tack2aiAuditCreate(t, adapter, protocolRequestFromInput(input))
 				body := protocolBodyObject(spec.Body)
+				if model.info.Protocol == tack2aiAudioTaskProtocol {
+					if spec.Path != "/v1/audio/tasks" || spec.Headers["X-TD-Contract"] != "td.audio.v1" || body["prompt"] != input.Prompt || body["mode"] != "audio_generation" {
+						t.Fatalf("unexpected asynchronous audio request: %s %#v", spec.Path, body)
+					}
+					return
+				}
 				if config.Text != nil && (spec.Path != "/v1/chat/completions" || body["messages"] == nil) ||
 					config.Audio != nil && (spec.Path != "/v1/audio/speech" || body["input"] != input.Prompt) {
 					t.Fatalf("unexpected %s request: %s %#v", model.info.Protocol, spec.Path, body)
@@ -324,15 +336,14 @@ func auditTack2AIVideo(t *testing.T, adapter protocol.Adapter, input canvasGener
 	}
 }
 
-func tack2aiExpectedRejection(version string, item tack2aiCatalogModel) string {
+func tack2aiExpectedRejection(registry *protocol.Registry, version string, item tack2aiCatalogModel) string {
 	c := item.Contract
 	if c == nil {
 		return ""
 	}
-	if (item.ID == "seed-audio-1.0 OR" || item.ID == "seed-audio-1.5 OR") && c.ContractID == "td.audio.v1" &&
-		slices.Equal(item.Endpoints, []string{"audio-tasks"}) && slices.Equal(c.Modalities, []string{"audio"}) &&
-		slices.Contains(c.Operations, "audio_generation") && !slices.Contains(c.Operations, "speech") {
-		return "未声明乐见画布支持的源点动力生成协议"
+	if _, installed := registry.Resolve(tack2aiAudioTaskProtocol); !installed && c.ContractID == "td.audio.v1" &&
+		slices.Contains(item.Endpoints, "audio-tasks") && slices.Contains(c.Operations, "audio_generation") {
+		return "源点动力插件协议尚未安装或启用"
 	}
 	if version == "1.1.5" && item.ID == tack2aiTopazModel && c.ContractID == "td.video-upscale.v1" {
 		return "源点动力插件协议尚未安装或启用"
