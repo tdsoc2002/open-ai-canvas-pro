@@ -112,7 +112,7 @@ function device(remote: ReturnType<typeof server>, legacy: CreationConversation[
         },
         remove: async (id: string) => {
             current = current.filter((item) => item.id !== id);
-            await sync.remove(id, current);
+            await sync.remove(id);
         },
         removeMessages: async (id: string, ids: string[]) => {
             current = current.map((c) => (c.id === id ? { ...c, messages: c.messages.filter((m) => !ids.includes(m.id)) } : c));
@@ -311,6 +311,97 @@ describe("创作历史离线队列与修订合并", () => {
         expect(remote.rows.get("large")?.messages).toHaveLength(75);
         expect(remote.rows.get("large")?.messages.every((m) => m.data.content === "edited " + m.id)).toBe(true);
         expect(a.value()[0].messages.every((m) => m.content === "edited " + m.id)).toBe(true);
+    });
+
+    for (const target of ["对话", "消息"]) {
+        test(`删除${target}落盘失败后，其他编辑不得把失败的删除带到云端`, async () => {
+            const remote = server();
+            let rejectNext = false;
+            const a = device(remote, [conversation("c"), conversation("d")], {
+                write: async () => {
+                    if (!rejectNext) return;
+                    rejectNext = false;
+                    throw new Error("存储空间不足");
+                },
+            });
+            await a.load();
+            await a.sync.sync();
+            const before = a.value();
+            rejectNext = true;
+            const deletion = target === "对话" ? a.sync.remove("c") : a.sync.removeMessages("c", ["m1"]);
+            await expect(deletion).rejects.toThrow("存储空间不足");
+            await a.save(before.map((item) => (item.id === "d" ? { ...item, title: "另一条编辑" } : item)));
+            await a.sync.sync();
+            expect(remote.rows.get("d")?.title).toBe("另一条编辑");
+            expect(remote.rows.get("c")?.deleted).toBe(false);
+            expect(remote.rows.get("c")?.messages[0].deleted).not.toBe(true);
+            expect((await a.load()).find((item) => item.id === "c")?.messages.map((item) => item.id)).toEqual(["m1"]);
+        });
+    }
+
+    test("删除写入失败不阻塞后续拉取，仍可明确重试删除", async () => {
+        const remote = server();
+        let reject = false;
+        const a = device(remote, [conversation("c")], {
+            write: async () => {
+                if (reject) throw new Error("存储不可用");
+            },
+        });
+        await a.load();
+        await a.sync.sync();
+        reject = true;
+        await expect(a.sync.remove("c")).rejects.toThrow("存储不可用");
+        reject = false;
+        await remote.api.sync("other", { metadata: { revision: 0, title: "新增对话" } });
+        await a.sync.sync();
+        expect(
+            a
+                .value()
+                .map((item) => item.id)
+                .sort(),
+        ).toEqual(["c", "other"]);
+        await a.remove("c");
+        await a.sync.sync();
+        expect(remote.rows.get("c")?.deleted).toBe(true);
+    });
+
+    test("删除对话与消息写入中保存新消息，重载后只移除目标并保留并发编辑", async () => {
+        const remote = server();
+        const started = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        let block = false;
+        const a = device(remote, [conversation("c"), conversation("d")], {
+            write: async () => {
+                if (!block) return;
+                block = false;
+                started.resolve();
+                await resume.promise;
+            },
+        });
+        await a.load();
+        await a.sync.sync();
+        block = true;
+        const deletion = Promise.all([a.sync.remove("d"), a.sync.removeMessages("c", ["m1"])]);
+        await started.promise;
+        const editing = a.save([conversation("d"), { ...conversation("c", [message("m1"), message("m2")]), title: "并发编辑" }]);
+        const syncing = a.sync.sync();
+        expect(remote.rows.get("c")?.messages[0].deleted).not.toBe(true);
+        expect(remote.rows.get("d")?.deleted).toBe(false);
+        resume.resolve();
+        await Promise.all([deletion, editing, syncing]);
+        const other = device(remote, [], { initial: a.disk() });
+        const reloaded = await other.load();
+        expect(reloaded.map((item) => item.id)).toEqual(["c"]);
+        expect(reloaded[0].messages.map((m) => m.id)).toEqual(["m2"]);
+        expect(reloaded[0].title).toBe("并发编辑");
+        expect(remote.rows.get("d")?.deleted).toBe(true);
+        expect(remote.rows.get("c")?.title).toBe("并发编辑");
+        expect(
+            remote.rows
+                .get("c")
+                ?.messages.filter((m) => !m.deleted)
+                .map((m) => m.id),
+        ).toEqual(["m2"]);
     });
 
     test("单条消息删除同步并阻止旧设备复活，保留同对话其他消息", async () => {

@@ -1,9 +1,11 @@
 import { useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { preload } from "react-dom";
 import { useTranslation } from "react-i18next";
 import otterTexture from "./assets/creation-hero-otter-texture.webp";
 
 export function CreationHeroStage({ isTyping, busy, canvasHome, hasViewSwitcher, trailingAction }: { isTyping: boolean; busy: boolean; canvasHome?: boolean; hasViewSwitcher?: boolean; trailingAction?: ReactNode }) {
+    preload(otterTexture, { as: "image", fetchPriority: "high" });
     const { t } = useTranslation();
     const uid = useId().replace(/:/g, "");
     const reducedMotion = useReducedMotion();

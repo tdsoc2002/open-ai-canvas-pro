@@ -133,7 +133,7 @@
 }
 .creation-hero-nebula {
     position: absolute;
-    inset: -28px -32px -18px;
+    inset: -28px calc(-1 * var(--space-4)) -18px;
     z-index: 0;
     overflow: hidden;
     pointer-events: none;

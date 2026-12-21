@@ -145,17 +145,41 @@ export class CreationHistorySync {
         this.publishStatus({ phase: this.deps.cloud ? "pending" : "local" });
         return this.persist();
     }
-    remove(id: string, remaining: CreationConversation[]) {
-        this.assertActive();
+    remove(id: string) {
         if (!id) throw new Error("缺少要删除的创作对话 ID");
-        if (!this.cache.deleted.includes(id)) this.cache.deleted.push(id);
-        return this.save(remaining);
+        return this.commitRemoval((cache) => ({
+            ...cache,
+            deleted: cache.deleted.includes(id) ? cache.deleted : [...cache.deleted, id],
+            conversations: cache.conversations.filter((item) => item.id !== id),
+        }));
     }
     removeMessages(id: string, messageIDs: string[]) {
+        const removed = Object.fromEntries(messageIDs.map((key) => [key, this.cache.bases[id]?.messages.find((m) => m.id === key)?.revision || 0]));
+        return this.commitRemoval((cache) => ({
+            ...cache,
+            removedMessages: Object.assign(Object.create(null), cache.removedMessages, { [id]: Object.assign(Object.create(null), cache.removedMessages[id], removed) }),
+            conversations: cache.conversations.map((c) => (c.id === id ? { ...c, messages: c.messages.filter((m) => !Object.hasOwn(removed, m.id)) } : c)),
+        }));
+    }
+    private commitRemoval(remove: (cache: Cache) => Cache) {
         this.assertActive();
-        const pending = (this.cache.removedMessages[id] ||= Object.create(null));
-        for (const messageID of messageIDs) pending[messageID] = this.cache.bases[id]?.messages.find((m) => m.id === messageID)?.revision || 0;
-        return this.save(this.cache.conversations.map((c) => (c.id === id ? { ...c, messages: c.messages.filter((m) => !messageIDs.includes(m.id)) } : c)));
+        const previous = this.writes;
+        const operation = previous
+            .catch(() => {})
+            .then(async () => {
+                this.assertActive();
+                // 本地写入成功前，删除指令不能进入同步队列。完成后只移除目标，保留等待期间的编辑。
+                await this.deps.write(this.serialize(remove(this.cache)));
+                this.assertActive();
+                this.cache = remove(this.cache);
+                if (this.running) this.again = true;
+                this.publishStatus({ phase: this.deps.cloud ? "pending" : "local" });
+            });
+        this.writes = operation;
+        return operation.catch((error) => {
+            if (this.writes === operation) this.writes = previous;
+            throw error;
+        });
     }
     private serialize(cache: Cache) {
         return JSON.stringify({ ...cache, conversations: persistableCreationConversations(cache.conversations), conflicts: cache.conflicts.map((item) => ({ ...item, local: persistableCreationConversations([item.local])[0] })) });

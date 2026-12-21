@@ -1701,12 +1701,14 @@ export default function CreatePage() {
             onOk: async () => {
                 try {
                     if (!session || session !== historySessionRef.current || scope !== getActiveUserScope()) throw new Error("账号已切换");
-                    const remaining = removeCreationConversationSnapshot(conversationsRef.current, conversation.id);
+                    const snapshot = conversationsRef.current;
+                    let remaining = removeCreationConversationSnapshot(snapshot, conversation.id);
+                    await session.remove(conversation.id);
+                    if (session !== historySessionRef.current || scope !== getActiveUserScope()) return;
+                    if (snapshot !== conversationsRef.current) remaining = conversationsRef.current.filter((item) => item.id !== conversation.id);
                     const sortedRemaining = [...remaining].sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt));
                     const fallback = sortedRemaining.find((item) => item.messages.length > 0) || sortedRemaining[0] || newConversation();
                     const next = remaining.length ? remaining : [fallback];
-                    await session.remove(conversation.id, next);
-                    if (session !== historySessionRef.current || scope !== getActiveUserScope()) return;
                     void session.sync();
                     conversationsRef.current = next;
                     setConversations(next);
@@ -1760,39 +1762,44 @@ export default function CreatePage() {
 
     const retryFailedMessage = async (item: CreationMessage, index: number) => {
         const previous = item.role === "assistant" ? activeConversation?.messages[index - 1] : item;
-        if (!previous?.content || busy) return;
+        const session = historySessionRef.current;
+        if (!previous?.content || busy || !activeConversation || !session) return;
         const retryOf = item.taskIds?.[0];
-        const restoreForRetry = () => {
-            followLatestMessageRef.current = true;
-            restoreMessageDraft(previous);
+        const lockKey = retryOf || item.id;
+        if (retryPreparingRef.current.has(lockKey)) return;
+        retryPreparingRef.current.add(lockKey);
+        const active = () => session === historySessionRef.current && activeConversation.id === activeIdRef.current;
+        let submitted = false;
+        try {
+            let context: CreationRetryContext | undefined;
+            if (retryOf) {
+                const runtime = await loadCreationRuntime();
+                const attemptGroupId = item.attemptGroupId || item.retryOf || retryOf;
+                context = {
+                    ...(await runtime.createGenerationRetryContext(retryOf, attemptGroupId)),
+                    ...(item.taskIds && item.taskIds.length > 1 ? { retryContextsByBatchIndex: await runtime.createGenerationBatchRetryContexts(item.taskIds, attemptGroupId) } : {}),
+                };
+            }
+            if (!active()) return;
             const removedIds = new Set([item.id, previous.id]);
-            if (activeConversation)
-                void historySessionRef.current?.removeMessages(activeConversation.id, [...removedIds]).catch((error: unknown) => setHistorySync({ phase: "error", message: error instanceof Error ? error.message : "本地删除记录保存失败" }));
+            await session.removeMessages(activeConversation.id, [...removedIds]);
+            if (session !== historySessionRef.current) return;
             updateActive((conversation) => {
                 const messages = conversation.messages.filter((message) => !removedIds.has(message.id));
                 const firstPrompt = messages.find((message) => message.role === "user")?.content.trim();
                 return { ...conversation, title: firstPrompt ? firstPrompt.slice(0, 24) : t("create.conversation.untitled"), updatedAt: new Date().toISOString(), messages };
             });
-        };
-        if (!retryOf) {
-            restoreForRetry();
-            return;
-        }
-        if (retryPreparingRef.current.has(retryOf)) return;
-        retryPreparingRef.current.add(retryOf);
-        try {
-            const runtime = await loadCreationRuntime();
-            const attemptGroupId = item.attemptGroupId || item.retryOf || retryOf;
-            const context: CreationRetryContext = {
-                ...(await runtime.createGenerationRetryContext(retryOf, attemptGroupId)),
-                ...(item.taskIds && item.taskIds.length > 1 ? { retryContextsByBatchIndex: await runtime.createGenerationBatchRetryContexts(item.taskIds, attemptGroupId) } : {}),
-            };
-            restoreForRetry();
-            pendingRetryRef.current = { context, lockKey: retryOf };
+            if (!active()) return;
+            followLatestMessageRef.current = true;
+            restoreMessageDraft(previous);
+            if (!context) return;
+            pendingRetryRef.current = { context, lockKey };
+            submitted = true;
             setRetrySequence((current) => current + 1);
         } catch (error) {
-            retryPreparingRef.current.delete(retryOf);
-            toast.error(generationErrorMessage(error));
+            if (active()) toast.error(generationErrorMessage(error));
+        } finally {
+            if (!submitted) retryPreparingRef.current.delete(lockKey);
         }
     };
 

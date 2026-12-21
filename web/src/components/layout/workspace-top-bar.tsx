@@ -55,7 +55,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
     return (
         <header className="app-workspace-topbar">
             <div className="app-workspace-topbar-start max-sm:!gap-1">
-                <div className="app-workspace-topbar-identity max-sm:!gap-0">
+                <div className="app-workspace-topbar-identity max-sm:shrink-0 max-sm:!gap-0">
                     <Link to="/" onClick={onNavigate} className="app-workspace-topbar-brand" aria-label={t("shell.brandHome", { brand: brandName })}>
                         <BrandLogoFrame className={cn("app-workspace-brand-mark grid shrink-0 place-items-center", !logoConfigured && "is-builtin")} logoClassName="size-5 object-contain" alt="" fallback={<BrandMark size={18} />} />
                         <span className="app-workspace-brand-wordmark truncate">{brandName}</span>
@@ -65,7 +65,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
                     </button>
                 </div>
                 {pageTitle ? (
-                    <div className="app-workspace-topbar-breadcrumb max-sm:shrink-0">
+                    <div className="app-workspace-topbar-breadcrumb">
                         <span className="truncate" aria-current="page">
                             {pageTitle}
                         </span>
@@ -79,7 +79,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar, onNavigate }: { 
                         {teamsEnabled && user ? (
                             <button type="button" className="app-workspace-topbar-credit-pill space-credit-pill" aria-haspopup="dialog" aria-label={spaceLabel} title={spaceLabel} onClick={openSpaceDirectory}>
                                 <BalanceMark aria-hidden />
-                                {teamId ? <span>{spaceTitle}</span> : null}
+                                {teamId ? <span className="max-sm:hidden">{spaceTitle}</span> : null}
                                 <strong>{spaceBalance}</strong>
                             </button>
                         ) : (

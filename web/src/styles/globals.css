@@ -25868,13 +25868,20 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
 }
 @media (max-width: 640px) {
     .app-user-workspace .app-workspace-topbar {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        flex-wrap: wrap;
         padding-block: var(--space-2);
         row-gap: var(--space-1);
     }
+    .app-user-workspace .app-workspace-topbar-start {
+        container: workspace-start / inline-size;
+        flex: 1 0 calc(2 * var(--button-height-sm) + var(--space-1));
+    }
+    @container workspace-start (max-width: 116px) {
+        .app-user-workspace .app-workspace-topbar-breadcrumb {
+            display: none;
+        }
+    }
     .app-user-workspace .app-workspace-topbar-actions {
-        grid-column: 2;
         margin-inline-start: auto;
         gap: var(--space-1);
     }
@@ -25883,7 +25890,7 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     }
     .app-user-workspace .app-workspace-topbar-extension {
         order: 1;
-        grid-column: 1 / -1;
+        flex-basis: 100%;
     }
     .app-user-workspace .app-workspace-topbar-extension:empty,
     .app-user-workspace .app-workspace-topbar-wallet + .app-workspace-topbar-utilities::before {
