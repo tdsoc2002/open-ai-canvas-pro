@@ -23,10 +23,6 @@ func keepVideoDraftReferences(input, completed map[string]any) {
 		frames.ReferenceImages = append(frames.ReferenceImages, providerMedia{ID: stringValue(image["id"]), Role: stringValue(image["role"])})
 	}
 	roles := protocolVideoImageRoles(frames)
-	if frames.videoOperation() == "first_last_frame" && len(roles) == 2 {
-		roles[0] = firstNonEmpty(roles[0], "first_frame")
-		roles[1] = firstNonEmpty(roles[1], "last_frame")
-	}
 	for _, key := range videoDraftReferenceKeys {
 		items, _ := input[key].([]any)
 		if len(items) == 0 {

@@ -281,6 +281,10 @@ func protocolVideoImageRoles(input canvasGenerationInput) []string {
 	for index, image := range input.ReferenceImages {
 		roles[index] = protocolReferenceRole(image.Role, "image", videoImageRoleOrDefault(input, image, fallbackRole))
 	}
+	if input.videoOperation() == "first_last_frame" && len(roles) == 2 {
+		roles[0] = firstNonEmpty(roles[0], "first_frame")
+		roles[1] = firstNonEmpty(roles[1], "last_frame")
+	}
 	return roles
 }
 

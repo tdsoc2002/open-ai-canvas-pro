@@ -152,6 +152,36 @@ func TestKlingSingleImageFollowsDeclaredCanvasMode(t *testing.T) {
 	}
 }
 
+func TestTDSeedanceFrameRolesMatchCanvasAdmission(t *testing.T) {
+	const provider = "tack2ai-seedance-25-td"
+	adapter := loadOfficialProtocolAdapterForTest(t, provider+".yingce-plugin")
+	for _, tc := range []struct{ left, right, wantLeft, wantRight string }{
+		{"", "", "first_frame", "last_frame"},
+		{"last_frame", "first_frame", "last_frame", "first_frame"},
+	} {
+		input := canvasGenerationInput{
+			Mode:     "video",
+			Config:   providerConfig{Model: "doubao-seedance-2-5-260628", InterfaceType: provider, VQuality: "720p"},
+			Metadata: map[string]any{"videoOperation": "first_last_frame"},
+			ReferenceImages: []providerMedia{
+				{URL: "https://example.com/a.jpg", Role: tc.left},
+				{URL: "https://example.com/b.jpg", Role: tc.right},
+			},
+		}
+		if issue := videoReferenceCombinationIssue(&VideoCapabilityConfig{}, input); issue != "" {
+			t.Fatal(issue)
+		}
+		request := protocolRequestFromInput(input)
+		spec, err := adapter.BuildCreate(t.Context(), protocol.RequestContext{Request: request})
+		if err != nil || protocolBodyObject(spec.Body)["mode"] != "first_last_frame" {
+			t.Fatalf("first/last mode lost for roles %q and %q: %v", tc.left, tc.right, err)
+		}
+		if request.Images[0].Role != tc.wantLeft || request.Images[1].Role != tc.wantRight {
+			t.Fatalf("unexpected frame roles: %q, %q", request.Images[0].Role, request.Images[1].Role)
+		}
+	}
+}
+
 func TestWanWorkbenchReferencesReachOfficialAdapter(t *testing.T) {
 	adapter := loadOfficialProtocolAdapterForTest(t, "dashscope-wan3-video.yingce-plugin")
 	input := canvasGenerationInput{

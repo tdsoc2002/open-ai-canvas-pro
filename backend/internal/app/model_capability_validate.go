@@ -463,10 +463,6 @@ func isSingleVideoEndFrame(operation string, roles []string, otherMedia int) boo
 func videoReferenceCombinationIssue(profile *VideoCapabilityConfig, input canvasGenerationInput) string {
 	operation := input.videoOperation()
 	roles := protocolVideoImageRoles(input)
-	if operation == "first_last_frame" && len(roles) == 2 {
-		roles[0] = firstNonEmpty(roles[0], "first_frame")
-		roles[1] = firstNonEmpty(roles[1], "last_frame")
-	}
 	var first, last, middle, ordinary int
 	for _, role := range roles {
 		switch role {
