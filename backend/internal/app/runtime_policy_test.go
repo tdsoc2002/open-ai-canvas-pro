@@ -257,6 +257,8 @@ func TestRuntimePolicySaveAndResetTakeEffectImmediately(t *testing.T) {
 	actor := &model.User{ID: "admin", Role: model.UserRoleAdmin}
 	policy := defaultRuntimePolicy()
 	policy.Task.ActiveTaskLimit = 17
+	policy.Request.CanvasWritePerMinute = 3
+	policy.Request.ResourceUploadPerMinute = 4
 	if _, err := svc.UpdateRuntimePolicySetting(actor, policy); err != nil {
 		t.Fatal(err)
 	}
@@ -264,12 +266,18 @@ func TestRuntimePolicySaveAndResetTakeEffectImmediately(t *testing.T) {
 	if err != nil || effective.Task.ActiveTaskLimit != 17 {
 		t.Fatalf("effective active task limit = %d, error = %v", effective.Task.ActiveTaskLimit, err)
 	}
+	if effective.Request.CanvasWritePerMinute != 3 || effective.Request.ResourceUploadPerMinute != 4 {
+		t.Fatalf("configured canvas/upload rates lost: %+v", effective.Request)
+	}
 	if _, err := svc.ResetRuntimePolicySetting(actor); err != nil {
 		t.Fatal(err)
 	}
 	effective, err = svc.RuntimePolicy()
 	if err != nil || effective.Task.ActiveTaskLimit != 16 {
 		t.Fatalf("reset active task limit = %d, error = %v", effective.Task.ActiveTaskLimit, err)
+	}
+	if effective.Request.CanvasWritePerMinute != 0 || effective.Request.ResourceUploadPerMinute != 0 {
+		t.Fatalf("default rates must be disabled: %+v", effective.Request)
 	}
 }
 

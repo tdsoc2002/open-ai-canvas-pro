@@ -24,9 +24,9 @@ type PolicySectionDefinition = {
 };
 
 const resourceFields: PolicyField[] = [
-    { group: "resource", name: "resourceUploadMB", label: "普通资源单文件", extra: "业务层单文件限制，0 表示关闭。系统仍受传输和临时文件预算约束。", unit: "MB", min: 0, max: 999 },
-    { group: "resource", name: "generatedFileMB", label: "单个生成资源", extra: "业务层生成文件限制，0 表示关闭。上游协议和系统响应预算仍然有效。", unit: "MB", min: 0, max: 999 },
-    { group: "resource", name: "dailyUploadMB", label: "每日上传总量", extra: "按 UTC 自然日统计，0 表示关闭业务层每日总量限制。", unit: "MB", min: 0, max: 999_999 },
+    { group: "resource", name: "resourceUploadMB", label: "普通资源单文件", extra: "普通和分片上传均须小于此值，0 表示关闭。", unit: "MiB", min: 0, max: 999 },
+    { group: "resource", name: "generatedFileMB", label: "单个生成资源", extra: "生成文件不得超过此值，0 表示关闭。仍受上游和系统响应预算约束。", unit: "MiB", min: 0, max: 999 },
+    { group: "resource", name: "dailyUploadMB", label: "每日上传总量", extra: "按 UTC 自然日统计，已用量与预留之和须小于此值，0 表示关闭。", unit: "MiB", min: 0, max: 999_999 },
     { group: "resource", name: "storedFileGB", label: "账号文件总量", extra: "资源文件与 Agent 会话附件合计。", unit: "GB", max: 999 },
     { group: "resource", name: "structuredDataMB", label: "结构化数据总量", extra: "仅计入画布和素材，0 表示关闭业务层容量限制。Agent 历史单独设置；MCP 配置与调用记录另有每账号 64 MiB 上限。", unit: "MB", min: 0, max: 999_999 },
     { group: "resource", name: "taskDataGB", label: "任务数据总量", extra: "任务历史、结果和上游请求日志合计，0 表示关闭业务层容量限制。", unit: "GB", min: 0, max: 999 },
@@ -112,18 +112,13 @@ const agentFields: PolicyField[] = [
 ];
 
 const rateFields: PolicyField[] = [
-    { group: "request", name: "taskCreatePerMinute", label: "任务创建", extra: "每账号每分钟允许创建的任务数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
-    { group: "request", name: "resourceUploadPerMinute", label: "资源上传", extra: "每账号每分钟上传资源的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
-    { group: "request", name: "resourceImportPerMinute", label: "资源导入", extra: "每账号每分钟导入远程资源的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
-    { group: "request", name: "assetWritePerMinute", label: "素材写入", extra: "每账号每分钟写入素材的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
-    { group: "request", name: "canvasWritePerMinute", label: "画布写入", extra: "每账号每分钟写入画布的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "resourceUploadPerMinute", label: "资源上传", extra: "每个空间每分钟普通上传与创建分片会话的总次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
+    { group: "request", name: "canvasWritePerMinute", label: "画布写入", extra: "每个空间每分钟提交画布操作的次数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
     { group: "request", name: "registerPerHour", label: "账号注册", extra: "每 IP 每小时允许的注册请求次数，包含失败尝试；多人共用网络时建议至少 30 次。", unit: "次/小时", max: 999_999 },
     { group: "request", name: "emailCodePerHour", label: "邮箱验证码", extra: "每 IP 每小时的验证码请求次数，建议至少 60 次；单邮箱另限每小时 10 次，发送后需间隔 60 秒。", unit: "次/小时", max: 999_999 },
     { group: "request", name: "loginIPPerTenMinutes", label: "登录 IP", extra: "每 IP 每 10 分钟允许登录的次数。", unit: "次/10分钟", max: 999_999 },
     { group: "request", name: "loginAccountPerTenMinutes", label: "登录账号组合", extra: "同一 IP 与账号组合每 10 分钟的登录次数。", unit: "次/10分钟", max: 999_999 },
-    { group: "request", name: "systemRelayPerMinute", label: "系统渠道中转", extra: "每账号每分钟使用系统渠道的请求数，0 表示关闭频控。", unit: "次/分钟", min: 0, max: 999_999 },
 ];
-
 const relayFields: PolicyField[] = [
     { group: "request", name: "systemRelayRequestMB", label: "系统渠道请求体", extra: "中转到系统渠道的请求体上限。", unit: "MB", max: 999 },
     { group: "request", name: "systemRelayResponseMB", label: "系统渠道响应体", extra: "系统渠道上游响应的读取上限。", unit: "MB", max: 999 },
@@ -634,7 +629,7 @@ function parseRuntimePolicySetting(value: RuntimePolicySetting): RuntimePolicySe
 
 function validatePolicyRelationships(value: RuntimePolicyDraft) {
     const accountCapacityMB = readDraftNumber(value, "resource", "storedFileGB") * 1024;
-    const oversized = resourceFields.slice(0, 3).find((field) => readPolicyValue(value, field) > accountCapacityMB);
+    const oversized = resourceFields.find((field) => (field.name === "resourceUploadMB" || field.name === "generatedFileMB") && readPolicyValue(value, field) > accountCapacityMB);
     return oversized ? `${oversized.label}不能大于账号文件总量` : "";
 }
 

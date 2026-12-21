@@ -410,10 +410,8 @@ func (s *Service) readRuntimePolicy() (*model.SystemSetting, RuntimePolicySettin
 
 func disableUserRateLimits(value *RuntimePolicySetting) {
 	value.Request.TaskCreatePerMinute = 0
-	value.Request.ResourceUploadPerMinute = 0
 	value.Request.ResourceImportPerMinute = 0
 	value.Request.AssetWritePerMinute = 0
-	value.Request.CanvasWritePerMinute = 0
 	value.Request.SystemRelayPerMinute = 0
 	value.Request.CustomRelayPerMinute = 0
 	value.Request.CustomRelayConcurrency = 0
