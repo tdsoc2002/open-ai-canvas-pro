@@ -6,6 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,6 +39,108 @@ func TestTack2AICatalogTargetIsLimitedToOfficialOpenAIOrigin(t *testing.T) {
 	}
 	if tack2aiCatalogTarget("https://ai.tack2ai.cn", "gemini") != "" {
 		t.Fatal("Gemini channel selected source-specific catalog")
+	}
+}
+
+func TestTack2AICatalogUsesMatchingDraftPlugin(t *testing.T) {
+	var item tack2aiCatalogModel
+	if err := json.Unmarshal([]byte(`{
+		"id":"doubao-seedance-2-5-260628","supported_endpoint_types":["openai-video"],
+		"x_td":{"contract_id":"td.video.v1","modalities":["video"],"inputs":{"images":{"max":2},"videos":{"max":1}},"parameters":{
+			"mode":{"values":["text_to_video","image_to_video","first_last_frame","multi_ref"]},"duration":{"min":4,"max":30},
+			"resolution":{"values":["480p","720p","1080p","4k"]},"ratio":{"values":["adaptive","1:1"]},
+			"parameters":{"properties":{"draft":{"type":"boolean"},"generate_audio":{"type":"boolean","default":true},"watermark":{"type":"boolean"},
+				"omni_reference_task_type":{"type":"string","values":["auto","reference","edit","extend"]}}}
+		}}
+	}`), &item); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
+	preview := func(expected string) tack2aiCatalogDraft {
+		t.Helper()
+		draft := svc.parseTack2AICatalog("channel", []tack2aiCatalogModel{item}).drafts[item.ID]
+		if draft.info.Protocol != expected || draft.info.UnavailableReason != "" {
+			t.Fatalf("expected %s, got %#v", expected, draft.info)
+		}
+		return draft
+	}
+	legacy := preview("tack2ai-video")
+	filename := tack2aiSeedanceTDProtocol + ".yingce-plugin"
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.pluginRuntime.install(data, filename); err != nil {
+		t.Fatal(err)
+	}
+	draft := preview(tack2aiSeedanceTDProtocol)
+	if draft.info.Fingerprint == legacy.info.Fingerprint {
+		t.Fatal("changing the active plugin did not invalidate the catalog preview")
+	}
+	config, err := DecodeModelCapabilityConfig(draft.config)
+	if err != nil || config == nil || config.Video == nil {
+		t.Fatalf("invalid video profile: %v", err)
+	}
+	video := config.Video
+	if video.Draft == nil || video.Draft.Resolution != "480p" || strings.Join(video.Draft.FinalResolutions, ",") != "1080p,4k" ||
+		!video.GenerateAudio.Supported || !video.GenerateAudio.Default || !video.Watermark.Supported {
+		t.Fatalf("lost draft or output options: %+v", video)
+	}
+	adapter, ok := svc.protocolRegistry().Resolve(tack2aiSeedanceTDProtocol)
+	if !ok {
+		t.Fatal("TD plugin missing")
+	}
+	for _, tc := range []struct{ operation, mode string }{{"first_last_frame", "first_last_frame"}, {"extend", "multi_ref"}} {
+		t.Run(tc.operation, func(t *testing.T) {
+			input := canvasGenerationInput{
+				Mode: "video", Prompt: "海边", VideoCapability: video,
+				Config:   providerConfig{Model: item.ID, InterfaceType: tack2aiSeedanceTDProtocol, VQuality: "480p", VideoSeconds: "5"},
+				Metadata: map[string]any{"videoOperation": tc.operation},
+			}
+			if tc.operation == "first_last_frame" {
+				input.ReferenceImages = []providerMedia{{URL: "https://example.com/a.jpg"}, {URL: "https://example.com/b.jpg"}}
+			} else {
+				input.ReferenceVideos = []providerMedia{{URL: "https://example.com/clip.mp4"}}
+			}
+			if err := validateVideoDraftTask(video, input, true); err != nil {
+				t.Fatal(err)
+			}
+			request := protocolRequestFromInput(input)
+			request.VideoDraft = &protocol.VideoDraftRequest{Create: true}
+			body := protocolBodyObject(tack2aiAuditCreate(t, adapter, request).Body)
+			parameters := protocolBodyObject(body["parameters"])
+			if body["mode"] != tc.mode || parameters["draft"] != true || tc.operation == "extend" && parameters["omni_reference_task_type"] != "extend" {
+				t.Fatalf("unexpected draft request: %#v", body)
+			}
+		})
+	}
+	if err := json.Unmarshal([]byte(`[{"when":{"parameter":"mode","equals":"multi_ref"},
+		"parameters":{"omni_reference_task_type":{"values":["auto","edit","reference"]}}}]`), &item.Contract.Conditions); err != nil {
+		t.Fatal(err)
+	}
+	limited, err := DecodeModelCapabilityConfig(preview(tack2aiSeedanceTDProtocol).config)
+	if err != nil || limited == nil || limited.Video == nil || slices.Contains(limited.Video.Operations, "extend") {
+		t.Fatalf("multi_ref limits ignored: %+v, %v", limited, err)
+	}
+	item.Contract.Conditions = nil
+	originalID := item.ID
+	item.ID = "another-video"
+	preview("tack2ai-video")
+	item.ID = originalID
+	options := item.Contract.Parameters["parameters"].Properties
+	toggle := options["draft"]
+	delete(options, "draft")
+	preview("tack2ai-video")
+	toggle.Values = []any{false}
+	options["draft"] = toggle
+	preview("tack2ai-video")
+	toggle.Values = nil
+	options["draft"] = toggle
+	if _, err := svc.pluginRuntime.setEnabled(tack2aiSeedanceTDProtocol, false); err != nil {
+		t.Fatal(err)
+	}
+	if disabled := preview("tack2ai-video"); disabled.info.Fingerprint != legacy.info.Fingerprint {
+		t.Fatal("disabling TD did not restore the generic plugin profile")
 	}
 }
 

@@ -22,7 +22,10 @@ import (
 	"yingce/backend/internal/protocol"
 )
 
-const tack2aiCatalogURL = "https://ai.tack2ai.cn/v1/catalog/models"
+const (
+	tack2aiCatalogURL         = "https://ai.tack2ai.cn/v1/catalog/models"
+	tack2aiSeedanceTDProtocol = "tack2ai-seedance-25-td"
+)
 
 type adminModelCatalog struct {
 	models []string
@@ -225,24 +228,27 @@ func (s *Service) parseTack2AICatalog(channelID string, items []tack2aiCatalogMo
 			draft.info.UnavailableReason = item.ToolError
 		} else if key := strings.TrimPrefix(id, "models/"); key == "" || key != strings.TrimSpace(key) || id != strings.TrimSpace(id) || len([]rune(id)) > 120 || strings.IndexFunc(id, unicode.IsControl) >= 0 {
 			draft.info.UnavailableReason = "模型标识不符合乐见画布配置约束"
-		} else if capability, protocolID, contract, err := tack2aiModelContract(item); err != nil {
+		} else if capability, protocolID, contract, err := tack2aiModelContract(item, registry); err != nil {
 			draft.info.UnavailableReason = err.Error()
 		} else {
-			draft.info.Capability, draft.info.Protocol = capability, protocolID
 			if contract.Image != nil && item.Contract != nil {
 				if adapter, ok := registry.Resolve(protocolID); ok {
 					addTack2AIImageOptions(contract.Image, item.Contract.Parameters, adapter.Metadata().ImageParameters)
 				}
 			}
 			if contract.Video != nil && item.Contract.ContractID == "td.video.v1" {
-				if adapter, ok := registry.Resolve(protocolID); ok && tack2aiCatalogVideoOutputs(adapter.Metadata()) {
-					parameters := item.Contract.Parameters["parameters"].Properties
+				parameters := item.Contract.Parameters["parameters"].Properties
+				if protocolID == tack2aiSeedanceTDProtocol {
+					_, contract.Video.GenerateAudio = tack2aiVideoOutputToggle(parameters, "generate_audio")
+					_, contract.Video.Watermark = tack2aiVideoOutputToggle(parameters, "watermark")
+				} else if adapter, ok := registry.Resolve(protocolID); ok && tack2aiCatalogVideoOutputs(adapter.Metadata()) {
 					audioField, audio := tack2aiVideoOutputToggle(parameters, "generate_audio", "audio")
 					watermarkField, watermark := tack2aiVideoOutputToggle(parameters, "watermark", "aigc_watermark")
 					contract.Video.Tack2AI.OutputParameters = &tack2aiVideoOutputParameters{Audio: audioField, Watermark: watermarkField}
 					contract.Video.GenerateAudio, contract.Video.Watermark = audio, watermark
 				}
 			}
+			draft.info.Capability, draft.info.Protocol = capability, protocolID
 			if err := validateGenerationInterfaceWithRegistry(registry, capability, protocolID); err != nil {
 				draft.info.UnavailableReason = "源点动力插件协议尚未安装或启用"
 			} else if normalized, err := NormalizeModelCapabilityConfigForModel(capability, protocolID, id, contract, registry); err != nil {
@@ -262,6 +268,20 @@ func (s *Service) parseTack2AICatalog(channelID string, items []tack2aiCatalogMo
 	return catalog
 }
 
+func tack2aiDraftPluginSupports(registry *protocol.Registry, modelID string, parameters map[string]tack2aiParameter) bool {
+	draft := parameters["draft"]
+	if string(draft.Type) != `"boolean"` || len(draft.Values) > 0 && !slices.Contains(draft.Values, true) {
+		return false
+	}
+	adapter, ok := registry.Get(tack2aiSeedanceTDProtocol)
+	if !ok {
+		return false
+	}
+	metadata := adapter.Metadata()
+	_, supported := metadata.VideoDrafts[modelID]
+	return supported && metadata.Enabled && metadata.UnavailableReason == ""
+}
+
 func tack2aiCatalogVideoOutputs(metadata protocol.Metadata) bool {
 	return slices.ContainsFunc(metadata.Parameters, func(parameter protocol.Parameter) bool {
 		return parameter.Name == "videoOutputParameters" && parameter.Mapping == "parameters"
@@ -278,7 +298,7 @@ func tack2aiVideoOutputToggle(parameters map[string]tack2aiParameter, fields ...
 	return "", VideoBooleanConfig{}
 }
 
-func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapabilityConfig, error) {
+func tack2aiModelContract(item tack2aiCatalogModel, registry *protocol.Registry) (string, string, *ModelCapabilityConfig, error) {
 	if item.ID == tack2aiKandinskyModel && len(item.Upscale) > 0 {
 		return "image", tack2aiImageUpscaleProtocol, tack2aiUpscaleCapability(item.Upscale), nil
 	}
@@ -329,7 +349,10 @@ func tack2aiModelContract(item tack2aiCatalogModel) (string, string, *ModelCapab
 		cfg.Video.Processing.MaxSourceSeconds = maxSeconds
 	case capability == "video" && has("openai-video") && (link == "" || link == "/v1/videos/{id}/content") && (c.Result.Resource == "" || c.Result.Resource == "video"):
 		id = "tack2ai-video"
-		cfg.Video, err = tack2aiVideoConfig(c)
+		if c.ContractID == "td.video.v1" && tack2aiDraftPluginSupports(registry, item.ID, p["parameters"].Properties) {
+			id = tack2aiSeedanceTDProtocol
+		}
+		cfg.Video, err = tack2aiVideoConfig(c, id)
 	case capability == "audio" && has("audio-tasks") && c.ContractID == "td.audio.v1" && slices.Contains(c.Operations, "audio_generation") &&
 		c.Result.Resource == "audio" && link == "/v1/tasks/{task_id}/artifacts/{key}/content":
 		id = tack2aiAudioTaskProtocol
@@ -463,7 +486,7 @@ func addTack2AIImageOptions(image *ImageCapabilityConfig, parameters map[string]
 	}
 }
 
-func tack2aiVideoConfig(c *tack2aiContract) (*VideoCapabilityConfig, error) {
+func tack2aiVideoConfig(c *tack2aiContract, protocolID string) (*VideoCapabilityConfig, error) {
 	p := c.Parameters
 	if !tack2aiRequiredParamsSupported(p, "model", "prompt", "duration", "ratio", "resolution", "mode", "input") ||
 		!tack2aiRequiredParamsSupported(p["parameters"].Properties) {
@@ -502,29 +525,34 @@ func tack2aiVideoConfig(c *tack2aiContract) (*VideoCapabilityConfig, error) {
 		return nil, errors.New("视频目录未声明可用固定时长")
 	}
 	modes := tack2aiStrings(p["mode"].Values)
+	contract, err := tack2aiVideoCapability(c, modes)
+	if err != nil {
+		return nil, err
+	}
+	seedanceTD := protocolID == tack2aiSeedanceTDProtocol
 	var operations []string
-	for _, op := range []string{"text_to_video", "image_to_video", "reference_to_video", "audio_to_video"} {
-		switch op {
-		case "image_to_video":
-			if slices.Contains(modes, op) || slices.Contains(modes, "first_last_frame") {
-				operations = append(operations, op)
-			}
-		case "reference_to_video", "audio_to_video":
-			if slices.Contains(modes, "multi_ref") && (op != "audio_to_video" || c.Inputs.Audios.Max > 0) {
-				operations = append(operations, op)
-			}
-		default:
-			if slices.Contains(modes, op) {
-				operations = append(operations, op)
-			}
+	if slices.Contains(modes, "text_to_video") {
+		operations = append(operations, "text_to_video")
+	}
+	// The generic plugin infers frame mode from image roles. TD exposes it as a separate operation.
+	frames := slices.Contains(modes, "first_last_frame")
+	if slices.Contains(modes, "image_to_video") || !seedanceTD && frames {
+		operations = append(operations, "image_to_video")
+	}
+	if seedanceTD && frames {
+		operations = append(operations, "first_last_frame")
+	}
+	if slices.Contains(modes, "multi_ref") {
+		operations = append(operations, "reference_to_video")
+		if c.Inputs.Audios.Max > 0 {
+			operations = append(operations, "audio_to_video")
+		}
+		if seedanceTD && c.Inputs.Videos.Max > 0 && tack2aiCatalogAllowsExtend(contract) {
+			operations = append(operations, "extend")
 		}
 	}
 	if len(operations) == 0 || p["resolution"].required() && len(p["resolution"].Values) == 0 || p["ratio"].required() && len(p["ratio"].Values) == 0 {
 		return nil, errors.New("视频目录缺少可用的生成模式或输出规格")
-	}
-	contract, err := tack2aiVideoCapability(c, modes)
-	if err != nil {
-		return nil, err
 	}
 	return &VideoCapabilityConfig{
 		References: VideoReferenceConfig{PromptMaxChars: tack2aiPromptLimit(p["prompt"]), MaxImages: c.Inputs.Images.Max, MaxVideos: c.Inputs.Videos.Max, MaxAudios: c.Inputs.Audios.Max, MaxTotalItems: c.References.Total},
@@ -533,6 +561,28 @@ func tack2aiVideoConfig(c *tack2aiContract) (*VideoCapabilityConfig, error) {
 		Resolutions: tack2aiStrings(p["resolution"].Values), DefaultResolution: tack2aiStringChoice(p["resolution"]),
 		Tack2AI: contract,
 	}, nil
+}
+
+func tack2aiCatalogAllowsExtend(contract *Tack2AIVideoCapability) bool {
+	if !slices.Contains(contract.OmniReferenceTaskTypes, "extend") {
+		return false
+	}
+	media := contract.Media["multi_ref"]
+	if media.Max != nil && *media.Max < 1 || slices.Contains(media.Forbidden, "video") ||
+		media.Allowed != nil && !slices.Contains(media.Allowed, "video") {
+		return false
+	}
+	selected := map[string]string{"mode": "multi_ref", "omni_reference_task_type": "extend"}
+	for _, condition := range contract.Conditions {
+		if !slices.Contains(condition.Values, selected[condition.Parameter]) {
+			continue
+		}
+		types := condition.Limits["omni_reference_task_type"].Values
+		if len(types) > 0 && !slices.Contains(types, "extend") || condition.MaxReferenceVideos != nil && *condition.MaxReferenceVideos == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func tack2aiAudioTaskConfig(c *tack2aiContract) (*AudioCapabilityConfig, error) {
