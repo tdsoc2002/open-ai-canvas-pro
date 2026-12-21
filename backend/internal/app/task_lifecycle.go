@@ -210,6 +210,7 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 	task.Stage = "任务已取消"
 	task.Error = "任务已取消"
 	task.CompletedAt = &now
+	task.LeaseOwner, task.LeaseExpiresAt, task.NextPollAt = "", nil, nil
 	task.CancellationSource, task.CancellationActorID, task.CancellationRequestedAt = intent.Source, intent.ActorID, &intent.RequestedAt
 	s.cancelActiveTask(task.ID)
 

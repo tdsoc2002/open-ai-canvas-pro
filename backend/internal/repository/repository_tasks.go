@@ -197,7 +197,12 @@ func (r *Repository) RenewTaskLease(id string, owner string, leaseDuration time.
 }
 
 func (r *Repository) UpdateTaskProviderState(id string, providerRequestID string, pollStage string, nextPollAt *time.Time) error {
-	updates := map[string]any{"poll_stage": pollStage, "next_poll_at": nextPollAt, "updated_at": time.Now()}
+	// 接单回执可能晚于任务终态，仍需保存上游 ID，但只有执行中的任务能安排下一轮生成回查。
+	updates := map[string]any{
+		"poll_stage":   pollStage,
+		"next_poll_at": gorm.Expr("CASE WHEN status = ? THEN ? ELSE next_poll_at END", model.TaskStatusRunning, nextPollAt),
+		"updated_at":   time.Now(),
+	}
 	if strings.TrimSpace(providerRequestID) != "" {
 		updates["provider_request_id"] = strings.TrimSpace(providerRequestID)
 	}
@@ -296,15 +301,17 @@ func (r *Repository) SaveTaskCompletion(task *model.Task, expected model.TaskSta
 // Registration and terminal success commit together; a failed asset write leaves
 // the task recoverable and never exposes a false success to the canvas.
 func (r *Repository) SaveTaskCompletionWithRegistration(task *model.Task, expected model.TaskStatus, results []model.Result, register func(*Repository) error) error {
-	return r.Transaction(func(repo *Repository) error {
+	// 用原租约校验写入权，只有结果登记与终态一起提交后才释放调用方的租约。
+	completed := *task
+	completed.LeaseOwner, completed.LeaseExpiresAt, completed.NextPollAt = "", nil, nil
+	err := r.Transaction(func(repo *Repository) error {
 		tx := repo.db
-		storedResultJSON := task.ResultJSON
 		query := taskLeaseWriter(tx.Model(&model.Task{}), task.LeaseOwner).
 			Where("id = ? AND status = ?", task.ID, expected)
 		if task.MediaRecoveryJSON != "" && expected == model.TaskStatusRunning {
 			query = query.Where("COALESCE(billing_order_id,'') = ? AND media_recovery_json = ?", task.BillingOrderID, task.MediaRecoveryJSON)
 		}
-		updated := query.Select("*").Omit("id", "created_at").Updates(task)
+		updated := query.Select("*").Omit("id", "created_at").Updates(&completed)
 		if updated.Error != nil {
 			return updated.Error
 		}
@@ -321,14 +328,19 @@ func (r *Repository) SaveTaskCompletionWithRegistration(task *model.Task, expect
 				return err
 			}
 			// 版本化资产绑定可能补充结果状态；与任务终态在同一事务保存。
-			if task.ResultJSON != storedResultJSON {
-				if err := tx.Model(&model.Task{}).Where("id = ?", task.ID).Update("result_json", task.ResultJSON).Error; err != nil {
+			if task.ResultJSON != completed.ResultJSON {
+				completed.ResultJSON = task.ResultJSON
+				if err := tx.Model(&model.Task{}).Where("id = ?", task.ID).Update("result_json", completed.ResultJSON).Error; err != nil {
 					return err
 				}
 			}
 		}
-		return repo.syncTaskResourceReferences(task, true)
+		return repo.syncTaskResourceReferences(&completed, true)
 	})
+	if err == nil {
+		*task = completed
+	}
+	return err
 }
 
 func (r *Repository) UpdateTaskTerminalState(id string, owner string, expected model.TaskStatus, status model.TaskStatus, stage string, errorText string, completedAt time.Time) (bool, error) {
@@ -336,7 +348,7 @@ func (r *Repository) UpdateTaskTerminalState(id string, owner string, expected m
 		Where("id = ? AND status = ?", id, expected).
 		Updates(map[string]any{
 			"status": status, "stage": stage, "error": errorText, "completed_at": &completedAt,
-			"lease_owner": "", "lease_expires_at": nil, "updated_at": completedAt,
+			"lease_owner": "", "lease_expires_at": nil, "next_poll_at": nil, "updated_at": completedAt,
 		})
 	return result.RowsAffected == 1, result.Error
 }
@@ -349,7 +361,7 @@ func (r *Repository) UpdateTaskTerminalDiagnostic(task *model.Task, completedAt 
 			"execution_diagnostic_json": task.ExecutionDiagnosticJSON,
 			"cancellation_source":       task.CancellationSource, "cancellation_actor_id": task.CancellationActorID,
 			"cancellation_requested_at": task.CancellationRequestedAt,
-			"lease_owner":               "", "lease_expires_at": nil, "updated_at": completedAt,
+			"lease_owner":               "", "lease_expires_at": nil, "next_poll_at": nil, "updated_at": completedAt,
 		})
 	return result.RowsAffected == 1, result.Error
 }
@@ -370,7 +382,7 @@ func (r *Repository) UpdateTaskExecutionDiagnostic(userID, taskID, diagnosticJSO
 func (r *Repository) CancelTaskIfStatus(userID string, id string, expected model.TaskStatus, now time.Time, intents ...model.TaskCancellationIntent) (bool, error) {
 	updates := map[string]any{
 		"status": model.TaskStatusCancelled, "stage": "任务已取消", "error": "任务已取消", "completed_at": &now,
-		"lease_owner": "", "lease_expires_at": nil, "updated_at": now,
+		"lease_owner": "", "lease_expires_at": nil, "next_poll_at": nil, "updated_at": now,
 	}
 	if len(intents) > 0 {
 		intent := intents[0]

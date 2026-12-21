@@ -100,7 +100,12 @@ func TestInternalCancellationStillCoordinatesSubmittedTask(t *testing.T) {
 	if err := db.AutoMigrate(&model.Task{}); err != nil {
 		t.Fatal(err)
 	}
-	task := model.Task{ID: "submitted-child", UserID: "user-1", Status: model.TaskStatusRunning, Stage: "上游生成中", ProviderRequestID: "provider-request-1"}
+	next := time.Now().Add(time.Minute)
+	task := model.Task{
+		ID: "submitted-child", UserID: "user-1", Status: model.TaskStatusRunning, Stage: "上游生成中",
+		ProviderRequestID: "provider-request-1", PollStage: "accepted", NextPollAt: &next,
+		LeaseOwner: "worker", LeaseExpiresAt: &next,
+	}
 	if err := db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +117,15 @@ func TestInternalCancellationStillCoordinatesSubmittedTask(t *testing.T) {
 	}
 	if cancelled.Status != model.TaskStatusCancelled || cancelled.CancellationSource != model.TaskCancellationParentFailed {
 		t.Fatalf("internal cancel = %+v", cancelled)
+	}
+	stored, err := svc.repo.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, terminal := range []*model.Task{cancelled, stored} {
+		if terminal.NextPollAt != nil || terminal.LeaseOwner != "" || terminal.LeaseExpiresAt != nil || terminal.ProviderRequestID != task.ProviderRequestID {
+			t.Errorf("cancelled task kept generation lease or lost receipt: %+v", terminal)
+		}
 	}
 }
 

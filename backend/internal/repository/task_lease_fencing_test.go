@@ -64,12 +64,106 @@ func TestTaskLeaseFencesExpiredAndReclaimedWriters(t *testing.T) {
 	if err := repo.UpdateTaskProgressForLease(current.ID, current.LeaseOwner, "current", 60); err != nil {
 		t.Fatal(err)
 	}
+	next := time.Now().Add(time.Minute)
+	current.ProviderRequestID, current.PollStage, current.NextPollAt = "provider-1", "accepted", &next
+	if err := repo.UpdateTaskProviderState(current.ID, current.ProviderRequestID, current.PollStage, current.NextPollAt); err != nil {
+		t.Fatal(err)
+	}
 	current.Status = model.TaskStatusSucceeded
+	registrationErr := errors.New("registration failed")
+	if err := repo.SaveTaskCompletionWithRegistration(current, model.TaskStatusRunning, nil, func(*Repository) error {
+		return registrationErr
+	}); !errors.Is(err, registrationErr) {
+		t.Fatalf("registration rollback: %v", err)
+	}
+	running, err := repo.Task(current.ID)
+	if err != nil || running.Status != model.TaskStatusRunning || running.LeaseOwner != "worker:attempt-b" || running.NextPollAt == nil || current.LeaseOwner != running.LeaseOwner {
+		t.Fatalf("rollback lost running lease: %v %v", running, err)
+	}
 	if err := repo.SaveTaskCompletion(current, model.TaskStatusRunning, []model.Result{{ID: "valid", TaskID: current.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := repo.Task(current.ID)
-	if err != nil || stored.Status != model.TaskStatusSucceeded || stored.LeaseOwner != current.LeaseOwner {
-		t.Fatalf("current completion: %v %v", stored, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range []*model.Task{current, stored} {
+		if task.Status != model.TaskStatusSucceeded || task.LeaseOwner != "" || task.LeaseExpiresAt != nil || task.NextPollAt != nil || task.ProviderRequestID != "provider-1" {
+			t.Fatalf("completion kept scheduler state or lost receipt: %+v", task)
+		}
+	}
+}
+
+func TestTaskLeaseTerminalStopsPolling(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	next := time.Now().Add(time.Minute)
+	for _, id := range []string{"failure", "diagnostic", "cancel"} {
+		task := model.Task{ID: id, UserID: "user", Status: model.TaskStatusRunning, LeaseOwner: "worker", LeaseExpiresAt: &next, NextPollAt: &next, ProviderRequestID: "provider-1"}
+		if err := db.Create(&task).Error; err != nil {
+			t.Fatal(err)
+		}
+		var updated bool
+		switch id {
+		case "failure":
+			updated, err = repo.UpdateTaskTerminalState(id, task.LeaseOwner, task.Status, model.TaskStatusFailed, "failed", "", time.Now())
+		case "diagnostic":
+			task.Status = model.TaskStatusFailed
+			updated, err = repo.UpdateTaskTerminalDiagnostic(&task, time.Now())
+		case "cancel":
+			updated, err = repo.CancelTaskIfStatus(task.UserID, id, task.Status, time.Now())
+		}
+		if err != nil || !updated {
+			t.Fatalf("%s terminal update: %v %v", id, updated, err)
+		}
+		stored, err := repo.Task(id)
+		if err != nil || stored.LeaseOwner != "" || stored.LeaseExpiresAt != nil || stored.NextPollAt != nil || stored.ProviderRequestID != "provider-1" {
+			t.Errorf("%s kept scheduler state or lost receipt: %+v %v", id, stored, err)
+		}
+	}
+}
+
+func TestLateProviderReceiptDoesNotRestartTerminalPolling(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	next := time.Now().Add(time.Minute)
+	for _, status := range []model.TaskStatus{model.TaskStatusSucceeded, model.TaskStatusFailed, model.TaskStatusCancelled} {
+		task := model.Task{ID: string(status), UserID: "user", Status: status}
+		if err := db.Create(&task).Error; err != nil {
+			t.Fatal(err)
+		}
+		if status == model.TaskStatusCancelled {
+			if err := repo.ClaimTaskProviderCancellation(task.UserID, task.ID, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := repo.UpdateTaskProviderState(task.ID, "receipt", "accepted", &next); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpdateTaskProviderState(task.ID, "", "poll", &next); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := repo.Task(task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stored.Status != status || stored.ProviderRequestID != "receipt" || stored.NextPollAt != nil {
+			t.Errorf("%s after late receipt: status=%s receipt=%q poll=%v", status, stored.Status, stored.ProviderRequestID, stored.NextPollAt)
+		}
+		if status == model.TaskStatusCancelled && (stored.ProviderCancelStatus != model.ProviderCancelStatusRequested || stored.ProviderCancelNextCheckAt == nil) {
+			t.Error("missing cancellation reconciliation")
+		}
 	}
 }
