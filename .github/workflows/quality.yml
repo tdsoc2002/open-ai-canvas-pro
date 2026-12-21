@@ -86,6 +86,15 @@ jobs:
       - name: Install Pi Agent runtime dependencies
         working-directory: backend/agent-runtime/pi
         run: npm ci --omit=dev --ignore-scripts
+      - name: Install FFmpeg for media tests
+        shell: bash
+        run: |
+          # 四个 app 分片验证视频归档，rest 验证音频审核。仅刷新 Ubuntu 源，避免无关第三方源阻断测试。
+          sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${sources[@]}" update -qq
+          sudo apt-get "${sources[@]}" install -y -qq --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Test Pi Agent runtime
         if: matrix.shard == 'rest'
         working-directory: backend/agent-runtime/pi
