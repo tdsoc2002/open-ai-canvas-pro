@@ -94,7 +94,7 @@ func (s *Service) MigrateLegacyStorage() (StorageMigrationSummary, error) {
 			}
 		}
 		if tasks[index].Status == "succeeded" {
-			compacted := publicTaskInputJSON(tasks[index].InputJSON)
+			compacted := projectTaskInputJSON(tasks[index].InputJSON, tasks[index].Type == "canvas_video")
 			if compacted != tasks[index].InputJSON {
 				tasks[index].InputJSON = compacted
 				changed = true

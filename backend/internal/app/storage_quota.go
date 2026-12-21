@@ -118,8 +118,8 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 		register = func(repo *repository.Repository) error { return repo.UpsertAsset(&asset) }
 		resultJSON = encoded
 	}
-	publicInputJSON := publicTaskInputJSON(task.InputJSON)
-	taskDelta := int64(len(resultJSON) + len(publicInputJSON) - len(task.ResultJSON) - len(task.InputJSON))
+	completedInputJSON := projectTaskInputJSON(task.InputJSON, task.Type == "canvas_video")
+	taskDelta := int64(len(resultJSON) + len(completedInputJSON) - len(task.ResultJSON) - len(task.InputJSON))
 
 	results := make([]model.Result, 0, 2)
 	structuredDelta := int64(0)
@@ -142,7 +142,7 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 	completed.Stage = "任务完成"
 	completed.Progress = 100
 	completed.ResultJSON = string(resultJSON)
-	completed.InputJSON = publicInputJSON
+	completed.InputJSON = completedInputJSON
 	completed.CompletedAt = ptr(time.Now())
 	delivery := newCanvasTaskDelivery(completed)
 	submission := canvasSubmissionFromInput(completed.InputJSON)

@@ -386,6 +386,10 @@ func taskForOutput(task model.Task) *model.Task {
 }
 
 func publicTaskInputJSON(raw string) string {
+	return projectTaskInputJSON(raw, false)
+}
+
+func projectTaskInputJSON(raw string, retainDraftReferences bool) string {
 	if strings.TrimSpace(raw) == "" {
 		return ""
 	}
@@ -404,6 +408,12 @@ func publicTaskInputJSON(raw string) string {
 		public["workbench"] = workbench
 	} else if parameters := publicTaskGenerationParameters(input); len(parameters) > 0 {
 		public["generationParameters"] = parameters
+	}
+	metadata, _ := input["metadata"].(map[string]any)
+	delete(metadata, "videoDraftRouteId")
+	delete(metadata, "videoDraftProviderTaskId")
+	if retainDraftReferences && input["mode"] == "video" && metadata["videoDraft"] == true {
+		keepVideoDraftReferences(input, public)
 	}
 	if len(public) == 0 {
 		return ""
