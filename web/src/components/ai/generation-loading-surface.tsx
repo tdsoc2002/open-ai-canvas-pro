@@ -37,33 +37,13 @@ export interface GenerationLoadingSurfaceProps {
     style?: CSSProperties;
 }
 
-export function GenerationLoadingSurface({
-    phase,
-    saving,
-    syncInterrupted = false,
-    title,
-    metas,
-    hint,
-    hintTitle,
-    diagnostic,
-    backdrop,
-    topLeft,
-    footer,
-    className,
-    style,
-}: GenerationLoadingSurfaceProps) {
+export function GenerationLoadingSurface({ phase, saving, syncInterrupted = false, title, metas, hint, hintTitle, diagnostic, backdrop, topLeft, footer, className, style }: GenerationLoadingSurfaceProps) {
     const uncertain = phase === "uncertain";
     const activeStep = generationLoadingStepIndex(phase);
     const metaItems = metas?.filter((item): item is string => Boolean(item)) ?? [];
 
     return (
-        <div
-            className={className ? `canvas-gen-state ${className}` : "canvas-gen-state"}
-            data-phase={phase}
-            data-saving={saving}
-            data-sync={syncInterrupted ? "interrupted" : undefined}
-            style={style}
-        >
+        <div className={className ? `canvas-gen-state ${className}` : "canvas-gen-state"} data-phase={phase} data-saving={saving} data-sync={syncInterrupted ? "interrupted" : undefined} style={style}>
             {topLeft}
             {uncertain ? (
                 <>
