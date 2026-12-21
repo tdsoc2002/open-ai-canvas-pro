@@ -5,14 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 type Tack2AIVideoCapability struct {
-	Modes            []string                          `json:"modes"`
-	Media            map[string]Tack2AIVideoMediaLimit `json:"media,omitempty"`
-	Conditions       []Tack2AIVideoCondition           `json:"conditions,omitempty"`
-	OutputParameters *tack2aiVideoOutputParameters     `json:"outputParameters,omitempty"`
+	Modes                  []string                          `json:"modes"`
+	Media                  map[string]Tack2AIVideoMediaLimit `json:"media,omitempty"`
+	Conditions             []Tack2AIVideoCondition           `json:"conditions,omitempty"`
+	OmniReferenceTaskTypes []string                          `json:"omniReferenceTaskTypes,omitempty"`
+	OutputParameters       *tack2aiVideoOutputParameters     `json:"outputParameters,omitempty"`
 }
 
 type tack2aiVideoOutputParameters struct {
@@ -29,9 +31,10 @@ type Tack2AIVideoMediaLimit struct {
 }
 
 type Tack2AIVideoCondition struct {
-	Parameter string                                `json:"parameter"`
-	Values    []string                              `json:"values"`
-	Limits    map[string]Tack2AIVideoParameterLimit `json:"limits"`
+	Parameter          string                                `json:"parameter"`
+	Values             []string                              `json:"values"`
+	Limits             map[string]Tack2AIVideoParameterLimit `json:"limits"`
+	MaxReferenceVideos *int                                  `json:"maxReferenceVideos,omitempty"`
 }
 
 type Tack2AIVideoParameterLimit struct {
@@ -42,6 +45,12 @@ type Tack2AIVideoParameterLimit struct {
 
 func tack2aiVideoCapability(c *tack2aiContract, modes []string) (*Tack2AIVideoCapability, error) {
 	v := &Tack2AIVideoCapability{Modes: modes, Media: c.Parameters["mode"].Media}
+	if option, ok := c.Parameters["parameters"].Properties["omni_reference_task_type"]; ok {
+		v.OmniReferenceTaskTypes = tack2aiStrings(option.Values)
+		if string(option.Type) != `"string"` || len(v.OmniReferenceTaskTypes) == 0 || len(v.OmniReferenceTaskTypes) != len(option.Values) {
+			return nil, errors.New("视频目录未声明可识别的参考任务类型")
+		}
+	}
 	for _, condition := range c.Conditions {
 		var param, equal string
 		var oneOf []string
@@ -49,7 +58,13 @@ func tack2aiVideoCapability(c *tack2aiContract, modes []string) (*Tack2AIVideoCa
 			(len(condition.When) != 2) {
 			return nil, errors.New("视频目录含无法识别的规格条件")
 		}
-		if raw := condition.When["equals"]; raw != nil {
+		if param == "duration" {
+			var seconds int
+			if json.Unmarshal(condition.When["equals"], &seconds) != nil || seconds < 1 {
+				return nil, errors.New("视频目录含无法识别的时长条件")
+			}
+			oneOf = []string{strconv.Itoa(seconds)}
+		} else if raw := condition.When["equals"]; raw != nil {
 			if json.Unmarshal(raw, &equal) != nil || equal == "" {
 				return nil, errors.New("视频目录含无法识别的规格条件")
 			}
@@ -57,10 +72,21 @@ func tack2aiVideoCapability(c *tack2aiContract, modes []string) (*Tack2AIVideoCa
 		} else if json.Unmarshal(condition.When["in"], &oneOf) != nil || len(oneOf) == 0 {
 			return nil, errors.New("视频目录含无法识别的规格条件")
 		}
-		if param != "mode" && param != "omni_reference_task_type" {
+		if param != "mode" && param != "omni_reference_task_type" && param != "duration" {
 			return nil, errors.New("视频目录含乐见画布无法约束的规格条件")
 		}
 		projected := Tack2AIVideoCondition{Parameter: param, Values: oneOf, Limits: map[string]Tack2AIVideoParameterLimit{}}
+		if media := condition.ReferenceMedia; media != nil {
+			var counts map[string]*int
+			if len(media) != 1 || json.Unmarshal(media["max_items_by_type"], &counts) != nil ||
+				len(counts) != 1 || counts["video"] == nil || *counts["video"] < 0 {
+				return nil, errors.New("视频目录含乐见画布无法约束的参考素材限制")
+			}
+			projected.MaxReferenceVideos = counts["video"]
+		}
+		if len(condition.Parameters) == 0 && projected.MaxReferenceVideos == nil {
+			return nil, errors.New("视频目录缺少可识别的条件限制")
+		}
 		for name, raw := range condition.Parameters {
 			var fields map[string]json.RawMessage
 			if json.Unmarshal(raw, &fields) != nil {
@@ -73,9 +99,14 @@ func tack2aiVideoCapability(c *tack2aiContract, modes []string) (*Tack2AIVideoCa
 					limit.Min != nil && *limit.Min < 1 || limit.Max != nil && *limit.Max < 1 {
 					return nil, errors.New("视频目录含乐见画布无法表达的时长限制")
 				}
-			case "ratio", "resolution":
+			case "ratio", "resolution", "omni_reference_task_type":
 				if len(fields) != 1 || json.Unmarshal(fields["values"], &limit.Values) != nil || len(limit.Values) == 0 {
-					return nil, errors.New("视频目录含乐见画布无法表达的画幅或分辨率限制")
+					return nil, errors.New("视频目录含乐见画布无法表达的规格选项限制")
+				}
+				if name == "omni_reference_task_type" && slices.ContainsFunc(limit.Values, func(value string) bool {
+					return !slices.Contains(v.OmniReferenceTaskTypes, value)
+				}) {
+					return nil, errors.New("视频目录含未声明的参考任务类型")
 				}
 			default:
 				return nil, errors.New("视频目录含乐见画布无法约束的条件参数")
@@ -148,6 +179,14 @@ func tack2aiVideoRatio(model, mode, ratio string) string {
 	return ratio
 }
 
+func tack2aiVideoReferenceTaskType(input canvasGenerationInput) (string, bool) {
+	options := protocolBodyObject(input.Metadata["providerOptions"])
+	wire := protocolBodyObject(options["tack2ai-video"])
+	raw, present := protocolBodyObject(wire["metadata"])["omni_reference_task_type"]
+	taskType, _ := raw.(string)
+	return taskType, present
+}
+
 func validateTack2AIVideoRequest(profile *VideoCapabilityConfig, input canvasGenerationInput, seconds int) error {
 	contract := profile.Tack2AI
 	if contract == nil {
@@ -201,15 +240,19 @@ func validateTack2AIVideoRequest(profile *VideoCapabilityConfig, input canvasGen
 	}
 	ratio := tack2aiVideoRatio(input.Config.Model, mode, firstNonEmpty(input.Config.Size, profile.DefaultRatio))
 	resolution := firstNonEmpty(videoResolutionNameRequest(profile, input.Config.VQuality), profile.DefaultResolution)
-	options, _ := input.Metadata["providerOptions"].(map[string]any)
-	wire, _ := options["tack2ai-video"].(map[string]any)
-	metadata, _ := wire["metadata"].(map[string]any)
-	actual := map[string]string{"mode": mode, "omni_reference_task_type": tack2aiDeclaredString(metadata["omni_reference_task_type"])}
+	taskType, explicit := tack2aiVideoReferenceTaskType(input)
+	if explicit && !slices.Contains(contract.OmniReferenceTaskTypes, taskType) {
+		return BadAuthRequest("源点动力模型不支持所选参考任务类型")
+	}
+	actual := map[string]string{"mode": mode, "duration": strconv.Itoa(seconds), "omni_reference_task_type": taskType}
 	for _, condition := range contract.Conditions {
 		if !slices.Contains(condition.Values, actual[condition.Parameter]) {
 			continue
 		}
-		for _, name := range []string{"duration", "ratio", "resolution"} {
+		if maxVideos := condition.MaxReferenceVideos; maxVideos != nil && len(input.ReferenceVideos) > *maxVideos {
+			return newModelCapabilityArgumentError("referenceNodeIds", "item_count", BadAuthRequest(fmt.Sprintf("源点动力当前视频规格最多支持 %d 段参考视频", *maxVideos)))
+		}
+		for _, name := range []string{"duration", "ratio", "resolution", "omni_reference_task_type"} {
 			limit := condition.Limits[name]
 			allowed := true
 			switch name {
@@ -219,6 +262,8 @@ func validateTack2AIVideoRequest(profile *VideoCapabilityConfig, input canvasGen
 				allowed = len(limit.Values) == 0 || slices.Contains(limit.Values, ratio)
 			case "resolution":
 				allowed = len(limit.Values) == 0 || slices.ContainsFunc(limit.Values, func(value string) bool { return strings.EqualFold(value, resolution) })
+			case "omni_reference_task_type":
+				allowed = !explicit || len(limit.Values) == 0 || slices.Contains(limit.Values, taskType)
 			}
 			if !allowed {
 				return BadAuthRequest(fmt.Sprintf("所选规格不符合源点动力当前视频模式（%s）的限制", name))

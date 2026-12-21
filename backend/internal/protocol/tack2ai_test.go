@@ -18,7 +18,7 @@ func TestTack2AIPackageOpenAIContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.2.0" || len(pkg.Manifest.Contributes.Providers) != 6 {
+	if pkg.Manifest.Metadata.ID != "tack2ai" || pkg.Manifest.Metadata.Version != "1.2.1" || len(pkg.Manifest.Contributes.Providers) != 6 {
 		t.Fatalf("unexpected plugin identity or provider count: %#v", pkg.Manifest.Metadata)
 	}
 	assertManifestContractMatchesPackage(t, "tack2ai.yingce-plugin", pkg.ManifestRaw, string(pkg.Files["docs/interface.md"]))
@@ -119,6 +119,8 @@ func TestTack2AIImageTierDoesNotReplacePixelContract(t *testing.T) {
 	}{
 		{name: "pixels", size: "1536x1024", params: map[string]any{"size": "1536x1024"}},
 		{name: "tier", size: "2K", ratio: "16:9", params: map[string]any{"imageResolution": "2K", "aspectRatio": "16:9"}},
+		{name: "tier-only", size: "1k", params: map[string]any{"imageResolution": "1k"}},
+		{name: "ratio-only", ratio: "1:1", params: map[string]any{"aspectRatio": "1:1"}},
 	} {
 		for _, edit := range []bool{false, true} {
 			request := GenerationRequest{Capability: CapabilityImage, Model: "fresh-image/" + tc.name, Prompt: "海边", ImageParameters: tc.params}
@@ -131,9 +133,19 @@ func TestTack2AIImageTierDoesNotReplacePixelContract(t *testing.T) {
 			}
 			body := manifestTestBody(t, spec)
 			ratio, hasRatio := body["aspect_ratio"]
-			if body["model"] != request.Model || body["size"] != tc.size || hasRatio != (tc.ratio != "") || hasRatio && ratio != tc.ratio {
+			size, hasSize := body["size"]
+			if body["model"] != request.Model || hasSize != (tc.size != "") || hasSize && size != tc.size || hasRatio != (tc.ratio != "") || hasRatio && ratio != tc.ratio {
 				t.Fatalf("%s edit=%v: %#v", tc.name, edit, body)
 			}
+		}
+	}
+	for _, params := range []map[string]any{
+		{"imageResolution": "1K", "size": "1024x1024"},
+		{"aspectRatio": "16:9", "size": "1024x1024"},
+	} {
+		request := GenerationRequest{Capability: CapabilityImage, Model: "mixed", Prompt: "海边", ImageParameters: params}
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+			t.Errorf("mixed image parameters accepted: %v", params)
 		}
 	}
 }

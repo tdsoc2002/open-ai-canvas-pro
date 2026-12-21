@@ -2,7 +2,7 @@
 
 ## 插件身份与配置
 
-- 插件 ID `tack2ai`，版本 `1.2.0`，清单 `yingce.plugin/v2`。
+- 插件 ID `tack2ai`，版本 `1.2.1`，清单 `yingce.plugin/v2`。
 - `apiKey`：必填 secret，由渠道保存，宿主以 `Authorization: Bearer ...` 注入；包中没有凭据。
 - 默认地址：`https://ai.tack2ai.cn`。地址填站点根地址或 `/v1` 均使用宿主路径拼接规则；不包含查询参数密钥。
 - `tack2ai-chat`、`tack2ai-image`、`tack2ai-video`、`tack2ai-audio` 提供生成协议。`tack2ai-image-upscale` 和 `tack2ai-video-upscale` 用于画布和系统渠道。
@@ -23,7 +23,7 @@
 - 无参考图：`POST /v1/images/generations`，JSON。
 - 有参考图：`POST /v1/images/edits`，multipart；一张普通图为 `image`，多张为 `image[]`，mask 单独上传。不手动填写 boundary。
 - 通用字段：`model`、非空 `prompt`、`n`、`size`、`quality`；默认单张。网关绝对数量上限 128，真实单次张数与参考上限另由模型能力限制。
-- 像素合同保留宿主 `size`（绑定 `aspectRatio`、编码 `pixels`），网关只接收正整数 `宽x高` 或省略 `size`。档位合同显式启用 `imageResolution`（网关 `size`，原样发送）与独立 `aspectRatio`（网关 `aspect_ratio`），关闭原像素 `size`；两种编码不能混用。档位及比例默认不启用，也不按模型名称猜测。JSON 和 multipart 使用同一合同。
+- 像素合同保留宿主 `size`（绑定 `aspectRatio`、编码 `pixels`），网关只接收正整数 `宽x高` 或省略 `size`。关闭像素尺寸后，可按模型目录单独或同时启用 `imageResolution`（原样发送到网关 `size`）和 `aspectRatio`（网关 `aspect_ratio`）。档位及比例默认不启用，也不按模型名称猜测。JSON 和 multipart 使用同一合同。
 - `quality` 按模型配置，空值/auto 不强制提交。
 - `providerOptions.tack2ai-image.response_format` 可显式设置网关支持的响应格式。不默认附加供应商私有字段或强迫使用未定价 quality=auto。
 - 响应完整读取 `data[]`：`url` 或 `b64_json`，支持上游提供的 `output_format` / `mime_type` 提示。缺少提示的裸 Base64 按已有宿主默认 PNG 处理；若模型实际格式不同，应使用 URL 响应或由网关返回格式提示。
@@ -103,7 +103,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai",
   "name": "源点动力",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "源点动力 / 乐见画布",
   "description": "通过源点动力生成文字、图片、视频和语音，并处理图片和视频超分任务。",
   "permissions": [
@@ -676,13 +676,18 @@
               "$omitEmpty": {
                 "$if": {
                   "condition": {
-                    "$ne": [
+                    "$in": [
                       {
-                        "$trim": {
-                          "$ref": "request.providerOptions.tack2ai-image.aspectRatio"
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.aspectRatio"
+                          }
                         }
                       },
-                      ""
+                      [
+                        "",
+                        "auto"
+                      ]
                     ]
                   },
                   "then": {
@@ -691,28 +696,8 @@
                     }
                   },
                   "else": {
-                    "$if": {
-                      "condition": {
-                        "$in": [
-                          {
-                            "$lower": {
-                              "$trim": {
-                                "$ref": "request.aspectRatio"
-                              }
-                            }
-                          },
-                          [
-                            "",
-                            "auto"
-                          ]
-                        ]
-                      },
-                      "then": null,
-                      "else": {
-                        "$trim": {
-                          "$ref": "request.aspectRatio"
-                        }
-                      }
+                    "$trim": {
+                      "$ref": "request.aspectRatio"
                     }
                   }
                 }
@@ -858,21 +843,19 @@
             "assert": {
               "$or": [
                 {
-                  "$not": {
-                    "$ne": [
-                      {
-                        "$trim": {
-                          "$ref": "request.providerOptions.tack2ai-image.aspectRatio"
-                        }
-                      },
-                      ""
-                    ]
-                  }
-                },
-                {
                   "$and": [
                     {
-                      "$ne": [
+                      "$eq": [
+                        {
+                          "$trim": {
+                            "$ref": "request.providerOptions.tack2ai-image.aspectRatio"
+                          }
+                        },
+                        ""
+                      ]
+                    },
+                    {
+                      "$eq": [
                         {
                           "$trim": {
                             "$ref": "request.resolution"
@@ -880,27 +863,27 @@
                         },
                         ""
                       ]
-                    },
-                    {
-                      "$in": [
-                        {
-                          "$lower": {
-                            "$trim": {
-                              "$ref": "request.aspectRatio"
-                            }
-                          }
-                        },
-                        [
-                          "",
-                          "auto"
-                        ]
-                      ]
                     }
+                  ]
+                },
+                {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$ref": "request.aspectRatio"
+                        }
+                      }
+                    },
+                    [
+                      "",
+                      "auto"
+                    ]
                   ]
                 }
               ]
             },
-            "message": "源点动力图片档位与独立宽高比必须搭配使用，不能与像素尺寸同时设置"
+            "message": "源点动力图片的分辨率档位或独立宽高比不能与像素尺寸同时设置"
           },
           {
             "assert": {

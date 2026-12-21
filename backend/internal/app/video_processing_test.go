@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -151,6 +152,47 @@ func TestTencentEraseQuoteUsesMeasuredSource(t *testing.T) {
 		if err != nil || q.AmountMicrocredits != tc.price || q.Estimated {
 			t.Fatalf("%dx%d: quote = %+v, err = %v", tc.width, tc.height, q, err)
 		}
+		preparation := &creationTaskPreparation{}
+		task, err := svc.CreateTask(admin.ID, CreateTaskRequest{
+			Type: "canvas_video", Operation: VideoProcessingOperationEraseSubtitles, creationPrepare: preparation,
+			Input: map[string]any{
+				"mode":            "video",
+				"config":          map[string]any{"channelId": channel.ID, "model": req.ModelKey, "videoSeconds": "99", "vquality": "720p"},
+				"referenceVideos": []any{map[string]any{"storageKey": "resource:" + quoteReq.SourceVideoResourceID}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("%dx%d: task admission: %v", tc.width, tc.height, err)
+		}
+		var input canvasGenerationInput
+		if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
+			t.Fatal(err)
+		}
+		if input.Config.VideoSeconds != "1" || preparation.Order == nil || preparation.Order.AmountMicrocredits != q.AmountMicrocredits {
+			t.Fatalf("%dx%d: admitted task does not match measured duration and quote", tc.width, tc.height)
+		}
+	}
+}
+
+func TestSystemVideoTaskAcceptsNumericDurationAndBooleanAudio(t *testing.T) {
+	svc, _, args := agentMediaFixture(t)
+	task, err := svc.CreateTask("user", CreateTaskRequest{
+		Type: "canvas_video", Operation: "text_to_video", Prompt: "山水", creationPrepare: &creationTaskPreparation{},
+		Input: map[string]any{
+			"mode":              "video",
+			"config":            map[string]any{"channelId": args.ChannelID, "model": args.ChannelModelKey, "videoSeconds": "8", "videoGenerateAudio": "false"},
+			"capabilityOptions": map[string]any{"videoSeconds": 5, "videoGenerateAudio": true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input canvasGenerationInput
+	if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
+		t.Fatal(err)
+	}
+	if input.Config.VideoSeconds != "5" || input.Config.VideoGenerateAudio != "true" {
+		t.Fatalf("duration = %q, audio = %q", input.Config.VideoSeconds, input.Config.VideoGenerateAudio)
 	}
 }
 

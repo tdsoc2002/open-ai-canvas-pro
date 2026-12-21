@@ -1,16 +1,13 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
-	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
 )
 
@@ -20,14 +17,10 @@ const (
 	tack2aiUpscaleMaxBytes      = 6 << 20
 )
 
-func fetchTack2AIUpscaleOffer(ctx context.Context, channel *model.ModelChannel) ([]any, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://ai.tack2ai.cn/v1/tools/models", nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(channel.APIKey))
-	req.Header.Set("Accept", "application/json")
-	ApplyDefaultOutboundHeaders(req)
+func fetchTack2AIUpscaleOffer(catalogRequest *http.Request) ([]any, error) {
+	// 媒体工具目录与模型目录使用同一个已校验的源和鉴权。
+	req := catalogRequest.Clone(catalogRequest.Context())
+	req.URL.Path = "/v1/tools/models"
 	resp, err := CustomRelayHTTPClient(20 * time.Second).Do(req)
 	if err != nil {
 		return nil, errors.New("读取源点动力媒体工具目录失败")

@@ -95,6 +95,9 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			if fields := contract.OutputParameters; fields != nil {
 				request.Extra["tack2aiVideoOutputParameters"] = map[string]any{"audio": fields.Audio, "watermark": fields.Watermark}
 			}
+			if taskType, present := tack2aiVideoReferenceTaskType(input); present && len(contract.OmniReferenceTaskTypes) > 0 {
+				request.Extra["tack2aiOmniReferenceTaskType"] = taskType
+			}
 		}
 	}
 	for _, message := range input.TextHistory {

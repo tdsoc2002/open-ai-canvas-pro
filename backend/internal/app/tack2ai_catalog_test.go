@@ -252,6 +252,127 @@ func TestTack2AICatalogChecksVideoModesBeforeCreate(t *testing.T) {
 	}
 }
 
+func TestTack2AICatalogVideoReferenceConditions(t *testing.T) {
+	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
+	adapter, ok := svc.protocolRegistry().Resolve("tack2ai-video")
+	if !ok {
+		t.Fatal("plugin adapter did not load")
+	}
+	const raw = `{"id":"conditional","supported_endpoint_types":["openai-video"],"x_td":{
+		"contract_id":"td.video.v1","modalities":["video"],"inputs":{"videos":{"max":3}},
+		"parameters":{"duration":{"min":4,"max":15,"default":5},"resolution":{"values":["720p"]},
+			"ratio":{"values":["adaptive","16:9"]},"mode":{"values":["text_to_video","multi_ref"]},
+			"parameters":{"properties":{"omni_reference_task_type":{"type":"string","values":["auto","edit","extend","reference"]}}}},
+		"parameter_conditions":[
+			{"when":{"parameter":"duration","equals":4},"reference_media":{"max_items_by_type":{"video":0}}},
+			{"when":{"parameter":"mode","equals":"multi_ref"},"parameters":{"omni_reference_task_type":{"values":["auto","edit","reference"]}}},
+			{"when":{"parameter":"mode","in":["text_to_video"]},"parameters":{"omni_reference_task_type":{"values":["auto"]}}},
+			{"when":{"parameter":"omni_reference_task_type","equals":"edit"},"parameters":{"ratio":{"values":["adaptive"]}}}
+		]}}`
+	parse := func(data string) tack2aiCatalogDraft {
+		t.Helper()
+		var item tack2aiCatalogModel
+		if err := json.Unmarshal([]byte(data), &item); err != nil {
+			t.Fatal(err)
+		}
+		return svc.parseTack2AICatalog("channel", []tack2aiCatalogModel{item}).drafts[item.ID]
+	}
+	draft := parse(raw)
+	cfg, err := DecodeModelCapabilityConfig(draft.config)
+	if err != nil || cfg == nil || cfg.Video == nil {
+		t.Fatalf("profile = %v: %s", err, draft.info.UnavailableReason)
+	}
+	for _, tc := range []struct {
+		name, seconds, ratio string
+		taskType             any
+		video, allowed       bool
+	}{
+		{"text-four", "4", "16:9", nil, false, true},
+		{"reference-four", "4", "16:9", nil, true, false},
+		{"reference-five", "5", "16:9", nil, true, true},
+		{"reference-explicit", "5", "16:9", "reference", true, true},
+		{"edit", "5", "adaptive", "edit", true, true},
+		{"edit-wrong-ratio", "5", "16:9", "edit", true, false},
+		{"text-edit", "5", "adaptive", "edit", false, false},
+		{"unsupported-extend", "5", "adaptive", "extend", true, false},
+		{"invalid-task-type", "5", "adaptive", true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			options := map[string]any{}
+			if tc.taskType != nil {
+				options["omni_reference_task_type"] = tc.taskType
+			}
+			input := canvasGenerationInput{
+				Mode: "video", Prompt: "海边", VideoCapability: cfg.Video,
+				Config:   providerConfig{ChannelID: "channel", Model: draft.info.ID, InterfaceType: draft.info.Protocol, Size: tc.ratio, VQuality: "720p", VideoSeconds: tc.seconds},
+				Metadata: map[string]any{"providerOptions": map[string]any{"tack2ai-video": map[string]any{"metadata": options}}},
+			}
+			if tc.video {
+				input.Metadata["videoEditOperation"] = "reference_to_video"
+				input.ReferenceVideos = []providerMedia{{URL: "https://example.com/reference.mp4"}}
+			}
+			err := validateVideoTask(cfg.Video, input)
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed = %v, got %v", tc.allowed, err)
+			}
+			if tc.allowed {
+				spec := tack2aiAuditCreate(t, adapter, protocolRequestFromInput(input))
+				if got := protocolBodyObject(protocolBodyObject(spec.Body)["parameters"])["omni_reference_task_type"]; got != tc.taskType {
+					t.Fatalf("task type = %v, want %v", got, tc.taskType)
+				}
+			}
+		})
+	}
+	for _, invalid := range []string{
+		strings.Replace(raw, `"equals":4`, `"equals":4.5`, 1),
+		strings.Replace(raw, `"video":0`, `"video":-1`, 1),
+		strings.Replace(raw, `"video":0`, `"video":0,"unhandled":1`, 1),
+		strings.Replace(raw, `"max_items_by_type"`, `"unknown_limit"`, 1),
+		strings.Replace(raw, `"omni_reference_task_type":{"values"`, `"unknown_option":{"values"`, 1),
+	} {
+		if rejected := parse(invalid); rejected.info.UnavailableReason == "" || rejected.config != "" {
+			t.Fatalf("unrepresentable condition imported: %s", invalid)
+		}
+	}
+}
+
+func TestTack2AISystemVideoDraftContract(t *testing.T) {
+	request := protocol.GenerationRequest{
+		Model: "doubao-seedance-2-5-260628", Prompt: "海边", Duration: 5, Resolution: "480p",
+		VideoDraft: &protocol.VideoDraftRequest{Create: true},
+	}
+	spec := protocol.RequestSpec{
+		Path: "/v1/videos", Headers: map[string]string{"X-TD-Contract": "td.video.v1"},
+		Body: map[string]any{"model": request.Model, "prompt": request.Prompt, "parameters": map[string]any{"draft": true}},
+	}
+	if err := applyTack2AIVideoV1Contract(&spec, request, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := protocolBodyObject(protocolBodyObject(spec.Body)["parameters"])["draft"]; got != true {
+		t.Fatalf("draft = %v", got)
+	}
+	request.VideoDraft = nil
+	if err := applyTack2AIVideoV1Contract(&spec, request, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, present := protocolBodyObject(protocolBodyObject(spec.Body)["parameters"])["draft"]; present {
+		t.Fatal("plugin parameters alone enabled draft creation")
+	}
+	request.VideoDraft = &protocol.VideoDraftRequest{TaskID: "draft-id"}
+	request.Resolution = "1080p"
+	spec.Body = map[string]any{"model": request.Model, "draft_task_id": "draft-id", "resolution": request.Resolution}
+	if err := applyTack2AIVideoV1Contract(&spec, request, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if body := protocolBodyObject(spec.Body); len(body) != 3 || body["draft_task_id"] != "draft-id" || body["resolution"] != "1080p" {
+		t.Fatalf("unexpected draft upgrade: %#v", body)
+	}
+	request.VideoDraft.TaskID = "other-id"
+	if err := applyTack2AIVideoV1Contract(&spec, request, false, false); err == nil {
+		t.Fatal("mismatched draft task ID was accepted")
+	}
+}
+
 func TestTack2AICatalogUsesDeclaredSpeechReferenceLimits(t *testing.T) {
 	svc := &Service{pluginRuntime: tack2aiTestRuntime(t)}
 	var item tack2aiCatalogModel
@@ -303,12 +424,22 @@ func TestTack2AICatalogImportsValidatedModelsWithoutOverwriting(t *testing.T) {
 	svc.pluginRuntime = tack2aiTestRuntime(t)
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	body, status := tack2aiNewModels, http.StatusOK
+	toolStatus := http.StatusOK
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/v1/catalog/models" || r.Header.Get("Authorization") != "Bearer test-only-key" {
+		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer test-only-key" {
 			t.Errorf("unexpected metadata request: %s %s", r.Method, r.URL.Path)
 		}
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
+		switch r.URL.Path {
+		case "/v1/catalog/models":
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		case "/v1/tools/models":
+			w.WriteHeader(toolStatus)
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"tool":"kandinsky-image-upscale","prices":[{"version":"2x"},{"version":"4x"}]}]}`))
+		default:
+			t.Errorf("unexpected metadata path: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
 	}))
 	defer upstream.Close()
 	channel := model.ModelChannel{ID: "catalog-channel", Scope: model.ChannelScopeSystem, BaseURL: "https://ai.tack2ai.cn", APIKey: "test-only-key"}
@@ -328,6 +459,7 @@ func TestTack2AICatalogImportsValidatedModelsWithoutOverwriting(t *testing.T) {
 	for id, protocol := range map[string]string{
 		"models/Brand New Image": "tack2ai-image", "future-tier-image": "tack2ai-image", "future-movie": "tack2ai-video",
 		"future-speech": "tack2ai-audio", "future-chat": "tack2ai-chat",
+		tack2aiKandinskyModel: tack2aiImageUpscaleProtocol,
 	} {
 		draft := catalog.drafts[id]
 		if draft.info.Protocol != protocol || draft.info.Fingerprint == "" || draft.info.UnavailableReason != "" {
@@ -386,6 +518,15 @@ func TestTack2AICatalogImportsValidatedModelsWithoutOverwriting(t *testing.T) {
 	var still model.ChannelModel
 	if err := db.First(&still, "id = ?", first.ID).Error; err != nil || !still.Enabled || !still.PriceConfigured || still.UnitPriceMicrocredits != 73 || still.CapabilityConfigJSON != first.CapabilityConfigJSON {
 		t.Fatalf("existing row was changed: %#v, %v", still, err)
+	}
+	toolStatus = http.StatusForbidden
+	restricted, err := fetch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := restricted.drafts[tack2aiKandinskyModel]
+	if tool.info.UnavailableReason != "源点动力媒体工具目录请求失败（HTTP 403）" || tool.config != "" || tool.info.Fingerprint != "" || restricted.drafts["future-movie"].info.Fingerprint == "" {
+		t.Fatalf("unexpected restricted tool preview: %#v", tool.info)
 	}
 	status = http.StatusUnauthorized
 	_, err = fetch()

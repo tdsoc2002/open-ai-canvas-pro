@@ -81,8 +81,9 @@ type tack2aiContract struct {
 	} `json:"result"`
 	Parameters map[string]tack2aiParameter `json:"parameters"`
 	Conditions []struct {
-		When       map[string]json.RawMessage `json:"when"`
-		Parameters map[string]json.RawMessage `json:"parameters"`
+		When           map[string]json.RawMessage `json:"when"`
+		Parameters     map[string]json.RawMessage `json:"parameters"`
+		ReferenceMedia map[string]json.RawMessage `json:"reference_media,omitempty"`
 	} `json:"parameter_conditions"`
 }
 
@@ -175,7 +176,7 @@ func (s *Service) fetchTack2AICatalog(ctx context.Context, channel *model.ModelC
 		items = append(items, item)
 	}
 	if s.validateGenerationInterface("image", tack2aiImageUpscaleProtocol) == nil {
-		multiples, toolErr := fetchTack2AIUpscaleOffer(ctx, channel)
+		multiples, toolErr := fetchTack2AIUpscaleOffer(req)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

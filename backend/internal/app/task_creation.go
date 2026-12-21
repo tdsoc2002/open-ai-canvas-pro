@@ -687,7 +687,7 @@ func (s *Service) resolveSystemChannelModelSelectionWithModel(access *userGroupA
 		for key, value := range options {
 			canonical := canonicalModelOptionName(channelModel.Capability, key)
 			if isCapabilityOptionFor(channelModel.Capability, canonical) {
-				nextConfig[canonical] = value
+				nextConfig[canonical] = providerConfigOptionValue(value)
 			}
 		}
 	}
