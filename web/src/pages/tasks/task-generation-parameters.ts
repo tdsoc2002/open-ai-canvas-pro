@@ -147,7 +147,7 @@ export function taskGenerationParameters(inputJson: string | undefined, kind: Ta
     if (extras.length) result.extras = extras;
     if ((kind !== "image" && kind !== "video") || (result.unavailable && !Object.keys(values).length)) return result;
     const size = token(values.size ?? values.ratio);
-    const ratio = ratioLabel(token(values.aspect_ratio), kind) ?? ratioLabel(size, kind);
+    const ratio = ratioLabel(token(values.aspect_ratio ?? values.aspectRatio), kind) ?? ratioLabel(size, kind);
     const savedResolution = token(kind === "video" ? (values.vquality ?? values.resolution) : values.imageResolution);
     const imageTier = kind === "image" && /k$/i.test(token(values.quality)) ? token(values.quality) : "";
     const resolution = resolutionLabel(savedResolution || imageTier, kind) ?? (automatic(size) ? undefined : resolutionLabel(size, kind));

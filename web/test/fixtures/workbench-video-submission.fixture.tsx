@@ -71,6 +71,8 @@ mock.module("@/components/canvas/canvas-resource-mention-textarea", () => ({
 const { useCreationPreferencesStore } = await import("../../src/stores/use-creation-preferences-store");
 const { useUserStore } = await import("../../src/stores/use-user-store");
 const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
+const { projectImageParameters } = await import("../../src/lib/image-parameters");
+const { workbenchParameterSummary } = await import("../../src/pages/workbench/workbench-batches");
 const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbench-page");
 useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true, taskCenterEnabled: true } });
 try {
@@ -147,7 +149,72 @@ try {
             host.remove();
         }
     }
-    console.log("workbench video submission: passed");
+    for (const aspect of [true, false]) {
+        const protocol = "tack2ai-image";
+        const model = aspect ? "midjourney-niji-8" : "banana-2 async";
+        const selected = stores.encodeChannelModel("test", model);
+        const capability = defaultModelCapabilityConfig(protocol, model);
+        const field = aspect ? { name: "aspectRatio", label: "宽高比", values: ["16:9", "1:1", "9:16"], default: "16:9" } : { name: "imageResolution", label: "分辨率", values: ["1k", "2k", "4k"], default: "1k" };
+        capability.image = projectImageParameters(capability.image!, [
+            { ...field, type: "string" },
+            { name: "count", label: "张数", type: "integer", min: 1, max: 1, default: 1 },
+        ]);
+        config = {
+            ...stores.defaultConfig,
+            model: selected,
+            imageModel: selected,
+            imageParameters: '{"aspectRatio":"1:1","ignored":1}',
+            channels: [
+                stores.createModelChannel({
+                    id: "test",
+                    scope: "system",
+                    baseUrl: "/api",
+                    apiKey: "fixture-only",
+                    models: [model],
+                    modelCosts: [{ model, capability: "image", protocol, capabilityConfig: capability, billingMode: "fixed_request", unitPriceMicrocredits: 0 }],
+                }),
+            ],
+        };
+        useCreationPreferencesStore.setState({ hydrated: true, preferences: {} });
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        try {
+            await act(async () =>
+                root.render(
+                    <MemoryRouter>
+                        <WorkbenchPage kind="image" />
+                    </MemoryRouter>,
+                ),
+            );
+            const choices = Array.from(host.querySelectorAll<HTMLButtonElement>(".image-size-picker button"));
+            assert.deepEqual(
+                choices.map((button) => button.textContent),
+                field.values.map((value) => value.toUpperCase()),
+            );
+            assert.equal(choices[0].getAttribute("aria-pressed"), "true");
+            await act(async () => choices[2].click());
+            await act(async () => setPrompt!("一只白色陶瓷杯"));
+            await act(async () => submit!());
+            const request = requests.pop();
+            assert.ok(request, errors.join(";"));
+            const expected = { [field.name]: field.values[2], count: 1 };
+            assert.deepEqual(request.parameters, expected);
+            assert.deepEqual(quotes.at(-1)?.intent.options, expected);
+            assert.deepEqual(workbenchParameterSummary("image", request.parameters, 1), [field.values[2].toUpperCase(), "1 张"]);
+            const saved = useCreationPreferencesStore.getState().preferences.imageByModel?.[selected];
+            if (aspect) assert.equal(JSON.parse(saved!.imageParameters!).aspectRatio, "9:16");
+            else assert.equal(saved?.imageResolution, "4k");
+            const reset = host.querySelector<HTMLButtonElement>('button[aria-label="重置创作面板"]');
+            assert.ok(reset);
+            await act(async () => reset.click());
+            assert.equal(choices[0].getAttribute("aria-pressed"), "true");
+        } finally {
+            await act(async () => root.unmount());
+            host.remove();
+        }
+    }
+    console.log("workbench media submission: passed");
 } finally {
     dom.happyDOM.abort();
 }

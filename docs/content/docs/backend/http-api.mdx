@@ -335,6 +335,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 画布工具、Agent 原生创作能力和独立生成工作台按同一套平台功能开关开放。个人和团队的图片、视频工作台共用页面、工具目录、提示词预设和任务参数规则。新工具通过现有目录发布后，两边直接可用。支持的系统模型同时受模型权限、素材传输能力和团队积分计费规则约束。
 
+- 图片任务按模型声明提交 `parameters.aspectRatio`（独立画幅）、`parameters.imageResolution`（分辨率档位）或 `parameters.size`（尺寸）。只发送该模型支持的选项，独立画幅不填入 `size`。报价的 `intent.options` 和创建任务使用相同选项，任务历史在 `workbench.parameters` 回传所选画幅。
 - 团队在 `/api/teams/:teamId/workspace/workbench/tasks` 查询或提交，参考素材和结果归当前团队。工具目录仍由 `GET /api/workbench/tools` 返回。
 - 提交前调用同一工作台路径下的 `POST /quote`，使用报价返回的 `maxChargeMicrocredits` 和本次任务的 `idempotencyKey` 创建任务。批量任务逐项报价，用户一次确认合计上限。积分从提交成员在当前团队的额度预占。列表返回 `canCancel` 时，提交成员可在相应任务下 `POST /cancel`。恢复已生成作品沿用原订单，重新生成需要新的报价确认。
 - 新能力复用当前工作区的任务、素材和画布接口。新增对外访问、外部连接或后台自动扣费能力时，单独定义授权人与作用范围。个人记忆、私人连接、私有技能和个人积分属于个人身份。

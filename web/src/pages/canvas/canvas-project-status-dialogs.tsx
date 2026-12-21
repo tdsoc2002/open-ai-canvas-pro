@@ -259,7 +259,7 @@ function parseTaskUserDetails(task: GenerationTask) {
         if (typeof optionRecord.fps === "number") add("目标帧率", `${optionRecord.fps} fps`);
     }
 
-    const ratio = formatSizeOrRatio(params.aspect_ratio ?? params.ratio ?? params.size);
+    const ratio = formatSizeOrRatio(params.aspect_ratio ?? params.aspectRatio ?? params.ratio ?? params.size);
     if (ratio) add("比例 / 尺寸", ratio);
 
     const rawResolution = params.vquality ?? params.resolution ?? params.imageResolution ?? (typeof params.quality === "string" && /k$/i.test(params.quality.trim()) ? params.quality : undefined);

@@ -25,6 +25,7 @@ describe("创作历史的当次参数", () => {
     });
 
     test("从旧工作台快照读取，不从当前配置或错误数据猜测", () => {
+        expect(taskGenerationParameters('{"workbench":{"kind":"image","parameters":{"aspectRatio":"9:16","imageResolution":"2k"}}}', "image")).toEqual({ ratio: "9:16", resolution: "2K" });
         expect(taskGenerationParameters('{"workbench":{"kind":"video","parameters":{"ratio":"1:1","resolution":"720p","seconds":4,"generateAudio":true}}}', "video")).toEqual({
             resolution: "720P",
             ratio: "1:1",

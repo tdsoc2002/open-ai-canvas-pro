@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useLinkClickHandler, useNavigate, useSearchParams } from "react-router";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
+import { ImageParameterInput } from "@/components/image-parameter-fields";
 import { ImageSizePicker } from "@/components/image-size-picker";
 import { AspectRatioGrid } from "@/components/aspect-ratio-grid";
 import { WorkspacePage } from "@/components/layout/workspace-page";
@@ -18,6 +19,7 @@ import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
 import { canRetryGenerationTask } from "@/lib/generation-task-display";
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { parseImageParameters } from "@/lib/image-parameters";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { imagePixelSizeDisplayPresets, imageResolutionUsesQuality } from "@/lib/image-size-presets";
 import { videoImageRolesForModel } from "@/lib/video-image-roles";
@@ -266,6 +268,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const videoWatermark = useCreationPreferencesStore((state) => videoPreferences(state.preferences, selectedModel)?.videoWatermark) ?? config.videoWatermark;
     const profile = useMemo(() => modelCapabilityConfigFor(config, selectedModel), [config, selectedModel]);
     const imageProfile = profile.image;
+    const aspectRatioField = imageProfile?.size.parameter === "none" ? imageProfile.parameters?.find((field) => field.name === "aspectRatio" && field.enabled !== false && field.type === "string") : undefined;
+    const savedImageParameters = useCreationPreferencesStore((state) => imagePreferences(state.preferences, selectedModel)?.imageParameters);
+    const imageParameters = aspectRatioField ? savedImageParameters || "{}" : config.imageParameters;
     const videoProfile = profile.video;
     const allowedImageRoles = kind === "video" && videoProfile ? videoImageRolesForModel(videoProfile) : [];
     const maxOutputsPerTask = kind === "image" ? Math.max(1, imageProfile?.maxOutputs || 1) : 1;
@@ -302,8 +307,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         () =>
             kind === "video" && selectedModel
                 ? creationVideoConfig({ ...config, videoGenerateAudio, videoWatermark }, selectedModel, { ratio, seconds, videoQuality })
-                : { ...config, model: selectedModel, imageModel: selectedModel, size: ratio, quality, imageResolution, count: String(plan[0] || 1) },
-        [config, imageResolution, kind, plan, quality, ratio, seconds, selectedModel, videoQuality, videoGenerateAudio, videoWatermark],
+                : { ...config, model: selectedModel, imageModel: selectedModel, size: ratio, quality, imageResolution, imageParameters, count: String(plan[0] || 1) },
+        [config, imageResolution, imageParameters, kind, plan, quality, ratio, seconds, selectedModel, videoQuality, videoGenerateAudio, videoWatermark],
     );
 
     const loadDirectory = useCallback(
@@ -372,13 +377,16 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     // ---------- 报价：按拆分后的每个任务分别报价再求和 ----------
     const imageRequest = useMemo(() => {
         if (kind !== "image" || !imageProfile) return null;
-        const normalized = normalizeImageValue(
-            imageProfile,
-            { size: ratio, quality, imageResolution, imageParameters: config.imageParameters, count: "1", transparentBackground: config.transparentBackground },
-            resolveModelRequestConfig(config, selectedModel).interfaceType,
-        );
-        return { size: normalized.size, quality: normalized.quality, ...(normalized.imageResolution ? { imageResolution: normalized.imageResolution } : {}) };
-    }, [config, selectedModel, imageProfile, imageResolution, kind, quality, ratio]);
+        const normalized = normalizeImageValue(imageProfile, { size: ratio, quality, imageResolution, imageParameters, count: "1", transparentBackground: config.transparentBackground }, resolveModelRequestConfig(config, selectedModel).interfaceType);
+        const aspectRatio = aspectRatioField && parseImageParameters(normalized.imageParameters).aspectRatio;
+        const parameters = {
+            ...(imageProfile.size.parameter !== "none" ? { size: normalized.size } : {}),
+            ...(typeof aspectRatio === "string" && aspectRatio ? { aspectRatio } : {}),
+            ...(normalized.quality && !["auto", "any"].includes(normalized.quality.toLowerCase()) ? { quality: normalized.quality } : {}),
+            ...(normalized.imageResolution && !["auto", "any"].includes(normalized.imageResolution.toLowerCase()) ? { imageResolution: normalized.imageResolution } : {}),
+        };
+        return { ...normalized, parameters };
+    }, [config, selectedModel, imageProfile, imageResolution, imageParameters, aspectRatioField, kind, quality, ratio]);
     const hasPrompt = Boolean(prompt.trim());
     const quoteRequirementsFor = useCallback(
         (outputs: number) => ({
@@ -391,11 +399,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 audioCount: references.filter((reference) => reference.kind === "audio").length,
                 characterCount: 0,
             },
-            ...(kind === "image"
-                ? { imageSize: ratio, options: { size: ratio, quality, ...(imageProfile?.resolution.supported ? { imageResolution } : {}), count: outputs } }
-                : { videoSeconds: seconds, options: { size: ratio, videoSeconds: Number(seconds), vquality: videoQuality } }),
+            ...(kind === "image" ? { imageSize: imageRequest?.parameters.size, options: { ...imageRequest?.parameters, count: outputs } } : { videoSeconds: seconds, options: { size: ratio, videoSeconds: Number(seconds), vquality: videoQuality } }),
         }),
-        [capability, hasPrompt, imageProfile, imageResolution, kind, quality, ratio, references, seconds, videoQuality],
+        [capability, hasPrompt, imageRequest, kind, ratio, references, seconds, videoQuality],
     );
     const pickerRequirements = useMemo(() => quoteRequirementsFor(plan[0] || 1), [plan, quoteRequirementsFor]);
     const estimateKey = JSON.stringify([composerConfig.model, pickerRequirements, plan, composerConfig.videoGenerateAudio, composerConfig.videoWatermark, composerConfig.imageParameters, config.channels]);
@@ -426,7 +432,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             outputs,
             request:
                 kind === "image"
-                    ? imageRequest && workbenchImageQuoteRequest(composerConfig, selectedModel, { ...imageRequest, count: outputs }, tool?.inputContract?.slots || [], references)
+                    ? imageRequest && workbenchImageQuoteRequest(composerConfig, selectedModel, { ...imageRequest.parameters, count: outputs }, tool?.inputContract?.slots || [], references)
                     : modelQuoteRequest(composerConfig, selectedModel, "video", quoteRequirementsFor(outputs)),
         }));
         if (requests.some((item) => !item.request)) {
@@ -591,7 +597,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             const snapshot = first ? workbenchTaskSnapshot(details[first.id] || first) : null;
             const parameters = local?.parameters || snapshot?.parameters || {};
             const key = group?.key || `batch:${local!.id}`;
-            const ratioValue = local?.ratio ?? aspectRatioOf(kind === "image" ? parameters.size : parameters.ratio) ?? measuredRatios[key];
+            const ratioValue = local?.ratio ?? aspectRatioOf(kind === "image" ? (parameters.aspectRatio ?? parameters.size) : parameters.ratio) ?? measuredRatios[key];
             const tiles: GalleryTile[] = [];
             const outputs: WorkbenchOutput[] = [];
             const counts = { done: 0, active: 0, failed: 0, pending: 0, total: 0 };
@@ -908,6 +914,11 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     }, [directoryLoading, kind, searchParams, tool]);
 
     // ---------- 参数 ----------
+    const rememberAspectRatio = (model: string, aspectRatio: string | undefined) => {
+        const saved = imagePreferences(useCreationPreferencesStore.getState().preferences, model);
+        rememberImageSettings(model, { imageParameters: JSON.stringify({ ...parseImageParameters(saved?.imageParameters), aspectRatio }) });
+    };
+
     const updateImageSettings = (size: string, nextQuality?: string, nextResolution?: string) => {
         setRatio(size);
         rememberImageSettings(selectedModel, { ratio: size });
@@ -936,6 +947,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setPresetPending(null);
         setPrompt("");
         changeCount(1);
+        if (kind === "image" && aspectRatioField) rememberAspectRatio(selectedModel, undefined);
         setRatio(kind === "image" ? imageProfile?.size.default || "1:1" : videoProfile?.defaultRatio || "16:9");
         setQuality(imageProfile?.quality.default || "auto");
         setImageResolution(imageProfile?.resolution.default || "auto");
@@ -980,23 +992,17 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const channel = resolveModelChannel(config, selectedModel);
         if (!logicalModelId && channel?.scope !== "system") return "请选择可用的系统模型";
         const videoRequest = kind === "video" && videoProfile ? normalizeVideoValue(videoProfile, { seconds, ratio, resolution: videoQuality }, resolveModelRequestConfig(config, selectedModel).interfaceType) : null;
-        const parameters: Record<string, unknown> = imageRequest
-            ? {
-                  ...(imageProfile?.size.parameter !== "none" ? { size: imageRequest.size } : {}),
-                  ...(imageRequest.quality && !["auto", "any"].includes(imageRequest.quality.toLowerCase()) ? { quality: imageRequest.quality } : {}),
-                  ...(imageRequest.imageResolution && !["auto", "any"].includes(imageRequest.imageResolution.toLowerCase()) ? { imageResolution: imageRequest.imageResolution } : {}),
-              }
-            : {
-                  ...(videoProfile?.durationSupported !== false ? { seconds: Number(videoRequest?.seconds || seconds) } : {}),
-                  ...(videoProfile?.ratios.length ? { ratio: videoRequest?.ratio || ratio } : {}),
-                  ...(videoProfile?.resolutions.length ? { resolution: videoRequest?.resolution || videoQuality } : {}),
-                  ...(videoProfile?.generateAudio.supported ? { generateAudio: composerConfig.videoGenerateAudio === "true" } : {}),
-                  ...(videoProfile?.watermark.supported ? { watermark: composerConfig.videoWatermark === "true" } : {}),
-              };
+        const parameters: Record<string, unknown> = imageRequest?.parameters ?? {
+            ...(videoProfile?.durationSupported !== false ? { seconds: Number(videoRequest?.seconds || seconds) } : {}),
+            ...(videoProfile?.ratios.length ? { ratio: videoRequest?.ratio || ratio } : {}),
+            ...(videoProfile?.resolutions.length ? { resolution: videoRequest?.resolution || videoQuality } : {}),
+            ...(videoProfile?.generateAudio.supported ? { generateAudio: composerConfig.videoGenerateAudio === "true" } : {}),
+            ...(videoProfile?.watermark.supported ? { watermark: composerConfig.videoWatermark === "true" } : {}),
+        };
         const generationConfig = {
             ...composerConfig,
             model: selectedModel,
-            ...(imageRequest ? { imageModel: selectedModel, size: imageRequest.size, quality: imageRequest.quality, imageResolution: imageRequest.imageResolution } : {}),
+            ...(imageRequest ? { imageModel: selectedModel, size: imageRequest.size, quality: imageRequest.quality, imageResolution: imageRequest.imageResolution, imageParameters: imageRequest.imageParameters } : {}),
             ...(videoRequest ? { videoModel: selectedModel, size: videoRequest.ratio, videoSeconds: videoRequest.seconds, vquality: videoRequest.resolution.replace(/p$/i, "") } : {}),
         };
         const readyReferences = references.filter((reference) => reference.resourceId);
@@ -1140,7 +1146,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             ...(tool ? { toolName: tool.name } : {}),
             modelLabel: modelDisplayName(config, selectedModel),
             parameters,
-            ...(aspectRatioOf(kind === "image" ? request.parameters.size : request.parameters.ratio) ? { ratio: aspectRatioOf(kind === "image" ? request.parameters.size : request.parameters.ratio) } : {}),
+            ratio: aspectRatioOf(kind === "image" ? (parameters.aspectRatio ?? parameters.size) : parameters.ratio),
             plan: batchPlan,
             states: batchPlan.map(() => "pending"),
             receipts: {},
@@ -1264,6 +1270,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const restoredModel = first.model ? models.find((item) => item === first.model || modelOptionName(item) === first.model) : undefined;
         const targetModel = restoredModel || selectedModel;
         if (kind === "image") {
+            if (typeof parameters.aspectRatio === "string") rememberAspectRatio(targetModel, parameters.aspectRatio);
             const restoredRatio = typeof parameters.size === "string" ? parameters.size : ratio;
             const restoredQuality = typeof parameters.quality === "string" ? parameters.quality : quality;
             const restoredResolution = typeof parameters.imageResolution === "string" ? parameters.imageResolution : imageResolution;
@@ -1513,6 +1520,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const specControls =
         kind === "image" && imageProfile && workbenchImageProfile ? (
             <>
+                {aspectRatioField ? (
+                    <ImageParameterInput field={aspectRatioField} value={imageRequest?.parameters.aspectRatio} showSizeAsRatio inlineChoices onChange={(value) => rememberAspectRatio(selectedModel, typeof value === "string" ? value : undefined)} />
+                ) : null}
                 <ImageSizePicker
                     profile={workbenchImageProfile}
                     size={ratio}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	"yingce/backend/internal/assets"
@@ -235,6 +236,10 @@ func workbenchProviderIntent(kind, modelName, logicalModelID, channelID string, 
 			if value, exists := parameters[key]; exists {
 				config[key] = providerConfigOptionValue(value)
 			}
+		}
+		if _, ok := parameters["aspectRatio"]; ok {
+			// 路由以 imageParameters 为完整选项集。顶层 aspectRatio 会被当成 size。
+			config["imageParameters"] = maps.Clone(parameters)
 		}
 	} else if kind == WorkbenchKindVideo {
 		for inputKey, configKey := range map[string]string{

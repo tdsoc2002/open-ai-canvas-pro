@@ -301,7 +301,7 @@ function ratioLabel(value: unknown) {
 export function workbenchParameterSummary(kind: WorkbenchKind, parameters: Record<string, unknown>, outputCount?: number) {
     const items: string[] = [];
     if (kind === "image") {
-        const ratio = ratioLabel(parameters.size);
+        const ratio = ratioLabel(parameters.aspectRatio ?? parameters.size);
         if (ratio) items.push(ratio);
         const resolution = text(parameters.imageResolution);
         if (resolution && resolution !== "auto") items.push(resolution.toUpperCase());

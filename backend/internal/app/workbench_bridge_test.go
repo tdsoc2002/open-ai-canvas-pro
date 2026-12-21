@@ -140,6 +140,74 @@ func TestCreateWorkbenchVideoTaskUsesReferenceModeAndPrice(t *testing.T) {
 	}
 }
 
+func TestWorkbenchIndependentImageAspectRatio(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	s.pluginRuntime = tack2aiTestRuntime(t)
+	item := tack2aiCatalogModel{ID: "muse-image", Endpoints: []string{"image-generation"}, Contract: &tack2aiContract{
+		Modalities: []string{"image"}, Parameters: map[string]tack2aiParameter{
+			"aspect_ratio": {Values: []any{"1:1", "16:9"}, Default: "1:1"},
+		},
+	}}
+	draft := s.parseTack2AICatalog("channel", []tack2aiCatalogModel{item}).drafts[item.ID]
+	for _, row := range []any{
+		&model.SystemSetting{Key: featureAvailabilitySettingKey, ValueJSON: `{"imageWorkbenchEnabled":true}`},
+		&model.ChannelModel{ID: "muse", ChannelID: "channel", ModelKey: item.ID, Capability: "image", Protocol: model.ChannelInterfaceType(draft.info.Protocol), CapabilityConfigJSON: draft.config, Enabled: true},
+		&model.ChannelModelPriceTier{ID: "muse-price", ChannelModelID: "muse", SelectorKey: "{}", SelectorJSON: "{}", BillingMode: "fixed_request", UnitPriceMicrocredits: 10, PriceConfigured: true, Enabled: true},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := WorkbenchTaskInput{Kind: WorkbenchKindImage, Prompt: "A meadow", Model: item.ID, ChannelID: "channel", Parameters: map[string]any{"aspectRatio": "16:9", "count": 1}}
+	task, err := s.CreateWorkbenchTask("user", req, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored model.Task
+	if err := db.First(&stored, "id = ?", task.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var execution canvasGenerationInput
+	if err := json.Unmarshal([]byte(stored.InputJSON), &execution); err != nil {
+		t.Fatal(err)
+	}
+	adapter, ok := s.protocolRegistry().Resolve(draft.info.Protocol)
+	if !ok {
+		t.Fatal("missing image adapter")
+	}
+	body := protocolBodyObject(tack2aiAuditCreate(t, adapter, protocolRequestFromInput(execution)).Body)
+	if body["aspect_ratio"] != "16:9" || body["size"] != nil {
+		t.Fatalf("unexpected image request: %v", body)
+	}
+	var output struct {
+		Workbench struct {
+			Parameters map[string]any `json:"parameters"`
+		} `json:"workbench"`
+	}
+	if err := json.Unmarshal([]byte(publicTaskInputJSON(stored.InputJSON)), &output); err != nil || output.Workbench.Parameters["aspectRatio"] != "16:9" {
+		t.Fatalf("workbench restore = %v, err = %v", output, err)
+	}
+	for _, ratio := range []any{"4:5", 42, "https://example.com/ratio"} {
+		req.Parameters["aspectRatio"] = ratio
+		if _, err := s.CreateWorkbenchTask("user", req, "", ""); err == nil {
+			t.Fatalf("accepted invalid ratio %v", ratio)
+		}
+	}
+	req.ChannelID, req.LogicalModelID = "", "logical-image"
+	req.Parameters = map[string]any{"aspectRatio": " 16:9 ", "count": 2, "imageResolution": "2k"}
+	prepared, err := s.prepareWorkbenchTask("user", "", req, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := ModelRequestIntentFromTaskInput(prepared.Input, prepared.Type, prepared.Operation)
+	if intent.Options["aspectRatio"] != "16:9" || intent.Options["size"] != nil || intent.Options["count"] != 2 || intent.Options["imageResolution"] != "2k" {
+		t.Fatalf("logical model options = %v", intent.Options)
+	}
+	if publicTaskGenerationParameters(prepared.Input)["aspect_ratio"] != "16:9" {
+		t.Fatal("task history lost the image ratio")
+	}
+}
+
 func TestResolveWorkbenchProviderConfigMapsWorkbenchParameters(t *testing.T) {
 	service := &Service{}
 

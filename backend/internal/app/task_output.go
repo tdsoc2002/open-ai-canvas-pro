@@ -421,10 +421,11 @@ func publicTaskGenerationParameters(input map[string]any) map[string]any {
 	result := map[string]any{}
 	switch input["mode"] {
 	case "image":
-		for _, key := range []string{"size", "aspect_ratio", "quality", "imageResolution"} {
+		for _, key := range []string{"size", "quality", "imageResolution"} {
 			copyWorkbenchTextParameter(result, key, config[key])
 		}
 		imageParameters, _ := config["imageParameters"].(map[string]any)
+		copyWorkbenchTextParameter(result, "aspect_ratio", firstWorkbenchValue(imageParameters["aspectRatio"], config["aspect_ratio"]))
 		copyWorkbenchTextParameter(result, "outputFormat", firstWorkbenchValue(imageParameters["outputFormat"], imageParameters["output_format"], config["outputFormat"]))
 		if value, ok := workbenchInteger(config["count"], 100); ok {
 			result["count"] = value
@@ -514,6 +515,8 @@ func publicWorkbenchParameters(kind string, snapshot, input map[string]any) map[
 	config, _ := input["config"].(map[string]any)
 	result := map[string]any{}
 	if kind == model.WorkbenchKindImage {
+		imageParameters, _ := config["imageParameters"].(map[string]any)
+		copyWorkbenchTextParameter(result, "aspectRatio", firstWorkbenchValue(parameters["aspectRatio"], imageParameters["aspectRatio"]))
 		copyWorkbenchTextParameter(result, "size", parameters["size"])
 		copyWorkbenchTextParameter(result, "quality", parameters["quality"])
 		copyWorkbenchTextParameter(result, "imageResolution", parameters["imageResolution"])

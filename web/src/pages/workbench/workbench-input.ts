@@ -87,7 +87,7 @@ export function missingWorkbenchInput(tool: WorkbenchTool | null, references: Ar
 export function workbenchImageQuoteRequest(
     config: AiConfig,
     model: string,
-    options: { size: string; quality: string; imageResolution?: string; count: number },
+    options: { size?: string; aspectRatio?: string; quality?: string; imageResolution?: string; count: number },
     slots: WorkbenchReferenceSlot[],
     references: ReadonlyArray<{ kind: string; slotKey?: string; resourceId?: string; uploading?: boolean; error?: string }>,
 ) {
