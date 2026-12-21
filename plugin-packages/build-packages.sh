@@ -65,12 +65,6 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
-if [ "$payments_only" = true ]; then
-  node "$root_dir/embed-documentation.mjs" $payment_plugins
-else
-  node "$root_dir/embed-documentation.mjs"
-fi
-
 # Payment backends are executable plugin payloads. Unset PAYMENT_PLUGIN_GOOS
 # builds every supported host platform into the package. Docker image builds
 # set PAYMENT_PLUGIN_GOOS/GOARCH to the image TARGETOS/TARGETARCH only.
@@ -84,12 +78,19 @@ case "$payment_cgo" in
     ;;
 esac
 
-if [ -n "${PAYMENT_PLUGIN_GOOS:-}" ]; then
-  if [ -z "${PAYMENT_PLUGIN_GOARCH:-}" ]; then
-    echo "PAYMENT_PLUGIN_GOARCH is required when PAYMENT_PLUGIN_GOOS is set" >&2
+if [ -n "${PAYMENT_PLUGIN_GOOS:-}${PAYMENT_PLUGIN_GOARCH:-}" ]; then
+  requested_target="${PAYMENT_PLUGIN_GOOS:-}/${PAYMENT_PLUGIN_GOARCH:-}"
+  payment_targets=
+  for target in $default_payment_targets; do
+    if [ "$target" = "$requested_target" ]; then
+      payment_targets=$target
+      break
+    fi
+  done
+  if [ -z "$payment_targets" ]; then
+    echo "unsupported PAYMENT_PLUGIN_GOOS/PAYMENT_PLUGIN_GOARCH: $requested_target (expected one of $default_payment_targets)" >&2
     exit 2
   fi
-  payment_targets="${PAYMENT_PLUGIN_GOOS}/${PAYMENT_PLUGIN_GOARCH}"
   canonical_target="$payment_targets"
 else
   payment_targets="$default_payment_targets"
@@ -114,7 +115,8 @@ clean_payment_backends() {
     "$backend_dir/provider" \
     "$backend_dir"/provider-linux-* \
     "$backend_dir"/provider-darwin-* \
-    "$backend_dir"/provider-windows-*.exe
+    "$backend_dir"/provider-windows-*.exe \
+    "$backend_dir"/provider-windows-*.exe.tmp
   rm -rf \
     "$backend_dir/linux-amd64" \
     "$backend_dir/linux-arm64" \
@@ -129,21 +131,16 @@ build_payment_provider() {
   command_path=$2
   goos=$3
   goarch=$4
-  backend_dir="$root_dir/$package_id/backend"
+  backend_dir="$payment_stage/$package_id/backend"
   artifact_name=$(payment_artifact_name "$goos" "$goarch")
   output_file="$backend_dir/$artifact_name"
-  temporary_file="$output_file.tmp"
-
-  mkdir -p "$backend_dir"
-  rm -f "$temporary_file"
   (
     cd "$repo_dir/backend"
     CGO_ENABLED="$payment_cgo" \
       GOOS="$goos" \
       GOARCH="$goarch" \
-      go build -trimpath -ldflags='-s -w' -o "$temporary_file" "$command_path"
+      go build -trimpath -ldflags='-s -w' -o "$output_file" "$command_path"
   )
-  mv "$temporary_file" "$output_file"
   chmod 0755 "$output_file"
 
   build_info=$(go version -m "$output_file")
@@ -157,9 +154,23 @@ build_payment_provider() {
   fi
 }
 
+# Stage complete payment packages next to the originals. A failed build, version
+# check or zip must not erase previously published executables or mix targets.
+payment_stage=$(mktemp -d "$root_dir/.payment-build.XXXXXX")
+trap 'rm -rf "$payment_stage"' EXIT
+cp "$root_dir/embed-documentation.mjs" "$root_dir/package-directories.mjs" "$payment_stage/"
 for payment_plugin in $payment_plugins; do
-  clean_payment_backends "$payment_plugin"
+  source_dir="$root_dir/$payment_plugin"
+  candidate="$payment_stage/$payment_plugin"
+  mkdir -p "$candidate/backend"
+  cp -R "$source_dir/manifest.json" "$source_dir/README.md" "$source_dir/docs" "$candidate/"
+  for item in assets web LICENSE; do
+    if [ -e "$source_dir/$item" ]; then
+      cp -R "$source_dir/$item" "$candidate/"
+    fi
+  done
 done
+node "$payment_stage/embed-documentation.mjs"
 
 for target in $payment_targets; do
   target_goos=${target%/*}
@@ -172,18 +183,35 @@ for target in $payment_targets; do
   build_payment_provider official-payment-epay ./cmd/payment-epay "$target_goos" "$target_goarch"
 done
 
-if [ "$payments_only" = true ]; then
+(
+  root_dir="$payment_stage"
   for payment_plugin in $payment_plugins; do
     package_plugin "$payment_plugin"
   done
-  exit 0
+)
+
+if [ "$payments_only" = false ]; then
+  package_ids=$(node "$root_dir/package-directories.mjs")
+  for package_id in $package_ids; do
+    case " $payment_plugins " in
+      *" $package_id "*) continue ;;
+    esac
+    set -- "$@" "$package_id"
+  done
+  if [ "$#" -gt 0 ]; then
+    node "$root_dir/embed-documentation.mjs" "$@"
+    for package_id in "$@"; do
+      package_plugin "$package_id"
+    done
+  fi
 fi
 
 for payment_plugin in $payment_plugins; do
-  mkdir -p "$root_dir/$payment_plugin/backend"
-done
-
-package_ids=$(node "$root_dir/package-directories.mjs")
-for package_id in $package_ids; do
-  package_plugin "$package_id"
+  candidate="$payment_stage/$payment_plugin"
+  destination="$root_dir/$payment_plugin"
+  clean_payment_backends "$payment_plugin"
+  mv "$candidate"/backend/* "$destination/backend/"
+  mv "$candidate/README.md" "$candidate/manifest.json" "$destination/"
+  mv "$candidate/docs/interface.md" "$destination/docs/"
+  mv "$payment_stage/$payment_plugin.yingce-plugin" "$root_dir/"
 done
