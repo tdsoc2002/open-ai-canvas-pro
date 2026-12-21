@@ -15,7 +15,7 @@ const normalize = (value) => value.replace(/\r\n?/g, "\n").trimEnd();
 async function fixture(t) {
   const temp = await mkdtemp(join(tmpdir(), "yingce-catalog-"));
   t.after(() => rm(temp, { recursive: true, force: true }));
-  for (const name of ["generate-catalog.mjs", "embed-documentation.mjs", "package-directories.mjs", "build-packages.sh", "kling-v4-official/protocol.mjs", "kling-v4-official/video-modes.json"]) {
+  for (const name of ["generate-catalog.mjs", "embed-documentation.mjs", "package-directories.mjs", "build-packages.sh", "kling-v4-official/protocol.mjs", "kling-v4-official/video-modes.json", "tack2ai-seedance-25-td/protocol.mjs"]) {
     await cp(join(root, name), join(temp, name));
   }
   const ids = [];
@@ -59,7 +59,7 @@ test("selected text regeneration retains canonical runtime, custom prose and cur
   provider.agent = { method: "POST", path: "/custom-agent", body: { sentinel: true } };
   provider.agentResponse = { textPaths: ["sentinel.agent"] };
   provider.response.textPaths = ["sentinel.response"];
-  provider.validations = [{ when: true, message: "catalog validation sentinel" }];
+  provider.validations = [{ assert: { $not: { $ref: `request.providerOptions.${provider.id}.blocked_only` } }, message: "catalog validation sentinel" }];
   provider.parameters.push({ name: "catalog_parameter", type: "string", mapping: "sentinel", description: "kept" });
   manifest.configuration.fields.push({ name: "catalog_config", type: "string", label: "kept" });
   await writeFile(manifestPath, JSON.stringify(manifest));
@@ -87,6 +87,7 @@ test("selected text regeneration retains canonical runtime, custom prose and cur
   }
   const document = await readFile(interfacePath, "utf8");
   const tables = document.split("<!-- YINGCE_MANIFEST_CONTRACT_START -->")[0];
+  assert.doesNotMatch(tables, /providerOptions\.[\w-]+\.blocked_only/);
   for (const value of ["Keep this prose exactly.", "Custom prose inside a generated section.", "create.body.catalog_sentinel", "create.originPath", "catalog_parameter", "catalog_config", "sentinel.response", "sentinel.agent", "POST /custom-agent"]) assert.ok(tables.includes(value), value);
   const once = await snapshot(join(temp, id));
   generate(temp, selected);
@@ -130,15 +131,29 @@ test("Seedream regeneration preserves the published layer decomposition contract
   assert.ok(provider.imageParameters.some((parameter) => parameter.name === "layerDecomposition"));
 });
 
-test("generated image and audio protocols match the release manifests", async (t) => {
+test("generated media protocols match the release manifests", async (t) => {
   const { temp } = await fixture(t);
-  const ids = ["xai-grok-images", "google-gemini-image", "agnes-image", "doubao-streaming-tts", "tack2ai-audio-tasks"];
+  const ids = ["xai-grok-images", "google-gemini-image", "agnes-image", "doubao-streaming-tts", "tack2ai-audio-tasks", "tack2ai-seedance-25-td"];
   generate(temp, ids);
   for (const id of ids) {
     const published = await json(join(root, id, "manifest.json"));
     const generated = await json(join(temp, id, "manifest.json"));
     assert.deepEqual(runtime(generated), runtime(published), id);
   }
+  const docs = await readFile(join(temp, "tack2ai-seedance-25-td", "docs", "interface.md"), "utf8");
+  assert.match(docs, /^- `providerOptions\.tack2ai-seedance-25-td\.mode`$/m);
+  assert.match(docs, /^- `providerOptions\.tack2ai-seedance-25-td\.parameters\.generate_audio`$/m);
+  assert.match(docs, /^\| `finalizeDraft\.body\.draft_task_id` \| .*request\.videoDraft\.taskId/m);
+});
+
+test("a fresh TD Seedance build reproduces the released archive without a previous ZIP", async (t) => {
+  const { temp } = await fixture(t);
+  const id = "tack2ai-seedance-25-td";
+  const archive = `${id}.yingce-plugin`;
+  generate(temp, [id]);
+  execFileSync("sh", [join(temp, "build-packages.sh"), "--protocol", id], { cwd: temp, env: { ...process.env, TZ: "Pacific/Honolulu" } });
+  const built = await readFile(join(temp, archive));
+  assert.ok(built.equals(await readFile(join(root, archive))), "a clean build changed the release digest");
 });
 
 test("repacking a request protocol preserves its digest or requires a new version", async (t) => {

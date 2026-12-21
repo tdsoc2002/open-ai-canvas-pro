@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { packageDirectories } from "./package-directories.mjs";
 import { klingV4Spec } from "./kling-v4-official/protocol.mjs";
+import { tdSeedance25Spec } from "./tack2ai-seedance-25-td/protocol.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const scopes = ["admin.system-channel", "user.custom-channel", "canvas", "creation", "agent"];
@@ -96,6 +97,7 @@ function add(spec) {
 }
 
 add(klingV4Spec({ ref, omit, coalesce, addNumbers, multiply, map, filter, eq, ne, gt, gte, lte, and, len, trim, at, conditional, first, sorted }));
+add(tdSeedance25Spec({ ref, omit, coalesce, map, filter, eq, gt, gte, lte, and, len, lower, trim, toInt, conditional, sorted, videoParams, bearer, jsonCreate }));
 
 const openAIEditSources = filter(sorted(ref("request.images")), "media", ne(ref("media.role"), "mask"));
 const openAIEditSourceCount = len(filter(ref("request.images"), "media", ne(ref("media.role"), "mask")));
@@ -1582,10 +1584,12 @@ function manifestFor(spec) {
         ...(provider.videoReferences ? { videoReferences: provider.videoReferences } : {}),
         ...(provider.videoModes ? { videoModes: provider.videoModes } : {}),
         ...(provider.videoOutputs ? { videoOutputs: provider.videoOutputs } : {}),
+        ...(provider.videoDrafts ? { videoDrafts: provider.videoDrafts } : {}),
         parameters: parameters(provider.params),
         ...(provider.requestBindings ? { requestBindings: provider.requestBindings } : {}),
         ...(provider.validations ? { validations: provider.validations } : {}),
         create: provider.create,
+        ...(provider.finalizeDraft ? { finalizeDraft: provider.finalizeDraft } : {}),
         ...(provider.agent ? { agent: provider.agent } : {}),
         ...(provider.upload ? { upload: provider.upload } : {}),
         ...(provider.poll ? { poll: provider.poll } : {}),
@@ -1630,6 +1634,7 @@ function docsFor(spec) {
   const rows = spec.params.map(([name, type, required, mapping, description]) => `| \`${name}\` | ${type} | ${required ? "是" : "否"} | \`${mapping}\` | ${description} |`).join("\n");
   const operationRows = [
     ...operationFieldRows(spec.create, "create"),
+    ...operationFieldRows(spec.finalizeDraft, "finalizeDraft"),
     ...operationFieldRows(spec.agent, "agent"),
     ...operationFieldRows(spec.poll, "poll"),
     ...operationFieldRows(spec.cancel, "cancel"),
@@ -1639,7 +1644,8 @@ function docsFor(spec) {
   collectTemplateFields(spec.response, "response", responseRows);
   collectTemplateFields(spec.agentResponse, "agentResponse", responseRows);
   const mappedResponseRows = responseRows.map(([path, expression]) => `| \`${path}\` | \`${String(expression).replaceAll("|", "\\|")}\` |`).join("\n");
-  const manifestJSON = JSON.stringify({ create: spec.create, agent: spec.agent, poll: spec.poll, cancel: spec.cancel, result: spec.result, response: spec.response, agentResponse: spec.agentResponse });
+  // Validation rules also reference forbidden inputs. Only list mapped or explicitly declared options.
+  const manifestJSON = JSON.stringify({ requestBindings: spec.requestBindings, documentedOptions: spec.documentedOptions, create: spec.create, finalizeDraft: spec.finalizeDraft, agent: spec.agent, poll: spec.poll, cancel: spec.cancel, result: spec.result, response: spec.response, agentResponse: spec.agentResponse });
   const optionRefs = [...new Set([...manifestJSON.matchAll(new RegExp(`request\\.providerOptions\\.${spec.providerId.replaceAll("-", "\\-")}\\.([A-Za-z0-9_.-]+)`, "g"))].map((match) => match[1]))].sort();
   const optionRows = optionRefs.length ? optionRefs.map((name) => `- \`providerOptions.${spec.providerId}.${name}\``).join("\n") : "- 无额外扩展键。";
   const configRows = (spec.configuration || config()).fields.map((field) => `| \`${field.name}\` | ${field.type} | ${field.required ? "是" : "否"} | ${field.label || ""} |`).join("\n");

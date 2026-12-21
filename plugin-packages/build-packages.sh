@@ -20,8 +20,11 @@ package_plugin() (
   trap 'rm -rf "$stage"' EXIT
   (
     cd "$package_dir"
-    if [ "$package_id" = kling-v4-official ]; then
-      cp -R manifest.json README.md docs LICENSE "$stage/"
+    if [ "$package_id" = kling-v4-official ] || [ "$package_id" = tack2ai-seedance-25-td ]; then
+      cp -R manifest.json README.md docs "$stage/"
+      if [ "$package_id" = kling-v4-official ]; then
+        cp LICENSE "$stage/"
+      fi
       cd "$stage"
       export TZ=UTC
       find . -type f -exec chmod 644 {} + -exec touch -t 200001010000 {} +
