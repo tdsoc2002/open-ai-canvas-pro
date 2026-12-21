@@ -132,7 +132,7 @@ test("Seedream regeneration preserves the published layer decomposition contract
 
 test("generated image and audio protocols match the release manifests", async (t) => {
   const { temp } = await fixture(t);
-  const ids = ["xai-grok-images", "google-gemini-image", "agnes-image", "doubao-streaming-tts"];
+  const ids = ["xai-grok-images", "google-gemini-image", "agnes-image", "doubao-streaming-tts", "tack2ai-audio-tasks"];
   generate(temp, ids);
   for (const id of ids) {
     const published = await json(join(root, id, "manifest.json"));

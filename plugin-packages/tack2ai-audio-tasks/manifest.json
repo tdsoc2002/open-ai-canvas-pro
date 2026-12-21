@@ -1,0 +1,398 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "tack2ai-audio-tasks",
+  "name": "源点动力 TD 异步音频",
+  "version": "1.0.1",
+  "author": "源点动力 / 乐见画布",
+  "description": "源点动力 TD 异步音频 独立请求协议插件。",
+  "documentation": "# 源点动力 TD 异步音频\n\n通过系统渠道调用 td.audio.v1 的 audio_generation 模式。按目录配置完整上游型号、格式、语速和参考素材上限。\n\n后端从生成的 `tack2ai-audio-tasks.yingce-plugin` 包加载，不依赖系统内置 `host:` 适配器。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# 源点动力 TD 异步音频 接口字段\n\n## 协议身份\n\n- 插件 ID：`tack2ai-audio-tasks`。\n- Provider ID：`tack2ai-audio-tasks`。\n- 能力：`audio`。\n- 默认 Base URL：`https://ai.tack2ai.cn`。\n- 鉴权驱动：`bearer`。\n- 创建：`POST /v1/audio/tasks`。\n- 查询：`GET /v1/tasks/{{taskId}}`。\n- 取消：`POST /v1/tasks/{{taskId}}/cancel`。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | API Key |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 渠道目录返回的完整上游型号。 |\n| `prompt` | string | 是 | `prompt` | 音频生成提示词。 |\n| `audioFormat` | string | 否 | `format` | 按模型目录选择输出格式。 |\n| `audioSpeed` | number | 否 | `speech_rate` | 宿主将语速倍数换算为相对正常语速的整数百分比。 |\n| `images` | array | 否 | `images` | 按目录限制传入参考图片地址。 |\n| `audios` | array | 否 | `audios` | 按目录限制传入参考音频地址。 |\n\n## 上游请求模板逐字段清单\n\n下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。\n\n| 上游位置 | 值或转换表达式 |\n| --- | --- |\n| `create.method` | `\"POST\"` |\n| `create.path` | `\"/v1/audio/tasks\"` |\n| `create.contentType` | `\"application/json\"` |\n| `create.body.model` | `{\"$ref\":\"request.model\"}` |\n| `create.body.mode` | `\"audio_generation\"` |\n| `create.body.prompt` | `{\"$ref\":\"request.prompt\"}` |\n| `create.body.format` | `{\"$omitEmpty\":{\"$ref\":\"request.extra.audioFormat\"}}` |\n| `create.body.speech_rate` | `{\"$omitEmpty\":{\"$if\":{\"condition\":{\"$gt\":[{\"$toFloat\":{\"$ref\":\"request.extra.audioSpeed\"}},0]},\"then\":{\"$add\":[{\"$toInt\":{\"$add\":[{\"$multiply\":[{\"$toFloat\":{\"$ref\":\"request.extra.audioSpeed\"}},100]},0.5]}},-100]},\"else\":null}}}` |\n| `create.body.images` | `{\"$omitEmpty\":{\"$map\":{\"from\":{\"$sortByOrder\":{\"$ref\":\"request.images\"}},\"as\":\"media\",\"in\":{\"$ref\":\"media.url\"}}}}` |\n| `create.body.audios` | `{\"$omitEmpty\":{\"$map\":{\"from\":{\"$sortByOrder\":{\"$ref\":\"request.audios\"}},\"as\":\"media\",\"in\":{\"$ref\":\"media.url\"}}}}` |\n| `create.headers.X-TD-Contract` | `\"td.audio.v1\"` |\n| `create.headers.Idempotency-Key` | `{\"$ref\":\"request.extra.idempotencyKey\"}` |\n| `poll.method` | `\"GET\"` |\n| `poll.path` | `\"/v1/tasks/{{taskId}}\"` |\n| `cancel.method` | `\"POST\"` |\n| `cancel.path` | `\"/v1/tasks/{{taskId}}/cancel\"` |\n| `result.method` | `\"GET\"` |\n| `result.path` | `\"/v1/tasks/{{taskId}}/artifacts\"` |\n\n## Provider 扩展键\n\n- 无额外扩展键。\n\n动态模型或工作流允许使用文档声明的完整 `parameters/input/extra_body` 对象；该对象是协议本身的开放 schema，不会被宿主裁剪。\n\n## 响应映射逐字段清单\n\n| 映射位置 | 上游路径或转换表达式 |\n| --- | --- |\n| `response.taskId` | `{\"$coalesce\":[{\"$ref\":\"response.task_id\"},{\"$ref\":\"response.id\"}]}` |\n| `response.status` | `{\"$switch\":{\"cases\":[{\"when\":{\"$in\":[{\"$lower\":{\"$trim\":{\"$ref\":\"response.delivery_status\"}}},[\"failed\",\"expired\"]]},\"then\":\"failed\"},{\"when\":{\"$and\":[{\"$in\":[{\"$lower\":{\"$trim\":{\"$ref\":\"response.status\"}}},[\"\",\"succeeded\",\"success\",\"completed\",\"complete\",\"done\",\"task_status_succeed\"]]},{\"$not\":{\"$in\":[{\"$lower\":{\"$trim\":{\"$ref\":\"response.delivery_status\"}}},[\"\",\"ready\"]]}}]},\"then\":\"processing\"}],\"default\":{\"$lower\":{\"$trim\":{\"$ref\":\"response.status\"}}}}}` |\n| `response.message` | `{\"$coalesce\":[{\"$ref\":\"response.error.message\"},{\"$ref\":\"response.fail_reason\"}]}` |\n| `response.errorPaths[0]` | `\"error.code\"` |\n| `response.resultKind` | `\"audio\"` |\n| `response.resultEphemeral` | `true` |\n| `response.audios` | `{\"$if\":{\"condition\":{\"$and\":[{\"$in\":[{\"$lower\":{\"$trim\":{\"$ref\":\"response.status\"}}},[\"\",\"succeeded\",\"success\",\"completed\",\"complete\",\"done\",\"task_status_succeed\"]]},{\"$in\":[{\"$lower\":{\"$trim\":{\"$ref\":\"response.delivery_status\"}}},[\"\",\"ready\"]]}]},\"then\":{\"$map\":{\"from\":{\"$filter\":{\"from\":{\"$ref\":\"response.artifacts\"},\"as\":\"item\",\"where\":{\"$ne\":[{\"$ref\":\"item.expired\"},true]}}},\"as\":\"item\",\"in\":{\"$ref\":\"item.content_url\"}}},\"else\":null}}` |\n\n## 响应与错误\n\n插件把上游 task/status/text/media/usage 映射为统一结果。临时媒体 URL 标记为 ephemeral，由宿主立即下载持久化。HTTP 错误、业务 code 和 error object 保持失败语义，不包装成成功。\n\n## 兼容边界\n\n保存任务 ID 后查询原任务。交付失败时终止，交付中忽略预览。完成后读取产物清单，按 content_url 下载未过期音频。参考图片和音频需要网关可访问的公网 HTTPS 地址。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"tack2ai-audio-tasks\",\n  \"name\": \"源点动力 TD 异步音频\",\n  \"version\": \"1.0.1\",\n  \"author\": \"源点动力 / 乐见画布\",\n  \"description\": \"源点动力 TD 异步音频 独立请求协议插件。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"tack2ai-audio-tasks\",\n        \"label\": \"源点动力 TD 异步音频\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\"\n        ],\n        \"baseUrl\": \"https://ai.tack2ai.cn\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"渠道目录返回的完整上游型号。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"音频生成提示词。\"\n          },\n          {\n            \"name\": \"audioFormat\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"format\",\n            \"description\": \"按模型目录选择输出格式。\"\n          },\n          {\n            \"name\": \"audioSpeed\",\n            \"type\": \"number\",\n            \"required\": false,\n            \"mapping\": \"speech_rate\",\n            \"description\": \"宿主将语速倍数换算为相对正常语速的整数百分比。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"array\",\n            \"required\": false,\n            \"mapping\": \"images\",\n            \"description\": \"按目录限制传入参考图片地址。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"array\",\n            \"required\": false,\n            \"mapping\": \"audios\",\n            \"description\": \"按目录限制传入参考音频地址。\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$filter\": {\n                      \"from\": {\n                        \"$concatArrays\": [\n                          {\n                            \"$ref\": \"request.images\"\n                          },\n                          {\n                            \"$ref\": \"request.audios\"\n                          }\n                        ]\n                      },\n                      \"as\": \"media\",\n                      \"where\": {\n                        \"$not\": {\n                          \"$publicHttpsUrl\": {\n                            \"$ref\": \"media.url\"\n                          }\n                        }\n                      }\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"源点动力异步音频的参考素材需要公网可访问的 HTTPS 地址\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/audio/tasks\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"mode\": \"audio_generation\",\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"format\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.extra.audioFormat\"\n              }\n            },\n            \"speech_rate\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$gt\": [\n                      {\n                        \"$toFloat\": {\n                          \"$ref\": \"request.extra.audioSpeed\"\n                        }\n                      },\n                      0\n                    ]\n                  },\n                  \"then\": {\n                    \"$add\": [\n                      {\n                        \"$toInt\": {\n                          \"$add\": [\n                            {\n                              \"$multiply\": [\n                                {\n                                  \"$toFloat\": {\n                                    \"$ref\": \"request.extra.audioSpeed\"\n                                  }\n                                },\n                                100\n                              ]\n                            },\n                            0.5\n                          ]\n                        }\n                      },\n                      -100\n                    ]\n                  },\n                  \"else\": null\n                }\n              }\n            },\n            \"images\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.images\"\n                    }\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.url\"\n                  }\n                }\n              }\n            },\n            \"audios\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.audios\"\n                    }\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.url\"\n                  }\n                }\n              }\n            }\n          },\n          \"headers\": {\n            \"X-TD-Contract\": \"td.audio.v1\",\n            \"Idempotency-Key\": {\n              \"$ref\": \"request.extra.idempotencyKey\"\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/tasks/{{taskId}}\"\n        },\n        \"cancel\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/tasks/{{taskId}}/cancel\"\n        },\n        \"result\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/tasks/{{taskId}}/artifacts\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.id\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$switch\": {\n              \"cases\": [\n                {\n                  \"when\": {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"response.delivery_status\"\n                          }\n                        }\n                      },\n                      [\n                        \"failed\",\n                        \"expired\"\n                      ]\n                    ]\n                  },\n                  \"then\": \"failed\"\n                },\n                {\n                  \"when\": {\n                    \"$and\": [\n                      {\n                        \"$in\": [\n                          {\n                            \"$lower\": {\n                              \"$trim\": {\n                                \"$ref\": \"response.status\"\n                              }\n                            }\n                          },\n                          [\n                            \"\",\n                            \"succeeded\",\n                            \"success\",\n                            \"completed\",\n                            \"complete\",\n                            \"done\",\n                            \"task_status_succeed\"\n                          ]\n                        ]\n                      },\n                      {\n                        \"$not\": {\n                          \"$in\": [\n                            {\n                              \"$lower\": {\n                                \"$trim\": {\n                                  \"$ref\": \"response.delivery_status\"\n                                }\n                              }\n                            },\n                            [\n                              \"\",\n                              \"ready\"\n                            ]\n                          ]\n                        }\n                      }\n                    ]\n                  },\n                  \"then\": \"processing\"\n                }\n              ],\n              \"default\": {\n                \"$lower\": {\n                  \"$trim\": {\n                    \"$ref\": \"response.status\"\n                  }\n                }\n              }\n            }\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.fail_reason\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"resultKind\": \"audio\",\n          \"resultEphemeral\": true,\n          \"audios\": {\n            \"$if\": {\n              \"condition\": {\n                \"$and\": [\n                  {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"response.status\"\n                          }\n                        }\n                      },\n                      [\n                        \"\",\n                        \"succeeded\",\n                        \"success\",\n                        \"completed\",\n                        \"complete\",\n                        \"done\",\n                        \"task_status_succeed\"\n                      ]\n                    ]\n                  },\n                  {\n                    \"$in\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"response.delivery_status\"\n                          }\n                        }\n                      },\n                      [\n                        \"\",\n                        \"ready\"\n                      ]\n                    ]\n                  }\n                ]\n              },\n              \"then\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$filter\": {\n                      \"from\": {\n                        \"$ref\": \"response.artifacts\"\n                      },\n                      \"as\": \"item\",\n                      \"where\": {\n                        \"$ne\": [\n                          {\n                            \"$ref\": \"item.expired\"\n                          },\n                          true\n                        ]\n                      }\n                    }\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$ref\": \"item.content_url\"\n                  }\n                }\n              },\n              \"else\": null\n            }\n          }\n        }\n      }\n    ]\n  }\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "tack2ai-audio-tasks",
+        "label": "源点动力 TD 异步音频",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas"
+        ],
+        "baseUrl": "https://ai.tack2ai.cn",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "渠道目录返回的完整上游型号。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "音频生成提示词。"
+          },
+          {
+            "name": "audioFormat",
+            "type": "string",
+            "required": false,
+            "mapping": "format",
+            "description": "按模型目录选择输出格式。"
+          },
+          {
+            "name": "audioSpeed",
+            "type": "number",
+            "required": false,
+            "mapping": "speech_rate",
+            "description": "宿主将语速倍数换算为相对正常语速的整数百分比。"
+          },
+          {
+            "name": "images",
+            "type": "array",
+            "required": false,
+            "mapping": "images",
+            "description": "按目录限制传入参考图片地址。"
+          },
+          {
+            "name": "audios",
+            "type": "array",
+            "required": false,
+            "mapping": "audios",
+            "description": "按目录限制传入参考音频地址。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$filter": {
+                      "from": {
+                        "$concatArrays": [
+                          {
+                            "$ref": "request.images"
+                          },
+                          {
+                            "$ref": "request.audios"
+                          }
+                        ]
+                      },
+                      "as": "media",
+                      "where": {
+                        "$not": {
+                          "$publicHttpsUrl": {
+                            "$ref": "media.url"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "源点动力异步音频的参考素材需要公网可访问的 HTTPS 地址"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/audio/tasks",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "mode": "audio_generation",
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "format": {
+              "$omitEmpty": {
+                "$ref": "request.extra.audioFormat"
+              }
+            },
+            "speech_rate": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$gt": [
+                      {
+                        "$toFloat": {
+                          "$ref": "request.extra.audioSpeed"
+                        }
+                      },
+                      0
+                    ]
+                  },
+                  "then": {
+                    "$add": [
+                      {
+                        "$toInt": {
+                          "$add": [
+                            {
+                              "$multiply": [
+                                {
+                                  "$toFloat": {
+                                    "$ref": "request.extra.audioSpeed"
+                                  }
+                                },
+                                100
+                              ]
+                            },
+                            0.5
+                          ]
+                        }
+                      },
+                      -100
+                    ]
+                  },
+                  "else": null
+                }
+              }
+            },
+            "images": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.images"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.url"
+                  }
+                }
+              }
+            },
+            "audios": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.audios"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.url"
+                  }
+                }
+              }
+            }
+          },
+          "headers": {
+            "X-TD-Contract": "td.audio.v1",
+            "Idempotency-Key": {
+              "$ref": "request.extra.idempotencyKey"
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}"
+        },
+        "cancel": {
+          "method": "POST",
+          "path": "/v1/tasks/{{taskId}}/cancel"
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}/artifacts"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.id"
+              }
+            ]
+          },
+          "status": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "response.delivery_status"
+                          }
+                        }
+                      },
+                      [
+                        "failed",
+                        "expired"
+                      ]
+                    ]
+                  },
+                  "then": "failed"
+                },
+                {
+                  "when": {
+                    "$and": [
+                      {
+                        "$in": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$ref": "response.status"
+                              }
+                            }
+                          },
+                          [
+                            "",
+                            "succeeded",
+                            "success",
+                            "completed",
+                            "complete",
+                            "done",
+                            "task_status_succeed"
+                          ]
+                        ]
+                      },
+                      {
+                        "$not": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$ref": "response.delivery_status"
+                                }
+                              }
+                            },
+                            [
+                              "",
+                              "ready"
+                            ]
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "then": "processing"
+                }
+              ],
+              "default": {
+                "$lower": {
+                  "$trim": {
+                    "$ref": "response.status"
+                  }
+                }
+              }
+            }
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.fail_reason"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultKind": "audio",
+          "resultEphemeral": true,
+          "audios": {
+            "$if": {
+              "condition": {
+                "$and": [
+                  {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "response.status"
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "succeeded",
+                        "success",
+                        "completed",
+                        "complete",
+                        "done",
+                        "task_status_succeed"
+                      ]
+                    ]
+                  },
+                  {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "response.delivery_status"
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "ready"
+                      ]
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "$map": {
+                  "from": {
+                    "$filter": {
+                      "from": {
+                        "$ref": "response.artifacts"
+                      },
+                      "as": "item",
+                      "where": {
+                        "$ne": [
+                          {
+                            "$ref": "item.expired"
+                          },
+                          true
+                        ]
+                      }
+                    }
+                  },
+                  "as": "item",
+                  "in": {
+                    "$ref": "item.content_url"
+                  }
+                }
+              },
+              "else": null
+            }
+          }
+        }
+      }
+    ]
+  }
+}

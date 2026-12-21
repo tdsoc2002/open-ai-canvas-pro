@@ -20,7 +20,14 @@ import (
 	"yingce/backend/internal/model"
 )
 
-const tack2aiAudioProtocol = "tack2ai-audio"
+const (
+	tack2aiAudioProtocol     = "tack2ai-audio"
+	tack2aiAudioTaskProtocol = "tack2ai-audio-tasks"
+)
+
+func isTack2AIAudioProtocol(id string) bool {
+	return id == tack2aiAudioProtocol || id == tack2aiAudioTaskProtocol
+}
 
 func runAudioTask(ctx context.Context, input canvasGenerationInput) (map[string]interface{}, error) {
 	if _, ok := declarativeProtocolAdapterForContext(ctx, input.Config.InterfaceType); ok {

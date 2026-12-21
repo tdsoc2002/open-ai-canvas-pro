@@ -605,6 +605,58 @@ add({
   })
 });
 
+// 产物清单可省略任务状态。排队或交付中的回执即使附带预览也不能用作成品。
+const tdAudioStatus = lower(trim(ref("response.status")));
+const tdAudioDelivery = lower(trim(ref("response.delivery_status")));
+const tdAudioComplete = { $in: [tdAudioStatus, ["", "succeeded", "success", "completed", "complete", "done", "task_status_succeed"]] };
+const tdAudioReady = { $in: [tdAudioDelivery, ["", "ready"]] };
+const tdAudioSources = { $concatArrays: [ref("request.images"), ref("request.audios")] };
+
+add({
+  id: "tack2ai-audio-tasks", providerId: "tack2ai-audio-tasks", name: "源点动力 TD 异步音频", vendor: "源点动力", capability: "audio",
+  version: "1.0.1", scopes: ["admin.system-channel", "canvas"],
+  baseUrl: "https://ai.tack2ai.cn", auth: bearer, requiresPublicMediaUrls: true,
+  params: [
+    ["model", "string", true, "model", "渠道目录返回的完整上游型号。"],
+    ["prompt", "string", true, "prompt", "音频生成提示词。"],
+    ["audioFormat", "string", false, "format", "按模型目录选择输出格式。"],
+    ["audioSpeed", "number", false, "speech_rate", "宿主将语速倍数换算为相对正常语速的整数百分比。"],
+    ["images", "array", false, "images", "按目录限制传入参考图片地址。"],
+    ["audios", "array", false, "audios", "按目录限制传入参考音频地址。"]
+  ],
+  readmeIntro: "通过系统渠道调用 td.audio.v1 的 audio_generation 模式。按目录配置完整上游型号、格式、语速和参考素材上限。",
+  notes: "保存任务 ID 后查询原任务。交付失败时终止，交付中忽略预览。完成后读取产物清单，按 content_url 下载未过期音频。参考图片和音频需要网关可访问的公网 HTTPS 地址。",
+  validations: [{
+    assert: eq(len(filter(tdAudioSources, "media", { $not: { $publicHttpsUrl: ref("media.url") } })), 0),
+    message: "源点动力异步音频的参考素材需要公网可访问的 HTTPS 地址"
+  }],
+  create: jsonCreate("/v1/audio/tasks", {
+    model: ref("request.model"), mode: "audio_generation", prompt: ref("request.prompt"),
+    format: omit(ref("request.extra.audioFormat")),
+    speech_rate: omit(conditional(gt(toFloat(ref("request.extra.audioSpeed")), 0),
+      addNumbers(toInt(addNumbers(multiply(toFloat(ref("request.extra.audioSpeed")), 100), 0.5)), -100), null)),
+    images: omit(map(sorted(ref("request.images")), "media", ref("media.url"))),
+    audios: omit(map(sorted(ref("request.audios")), "media", ref("media.url")))
+  }, { headers: { "X-TD-Contract": "td.audio.v1", "Idempotency-Key": ref("request.extra.idempotencyKey") } }),
+  poll: { method: "GET", path: "/v1/tasks/{{taskId}}" },
+  cancel: { method: "POST", path: "/v1/tasks/{{taskId}}/cancel" },
+  result: { method: "GET", path: "/v1/tasks/{{taskId}}/artifacts" },
+  response: {
+    taskId: coalesce(ref("response.task_id"), ref("response.id")),
+    status: { $switch: {
+      cases: [
+        { when: { $in: [tdAudioDelivery, ["failed", "expired"]] }, then: "failed" },
+        { when: and(tdAudioComplete, { $not: tdAudioReady }), then: "processing" }
+      ],
+      default: tdAudioStatus
+    } },
+    message: coalesce(ref("response.error.message"), ref("response.fail_reason")),
+    errorPaths: ["error.code"], resultKind: "audio", resultEphemeral: true,
+    audios: conditional(and(tdAudioComplete, tdAudioReady),
+      map(filter(ref("response.artifacts"), "item", ne(ref("item.expired"), true)), "item", ref("item.content_url")))
+  }
+});
+
 const evolinkSeedAudio = {
   id: "evolink-seed-audio", providerId: "evolink-seed-audio", name: "EvoLink 豆包 Seed Audio 1.0", vendor: "EvoLink", capability: "audio",
   baseUrl: "https://api.evolink.ai", auth: bearer,
@@ -1521,7 +1573,7 @@ function manifestFor(spec) {
         id: provider.providerId,
         label: provider.name,
         capabilities: [provider.capability],
-        scopes,
+        scopes: provider.scopes || scopes,
         baseUrl: provider.baseUrl,
         requiresPublicMediaUrls: provider.requiresPublicMediaUrls === true,
         ...(provider.detachedPolling ? { detachedPolling: true } : {}),
