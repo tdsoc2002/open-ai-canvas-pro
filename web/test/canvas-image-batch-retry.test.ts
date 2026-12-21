@@ -17,6 +17,19 @@ function imageNode(id: string, status: CanvasNodeStatus, metadata: Partial<NonNu
 }
 
 describe("canvas image batch retry", () => {
+    test("提交结果不明的子图不参与整批重试，只有待确认项时根节点不引导付费重发", () => {
+        const root = imageNode("root", "loading", { isBatchRoot: true, batchChildIds: ["unknown", "retry"] });
+        const unknown = imageNode("unknown", "error", { batchRootId: root.id, taskId: "sent", taskStage: "submission_unknown" });
+        const retry = imageNode("retry", "error", { batchRootId: root.id, taskId: "rejected", errorDetails: "普通失败" });
+        expect(failedImageBatchChildren(root, [unknown])).toEqual([]);
+        const waiting = reconcileImageBatchRoot(root, [unknown]);
+        expect(waiting.metadata).toMatchObject({ status: "error", taskStage: "submission_unknown", batchFailedCount: 0 });
+        expect(failedImageBatchChildren(waiting, [unknown, retry])).toEqual([retry]);
+        const mixed = reconcileImageBatchRoot(waiting, [unknown, retry]);
+        expect(mixed.metadata).toMatchObject({ status: "error", batchFailedCount: 1, errorDetails: "普通失败" });
+        expect(mixed.metadata?.taskStage).toBeUndefined();
+    });
+
     test("切换主图同时切换素材绑定，未绑定子图清除旧素材避免云端资源配对错误", () => {
         const root = imageNode("root", "success", { assetId: "old-asset", storageKey: "resource:old" });
         const primary = imageNode("second", "success", { assetId: "second-asset", storageKey: "resource:second", content: "/second.png" });
@@ -40,9 +53,12 @@ describe("canvas image batch retry", () => {
     });
 
     test("刷新后五张图两成三败，根节点保留成功资源及准确失败数", () => {
-        const children = Array.from({ length: 5 }, (_, i) => imageNode(`child-${i}`, i < 2 ? "success" : "error", {
-            batchRootId: "root", ...(i < 2 ? { storageKey: `resource:${i}`, assetId: `asset-${i}` } : { errorDetails: "上游失败" }),
-        }));
+        const children = Array.from({ length: 5 }, (_, i) =>
+            imageNode(`child-${i}`, i < 2 ? "success" : "error", {
+                batchRootId: "root",
+                ...(i < 2 ? { storageKey: `resource:${i}`, assetId: `asset-${i}` } : { errorDetails: "上游失败" }),
+            }),
+        );
         const root = imageNode("root", "error", { isBatchRoot: true, batchChildIds: children.map((node) => node.id), taskId: "old-task", taskStatus: "failed" });
         const next = reconcileImageBatchRoot(root, [root, ...children]);
         expect(next.metadata).toMatchObject({ status: "success", storageKey: "resource:0", batchFailedCount: 3 });
@@ -119,11 +135,29 @@ describe("canvas image batch retry", () => {
         expect(restoreUnsubmittedImageBatchChild(imageNode("failed", "success", { content: "image:success" }), original).metadata?.status).toBe("success");
     });
 
+    test("已接单等待回填、重新提交或换组的子图不被上一轮失败覆盖", () => {
+        const previous = { batchRootId: "root", taskId: "old", taskClientOperationId: "op-old" };
+        const original = imageNode("failed", "error", { ...previous, errorDetails: "原始失败" });
+        const prepared = imageNode("failed", "loading", previous);
+        expect(restoreUnsubmittedImageBatchChild(prepared, original).metadata?.status).toBe("error");
+        for (const update of [{ taskId: "new" }, { taskId: undefined, taskClientOperationId: "retry" }, { batchRootId: "another" }]) {
+            const live = imageNode("failed", "loading", { ...previous, ...update });
+            expect(restoreUnsubmittedImageBatchChild(live, original)).toBe(live);
+        }
+    });
+
     test("重新生成时清掉未完成子图，并把已有结果从折叠组里拆出去", () => {
         const root = imageNode("root", "loading", { isBatchRoot: true, batchChildIds: ["done", "pending"], imageBatchExpanded: false });
         const done = imageNode("done", "success", { batchRootId: root.id, content: "image:done" });
         const pending = imageNode("pending", "loading", { batchRootId: root.id });
-        const retired = retireImageBatchChildren(root, [root, done, pending], [{ id: "c1", fromNodeId: root.id, toNodeId: done.id }, { id: "c2", fromNodeId: root.id, toNodeId: pending.id }]);
+        const retired = retireImageBatchChildren(
+            root,
+            [root, done, pending],
+            [
+                { id: "c1", fromNodeId: root.id, toNodeId: done.id },
+                { id: "c2", fromNodeId: root.id, toNodeId: pending.id },
+            ],
+        );
         expect(retired.removedIds).toEqual(["pending"]);
         expect(retired.nodes.map((node) => node.id)).toEqual(["root", "done"]);
         expect(retired.nodes.find((node) => node.id === "done")?.metadata?.batchRootId).toBeUndefined();

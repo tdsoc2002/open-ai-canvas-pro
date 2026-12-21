@@ -13,7 +13,7 @@ import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resour
 import type { GenerationTask, GenerationTaskOutput } from "@/services/api/task-center";
 import { resolveMediaUrl, resolveVideoMediaUrl, type UploadedFile } from "@/services/file-storage";
 import { resolveImageUrl, uploadImage, type UploadedImage } from "@/services/image-storage";
-import { CanvasGenerationDurableAckError } from "@/services/canvas-generation-consumer";
+import { CanvasGenerationDurableAckError } from "@/lib/generation-error";
 import { runGenerationConsumer } from "@/services/generation-consumer-lifecycle";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAssetStore } from "@/stores/use-asset-store";

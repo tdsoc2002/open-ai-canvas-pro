@@ -102,6 +102,10 @@ export function useCanvasGenerationRetry({
                 else message.error(details);
             };
             const pendingOperationId = unconfirmedCanvasOperationId(node.metadata);
+            if (node.metadata?.taskStage === "submission_unknown" && !pendingOperationId) {
+                message.warning("上次提交结果待确认，请先在任务详情核对");
+                return;
+            }
             if (pendingOperationId) {
                 try {
                     if (await recheckCanvasSubmission(projectId, node.id, pendingOperationId)) return;

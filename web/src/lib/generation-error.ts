@@ -1,3 +1,17 @@
+export class CanvasGenerationDurableAckError extends Error {
+    readonly cause: unknown;
+
+    constructor(cause: unknown) {
+        super(cause instanceof Error ? cause.message : "画布生成副作用持久化失败");
+        this.name = "CanvasGenerationDurableAckError";
+        this.cause = cause;
+    }
+}
+
+export function isCanvasGenerationDurableAckError(error: unknown): error is CanvasGenerationDurableAckError {
+    return error instanceof CanvasGenerationDurableAckError;
+}
+
 export const CONTENT_MODERATION_ERROR_CODE = "sensitive_words_detected";
 
 export const CONTENT_MODERATION_MESSAGE = "内容审核未通过，本次平台积分未扣除或已退还。请修改提示词后重新生成。";

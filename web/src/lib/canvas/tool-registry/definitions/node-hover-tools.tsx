@@ -84,7 +84,7 @@ function isImageBatchRoot(ctx: ToolContext) {
     return isImage(ctx) && Boolean(ctx.nodeMetadata?.isBatchRoot && ctx.nodeMetadata.batchChildIds?.length);
 }
 function canRetry(ctx: ToolContext) {
-    if (ctx.nodeMetadata?.fileUpload) return false;
+    if (ctx.nodeMetadata?.fileUpload || ctx.nodeMetadata?.taskStage === "submission_unknown") return false;
     const requiresPromptChange = ctx.nodeMetadata?.generationErrorCode === CONTENT_MODERATION_ERROR_CODE || isContentModerationError(ctx.nodeMetadata?.errorDetails);
     const batchHasFailures = isImageBatchRoot(ctx) && (ctx.nodeMetadata?.batchFailedCount || (ctx.nodeMetadata?.status === "error" ? 1 : 0)) > 0;
     return (ctx.nodeMetadata?.status === "error" || (batchHasFailures && ctx.nodeMetadata?.status !== "loading")) && !requiresPromptChange;

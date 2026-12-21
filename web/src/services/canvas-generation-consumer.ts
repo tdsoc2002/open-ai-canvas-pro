@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 
+import { CanvasGenerationDurableAckError, isCanvasGenerationDurableAckError } from "@/lib/generation-error";
 import { applyMaterializedGenerationTaskResultToNodes, generationTaskInput, generationTaskOutputsApplied } from "@/lib/canvas/canvas-generation-task-sync";
 import { commitCanvasGenerationResult, completedGenerationObservationBase } from "@/lib/canvas/canvas-generation-result";
 import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
@@ -39,19 +40,7 @@ function throwIfAborted(signal?: AbortSignal) {
     if (signal?.aborted) throw new DOMException("The operation was aborted", "AbortError");
 }
 
-export class CanvasGenerationDurableAckError extends Error {
-    readonly cause: unknown;
-
-    constructor(cause: unknown) {
-        super(cause instanceof Error ? cause.message : "画布生成副作用持久化失败");
-        this.name = "CanvasGenerationDurableAckError";
-        this.cause = cause;
-    }
-}
-
-export function isCanvasGenerationDurableAckError(error: unknown): error is CanvasGenerationDurableAckError {
-    return error instanceof CanvasGenerationDurableAckError;
-}
+export { CanvasGenerationDurableAckError, isCanvasGenerationDurableAckError };
 
 export function canRecoverArchivedCanvasMedia(task: GenerationTask, error: unknown) {
     return (task.type === "canvas_video" || task.type === "canvas_image" || task.type === "canvas_audio") && task.status === "succeeded" && isCanvasStorageWriteError(isCanvasGenerationDurableAckError(error) ? error.cause : error);

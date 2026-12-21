@@ -84,9 +84,7 @@ export function cancelIncompleteImageBatch(rootId: string, childIds: string[], n
             }
             return { ...node, metadata };
         });
-    const remainingIds = new Set(
-        nextNodes.find((node) => node.id === rootId)?.metadata?.batchChildIds || [],
-    );
+    const remainingIds = new Set(nextNodes.find((node) => node.id === rootId)?.metadata?.batchChildIds || []);
     const detached = nextNodes.map((node) => {
         if (!childIdSet.has(node.id) || node.metadata?.batchRootId !== rootId || remainingIds.has(node.id)) return node;
         const metadata = { ...node.metadata };
@@ -106,7 +104,7 @@ export function failedImageBatchChildren(root: CanvasNodeData, nodes: CanvasNode
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     return (root.metadata.batchChildIds || [])
         .map((id) => nodeById.get(id))
-        .filter((node): node is CanvasNodeData => Boolean(node && node.type === CanvasNodeType.Image && node.metadata?.batchRootId === root.id && node.metadata.status === "error"));
+        .filter((node): node is CanvasNodeData => Boolean(node && node.type === CanvasNodeType.Image && node.metadata?.batchRootId === root.id && node.metadata.status === "error" && node.metadata.taskStage !== "submission_unknown"));
 }
 
 export function markImageBatchRetrying(rootId: string, childIds: string[], nodes: CanvasNodeData[]): CanvasNodeData[] {
@@ -129,7 +127,8 @@ export function markImageBatchRetrying(rootId: string, childIds: string[], nodes
 }
 
 export function restoreUnsubmittedImageBatchChild(current: CanvasNodeData, original: CanvasNodeData): CanvasNodeData {
-    if (current.metadata?.status !== "loading" || (current.metadata.taskId && !original.metadata?.taskId)) return current;
+    const live = current.metadata;
+    if (live?.status !== "loading" || live.batchRootId !== original.metadata?.batchRootId || live.taskId !== original.metadata?.taskId || live.taskClientOperationId !== original.metadata?.taskClientOperationId) return current;
     return {
         ...current,
         metadata: {
@@ -147,9 +146,7 @@ export function reconcileImageBatchRoot(root: CanvasNodeData, nodes: CanvasNodeD
     if (root.metadata?.imageLayerGroup || root.metadata?.experimentalLayerPlan) return root;
     if (root.type !== CanvasNodeType.Image || !root.metadata?.isBatchRoot) return root;
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
-    const children = (root.metadata.batchChildIds || [])
-        .map((id) => nodeById.get(id))
-        .filter((node): node is CanvasNodeData => Boolean(node && node.type === CanvasNodeType.Image && node.metadata?.batchRootId === root.id));
+    const children = (root.metadata.batchChildIds || []).map((id) => nodeById.get(id)).filter((node): node is CanvasNodeData => Boolean(node && node.type === CanvasNodeType.Image && node.metadata?.batchRootId === root.id));
     if (!children.length) {
         const metadata: CanvasNodeMetadata = resetGenerationTaskMetadata(root.metadata, root.metadata?.status);
         delete metadata.batchChildIds;
@@ -167,10 +164,12 @@ export function reconcileImageBatchRoot(root: CanvasNodeData, nodes: CanvasNodeD
 
     const primary = children.find((node) => node.id === root.metadata?.primaryImageId && hasImageBatchResult(node)) || children.find(hasImageBatchResult);
     const loading = children.some((node) => node.metadata?.status === "loading");
-    const failed = children.find((node) => node.metadata?.status === "error");
+    const failures = children.filter((node) => node.metadata?.status === "error");
+    const retryable = failures.filter((node) => node.metadata?.taskStage !== "submission_unknown");
+    const failed = retryable[0] ?? failures[0];
     // 批次父节点只是子任务的投影，不能保留上一轮单图任务的身份/终态。
     const metadata: CanvasNodeMetadata = root.metadata.generationOutputCount ? { ...root.metadata } : resetGenerationTaskMetadata(root.metadata, root.metadata?.status);
-    metadata.batchFailedCount = children.filter((node) => node.metadata?.status === "error").length;
+    metadata.batchFailedCount = retryable.length;
 
     if (primary) {
         metadata.content = primary.metadata?.content;
@@ -198,6 +197,7 @@ export function reconcileImageBatchRoot(root: CanvasNodeData, nodes: CanvasNodeD
         delete metadata.naturalHeight;
         delete metadata.primaryImageId;
         metadata.status = loading ? "loading" : failed ? "error" : "idle";
+        if (!loading && failed?.metadata?.taskStage === "submission_unknown") metadata.taskStage = "submission_unknown";
         metadata.errorDetails = failed?.metadata?.errorDetails;
         metadata.generationErrorCode = failed?.metadata?.generationErrorCode;
         metadata.resourceReloadAvailable = failed?.metadata?.resourceReloadAvailable;
