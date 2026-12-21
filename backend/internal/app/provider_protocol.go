@@ -77,7 +77,7 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 	provider := adapter.Metadata()
 	tdImage := provider.ID == "tack2ai-image" && provider.Version == "1.2.1"
 	// 管理端连通性测试没有持久任务，须在同一次调用里轮询原上游任务。
-	if metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); (isTencentVODProtocol(provider.ID) || tdImage) && metadata.Operation == "admin_model_test" && metadata.TaskID == "" {
+	if metadata, _ := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); metadata.Operation == "admin_model_test" && metadata.TaskID == "" {
 		detached = false
 	}
 	var created protocol.CreateResult
