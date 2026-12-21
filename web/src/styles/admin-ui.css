@@ -1810,7 +1810,8 @@
 .admin-modal-root .admin-table-surface .ant-table-thead > tr > th {
     position: sticky;
     top: 0;
-    z-index: 3;
+    /* 沿用 Ant Design 的固定列层级，让表头始终高于对应的正文单元格。 */
+    z-index: calc(3 + var(--z-offset-reverse, 0));
     height: 42px;
     padding: 8px 16px !important;
     background: var(--admin-layer-2) !important;
