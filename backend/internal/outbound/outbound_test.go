@@ -11,6 +11,31 @@ import (
 	"time"
 )
 
+func TestPublicHTTPSMediaURLHostAndPort(t *testing.T) {
+	for _, raw := range []string{
+		"https://cdn.example.com/image.jpg?part=one%2Ftwo",
+		"https://cdn.example.com.:443/image.jpg",
+		"https://cdn.example.com:65535/image.jpg",
+	} {
+		if !IsPublicHTTPSMediaURL(raw) {
+			t.Errorf("rejected %q", raw)
+		}
+	}
+	for _, raw := range []string{
+		"https://bad..example.com/one.png",
+		"https://.example.com/one.png",
+		"https://example.com../one.png",
+		"https://example.com:/one.png",
+		"https://example.com:0/one.png",
+		"https://example.com:99999/one.png",
+		"https://127.0.0.1:443/one.png",
+	} {
+		if IsPublicHTTPSMediaURL(raw) {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+}
+
 func TestOutboundTransportUsesEnvironmentProxyAndHonorsNoProxy(t *testing.T) {
 	t.Setenv("HTTP_PROXY", "http://172.24.176.1:10808")
 	t.Setenv("HTTPS_PROXY", "http://172.24.176.1:10808")

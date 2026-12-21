@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -536,12 +537,22 @@ func blockedCustomRelayIP(ip net.IP) bool {
 
 func IsPublicHTTPSMediaURL(raw string) bool {
 	parsed, err := url.ParseRequestURI(raw)
-	if err != nil || parsed.Scheme != "https" || parsed.User != nil {
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil || strings.HasSuffix(parsed.Host, ":") {
 		return false
+	}
+	if port := parsed.Port(); port != "" {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return false
+		}
 	}
 	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
 	if ip := net.ParseIP(host); ip != nil {
 		return !blockedCustomRelayIP(ip)
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if label == "" {
+			return false
+		}
 	}
 	return strings.Contains(host, ".") && !strings.ContainsAny(host, ":%") && !strings.HasSuffix(host, ".localhost") && !strings.HasSuffix(host, ".local")
 }
