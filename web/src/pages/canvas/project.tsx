@@ -1,4 +1,4 @@
-import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext, workspacePath } from "@/lib/workspace-routes";
 import { translate } from "@/i18n";
 import { CanvasWorkspacePanel } from "@/components/canvas/canvas-workspace-panel";
 import { CanvasGestureRenderWindow } from "./canvas-gesture-render-window";
@@ -242,7 +242,7 @@ export default function CanvasPage() {
 }
 
 function CanvasViewportPage() {
-    const joyseeEditor = useThemePack()?.workspaceStyle === "joysee";
+    const sourcepointEditor = useThemePack()?.workspaceStyle === "sourcepoint";
     // 命令式确认必须走 App.useApp().modal；静态 Modal.confirm 拿不到主题和 App 上下文。
     const { message, modal } = App.useApp();
     const queryClient = useQueryClient();
@@ -268,7 +268,7 @@ function CanvasViewportPage() {
     const colorTheme = useActiveTheme();
     const theme = canvasThemes[colorTheme];
     const defaultDrawingEngine = useUserStore((state) => state.drawingEngine.defaultEngine);
-    const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled) && !workspaceTeamId;
+    const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled);
     const previsOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
     const nodesRef = useRef<CanvasNodeData[]>([]);
     const [nodes, setNodesState] = useState<CanvasNodeData[]>([]);
@@ -357,7 +357,7 @@ function CanvasViewportPage() {
     const { tasks: activeTasks, total: activeTaskTotal } = useCanvasActiveTasks(projectId, projectLoaded && savedProject);
     const { focusMode, enterFocusMode, exitFocusMode, toggleFocusMode } = useFocusMode();
     const [focusDockPreference, setFocusDockPreference] = useState<boolean | null>(null);
-    const focusDockRevealed = focusDockPreference ?? joyseeEditor;
+    const focusDockRevealed = focusDockPreference ?? sourcepointEditor;
     const [collaborationControlHost, setCollaborationControlHost] = useState<HTMLDivElement | null>(null);
     const [railToolsHost, setRailToolsHost] = useState<HTMLDivElement | null>(null);
     const { md, lg } = Grid.useBreakpoint();
@@ -491,7 +491,7 @@ function CanvasViewportPage() {
         });
 
     const openAgent = useCallback(() => {
-        if (workspaceTeamId && !useUserStore.getState().features.creditsEnabled) {
+        if (workspaceContext.isTeam && !useUserStore.getState().features.creditsEnabled) {
             void message.info("当前空间尚未开放积分功能");
             return;
         }
@@ -599,7 +599,7 @@ function CanvasViewportPage() {
         }
         return [...ids].sort();
     }, [nodes]);
-    const characterCardsQuery = useQuery({ queryKey: ["characters", "canvas-refresh", workspaceTeamId, canvasCharacterIds], queryFn: () => listCharacters({ ids: canvasCharacterIds }), enabled: projectLoaded && canvasCharacterIds.length > 0 });
+    const characterCardsQuery = useQuery({ queryKey: ["characters", "canvas-refresh", workspaceContext.teamId, canvasCharacterIds], queryFn: () => listCharacters({ ids: canvasCharacterIds }), enabled: projectLoaded && canvasCharacterIds.length > 0 });
     useEffect(() => {
         if (!projectLoaded || !characterCardsQuery.data) return;
         const assets = characterCardsQuery.data.characters.map((item) => ({ ...item.asset, character: item.character })) as ProjectAsset[];
@@ -764,7 +764,7 @@ function CanvasViewportPage() {
 
     useEffect(() => {
         const nodeId = searchParams.get("costNode");
-        if (!workspaceTeamId || !projectLoaded || !nodeId) return;
+        if (!workspaceContext.isTeam || !projectLoaded || !nodeId) return;
         if (nodesRef.current.some((n) => n.id === nodeId)) focusCanvasNode(nodeId);
         else void message.info("此订单对应的节点已不在当前画布中");
         const next = new URLSearchParams(searchParams);
@@ -2772,8 +2772,8 @@ function CanvasViewportPage() {
     const dramaCanvas = Boolean(drama.dramaId) && !drama.loadFailed;
     const showWorkspace = !isAssetView && !focusMode && !dramaCanvas;
     const dramaFirstEpisode = drama.summary?.episodes.find((episode) => episode.stats.segments > 0);
-    const combineCanvasTools = joyseeEditor && !focusMode;
-    const leftCanvasTools = joyseeEditor && showWorkspace;
+    const combineCanvasTools = sourcepointEditor && !focusMode;
+    const leftCanvasTools = sourcepointEditor && showWorkspace;
     const compactLeftCanvasTools = leftCanvasTools && md === false;
     const workspaceOverlaysCanvas = showWorkspace && workspaceOpen && lg === false;
     const showMiniMap = isMiniMapOpen && !workspaceOverlaysCanvas;
@@ -2805,7 +2805,7 @@ function CanvasViewportPage() {
         emptyStateKind !== "linked" ? null : drama.summary ? (
             <CanvasDramaEmptyState
                 dramaName={drama.summary.project.name}
-                studioPath={`/projects/${encodeURIComponent(drama.summary.project.id)}`}
+                studioPath={workspacePath(`/projects/${encodeURIComponent(drama.summary.project.id)}`)}
                 episodeLabel={dramaFirstEpisode ? `第 ${dramaFirstEpisode.number} 集` : undefined}
                 onProjectEpisode={dramaFirstEpisode ? () => void drama.projectEpisode(dramaFirstEpisode.id) : undefined}
                 onAddText={() => createNode(CanvasNodeType.Text)}
@@ -2895,7 +2895,7 @@ function CanvasViewportPage() {
                 return;
             }
             // 未关联项目的画布在作品创建后关联到新短剧，成为它的精修画布；已关联的画布保持原关联。
-            navigate("/projects/new", { state: { prefill: { name: node.title || currentProject?.title || "画布分镜", sourceFormat: "storyboard", text: source.text, canvasId: currentProject?.projectId ? undefined : projectId } } });
+            navigate(workspacePath("/projects/new"), { state: { prefill: { name: node.title || currentProject?.title || "画布分镜", sourceFormat: "storyboard", text: source.text, canvasId: currentProject?.projectId ? undefined : projectId } } });
         },
         [currentProject?.projectId, currentProject?.title, message, navigate, projectId],
     );
@@ -3140,7 +3140,7 @@ function CanvasViewportPage() {
                 id="canvas-main"
                 data-project-sidebar={!focusMode && drama.summary ? "" : undefined}
                 tabIndex={-1}
-                className={`${joyseeEditor ? "joysee-canvas-editor" : ""} relative flex h-full min-h-0 overflow-clip outline-none ${isAssetView ? "bg-background" : ""} ${showWorkspace ? `canvas-main-with-workspace ${workspaceOpen ? "canvas-workspace-expanded" : ""}` : ""} ${leftCanvasTools ? "canvas-edge-layout" : ""}`}
+                className={`${sourcepointEditor ? "sourcepoint-canvas-editor" : ""} relative flex h-full min-h-0 overflow-clip outline-none ${isAssetView ? "bg-background" : ""} ${showWorkspace ? `canvas-main-with-workspace ${workspaceOpen ? "canvas-workspace-expanded" : ""}` : ""} ${leftCanvasTools ? "canvas-edge-layout" : ""}`}
                 style={{ background: isAssetView ? undefined : resolvedCanvasAppearance.background, color: theme.node.text, "--canvas-edge-surface": leftCanvasTools ? theme.node.panel : undefined } as CSSProperties}
             >
                 {showWorkspace ? (
@@ -3205,13 +3205,13 @@ function CanvasViewportPage() {
                                     onOpenShots={showWorkspace ? undefined : () => setShotsOpen(true)}
                                     viewSwitch={leftCanvasTools ? undefined : viewSwitch}
                                     onShare={async () => {
-                                        if (workspaceTeamId && !(await saveCanvasProject())) {
+                                        if (workspaceContext.isTeam && !(await saveCanvasProject())) {
                                             message.error("画布尚未同步到团队，暂时无法分享");
                                             return;
                                         }
                                         setShareModalOpen(true);
                                     }}
-                                    collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
+                                    collaborationControlRef={sourcepointEditor ? setCollaborationControlHost : undefined}
                                     onOpenSearch={() => setNodeSearchOpen(true)}
                                 />
                             ) : null}
@@ -3402,7 +3402,7 @@ function CanvasViewportPage() {
                                         containerRef={containerRef}
                                         nodesRef={nodesRef}
                                         viewportRef={viewportRef}
-                                        membersHost={joyseeEditor ? collaborationControlHost : undefined}
+                                        membersHost={sourcepointEditor ? collaborationControlHost : undefined}
                                     />
 
                                     <CanvasActiveTaskPanel tasks={activeTasks} total={activeTaskTotal} onCancelTask={cancelCanvasTask} topInset={focusMode ? "var(--space-3)" : "var(--canvas-topbar-offset)"} />
@@ -3410,8 +3410,8 @@ function CanvasViewportPage() {
                                     {focusMode ? (
                                         <CanvasFocusModeBar
                                             syncIcon={syncIcon}
-                                            collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
-                                            verticalTools={joyseeEditor}
+                                            collaborationControlRef={sourcepointEditor ? setCollaborationControlHost : undefined}
+                                            verticalTools={sourcepointEditor}
                                             dockRevealed={focusDockRevealed}
                                             zoomPercent={viewport.k}
                                             onToggleDock={() => setFocusDockPreference(!focusDockRevealed)}
@@ -3468,7 +3468,7 @@ function CanvasViewportPage() {
                                             railToolsHost={leftCanvasTools ? railToolsHost : undefined}
                                             onOpenRailTools={leftCanvasTools && workspaceOpen ? () => setWorkspaceOpen(false) : undefined}
                                             compactRailTools={compactLeftCanvasTools}
-                                            vertical={joyseeEditor && focusMode}
+                                            vertical={sourcepointEditor && focusMode}
                                             compact={dramaCanvas}
                                         />
                                     ) : null}
@@ -3538,7 +3538,7 @@ function CanvasViewportPage() {
                                     node={dialogNode}
                                     viewport={viewport}
                                     containerRef={containerRef}
-                                    panelWidth={showVideoDraftFinal ? 300 : joyseeEditor ? 700 : undefined}
+                                    panelWidth={showVideoDraftFinal ? 300 : sourcepointEditor ? 700 : undefined}
                                     allowOverflow
                                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}

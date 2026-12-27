@@ -177,7 +177,7 @@ describe("workspace wallet entry", () => {
         expect(host).toContain('pathname !== "/wallet"');
         expect(host).toContain("openWorkspaceWallet");
         expect(palette).toContain("run: () => openWorkspaceWallet()");
-        expect(palette).toContain('workspaceTeamId ? toolEntry("wallet", workspacePath("/wallet"))');
+        expect(palette).toContain('workspaceContext.isTeam ? toolEntry("wallet", workspacePath("/wallet"))');
         expect(canvasTopBar).toContain("openWorkspaceWallet()");
         expect(canvasTopBar).not.toContain('to="/wallet"');
         expect(topBar).toContain("openWorkspaceWallet()");

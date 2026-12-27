@@ -35,6 +35,8 @@ type CreationRequest struct {
 	SubmissionID         string             `json:"submissionId"`
 	ExpectedSnapshotHash string             `json:"expectedSnapshotHash"`
 	Document             json.RawMessage    `json:"document"`
+	WorkspaceTeamID      string             `json:"-"`
+	WorkspaceActorID     string             `json:"-"`
 }
 type CreationRunOutput struct {
 	model.CreationRun
@@ -420,7 +422,26 @@ func (s *Service) prepareCreationTask(userID string, req CreateTaskRequest) (*mo
 	}
 	prepared := &creationTaskPreparation{}
 	req.creationPrepare = prepared
-	task, err := s.CreateTask(userID, req)
+	var task *model.Task
+	var err error
+	if req.workspaceTeamID != "" {
+		context, contextErr := s.prepareTeamTaskContext(req.workspaceActorID, req.workspaceTeamID, req, true)
+		if contextErr != nil {
+			return nil, nil, "", contextErr
+		}
+		context.req.creationPrepare = prepared
+		task, err = s.CreateTask(req.workspaceActorID, context.req)
+		if err == nil {
+			task.ProjectID = req.ProjectID
+			if prepared.Order == nil || prepared.Order.Capability != stringValue(req.Input["mode"]) || !model.SupportsBillingMode(prepared.Order.Capability, prepared.Order.BillingMode) {
+				err = BadAuthRequest("模型不支持团队积分封顶")
+			} else {
+				err = s.validateTeamGenerationMediaTransport(task)
+			}
+		}
+	} else {
+		task, err = s.CreateTask(userID, req)
+	}
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -582,6 +603,8 @@ func (s *Service) PrepareCreationSubmission(userID, id string, req CreationReque
 	if err = validateCreationSubmissionScope(run, req.ProposalVersion, req.Request); err != nil {
 		return nil, err
 	}
+	req.Request.workspaceTeamID = req.WorkspaceTeamID
+	req.Request.workspaceActorID = req.WorkspaceActorID
 	item, original, err := s.buildCreationSubmission(userID, run, req.ItemKey, req.ProposalVersion, req.Request)
 	if err != nil {
 		return nil, err
@@ -676,6 +699,8 @@ func (s *Service) RefreshCreationSubmission(userID, id string, req CreationReque
 	if err = json.Unmarshal([]byte(old.RequestJSON), &request); err != nil {
 		return nil, err
 	}
+	request.workspaceTeamID = req.WorkspaceTeamID
+	request.workspaceActorID = req.WorkspaceActorID
 	if err = validateCreationSubmissionScope(run, old.ProposalVersion, request); err != nil {
 		return nil, err
 	}
@@ -764,6 +789,8 @@ func (s *Service) ApproveCreationSubmissions(userID, id string, req CreationRequ
 		}
 		var request CreateTaskRequest
 		_ = json.Unmarshal([]byte(item.RequestJSON), &request)
+		request.workspaceTeamID = req.WorkspaceTeamID
+		request.workspaceActorID = req.WorkspaceActorID
 		task, order, sig, err := s.prepareCreationTask(userID, request)
 		if err != nil {
 			return nil, err
@@ -790,6 +817,8 @@ func (s *Service) ApproveCreationSubmissions(userID, id string, req CreationRequ
 			}
 			var request CreateTaskRequest
 			_ = json.Unmarshal([]byte(item.RequestJSON), &request)
+			request.workspaceTeamID = req.WorkspaceTeamID
+			request.workspaceActorID = req.WorkspaceActorID
 			if e = validateCreationSubmissionScope(run, item.ProposalVersion, request); e != nil {
 				return e
 			}
@@ -847,6 +876,8 @@ func (s *Service) ExecuteCreationSubmission(userID, id string, req CreationReque
 	if err = json.Unmarshal([]byte(item.RequestJSON), &request); err != nil {
 		return nil, err
 	}
+	request.workspaceTeamID = req.WorkspaceTeamID
+	request.workspaceActorID = req.WorkspaceActorID
 	if err = validateCreationSubmissionScope(run, item.ProposalVersion, request); err != nil {
 		return nil, err
 	}
@@ -856,6 +887,52 @@ func (s *Service) ExecuteCreationSubmission(userID, id string, req CreationReque
 	}
 	if creationQuoteFor(task, order, signature, item.ExpiresAt).QuoteHash != creationSubmissionOutput(*item).Quote.QuoteHash {
 		return nil, creationConflict("报价已变化，请重新确认")
+	}
+	if request.workspaceTeamID != "" {
+		quote := creationSubmissionOutput(*item).Quote
+		request.MaxChargeMicrocredits = &quote.AmountMicrocredits
+		request.IdempotencyKey = "creation:" + item.ID
+		request.creationSubmissionID = item.ID
+		result, teamErr := s.TeamWorkspaceTask(request.workspaceActorID, request.workspaceTeamID, request, false)
+		if teamErr != nil {
+			return nil, teamErr
+		}
+		teamTask, ok := result.(*model.Task)
+		if !ok || teamTask == nil {
+			return nil, errors.New("团队创作任务返回格式无效")
+		}
+		s.storageMu.Lock()
+		defer s.storageMu.Unlock()
+		teamOwner := model.TeamContentKey(request.workspaceTeamID)
+		err = s.repo.MutateCreationRun(userID, id, func(current *model.CreationRun, repo *repository.Repository) error {
+			if e := validateCreationGuard(current, req.CreationGuard); e != nil {
+				return e
+			}
+			fresh, e := repo.CreationSubmission(userID, id, item.ID)
+			if e != nil {
+				return e
+			}
+			if fresh.TaskID != nil {
+				existing, readErr := repo.TaskForUser(teamOwner, *fresh.TaskID)
+				if readErr != nil {
+					return readErr
+				}
+				teamTask = existing
+				return nil
+			}
+			if fresh.ApprovedAt == nil || fresh.RevokedAt != nil || !fresh.ExpiresAt.After(time.Now()) {
+				return creationConflict("任务尚未批准或报价已过期")
+			}
+			if e = checkCreationPriceSignature(repo, teamTask, signature); e != nil {
+				return e
+			}
+			fresh.TaskID = &teamTask.ID
+			return repo.SaveCreationSubmission(fresh)
+		})
+		if err != nil {
+			return nil, creationError(err)
+		}
+		return taskForOutput(*teamTask), nil
 	}
 	var input map[string]any
 	_ = json.Unmarshal([]byte(task.InputJSON), &input)

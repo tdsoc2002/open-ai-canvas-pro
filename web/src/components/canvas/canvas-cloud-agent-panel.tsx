@@ -143,7 +143,7 @@ import "./canvas-cloud-agent.css";
 import { appendAgentError, appendUniqueMessage, applyAgentEvent, positiveNumber, type ApprovalState } from "./canvas-cloud-agent-events";
 import { AgentContextRing, AgentConversation, AgentHeader, AgentHistory, AgentLauncher, AgentPermissionControl, ComposerModelPicker, ComposerTopSkillActions } from "./canvas-cloud-agent-panel-parts";
 import { useGlobalAgentStore, type AgentInsertedNode } from "@/stores/use-global-agent-store";
-import { workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext } from "@/lib/workspace-routes";
 
 type AgentPanelView = "chat" | "history" | "settings";
 // 素材库弹窗只在用户点「从素材库选择」时加载，不进面板首包。
@@ -203,9 +203,9 @@ function agentSkillMarketOptions(scope: readonly unknown[], access: ReturnType<t
  * 页面通过 useGlobalAgentStore 发布画布或短剧上下文，发送时冻结当前目标。
  */
 export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidden = false }: { hidden?: boolean }) {
-    const teamWorkspace = Boolean(workspaceTeamId);
+    const teamWorkspace = workspaceContext.isTeam;
     const appearance = useAppearanceStore(selectCanvasAppearance);
-    const joysee = useThemePack()?.workspaceStyle === "joysee";
+    const sourcepoint = useThemePack()?.workspaceStyle === "sourcepoint";
     // 只订阅渲染要用的字段。画布每次选中、拖动或编辑都会重发上下文；订阅整份会让面板和全部消息跟着重渲染。
     // 选中节点只在发送时读取，审批目标节点状态只在有审批时订阅（见 approvalTargetGenerating）。
     const canvasId = useGlobalAgentStore((state) => state.canvas?.canvasId ?? "");
@@ -2836,7 +2836,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                 <div key="chat" className="flex min-h-0 flex-1 flex-col">
                                     <AgentHeader
                                         theme={theme}
-                                        compact={joysee}
+                                        compact={sourcepoint}
                                         statusLabel={statusLabel}
                                         statusColor={statusColor}
                                         live={running}
@@ -2899,7 +2899,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                     <AgentConversation
                                         key={activeConversationId}
                                         theme={theme}
-                                        compact={joysee}
+                                        compact={sourcepoint}
                                         messages={messages}
                                         nodeCount={canvasId ? nodeCount : null}
                                         onChooseSkill={canUseSkills ? () => openSkillLibrary(true) : undefined}
@@ -3011,15 +3011,13 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                             ) : undefined
                                         }
                                         topRight={
-                                            teamWorkspace ? undefined : (
-                                                <AgentConnectorsChip
-                                                    onOpenMCP={(destination) => {
-                                                        setSettingsSection("mcp");
-                                                        setSettingsMcpTab(destination);
-                                                        setView("settings");
-                                                    }}
-                                                />
-                                            )
+                                            <AgentConnectorsChip
+                                                onOpenMCP={(destination) => {
+                                                    setSettingsSection("mcp");
+                                                    setSettingsMcpTab(destination);
+                                                    setView("settings");
+                                                }}
+                                            />
                                         }
                                         left={<ComposerModelPicker config={config} selectedModel={selectedModel} onModelChange={setModel} thinking={thinking} reasoningMode={reasoningMode} onReasoningModeChange={setReasoningMode} />}
                                         submitAccessory={

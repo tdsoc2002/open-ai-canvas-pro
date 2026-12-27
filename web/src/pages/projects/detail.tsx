@@ -51,6 +51,7 @@ import { ProjectAssetAudit } from "./studio/project-asset-audit";
 import { isTypingTarget, useDramaCast, useDramaEpisode, useDramaInvalidate, useDramaSummary, useOpenDramaCanvas } from "./studio/use-studio";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { agentPageContextKey, type AgentPageContext } from "@/lib/agent-page-context";
+import { workspacePath } from "@/lib/workspace-routes";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import "./drama.css";
 
@@ -156,7 +157,7 @@ export default function DramaStudioPage() {
     );
     const selectEpisode = useCallback(
         (id: string) => {
-            navigate({ pathname: `/projects/${projectId}/e/${id}`, search: tab === "board" ? "" : `?tab=${tab}` });
+            navigate({ pathname: workspacePath(`/projects/${projectId}/e/${id}`), search: tab === "board" ? "" : `?tab=${tab}` });
         },
         [navigate, projectId, tab],
     );
@@ -353,19 +354,19 @@ export default function DramaStudioPage() {
             openView("settings");
             return;
         }
-        if (item.episodeId) navigate({ pathname: `/projects/${projectId}/e/${item.episodeId}`, search: item.kind === "segment_failed" ? `?segment=${item.segmentIndex}` : "" });
+        if (item.episodeId) navigate({ pathname: workspacePath(`/projects/${projectId}/e/${item.episodeId}`), search: item.kind === "segment_failed" ? `?segment=${item.segmentIndex}` : "" });
     };
     const jumpToJob = (job: DramaJob) => {
-        if (job.episodeId) navigate({ pathname: `/projects/${projectId}/e/${job.episodeId}`, search: "" });
+        if (job.episodeId) navigate({ pathname: workspacePath(`/projects/${projectId}/e/${job.episodeId}`), search: "" });
     };
 
     // 直接打开草稿的制作台地址时回到创建页，草稿参数都在那里编辑。
-    if (summary?.production.hasDraftForm) return <Navigate to={`/projects/new?draft=${encodeURIComponent(summary.project.id)}`} replace />;
+    if (summary?.production.hasDraftForm) return <Navigate to={`${workspacePath("/projects/new")}?draft=${encodeURIComponent(summary.project.id)}`} replace />;
     if (summaryQuery.isLoading) return <StudioOpening />;
     if (summaryQuery.isError || !summary)
         return (
             <WorkspacePage>
-                <WorkspaceErrorState title="作品不可用" description="作品不存在、已被删除，或当前账号没有访问权限。" actionLabel="返回作品列表" onRetry={() => navigate("/projects")} />
+                <WorkspaceErrorState title="作品不可用" description="作品不存在、已被删除，或当前账号没有访问权限。" actionLabel="返回作品列表" onRetry={() => navigate(workspacePath("/projects"))} />
             </WorkspacePage>
         );
 
@@ -416,7 +417,7 @@ export default function DramaStudioPage() {
         <WorkspacePage className="!overflow-hidden" fluid scroll={false}>
             <div className="drama-root drama-studio">
                 <header className="drama-topbar">
-                    <Link to="/projects" viewTransition className="product-icon-button" aria-label="返回作品列表">
+                    <Link to={workspacePath("/projects")} viewTransition className="product-icon-button" aria-label="返回作品列表">
                         <ArrowLeft className="size-4" />
                     </Link>
                     <div className="drama-topbar-title">
@@ -532,7 +533,7 @@ export default function DramaStudioPage() {
                                 cast={cast}
                                 activeEpisodeId={episodeId}
                                 onOpenCast={(id) => setParams({ assets: null, cast: id })}
-                                onOpenSegment={(id, index) => navigate({ pathname: `/projects/${projectId}/e/${id}`, search: `?segment=${index}` })}
+                                onOpenSegment={(id, index) => navigate({ pathname: workspacePath(`/projects/${projectId}/e/${id}`), search: `?segment=${index}` })}
                             />
                         ) : (
                             <CastPanel

@@ -1,4 +1,4 @@
-import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext, workspacePath } from "@/lib/workspace-routes";
 import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessCurrent, useSkillLibraryAccess } from "@/lib/skill-access";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Spin } from "antd";
@@ -155,7 +155,7 @@ export default function CreatePage() {
     const openingCanvasRef = useRef(false);
     const themePack = useThemePack();
     const compactHome = themePack?.creationLayout === "compact";
-    const showHomeViewSwitcher = compactHome && themePack?.workspaceStyle === "joysee" && !workspaceTeamId;
+    const showHomeViewSwitcher = compactHome && themePack?.workspaceStyle === "sourcepoint";
     const canvasHome = showHomeViewSwitcher && homeView === "canvas";
     const agentMode = !compactHome && classicAgentMode;
     const config = useEffectiveConfig();
@@ -193,7 +193,7 @@ export default function CreatePage() {
     const [historySync, setHistorySync] = useState<HistorySyncStatus>({ phase: "local" });
     const [conversationScope, setConversationScope] = useState<string | null>(() => (initialConversationSnapshot ? activeConversationScope : null));
     const [mode, setMode] = useState<CreationMode>(() => initialComposerPreferences.mode || defaultCreationMode);
-    const teamTextReferences = Boolean(workspaceTeamId && mode === "text");
+    const textReferencesEnabled = mode === "text";
     const [prompt, setPrompt] = useState("");
     const activeConversation = useMemo(() => (conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined), [activeConversationScope, activeId, conversationScope, conversations]);
     const context = useCreationContext(activeConversation, activeConversationScope, assets, mode, prompt);
@@ -237,7 +237,7 @@ export default function CreatePage() {
         if (!requireCreationLogin()) return;
         setLibraryOpen(true);
     };
-    const externalAssetSources = useExternalAssetSources(libraryOpen && !workspaceTeamId);
+    const externalAssetSources = useExternalAssetSources(libraryOpen);
     const abortRef = useRef<AbortController | null>(null);
     const composerFocusRef = useRef<HTMLTextAreaElement>(null);
     const threadScrollRef = useRef<HTMLElement>(null);
@@ -857,7 +857,7 @@ export default function CreatePage() {
     const libraryItems = useMemo<AssetLibraryPickerItem[]>(
         () => [
             ...assets
-                .filter((asset) => asset.kind === "image" || asset.kind === "video" || (teamTextReferences ? asset.kind === "text" : asset.kind === "audio"))
+                .filter((asset) => asset.kind === "image" || asset.kind === "video" || asset.kind === "audio" || (textReferencesEnabled && asset.kind === "text"))
                 .map((asset) => ({
                     id: asset.id,
                     title: asset.title,
@@ -866,11 +866,11 @@ export default function CreatePage() {
                     archived: asset.status === "archived",
                     asset,
                     searchText: (asset.tags || []).join(" "),
-                    disabledReason: creationLibraryDisabledReason(mode, asset.kind, videoReferenceLimits, teamTextReferences),
+                    disabledReason: creationLibraryDisabledReason(mode, asset.kind, videoReferenceLimits),
                 })),
             ...externalLibraryItems,
         ],
-        [assets, externalLibraryItems, mode, videoReferenceLimits, teamTextReferences],
+        [assets, externalLibraryItems, mode, videoReferenceLimits, textReferencesEnabled],
     );
     const uploadCreationAsset = async (file: File) => {
         const scope = getActiveUserScope();
@@ -903,7 +903,7 @@ export default function CreatePage() {
             pendingRemoteUpload: uploaded.pendingRemoteUpload,
         };
     };
-    const acceptsReferenceFile = (file: File) => (teamTextReferences ? file.type.startsWith("image/") || file.type.startsWith("video/") : creationFileAccepted(mode, file));
+    const acceptsReferenceFile = (file: File) => creationFileAccepted(mode, file);
     const uploadLibraryAssets = async (files: FileList | File[]) => {
         if (!requireCreationLogin()) return [];
         const next = Array.from(files).filter(acceptsReferenceFile);
@@ -982,10 +982,10 @@ export default function CreatePage() {
 
     const handleLibrarySelect = async (selectedIds: string[], pickedItems = libraryItems) => {
         if (!requireCreationLogin()) return;
-        const textIds = new Set(teamTextReferences ? pickedItems.filter((item) => item.asset?.kind === "text").map((item) => item.id) : []);
+        const textIds = new Set(textReferencesEnabled ? pickedItems.filter((item) => item.asset?.kind === "text").map((item) => item.id) : []);
         const selectedText = selectedIds.filter((id) => textIds.has(id));
         const mediaIds = selectedIds.filter((id) => !textIds.has(id));
-        const next = creationLibrarySelectionToAttachments(mediaIds, pickedItems, mode, videoReferenceLimits, teamTextReferences);
+        const next = creationLibrarySelectionToAttachments(mediaIds, pickedItems, mode, videoReferenceLimits);
         const cachedIds = new Set(useAssetStore.getState().assets.map((asset) => asset.id));
         const uncachedAssetIds = pickedItems.filter((item) => item.asset && mediaIds.includes(item.id) && !cachedIds.has(item.id)).map((item) => item.id);
         if (uncachedAssetIds.length) await loadAssetsForUse(uncachedAssetIds);
@@ -1013,7 +1013,6 @@ export default function CreatePage() {
 
     const addDroppedReferences = async (drop: CreationReferenceDrop) => {
         if (busy || referenceReplacementBusy || referenceUploadBusy || referenceDropLock.current || !requireCreationLogin()) return;
-        if (teamTextReferences && drop.kind === "files") return uploadLocalReferences(drop.files);
         const maxImages = mode === "video" ? videoReferenceLimits?.maxImages || 0 : maxReferences;
         const maxAttachments = mode === "video" ? Infinity : maxReferences;
         if (maxImages <= 0) {
@@ -2158,28 +2157,26 @@ export default function CreatePage() {
                         remoteLibrary
                         allowOfficialReferences
                         remoteKind={mode === "image" ? "image" : undefined}
-                        mediaKinds={teamTextReferences ? ["text", "image", "video"] : mode === "video" ? (["image", "video", "audio"] as const).filter((kind) => !creationLibraryDisabledReason(mode, kind, videoReferenceLimits)) : undefined}
+                        mediaKinds={textReferencesEnabled ? ["text", "image", "video", "audio"] : mode === "video" ? (["image", "video", "audio"] as const).filter((kind) => !creationLibraryDisabledReason(mode, kind, videoReferenceLimits)) : undefined}
                         acceptRemoteItems
-                        remoteItemDisabledReason={(asset) => creationLibraryDisabledReason(mode, asset.kind, videoReferenceLimits, teamTextReferences)}
+                        remoteItemDisabledReason={(asset) => creationLibraryDisabledReason(mode, asset.kind, videoReferenceLimits)}
                         open={libraryOpen}
                         items={libraryItems}
                         categoryLabels={{ ...creationAssetCategoryLabels, ...externalAssetSources.categoryLabels }}
                         folders={externalAssetSources.folders}
                         initialSelectedIds={attachments.flatMap((item) => (item.id.startsWith("asset:") ? [item.id.slice(6)] : item.id.startsWith("external:") ? [item.id] : []))}
                         upload={{
-                            accept: teamTextReferences ? "image/*,video/*" : creationUploadAccept(mode),
-                            description: teamTextReferences ? "图片或视频" : mode === "text" ? t("create.page.uploadHintText") : mode === "video" ? t("create.page.uploadHintVideo") : t("create.page.uploadHintImage"),
+                            accept: creationUploadAccept(mode),
+                            description: mode === "text" ? t("create.page.uploadHintText") : mode === "video" ? t("create.page.uploadHintVideo") : t("create.page.uploadHintImage"),
                             onUpload: uploadLibraryAssets,
-                            external: workspaceTeamId
-                                ? undefined
-                                : {
-                                      accept: "image/*",
-                                      description: t("create.page.uploadHintEagle"),
-                                      onUpload: (files, folderId) => {
-                                          if (!requireCreationLogin()) return Promise.resolve([]);
-                                          return externalAssetSources.uploadExternalFiles(files, folderId);
-                                      },
-                                  },
+                            external: {
+                                accept: "image/*",
+                                description: t("create.page.uploadHintEagle"),
+                                onUpload: (files, folderId) => {
+                                    if (!requireCreationLogin()) return Promise.resolve([]);
+                                    return externalAssetSources.uploadExternalFiles(files, folderId);
+                                },
+                            },
                         }}
                         onClose={() => setLibraryOpen(false)}
                         onConfirm={handleLibrarySelect}

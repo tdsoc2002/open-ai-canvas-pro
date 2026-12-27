@@ -1,4 +1,4 @@
-import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext, workspacePath } from "@/lib/workspace-routes";
 import { nanoid } from "nanoid";
 import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
@@ -52,7 +52,7 @@ export default function CanvasPage() {
     const autoOpenRef = useRef(false);
     const [keyword, setKeyword] = useState("");
     const [sort, setSort] = useState<"updated" | "name" | "nodes">("updated");
-    const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled) && !workspaceTeamId;
+    const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled);
     const [selectedProjectFilter, setProjectFilter] = useState("all");
     const projectFilter = shortDramaEnabled ? selectedProjectFilter : "all";
     const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -70,7 +70,7 @@ export default function CanvasPage() {
     const folderScope = mode === "recent" ? undefined : (folderId ?? (debouncedKeyword || projectFilter !== "all" ? undefined : "root"));
     const folderQuery = canvasFolderQuery(userId);
     const foldersKey = folderQuery.queryKey;
-    const libraryKey = ["canvas-library", userId, workspaceTeamId];
+    const libraryKey = ["canvas-library", userId, workspaceContext.teamId];
     const refreshMovedCanvases = (ids: string[]) => {
         useCanvasUiStore.getState().removeSelectedProjectIds(ids);
         void queryClient.invalidateQueries({ queryKey: libraryKey });
@@ -102,7 +102,7 @@ export default function CanvasPage() {
         initialPageParam: 1,
         getNextPageParam: (last) => (last.hasMore ? last.page + 1 : undefined),
         placeholderData: (previousData, previousQuery) =>
-            sessionHydrated && previousQuery?.queryKey[1] === userId && previousQuery?.queryKey[2] === workspaceTeamId && previousQuery?.queryKey[3] === folderScope ? keepPreviousData(previousData) : undefined,
+            sessionHydrated && previousQuery?.queryKey[1] === userId && previousQuery?.queryKey[2] === workspaceContext.teamId && previousQuery?.queryKey[3] === folderScope ? keepPreviousData(previousData) : undefined,
         staleTime: 60_000,
         gcTime: 10 * 60 * 1000,
         refetchOnWindowFocus: false,

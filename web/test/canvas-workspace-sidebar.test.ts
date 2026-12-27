@@ -32,8 +32,8 @@ test("workspace keeps a permanent rail and independent task/history entries", ()
 
 test("asset panel uses scoped paginated data and existing insertion contract", () => {
     const source = component("canvas-workspace-asset-panel.tsx");
-    expect(source).toContain('["canvas-workspace-assets", userId, workspaceTeamId, category, kind, search]');
-    expect(source).toContain('["canvas-workspace-official-assets", userId, workspaceTeamId, category, kind, search]');
+    expect(source).toContain('["canvas-workspace-assets", userId, workspaceContext.teamId, category, kind, search]');
+    expect(source).toContain('["canvas-workspace-official-assets", userId, workspaceContext.teamId, category, kind, search]');
     expect(source).toContain("loadAssetLibraryPage");
     expect(source).toContain("assetPickerItemsToInsertPayloads");
     expect(source).toContain("query.fetchNextPage()");

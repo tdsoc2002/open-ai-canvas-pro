@@ -12,7 +12,7 @@ import (
 
 func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.POST("/projects/:id/units", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -35,7 +35,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"unit": unit})
 	})
 	r.GET("/projects/:id/units", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -48,7 +48,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, units)
 	})
 	r.GET("/projects/:id/units/:unitId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -65,7 +65,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"unit": unit})
 	})
 	r.GET("/projects/:id/units/:unitId/workspace", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -78,7 +78,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, workspace)
 	})
 	r.POST("/projects/:id/units/import", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -106,7 +106,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"units": units})
 	})
 	r.PATCH("/projects/:id/units/reorder", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -128,7 +128,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"unitIds": req.UnitIDs})
 	})
 	r.PATCH("/projects/:id/units/:unitId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -151,7 +151,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"unit": unit})
 	})
 	r.DELETE("/projects/:id/units/:unitId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -167,7 +167,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"id": c.Param("unitId")})
 	})
 	r.POST("/projects/:id/canvas-links", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -190,7 +190,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"link": link})
 	})
 	r.DELETE("/projects/:id/canvas-links/:canvasId/units/:unitId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -206,7 +206,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"canvasId": c.Param("canvasId"), "unitId": c.Param("unitId")})
 	})
 	r.DELETE("/projects/:id/canvases/:canvasId", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -222,7 +222,7 @@ func registerProjectUnitRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"canvasId": c.Param("canvasId")})
 	})
 	r.GET("/projects/:id/canvases", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return

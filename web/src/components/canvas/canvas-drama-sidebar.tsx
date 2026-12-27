@@ -7,6 +7,7 @@ import { CachedResourceImage } from "@/components/cached-resource-image";
 import type { DramaCanvasPresence } from "@/lib/canvas/drama-canvas-projection";
 import { DRAMA_CAST_KIND_LABEL, DRAMA_STATUS_LABEL, dramaCastDisplayName, formatDramaCredits } from "@/lib/drama/drama-format";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
+import { workspacePath } from "@/lib/workspace-routes";
 import { getDramaEpisode, type DramaCast, type DramaEpisodeRow, type DramaSegment, type DramaSummary } from "@/services/api/drama";
 
 // 精修画布的短剧侧栏：列出作品的设定与分集，按需投送到画布或定位已投送的节点。
@@ -29,7 +30,7 @@ export const CanvasDramaSidebar = memo(function CanvasDramaSidebar({ summary, ca
     const [collapsed, setCollapsed] = useState(false);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const dramaId = summary.project.id;
-    const studioPath = `/projects/${encodeURIComponent(dramaId)}`;
+    const studioPath = workspacePath(`/projects/${encodeURIComponent(dramaId)}`);
     const orderedCast = useMemo(() => [...(cast || [])].sort((left, right) => CAST_ORDER[left.kind] - CAST_ORDER[right.kind] || left.position - right.position), [cast]);
     const { production } = summary;
 

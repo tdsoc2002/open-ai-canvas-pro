@@ -14,6 +14,7 @@ import { formatCredits, MediaThumb, STATUS_LABEL } from "./drama-shared";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
+import { workspacePath } from "@/lib/workspace-routes";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import "./drama.css";
 
@@ -65,7 +66,7 @@ export default function DramaListPage() {
     const counts = data?.statusCounts || {};
     const total = counts.all ?? 0;
     const filtered = Boolean(search || status !== "all");
-    const openFile = (file: File) => navigate("/projects/new", { state: { file } });
+    const openFile = (file: File) => navigate(workspacePath("/projects/new"), { state: { file } });
     const confirmDelete = (item: DramaListItem) => {
         modal.confirm({
             title: `删除《${item.project.name}》？`,
@@ -123,7 +124,7 @@ export default function DramaListPage() {
                         }}
                         trailing={
                             <>
-                                <Button icon={<ClipboardPaste />} onClick={() => navigate("/projects/new?paste=1")}>
+                                <Button icon={<ClipboardPaste />} onClick={() => navigate(`${workspacePath("/projects/new")}?paste=1`)}>
                                     粘贴正文
                                 </Button>
                                 <Button type="primary" icon={<Plus />} onClick={() => fileRef.current?.click()}>
@@ -150,7 +151,7 @@ export default function DramaListPage() {
                 ) : null}
 
                 {!total ? (
-                    <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
+                    <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate(`${workspacePath("/projects/new")}?paste=1`)} />
                 ) : data?.items.length ? (
                     <>
                         <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>
@@ -266,7 +267,7 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
     const progress = item.episodeCount ? Math.round((item.doneCount / item.episodeCount) * 100) : 0;
     const needsAction = item.status === "paused" && Boolean(item.pauseReason);
     // 保存了创建页表单的草稿回到创建页继续编辑，其余进入制作台。
-    const href = item.hasDraftForm ? `/projects/new?draft=${encodeURIComponent(item.project.id)}` : `/projects/${item.project.id}`;
+    const href = item.hasDraftForm ? `${workspacePath("/projects/new")}?draft=${encodeURIComponent(item.project.id)}` : workspacePath(`/projects/${item.project.id}`);
     const preload = () => {
         preloadWorkspaceRoute(href);
         if (!item.hasDraftForm) void queryClient.prefetchQuery(dramaSummaryQuery(item.project.id));

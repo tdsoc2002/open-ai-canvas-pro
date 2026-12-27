@@ -16,7 +16,7 @@ import { AuthDialogRoute } from "@/pages/auth/auth-dialog-route";
 import RouteErrorPage from "@/pages/route-error";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
 import { teamIdFromPath } from "@/lib/team-query-keys";
-import { workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext } from "@/lib/workspace-routes";
 
 const AdminPage = preloadableLazy(() => import("@/pages/admin"));
 const EcommerceManagementPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-management-page"));
@@ -81,6 +81,8 @@ const ProjectDetailPage = workspaceRoutePages.projectDetail;
 const ProjectCreatePage = workspaceRoutePages.projectCreate;
 const SettingsPage = workspaceRoutePages.settings;
 const ReferralPage = workspaceRoutePages.referral;
+const BridgePage = workspaceRoutePages.bridge;
+const BridgeOAuthConsentPage = workspaceRoutePages.bridgeOAuthConsent;
 const AdminReferralPage = lazyAdminPage(() => import("@/pages/admin/referral/referral-admin-page"));
 const UserLayout = preloadableLazy(() => import("@/layouts/user-layout"));
 const TeamWorkspacePage = preloadableLazy(() => import("@/pages/teams/team-workspace-page"));
@@ -198,7 +200,13 @@ const routes: RouteObject[] = [
                     { path: "canvas/:id", element: deferred(<CanvasProjectPage />) },
                     { path: "assets", element: deferred(<AssetsPage />) },
                     { path: "create", element: <RequireFeature feature="creditsEnabled">{deferred(<CreatePage />)}</RequireFeature> },
+                    { path: "projects", element: <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> },
+                    { path: "projects/new", element: <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectCreatePage />)}</RequireFeature> },
+                    { path: "projects/:projectId", element: <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />, <StudioOpening />)}</RequireFeature> },
+                    { path: "projects/:projectId/e/:episodeId", element: <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />, <StudioOpening />)}</RequireFeature> },
                     ...workbenchRoutes.map((route) => ({ ...route, element: <RequireFeature feature="creditsEnabled">{route.element}</RequireFeature> })),
+                    { path: "tasks", element: <RequireFeature feature="taskCenterEnabled">{deferred(<TasksPage />)}</RequireFeature> },
+                    { path: "skills", element: deferred(<SkillsPage />) },
                     { path: "members", element: deferred(<TeamMembersPage />) },
                     { path: "groups/:groupId?", element: deferred(<CompanyGroupsPage />) },
                     { path: "wallet", element: <RequireFeature feature="creditsEnabled">{deferred(<TeamWalletPage />)}</RequireFeature> },
@@ -231,6 +239,8 @@ const routes: RouteObject[] = [
             },
             { path: "/settings", element: <RequireAuth>{deferred(<SettingsPage />)}</RequireAuth> },
             { path: "/referral", element: <RequireAuth>{deferred(<ReferralPage />)}</RequireAuth> },
+            { path: "/bridge", element: <RequireAuth>{deferred(<BridgePage />)}</RequireAuth> },
+            { path: "/bridge/oauth/consent", element: <RequireAuth>{deferred(<BridgeOAuthConsentPage />)}</RequireAuth> },
             {
                 path: "/projects",
                 element: (
@@ -338,7 +348,7 @@ export const router = createBrowserRouter([
     {
         element: <RootLayout />,
         children: routes,
-        loader: ({ request }) => (teamIdFromPath(new URL(request.url).pathname) !== workspaceTeamId ? redirectDocument(request.url) : null),
-        shouldRevalidate: ({ nextUrl }) => teamIdFromPath(nextUrl.pathname) !== workspaceTeamId,
+        loader: ({ request }) => (teamIdFromPath(new URL(request.url).pathname) !== workspaceContext.teamId ? redirectDocument(request.url) : null),
+        shouldRevalidate: ({ nextUrl }) => teamIdFromPath(nextUrl.pathname) !== workspaceContext.teamId,
     },
 ]);

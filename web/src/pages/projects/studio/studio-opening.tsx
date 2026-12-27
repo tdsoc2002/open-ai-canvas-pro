@@ -1,12 +1,13 @@
 import { ArrowLeft } from "@/components/ui/icons";
 import { Link } from "react-router";
+import { workspacePath } from "@/lib/workspace-routes";
 import "./studio-opening.css";
 
 export function StudioOpening() {
     return (
         <section className="drama-studio-opening" role="status" aria-busy="true" aria-label="正在打开制作台">
             <header>
-                <Link to="/projects" viewTransition aria-label="返回作品列表">
+                <Link to={workspacePath("/projects")} viewTransition aria-label="返回作品列表">
                     <ArrowLeft aria-hidden />
                 </Link>
                 <span>正在打开制作台…</span>

@@ -45,11 +45,11 @@ test("content stays in its workspace; charging confirmation and replay use the a
     await http.get("/assets");
     expect(paths).toEqual([`${prefix}/assets`]);
     if (!space) return;
-    await expect(http.post("/projects", {})).rejects.toThrow();
+    await expect(http.post("/projects", {})).resolves.toBeDefined();
     const input = { type: "canvas_text", operation: "text", prompt: "第一幕", input: { mode: "text", metadata: { messageId: "message-a" } } };
     dom.confirm = () => false;
     await expect(createGenerationTask(input)).rejects.toMatchObject({ name: "AbortError" });
-    expect(paths).toEqual([`${prefix}/assets`, `${prefix}/tasks/quote`]);
+    expect(paths).toEqual([`${prefix}/assets`, `${prefix}/projects`, `${prefix}/tasks/quote`]);
     dom.confirm = () => true;
     await expect(createGenerationTask(input)).rejects.toThrow();
     expect((await createGenerationTask(input)).id).toBe("same-task");

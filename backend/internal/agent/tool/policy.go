@@ -85,7 +85,6 @@ type Scope struct {
 
 func (p Policy) Allowed(scope Scope) bool {
 	return p.Name != "" &&
-		(!scope.TeamWorkspace || p.TeamAvailable) &&
 		(!p.RequiresCanvas || scope.Canvas) &&
 		(!p.RequiresSkills || scope.Skills) &&
 		(!p.RequiresMemory || scope.Memory) &&

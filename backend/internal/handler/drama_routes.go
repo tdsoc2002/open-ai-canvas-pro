@@ -14,7 +14,7 @@ import (
 // dramaRoute 统一短剧接口的鉴权、请求体上限和响应封装；业务校验与归属检查全部在 service 内完成。
 func dramaRoute(svc *service.Service, bodyLimit int64, fn func(c *gin.Context, userID string) (any, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -22,7 +22,7 @@ func dramaRoute(svc *service.Service, bodyLimit int64, fn func(c *gin.Context, u
 		if bodyLimit > 0 {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, bodyLimit)
 		}
-		data, err := fn(c, user.ID)
+		data, err := fn(c, ownerKey)
 		if err != nil {
 			failService(c, err)
 			return
@@ -298,33 +298,33 @@ func registerDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 	// 导出剪映草稿：表单字段 draftRoot 是用户本机的剪映草稿目录，captions=1 时附带台词字幕轨。
 	// 用表单 POST 而不是 GET，避免本机路径进入访问日志与浏览器历史。
 	r.POST("/dramas/:id/episodes/:episodeId/jianying-draft", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
-		archive, err := svc.PrepareDramaJianyingDraft(user.ID, c.Param("id"), c.Param("episodeId"), service.DramaJianyingDraftRequest{DraftRoot: c.PostForm("draftRoot"), Captions: c.PostForm("captions") == "1", Revision: c.PostForm("revision"), AllowIncomplete: c.PostForm("allowIncomplete") == "1", AllowStale: c.PostForm("allowStale") == "1"})
+		archive, err := svc.PrepareDramaJianyingDraft(ownerKey, c.Param("id"), c.Param("episodeId"), service.DramaJianyingDraftRequest{DraftRoot: c.PostForm("draftRoot"), Captions: c.PostForm("captions") == "1", Revision: c.PostForm("revision"), AllowIncomplete: c.PostForm("allowIncomplete") == "1", AllowStale: c.PostForm("allowStale") == "1"})
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		streamDramaArchive(c, svc, user.ID, archive)
+		streamDramaArchive(c, svc, ownerKey, archive)
 	})
 	// 打包资产：表单字段 episodeId 可重复，media=1 打包媒体文件，prompts=1 打包提示词。
 	r.POST("/dramas/:id/asset-package", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
-		archive, err := svc.PrepareDramaAssetPackage(user.ID, c.Param("id"), service.DramaAssetPackageRequest{EpisodeIDs: c.PostFormArray("episodeId"), Media: c.PostForm("media") == "1", Prompts: c.PostForm("prompts") == "1"})
+		archive, err := svc.PrepareDramaAssetPackage(ownerKey, c.Param("id"), service.DramaAssetPackageRequest{EpisodeIDs: c.PostFormArray("episodeId"), Media: c.PostForm("media") == "1", Prompts: c.PostForm("prompts") == "1"})
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		streamDramaArchive(c, svc, user.ID, archive)
+		streamDramaArchive(c, svc, ownerKey, archive)
 	})
 	r.DELETE("/dramas/:id/shots/:shotId", dramaRoute(svc, 0, func(c *gin.Context, userID string) (any, error) {
 		return gin.H{"deleted": true}, svc.DeleteDramaShot(userID, c.Param("id"), c.Param("shotId"))

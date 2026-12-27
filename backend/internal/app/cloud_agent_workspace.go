@@ -52,7 +52,7 @@ func (s *Service) admitCloudAgentMediaTask(runOwnerID string, req CreateTaskRequ
 		return s.CreateTask(runOwnerID, req)
 	}
 	mode := stringValue(req.Input["mode"])
-	if !teamGenerationOperation(mode, req.Type, req.Operation) || mode == "text" {
+	if !teamGenerationOperation(mode, req.Type, req.Operation) {
 		return nil, BadAuthRequest("团队 Agent 不支持此媒体生成操作")
 	}
 	req.contentOwnerID = model.TeamContentKey(member.TeamID)
@@ -66,7 +66,7 @@ func (s *Service) admitCloudAgentMediaTask(runOwnerID string, req CreateTaskRequ
 		return nil, err
 	}
 	order := req.creationPrepare.Order
-	if order == nil || order.Capability != mode || !repository.SupportsTeamGenerationBilling(order.Capability, order.BillingMode) {
+	if order == nil || order.Capability != mode || !model.SupportsBillingMode(order.Capability, order.BillingMode) {
 		return nil, BadAuthRequest("模型不支持团队积分封顶")
 	}
 	if err := s.validateTeamGenerationMediaTransport(task); err != nil {

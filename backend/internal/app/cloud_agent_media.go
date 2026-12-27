@@ -27,9 +27,6 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 	}
 	if member != nil {
 		userID = member.UserID
-		if intent != nil && intent.Capability == "audio" {
-			return nil, BadAuthRequest("团队 Agent 目前使用图片和视频生成模型")
-		}
 	}
 	access, err := s.userGroupAccess(userID)
 	if err != nil {
@@ -45,7 +42,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 	}
 	items := []map[string]any{}
 	for _, m := range logicalModels {
-		if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) && (member == nil || m.Capability != "audio") {
+		if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) {
 			if !cloudAgentVideoCatalogMatches(intent, m.CapabilitySpec.Operations, "") {
 				continue
 			}
@@ -54,7 +51,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 	}
 	for _, channel := range catalog.Channels {
 		for _, m := range channel.Models {
-			if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) && (member == nil || m.Capability != "audio") {
+			if m.Available && cloudAgentGenerationModeSupported(normalizeCapability(m.Capability)) {
 				if intent != nil && intent.Capability == "video" {
 					video, _ := m.CapabilityConfig["video"].(map[string]any)
 					if !cloudAgentVideoCatalogMatches(intent, stringSlice(video["operations"]), stringValue(video["defaultOperation"])) {

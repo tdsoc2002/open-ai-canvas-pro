@@ -24,7 +24,16 @@ func teamTaskCancellable(task *model.Task) bool {
 		(task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning) && task.BillingOrderID != "" && task.ProviderCancelStatus == "" && !taskUpstreamSubmitted(task)
 }
 
-func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskRequest, quoteOnly bool) (any, error) {
+type teamTaskContext struct {
+	member      *model.TeamMembership
+	storageKey  string
+	canvasID    string
+	canvasTitle string
+	attribution model.TeamCostAttribution
+	req         CreateTaskRequest
+}
+
+func (s *Service) prepareTeamTaskContext(actorID, teamID string, req CreateTaskRequest, quoteOnly bool) (*teamTaskContext, error) {
 	if err := s.RequireFeature(FeatureTeams); err != nil {
 		return nil, err
 	}
@@ -36,9 +45,6 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 		return nil, err
 	}
 	mode := stringValue(req.Input["mode"])
-	if err := rejectPersonalTaskProvider(req.Input); err != nil {
-		return nil, err
-	}
 	if !teamGenerationOperation(mode, req.Type, req.Operation) || req.Input["agentRequests"] != nil {
 		return nil, BadAuthRequest("当前团队不支持此模型任务操作")
 	}
@@ -66,14 +72,35 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	if len(attribution.TeamShotID) > 512 || len(attribution.TeamNodeID) > 256 || len([]rune(attribution.TeamShotTitle)) > 240 {
 		return nil, BadAuthRequest("镜头编号、节点编号或镜头名称过长")
 	}
+	req.Input, err = s.teamGenerationInput(storageKey, mode, req)
+	if err != nil {
+		return nil, err
+	}
+	req.ProjectID = ""
+	req.contentOwnerID = storageKey
+	req.teamCanvasID = canvasID
+	return &teamTaskContext{member: member, storageKey: storageKey, canvasID: canvasID, canvasTitle: canvasTitle, attribution: attribution, req: req}, nil
+}
+
+func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskRequest, quoteOnly bool) (any, error) {
+	originalReq := req
+	context, err := s.prepareTeamTaskContext(actorID, teamID, req, quoteOnly)
+	if err != nil {
+		return nil, err
+	}
+	member := context.member
+	storageKey := context.storageKey
+	canvasID := context.canvasID
+	attribution := context.attribution
+	mode := stringValue(originalReq.Input["mode"])
 	var id, digest string
 	if !quoteOnly {
-		if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 160 || req.MaxChargeMicrocredits == nil || *req.MaxChargeMicrocredits < 0 {
+		if strings.TrimSpace(originalReq.IdempotencyKey) == "" || len(originalReq.IdempotencyKey) > 160 || originalReq.MaxChargeMicrocredits == nil || *originalReq.MaxChargeMicrocredits < 0 {
 			return nil, BadAuthRequest("请确认积分上限并提供提交标识")
 		}
-		identity := sha256.Sum256([]byte(member.ID + "\x00" + req.IdempotencyKey))
+		identity := sha256.Sum256([]byte(member.ID + "\x00" + originalReq.IdempotencyKey))
 		id = hex.EncodeToString(identity[:16])
-		reqCopy := req
+		reqCopy := originalReq
 		reqCopy.Canvas = nil
 		raw, err := json.Marshal(reqCopy)
 		if err != nil {
@@ -90,21 +117,14 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 			return nil, err
 		}
 	}
-	req.Input, err = s.teamGenerationInput(storageKey, mode, req)
-	if err != nil {
-		return nil, err
-	}
-	req.ProjectID = ""
-	req.contentOwnerID = storageKey
-	req.teamCanvasID = canvasID
 	prepared := &creationTaskPreparation{}
-	req.creationPrepare = prepared
-	task, err := s.CreateTask(actorID, req)
+	context.req.creationPrepare = prepared
+	task, err := s.CreateTask(actorID, context.req)
 	if err != nil {
 		return nil, err
 	}
 	order := prepared.Order
-	if order == nil || order.Capability != mode || !repository.SupportsTeamGenerationBilling(order.Capability, order.BillingMode) {
+	if order == nil || order.Capability != mode || !model.SupportsBillingMode(order.Capability, order.BillingMode) {
 		return nil, BadAuthRequest("模型不支持团队积分封顶")
 	}
 	if err := s.validateTeamGenerationMediaTransport(task); err != nil {
@@ -113,7 +133,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	if quoteOnly {
 		return map[string]int64{"maxChargeMicrocredits": order.AmountMicrocredits}, nil
 	}
-	if order.AmountMicrocredits > *req.MaxChargeMicrocredits {
+	if order.AmountMicrocredits > *originalReq.MaxChargeMicrocredits {
 		reason := ErrorReason("team_generation_quote_changed")
 		if mode == "text" {
 			reason = "team_text_quote_changed"
@@ -132,11 +152,15 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 		return nil, err
 	}
 	task.InputJSON = string(encoded)
+	metadata, _ := context.req.Input["metadata"].(map[string]any)
 	if metadata["serverDelivery"] == true && !canvasSubmissionFromInput(task.InputJSON).ServerDelivery {
 		return nil, BadAuthRequest("画布生成任务参数无效")
 	}
 	task.ID, task.SubmissionHash, task.ProjectID, task.BillingOrderID = id, digest, canvasID, order.ID
 	task.AuthorizedChargeMicrocredits = order.AmountMicrocredits
+	if context.req.creationSubmissionID != "" {
+		task.CreationSubmissionID = &context.req.creationSubmissionID
+	}
 	order.TaskID, order.IdempotencyKey, order.TeamID, order.MembershipID = id, "task:"+id, teamID, member.ID
 	if retryOf, ok := metadata["retryOf"].(string); ok && retryOf != "" && canvasID != "" {
 		original, err := s.repo.TeamRetryShot(teamID, canvasID, retryOf, mode)
@@ -160,7 +184,7 @@ func (s *Service) TeamWorkspaceTask(actorID, teamID string, req CreateTaskReques
 	if err != nil {
 		return nil, err
 	}
-	if err := s.createTaskWithinStorageQuota(task, order, policy, req.Canvas); err != nil {
+	if err := s.createTaskWithinStorageQuota(task, order, policy, originalReq.Canvas); err != nil {
 		if saved, lookupErr := s.repo.TaskForUser(storageKey, id); lookupErr == nil && saved.SubmissionHash == digest {
 			return s.WorkspaceTask(storageKey, id, member)
 		}
@@ -260,7 +284,7 @@ func (s *Service) teamGenerationInput(owner, mode string, req CreateTaskRequest)
 			context[key] = value
 		}
 	}
-	for _, key := range []string{"conversationId", "messageId", "nodeId", "sourceNodeId", "clientOperationId", "attemptGroupId", "assetTitle", "videoDraftSourceTaskId"} {
+	for _, key := range []string{"conversationId", "messageId", "nodeId", "sourceNodeId", "clientOperationId", "attemptGroupId", "assetTitle", "videoDraftSourceTaskId", "retryOf"} {
 		if value, ok := metadata[key].(string); ok {
 			context[key] = value
 		}

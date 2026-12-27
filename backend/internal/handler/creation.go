@@ -8,6 +8,26 @@ import (
 
 func RegisterCreationRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerCreationHistoryRoutes(r, svc)
+	registerCreationRunRoutes(r, svc)
+}
+
+func creationOwner(c *gin.Context, svc *service.Service, userID string, req *service.CreationRequest) (string, error) {
+	teamID := c.Param("teamId")
+	if teamID == "" {
+		return userID, nil
+	}
+	owner, _, err := svc.WorkspaceContent(userID, teamID)
+	if err != nil {
+		return "", err
+	}
+	if req != nil {
+		req.WorkspaceTeamID = teamID
+		req.WorkspaceActorID = userID
+	}
+	return owner, nil
+}
+
+func registerCreationRunRoutes(r *gin.RouterGroup, svc *service.Service) {
 	read := func(action string) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			user, err := currentUser(c, svc)
@@ -15,14 +35,19 @@ func RegisterCreationRoutes(r *gin.RouterGroup, svc *service.Service) {
 				failService(c, err)
 				return
 			}
+			owner, err := creationOwner(c, svc, user.ID, nil)
+			if err != nil {
+				failService(c, err)
+				return
+			}
 			var value any
 			switch action {
 			case "list":
-				value, err = svc.ListCreationRuns(user.ID)
+				value, err = svc.ListCreationRuns(owner)
 			case "get":
-				value, err = svc.GetCreationRun(user.ID, c.Param("id"))
+				value, err = svc.GetCreationRun(owner, c.Param("id"))
 			case "snapshot":
-				value, err = svc.CreationCanvasSnapshot(user.ID, c.Param("id"))
+				value, err = svc.CreationCanvasSnapshot(owner, c.Param("id"))
 			}
 			if err != nil {
 				failService(c, err)
@@ -44,25 +69,30 @@ func RegisterCreationRoutes(r *gin.RouterGroup, svc *service.Service) {
 				fail(c, http.StatusBadRequest, err)
 				return
 			}
+			owner, err := creationOwner(c, svc, user.ID, &req)
+			if err != nil {
+				failService(c, err)
+				return
+			}
 			var value any
 			id := c.Param("id")
 			switch action {
 			case "create":
-				value, err = svc.CreateCreationRun(user.ID, req)
+				value, err = svc.CreateCreationRun(owner, req)
 			case "prepare":
-				value, err = svc.PrepareCreationSubmission(user.ID, id, req)
+				value, err = svc.PrepareCreationSubmission(owner, id, req)
 			case "approve":
-				value, err = svc.ApproveCreationSubmissions(user.ID, id, req)
+				value, err = svc.ApproveCreationSubmissions(owner, id, req)
 			case "refresh-quote":
-				value, err = svc.RefreshCreationSubmission(user.ID, id, req)
+				value, err = svc.RefreshCreationSubmission(owner, id, req)
 			case "execute":
-				value, err = svc.ExecuteCreationSubmission(user.ID, id, req)
+				value, err = svc.ExecuteCreationSubmission(owner, id, req)
 			case "canvas":
-				value, err = svc.CreateRunCanvas(user.ID, id, req)
+				value, err = svc.CreateRunCanvas(owner, id, req)
 			case "commit":
-				value, err = svc.CommitCreationCanvas(user.ID, id, req)
+				value, err = svc.CommitCreationCanvas(owner, id, req)
 			default:
-				value, err = svc.ChangeCreationRun(user.ID, id, action, req)
+				value, err = svc.ChangeCreationRun(owner, id, action, req)
 			}
 			if err != nil {
 				failService(c, err)

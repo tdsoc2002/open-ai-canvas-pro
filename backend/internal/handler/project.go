@@ -5,6 +5,7 @@ import (
 
 	"strconv"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -36,6 +37,21 @@ func RegisterProjectRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerProjectAssetRoutes(r, svc)
 	registerProjectWorkflowRoutes(r, svc)
 	registerDramaRoutes(r, svc)
+}
+
+// projectScopedUser keeps the existing project handlers on one owner-key path.
+// Personal requests keep the user ID, while team requests use the team's content owner.
+func projectScopedUser(c *gin.Context, svc *service.Service) (*model.User, error) {
+	user, err := currentUser(c, svc)
+	if err != nil {
+		return nil, err
+	}
+	ownerKey, err := currentContentKey(c, svc)
+	if err != nil {
+		return nil, err
+	}
+	user.ID = ownerKey
+	return user, nil
 }
 
 // parsePositiveQueryInt 解析列表查询里的正整数。分页和筛选查询名统一用 camelCase：page、pageSize、projectId、folderId、mediaType、unitId。

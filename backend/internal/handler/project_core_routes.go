@@ -12,7 +12,7 @@ import (
 
 func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/projects", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -46,7 +46,7 @@ func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, projects)
 	})
 	r.POST("/projects", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -65,7 +65,7 @@ func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"project": project})
 	})
 	r.GET("/projects/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -82,7 +82,7 @@ func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, detail)
 	})
 	r.GET("/projects/:id/core", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -99,7 +99,7 @@ func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, core)
 	})
 	r.GET("/projects/:id/overview", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -112,7 +112,7 @@ func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, overview)
 	})
 	r.PATCH("/projects/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
@@ -135,7 +135,7 @@ func registerProjectCoreRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"project": project})
 	})
 	r.DELETE("/projects/:id", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
+		user, err := projectScopedUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return

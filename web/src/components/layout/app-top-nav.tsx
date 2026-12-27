@@ -70,7 +70,6 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     // ⌘K / Ctrl+K 全局呼出搜索面板。
     useEffect(() => {
         const handler = (event: KeyboardEvent) => {
-            if (teamWorkspace) return;
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
                 event.preventDefault();
                 setPaletteOpen((open) => !open);
@@ -78,7 +77,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
-    }, [teamWorkspace]);
+    }, []);
 
     useEffect(() => {
         const handleWorkspaceNavigation = (rawEvent: Event) => {
@@ -115,7 +114,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                         </div>
                     </div>
 
-                    {paletteOpen && !teamWorkspace ? (
+                    {paletteOpen ? (
                         <Suspense fallback={null}>
                             <WorkspaceCommandPalette open onClose={() => setPaletteOpen(false)} />
                         </Suspense>

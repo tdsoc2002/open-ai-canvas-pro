@@ -13,7 +13,7 @@ function remoteItem(asset: Asset, mode: "text" | "image" | "video" = "text") {
 }
 
 describe("creation remote library", () => {
-    test("团队图文引用直接使用官方原件，保留团队文本并拒绝音频", () => {
+    test("团队图文引用直接使用官方原件，并允许与个人一致的媒体引用", () => {
         const official = officialAssetToPickerItem({
             ...base,
             id: "official-image",
@@ -40,7 +40,9 @@ describe("creation remote library", () => {
         expect(attachments.map((item) => item.storageKey)).toEqual(["resource:video", "resource:original"]);
         expect(attachments[1].type).toBe("image/webp");
         expect(creationLibraryDisabledReason("text", "text", undefined, true)).toBeUndefined();
-        expect(() => creationLibrarySelectionToAttachments([audio.id], [remoteItem(audio)], "text", undefined, true)).toThrow("团队文本创作不支持参考音频");
+        const audioAttachment = creationLibrarySelectionToAttachments([audio.id], [remoteItem(audio)], "text", undefined, true)[0];
+        expect(audioAttachment.id).toBe(`asset:${audio.id}`);
+        expect(audioAttachment.type).toBe("audio/mpeg");
     });
 
     test("uncached remote media can be selected and converted without a local asset record", () => {
@@ -81,12 +83,12 @@ describe("creation remote library", () => {
         expect(creationLibrarySelectionToAttachments([video.id], [remoteItem(video)], "video", limits)[0].id).toBe(`asset:${video.id}`);
     });
 
-    test("missing, disabled and unsupported records fail explicitly", () => {
+    test("missing, disabled and shared kind rules fail explicitly", () => {
         expect(() => creationLibrarySelectionToAttachments([image.id, "missing"], [remoteItem(image)], "text")).toThrow("所选素材已不存在");
         expect(() => creationLibrarySelectionToAttachments([image.id], [{ ...remoteItem(image), disabledReason: "素材不可用" }], "text")).toThrow("素材不可用");
         const text: Asset = { ...base, id: "remote-text", kind: "text", data: { content: "参考文本" } };
-        expect(remoteItem(text).disabledReason).toBe("此类型素材暂不支持作为创作参考");
-        expect(() => creationLibrarySelectionToAttachments([text.id], [remoteAssetToPickerItem(text, undefined, true)], "text")).toThrow("此类型素材暂不支持作为创作参考");
+        expect(remoteItem(text).disabledReason).toBeUndefined();
+        expect(creationLibraryDisabledReason("text", text.kind)).toBeUndefined();
     });
 
     test("plugin assets are still converted alongside remote library assets", () => {

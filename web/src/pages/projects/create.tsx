@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState, WorkspaceLoadingState } from "@/components/layout/workspace-state";
 import { formatExactCredits, formatMicrocreditQuote, parseCreditAmount } from "@/lib/credit-format";
+import { workspacePath } from "@/lib/workspace-routes";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { DEFAULT_DRAMA_STYLE_ID, findDramaStyle } from "@/lib/drama/drama-styles";
 import { decodeNovelText } from "@/lib/canvas/canvas-document";
@@ -318,14 +319,14 @@ export default function DramaCreatePage() {
                 if (warning) message.warning(warning);
             }
             if (start) {
-                navigate(`/projects/${summary.project.id}`, { replace: true });
+                navigate(workspacePath(`/projects/${summary.project.id}`), { replace: true });
                 return;
             }
             message.success("已保存为草稿，可在作品列表里继续编辑");
             // 新建的草稿换成草稿地址，再次保存时替换同一个草稿而不是再建一个。
             if (!draftId) {
                 hydratedRef.current = summary.project.id;
-                navigate(`/projects/new?draft=${encodeURIComponent(summary.project.id)}`, { replace: true });
+                navigate(`${workspacePath("/projects/new")}?draft=${encodeURIComponent(summary.project.id)}`, { replace: true });
             }
         },
         onError: (error) => message.error(error instanceof ApiError || error instanceof Error ? error.message : "创建失败"),
@@ -370,7 +371,7 @@ export default function DramaCreatePage() {
         return (
             <WorkspacePage fluid scroll={false}>
                 {draftQuery.isError ? (
-                    <WorkspaceErrorState title="草稿不可用" description={draftQuery.error instanceof Error ? draftQuery.error.message : "草稿不存在或已开始制作"} actionLabel="返回作品列表" onRetry={() => navigate("/projects")} />
+                    <WorkspaceErrorState title="草稿不可用" description={draftQuery.error instanceof Error ? draftQuery.error.message : "草稿不存在或已开始制作"} actionLabel="返回作品列表" onRetry={() => navigate(workspacePath("/projects"))} />
                 ) : (
                     <WorkspaceLoadingState label="正在打开草稿" />
                 )}
@@ -383,7 +384,7 @@ export default function DramaCreatePage() {
             <WorkspacePage fluid scroll={false}>
                 <div className="drama-root drama-compose-empty">
                     <header className="drama-compose-head">
-                        <Link to="/projects" className="product-icon-button" aria-label="返回作品列表">
+                        <Link to={workspacePath("/projects")} className="product-icon-button" aria-label="返回作品列表">
                             <ArrowLeft className="size-4" aria-hidden="true" />
                         </Link>
                         <h1>新建短剧</h1>
@@ -462,7 +463,7 @@ export default function DramaCreatePage() {
                 {/* 左：小说目录 */}
                 <aside className="drama-compose-novel">
                     <header className="drama-compose-head">
-                        <Link to="/projects" className="product-icon-button" aria-label="返回作品列表">
+                        <Link to={workspacePath("/projects")} className="product-icon-button" aria-label="返回作品列表">
                             <ArrowLeft className="size-4" aria-hidden="true" />
                         </Link>
                         <h1>{draftId ? "编辑草稿" : "新建短剧"}</h1>

@@ -59,6 +59,8 @@ func RegisterTeamWorkspaceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	registerChannelModelQuoteRoute(workspace, svc)
 	registerCanvasWorkspaceRoutes(workspace, svc)
 	registerCanvasShareManagementRoutes(workspace, svc)
+	registerCreationRunRoutes(workspace, svc)
+	RegisterProjectRoutes(workspace.Group("", RequireFeature(svc, service.FeatureShortDrama)), svc)
 	workspace.PATCH("/assets/status", teamEndpoint(svc, func(c *gin.Context, actor string) (any, error) {
 		var req struct {
 			IDs    []string                 `json:"ids"`

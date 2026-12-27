@@ -131,9 +131,9 @@ describe("team publication and identity boundaries", () => {
             expect(workspaceApiPath(path, "a")).toBe(path);
         }
         expect(workspaceApiPath("/skills/s/add", "a", "post")).toBe("/teams/a/workspace/skills/s/add");
-        expect(() => workspaceApiPath("/tools", "a", "post")).toThrow();
-        expect(() => workspaceApiPath("/official-assets/a/import", "a", "post")).toThrow();
-        expect(() => workspaceApiPath("/admin/pose-library/items", "a")).toThrow();
+        expect(workspaceApiPath("/tools", "a", "post")).toBe("/tools");
+        expect(workspaceApiPath("/official-assets/a/import", "a", "post")).toBe("/official-assets/a/import");
+        expect(workspaceApiPath("/admin/pose-library/items", "a")).toBe("/admin/pose-library/items");
     });
 
     test("removing one workspace cache keeps other teams and users intact", () => {

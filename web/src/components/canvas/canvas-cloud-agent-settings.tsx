@@ -176,7 +176,7 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
             <section>
                 <SettingLabel label="执行权限" />
                 <div className="canvas-agent-permissions">
-                    {(props.teamWorkspace ? permissionOptions.slice(0, 1) : permissionOptions).map((option) => {
+                    {permissionOptions.map((option) => {
                         const Icon = option.icon;
                         const active = option.value === props.permissionMode;
                         return (
@@ -185,8 +185,7 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                                 type="button"
                                 className="flex min-w-0 items-center gap-2 rounded-xl p-3 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/30"
                                 style={{ background: theme.node.fill, color: theme.node.text, boxShadow: active ? `inset 0 0 0 1px ${theme.node.muted}` : "none" }}
-                                onClick={props.teamWorkspace ? undefined : () => props.onPermissionChange(option.value)}
-                                disabled={props.teamWorkspace}
+                                onClick={() => props.onPermissionChange(option.value)}
                                 aria-pressed={active}
                             >
                                 <Icon className="size-3.5 shrink-0" style={{ color: option.color }} />
@@ -202,11 +201,11 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                 <div className="space-y-1">
                     <SettingRow theme={theme} icon={<Cpu className="size-4" />} title="上下文" status={props.nodeCount === null ? "未绑定画布" : `${props.nodeCount} 个节点 · ${props.contextScope.length} 个范围`} onClick={() => onOpen("context")} />
                     <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="长期偏好" onClick={() => onOpen("profile")} />
-                    {!props.teamWorkspace ? <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="个人记忆" onClick={() => onOpen("memories")} /> : null}
+                    <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="个人记忆" onClick={() => onOpen("memories")} />
                     {canUseSkills && (
                         <SettingRow theme={theme} icon={<Blocks className="size-4" />} title="Skills · 用户技能库" status={props.installedSkills.length ? `已安装 ${props.installedSkills.length} 个` : "未安装"} onClick={() => onOpen("skills")} />
                     )}
-                    {!props.teamWorkspace ? <SettingRow theme={theme} icon={<Wrench className="size-4" />} title="工具与连接" onClick={() => onOpen("mcp")} /> : null}
+                    <SettingRow theme={theme} icon={<Wrench className="size-4" />} title="工具与连接" onClick={() => onOpen("mcp")} />
                     <SettingRow theme={theme} icon={<Gauge className="size-4" />} title="预算" status={props.maxCredits ? `${props.maxCredits} 积分 / 轮` : "未设置"} onClick={() => onOpen("budget")} />
                 </div>
             </section>

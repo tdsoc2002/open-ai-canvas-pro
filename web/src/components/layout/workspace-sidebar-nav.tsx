@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useUserStore } from "@/stores/use-user-store";
-import { useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
+import { taskHistoryUnreadKey, useTaskHistoryUnreadStore } from "@/stores/use-task-history-unread-store";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { BarChart3, ChevronRight, ChevronsUpDown, CircleUserRound, Film, History as HistoryIcon, Image as ImageIcon, ReceiptText, Network, Users, Wallet, type IconComponent } from "@/components/ui/icons";
@@ -55,23 +55,26 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
     return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: WorkspaceNavFeatures, t: TFunction, historyUnread: boolean, joysee: boolean, showSkills: boolean): WorkspaceNavGroup[] {
+function buildNav(features: WorkspaceNavFeatures, t: TFunction, historyUnread: boolean, sourcepoint: boolean, showSkills: boolean): WorkspaceNavGroup[] {
     const assets = { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") };
-    const canvas = { ...toolItem("canvas", "/canvas", t), title: t(joysee ? "nav.sidebar.canvasLibrary" : "nav.sidebar.canvas") };
+    const canvas = { ...toolItem("canvas", "/canvas", t), title: t(sourcepoint ? "nav.sidebar.canvasLibrary" : "nav.sidebar.canvas") };
     const projects = features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : [];
-    const tasks = features.taskCenterEnabled ? [{ id: "tasks", title: t(joysee ? "nav.sidebar.generationHistory" : "nav.sidebar.history"), icon: HistoryIcon, to: "/tasks", unread: historyUnread }] : [];
+    const tasks = features.taskCenterEnabled ? [{ id: "tasks", title: t(sourcepoint ? "nav.sidebar.generationHistory" : "nav.sidebar.history"), icon: HistoryIcon, to: "/tasks", unread: historyUnread }] : [];
     const groups: WorkspaceNavGroup[] = [
         {
             heading: t("nav.sections.create"),
-            items: [{ ...toolItem("create", "/", t), id: "home", title: t(joysee ? "nav.sidebar.creationWorkbench" : "nav.sidebar.home") }, ...(joysee ? [canvas, ...projects, assets] : [assets, canvas, ...projects]), ...tasks],
+            items: [{ ...toolItem("create", "/", t), id: "home", title: t(sourcepoint ? "nav.sidebar.creationWorkbench" : "nav.sidebar.home") }, ...(sourcepoint ? [canvas, ...projects, assets] : [assets, canvas, ...projects]), ...tasks],
         },
         {
-            heading: t(joysee ? "nav.sidebar.headingGenerate" : "nav.sidebar.headingGeneration"),
+            heading: t(sourcepoint ? "nav.sidebar.headingGenerate" : "nav.sidebar.headingGeneration"),
             items: availableWorkspaceWorkbenches(features).map(({ id, path, labelKey, kind }) => ({ id, title: t(labelKey), icon: kind === "image" ? ImageIcon : Film, to: path })),
         },
         {
             heading: t("nav.sidebar.headingResources"),
-            items: showSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : [],
+            items: [
+                ...(showSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
+                { ...toolItem("bridge", "/bridge", t), title: t("nav.tools.bridge") },
+            ],
         },
     ];
 
@@ -285,10 +288,10 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
     const [searchParams] = useSearchParams();
     const features = useUserStore((state) => state.features);
     const user = useUserStore((state) => state.user);
-    const historyUnread = useTaskHistoryUnreadStore((state) => Boolean(user && state.byUser[user.id]?.length));
+    const historyUnread = useTaskHistoryUnreadStore((state) => Boolean(user && state.byUser[taskHistoryUnreadKey(user.id)]?.length));
     const { handleLogout } = useWorkspaceLogout();
     const { t, i18n } = useTranslation();
-    const joysee = useThemePack()?.workspaceStyle === "joysee";
+    const sourcepoint = useThemePack()?.workspaceStyle === "sourcepoint";
     const canUseSkills = useSkillLibraryAccess();
     const publicFeatures = useQuery({
         queryKey: ["public-workspace-features"],
@@ -296,7 +299,7 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
     });
     const navFeatures = user ? features : (publicFeatures.data ?? features);
     const showSkills = navFeatures.skillLibraryNavVisible && (!user || canUseSkills);
-    const personalNav = useMemo(() => buildNav(navFeatures, t, historyUnread, joysee, showSkills), [navFeatures, t, i18n.language, historyUnread, joysee, showSkills]);
+    const personalNav = useMemo(() => buildNav(navFeatures, t, historyUnread, sourcepoint, showSkills), [navFeatures, t, i18n.language, historyUnread, sourcepoint, showSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const teams = useQuery({ queryKey: teamKeys.list(user?.id ?? ""), queryFn: user && features.teamsEnabled ? ({ signal }) => listTeams(signal) : skipToken, staleTime: 15_000 });
     const activeSpace = teams.data?.find((space) => space.id === teamId);
@@ -308,7 +311,15 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
                   .map((group) => ({
                       ...group,
                       items: group.items
-                          .filter((item) => item.id === "canvas" || item.id === "assets" || (features.creditsEnabled && (item.id === "home" || workspaceWorkbenches.some(({ id }) => id === item.id))))
+                          .filter(
+                              (item) =>
+                                  item.id === "canvas" ||
+                                  item.id === "assets" ||
+                                  (features.shortDramaEnabled && item.id === "projects") ||
+                                  (features.taskCenterEnabled && item.id === "tasks") ||
+                                  (canUseSkills && item.id === "skills") ||
+                                  (features.creditsEnabled && (item.id === "home" || workspaceWorkbenches.some(({ id }) => id === item.id))),
+                          )
                           .map((item) => ({ ...item, to: `${base}${item.id === "home" ? "/create" : item.to}` })),
                   }))
                   .filter((group) => group.items.length > 0),
@@ -386,7 +397,7 @@ export function WorkspaceSidebarNav({ collapsed, mobile = false, onNavigate, onO
                 </div>
             </LayoutGroup>
 
-            {joysee ? (
+            {sourcepoint ? (
                 user && !teamId ? (
                     <div className={cn("app-workspace-sidebar-footer shrink-0 px-3 py-3 empty:hidden", collapsed && "flex justify-center")}>
                         <WorkspaceSidebarCheckin collapsed={collapsed} />

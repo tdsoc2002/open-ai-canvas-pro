@@ -6,7 +6,7 @@ import { Check, ChevronDown, FileText, FolderOpen, HardDrive, Image as ImageIcon
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useUserStore } from "@/stores/use-user-store";
-import { workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext } from "@/lib/workspace-routes";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AudioPlayButton, AudioWaveArt, CharacterAssetCover } from "@/components/assets/asset-rich-cover";
@@ -190,7 +190,7 @@ export function AssetLibraryPickerModal({
     remoteKind,
     includeLocalItemsWithRemote = false,
     allowCharacters = false,
-    allowOfficialReferences = !workspaceTeamId,
+    allowOfficialReferences = true,
     acceptRemoteItems = false,
     remoteItemDisabledReason,
     mediaKinds = DEFAULT_MEDIA_KINDS,
@@ -259,7 +259,7 @@ export function AssetLibraryPickerModal({
     useEffect(() => setRemotePage(1), [category, mediaKind, remoteKeyword, open]);
     useEffect(() => setOfficialPage(1), [category, mediaKind, remoteKeyword, open]);
     const officialQuery = useQuery({
-        queryKey: ["official-assets-picker", userId, workspaceTeamId, officialPage, officialPageSize, category, officialKind, remoteKeyword],
+        queryKey: ["official-assets-picker", userId, workspaceContext.teamId, officialPage, officialPageSize, category, officialKind, remoteKeyword],
         queryFn: ({ signal }) =>
             fetchOfficialAssets(
                 {
@@ -272,12 +272,12 @@ export function AssetLibraryPickerModal({
                 signal,
             ),
         enabled: officialEnabled,
-        placeholderData: (previous, query) => (query?.queryKey[1] === userId && query?.queryKey[2] === workspaceTeamId ? previous : undefined),
+        placeholderData: (previous, query) => (query?.queryKey[1] === userId && query?.queryKey[2] === workspaceContext.teamId ? previous : undefined),
     });
     // remoteKind 是调用方写死的能力约束；媒体类型筛选只在没有该约束时参与服务端查询。
     const remoteQueryKind = remoteKind || (mediaKind === "all" ? undefined : mediaKind);
     const remoteQuery = useQuery({
-        queryKey: projectId ? ["project-asset-picker", projectId, userId, remotePage, remotePageSize, category, remoteKeyword] : ["asset-picker", userId, workspaceTeamId, remotePage, remotePageSize, category, remoteKeyword, remoteQueryKind],
+        queryKey: projectId ? ["project-asset-picker", projectId, userId, remotePage, remotePageSize, category, remoteKeyword] : ["asset-picker", userId, workspaceContext.teamId, remotePage, remotePageSize, category, remoteKeyword, remoteQueryKind],
         queryFn: async ({ signal }) => {
             if (projectId) {
                 const page = await listProjectAssetsPage(
@@ -308,7 +308,7 @@ export function AssetLibraryPickerModal({
         // 切分类/翻页时保留上一页，避免加载间隙退回本地数据源、左侧分类被重置（点"角色"闪一下又跳回全部）。
         placeholderData: (previous, previousQuery) => {
             if (projectId && (previousQuery?.queryKey[0] !== "project-asset-picker" || previousQuery.queryKey[1] !== projectId || previousQuery.queryKey[2] !== userId)) return undefined;
-            if (!projectId && (previousQuery?.queryKey[0] !== "asset-picker" || previousQuery.queryKey[1] !== userId || previousQuery.queryKey[2] !== workspaceTeamId)) return undefined;
+            if (!projectId && (previousQuery?.queryKey[0] !== "asset-picker" || previousQuery.queryKey[1] !== userId || previousQuery.queryKey[2] !== workspaceContext.teamId)) return undefined;
             return keepPreviousData(previous);
         },
     });
@@ -358,7 +358,7 @@ export function AssetLibraryPickerModal({
           }
         : pagination;
     const pluginItems = useMemo(() => allItems.filter((item) => Boolean(item.external)), [allItems]);
-    const hasPluginSource = !workspaceTeamId && (Object.keys(categoryLabels).some((value) => value.startsWith("external:")) || pluginItems.some((item) => item.category.startsWith("external:")));
+    const hasPluginSource = Object.keys(categoryLabels).some((value) => value.startsWith("external:")) || pluginItems.some((item) => item.category.startsWith("external:"));
     // 媒体类型在分类之前收窄数据源，让左侧分类计数、网格和分页始终描述同一批素材。
     const sourceItems = useMemo(() => {
         const base =
@@ -676,7 +676,7 @@ export function AssetLibraryPickerModal({
                             <div className="asset-picker-source-tabs" role="tablist" aria-label="素材来源">
                                 <button type="button" role="tab" aria-selected={source === "local"} className={cn("asset-picker-source-tab", source === "local" && "is-active")} onClick={() => selectSource("local")}>
                                     <HardDrive aria-hidden="true" />
-                                    <span>{workspaceTeamId ? "团队素材" : t("library.picker.sourceLocal")}</span>
+                                    <span>{workspaceContext.isTeam ? "团队素材" : t("library.picker.sourceLocal")}</span>
                                     <em>{remoteQuery.data?.total ?? localItems.filter((item) => !item.archived).length}</em>
                                 </button>
                                 {showOfficial ? (
