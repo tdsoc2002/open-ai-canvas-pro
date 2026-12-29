@@ -70,6 +70,38 @@ func withTeamMigrationDB(t *testing.T, verify func(*testing.T, *gorm.DB)) {
 	})
 }
 
+func TestTeamUploadOwnerKeys(t *testing.T) {
+	withTeamMigrationDB(t, func(t *testing.T, db *gorm.DB) {
+		tables := []string{"user_daily_upload_usages", "resources", "assets"}
+		for _, table := range tables {
+			if err := db.Exec("CREATE TABLE " + table + " (id varchar(64) PRIMARY KEY, user_id varchar(36))").Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Exec("INSERT INTO " + table + " VALUES ('personal', 'owner')").Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 2 {
+			if err := db.Transaction(migrateTeamUploadOwnerKeys); err != nil {
+				t.Fatal(err)
+			}
+		}
+		team := model.TeamContentKey("12345678-1234-1234-1234-123456789012")
+		for _, table := range tables {
+			if err := db.Exec("INSERT INTO "+table+" VALUES ('team', ?)", team).Error; err != nil {
+				t.Fatal(err)
+			}
+			var owners []string
+			if err := db.Table(table).Order("id").Pluck("user_id", &owners).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(owners) != 2 || owners[0] != "owner" || owners[1] != team {
+				t.Fatalf("%s: unexpected upload owners: %v", table, owners)
+			}
+		}
+	})
+}
+
 func TestTeamMigrationKeepsExistingSpaceAsRoot(t *testing.T) {
 	db, err := Open(Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "v106.db")})
 	if err != nil {

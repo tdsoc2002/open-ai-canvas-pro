@@ -5,6 +5,12 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 团队上传归属键（扩展迁移 9）
+
+普通上传和分片上传共用每日额度。36 位团队 ID 加上 `t:` 前缀后需要 38 位。`yingce_schema_migrations` 第 9 步将 PostgreSQL 中 `user_daily_upload_usages`、`resources` 和 `assets` 的 `user_id` 扩至 `varchar(64)`，与 `upload_reservations` 一致，保留原有归属、用量和唯一索引。SQLite 无需改表。
+
+源点与乐见共用 `backend/internal/database/team_upload_owner_keys.sql`。旧版可在目标业务库的对应 schema 单独执行该脚本，只扩宽不足 64 位的列，单次等锁超过 2 秒整次回滚。单独执行不修改迁移记录，后续正式升级时由迁移程序跳过已扩宽的列并登记版本。
+
 ## 镜头和创作目标（Schema 119）
 
 `canvas_shots` 存储永久镜头 ID、所属空间、作品或独立画布范围、创建画布、集数、主号、补镜序号、展示镜号、名称及分镜行键。空间、范围、集数、主号和补镜序号组成唯一索引。创建时锁定画布，关联作品时同时锁定作品，服务端串行分号。

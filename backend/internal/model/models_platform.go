@@ -146,7 +146,7 @@ type StorageLocation struct {
 
 type UserDailyUploadUsage struct {
 	ID        string    `json:"id" gorm:"primaryKey;size:64"`
-	UserID    string    `json:"userId" gorm:"size:36;index;uniqueIndex:idx_user_daily_upload_day,priority:1"`
+	UserID    string    `json:"userId" gorm:"size:64;index;uniqueIndex:idx_user_daily_upload_day,priority:1"`
 	Day       string    `json:"day" gorm:"size:10;index;uniqueIndex:idx_user_daily_upload_day,priority:2"`
 	Bytes     int64     `json:"bytes"`
 	CreatedAt time.Time `json:"createdAt"`

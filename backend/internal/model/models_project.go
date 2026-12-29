@@ -30,7 +30,7 @@ const AssetIDMaxLength = 80
 
 type Resource struct {
 	ID       string         `json:"id" gorm:"primaryKey;size:36"`
-	UserID   string         `json:"userId" gorm:"index;size:36;index:idx_resources_user_created,priority:1;uniqueIndex:idx_resources_user_upload_key,priority:1"`
+	UserID   string         `json:"userId" gorm:"index;size:64;index:idx_resources_user_created,priority:1;uniqueIndex:idx_resources_user_upload_key,priority:1"`
 	Kind     string         `json:"kind" gorm:"index;size:24"`
 	Status   ResourceStatus `json:"status" gorm:"index;size:24"`
 	Provider string         `json:"provider" gorm:"size:24"`
@@ -96,7 +96,7 @@ type AnnouncementImageDraft struct {
 type Asset struct {
 	CreatedBy        string             `json:"-" gorm:"size:36"`
 	ID               string             `json:"id" gorm:"primaryKey;size:80"`
-	UserID           string             `json:"userId" gorm:"index;size:36;index:idx_assets_user_updated,priority:1"`
+	UserID           string             `json:"userId" gorm:"index;size:64;index:idx_assets_user_updated,priority:1"`
 	FolderID         string             `json:"folderId,omitempty" gorm:"index;size:36"`
 	Kind             string             `json:"kind" gorm:"index;size:24"`
 	Category         AssetCategory      `json:"category" gorm:"index;size:32"`

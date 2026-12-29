@@ -1,6 +1,7 @@
 package database
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -886,6 +887,9 @@ var aigcQuotaSnapshotsExtension = migration{
 	},
 }
 
+//go:embed team_upload_owner_keys.sql
+var teamUploadOwnerKeysSQL string
+
 var yingceSchemaMigrations = []migration{
 	{version: 1, name: "official_assets", checksum: "sha256:official-assets-v61-20261026", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAsset{}, &model.OfficialAssetImport{}) }},
 	{version: 2, name: "official_asset_recommendations", checksum: "sha256:official-asset-recommendations-v62-20261027", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAssetRecommendation{}) }},
@@ -912,6 +916,14 @@ var yingceSchemaMigrations = []migration{
 		}
 		return nil
 	}},
+	{version: 9, name: "team_upload_owner_keys", checksum: "sha256:team-upload-owner-keys-extension-v9", apply: migrateTeamUploadOwnerKeys},
+}
+
+func migrateTeamUploadOwnerKeys(tx *gorm.DB) error {
+	if tx.Dialector.Name() != "postgres" {
+		return nil
+	}
+	return tx.Exec(teamUploadOwnerKeysSQL).Error
 }
 
 func migrateMinimaxH3Billing(tx *gorm.DB) error {
