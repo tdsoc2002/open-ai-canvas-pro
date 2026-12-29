@@ -55,6 +55,7 @@ func TestPostgresChannelWebsiteMigrationUpgradesVersion96(t *testing.T) {
 	}
 	seedHistoricalOrderTables(t, db)
 	createCanvasTableBeforeFolders(t, db)
+	createLegacyUploadOwnerTables(t, db)
 	if err := db.Migrator().DropColumn(&model.ModelChannel{}, "WebsiteID"); err != nil {
 		t.Fatal(err)
 	}

@@ -70,13 +70,21 @@ func withTeamMigrationDB(t *testing.T, verify func(*testing.T, *gorm.DB)) {
 	})
 }
 
+func createLegacyUploadOwnerTables(t *testing.T, db *gorm.DB) []string {
+	t.Helper()
+	tables := []string{"user_daily_upload_usages", "resources", "assets"}
+	for _, table := range tables {
+		if err := db.Exec("CREATE TABLE " + table + " (id varchar(64) PRIMARY KEY, user_id varchar(36))").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tables
+}
+
 func TestTeamUploadOwnerKeys(t *testing.T) {
 	withTeamMigrationDB(t, func(t *testing.T, db *gorm.DB) {
-		tables := []string{"user_daily_upload_usages", "resources", "assets"}
+		tables := createLegacyUploadOwnerTables(t, db)
 		for _, table := range tables {
-			if err := db.Exec("CREATE TABLE " + table + " (id varchar(64) PRIMARY KEY, user_id varchar(36))").Error; err != nil {
-				t.Fatal(err)
-			}
 			if err := db.Exec("INSERT INTO " + table + " VALUES ('personal', 'owner')").Error; err != nil {
 				t.Fatal(err)
 			}
