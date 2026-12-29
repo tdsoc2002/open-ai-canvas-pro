@@ -2,6 +2,23 @@ package model
 
 const BillingModeMinimaxH3 = "minimax_h3"
 
+// SupportsBillingMode describes the capability-level billing modes accepted by
+// the shared billing pipeline. Protocol-specific validation remains in app.
+func SupportsBillingMode(capability, mode string) bool {
+	switch capability {
+	case "text":
+		return mode == "fixed_request" || mode == "token"
+	case "image":
+		return mode == "fixed_request" || mode == "token" || mode == "image_usage"
+	case "video":
+		return mode == "fixed_request" || mode == "per_second" || mode == "token" || mode == BillingModeMinimaxH3
+	case "audio":
+		return mode == "fixed_request" || mode == "per_second" || mode == "token"
+	default:
+		return false
+	}
+}
+
 // CreditCostPricing 仅供管理员配置和内部核算。持有者必须使用 json:"-"，
 // 管理端通过专用响应投影公开，禁止随用户目录、报价或账单序列化。
 type CreditCostPricing struct {
