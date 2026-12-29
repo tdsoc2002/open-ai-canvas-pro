@@ -36,11 +36,11 @@ describe("creation remote library", () => {
             publishedAt: null,
             imported: false,
         });
-        const attachments = creationLibrarySelectionToAttachments([video.id, official.id], [remoteItem(video), official], "text", undefined, true);
+        const attachments = creationLibrarySelectionToAttachments([video.id, official.id], [remoteItem(video), official], "text");
         expect(attachments.map((item) => item.storageKey)).toEqual(["resource:video", "resource:original"]);
         expect(attachments[1].type).toBe("image/webp");
-        expect(creationLibraryDisabledReason("text", "text", undefined, true)).toBeUndefined();
-        const audioAttachment = creationLibrarySelectionToAttachments([audio.id], [remoteItem(audio)], "text", undefined, true)[0];
+        expect(creationLibraryDisabledReason("text", "text")).toBeUndefined();
+        const audioAttachment = creationLibrarySelectionToAttachments([audio.id], [remoteItem(audio)], "text")[0];
         expect(audioAttachment.id).toBe(`asset:${audio.id}`);
         expect(audioAttachment.type).toBe("audio/mpeg");
     });

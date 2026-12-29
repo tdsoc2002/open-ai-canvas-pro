@@ -242,7 +242,7 @@ export default function CanvasPage() {
 }
 
 function CanvasViewportPage() {
-    const sourcepointEditor = useThemePack()?.workspaceStyle === "sourcepoint";
+    const joyseeEditor = useThemePack()?.workspaceStyle === "joysee";
     // 命令式确认必须走 App.useApp().modal；静态 Modal.confirm 拿不到主题和 App 上下文。
     const { message, modal } = App.useApp();
     const queryClient = useQueryClient();
@@ -357,7 +357,7 @@ function CanvasViewportPage() {
     const { tasks: activeTasks, total: activeTaskTotal } = useCanvasActiveTasks(projectId, projectLoaded && savedProject);
     const { focusMode, enterFocusMode, exitFocusMode, toggleFocusMode } = useFocusMode();
     const [focusDockPreference, setFocusDockPreference] = useState<boolean | null>(null);
-    const focusDockRevealed = focusDockPreference ?? sourcepointEditor;
+    const focusDockRevealed = focusDockPreference ?? joyseeEditor;
     const [collaborationControlHost, setCollaborationControlHost] = useState<HTMLDivElement | null>(null);
     const [railToolsHost, setRailToolsHost] = useState<HTMLDivElement | null>(null);
     const { md, lg } = Grid.useBreakpoint();
@@ -2772,8 +2772,8 @@ function CanvasViewportPage() {
     const dramaCanvas = Boolean(drama.dramaId) && !drama.loadFailed;
     const showWorkspace = !isAssetView && !focusMode && !dramaCanvas;
     const dramaFirstEpisode = drama.summary?.episodes.find((episode) => episode.stats.segments > 0);
-    const combineCanvasTools = sourcepointEditor && !focusMode;
-    const leftCanvasTools = sourcepointEditor && showWorkspace;
+    const combineCanvasTools = joyseeEditor && !focusMode;
+    const leftCanvasTools = joyseeEditor && showWorkspace;
     const compactLeftCanvasTools = leftCanvasTools && md === false;
     const workspaceOverlaysCanvas = showWorkspace && workspaceOpen && lg === false;
     const showMiniMap = isMiniMapOpen && !workspaceOverlaysCanvas;
@@ -3140,7 +3140,7 @@ function CanvasViewportPage() {
                 id="canvas-main"
                 data-project-sidebar={!focusMode && drama.summary ? "" : undefined}
                 tabIndex={-1}
-                className={`${sourcepointEditor ? "sourcepoint-canvas-editor" : ""} relative flex h-full min-h-0 overflow-clip outline-none ${isAssetView ? "bg-background" : ""} ${showWorkspace ? `canvas-main-with-workspace ${workspaceOpen ? "canvas-workspace-expanded" : ""}` : ""} ${leftCanvasTools ? "canvas-edge-layout" : ""}`}
+                className={`${joyseeEditor ? "joysee-canvas-editor" : ""} relative flex h-full min-h-0 overflow-clip outline-none ${isAssetView ? "bg-background" : ""} ${showWorkspace ? `canvas-main-with-workspace ${workspaceOpen ? "canvas-workspace-expanded" : ""}` : ""} ${leftCanvasTools ? "canvas-edge-layout" : ""}`}
                 style={{ background: isAssetView ? undefined : resolvedCanvasAppearance.background, color: theme.node.text, "--canvas-edge-surface": leftCanvasTools ? theme.node.panel : undefined } as CSSProperties}
             >
                 {showWorkspace ? (
@@ -3211,7 +3211,7 @@ function CanvasViewportPage() {
                                         }
                                         setShareModalOpen(true);
                                     }}
-                                    collaborationControlRef={sourcepointEditor ? setCollaborationControlHost : undefined}
+                                    collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
                                     onOpenSearch={() => setNodeSearchOpen(true)}
                                 />
                             ) : null}
@@ -3402,7 +3402,7 @@ function CanvasViewportPage() {
                                         containerRef={containerRef}
                                         nodesRef={nodesRef}
                                         viewportRef={viewportRef}
-                                        membersHost={sourcepointEditor ? collaborationControlHost : undefined}
+                                        membersHost={joyseeEditor ? collaborationControlHost : undefined}
                                     />
 
                                     <CanvasActiveTaskPanel tasks={activeTasks} total={activeTaskTotal} onCancelTask={cancelCanvasTask} topInset={focusMode ? "var(--space-3)" : "var(--canvas-topbar-offset)"} />
@@ -3410,8 +3410,8 @@ function CanvasViewportPage() {
                                     {focusMode ? (
                                         <CanvasFocusModeBar
                                             syncIcon={syncIcon}
-                                            collaborationControlRef={sourcepointEditor ? setCollaborationControlHost : undefined}
-                                            verticalTools={sourcepointEditor}
+                                            collaborationControlRef={joyseeEditor ? setCollaborationControlHost : undefined}
+                                            verticalTools={joyseeEditor}
                                             dockRevealed={focusDockRevealed}
                                             zoomPercent={viewport.k}
                                             onToggleDock={() => setFocusDockPreference(!focusDockRevealed)}
@@ -3468,7 +3468,7 @@ function CanvasViewportPage() {
                                             railToolsHost={leftCanvasTools ? railToolsHost : undefined}
                                             onOpenRailTools={leftCanvasTools && workspaceOpen ? () => setWorkspaceOpen(false) : undefined}
                                             compactRailTools={compactLeftCanvasTools}
-                                            vertical={sourcepointEditor && focusMode}
+                                            vertical={joyseeEditor && focusMode}
                                             compact={dramaCanvas}
                                         />
                                     ) : null}
@@ -3538,7 +3538,7 @@ function CanvasViewportPage() {
                                     node={dialogNode}
                                     viewport={viewport}
                                     containerRef={containerRef}
-                                    panelWidth={showVideoDraftFinal ? 300 : sourcepointEditor ? 700 : undefined}
+                                    panelWidth={showVideoDraftFinal ? 300 : joyseeEditor ? 700 : undefined}
                                     allowOverflow
                                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}

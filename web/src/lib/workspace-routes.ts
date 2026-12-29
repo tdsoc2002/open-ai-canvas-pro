@@ -43,7 +43,8 @@ export function workspaceApiPath(path: string, teamId = workspaceTeamId, method 
     if (method.toLowerCase() === "get" && /^\/tools(?:\/\d+)?(?:\?|$)/.test(path)) return workspacePath(`/workspace${path}`, teamId);
     if (/^\/skills(?:\/|\?|$)/.test(path)) return workspacePath(`/workspace${path}`, teamId);
     if (/^\/agent\/(?:capabilities|profile|conversations|runs|skills\/usage)(?:\/|\?|$)/.test(path)) return workspacePath(`/workspace${path}`, teamId);
-    if (/^\/(?:canvas-projects|canvas-folders|creation-conversations|creation-runs|projects|dramas|characters|style-profiles|voice-profiles|user-data|assets|asset-folders|resources|tasks|workbench\/tasks)(?:\/|\?|$)/.test(path)) return workspacePath(`/workspace${path}`, teamId);
+    if (/^\/(?:canvas-projects|canvas-folders|creation-conversations|creation-runs|projects|dramas|characters|style-profiles|voice-profiles|user-data|assets|asset-folders|resources|tasks|workbench\/tasks)(?:\/|\?|$)/.test(path))
+        return workspacePath(`/workspace${path}`, teamId);
     // 未声明专属归属关系的接口沿用全局路径，确保新功能默认复用个人与团队能力。
     return path;
 }

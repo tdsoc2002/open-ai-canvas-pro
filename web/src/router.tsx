@@ -81,8 +81,6 @@ const ProjectDetailPage = workspaceRoutePages.projectDetail;
 const ProjectCreatePage = workspaceRoutePages.projectCreate;
 const SettingsPage = workspaceRoutePages.settings;
 const ReferralPage = workspaceRoutePages.referral;
-const BridgePage = workspaceRoutePages.bridge;
-const BridgeOAuthConsentPage = workspaceRoutePages.bridgeOAuthConsent;
 const AdminReferralPage = lazyAdminPage(() => import("@/pages/admin/referral/referral-admin-page"));
 const UserLayout = preloadableLazy(() => import("@/layouts/user-layout"));
 const TeamWorkspacePage = preloadableLazy(() => import("@/pages/teams/team-workspace-page"));
@@ -239,8 +237,6 @@ const routes: RouteObject[] = [
             },
             { path: "/settings", element: <RequireAuth>{deferred(<SettingsPage />)}</RequireAuth> },
             { path: "/referral", element: <RequireAuth>{deferred(<ReferralPage />)}</RequireAuth> },
-            { path: "/bridge", element: <RequireAuth>{deferred(<BridgePage />)}</RequireAuth> },
-            { path: "/bridge/oauth/consent", element: <RequireAuth>{deferred(<BridgeOAuthConsentPage />)}</RequireAuth> },
             {
                 path: "/projects",
                 element: (

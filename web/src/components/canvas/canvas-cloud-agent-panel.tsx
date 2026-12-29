@@ -205,7 +205,7 @@ function agentSkillMarketOptions(scope: readonly unknown[], access: ReturnType<t
 export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidden = false }: { hidden?: boolean }) {
     const teamWorkspace = workspaceContext.isTeam;
     const appearance = useAppearanceStore(selectCanvasAppearance);
-    const sourcepoint = useThemePack()?.workspaceStyle === "sourcepoint";
+    const joysee = useThemePack()?.workspaceStyle === "joysee";
     // 只订阅渲染要用的字段。画布每次选中、拖动或编辑都会重发上下文；订阅整份会让面板和全部消息跟着重渲染。
     // 选中节点只在发送时读取，审批目标节点状态只在有审批时订阅（见 approvalTargetGenerating）。
     const canvasId = useGlobalAgentStore((state) => state.canvas?.canvasId ?? "");
@@ -2836,7 +2836,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                 <div key="chat" className="flex min-h-0 flex-1 flex-col">
                                     <AgentHeader
                                         theme={theme}
-                                        compact={sourcepoint}
+                                        compact={joysee}
                                         statusLabel={statusLabel}
                                         statusColor={statusColor}
                                         live={running}
@@ -2899,7 +2899,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
                                     <AgentConversation
                                         key={activeConversationId}
                                         theme={theme}
-                                        compact={sourcepoint}
+                                        compact={joysee}
                                         messages={messages}
                                         nodeCount={canvasId ? nodeCount : null}
                                         onChooseSkill={canUseSkills ? () => openSkillLibrary(true) : undefined}

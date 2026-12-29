@@ -114,7 +114,7 @@ export function CanvasProjectMenu({
     onEnterFocusMode,
     shortDramaGuide,
 }: CanvasProjectMenuProps) {
-    const sourcepoint = useThemePack()?.workspaceStyle === "sourcepoint";
+    const joysee = useThemePack()?.workspaceStyle === "joysee";
     const theme = canvasThemes[useActiveTheme()];
     const logoConfigured = useAppearanceStore((state) => state.appearance.logoConfigured);
 
@@ -133,7 +133,7 @@ export function CanvasProjectMenu({
                         { key: "save", icon: <Save className="size-4" />, label: <MenuLabel text="保存" shortcut="⌘ S" />, onClick: () => void onSave() },
                         { type: "divider" },
                         { key: "import", icon: <Upload className="size-4" />, label: "导入素材", onClick: onImportImage },
-                        ...(sourcepoint
+                        ...(joysee
                             ? [
                                   {
                                       key: "import-canvas",
@@ -256,7 +256,7 @@ export function CanvasProjectHeading({ menu, title, titleDraft, isTitleEditing, 
 }
 
 export function CanvasTopBar({ projectHeading, viewSwitch, onOpenShots, onOpenSearch, onImportLibTV, onImportTapNow, onShare, onEnterFocusMode, shortDramaGuide, collaborationControlRef }: CanvasTopBarProps) {
-    const sourcepoint = useThemePack()?.workspaceStyle === "sourcepoint";
+    const joysee = useThemePack()?.workspaceStyle === "joysee";
     const colorTheme = useActiveTheme();
     const theme = canvasThemes[colorTheme];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
@@ -304,7 +304,7 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenShots, onOpenSe
                             </Link>
                         </CanvasTopBarTooltip>
                     )}
-                    {!sourcepoint ? (
+                    {!joysee ? (
                         <>
                             <CanvasTopBarTooltip label="搜索画布节点">
                                 <Button
@@ -355,7 +355,7 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenShots, onOpenSe
                             </button>
                         </CanvasTopBarTooltip>
                     ) : null}
-                    {!sourcepoint ? (
+                    {!joysee ? (
                         <>
                             <CanvasTopBarTooltip label="进入专注模式（Shift + Ctrl/Cmd + F）">
                                 <Button type="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label="进入专注模式" />
@@ -382,7 +382,7 @@ export function CanvasTopBar({ projectHeading, viewSwitch, onOpenShots, onOpenSe
                             <Button type="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Share2 className="size-4" />} onClick={onShare} aria-label="分享画布" />
                         </CanvasTopBarTooltip>
                     )}
-                    {sourcepoint ? <WorkspaceAccountMenu /> : null}
+                    {joysee ? <WorkspaceAccountMenu /> : null}
                 </div>
             </div>
         </>

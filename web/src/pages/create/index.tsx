@@ -1,4 +1,4 @@
-import { workspaceContext, workspacePath } from "@/lib/workspace-routes";
+import { workspacePath } from "@/lib/workspace-routes";
 import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessCurrent, useSkillLibraryAccess } from "@/lib/skill-access";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Spin } from "antd";
@@ -155,7 +155,7 @@ export default function CreatePage() {
     const openingCanvasRef = useRef(false);
     const themePack = useThemePack();
     const compactHome = themePack?.creationLayout === "compact";
-    const showHomeViewSwitcher = compactHome && themePack?.workspaceStyle === "sourcepoint";
+    const showHomeViewSwitcher = compactHome && themePack?.workspaceStyle === "joysee";
     const canvasHome = showHomeViewSwitcher && homeView === "canvas";
     const agentMode = !compactHome && classicAgentMode;
     const config = useEffectiveConfig();

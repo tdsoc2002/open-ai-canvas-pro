@@ -5,15 +5,15 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import "@/i18n";
-import "@/themes/sourcepoint-minimal";
+import "@/themes/joysee-minimal";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { WorkspaceTopBar } from "@/components/layout/workspace-top-bar";
 import type { WorkspaceNavFeatures } from "@/services/api/auth";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { SOURCEPOINT_MINIMAL_SKIN } from "@/themes/sourcepoint-minimal/skin";
+import { JOYSEE_MINIMAL_SKIN } from "@/themes/joysee-minimal/skin";
 
-function renderNavigation(path: string, collapsed: boolean, generationEnabled: boolean, sourcepoint = true, signedIn = false, publicFeatures?: WorkspaceNavFeatures) {
+function renderNavigation(path: string, collapsed: boolean, generationEnabled: boolean, joysee = true, signedIn = false, publicFeatures?: WorkspaceNavFeatures) {
     const initialState = useUserStore.getInitialState();
     const { features, hydrated, user } = initialState;
     const initialAppearance = useAppearanceStore.getInitialState();
@@ -21,7 +21,7 @@ function renderNavigation(path: string, collapsed: boolean, generationEnabled: b
     initialState.features = { ...features, imageWorkbenchEnabled: generationEnabled, videoWorkbenchEnabled: generationEnabled, pluginCenterEnabled: true, teamsEnabled: false };
     initialState.hydrated = true;
     initialState.user = signedIn ? { id: "sidebar-user", username: "sidebar-user", displayName: "侧栏用户", role: "user", status: "active" } : null;
-    if (sourcepoint) initialAppearance.appearance = { ...appearance, skinId: SOURCEPOINT_MINIMAL_SKIN.id, activeSkin: SOURCEPOINT_MINIMAL_SKIN };
+    if (joysee) initialAppearance.appearance = { ...appearance, skinId: JOYSEE_MINIMAL_SKIN.id, activeSkin: JOYSEE_MINIMAL_SKIN };
     const dom = new Window({ url: "https://site.example.com/" });
     const globals = new Map<string, PropertyDescriptor | undefined>();
     for (const [name, value] of Object.entries({
@@ -66,7 +66,7 @@ function renderNavigation(path: string, collapsed: boolean, generationEnabled: b
 test("源点侧栏按默认分组和入口顺序展示，保留当前页标记", () => {
     const document = renderNavigation("/toolbox/video", false, true, true, true);
     const groups = [...document.querySelectorAll(".app-workspace-nav-group")];
-    expect(groups.map((group) => group.getAttribute("data-nav-group-heading"))).toEqual(["创作", "生成", "资源"]);
+    expect(groups.map((group) => group.getAttribute("data-nav-group-heading"))).toEqual(["创作", "生成"]);
     const links = groups.map((group) => [...group.querySelectorAll("a[data-nav-id]")].map((item) => [item.textContent, item.getAttribute("href")]));
     expect(links).toEqual([
         [
@@ -79,9 +79,6 @@ test("源点侧栏按默认分组和入口顺序展示，保留当前页标记",
             ["图片生成", "/toolbox/image"],
             ["视频生成", "/toolbox/video"],
         ],
-        [
-            ["Bridge", "/bridge"],
-        ],
     ]);
     expect(document.querySelector('#workspace-sidebar [aria-current="page"]')?.getAttribute("href")).toBe("/toolbox/video");
 });
@@ -89,14 +86,14 @@ test("源点侧栏按默认分组和入口顺序展示，保留当前页标记",
 test("展开侧栏时分组标题不是按钮，收起按钮位于全局顶栏", () => {
     const document = renderNavigation("/", false, true);
     const groups = [...document.querySelectorAll(".app-workspace-nav-group")];
-    expect(groups.map((group) => group.querySelector("h2")?.textContent)).toEqual(["创作", "生成", "资源"]);
+    expect(groups.map((group) => group.querySelector("h2")?.textContent)).toEqual(["创作", "生成"]);
     expect(document.querySelector("#workspace-sidebar button[aria-expanded]")).toBeNull();
     expect(document.querySelector('.app-workspace-topbar button[aria-controls="workspace-sidebar"]')?.getAttribute("aria-expanded")).toBe("true");
 });
 
 test("禁用图片与视频生成时仍显示生成记录，客态收起后可展开及访问完整名称", () => {
     const document = renderNavigation("/", true, false);
-    expect(document.querySelectorAll(".app-workspace-nav-group")).toHaveLength(2);
+    expect(document.querySelectorAll(".app-workspace-nav-group")).toHaveLength(1);
     expect(document.querySelector('[data-nav-id="plugins"]')).toBeNull();
     expect(document.querySelector('[data-nav-id="toolbox-image"]')).toBeNull();
     expect(document.querySelector('[data-nav-group-heading="创作"] [data-nav-id="tasks"]')?.getAttribute("href")).toBe("/tasks");

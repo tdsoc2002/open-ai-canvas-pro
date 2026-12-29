@@ -5,7 +5,7 @@ import { AudioLines, FileText, Images, Plus, RefreshCw } from "@/components/ui/i
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { ASSET_CATEGORY_LABELS, type AssetCategory } from "@/lib/asset-category";
-import { workspaceTeamId } from "@/lib/workspace-routes";
+import { workspaceContext } from "@/lib/workspace-routes";
 import { resourceStorageLabel } from "@/lib/canvas/resource-storage-status";
 import { loadAssetLibraryPage } from "@/services/user-data-sync";
 import { fetchOfficialAssetReference, fetchOfficialAssets, type OfficialAsset } from "@/services/api/official-assets";
@@ -103,14 +103,14 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
         return () => window.clearTimeout(timer);
     }, [input]);
     const query = useInfiniteQuery({
-        queryKey: ["canvas-workspace-assets", userId, workspaceTeamId, category, kind, search],
+        queryKey: ["canvas-workspace-assets", userId, workspaceContext.teamId, category, kind, search],
         initialPageParam: 1,
         queryFn: ({ signal, pageParam }) => loadAssetLibraryPage({ page: pageParam, pageSize: 40, category, kind: kind === "all" ? undefined : kind, status: "active", query: search, signal }),
         getNextPageParam: (page, pages) => (pages.reduce((count, item) => count + item.assets.length, 0) < page.total ? pages.length + 1 : undefined),
         enabled: Boolean(userId) && hydrated,
     });
     const officialQuery = useInfiniteQuery({
-        queryKey: ["canvas-workspace-official-assets", userId, workspaceTeamId, category, kind, search],
+        queryKey: ["canvas-workspace-official-assets", userId, workspaceContext.teamId, category, kind, search],
         initialPageParam: 1,
         queryFn: ({ signal, pageParam }) =>
             fetchOfficialAssets(
@@ -162,7 +162,7 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
             </header>
             <div className="sidebar-subtabs border-b border-border p-2" role="tablist" aria-label="资产来源">
                 <button type="button" className={source === "personal" ? "active" : ""} aria-selected={source === "personal"} role="tab" onClick={() => setSource("personal")}>
-                    {workspaceTeamId ? "团队素材" : "个人资产"}
+                    {workspaceContext.isTeam ? "团队素材" : "个人资产"}
                 </button>
                 <button type="button" className={source === "official" ? "active" : ""} aria-selected={source === "official"} role="tab" onClick={() => setSource("official")}>
                     官方素材
