@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,11 +89,61 @@ func testPartialSettlement(t *testing.T, s *Service, db *gorm.DB, source string)
 	return task
 }
 
+func TestMediaFallbackDiskReserve(t *testing.T) {
+	allowLoopbackProviderTest(t)
+	for stage, reason := range map[string]string{"upload": "云存储上传失败", "register": "云存储回读失败"} {
+		t.Run(stage, func(t *testing.T) {
+			s, db := newMediaRecoveryTestService(t)
+			data := mediaTestPNG(t)
+			disk := SystemPerformanceDisk{Available: true, Writable: true, FreeBytes: 5<<30 + uint64(len(data))}
+			s.fallbackDisk = func(string) SystemPerformanceDisk { return disk }
+			if err := s.localFallbackRefusal(&model.Resource{Provider: "aliyun", Size: int64(len(data))}); err != nil {
+				t.Fatalf("exactly 5 GiB remaining should be allowed: %v", err)
+			}
+			disk.FreeBytes--
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if stage == "register" && r.Method == http.MethodPut {
+					_, _ = io.Copy(io.Discard, r.Body)
+					w.WriteHeader(http.StatusOK)
+					return
+				}
+				w.WriteHeader(http.StatusForbidden)
+			}))
+			defer server.Close()
+			seedPlatformOSS(t, db, server.URL)
+			task := seedMediaTask(t, db, providerConfig{})
+			name, err := s.stageInlineMedia(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cp := &mediaCheckpoint{Mode: "image", StartedAt: time.Now(), Items: []mediaCheckpointItem{{TempName: name, MIMEType: "image/png"}}}
+			if err := s.saveMediaCheckpoint(task, cp, "local_save"); err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.materializeTaskMedia(t.Context(), task, providerConfig{}, cp)
+			var failure *mediaRecoveryError
+			if !errors.As(err, &failure) || failure.stage != stage || !errors.Is(err, errFallbackDiskSpace) {
+				t.Fatalf("expected disk reserve refusal during %s, got %v", stage, err)
+			}
+			message := s.UserFacingErrorMessage(err)
+			if !strings.Contains(message, reason) || !strings.Contains(message, "磁盘空间不足") || !strings.Contains(message, "5 GiB") || strings.Contains(message, server.URL) {
+				t.Fatalf("unexpected message: %s", message)
+			}
+			if saved, err := os.ReadFile(s.mediaTempPath(name)); err != nil || !bytes.Equal(saved, data) {
+				t.Fatal("staged original missing or changed", err)
+			}
+		})
+	}
+}
+
 func TestMediaRecoveryReadbackFailureKeepsLocalOriginal(t *testing.T) {
 	allowLoopbackProviderTest(t)
 	for _, kind := range []string{"image", "video"} {
 		t.Run(kind, func(t *testing.T) {
 			s, db := newMediaRecoveryTestService(t)
+			s.fallbackDisk = func(string) SystemPerformanceDisk {
+				return SystemPerformanceDisk{Available: true, Writable: true, FreeBytes: 6 << 30}
+			}
 			var reads atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "PUT" {

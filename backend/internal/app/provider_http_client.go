@@ -252,6 +252,10 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 // A response consumer can stream successful media bodies under the same outbound
 // request policy. Unhandled responses and HTTP errors use the bounded reader.
 func doProviderResponse(req *http.Request, onChunk func(string, []byte), consume func(*http.Response) (bool, error)) ([]byte, string, error) {
+	if stream, ok := req.Body.(*multipartStream); ok {
+		req.ContentLength = stream.form.total + int64(stream.form.Len())
+		defer stream.Close()
+	}
 	startedAt := time.Now()
 	requestTimeout := providerHTTPTimeout
 	if deadline, ok := req.Context().Deadline(); ok {
@@ -307,6 +311,19 @@ func doProviderResponse(req *http.Request, onChunk func(string, []byte), consume
 			defer release()
 		}
 	}
+	// 媒体响应以首次响应等待和读取停滞为界，保留父任务取消及显式截止时间。
+	media, _ := req.Context().Value(providerMediaKey{}).(*providerMediaFiles)
+	var stall *time.Timer
+	if media != nil && onChunk == nil && consume == nil && !cacheManagementRequest {
+		ctx, cancel := context.WithCancelCause(req.Context())
+		defer cancel(nil)
+		stall = time.AfterFunc(requestTimeout, func() { cancel(errMediaDownloadStalled) })
+		defer stall.Stop()
+		req = req.WithContext(ctx)
+	}
+	if consume != nil || stall != nil {
+		requestTimeout = 0
+	}
 	client, err := providerOutboundClient(req.URL, requestTimeout, channelProxyURL)
 	if err != nil {
 		recordProviderRequest(req, startedAt, 0, nil, err)
@@ -332,6 +349,21 @@ func doProviderResponse(req *http.Request, onChunk func(string, []byte), consume
 			}
 			return nil, mimeType, err
 		}
+	}
+	if media != nil && consume != nil && protocolResultIsJSON(mimeType) && resp.StatusCode == http.StatusOK {
+		stall, _ = req.Context().Value(mediaDownloadTimerKey{}).(*time.Timer)
+	}
+	if stall != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		stall.Reset(mediaDownloadStallTimeout)
+		data, contentType, readErr := media.readResponse(req.Context(), resp, stall)
+		if readErr != nil && context.Cause(req.Context()) != nil {
+			readErr = context.Cause(req.Context())
+		}
+		recordProviderRequest(req, startedAt, resp.StatusCode, data, readErr)
+		if readErr == nil && runtimeService != nil {
+			_ = runtimeService.RecordChannelResult(req.Context(), channelID, false)
+		}
+		return data, contentType, readErr
 	}
 	if resp.ContentLength > responseLimit {
 		err = fmt.Errorf("上游响应超过 %s 限制", formatStorageLimit(responseLimit))
@@ -681,10 +713,16 @@ func writeField(writer *multipart.Writer, key string, value string) {
 	_ = writer.WriteField(key, value)
 }
 
-func writeMediaPart(writer *multipart.Writer, field string, media providerMedia) error {
-	raw, mimeType, err := mediaBytes(media)
-	if err != nil {
-		return err
+func writeMediaPart(body *providerMultipart, writer *multipart.Writer, field string, media providerMedia) error {
+	resource := body.source(media.DataURL)
+	mimeType := media.MimeType
+	var raw []byte
+	var err error
+	if resource == nil {
+		raw, mimeType, err = mediaBytes(media)
+		if err != nil {
+			return err
+		}
 	}
 	filename := providerMediaFilename(media, mimeType)
 	header := make(textproto.MIMEHeader)
@@ -693,6 +731,10 @@ func writeMediaPart(writer *multipart.Writer, field string, media providerMedia)
 	part, err := writer.CreatePart(header)
 	if err != nil {
 		return err
+	}
+	if resource != nil {
+		body.add(resource)
+		return nil
 	}
 	_, err = part.Write(raw)
 	return err

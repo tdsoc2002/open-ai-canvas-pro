@@ -290,9 +290,9 @@ func TestSystemChannelIDFromBaseURLSupportsShortAndLegacyProxyPaths(t *testing.T
 }
 
 func TestWriteMediaPartSanitizesFilenameAndSetsMimeType(t *testing.T) {
-	var body bytes.Buffer
+	body := providerMultipart{ctx: t.Context()}
 	writer := multipart.NewWriter(&body)
-	if err := writeMediaPart(writer, "image", providerMedia{ID: "image-1", Name: "提示词\n带换行.png", Type: "image/png", DataURL: testReferenceImageDataURL}); err != nil {
+	if err := writeMediaPart(&body, writer, "image", providerMedia{ID: "image-1", Name: "提示词\n带换行.png", Type: "image/png", DataURL: testReferenceImageDataURL}); err != nil {
 		t.Fatalf("writeMediaPart() error = %v", err)
 	}
 	if err := writer.Close(); err != nil {

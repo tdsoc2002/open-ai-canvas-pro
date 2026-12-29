@@ -181,6 +181,20 @@ func (r *Repository) RequeueTaskForModel(id, owner string) error {
 	return nil
 }
 
+func (r *Repository) RenewProviderRecovery(id, owner string, ttl time.Duration) error {
+	now := time.Now()
+	result := r.db.Model(&model.Task{}).
+		Where("id = ? AND status = ? AND lease_owner = ? AND lease_expires_at > ?", id, model.TaskStatusFailed, owner, now).
+		UpdateColumn("lease_expires_at", now.Add(ttl))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrTaskProviderRecoveryConflict
+	}
+	return nil
+}
+
 func (r *Repository) RenewTaskLease(id string, owner string, leaseDuration time.Duration) error {
 	// 单条条件 UPDATE 已经原子化。额外的默认事务在超时后回滚，会用 sql.ErrTxDone 遮蔽驱动超时。
 	now := time.Now()

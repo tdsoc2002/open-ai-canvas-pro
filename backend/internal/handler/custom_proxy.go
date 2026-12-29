@@ -49,12 +49,7 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy service.RuntimeRe
 		return
 	}
 	requestLimit := policy.CustomRelayRequestMB << 20
-	if c.Request.ContentLength > requestLimit {
-		fail(c, http.StatusRequestEntityTooLarge, errors.New("自定义渠道请求超过配置上限"))
-		return
-	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, requestLimit)
-	body, err := io.ReadAll(c.Request.Body)
+	payload, err := readRelayRequest(c, svc, target.Path, requestLimit)
 	if err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
@@ -64,15 +59,17 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy service.RuntimeRe
 		fail(c, http.StatusBadRequest, errors.New("读取自定义渠道请求失败"))
 		return
 	}
-	if c.Request.Method == http.MethodGet && len(body) != 0 {
+	defer payload.Close()
+	if c.Request.Method == http.MethodGet && payload.Size != 0 {
 		fail(c, http.StatusBadRequest, errors.New("模型列表请求不允许携带请求体"))
 		return
 	}
-	upstreamReq, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, target.String(), bytes.NewReader(body))
+	upstreamReq, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, target.String(), payload.Reader())
 	if err != nil {
 		fail(c, http.StatusBadRequest, errors.New("构造自定义渠道请求失败"))
 		return
 	}
+	payload.Attach(upstreamReq)
 	if contentType := c.GetHeader("Content-Type"); contentType != "" {
 		upstreamReq.Header.Set("Content-Type", contentType)
 	}
@@ -98,7 +95,7 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy service.RuntimeRe
 		return
 	}
 	defer resp.Body.Close()
-	allowBinary := customVideoContentPath.MatchString(target.EscapedPath()) || strings.HasSuffix(target.Path, "/audio/speech")
+	allowBinary := customVideoContentPath.MatchString(target.EscapedPath()) || mediaRelayPath(target.Path) || customGeminiOperationPath.MatchString(target.EscapedPath())
 	writeCustomRelayResponse(c, svc, resp, apiKey, policy.CustomRelayResponseMB<<20, allowBinary)
 }
 
@@ -111,34 +108,69 @@ func writeCustomRelayResponse(c *gin.Context, svc *service.Service, resp *http.R
 		return
 	}
 	if mediaType == "text/event-stream" {
-		c.Header("Content-Type", "text/event-stream; charset=utf-8")
-		c.Header("X-Accel-Buffering", "no")
-		c.Status(resp.StatusCode)
-		c.Writer.WriteHeaderNow()
-		copyCustomRelayStream(c, resp.Body, apiKey, responseLimit)
+		if allowBinary {
+			_, err := streamMediaEvents(c, svc, resp, responseLimit, apiKey)
+			if err != nil {
+				relayStreamFailure(c)
+			}
+		} else {
+			c.Header("Content-Type", "text/event-stream; charset=utf-8")
+			c.Header("X-Accel-Buffering", "no")
+			c.Status(resp.StatusCode)
+			c.Writer.WriteHeaderNow()
+			if err := copyCustomRelayStream(c, resp.Body, apiKey, responseLimit); err != nil {
+				relayStreamFailure(c)
+			}
+		}
 		return
 	}
-	if allowBinary && (strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") || mediaType == "application/octet-stream") {
-		body, err := readLimitedRelayBody(resp.Body, responseLimit)
-		if err != nil {
-			fail(c, http.StatusBadGateway, errors.New(userFacingRelayError(svc, errors.New("自定义渠道上游返回了过大的媒体文件"))))
-			return
+	if allowBinary && (strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") || mediaType == "application/octet-stream" || strings.HasPrefix(mediaType, "image/") && !strings.HasSuffix(mediaType, "+xml") && mediaType != "image/svg") {
+		if err := streamRelayMedia(c, resp, mediaType); err != nil {
+			relayBodyFailure(c)
 		}
-		c.Data(resp.StatusCode, mediaType, body)
 		return
 	}
 	if mediaType != "application/json" && !strings.HasSuffix(mediaType, "+json") {
 		fail(c, http.StatusBadGateway, errors.New(userFacingRelayError(svc, errors.New("自定义渠道上游返回了不支持的内容类型"))))
 		return
 	}
-	limit := responseLimit
-	body, err := readLimitedRelayBody(resp.Body, limit)
+	if allowBinary {
+		packet, err := svc.ReadRelayMedia(c.Request.Context(), resp.Body, mediaType, responseLimit, "")
+		if err == nil {
+			defer packet.Close()
+			if json.Valid(packet.Metadata) {
+				if err := sendRelayJSON(c, resp.StatusCode, packet, apiKey); err != nil {
+					relayBodyFailure(c)
+				}
+				return
+			}
+		}
+		fail(c, http.StatusBadGateway, errors.New("自定义渠道媒体 JSON 无效或超过元数据限制"))
+		return
+	}
+	body, err := readLimitedRelayBody(resp.Body, responseLimit)
 	if err != nil || !json.Valid(body) {
 		fail(c, http.StatusBadGateway, errors.New(userFacingRelayError(svc, errors.New("自定义渠道上游返回无效或过大的 JSON"))))
 		return
 	}
 	body = redactRelaySecret(body, apiKey)
 	c.Data(resp.StatusCode, "application/json; charset=utf-8", body)
+}
+
+// 媒体二进制不进入响应日志或 JSON 缓冲区。仅由已授权且确认类型的成功响应调用。
+func streamRelayMedia(c *gin.Context, resp *http.Response, mediaType string) error {
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cache-Control", "no-store")
+	c.Header("Content-Type", mediaType)
+	if resp.ContentLength > 0 {
+		c.Header("Content-Length", fmt.Sprint(resp.ContentLength))
+	}
+	c.Status(resp.StatusCode)
+	n, err := io.Copy(c.Writer, resp.Body)
+	if err == nil && resp.ContentLength > 0 && n != resp.ContentLength {
+		return io.ErrUnexpectedEOF
+	}
+	return err
 }
 
 func writeCustomRelayError(c *gin.Context, svc *service.Service, resp *http.Response, apiKey string, mediaType string) {
@@ -178,33 +210,27 @@ func interceptedRelayText(svc *service.Service, raw string) string {
 	return svc.InterceptResponseText(raw)
 }
 
-func copyCustomRelayStream(c *gin.Context, source io.Reader, apiKey string, maxBytes int64) {
+func copyCustomRelayStream(c *gin.Context, source io.Reader, apiKey string, maxBytes int64) error {
 	redactor := newRelayStreamRedactor(apiKey)
 	buffer := make([]byte, 32<<10)
-	var written int64
-	for written < maxBytes {
-		read, err := source.Read(buffer)
-		if read > 0 {
-			remaining := maxBytes - written
-			if int64(read) > remaining {
-				read = int(remaining)
+	for {
+		n, err := source.Read(buffer[:min(int64(len(buffer)), maxBytes+1)])
+		if int64(n) > maxBytes {
+			return errSystemProxyResponseTooLarge
+		}
+		maxBytes -= int64(n)
+		if data := redactor.Push(buffer[:n], err == io.EOF); len(data) > 0 {
+			if _, writeErr := c.Writer.Write(data); writeErr != nil {
+				return writeErr
 			}
-			chunk := redactor.Push(buffer[:read], false)
-			if len(chunk) > 0 {
-				if _, writeErr := c.Writer.Write(chunk); writeErr != nil {
-					return
-				}
-				c.Writer.Flush()
-			}
-			written += int64(read)
+			c.Writer.Flush()
+		}
+		if err == io.EOF {
+			return nil
 		}
 		if err != nil {
-			break
+			return err
 		}
-	}
-	if tail := redactor.Push(nil, true); len(tail) > 0 {
-		_, _ = c.Writer.Write(tail)
-		c.Writer.Flush()
 	}
 }
 

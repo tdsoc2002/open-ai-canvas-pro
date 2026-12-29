@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import { accountFileStorageUsageQueryKey } from "@/lib/account-storage-usage";
 import { appQueryClient } from "@/lib/query-client";
+import { runMediaTransfer, type TransferReply } from "./media-transfer";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { resourceIdFromStorageKey } from "@/lib/resource-storage-key";
 import { workspaceApiPath } from "@/lib/workspace-routes";
@@ -294,6 +295,7 @@ export function resourceIdFromFileUrl(url: unknown) {
 
 // 仅决定传输方式，实际单文件限制由服务端运行策略决定。
 const CHUNK_UPLOAD_THRESHOLD = 50 << 20;
+const pendingChunkKeys = new WeakMap<Blob, string>();
 
 export async function uploadResourceFile(file: Blob, kind: "image" | "video" | "audio" | "file", meta?: ResourceUploadMeta, onProgress?: (uploadedBytes: number, totalBytes: number) => void): Promise<RemoteResource> {
     const name = meta?.fileName || (file instanceof File ? file.name : `${kind}.${extensionFromMime(file.type, kind)}`);
@@ -311,14 +313,17 @@ export async function uploadResourceFile(file: Blob, kind: "image" | "video" | "
         if (meta?.width) formData.append("width", String(Math.round(meta.width)));
         if (meta?.height) formData.append("height", String(Math.round(meta.height)));
         if (meta?.durationMs) formData.append("durationMs", String(Math.round(meta.durationMs)));
-        const data = await http.post<{ resource: RemoteResource }>("/resources", formData, {
-            ...scopedUploadConfig(meta, uploadRequestConfig(meta?.idempotencyKey, file.size)),
-            onUploadProgress: onProgress
-                ? ({ loaded, total }) => {
-                      if (total && total > 0) onProgress(Math.min(file.size, (file.size * loaded) / total), file.size);
-                  }
-                : undefined,
-        });
+        const data = await monitorUpload(meta?.signal, (signal, progress) =>
+            http.post<{ resource: RemoteResource }>("/resources", formData, {
+                ...scopedUploadConfig(meta, uploadRequestConfig(meta?.idempotencyKey)),
+                signal,
+                timeout: 0,
+                onUploadProgress: ({ loaded, total }) => {
+                    progress(loaded);
+                    if (total && total > 0) onProgress?.(Math.min(file.size, (file.size * loaded) / total), file.size);
+                },
+            }),
+        );
         resourceCache.set(resourceCacheKey(data.resource.id), data.resource);
         void appQueryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
         return data.resource;
@@ -357,11 +362,12 @@ async function retryUploadStep<T>(send: () => Promise<T>, signal?: AbortSignal):
 }
 
 async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "video" | "audio" | "file", meta: ResourceUploadMeta | undefined, onProgress?: (uploadedBytes: number, totalBytes: number) => void) {
-    const idempotencyKey = meta?.idempotencyKey?.trim() || `chunk:${nanoid()}`;
+    const idempotencyKey = meta?.idempotencyKey?.trim() || pendingChunkKeys.get(file) || `chunk:${nanoid()}`;
+    if (!meta?.idempotencyKey?.trim()) pendingChunkKeys.set(file, idempotencyKey);
     const scoped = { ...meta, expectedUserId: meta?.expectedUserId ?? getActiveUserScope() };
     const session = await retryUploadStep(
         () =>
-            http.post<{ resource: RemoteResource } | { uploadId: string; chunkSize: number; chunkCount: number }>(
+            http.post<{ resource: RemoteResource } | { uploadId: string; chunkSize: number; chunkCount: number; received?: Record<string, string> }>(
                 "/resources/uploads",
                 {
                     fileName: name,
@@ -379,10 +385,12 @@ async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "vid
     // 已挂载的容量表只有在看到首笔预留后才开始轮询。
     void appQueryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
     if ("resource" in session) {
+        pendingChunkKeys.delete(file);
         onProgress?.(file.size, file.size);
         return session.resource;
     }
     const path = `/resources/uploads/${encodeURIComponent(session.uploadId)}`;
+    let completing = false;
     let transferred = 0;
     const report = (total: number) => {
         if (total <= transferred) return;
@@ -394,22 +402,45 @@ async function uploadFileInChunks(file: Blob, name: string, kind: "image" | "vid
             const start = index * session.chunkSize;
             const end = Math.min(file.size, start + session.chunkSize);
             const blob = file.slice(start, end);
+            const received = session.received?.[index];
+            if (received && globalThis.crypto?.subtle) {
+                const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+                const digest = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+                if (digest !== received) throw new ResourceUploadError("待续传文件与原分片不一致", { status: 409, permanent: true });
+                report(end);
+                continue;
+            }
             await retryUploadStep(() => {
                 const config = scopedUploadConfig(scoped);
-                return http.put<{ index: number }>(`${path}/chunks/${index}`, blob, {
-                    ...config,
-                    timeout: uploadTimeoutMs(blob.size),
-                    headers: { ...config.headers, "Content-Type": "application/octet-stream" },
-                    onUploadProgress: onProgress ? ({ loaded }) => report(start + Math.min(loaded, blob.size)) : undefined,
-                });
+                return monitorUpload(scoped.signal, (signal, progress) =>
+                    http.put<{ index: number }>(`${path}/chunks/${index}`, blob, {
+                        ...config,
+                        signal,
+                        timeout: 0,
+                        headers: { ...config.headers, "Content-Type": "application/octet-stream" },
+                        onUploadProgress: ({ loaded }) => {
+                            progress(loaded);
+                            report(start + Math.min(loaded, blob.size));
+                        },
+                    }),
+                );
             }, scoped.signal);
             report(end);
         }
-        const complete = await retryUploadStep(() => http.post<{ resource: RemoteResource }>(`${path}/complete`, undefined, scopedUploadConfig(scoped, uploadRequestConfig(idempotencyKey, file.size))), scoped.signal);
+        completing = true;
+        const complete = await runMediaTransfer<{ resource: RemoteResource }>(
+            "resources",
+            path,
+            () => retryUploadStep(() => http.post<TransferReply<{ resource: RemoteResource }>>(`${path}/complete`, undefined, { ...scopedUploadConfig(scoped, uploadRequestConfig(idempotencyKey)), params: { async: 1 } }), scoped.signal),
+            scoped.signal,
+        );
+        pendingChunkKeys.delete(file);
         return complete.resource;
     } catch (error) {
-        // 取消请求的信号不能再用于清理。账号变化后由原会话的到期清理负责释放。
-        if (scoped.expectedUserId === getActiveUserScope()) {
+        // 409 可能已有保存任务，合并或轮询失败也不能推断服务端已停止保存。
+        const rejected = !completing && error instanceof ApiError && error.status !== undefined && error.status !== 409 && !error.retryable;
+        if ((scoped.signal?.aborted || rejected) && scoped.expectedUserId === getActiveUserScope()) {
+            pendingChunkKeys.delete(file);
             try {
                 await http.delete(path, { ...scopedUploadConfig({ expectedUserId: scoped.expectedUserId }), timeout: 5000 });
             } catch (cleanupError) {
@@ -440,25 +471,45 @@ function normalizeUploadError(error: unknown): ResourceUploadError {
 }
 
 export async function importResourceFromUrl(url: string, kind: "image" | "video" | "audio" | "file", meta?: Omit<ResourceUploadMeta, "fileName">) {
-    const data = await http.post<{ resource: RemoteResource }>("/resources/import", { url, kind, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs }, uploadRequestConfig(meta?.idempotencyKey));
+    // 远程文件大小未知，由服务端按下载进度判定超时。
+    const config = scopedUploadConfig(meta, uploadRequestConfig(meta?.idempotencyKey));
+    const payload = { url, kind, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs };
+    const data = await runMediaTransfer<{ resource: RemoteResource }>(
+        "resources",
+        JSON.stringify([payload, meta?.idempotencyKey]),
+        () => http.post<TransferReply<{ resource: RemoteResource }>>("/resources/import", payload, { ...config, params: { async: 1 } }),
+        meta?.signal,
+    );
     resourceCache.set(resourceCacheKey(data.resource.id), data.resource);
     return data.resource;
 }
 
-const UPLOAD_TIMEOUT_FLOOR_MS = 60_000;
-const UPLOAD_TIMEOUT_CEIL_MS = 15 * 60_000;
-// 按 64KB/s（约 0.5Mbps）的保守上行带宽估算传输时间，再加一分钟留给服务端保存；50MB 约 14 分钟，仍在 15 分钟上限内。
-// 固定 60s 会让慢网下的大文件必然超时，退回本机后在同步时再完整重传一遍。
-const UPLOAD_MIN_BYTES_PER_SECOND = 64 * 1024;
-
-export function uploadTimeoutMs(bytes = 0) {
-    const transferMs = Math.ceil(Math.max(0, bytes) / UPLOAD_MIN_BYTES_PER_SECOND) * 1000;
-    return Math.min(UPLOAD_TIMEOUT_CEIL_MS, UPLOAD_TIMEOUT_FLOOR_MS + transferMs);
+async function monitorUpload<T>(parent: AbortSignal | undefined, send: (signal: AbortSignal, progress: (loaded: number) => void) => Promise<T>): Promise<T> {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    parent?.throwIfAborted();
+    parent?.addEventListener("abort", abort, { once: true });
+    let last = 0;
+    let timer = setTimeout(abort, 120_000);
+    try {
+        return await send(controller.signal, (loaded) => {
+            if (loaded <= last) return;
+            last = loaded;
+            clearTimeout(timer);
+            timer = setTimeout(abort, 120_000);
+        });
+    } catch (error) {
+        if (controller.signal.aborted && !parent?.aborted) throw new ResourceUploadError("上传长时间无进展，请重试", { permanent: false, cause: error });
+        throw error;
+    } finally {
+        clearTimeout(timer);
+        parent?.removeEventListener("abort", abort);
+    }
 }
 
-function uploadRequestConfig(idempotencyKey?: string, bytes?: number) {
+function uploadRequestConfig(idempotencyKey?: string) {
     const value = idempotencyKey?.trim();
-    return { timeout: uploadTimeoutMs(bytes), ...(value ? { headers: { "X-Idempotency-Key": value } } : {}) };
+    return { timeout: 60_000, ...(value ? { headers: { "X-Idempotency-Key": value } } : {}) };
 }
 
 function scopedUploadConfig(meta?: ResourceUploadMeta, config?: ReturnType<typeof uploadRequestConfig>) {
@@ -644,7 +695,8 @@ export async function getResourceAccess(storageKey: string | undefined, purpose:
 export async function prepareResourceVideoPlayback(id: string, signal: AbortSignal) {
     const generation = accessGeneration;
     const scope = getActiveUserScope();
-    const { access } = await http.post<{ access: ResourceAccess }>(`/resources/${encodeURIComponent(id)}/video-playback`, undefined, { signal, timeout: 130_000 });
+    const path = `/resources/${encodeURIComponent(id)}/video-playback`;
+    const { access } = await runMediaTransfer<{ access: ResourceAccess }>("preview", path, () => http.post<TransferReply<{ access: ResourceAccess }>>(path, undefined, { signal, params: { async: 1 } }), signal);
     assertResourceRequestCurrent(generation, scope);
     const entry = { value: access, expiresAt: resourceAccessCacheExpiry(access) };
     accessCache.set(`${scope}:${id}:display:playback:`, entry);
@@ -726,7 +778,7 @@ export async function getResourceHDVideoPoster(id: string, signal: AbortSignal) 
     }
     const generation = accessGeneration;
     const scope = getActiveUserScope();
-    const { data } = await http.raw<Blob>({ method: "get", url, signal, responseType: "blob", timeout: 60_000 });
+    const { data } = await http.raw<Blob>({ method: "get", url, signal, responseType: "blob", timeout: 0 });
     signal.throwIfAborted();
     assertResourceRequestCurrent(generation, scope);
     if (!data.size || data.type.split(";")[0] !== "image/jpeg") throw new Error("高清封面格式无效");
@@ -750,7 +802,8 @@ export async function ensureResourceVideoPoster(id: string, signal?: AbortSignal
     if (cached) return cached;
     const scope = getActiveUserScope();
     const generation = accessGeneration;
-    const { resource } = await http.post<{ resource: VideoPosterResource }>(`/resources/${encodeURIComponent(id)}/video-poster`, undefined, { signal, timeout: 60_000 });
+    const path = `/resources/${encodeURIComponent(id)}/video-poster`;
+    const { resource } = await runMediaTransfer<{ resource: VideoPosterResource }>("preview", path, () => http.post<TransferReply<{ resource: VideoPosterResource }>>(path, undefined, { signal, params: { async: 1 } }), signal);
     assertResourceRequestCurrent(generation, scope);
     // 分批挂载的同源节点可能错过在途请求；这里只缓存持久资源描述，不缓存视频或签名地址。
     if (videoPosters.size >= 256) videoPosters.delete(videoPosters.keys().next().value!);

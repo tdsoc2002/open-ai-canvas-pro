@@ -1,11 +1,12 @@
 package logging
 
 import (
-	"io"
+	"errors"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -98,14 +99,32 @@ func isStreamResponse(c *gin.Context) bool {
 
 // Recovery 替代 gin.Recovery：panic 与堆栈进入统一日志，而不是直接写带颜色码的 stderr。
 func Recovery() gin.HandlerFunc {
-	return gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
-		slog.ErrorContext(c.Request.Context(), "http panic recovered",
-			"method", c.Request.Method,
-			"route", c.FullPath(),
-			"request_id", c.Writer.Header().Get("X-Request-ID"),
-			"panic", recovered,
-			"stack", string(debug.Stack()),
-		)
-		c.AbortWithStatus(http.StatusInternalServerError)
-	})
+	return func(c *gin.Context) {
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			// Gin 会把 ErrAbortHandler 当作客户端断开并吞掉，必须交给 net/http 中止响应。
+			if err, ok := recovered.(error); ok {
+				switch {
+				case errors.Is(err, http.ErrAbortHandler):
+					panic(http.ErrAbortHandler)
+				case errors.Is(err, syscall.EPIPE), errors.Is(err, syscall.ECONNRESET):
+					_ = c.Error(err)
+					c.Abort()
+					return
+				}
+			}
+			slog.ErrorContext(c.Request.Context(), "http panic recovered",
+				"method", c.Request.Method,
+				"route", c.FullPath(),
+				"request_id", c.Writer.Header().Get("X-Request-ID"),
+				"panic", recovered,
+				"stack", string(debug.Stack()),
+			)
+			c.AbortWithStatus(http.StatusInternalServerError)
+		}()
+		c.Next()
+	}
 }

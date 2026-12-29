@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gorm.io/gorm"
@@ -21,6 +23,7 @@ import (
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
+	"yingce/backend/internal/storage"
 )
 
 // Recovery is keyed by the task, not a second generation or billing order.
@@ -80,10 +83,7 @@ type mediaRecoveryError struct {
 type mediaExecutionTaskKey struct{}
 
 func (e *mediaRecoveryError) Error() string {
-	if errors.Is(e.cause, errProtocolVideoArchiveSize) {
-		return "作品已生成，但保存未完成：" + errProtocolVideoArchiveSize.Error()
-	}
-	return "作品已生成，但保存未完成：" + mediaStageLabel(e.stage)
+	return "作品已生成，但保存未完成：" + mediaFailureReason(e.stage, e.cause)
 }
 func (e *mediaRecoveryError) Unwrap() error { return e.cause }
 
@@ -149,6 +149,53 @@ func mediaCheckpointItemLimit(mode string) int {
 	return 32
 }
 
+func mediaFailureReason(stage string, cause error) string {
+	if errors.Is(cause, errFallbackDiskSpace) {
+		if stage == "upload" {
+			return "云存储上传失败，" + errFallbackDiskSpace.Error()
+		}
+		return "云存储回读失败，" + errFallbackDiskSpace.Error()
+	}
+	var appErr *AppError
+	if errors.As(cause, &appErr) {
+		switch appErr.Reason {
+		case ReasonStorageCapacity, ReasonQuotaExceeded, ReasonStorageReadOnly, "audio_duration_unverified":
+			return appErr.Message
+		case ReasonInvalidArgument:
+			if stage == "upload" || stage == "local_save" {
+				return appErr.Message
+			}
+		}
+	}
+	var upload *storage.COSUploadError
+	switch {
+	case errors.Is(cause, syscall.ENOSPC):
+		return "服务器暂存空间不足"
+	case errors.Is(cause, errInvalidArchivedImage), errors.Is(cause, errInvalidArchivedVideo):
+		return "文件内容校验失败，文件可能已损坏"
+	case errors.Is(cause, errMediaObjectMissing):
+		return "原件缺失或内容校验不一致"
+	case errors.Is(cause, errMediaDownloadStalled):
+		return "下载超时，长时间未收到数据"
+	case errors.As(cause, &upload):
+		return upload.Error()
+	case errors.Is(cause, io.ErrUnexpectedEOF):
+		return "文件传输不完整"
+	case errors.Is(cause, errStorageCircuitOpen):
+		return "云存储暂时不可用"
+	}
+	switch classifyStorageError(cause).Code {
+	case "Timeout", "RequestTimeout":
+		if stage == "download" {
+			return "下载超时"
+		}
+		return "保存文件超时"
+	case "NetworkError":
+		return "文件传输时网络连接异常"
+	}
+	return mediaStageLabel(stage)
+}
+
 func mediaStageLabel(stage string) string {
 	switch stage {
 	case "billing":
@@ -156,7 +203,7 @@ func mediaStageLabel(stage string) string {
 	case "download":
 		return "下载结果失败"
 	case "upload":
-		return "上传 OSS 失败"
+		return "上传至云存储失败"
 	case "local_save":
 		return "保存本地文件失败"
 	case "register":
@@ -316,14 +363,14 @@ func recoverProtocolOutputs(ctx context.Context, config providerConfig, referenc
 	if checkpoint.Mode != "video" {
 		checkpoint.VideoUsage = nil
 	}
-	if err := s.stageProtocolMediaReferences(task, checkpoint, references); err != nil {
+	if err := s.stageProtocolMediaReferences(ctx, task, checkpoint, references); err != nil {
 		return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: err}
 	}
 	result, err := s.materializeTaskMedia(ctx, task, config, checkpoint)
 	return result, true, err
 }
 
-func (s *Service) stageProtocolMediaReferences(task *model.Task, checkpoint *mediaCheckpoint, references []protocol.MediaReference) error {
+func (s *Service) stageProtocolMediaReferences(ctx context.Context, task *model.Task, checkpoint *mediaCheckpoint, references []protocol.MediaReference) error {
 	if len(references) == 0 || len(references) > mediaCheckpointItemLimit(checkpoint.Mode) {
 		return errors.New("生成结果数量超过恢复限制")
 	}
@@ -338,6 +385,9 @@ func (s *Service) stageProtocolMediaReferences(task *model.Task, checkpoint *med
 	}
 	hasInline := false
 	for index, reference := range references {
+		if reference.DataURL == "" && strings.HasPrefix(reference.URL, "data:") {
+			reference.DataURL, reference.URL = reference.URL, ""
+		}
 		item := &checkpoint.Items[index]
 		item.Reference = protocol.MediaReference{ID: reference.ID, MIMEType: reference.MIMEType, Name: reference.Name, Order: reference.Order, ExplicitZeroOrder: reference.ExplicitZeroOrder, Metadata: reference.Metadata}
 		if len(reference.URL) <= 16_384 {
@@ -348,6 +398,15 @@ func (s *Service) stageProtocolMediaReferences(task *model.Task, checkpoint *med
 		if reference.DataURL != "" {
 			header, _, _ := strings.Cut(reference.DataURL, ",")
 			item.MIMEType = strings.TrimSuffix(strings.TrimPrefix(header, "data:"), ";base64")
+			if staged, ok := takeProviderMedia(ctx, reference.DataURL); ok {
+				item.TempName = staged.name
+				// 裸 PCM 没有容器签名。其余格式在读取暂存文件时按内容识别。
+				if checkpoint.Mode != "audio" || !strings.EqualFold(item.MIMEType, "audio/pcm") {
+					item.MIMEType = ""
+				}
+				item.Reference.MIMEType = item.MIMEType
+				continue
+			}
 			if len(item.MIMEType) > 128 || !strings.HasPrefix(item.MIMEType, checkpoint.Mode+"/") {
 				item.MIMEType, item.InvalidSource = "", item.Reference.URL == ""
 				continue
@@ -393,6 +452,8 @@ func (s *Service) resumeTaskMedia(ctx context.Context, task *model.Task) (map[st
 	}
 	requestTask := *task
 	requestTask.InputJSON = raw
+	ctx, cleanup := s.withProviderMedia(ctx, task.UserID, checkpoint.Mode, 0)
+	defer cleanup()
 	return s.materializeTaskMedia(withProviderAnalytics(ctx, s, requestTask), task, input.Config, checkpoint)
 }
 
@@ -617,7 +678,11 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 					return nil, &mediaRecoveryError{stage: "download", cause: errors.New("上游结果端点未返回视频文件")}
 				}
 			} else {
-				temp, mimeType, err := s.downloadOriginalReference(ctx, task, config, checkpoint, index, true)
+				var replacementBytes int64
+				if resource != nil && resource.Status == model.ResourceStatusReady {
+					replacementBytes = resource.Size
+				}
+				temp, mimeType, err := s.downloadOriginalReference(ctx, task, config, checkpoint, index, true, replacementBytes)
 				if err != nil {
 					return nil, &mediaRecoveryError{stage: "download", retryable: retryableOriginalDownload(err) || retryableMediaRegistration(err), cause: err}
 				}
@@ -641,7 +706,7 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 			}
 		}
 		if checkpoint.Mode == "video" {
-			item.MIMEType, err = inspectProtocolVideoArchive(ctx, path, checkpoint.VideoResultTaskID != "" && !checkpoint.StandardVideo)
+			item.MIMEType, err = inspectProtocolVideoArchive(ctx, path)
 			if err != nil {
 				if errors.Is(err, errInvalidArchivedVideo) && (checkpoint.VideoResultRequest != nil || item.Reference.URL != "") {
 					if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
@@ -663,7 +728,7 @@ func (s *Service) materializeTaskMediaItem(ctx context.Context, task *model.Task
 			return nil, &mediaRecoveryError{stage: "local_save", retryable: true, cause: err}
 		}
 		if item.SHA256 != "" && digest != item.SHA256 {
-			return nil, &mediaRecoveryError{stage: "download", cause: errors.New("恢复的原件摘要不匹配")}
+			return nil, &mediaRecoveryError{stage: "download", cause: errMediaObjectMissing}
 		}
 		item.SHA256 = digest
 		stage := "local_save"
@@ -1112,7 +1177,7 @@ func (s *Service) logMediaStage(task model.Task, stage string, started time.Time
 	if err != nil {
 		status = model.ApiCallStatusFailed
 		code = "media_" + stage + "_failed"
-		message = mediaStageLabel(stage)
+		message = mediaFailureReason(stage, err)
 		// 只附加存储服务返回的错误码和状态码，不写对象路径、URL 或凭据。
 		if label := classifyStorageError(err).Label(); label != "" {
 			message += "（存储返回 " + label + "）"

@@ -9,6 +9,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"os"
 	"strconv"
 	"strings"
 
@@ -172,11 +173,22 @@ func (s *Service) persistImageUsage(ctx context.Context, order *model.BillingOrd
 			if downloadErr != nil {
 				return downloadErr
 			}
-			config, _, decodeErr := image.DecodeConfig(bytes.NewReader(data))
+			var dimensions image.Config
+			var decodeErr error
+			if staged, ok := lookupProviderMedia(ctx, data); ok {
+				file, err := os.Open(s.mediaTempPath(staged.name))
+				if err != nil {
+					return err
+				}
+				dimensions, _, decodeErr = image.DecodeConfig(file)
+				_ = file.Close()
+			} else {
+				dimensions, _, decodeErr = image.DecodeConfig(bytes.NewReader(data))
+			}
 			if decodeErr != nil {
 				return fmt.Errorf("读取图片计费尺寸失败：%w", decodeErr)
 			}
-			output.Width, output.Height = int64(config.Width), int64(config.Height)
+			output.Width, output.Height = int64(dimensions.Width), int64(dimensions.Height)
 			reference.DataURL, reference.URL = dataURL(mime, data), ""
 			usage.Source = "provider_and_media"
 		}
@@ -215,7 +227,7 @@ func imageProxyIntent(body []byte) (ModelRequestIntent, error) {
 	return ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": inputs}, Options: options}, nil
 }
 
-func (s *Service) RecordProxyImageBillingUsage(log model.ApiCallLog, responseBody []byte) error {
+func (s *Service) RecordProxyImageBillingUsage(ctx context.Context, log model.ApiCallLog, responseBody []byte) error {
 	if log.BillingOrderID == "" || log.Capability != "image" || log.Status != model.ApiCallStatusSucceeded {
 		return nil
 	}
@@ -257,6 +269,6 @@ func (s *Service) RecordProxyImageBillingUsage(log model.ApiCallLog, responseBod
 		}
 		result.Images = append(result.Images, protocol.MediaReference{URL: item.URL, DataURL: inline, Metadata: metadata})
 	}
-	ctx := context.WithValue(context.Background(), providerAnalyticsKey{}, providerAnalyticsContext{Service: s, BillingOrderID: order.ID})
+	ctx = context.WithValue(context.WithoutCancel(ctx), providerAnalyticsKey{}, providerAnalyticsContext{Service: s, BillingOrderID: order.ID})
 	return recordProtocolImageUsage(ctx, canvasGenerationInput{Mode: "image"}, protocol.GenerationRequest{Images: make([]protocol.MediaReference, order.ImageInputImages)}, result)
 }

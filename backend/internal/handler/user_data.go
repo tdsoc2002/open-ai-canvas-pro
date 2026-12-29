@@ -205,17 +205,14 @@ func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
 		if !allowed {
 			return
 		}
-		ctx := c.Request.Context()
-		poster, err := svc.EnsureResourceVideoPoster(ctx, ownerKey, c.Param("id"))
-		if errors.Is(err, context.Canceled) && ctx.Err() == context.Canceled {
-			c.Status(statusClientClosedRequest)
-			return
-		}
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, gin.H{"resource": gin.H{"id": poster.ID, "width": poster.Width, "height": poster.Height, "size": poster.Size, "mimeType": poster.MimeType}})
+		id := c.Param("id")
+		respondMediaTransfer(c, svc, ownerKey, "preview:poster:"+id, func(ctx context.Context) (any, error) {
+			poster, err := svc.EnsureResourceVideoPoster(ctx, ownerKey, id)
+			if err != nil {
+				return nil, err
+			}
+			return gin.H{"resource": gin.H{"id": poster.ID, "width": poster.Width, "height": poster.Height, "size": poster.Size, "mimeType": poster.MimeType}}, nil
+		})
 	})
 	r.GET("/resources/:id/video-poster/hd", func(c *gin.Context) {
 		ownerKey, allowed := videoOwner(c, "resource-video-poster-hd:")
@@ -240,16 +237,14 @@ func registerWorkspaceVideoPosters(r *gin.RouterGroup, svc *service.Service) {
 		if !allowed {
 			return
 		}
-		access, err := svc.EnsureResourceVideoPlayback(c.Request.Context(), ownerKey, c.Param("id"))
-		if c.Request.Context().Err() == context.Canceled {
-			c.Status(statusClientClosedRequest)
-			return
-		}
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, gin.H{"access": access})
+		id := c.Param("id")
+		respondMediaTransfer(c, svc, ownerKey, "preview:playback:"+id, func(ctx context.Context) (any, error) {
+			access, err := svc.EnsureResourceVideoPlayback(ctx, ownerKey, id)
+			if err != nil {
+				return nil, err
+			}
+			return gin.H{"access": access}, nil
+		})
 	})
 }
 
@@ -333,12 +328,18 @@ func registerWorkspaceResourceFiles(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		resource, err := svc.ImportResourceURL(ownerKey, req.URL, req.Kind, req.Width, req.Height, req.DurationMs, c.GetHeader("X-Idempotency-Key"))
-		if err != nil {
-			failService(c, err)
-			return
+		key := c.GetHeader("X-Idempotency-Key")
+		identity := key
+		if identity == "" {
+			identity = newUploadSessionID()
 		}
-		ok(c, gin.H{"resource": resource})
+		respondMediaTransfer(c, svc, ownerKey, "import:"+identity+"\x00"+req.URL, func(ctx context.Context) (any, error) {
+			resource, err := svc.ImportResourceURL(ctx, ownerKey, req.URL, req.Kind, req.Width, req.Height, req.DurationMs, key)
+			if err != nil {
+				return nil, err
+			}
+			return gin.H{"resource": resource}, nil
+		})
 	})
 	r.GET("/resources/:id", func(c *gin.Context) {
 		ownerKey, err := currentContentKey(c, svc)

@@ -459,14 +459,19 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
             if (!subtitleResult || !resourceId) return resolveVideoMediaUrl(storageKey, fallback);
             const access = await getResourceAccess(storageKey, "display", "playback");
             if (controller.signal.aborted || access.actualVariant === "playback") return resolveResourceAccessURL(access.url);
-            return resolveResourceAccessURL((await prepareResourceVideoPlayback(resourceId, controller.signal)).url);
+            try {
+                return resolveResourceAccessURL((await prepareResourceVideoPlayback(resourceId, controller.signal)).url);
+            } catch (error) {
+                if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error;
+                return resolveResourceAccessURL(access.url);
+            }
         };
         void source()
             .then((resolved) => {
                 if (!controller.signal.aborted) setUrl(resolved);
             })
-            .catch(() => {
-                if (!controller.signal.aborted) setUrl(subtitleResult && resourceId ? "" : fallback);
+            .catch((error) => {
+                if (!controller.signal.aborted && error?.name !== "AbortError") setUrl(subtitleResult && resourceId ? resourceFileUrl(resourceId) : fallback);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoading(false);
@@ -486,6 +491,12 @@ export function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
             return;
         }
         recoveryAttemptedRef.current = true;
+        if (subtitleResult && url !== resourceFileUrl(resourceId)) {
+            // 副本已经就绪但浏览器无法解码时，只再尝试一次同一资源的原件。
+            setUrl(resourceFileUrl(resourceId));
+            setLoading(false);
+            return;
+        }
         const controller = new AbortController();
         const generation = sourceGenerationRef.current;
         recoveryRef.current?.abort();

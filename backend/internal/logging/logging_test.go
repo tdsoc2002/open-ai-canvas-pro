@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -27,6 +28,30 @@ func setupBuffer(t *testing.T, level slog.Level) *bytes.Buffer {
 		log.SetFlags(log.LstdFlags)
 	})
 	return buffer
+}
+
+func TestRecoveryHandlesPanicsAndDisconnectedClients(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		value  any
+		status int
+	}{
+		{"panic", "unexpected panic", http.StatusInternalServerError},
+		{"broken-pipe", syscall.EPIPE, http.StatusOK},
+		{"connection-reset", syscall.ECONNRESET, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := setupBuffer(t, slog.LevelError)
+			router := gin.New()
+			router.Use(Recovery())
+			router.GET("/", func(c *gin.Context) { panic(tc.value) })
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+			if w.Code != tc.status || strings.Contains(logs.String(), "http panic recovered") != (tc.status == http.StatusInternalServerError) {
+				t.Fatalf("unexpected recovery response %d or panic log", w.Code)
+			}
+		})
+	}
 }
 
 func TestConfigFromEnv(t *testing.T) {

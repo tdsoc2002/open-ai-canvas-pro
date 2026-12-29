@@ -164,18 +164,35 @@ func (s *Service) AdminRecoverVideoByURL(ctx context.Context, actor *model.User,
 	}
 	task.LeaseOwner = owner
 	defer func() { _ = s.repo.ReleaseTaskProviderRecovery(task.ID, owner) }()
-	payload, err := downloadRemoteResource(parsed.String(), 0)
+	taskID := task.ID
+	recoveryCtx, cancel := withMediaLease(context.WithoutCancel(ctx), providerTaskRecoveryLeaseDuration, func() error {
+		return s.repo.RenewProviderRecovery(taskID, owner, providerTaskRecoveryLeaseDuration)
+	})
+	defer cancel()
+	limit, err := s.mediaDownloadLimit(task.UserID, 0, 0)
 	if err != nil {
 		return nil, err
 	}
-	if !strings.HasPrefix(strings.ToLower(payload.mimeType), "video/") {
+	payload, err := s.downloadRemoteResource(recoveryCtx, parsed.String(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer payload.close()
+	mimeType, err := detectUploadedMimeType(payload.file)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(mimeType, "video/") {
 		return nil, BadAuthRequest("上游地址返回的不是视频文件")
 	}
-	resultPayload := map[string]interface{}{"mode": "video", "video": map[string]interface{}{"dataUrl": dataURL(payload.mimeType, payload.data), "mimeType": payload.mimeType}}
-	resultPayload, err = s.persistGeneratedMediaResult(task.UserID, resultPayload)
+	resource, err := s.storeGeneratedFile(recoveryCtx, task.UserID, "video", mimeType, payload.size, 0, 0, 0, payload.file, true)
 	if err != nil {
 		return nil, err
 	}
+	if err := context.Cause(recoveryCtx); err != nil {
+		return nil, err
+	}
+	resultPayload := map[string]interface{}{"mode": "video", "video": taskMediaResourceOutput(task.UserID, resource, mediaCheckpointItem{})}
 	resultJSON, err := json.Marshal(resultPayload)
 	if err != nil {
 		return nil, err

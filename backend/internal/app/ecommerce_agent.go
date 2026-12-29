@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -71,7 +69,7 @@ func validateEcommerceAgentRequest(req ecommerceagent.Request, generate bool) (e
 	return p, nil
 }
 
-func (s *Service) ecommerceReference(userID, rawURL string) (string, []byte, string, error) {
+func (s *Service) ecommerceReference(ctx context.Context, userID, rawURL string) (string, []byte, string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return "", nil, "", ecommerceErr("INVALID_INPUT", "商品图地址无效")
@@ -85,7 +83,7 @@ func (s *Service) ecommerceReference(userID, rawURL string) (string, []byte, str
 		if u.Scheme != "https" || u.Host == "" {
 			return "", nil, "", ecommerceErr("INVALID_INPUT", "仅支持已上传素材或 HTTPS 商品图")
 		}
-		resource, importErr := s.ImportResourceURL(userID, rawURL, "image", 0, 0, 0)
+		resource, importErr := s.ImportResourceURL(ctx, userID, rawURL, "image", 0, 0, 0)
 		if importErr != nil {
 			return "", nil, "", importErr
 		}
@@ -96,21 +94,20 @@ func (s *Service) ecommerceReference(userID, rawURL string) (string, []byte, str
 		return "", nil, "", err
 	}
 	defer stream.Close()
-	if resource.Kind != "image" || resource.Size > 10<<20 {
-		return "", nil, "", ecommerceErr("INVALID_INPUT", "商品图须为不超过 10 MB 的图片")
+	if resource.Kind != "image" || resource.Size <= 0 {
+		return "", nil, "", ecommerceErr("INVALID_INPUT", "商品图须为非空图片")
 	}
-	mime := resource.MimeType
-	if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
-		return "", nil, "", ecommerceErr("INVALID_INPUT", "商品图格式须为 PNG、JPEG 或 WebP")
+	switch resource.MimeType {
+	case "image/png", "image/jpeg", "image/webp", "image/avif", "image/bmp", "image/gif":
+	default:
+		return "", nil, "", ecommerceErr("INVALID_INPUT", "不支持的商品图格式")
 	}
-	raw, err := io.ReadAll(io.LimitReader(stream, 10<<20+1))
+	// 10 MiB 只约束送往识别模型的副本，原件可以分片上传。
+	input, err := s.modelImageSource(ctx, resource, stream, 10<<20)
 	if err != nil {
 		return "", nil, "", err
 	}
-	if len(raw) > 10<<20 {
-		return "", nil, "", ecommerceErr("INVALID_INPUT", "商品图超过 10 MB")
-	}
-	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw), raw, mime, nil
+	return dataURL(input.MIME, input.Data), input.Data, input.MIME, nil
 }
 
 func (s *Service) AnalyzeEcommerceAgent(ctx context.Context, userID string, req ecommerceagent.Request) (*ecommerceagent.Analysis, error) {
@@ -148,7 +145,7 @@ func (s *Service) AnalyzeEcommerceAgent(ctx context.Context, userID string, req 
 	if cfg.Mode == "live" {
 		images := make([]string, 0, len(req.FileInfoList))
 		for _, f := range req.FileInfoList {
-			uri, _, _, e := s.ecommerceReference(userID, f.URL)
+			uri, _, _, e := s.ecommerceReference(ctx, userID, f.URL)
 			if e != nil {
 				return nil, e
 			}
@@ -376,10 +373,10 @@ func (s *Service) ecommerceLiveImageConfig(req ecommerceagent.Request, cfg ecomm
 	return cfg, nil
 }
 
-func (s *Service) ecommerceAgentGeneratedURL(userID string, data []byte, rawURL, ratio string) (string, error) {
+func (s *Service) ecommerceAgentGeneratedURL(ctx context.Context, userID string, data []byte, rawURL, ratio string) (string, error) {
 	var err error
 	if len(data) == 0 && rawURL != "" {
-		_, data, _, err = s.ecommerceReference(userID, rawURL)
+		_, data, _, err = s.ecommerceReference(ctx, userID, rawURL)
 		if err != nil {
 			return "", err
 		}
@@ -562,7 +559,7 @@ func (s *Service) GenerateEcommerceAgent(ctx context.Context, userID string, req
 	var reference []byte
 	var mime string
 	if cfg.Mode == "live" {
-		_, reference, mime, err = s.ecommerceReference(userID, req.FileInfoList[0].URL)
+		_, reference, mime, err = s.ecommerceReference(workCtx, userID, req.FileInfoList[0].URL)
 		if err != nil {
 			return nil, err
 		}
@@ -584,7 +581,7 @@ func (s *Service) GenerateEcommerceAgent(ctx context.Context, userID string, req
 			} else {
 				data, upstreamURL, e := ecommerceImage(workCtx, cfg, runID, page.Prompt, page.AspectRatio, mime, reference, unit)
 				if e == nil {
-					page.URL, e = s.ecommerceAgentGeneratedURL(userID, data, upstreamURL, page.AspectRatio)
+					page.URL, e = s.ecommerceAgentGeneratedURL(workCtx, userID, data, upstreamURL, page.AspectRatio)
 				}
 				if e != nil {
 					page.Error = "出图失败，请重试"

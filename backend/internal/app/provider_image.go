@@ -3,7 +3,6 @@ package app
 // 图片生成（OpenAI / Claude / Gemini / Grok 等手写路径）。
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -59,7 +58,7 @@ func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]
 		}
 	}
 	if len(input.ReferenceImages) > 0 || input.Mask != nil {
-		body := &bytes.Buffer{}
+		body := &providerMultipart{ctx: ctx}
 		writer := multipart.NewWriter(body)
 		writeField(writer, "model", input.Config.Model)
 		writeField(writer, "prompt", withSystemPrompt(input.Config, input.Prompt))
@@ -80,19 +79,19 @@ func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]
 			writeField(writer, key, value)
 		}
 		for _, image := range input.ReferenceImages {
-			if err := writeMediaPart(writer, "image", image); err != nil {
+			if err := writeMediaPart(body, writer, "image", image); err != nil {
 				return nil, err
 			}
 		}
 		if input.Mask != nil {
-			if err := writeMediaPart(writer, "mask", *input.Mask); err != nil {
+			if err := writeMediaPart(body, writer, "mask", *input.Mask); err != nil {
 				return nil, err
 			}
 		}
 		if err := writer.Close(); err != nil {
 			return nil, err
 		}
-		if err := postForm(ctx, input.Config, "/images/edits", writer.FormDataContentType(), body, &payload); err != nil {
+		if err := postForm(ctx, input.Config, "/images/edits", writer.FormDataContentType(), body.body(), &payload); err != nil {
 			return nil, err
 		}
 	} else {
@@ -514,7 +513,7 @@ func volcengineArkImageDataURLs(ctx context.Context, config providerConfig, payl
 		if err != nil {
 			return nil, fmt.Errorf("火山方舟图片结果下载失败：%w", err)
 		}
-		detected := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0]))
+		detected := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(providerMediaHeader(ctx, data)), ";")[0]))
 		mimeType = strings.ToLower(normalizedMediaMimeType(mimeType, data))
 		if len(data) == 0 || strings.Contains(detected, "json") || strings.HasPrefix(detected, "text/") || !strings.HasPrefix(mimeType, "image/") {
 			return nil, fmt.Errorf("火山方舟图片结果无效：%s", defaultString(detected, mimeType))

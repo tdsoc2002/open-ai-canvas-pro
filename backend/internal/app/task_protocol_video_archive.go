@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,10 +25,8 @@ import (
 
 var errProtocolVideoArchiveQueued = errors.New("作品已生成，等待归档")
 var errInvalidArchivedVideo = errors.New("上游视频文件不完整或无法读取视频轨")
-var errProtocolVideoArchiveSize = errors.New("源点动力归档单个视频不能超过 512 MiB")
 
 const protocolVideoArchivePrefix = "result-video-"
-const maxProtocolVideoArchiveBytes int64 = 512 << 20
 
 func protocolVideoArchiveName(taskID, upstreamID string) string {
 	return protocolVideoArchivePrefix + *mediaUploadKey(taskID+":"+upstreamID, 0)
@@ -98,7 +98,11 @@ func (s *Service) prepareProtocolVideoArchive(ctx context.Context, task *model.T
 		return err
 	}
 	spec := *checkpoint.VideoResultRequest
-	data, err := s.fetchVideoContent(ctx, task, config, checkpoint, 0)
+	var replacementBytes int64
+	if resource != nil && resource.Status == model.ResourceStatusReady {
+		replacementBytes = resource.Size
+	}
+	data, err := s.fetchVideoContent(ctx, task, config, checkpoint, replacementBytes)
 	if err != nil {
 		return err
 	}
@@ -132,7 +136,7 @@ func (s *Service) prepareProtocolVideoArchive(ctx context.Context, task *model.T
 	if len(manifest.Usage) > 0 {
 		checkpoint.VideoUsage = manifest.Usage
 	}
-	return s.stageProtocolMediaReferences(task, checkpoint, manifest.Videos)
+	return s.stageProtocolMediaReferences(ctx, task, checkpoint, manifest.Videos)
 }
 
 type protocolVideoResume struct {
@@ -160,9 +164,6 @@ func (s *Service) fetchProtocolVideoArchive(ctx context.Context, userID string, 
 	if req.Method == http.MethodGet && req.Body == nil {
 		if saved, err := os.ReadFile(state); err == nil && json.Unmarshal(saved, &resume) == nil && resume.ETag != "" && resume.Source != "" {
 			if info, err := os.Stat(part); err == nil && info.Size() > 0 && info.Size() <= resume.Size {
-				if resume.Size > maxProtocolVideoArchiveBytes {
-					return nil, errProtocolVideoArchiveSize
-				}
 				offset = info.Size()
 				if offset < resume.Size {
 					req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
@@ -180,21 +181,17 @@ func (s *Service) fetchProtocolVideoArchive(ctx context.Context, userID string, 
 	var parallel protocolVideoResume
 	var needsFullRequest bool
 	receive := func(request *http.Request, probing bool) ([]byte, error) {
-		data, _, err := doProviderResponse(request, nil, func(response *http.Response) (bool, error) {
+		data, _, err := doProviderResponse(request, func(string, []byte) { stall.Reset(mediaDownloadStallTimeout) }, func(response *http.Response) (bool, error) {
 			if protocolResultIsJSON(response.Header.Get("Content-Type")) && response.StatusCode == http.StatusOK {
-				stall.Stop()
 				return false, nil
 			}
-			maxBytes, err := s.protocolVideoStagingCapacity(userID, replacementBytes)
+			var staged int64
+			if response.StatusCode == http.StatusPartialContent {
+				staged = offset
+			}
+			maxBytes, err := s.mediaDownloadLimit(userID, replacementBytes, staged)
 			if err != nil {
 				return true, err
-			}
-			if disk := collectSystemDisk(s.dataDir); disk.Available {
-				available := int64(min(disk.FreeBytes, uint64(maxBytes)))
-				if response.StatusCode == http.StatusPartialContent {
-					available += offset
-				}
-				maxBytes = min(maxBytes, available)
 			}
 			if probing && response.StatusCode == http.StatusPartialContent {
 				parallel, err = probeProtocolVideoRange(response, maxBytes)
@@ -202,9 +199,9 @@ func (s *Service) fetchProtocolVideoArchive(ctx context.Context, userID string, 
 				return true, err
 			}
 			err = writeProtocolVideoResponse(downloadCtx, response, stall, path, part, state, maxBytes, offset, resume)
-			return true, mediaDownloadError(downloadCtx, err)
+			return true, err
 		})
-		return data, err
+		return data, mediaDownloadError(downloadCtx, err)
 	}
 	data, err := receive(req, probe)
 	var httpErr providerHTTPError
@@ -268,9 +265,6 @@ func writeProtocolVideoResponse(ctx context.Context, response *http.Response, st
 	default:
 		return fmt.Errorf("视频结果端点返回意外的状态 %d", response.StatusCode)
 	}
-	if total > maxProtocolVideoArchiveBytes {
-		return errProtocolVideoArchiveSize
-	}
 	if maxBytes <= offset || total > maxBytes {
 		return StorageCapacityExceeded("视频结果超过账号剩余文件容量或暂存空间")
 	}
@@ -296,8 +290,8 @@ func writeProtocolVideoResponse(ctx context.Context, response *http.Response, st
 			return err
 		}
 	}
-	reader := mediaDownloadProgress{reader: response.Body, stall: stall}
-	limit := min(maxBytes, maxProtocolVideoArchiveBytes)
+	reader := mediaDownloadProgress{reader: trackMediaRead(ctx, response.Body), stall: stall}
+	limit := maxBytes
 	if total >= 0 {
 		limit = total
 	}
@@ -311,9 +305,6 @@ func writeProtocolVideoResponse(ctx context.Context, response *http.Response, st
 		}
 		if err := removeProtocolVideoPartial(part, state); err != nil {
 			return err
-		}
-		if offset+n > maxProtocolVideoArchiveBytes {
-			return errProtocolVideoArchiveSize
 		}
 		return StorageCapacityExceeded("视频结果超出声明长度或暂存容量")
 	}
@@ -388,7 +379,7 @@ func removeProtocolVideoPartial(part, state string) error {
 	return nil
 }
 
-func inspectProtocolVideoArchive(ctx context.Context, path string, ranged bool) (string, error) {
+func inspectProtocolVideoArchive(ctx context.Context, path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -397,9 +388,6 @@ func inspectProtocolVideoArchive(ctx context.Context, path string, ranged bool) 
 	info, err := file.Stat()
 	if err != nil {
 		return "", err
-	}
-	if ranged && info.Size() > maxProtocolVideoArchiveBytes {
-		return "", errProtocolVideoArchiveSize
 	}
 	var header [512]byte
 	n, err := file.ReadAt(header[:], 0)
@@ -424,16 +412,51 @@ func inspectProtocolVideoArchive(ctx context.Context, path string, ranged bool) 
 	if err != nil {
 		return "", errors.New("视频完整性校验需要 ffmpeg")
 	}
-	verifyCtx, cancel := context.WithTimeout(ctx, generatedUploadBudget(info.Size()))
-	defer cancel()
-	if _, err := hideCommandWindow(exec.CommandContext(verifyCtx, ffmpeg, "-nostdin", "-v", "error", "-xerror",
-		"-protocol_whitelist", "file", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-f", "null", "-")).Output(); err != nil {
-		if verifyCtx.Err() != nil {
-			return "", verifyCtx.Err()
+	err = runVideoWithProgress(ctx, ffmpeg, "-xerror", "-protocol_whitelist", "file", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-f", "null", "-")
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return "", fmt.Errorf("%w：视频数据包校验失败", errInvalidArchivedVideo)
 		}
-		return "", fmt.Errorf("%w：视频数据包校验失败", errInvalidArchivedVideo)
+		return "", err
 	}
 	return mimeType, nil
+}
+
+// FFmpeg 即使卡住也可能定期输出同一个 frame，只有帧号增加才续期。
+func runVideoWithProgress(ctx context.Context, bin string, args ...string) error {
+	verifyCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	base := []string{"-nostdin", "-v", "error", "-nostats", "-progress", "pipe:1"}
+	cmd := hideCommandWindow(exec.CommandContext(verifyCtx, bin, append(base, args...)...))
+	progress, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	stall := time.AfterFunc(mediaDownloadStallTimeout, func() { cancel(fmt.Errorf("视频处理长时间无进展：%w", context.DeadlineExceeded)) })
+	defer stall.Stop()
+	scanner := bufio.NewScanner(progress)
+	var frames int64
+	for scanner.Scan() {
+		if value, ok := strings.CutPrefix(scanner.Text(), "frame="); ok {
+			if count, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64); err == nil && count > frames {
+				frames = count
+				markMediaProgress(ctx)
+				stall.Reset(mediaDownloadStallTimeout)
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		cancel(err)
+	}
+	err = cmd.Wait()
+	if verifyCtx.Err() != nil {
+		return context.Cause(verifyCtx)
+	}
+	return err
 }
 
 func validateArchiveMP4Boxes(ctx context.Context, file io.ReaderAt, size int64) error {

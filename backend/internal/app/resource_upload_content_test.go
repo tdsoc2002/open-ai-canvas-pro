@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -49,7 +50,7 @@ func TestUploadContentImportSocket(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			s := newResourceTestService(t)
 			payload.Store(png)
-			r, err := s.ImportResourceURL("user", server.URL+"/picture.png", "image", 0, 0, 0, "identity")
+			r, err := s.ImportResourceURL(t.Context(), "user", server.URL+"/picture.png", "image", 0, 0, 0, "identity")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,11 +58,17 @@ func TestUploadContentImportSocket(t *testing.T) {
 			if err := s.repo.SaveResource(r); err != nil {
 				t.Fatal(err)
 			}
+			payload.Store(append(bytes.Clone(png), 0))
+			_, err = s.ImportResourceURL(t.Context(), "user", server.URL+"/picture.png", "image", 0, 0, 0, "identity")
+			var conflict *AppError
+			if !errors.As(err, &conflict) || conflict.Status != http.StatusConflict {
+				t.Fatalf("changed size should conflict, got %v", err)
+			}
 			payload.Store([]byte("<html>" + strings.Repeat(" ", len(png)-6)))
-			if _, err := s.ImportResourceURL("user", server.URL+"/picture.png", "image", 0, 0, 0, "identity"); err == nil {
+			if _, err := s.ImportResourceURL(t.Context(), "user", server.URL+"/picture.png", "image", 0, 0, 0, "identity"); err == nil {
 				t.Fatal("changed import content accepted")
 			}
-			fresh, err := s.ImportResourceURL("user", server.URL+"/picture.png", "image", 0, 0, 0, "fresh-identity")
+			fresh, err := s.ImportResourceURL(t.Context(), "user", server.URL+"/picture.png", "image", 0, 0, 0, "fresh-identity")
 			if err != nil || fresh.MimeType != "text/html" || fresh.Kind != "file" {
 				t.Fatalf("spoofed import: %+v %v", fresh, err)
 			}

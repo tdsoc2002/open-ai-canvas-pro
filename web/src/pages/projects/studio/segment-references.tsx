@@ -110,8 +110,8 @@ export function ReferenceBoard({
         }
     };
     const upload = async (file: File) => {
-        if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) {
-            message.error("请选择不超过 20 MB 的图片");
+        if (!file.type.startsWith("image/") || !file.size) {
+            message.error("请选择非空图片");
             return;
         }
         setUploading(true);

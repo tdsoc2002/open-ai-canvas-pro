@@ -8,17 +8,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"yingce/backend/internal/model"
 )
 
-func withMediaDownloadTimeouts(t *testing.T, maxDuration, stall time.Duration) {
+func withMediaDownloadStallTimeout(t *testing.T, stall time.Duration) {
 	t.Helper()
-	previousMax, previousStall := mediaDownloadMaxDuration, mediaDownloadStallTimeout
-	mediaDownloadMaxDuration, mediaDownloadStallTimeout = maxDuration, stall
-	t.Cleanup(func() { mediaDownloadMaxDuration, mediaDownloadStallTimeout = previousMax, previousStall })
+	previous := mediaDownloadStallTimeout
+	mediaDownloadStallTimeout = stall
+	t.Cleanup(func() { mediaDownloadStallTimeout = previous })
 }
 
 func TestDownloadTaskMediaKeepsDevTDOnOriginalPort(t *testing.T) {
@@ -65,7 +66,7 @@ func TestDownloadTaskMediaKeepsDevTDOnOriginalPort(t *testing.T) {
 // 慢速结果服务器：总耗时远超停滞阈值，但每段之间都有进度，必须完整下载而不是被总时限截断。
 func TestDownloadTaskMediaFinishesSlowButSteadyUpstream(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
-	withMediaDownloadTimeouts(t, 10*time.Second, 300*time.Millisecond)
+	withMediaDownloadStallTimeout(t, 300*time.Millisecond)
 	s, _ := newMediaRecoveryTestService(t)
 	picture := mediaTestPNG(t)
 	padded := append(append([]byte{}, picture...), bytes.Repeat([]byte{0}, 4096)...)
@@ -112,7 +113,7 @@ func TestDownloadTaskMediaStopsStalledUpstreamAsRetryable(t *testing.T) {
 func checkStalledMediaDownload(t *testing.T, prefix []byte) {
 	t.Helper()
 	// 看门狗从发起请求前开始计时。为本地 HTTP 建连留出时间，避免半文件场景提前在响应头前超时。
-	withMediaDownloadTimeouts(t, 10*time.Second, time.Second)
+	withMediaDownloadStallTimeout(t, time.Second)
 	s, _ := newMediaRecoveryTestService(t)
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +160,7 @@ func checkStalledMediaDownload(t *testing.T, prefix []byte) {
 // 任务租约失效、服务停止等外部取消不能被说成上游卡住。
 func TestDownloadTaskMediaKeepsExternalCancellation(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
-	withMediaDownloadTimeouts(t, 10*time.Second, 5*time.Second)
+	withMediaDownloadStallTimeout(t, 5*time.Second)
 	s, _ := newMediaRecoveryTestService(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
@@ -177,6 +178,43 @@ func TestDownloadTaskMediaKeepsExternalCancellation(t *testing.T) {
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v, want context.Canceled", err)
+	}
+}
+
+func TestTaskMediaDownloadUsesOnlyParentDeadline(t *testing.T) {
+	ctx, _, stop := taskMediaDownloadContext(context.Background())
+	defer stop()
+	if _, ok := ctx.Deadline(); ok {
+		t.Fatal("unexpected fixed deadline on continuous download")
+	}
+	parent, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
+	child, _, finish := taskMediaDownloadContext(parent)
+	defer finish()
+	want, _ := parent.Deadline()
+	if got, ok := child.Deadline(); !ok || !got.Equal(want) {
+		t.Fatalf("download deadline %v, want parent deadline %v", got, want)
+	}
+}
+
+func TestMediaRecoveryShowsSafeFailureReason(t *testing.T) {
+	for _, tc := range []struct {
+		stage string
+		cause error
+		want  string
+	}{
+		{"upload", StorageCapacityExceeded("账号文件容量不足"), "账号文件容量不足"},
+		{"upload", QuotaExceeded("当日上传额度不足"), "当日上传额度不足"},
+		{"download", errMediaDownloadStalled, "长时间未收到数据"},
+		{"upload", context.DeadlineExceeded, "保存文件超时"},
+		{"upload", errInvalidArchivedVideo, "文件可能已损坏"},
+		{"upload", errors.New("private signed URL"), "上传至云存储失败"},
+	} {
+		failure := &mediaRecoveryError{stage: tc.stage, cause: tc.cause}
+		got := userFacingTaskError(taskFailureMessage(failure))
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "private") {
+			t.Errorf("message %q, want %q", got, tc.want)
+		}
 	}
 }
 

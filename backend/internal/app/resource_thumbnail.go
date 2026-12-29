@@ -25,7 +25,6 @@ import (
 const (
 	resourceThumbnailConcurrency  = 2
 	resourceThumbnailQueueSize    = 100
-	resourceThumbnailTimeout      = 20 * time.Second
 	resourceThumbnailRefreshDelay = time.Second
 	resourceThumbnailSourceBytes  = 32 << 20
 	resourceThumbnailSourcePixels = 20 << 20
@@ -40,14 +39,14 @@ type resourceThumbnailWorker struct {
 }
 
 func resourceThumbnailEligible(resource *model.Resource) bool {
-	if resource.Kind != "image" || resource.ObjectKey == "" || resource.Size > resourceThumbnailSourceBytes {
+	if resource.Kind != "image" || resource.ObjectKey == "" || resource.Size <= 0 {
 		return false
 	}
 	if resource.Width > 0 && resource.Height > 0 && max(resource.Width, resource.Height) <= resourceThumbnailEdge && resource.Size <= resourceThumbnailSmallBytes {
 		return false
 	}
 	switch resource.MimeType {
-	case "image/jpeg", "image/png", "image/webp":
+	case "image/jpeg", "image/png", "image/webp", "image/avif", "image/bmp":
 		return true
 	default:
 		return false
@@ -122,9 +121,7 @@ func (s *Service) prepareResourceThumbnail(ctx context.Context, id string) {
 	if resource.Status != model.ResourceStatusReady || resource.ThumbnailStatus != "" || !resourceThumbnailEligible(resource) {
 		return
 	}
-	buildCtx, cancel := context.WithTimeout(ctx, resourceThumbnailTimeout)
-	defer cancel()
-	thumbnail, stage, err := s.buildResourceThumbnail(buildCtx, resource)
+	thumbnail, stage, err := s.buildResourceThumbnail(ctx, resource)
 	values := map[string]any{"thumbnail_status": model.ThumbnailStatusNone}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -169,18 +166,27 @@ func (s *Service) buildResourceThumbnail(ctx context.Context, resource *model.Re
 			return resourceThumbnail{}, "storage_settings", err
 		}
 		setting = s.storageSettingWithRuntimePolicy(setting)
-		stream, err := storage.GetOriginObjectRangeContext(ctx, setting, resource.ObjectKey, "")
+		readSetting := setting
+		if setting.Provider == tencentCOSProvider {
+			readSetting.Runtime.TransferTimeout = setting.COSTransferTimeout(resource.Size)
+		}
+		stream, err := storage.GetOriginObjectRangeContext(ctx, readSetting, resource.ObjectKey, "")
 		if err != nil {
 			return resourceThumbnail{}, "read_origin", err
 		}
 		source = stream.Body
 	}
-	data, err := io.ReadAll(io.LimitReader(source, resourceThumbnailSourceBytes+1))
+	input, original, err := s.imageProcessingSource(ctx, resource, source, resourceThumbnailEdge)
 	_ = source.Close()
 	if err != nil {
 		return resourceThumbnail{}, "read", err
 	}
-	thumbnail, err := resizeResourceThumbnail(data)
+	var thumbnail resourceThumbnail
+	if input.Compressed {
+		thumbnail = resourceThumbnail{bytes: input.Data, mimeType: input.MIME, width: input.Width, height: input.Height, originalWidth: original.Width, originalHeight: original.Height}
+	} else {
+		thumbnail, err = resizeResourceThumbnail(input.Data)
+	}
 	if err != nil || len(thumbnail.bytes) == 0 {
 		return thumbnail, "resize", err
 	}

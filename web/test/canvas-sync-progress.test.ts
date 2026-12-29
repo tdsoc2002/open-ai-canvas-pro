@@ -41,7 +41,7 @@ const paths: Record<string, string> = {
 };
 function copySource(source: string, name: string) {
     const code = readFileSync(new URL(source, root), "utf8");
-    const imports = code.replace(/"(@\/[^\"]+|\.\/user-data-sync-media|\.\/canvas-edit-leases|\.\/canvas-mutation-batches|json-canonicalize|zustand|nanoid)"/g, (_, specifier: string) => JSON.stringify(paths[specifier] ?? stubPath));
+    const imports = code.replace(/"(@\/[^\"]+|\.\/request|\.\/user-data-sync-media|\.\/canvas-edit-leases|\.\/canvas-mutation-batches|json-canonicalize|zustand|nanoid)"/g, (_, specifier: string) => JSON.stringify(paths[specifier] ?? stubPath));
     writeFileSync(join(dir, name), `import { fixtureWindow as window } from ${JSON.stringify(stubPath)};\n` + imports);
 }
 writeFileSync(
@@ -165,6 +165,7 @@ export const setLeaseClient = client => { canvasEditLeases = client ?? defaultLe
 export const useCanvasHistoryStore = {};
 `,
 );
+copySource("services/api/media-transfer.ts", "media-transfer.ts");
 copySource("services/api/resources.ts", "resources.ts");
 copySource("lib/media-upload-queue.ts", "media-upload-queue.ts");
 copySource("services/user-data-sync-media.ts", "media.ts");
@@ -181,7 +182,8 @@ sync.installRemoteUserDataAutoSync();
 // Independent module state/storage/session, sharing only the server fixture.
 const peerDir = join(dir, "peer");
 mkdirSync(peerDir);
-for (const name of ["dependencies.ts", "resources.ts", "media-upload-queue.ts", "media.ts", "content.ts", "rebase.ts", "progress.ts", "sync.ts"]) writeFileSync(join(peerDir, name), readFileSync(join(dir, name), "utf8").replaceAll(dir, peerDir));
+for (const name of ["dependencies.ts", "media-transfer.ts", "resources.ts", "media-upload-queue.ts", "media.ts", "content.ts", "rebase.ts", "progress.ts", "sync.ts"])
+    writeFileSync(join(peerDir, name), readFileSync(join(dir, name), "utf8").replaceAll(dir, peerDir));
 const peerSync: typeof sync = await import(join(peerDir, "sync.ts"));
 const peer = await import(join(peerDir, "dependencies.ts"));
 const peerProgress: typeof import("@/stores/use-sync-progress-store") = await import(join(peerDir, "progress.ts"));

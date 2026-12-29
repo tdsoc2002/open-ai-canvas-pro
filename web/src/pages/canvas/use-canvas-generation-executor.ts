@@ -188,9 +188,10 @@ export function useCanvasGenerationExecutor({
 
                     const sourceTextContent = sourceNode?.type === CanvasNodeType.Text ? sourceNode.metadata?.content?.trim() || "" : "";
                     const editingTextNode = mode === "text" && Boolean(sourceTextContent);
-                    const markSourceStatus = !sourceNode?.metadata?.content && !editingTextNode;
+                    // 准备阶段只能占用无绑定的空节点。旧任务要等新目标创建时再替换，否则取消或校验失败后无法清理 loading。
+                    const markSourceStatus = !sourceNode?.metadata?.content && !sourceNode?.metadata?.taskId && !sourceNode?.metadata?.serverDelivery;
                     const generationPrompt = options?.inputSnapshot?.context.prompt ?? canvasGenerationInputPrompt(sourceNode, mode, prompt);
-                    const isPreparingEmptyImage = mode === "image" && sourceNode?.type === CanvasNodeType.Image && !sourceNode.metadata?.content;
+                    const isPreparingEmptyImage = markSourceStatus && mode === "image" && sourceNode?.type === CanvasNodeType.Image;
                     const preparationController = startGenerationRequest(nodeId, nodeId, nodeId, options?.controller);
                     setRunningNodeId(nodeId);
                     if (markSourceStatus)

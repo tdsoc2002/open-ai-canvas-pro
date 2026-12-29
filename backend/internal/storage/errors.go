@@ -26,6 +26,21 @@ type HTTPStatusError struct {
 	Detail     string
 }
 
+// COSUploadError 保留 SDK 错误链用于分类，避免将签名地址写入资源记录。
+type COSUploadError struct{ cause error }
+
+func (e *COSUploadError) Unwrap() error { return e.cause }
+func (e *COSUploadError) Error() string {
+	switch ClassifyError(e.cause).Code {
+	case "Timeout", "RequestTimeout":
+		return "COS 上传超时"
+	case "NetworkError":
+		return "COS 上传时网络连接异常"
+	default:
+		return "COS 上传失败"
+	}
+}
+
 func (e *HTTPStatusError) Error() string {
 	return fmt.Sprintf("OSS 上传失败：%s %s", e.Status, e.Detail)
 }

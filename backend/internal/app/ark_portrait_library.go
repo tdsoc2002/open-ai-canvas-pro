@@ -6,6 +6,8 @@ package app
 // 取消认证时据此恢复。
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -258,7 +260,7 @@ func (s *Service) copyArkResourceForUser(userID string, asset model.ArkPortraitA
 	if len(data) > arkPortraitMaxImageBytes {
 		return nil, BadAuthRequest("方舟素材图片超过 30MB，无法加入素材库")
 	}
-	return s.storeFetchedResource(userID, existing, uploadKey, fmt.Sprintf("ark-%s%s", asset.ID, arkImageExtension(source.MimeType)), data, source.Width, source.Height, 0)
+	return s.storeFetchedResource(context.Background(), userID, existing, uploadKey, fmt.Sprintf("ark-%s%s", asset.ID, arkImageExtension(source.MimeType)), bytes.NewReader(data), int64(len(data)), source.Width, source.Height, 0)
 }
 
 func arkImageExtension(mimeType string) string {

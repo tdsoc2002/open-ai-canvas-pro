@@ -390,8 +390,8 @@ func protocolRequestBody(ctx context.Context, config providerConfig, spec protoc
 		}
 		return strings.NewReader(values.Encode()), contentType, nil
 	case "multipart/form-data":
-		var body bytes.Buffer
-		writer := multipart.NewWriter(&body)
+		body := &providerMultipart{ctx: ctx}
+		writer := multipart.NewWriter(body)
 		keys := make([]string, 0)
 		for key := range protocolBodyObject(spec.Body) {
 			keys = append(keys, key)
@@ -406,10 +406,18 @@ func protocolRequestBody(ctx context.Context, config providerConfig, spec protoc
 			}
 		}
 		for _, file := range spec.Files {
-			data, detectedMIME, err := protocolMediaBytes(ctx, config, file.Reference)
-			if err != nil {
-				_ = writer.Close()
-				return nil, "", fmt.Errorf("读取 multipart 文件 %s 失败：%w", file.Name, err)
+			resource := body.source(file.Reference.DataURL)
+			detectedMIME := file.Reference.MIMEType
+			var data []byte
+			if resource == nil {
+				var err error
+				// 外部参考链接属于请求输入，不能将生成结果的暂存引用作为文件内容发送。
+				inputCtx := context.WithValue(ctx, providerMediaKey{}, (*providerMediaFiles)(nil))
+				data, detectedMIME, err = protocolMediaBytes(inputCtx, config, file.Reference)
+				if err != nil {
+					_ = writer.Close()
+					return nil, "", fmt.Errorf("读取 multipart 文件 %s 失败：%w", file.Name, err)
+				}
 			}
 			filename := safeProtocolFilename(file.Filename)
 			mimeType := strings.TrimSpace(file.MIMEType)
@@ -424,6 +432,10 @@ func protocolRequestBody(ctx context.Context, config providerConfig, spec protoc
 				_ = writer.Close()
 				return nil, "", err
 			}
+			if resource != nil {
+				body.add(resource)
+				continue
+			}
 			if _, err := part.Write(data); err != nil {
 				_ = writer.Close()
 				return nil, "", err
@@ -432,7 +444,7 @@ func protocolRequestBody(ctx context.Context, config providerConfig, spec protoc
 		if err := writer.Close(); err != nil {
 			return nil, "", err
 		}
-		return bytes.NewReader(body.Bytes()), writer.FormDataContentType(), nil
+		return body.body(), writer.FormDataContentType(), nil
 	case "application/octet-stream":
 		switch value := spec.Body.(type) {
 		case []byte:

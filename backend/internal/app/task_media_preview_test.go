@@ -82,18 +82,18 @@ func TestTaskMediaPreviewUsesTeamWorkspace(t *testing.T) {
 	}
 }
 
-func TestTaskMediaPreviewKeepsOversizedVideo(t *testing.T) {
+func TestTaskMediaPreviewKeepsOriginalOnMissingVideo(t *testing.T) {
 	s, db := newMediaRecoveryTestService(t)
 	task := seedMediaTask(t, db, providerConfig{})
 	resource := &model.Resource{
 		ID: "large", UserID: task.UserID, Status: model.ResourceStatusReady,
-		Kind: "video", MimeType: "video/mp4", Size: maxVideoPosterSourceBytes + 1,
+		Kind: "video", MimeType: "video/mp4", Size: 257 << 20, Provider: "local", ObjectKey: "missing.mp4",
 	}
 	item := mediaCheckpointItem{ResourceID: resource.ID}
 	s.prepareTaskMediaPreview(t.Context(), task, &item, resource, "")
 	output := taskMediaResourceOutput(task.UserID, resource, item)
 	if output["storageKey"] != "resource:large" || output["videoPreview"] != nil {
-		t.Fatal("poster size limit must not replace or remove the original")
+		t.Fatal("poster failure must not replace or remove the original")
 	}
 	var warnings int64
 	if err := db.Model(&model.TaskLog{}).Where("task_id = ? AND level = ?", task.ID, "warn").Count(&warnings).Error; err != nil || warnings == 0 {

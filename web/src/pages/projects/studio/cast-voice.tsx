@@ -9,7 +9,6 @@ import { listVoiceProfiles } from "@/services/api/projects";
 import { getResourceAccess, resolveResourceAccessURL, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 
 const VOICE_PROFILES_KEY = ["voice-profiles"] as const;
-const MAX_SAMPLE_BYTES = 20 * 1024 * 1024;
 const MAX_RECORD_SECONDS = 30;
 const AUDIO_ACCEPT = "audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,audio/flac,audio/ogg,audio/webm,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.webm";
 
@@ -198,8 +197,8 @@ export function CastVoiceField({ projectId, cast, restyle, onChanged }: { projec
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (!file) return;
-                    if (file.size > MAX_SAMPLE_BYTES) {
-                        message.warning("声音样本不超过 20MB，建议 5–15 秒");
+                    if (!file.size) {
+                        message.warning("声音样本不能为空");
                         return;
                     }
                     upload.mutate({ file, name: file.name });

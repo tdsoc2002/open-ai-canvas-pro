@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -28,7 +30,6 @@ import (
 // 分片路由需要粘性路由，内存会话失效后重传；配额预留跨实例共享并按时间到期。
 const (
 	chunkUploadChunkSize   = 8 << 20
-	chunkUploadSlackBytes  = 64 << 10 // MaxBytesReader 允许的超片余量
 	chunkUploadTTL         = 90 * time.Minute
 	chunkUploadMaxPerUser  = 32
 	chunkUploadBodyCapJSON = 16 << 10
@@ -37,8 +38,11 @@ const (
 type chunkedUploadSession struct {
 	mu             sync.Mutex
 	closed         bool
+	completing     bool
+	abandoned      bool
 	expiry         *time.Timer
 	release        func() error
+	releaseDisk    func()
 	ID             string
 	UserID         string
 	FileName       string
@@ -51,6 +55,8 @@ type chunkedUploadSession struct {
 	ChunkCount     int
 	Dir            string
 	CreatedAt      time.Time
+	expiresAt      time.Time
+	received       map[int][sha256.Size]byte
 }
 
 var chunkUploadSessions = struct {
@@ -72,18 +78,13 @@ func newUploadSessionID() string {
 	return hex.EncodeToString(raw)
 }
 
-func (s *chunkedUploadSession) chunkPath(index int) string {
-	return filepath.Join(s.Dir, fmt.Sprintf("chunk-%d", index))
+func (s *chunkedUploadSession) path() string {
+	return filepath.Join(s.Dir, "original")
 }
 
 func (s *chunkedUploadSession) hasAllChunks() bool {
-	for i := 0; i < s.ChunkCount; i++ {
-		info, err := os.Stat(s.chunkPath(i))
-		if err != nil || info.Size() != s.chunkSizeAt(i) {
-			return false
-		}
-	}
-	return true
+	info, err := os.Stat(s.path())
+	return len(s.received) == s.ChunkCount && err == nil && info.Size() == s.Size
 }
 
 // chunkSizeAt 返回第 index 片的期望字节数（末片按文件余量，其余固定 chunkSize）。
@@ -105,10 +106,19 @@ func registerChunkSession(session *chunkedUploadSession, ttl time.Duration) {
 	if session.IdempotencyKey != "" {
 		chunkUploadSessions.active[session.identity()] = session
 	}
+	session.received = make(map[int][sha256.Size]byte)
+	session.expiresAt = time.Now().Add(ttl)
 	session.expiry = time.AfterFunc(ttl, func() {
 		session.mu.Lock()
 		defer session.mu.Unlock()
 		if !session.closed {
+			if session.completing {
+				return
+			}
+			if remaining := time.Until(session.expiresAt); remaining > 0 {
+				session.expiry.Reset(remaining)
+				return
+			}
 			if err := dropChunkSession(session.ID); err != nil {
 				log.Printf("release expired upload session failed: %v", err)
 			}
@@ -135,6 +145,9 @@ func dropChunkSession(id string) error {
 		return nil
 	}
 	session.closed = true
+	if session.releaseDisk != nil {
+		session.releaseDisk()
+	}
 	session.expiry.Stop()
 	var err error
 	if session.release != nil {
@@ -154,7 +167,6 @@ func replayChunkCompletion(c *gin.Context, svc *service.Service, ownerKey string
 	}
 }
 
-// RegisterChunkedUploadRoutes 注册分片上传、合并和取消接口。
 type chunkUploadStart struct {
 	session   *chunkedUploadSession
 	completed *model.Resource
@@ -173,7 +185,7 @@ func startChunkUpload(svc *service.Service, candidate *chunkedUploadSession) (ch
 		if active != nil {
 			active.mu.Lock()
 			defer active.mu.Unlock()
-			if !active.closed && time.Since(active.CreatedAt) < chunkUploadTTL {
+			if !active.closed && (active.completing || time.Now().Before(active.expiresAt)) {
 				return chunkUploadStart{session: active}, nil
 			}
 			if !active.closed {
@@ -205,17 +217,29 @@ func createChunkSession(svc *service.Service, session *chunkedUploadSession) (ch
 		return chunkUploadStart{}, err
 	}
 	session.release = func() error { return svc.ReleaseChunkUploadSession(session.UserID, session.ID) }
-	dir, err := os.MkdirTemp("", "canvas-chunk-upload-*")
+	dir, err := svc.PrepareChunkDirectory(session.ID, session.Size)
 	if err != nil {
 		return chunkUploadStart{}, errors.Join(err, session.release())
 	}
 	session.Dir = dir
+	session.releaseDisk = func() { svc.ReleaseChunkDisk(session.ID, session.Size) }
 	session.ChunkCount = int((session.Size-1)/chunkUploadChunkSize + 1)
 	registerChunkSession(session, time.Until(expires))
 	return chunkUploadStart{session: session}, nil
 }
 
+// RegisterChunkedUploadRoutes 注册分片上传、完成、取消及当前空间的作业查询。
 func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
+	poll := func(c *gin.Context) {
+		owner, err := currentContentKey(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		readMediaTransfer(c, svc, owner)
+	}
+	r.GET("/resources/transfers/:transfer", poll)
+	r.DELETE("/resources/transfers/:transfer", poll)
 	r.POST("/resources/uploads", func(c *gin.Context) {
 		ownerKey, err := currentContentKey(c, svc)
 		if err != nil {
@@ -262,7 +286,13 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		session := start.session
-		ok(c, gin.H{"uploadId": session.ID, "chunkSize": chunkUploadChunkSize, "chunkCount": session.ChunkCount})
+		session.mu.Lock()
+		received := make(map[int]string, len(session.received))
+		for i, sum := range session.received {
+			received[i] = hex.EncodeToString(sum[:])
+		}
+		session.mu.Unlock()
+		ok(c, gin.H{"uploadId": session.ID, "chunkSize": chunkUploadChunkSize, "chunkCount": session.ChunkCount, "received": received})
 	})
 
 	r.DELETE("/resources/uploads/:id", func(c *gin.Context) {
@@ -278,7 +308,12 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		session.mu.Lock()
 		defer session.mu.Unlock()
-		if session.closed || time.Since(session.CreatedAt) >= chunkUploadTTL {
+		if session.completing {
+			session.abandoned = true
+			ok(c, gin.H{"released": false})
+			return
+		}
+		if session.closed || !time.Now().Before(session.expiresAt) {
 			if !session.closed {
 				if err := dropChunkSession(session.ID); err != nil {
 					log.Printf("release expired upload session failed: %v", err)
@@ -316,7 +351,11 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 		index, err := strconv.Atoi(c.Param("index"))
 		session.mu.Lock()
 		defer session.mu.Unlock()
-		if session.closed || time.Since(session.CreatedAt) >= chunkUploadTTL {
+		if session.completing {
+			fail(c, http.StatusConflict, fmt.Errorf("文件正在保存"))
+			return
+		}
+		if session.closed || !time.Now().Before(session.expiresAt) {
 			fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期，请重新导入"))
 			return
 		}
@@ -329,28 +368,44 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, fmt.Errorf("非法的分片序号"))
 			return
 		}
-		// 单片限长（期望长度 + 少量余量），超长直接中断，避免内存/磁盘被恶意占用。
-		body := http.MaxBytesReader(c.Writer, c.Request.Body, expected+chunkUploadSlackBytes)
-		dst, err := os.OpenFile(session.chunkPath(index), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			failService(c, err)
+		// 直接按偏移写入。已确认的范围只校验摘要，避免重试覆盖成功分片。
+		hash := sha256.New()
+		var dst io.Writer = hash
+		previous, duplicate := session.received[index]
+		var file *os.File
+		if !duplicate {
+			file, err = os.OpenFile(session.path(), os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			dst = io.MultiWriter(io.NewOffsetWriter(file, int64(index)*chunkUploadChunkSize), hash)
+		}
+		body := http.MaxBytesReader(c.Writer, c.Request.Body, expected)
+		n, err := io.Copy(dst, body)
+		if file != nil {
+			err = errors.Join(err, file.Close())
+		}
+		if err != nil || n != expected {
+			fail(c, http.StatusBadRequest, fmt.Errorf("分片 %d 长度错误或写入失败，请重试", index))
 			return
 		}
-		written, copyErr := io.CopyN(dst, body, expected)
-		closeErr := dst.Close()
-		var probe [1]byte
-		extra, readErr := body.Read(probe[:])
-		if copyErr != nil || closeErr != nil {
-			_ = os.Remove(session.chunkPath(index))
-			fail(c, http.StatusBadRequest, fmt.Errorf("分片 %d 上传不完整，请重试", index))
+		sum := [sha256.Size]byte(hash.Sum(nil))
+		if duplicate && previous != sum {
+			fail(c, http.StatusConflict, fmt.Errorf("同一分片内容不一致"))
 			return
 		}
-		if readErr != io.EOF || extra > 0 {
-			_ = os.Remove(session.chunkPath(index))
-			fail(c, http.StatusBadRequest, fmt.Errorf("分片 %d 超过大小限制", index))
-			return
+		if !duplicate {
+			expires := time.Now().Add(chunkUploadTTL)
+			if err := svc.RenewChunkUploadSession(ownerKey, session.ID, expires); err != nil {
+				failService(c, err)
+				return
+			}
+			svc.ReleaseChunkDisk(session.ID, n)
+			session.received[index] = sum
+			session.expiresAt = expires
+			session.expiry.Reset(time.Until(expires))
 		}
-		_ = written
 		ok(c, gin.H{"index": index})
 	})
 
@@ -370,72 +425,59 @@ func RegisterChunkedUploadRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusNotFound, fmt.Errorf("上传会话不存在或已过期，请重新导入"))
 			return
 		}
-		session.mu.Lock()
-		defer session.mu.Unlock()
-		if session.closed || time.Since(session.CreatedAt) >= chunkUploadTTL {
-			replayChunkCompletion(c, svc, ownerKey)
-			return
-		}
-		if key := c.GetHeader("X-Idempotency-Key"); key != "" && key != session.IdempotencyKey {
+		key := c.GetHeader("X-Idempotency-Key")
+		if key != "" && key != session.IdempotencyKey {
 			fail(c, http.StatusConflict, fmt.Errorf("合并请求的幂等标识与上传会话不匹配"))
 			return
 		}
-		if !session.hasAllChunks() {
-			fail(c, http.StatusBadRequest, fmt.Errorf("上传文件不完整，请重新导入"))
-			return
-		}
-		mergedPath := filepath.Join(session.Dir, "merged")
-		merged, err := os.OpenFile(mergedPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		total := int64(0)
-		for i := 0; i < session.ChunkCount; i++ {
-			part, openErr := os.Open(session.chunkPath(i))
-			if openErr != nil {
-				_ = merged.Close()
-				failService(c, openErr)
-				return
+		respondMediaTransfer(c, svc, ownerKey, "complete:"+id, func(ctx context.Context) (any, error) {
+			session.mu.Lock()
+			defer session.mu.Unlock()
+			if session.closed || !time.Now().Before(session.expiresAt) {
+				resource, err := svc.CompletedChunkUpload(ownerKey, key, 0)
+				if err == nil && resource == nil {
+					err = service.NewAppError(http.StatusNotFound, "上传会话不存在或已过期，请重新导入")
+				}
+				return gin.H{"resource": resource}, err
 			}
-			n, copyErr := io.Copy(merged, part)
-			_ = part.Close()
-			if copyErr != nil {
-				_ = merged.Close()
-				failService(c, copyErr)
-				return
+			if session.completing {
+				return nil, service.NewAppError(http.StatusConflict, "文件正在保存")
 			}
-			total += n
-		}
-		if closeErr := merged.Close(); closeErr != nil {
-			failService(c, closeErr)
-			return
-		}
-		if total != session.Size {
-			if err := dropChunkSession(id); err != nil {
-				log.Printf("release incomplete upload failed: %v", err)
+			if !session.hasAllChunks() {
+				return nil, service.NewAppError(http.StatusBadRequest, "上传文件不完整，请补传分片")
 			}
-			fail(c, http.StatusBadRequest, fmt.Errorf("上传文件不完整，请重新导入"))
-			return
-		}
-		fh, err := os.Open(mergedPath)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		defer fh.Close()
-		resource, svcErr := svc.UploadReservedResourceFile(ownerKey, session.ID, session.FileName, session.Size, session.Kind, session.Width, session.Height, session.DurationMs, fh, session.IdempotencyKey)
-		// 写入成功时预留已在同一事务消费。重放合并从原件按幂等标识查询，不保留临时分片。
-		if svcErr == nil {
-			session.release = nil
-		}
-		if err := dropChunkSession(id); err != nil {
-			log.Printf("release completed upload failed: %v", err)
-		}
-		if svcErr != nil {
-			failService(c, svcErr)
-			return
-		}
-		ok(c, gin.H{"resource": resource})
+			file, err := os.Open(session.path())
+			if err != nil {
+				return nil, err
+			}
+			session.completing = true
+			session.mu.Unlock()
+			var saved bool
+			defer func() {
+				_ = file.Close()
+				session.mu.Lock()
+				session.completing = false
+				if saved || session.abandoned || !time.Now().Before(session.expiresAt) {
+					if err := dropChunkSession(id); err != nil {
+						log.Printf("release completed upload failed: %v", err)
+					}
+				} else {
+					session.expiry.Reset(time.Until(session.expiresAt))
+				}
+			}()
+			renew := func() error {
+				expires := time.Now().Add(chunkUploadTTL)
+				if err := svc.RenewChunkUploadSession(ownerKey, id, expires); err != nil {
+					return err
+				}
+				session.mu.Lock()
+				session.expiresAt = expires
+				session.mu.Unlock()
+				return nil
+			}
+			resource, err := svc.CompleteChunkUpload(ctx, chunkUploadTTL, renew, ownerKey, id, session.FileName, session.Size, session.Kind, session.Width, session.Height, session.DurationMs, file, session.IdempotencyKey)
+			saved = err == nil
+			return gin.H{"resource": resource}, err
+		})
 	})
 }

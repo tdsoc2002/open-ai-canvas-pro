@@ -20,7 +20,6 @@ const (
 	resourceOffloadInterval       = 30 * time.Second
 	resourceOffloadBatch          = 10
 	resourceOffloadLease          = 15 * time.Minute
-	resourceOffloadUploadTimeout  = 10 * time.Minute
 	resourceOffloadLocalRetention = 15 * time.Minute
 )
 
@@ -115,7 +114,11 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 		s.retryResourceOffload(job, owner, "local_open_failed", err.Error())
 		return
 	}
-	digest, err := s.offloadDigest(job)
+	ctx, cancel := withMediaLease(ctx, resourceOffloadLease, func() error {
+		return s.repo.RenewResourceOffload(job.ID, owner, job.Attempts, resourceOffloadLease)
+	})
+	defer cancel()
+	digest, err := s.offloadDigestContext(ctx, job)
 	if err != nil {
 		_ = file.Close()
 		s.retryResourceOffload(job, owner, "verify_failed", "本地原件无法核验，未覆盖远端对象")
@@ -129,13 +132,11 @@ func (s *Service) processResourceOffloadJob(ctx context.Context, job *model.Reso
 		return
 	}
 	started := time.Now()
-	uploadCtx, cancel := context.WithTimeout(ctx, resourceOffloadUploadTimeout)
-	etag, err := putOSSObjectContext(uploadCtx, s.storageSettingWithRuntimePolicy(setting), job.TargetObjectKey, resource.MimeType, resource.Size, file)
-	cancel()
+	etag, err := putOSSObjectContext(ctx, s.storageSettingWithRuntimePolicy(setting), job.TargetObjectKey, resource.MimeType, resource.Size, trackMediaRead(ctx, file))
 	_ = file.Close()
 	if err == nil {
 		target.Status = model.ResourceStatusReady
-		err = s.verifyArchivedBytes(target, digest)
+		err = s.verifyArchivedBytesContext(ctx, target, digest)
 		if err != nil {
 			s.retryResourceOffload(job, owner, "verify_failed", "目标原件回读失败或内容不一致，保留本地文件")
 			s.logResourceOffload(job, resource, started, errors.New("对象存储补传校验失败"))
@@ -222,6 +223,10 @@ func (s *Service) cleanupOffloadCopy(job *model.ResourceOffloadJob) error {
 }
 
 func (s *Service) offloadDigest(job *model.ResourceOffloadJob) (string, error) {
+	return s.offloadDigestContext(context.Background(), job)
+}
+
+func (s *Service) offloadDigestContext(ctx context.Context, job *model.ResourceOffloadJob) (string, error) {
 	path := s.resourceObjectPath(job.LocalObjectKey)
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -230,7 +235,7 @@ func (s *Service) offloadDigest(job *model.ResourceOffloadJob) (string, error) {
 	if !info.Mode().IsRegular() || info.Size() != job.Size {
 		return "", errMediaObjectMissing
 	}
-	digest, err := mediaFileDigest(path)
+	digest, err := mediaFileDigestContext(ctx, path)
 	if err != nil || job.TaskID == "" {
 		return digest, err
 	}

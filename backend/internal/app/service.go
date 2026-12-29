@@ -31,8 +31,10 @@ import (
 )
 
 type Service struct {
+	transfers                mediaTransfers
 	repo                     *repository.Repository
 	dataDir                  string
+	fallbackDisk             func(string) SystemPerformanceDisk
 	cancelMu                 sync.Mutex
 	registrationMu           sync.Mutex
 	emailCodeMu              sync.Mutex
@@ -54,6 +56,7 @@ type Service struct {
 	characterTaskMu          sync.Mutex
 	activeCancels            map[string]context.CancelFunc
 	pendingStorage           map[string]int64
+	chunkDiskPending         map[string]int64
 	storageStatusMu          sync.Mutex
 	storageStatusCache       map[string]storageStatusEntry
 	coordinator              *platform.Coordinator

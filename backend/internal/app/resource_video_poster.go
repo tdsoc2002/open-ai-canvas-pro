@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image/jpeg"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -19,9 +18,8 @@ import (
 )
 
 const (
-	maxVideoPosterSourceBytes int64 = 256 << 20
-	smallVideoPosterEdge            = 400
-	hdVideoPosterEdge               = 1280
+	smallVideoPosterEdge = 400
+	hdVideoPosterEdge    = 1280
 )
 
 var mediaPreviewSlots = make(chan struct{}, 2)
@@ -125,18 +123,15 @@ func (s *Service) ensureVideoPoster(ctx context.Context, userID string, source *
 }
 
 func (s *Service) videoPosterJPEG(ctx context.Context, userID string, source *model.Resource, stagedPath string, edge int) ([]byte, error) {
-	if source.Size <= 0 || source.Size > maxVideoPosterSourceBytes {
-		return nil, BadAuthRequest("视频文件大小超出自动封面处理范围")
+	if source.Size <= 0 {
+		return nil, BadAuthRequest("视频文件为空")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	select {
-	case mediaPreviewSlots <- struct{}{}:
-		defer func() { <-mediaPreviewSlots }()
-	case <-ctx.Done():
-		return nil, WrapAppError(http.StatusServiceUnavailable, "视频封面处理繁忙，请稍后重试", ctx.Err())
+	release, err := acquireMediaPreviewSlot(ctx)
+	if err != nil {
+		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "yingce-video-poster-")
+	defer release()
+	dir, err := s.videoWorkDir()
 	if err != nil {
 		return nil, err
 	}
@@ -149,13 +144,27 @@ func (s *Service) videoPosterJPEG(ctx context.Context, userID string, source *mo
 		if err != nil {
 			return nil, WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
 		}
-		if info.Size() <= 0 || info.Size() > maxVideoPosterSourceBytes {
-			return nil, BadAuthRequest("视频文件大小超出自动封面处理范围")
+		if info.Size() != source.Size {
+			return nil, BadAuthRequest("原视频长度与资源记录不符")
 		}
 	}
 	if inputPath == "" {
 		inputPath = filepath.Join(dir, "source")
-		if err := s.stagePosterSource(ctx, userID, source, inputPath); err != nil {
+		// faststart 视频通常只需头部。容器索引位于尾部时再读取完整原件。
+		if source.Size > mediaProbeRemoteHeadBytes {
+			if err := s.stageVideoSource(ctx, userID, source, inputPath, mediaProbeRemoteHeadBytes); err != nil {
+				return nil, err
+			}
+			err := renderResourceVideoPoster(ctx, inputPath, outputPath, edge)
+			if err == nil {
+				return os.ReadFile(outputPath)
+			}
+			var decodeErr *exec.ExitError
+			if !errors.As(err, &decodeErr) {
+				return nil, err
+			}
+		}
+		if err := s.stageVideoSource(ctx, userID, source, inputPath, source.Size); err != nil {
 			return nil, err
 		}
 	}
@@ -165,27 +174,43 @@ func (s *Service) videoPosterJPEG(ctx context.Context, userID string, source *mo
 	return os.ReadFile(outputPath)
 }
 
-func (s *Service) stagePosterSource(ctx context.Context, userID string, source *model.Resource, inputPath string) error {
-	input, err := os.Create(inputPath)
+func acquireMediaPreviewSlot(ctx context.Context) (func(), error) {
+	wait, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	select {
+	case mediaPreviewSlots <- struct{}{}:
+		return func() { <-mediaPreviewSlots }, nil
+	case <-wait.Done():
+		return nil, WrapAppError(http.StatusServiceUnavailable, "媒体预览处理繁忙，请稍后重试", wait.Err())
+	}
+}
+
+func (s *Service) videoWorkDir() (string, error) {
+	root, err := s.prepareMediaStaging()
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(root, "video-preview-")
+}
+
+func (s *Service) stageVideoSource(ctx context.Context, userID string, source *model.Resource, path string, limit int64) error {
+	byteRange := ""
+	if limit < source.Size {
+		byteRange = fmt.Sprintf("bytes=0-%d", limit-1)
+	}
+	stream, err := s.openResourceRange(userID, source, byteRange)
+	if err != nil {
+		return WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
+	}
+	defer stream.Body.Close()
+	if stream.StatusCode == http.StatusPartialContent && stream.ContentRange != fmt.Sprintf("bytes 0-%d/%d", limit-1, source.Size) {
+		return errors.New("视频分段与原件不符")
+	}
+	input, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	stream, err := s.openResourceRange(userID, source, "")
-	if err != nil {
-		_ = input.Close()
-		return WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
-	}
-	stop := context.AfterFunc(ctx, func() { _ = stream.Body.Close() })
-	size, copyErr := io.Copy(input, io.LimitReader(stream.Body, maxVideoPosterSourceBytes+1))
-	stop()
-	_ = stream.Body.Close()
-	if err := errors.Join(copyErr, input.Close(), ctx.Err()); err != nil {
-		return WrapAppError(http.StatusBadGateway, "读取原视频失败", err)
-	}
-	if size <= 0 || size > maxVideoPosterSourceBytes {
-		return BadAuthRequest("视频文件大小超出自动封面处理范围")
-	}
-	return nil
+	return s.writeMediaSource(ctx, input, stream.Body, source.Size, limit)
 }
 
 func renderResourceVideoPoster(ctx context.Context, input, output string, edge int) error {
@@ -199,9 +224,9 @@ func renderResourceVideoPoster(ctx context.Context, input, output string, edge i
 	}
 	// Media bytes have been authorized and staged locally. Do not let an
 	// uploaded playlist or external data reference open a network connection.
-	return exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin",
+	return runVideoWithProgress(ctx, bin, "-y", "-xerror",
 		"-max_alloc", "67108864", "-protocol_whitelist", "file",
 		"-format_whitelist", "mov,matroska,avi,mpeg,mpegts,flv,ogg,asf", "-threads", "1", "-i", input,
 		"-map", "0:v:0", "-an", "-sn", "-dn", "-frames:v", "1", "-vf", scale,
-		"-threads", "1", "-q:v", "3", "-update", "1", output).Run()
+		"-threads", "1", "-q:v", "3", "-update", "1", output)
 }

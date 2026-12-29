@@ -50,7 +50,7 @@ func TestMediaRecoveryIndependentPartial(t *testing.T) {
 	}
 	cp := &mediaCheckpoint{Mode: "image", StartedAt: time.Now()}
 	good := protocol.MediaReference{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(mediaTestPNG(t))}
-	if err := s.stageProtocolMediaReferences(task, cp, []protocol.MediaReference{good, {DataURL: "data:image/png;base64,%%%"}, good}); err != nil {
+	if err := s.stageProtocolMediaReferences(context.Background(), task, cp, []protocol.MediaReference{good, {DataURL: "data:image/png;base64,%%%"}, good}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := s.materializeTaskMedia(t.Context(), task, providerConfig{}, cp)

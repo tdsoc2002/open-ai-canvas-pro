@@ -1,4 +1,4 @@
-import { CONTENT_MODERATION_ERROR_CODE, isContentModerationError } from "@/lib/generation-error";
+import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
 import { workspaceTeamId } from "@/lib/workspace-routes";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
 
@@ -44,12 +44,13 @@ export function deliveryAttentionLabel(stage: GenerationTask["mediaStage"]) {
     return stage === "partial" || stage === "original_unreadable" || stage === "checkpoint_missing" || stage === "billing" ? attentionLabels[stage] : "";
 }
 
-export function mediaDeliverySummary(status: TaskStatus | undefined, stage: GenerationTask["mediaStage"]) {
+export function mediaDeliverySummary(status: TaskStatus | undefined, stage: GenerationTask["mediaStage"], error?: string) {
     if (!stage) return "";
     if (stage === "partial" || stage === "original_unreadable" || stage === "checkpoint_missing" || stage === "billing") return attentionLabels[stage];
     if (stage === "completed") return "生成成功 · 文件保存成功 · 素材登记成功";
+    if (status === "failed" && error?.trim()) return generationErrorMessage(error);
     const prefix = stage === "download" || stage === "checkpoint" ? "生成成功" : stage === "register" ? "生成成功 · 文件保存成功" : "生成成功 · 下载成功";
-    const action = { download: "下载", upload: "上传 OSS", local_save: "保存文件", register: "登记素材", checkpoint: "记录恢复信息" }[stage];
+    const action = { download: "下载", upload: "上传至云存储", local_save: "保存文件", register: "登记素材", checkpoint: "记录恢复信息" }[stage];
     return `${prefix} · ${action}${status === "failed" ? "失败" : status === "cancelled" ? "已停止" : "待完成"}`;
 }
 

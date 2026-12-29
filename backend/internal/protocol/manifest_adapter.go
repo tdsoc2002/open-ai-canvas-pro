@@ -201,18 +201,17 @@ func (a manifestAdapter) ParseCreateWithRequest(_ context.Context, request Gener
 	return a.parse(payload, PollContext{Model: request.Model, Request: request}), nil
 }
 
+func (a manifestAdapter) StreamsJSONAudio() bool {
+	return a.manifest.Response.StreamedJSONAudio
+}
+
 // streamedJSONAudioCreateResult decodes the chunked JSON response used by
 // Doubao's unidirectional TTS endpoint. Go exposes HTTP chunked transfer as a
 // single byte stream, so the decoder accepts both concatenated JSON objects and
 // newline/SSE-style data frames.
-const maxStreamedJSONAudioBytes = 64 << 20
-
 func streamedJSONAudioCreateResult(body []byte, resultKind string, format string) (CreateResult, error) {
 	if len(body) == 0 {
 		return CreateResult{}, fmt.Errorf("streamed JSON audio response is empty")
-	}
-	if len(body) > maxStreamedJSONAudioBytes {
-		return CreateResult{}, fmt.Errorf("streamed JSON audio response exceeds %d bytes", maxStreamedJSONAudioBytes)
 	}
 	frames, err := decodeJSONFrames(body)
 	if err != nil {
@@ -221,23 +220,13 @@ func streamedJSONAudioCreateResult(body []byte, resultKind string, format string
 	var audio bytes.Buffer
 	var usage map[string]any
 	for _, frame := range frames {
-		code := strings.ToLower(strings.TrimSpace(manifestString(firstNonNilPathValue(frame, "code", "status_code", "statusCode"))))
-		if code != "" && code != "0" && code != "ok" && code != "success" && code != "succeeded" {
-			message := strings.TrimSpace(manifestString(firstNonNilPathValue(frame, "message", "msg", "error.message")))
-			if message == "" {
-				message = "上游返回失败状态"
-			}
-			return CreateResult{}, fmt.Errorf("流式音频合成失败（code %s）：%s", code, message)
+		data, frameUsage, err := DecodeAudioFrame(frame)
+		if err != nil {
+			return CreateResult{}, err
 		}
-		if value := firstPathValue(frame, "data", "audio", "audio.data"); value != "" {
-			decoded, decodeErr := decodeStreamedAudioBase64(value)
-			if decodeErr != nil {
-				return CreateResult{}, fmt.Errorf("decode streamed audio data: %w", decodeErr)
-			}
-			_, _ = audio.Write(decoded)
-		}
-		if rawUsage := pathValue(frame, "usage"); rawUsage != nil {
-			usage = manifestObject(rawUsage)
+		audio.Write(data)
+		if frameUsage != nil {
+			usage = frameUsage
 		}
 	}
 	if audio.Len() == 0 {
@@ -246,6 +235,31 @@ func streamedJSONAudioCreateResult(body []byte, resultKind string, format string
 	mimeType := streamedAudioMIMEType(format)
 	reference := MediaReference{DataURL: "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(audio.Bytes()), MIMEType: mimeType}
 	return CreateResult{Status: StatusSucceeded, Result: &Result{Audios: []MediaReference{reference}, Usage: usage}}, nil
+}
+
+// DecodeAudioFrame keeps frame errors and metering identical for streamed and buffered calls.
+func DecodeAudioFrame(frame map[string]any) ([]byte, map[string]any, error) {
+	code := strings.ToLower(strings.TrimSpace(manifestString(firstNonNilPathValue(frame, "code", "status_code", "statusCode"))))
+	if code != "" && code != "0" && code != "ok" && code != "success" && code != "succeeded" {
+		message := strings.TrimSpace(manifestString(firstNonNilPathValue(frame, "message", "msg", "error.message")))
+		if message == "" {
+			message = "上游返回失败状态"
+		}
+		return nil, nil, fmt.Errorf("流式音频合成失败（code %s）：%s", code, message)
+	}
+	var data []byte
+	if value := firstPathValue(frame, "data", "audio.data", "audio"); value != "" {
+		decoded, err := decodeStreamedAudioBase64(value)
+		if err != nil {
+			return nil, nil, fmt.Errorf("decode streamed audio data: %w", err)
+		}
+		data = decoded
+	}
+	var usage map[string]any
+	if rawUsage := pathValue(frame, "usage"); rawUsage != nil {
+		usage = manifestObject(rawUsage)
+	}
+	return data, usage, nil
 }
 
 func decodeJSONFrames(body []byte) ([]map[string]any, error) {

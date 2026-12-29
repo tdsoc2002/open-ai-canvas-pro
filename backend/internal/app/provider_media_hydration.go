@@ -6,6 +6,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -86,6 +87,9 @@ func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationI
 	return nil
 }
 
+// 必须内联时原始字节、Base64 和请求 JSON 会同时占用内存。此预算不适用于签名 URL。
+const inlineReferenceMemoryBudget int64 = 64 << 20
+
 func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, policy providerMediaHydrationPolicy) error {
 	if !strings.HasPrefix(media.StorageKey, "resource:") {
 		if policy.explicitTransport == "url" {
@@ -120,16 +124,13 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	if resource.Status != "ready" {
 		return errors.New("任务参考资源尚未上传完成")
 	}
+	if resource.Size < 0 {
+		return errors.New("任务参考资源大小无效")
+	}
 	if policy.imageOnly && !strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
 		return errors.New("看图资源不是图片")
 	}
-	if policy.imageOnly {
-		// 模型声明的单张图片上限不再是准入理由：超限图会在下面被压回上限以内；
-		// 只有"上限本身就把硬顶当目标"的模型才在读取前拒绝（见 textModelImageRejectable）。
-		if textModelImageRejectable(policy.maxBytes) && resource.Size > textModelImageCompressionMaxInput {
-			return errors.New(textModelImageOversizedMessage())
-		}
-	} else if policy.maxBytes > 0 && resource.Size > policy.maxBytes {
+	if !policy.imageOnly && policy.maxBytes > 0 && resource.Size > policy.maxBytes {
 		return errors.New("参考图片文件超过当前模型大小限制")
 	}
 	// 看图必然内联真实像素，不走签名 URL：URL 交付会让上游自己取回原始字节，
@@ -154,9 +155,22 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 		media.DurationMs = resource.DurationMs
 		return nil
 	}
+	if files := policy.multipart; files != nil && !policy.imageOnly && !policy.forceBase64 && resource.Size > inlineReferenceMemoryBudget {
+		if files.inputs == nil {
+			files.inputs = make(map[string]*model.Resource)
+		}
+		media.MimeType, media.Bytes = resource.MimeType, resource.Size
+		media.Width, media.Height, media.DurationMs = resource.Width, resource.Height, resource.DurationMs
+		media.URL, media.DataURL = "", dataURL(resource.MimeType, []byte("canvas-input:"+newID()))
+		files.inputs[media.DataURL] = resource
+		return nil
+	}
 	// Agent 看图以归属校验后的资源文件为准，不能让附带的内嵌内容替换真实图片。
 	if !policy.imageOnly && !policy.forceBase64 && strings.HasPrefix(strings.TrimSpace(media.DataURL), "data:") {
 		return nil
+	}
+	if !policy.imageOnly && resource.Size > inlineReferenceMemoryBudget {
+		return fmt.Errorf("参考素材超过内联内存预算 %s，请使用支持 URL 的渠道或缩小参考素材", formatStorageLimit(inlineReferenceMemoryBudget))
 	}
 	stream, err := s.openResourceRange(resource.UserID, resource, "")
 	if err != nil {
@@ -164,39 +178,29 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	}
 	body := stream.Body
 	defer body.Close()
-	resourceLimit := maxProviderResponseBytes
-	if !policy.imageOnly && policy.maxBytes > 0 {
-		resourceLimit = min(resourceLimit, policy.maxBytes)
-	}
-	if policy.imageOnly {
-		// 看图的模型上限在压缩之后才核：读取口径只受解码内存硬顶约束，
-		// 否则超过模型上限的原图会在读完之前就被截断，压缩根本没机会执行。
-		resourceLimit = min(resourceLimit, textModelImageCompressionMaxInput)
-	}
-	data, err := io.ReadAll(io.LimitReader(body, resourceLimit+1))
-	if err != nil {
-		return err
-	}
-	if int64(len(data)) > resourceLimit {
-		return fmt.Errorf("任务参考资源超过读取上限 %d 字节", resourceLimit)
-	}
-	if policy.imageOnly && len(data) == 0 {
-		return errors.New("看图资源内容为空")
-	}
-	mimeType := normalizedMediaMimeType(firstNonEmpty(media.MimeType, resource.MimeType), data)
+	mimeType := firstNonEmpty(media.MimeType, resource.MimeType)
 	width, height := resource.Width, resource.Height
+	var data []byte
 	if policy.imageOnly {
-		// 按渠道模型声明的单张图片上限决定：没超就不压缩，超了才压回上限以内。
-		compressed := compressImageForTextModel(data, mimeType, policy.maxBytes)
-		if compressed.Compressed {
-			data, mimeType = compressed.Data, compressed.MIME
-			width, height = compressed.Width, compressed.Height
+		input, err := s.modelImageSource(context.Background(), resource, body, policy.maxBytes)
+		if err != nil {
+			return err
 		}
-		// 压缩够不到模型上限（认不出的编码、或上限小到无法达到）时仍按原有口径拒绝。
-		if policy.maxBytes > 0 && int64(len(data)) > policy.maxBytes {
-			return errors.New("参考图片文件超过当前模型大小限制")
+		data, mimeType, width, height = input.Data, input.MIME, input.Width, input.Height
+	} else {
+		resourceLimit := inlineReferenceMemoryBudget
+		if policy.maxBytes > 0 {
+			resourceLimit = min(resourceLimit, policy.maxBytes)
+		}
+		data, err = io.ReadAll(io.LimitReader(body, resourceLimit+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(data)) > resourceLimit {
+			return fmt.Errorf("任务参考资源超过读取上限 %d 字节", resourceLimit)
 		}
 	}
+	mimeType = normalizedMediaMimeType(mimeType, data)
 	media.DataURL = dataURL(mimeType, data)
 	if policy.imageOnly || policy.forceBase64 {
 		media.URL = ""

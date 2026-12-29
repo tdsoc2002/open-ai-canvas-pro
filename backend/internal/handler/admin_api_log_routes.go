@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -169,12 +170,25 @@ func registerAdminAPILogRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		result, err := svc.AdminRecoverVideoByURL(c.Request.Context(), user, c.Param("id"), req.URL, req.ProviderRequestID)
+		if err := svc.RequireAdmin(user); err != nil {
+			failService(c, err)
+			return
+		}
+		id := c.Param("id")
+		respondMediaTransfer(c, svc, "admin:"+user.ID, "recovery:"+id+"\x00"+req.URL+"\x00"+req.ProviderRequestID, func(ctx context.Context) (any, error) {
+			return svc.AdminRecoverVideoByURL(ctx, user, id, req.URL, req.ProviderRequestID)
+		})
+	})
+	r.GET("/admin/media-transfers/:transfer", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err == nil {
+			err = svc.RequireAdmin(user)
+		}
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		ok(c, result)
+		readMediaTransfer(c, svc, "admin:"+user.ID)
 	})
 	r.POST("/admin/api-logs/:id/recover-media", func(c *gin.Context) {
 		user, err := currentUser(c, svc)

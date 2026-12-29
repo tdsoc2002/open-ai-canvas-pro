@@ -13,11 +13,11 @@ import (
 )
 
 // 初次归档持久化刷新后的来源。补交和修复由逐项租约保管暂存文件，不覆盖整单检查点。
-func (s *Service) downloadOriginalReference(ctx context.Context, task *model.Task, config providerConfig, cp *mediaCheckpoint, index int, persist bool) (string, string, error) {
+func (s *Service) downloadOriginalReference(ctx context.Context, task *model.Task, config providerConfig, cp *mediaCheckpoint, index int, persist bool, replacementBytes int64) (string, string, error) {
 	item := &cp.Items[index]
-	limit := int64(0)
-	if cp.VideoResultTaskID != "" && !cp.StandardVideo {
-		limit = maxProtocolVideoArchiveBytes
+	limit, err := s.mediaDownloadLimit(task.UserID, replacementBytes, 0)
+	if err != nil {
+		return "", "", err
 	}
 	refreshable := (cp.SourceTaskID != "" || cp.Manifest != nil) && !isTencentMPSProtocol(config.InterfaceType)
 	if item.Reference.URL != "" {
@@ -33,6 +33,20 @@ func (s *Service) downloadOriginalReference(ctx context.Context, task *model.Tas
 		return "", "", err
 	}
 	if item.Reference.DataURL != "" {
+		if staged, ok := takeProviderMedia(ctx, item.Reference.DataURL); ok {
+			item.Reference.DataURL = ""
+			mime, err := stagedMediaMIMEType(s.mediaTempPath(staged.name), cp.Mode)
+			if err != nil {
+				return "", "", err
+			}
+			if persist {
+				item.TempName, item.MIMEType = staged.name, mime
+				if err := s.saveMediaCheckpoint(task, cp, "download"); err != nil {
+					return "", "", err
+				}
+			}
+			return staged.name, mime, nil
+		}
 		if !persist {
 			raw := item.Reference.DataURL
 			item.Reference.DataURL = ""

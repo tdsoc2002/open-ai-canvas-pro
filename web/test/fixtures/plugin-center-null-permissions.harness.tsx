@@ -231,9 +231,12 @@ async function renderEagle(total: number) {
             </MemoryRouter>,
         ),
     );
-    await act(async () => {
-        await Bun.sleep(20);
-    });
+    const deadline = performance.now() + 2000;
+    while (!host.textContent?.includes("飞船1") && performance.now() < deadline) {
+        await act(async () => {
+            await Bun.sleep(10);
+        });
+    }
     expect(host.textContent).toContain("飞船1");
     folderName = "场景";
     return offsets;

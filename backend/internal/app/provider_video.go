@@ -3,7 +3,6 @@ package app
 // 视频生成遗留手写路径；已有官方插件的接口类型走声明式协议。
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -77,7 +76,7 @@ func runVideoTaskWithPolicy(ctx context.Context, input canvasGenerationInput, po
 			return nil, err
 		}
 	} else if id == "" {
-		body := &bytes.Buffer{}
+		body := &providerMultipart{ctx: ctx}
 		writer := multipart.NewWriter(body)
 		writeField(writer, "model", input.Config.Model)
 		writeField(writer, "prompt", newAPIVideoPromptText(input))
@@ -91,7 +90,7 @@ func runVideoTaskWithPolicy(ctx context.Context, input canvasGenerationInput, po
 		writeField(writer, "preset", "normal")
 		if shouldSendNewAPIVideoImages(input) {
 			for _, image := range input.ReferenceImages {
-				if err := writeMediaPart(writer, "input_reference[]", image); err != nil {
+				if err := writeMediaPart(body, writer, "input_reference[]", image); err != nil {
 					return nil, err
 				}
 			}
@@ -99,7 +98,7 @@ func runVideoTaskWithPolicy(ctx context.Context, input canvasGenerationInput, po
 		if err := writer.Close(); err != nil {
 			return nil, err
 		}
-		if err := postForm(ctx, input.Config, "/videos", writer.FormDataContentType(), body, &created); err != nil {
+		if err := postForm(ctx, input.Config, "/videos", writer.FormDataContentType(), body.body(), &created); err != nil {
 			return nil, err
 		}
 	}

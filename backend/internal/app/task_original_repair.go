@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,12 +32,19 @@ func (s *Service) fetchOriginalOutput(ctx context.Context, task *model.Task, cp 
 			return "", err
 		}
 	}
+	ctx, cleanup := s.withProviderMedia(ctx, task.UserID, cp.Mode, replacementBytes)
+	defer cleanup()
 	ctx = withProviderRequestKind(withProviderAnalytics(ctx, s, *task), "download")
 	item := &cp.Items[index]
 	if cp.OriginalImageRequest != nil && len(cp.Items) == 1 {
 		data, _, err := executeProtocolBinaryRequest(ctx, config, *cp.OriginalImageRequest)
 		if err != nil {
 			return "", err
+		}
+		if len(data) < 256 {
+			if staged, ok := takeProviderMedia(ctx, base64.StdEncoding.EncodeToString(data)); ok {
+				return staged.name, nil
+			}
 		}
 		return s.stageInlineMedia(data)
 	}
@@ -52,7 +60,7 @@ func (s *Service) fetchOriginalOutput(ctx context.Context, task *model.Task, cp 
 		}
 		return name, nil
 	}
-	name, _, err := s.downloadOriginalReference(ctx, task, config, cp, index, false)
+	name, _, err := s.downloadOriginalReference(ctx, task, config, cp, index, false, replacementBytes)
 	return name, err
 }
 
@@ -69,7 +77,7 @@ func (s *Service) stageOriginalOutput(ctx context.Context, task *model.Task, cp 
 		return "", "", repository.ErrTaskStateConflict
 	}
 	if _, err := os.Lstat(path); err == nil {
-		mime, digest, size, err := inspectStagedOriginal(path, row)
+		mime, digest, size, err := inspectStagedOriginal(ctx, path, row)
 		if err == nil {
 			if row.Digest == "" || row.Size == 0 {
 				row.Digest, row.Size = digest, size
@@ -86,7 +94,7 @@ func (s *Service) stageOriginalOutput(ctx context.Context, task *model.Task, cp 
 		return "", "", err
 	}
 	var replacementBytes int64
-	if row.State == model.MediaRepair && row.Kind == "video" {
+	if row.State == model.MediaRepair {
 		replacementBytes = row.Size
 	}
 	name, err := s.fetchOriginalOutput(ctx, task, cp, row.OutputIndex, replacementBytes)
@@ -95,7 +103,7 @@ func (s *Service) stageOriginalOutput(ctx context.Context, task *model.Task, cp 
 	}
 	temp := s.mediaTempPath(name)
 	defer os.Remove(temp)
-	mime, digest, size, err := inspectStagedOriginal(temp, row)
+	mime, digest, size, err := inspectStagedOriginal(ctx, temp, row)
 	if err != nil {
 		return "", "", err
 	}
@@ -109,7 +117,7 @@ func (s *Service) stageOriginalOutput(ctx context.Context, task *model.Task, cp 
 	return path, mime, nil
 }
 
-func inspectStagedOriginal(path string, row *model.TaskMediaOutput) (string, string, int64, error) {
+func inspectStagedOriginal(ctx context.Context, path string, row *model.TaskMediaOutput) (string, string, int64, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return "", "", 0, err
@@ -117,7 +125,7 @@ func inspectStagedOriginal(path string, row *model.TaskMediaOutput) (string, str
 	if !info.Mode().IsRegular() || row.Size != 0 && row.Size != info.Size() {
 		return "", "", 0, errMediaObjectMissing
 	}
-	digest, err := mediaFileDigest(path)
+	digest, err := mediaFileDigestContext(ctx, path)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -133,7 +141,7 @@ func inspectStagedOriginal(path string, row *model.TaskMediaOutput) (string, str
 		if err != nil {
 			return "", "", 0, err
 		}
-		_, _, err = inspectArchiveImage(f, mime)
+		_, _, err = inspectArchiveImage(ctx, f, mime)
 		f.Close()
 		if err != nil {
 			return "", "", 0, err
@@ -154,7 +162,7 @@ func (s *Service) repairArchivedOutput(ctx context.Context, task *model.Task, cp
 	if resource.Status != model.ResourceStatusReady || resource.Kind != row.Kind || resource.UploadKey == nil || *resource.UploadKey != *mediaUploadKey(task.ID, row.OutputIndex) {
 		return repository.ErrTaskStateConflict
 	}
-	err = s.checkArchivedDigest(resource, item.SHA256)
+	err = s.checkArchivedDigestContext(ctx, resource, item.SHA256)
 	if err == nil || s.tryRestoreOriginal(resource) {
 		return nil
 	}
@@ -185,12 +193,12 @@ func (s *Service) repairArchivedOutput(ctx context.Context, task *model.Task, cp
 		if settingErr != nil {
 			return settingErr
 		}
-		_, err = s.storeResourceObject(resource, setting, file)
+		_, err = s.storeResourceObjectContext(ctx, resource, setting, file)
 	}
 	if err != nil {
 		return err
 	}
-	return s.verifyArchivedBytes(resource, item.SHA256)
+	return s.verifyArchivedBytesContext(ctx, resource, item.SHA256)
 }
 
 func replaceLocalOriginal(path string, source io.Reader) error {

@@ -441,7 +441,7 @@ func (s *Service) RecommendEcommerceCreativeDirectionsContext(ctx context.Contex
 			if ref.Role == "model" || ref.Role == "style" || ref.Role == "competitor" {
 				continue
 			}
-			uri, _, _, err := s.ecommerceReference(userID, "/api/resources/"+ref.ResourceID+"/file")
+			uri, _, _, err := s.ecommerceReference(ctx, userID, "/api/resources/"+ref.ResourceID+"/file")
 			if err != nil {
 				return nil, err
 			}

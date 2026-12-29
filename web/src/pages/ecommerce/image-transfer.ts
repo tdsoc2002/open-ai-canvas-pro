@@ -4,7 +4,6 @@ import type { EcommerceReference, EcommerceReferenceRole } from "@/services/api/
 
 export const COMMERCE_IMAGE_RESOURCE_DND_TYPE = "application/x-yingce-image-resource";
 export const COMMERCE_IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp";
-const maxImageBytes = 30 * 1024 * 1024;
 const imageMime = /^image\/(?:png|jpeg|webp|gif|avif|bmp)$/i;
 const extensionMimes: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif", bmp: "image/bmp" };
 
@@ -14,7 +13,7 @@ export function normalizeCommerceImageFile(file: File): File {
     const inferred = extensionMimes[file.name.toLowerCase().split(".").pop() || ""];
     const type = !file.type || file.type === "application/octet-stream" ? inferred : file.type;
     if (!type || !imageMime.test(type)) throw new Error(`“${file.name}”不是支持的图片，请使用 PNG、JPEG、WebP、GIF、AVIF 或 BMP`);
-    if (!file.size || file.size > maxImageBytes) throw new Error(`“${file.name}”须为不超过 30 MB 的非空图片`);
+    if (!file.size) throw new Error(`“${file.name}”须为非空图片`);
     return file.type === type ? file : new File([file], file.name, { type, lastModified: file.lastModified });
 }
 
@@ -85,7 +84,7 @@ export function writeCommerceImageTransfer(transfer: DataTransfer, source: { res
 
 function requireImageResource(resource: RemoteResource) {
     if (resource.kind !== "image" || resource.status !== "ready" || !imageMime.test(resource.mimeType)) throw new Error("该内容不是可用的图片资源，请保存原图后上传");
-    if (!resource.size || resource.size > maxImageBytes) throw new Error("图片须为不超过 30 MB 的非空图片");
+    if (!resource.size) throw new Error("图片须为非空图片");
     return resource;
 }
 
@@ -162,7 +161,6 @@ export async function importCommerceImageTransfer(
     if (!url) throw new Error("未读取到图片，请拖入图片文件，或复制图片后在这里粘贴");
     options.onProgress?.("正在导入网页图片…");
     if (/^(?:blob:|data:)/i.test(url)) {
-        if (url.length > maxImageBytes * 1.4) throw new Error("图片超过 30 MB，请缩小后上传");
         const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(30_000) });
         if (!response.ok) throw new Error("无法读取临时图片，请复制图片或保存原图后上传");
         const blob = await response.blob();

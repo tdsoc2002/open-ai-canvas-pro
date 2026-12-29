@@ -5,11 +5,12 @@
 package app
 
 import (
-	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"mime/multipart"
@@ -86,7 +87,7 @@ func (s *Service) uploadResource(userID string, header *multipart.FileHeader, ki
 // UploadResourceFile 接收已完整落盘的本地文件（分片上传合并后调用）。
 // 它与 UploadResource 共享资源幂等、媒体探测、配额和持久化语义。
 func (s *Service) UploadResourceFile(userID string, fileName string, size int64, kind string, width int, height int, durationMs int64, file io.ReadSeeker, uploadIdentity ...string) (*model.Resource, error) {
-	return s.uploadResourceFile(userID, "", fileName, size, kind, width, height, durationMs, file, uploadIdentity...)
+	return s.uploadResourceFile(context.Background(), userID, "", fileName, size, kind, width, height, durationMs, file, uploadIdentity...)
 }
 
 func (s *Service) UploadReservedResourceFile(userID, reservationID, fileName string, size int64, kind string, width, height int, durationMs int64, file io.ReadSeeker, uploadIdentity ...string) (*model.Resource, error) {
@@ -98,10 +99,20 @@ func (s *Service) UploadReservedResourceFile(userID, reservationID, fileName str
 			log.Printf("release upload session failed: %v", err)
 		}
 	}()
-	return s.uploadResourceFile(userID, reservationID, fileName, size, kind, width, height, durationMs, file, uploadIdentity...)
+	return s.uploadResourceFile(context.Background(), userID, reservationID, fileName, size, kind, width, height, durationMs, file, uploadIdentity...)
 }
 
-func (s *Service) uploadResourceFile(userID, reservationID, fileName string, size int64, kind string, width int, height int, durationMs int64, file io.ReadSeeker, uploadIdentity ...string) (*model.Resource, error) {
+// CompleteChunkUpload 失败时保留预留，允许会话用原幂等键重试。
+func (s *Service) CompleteChunkUpload(ctx context.Context, ttl time.Duration, renew func() error, userID, id, fileName string, size int64, kind string, width, height int, durationMs int64, file io.ReadSeeker, key string) (*model.Resource, error) {
+	if err := renew(); err != nil {
+		return nil, err
+	}
+	ctx, stop := withMediaLease(ctx, ttl, renew)
+	defer stop()
+	return s.uploadResourceFile(ctx, userID, id, fileName, size, kind, width, height, durationMs, file, key)
+}
+
+func (s *Service) uploadResourceFile(ctx context.Context, userID, reservationID, fileName string, size int64, kind string, width int, height int, durationMs int64, file io.ReadSeeker, uploadIdentity ...string) (*model.Resource, error) {
 	if file == nil || size <= 0 {
 		return nil, BadAuthRequest("请选择要上传的文件")
 	}
@@ -119,17 +130,17 @@ func (s *Service) uploadResourceFile(userID, reservationID, fileName string, siz
 	}
 	kind = uploadedResourceKind(mimeType)
 	if existing != nil {
-		return s.retryStoredResource(userID, existing, kind, mimeType, size, file, reservationID)
+		return s.retryStoredResourceContext(ctx, userID, existing, kind, mimeType, size, file, reservationID)
 	}
 	if reservationID != "" {
-		resource, _, err := s.storeResource(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false, reservationID)
+		resource, _, err := s.storeResourceWithWriter(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false, s.resourceWriter(ctx), reservationID)
 		return resource, err
 	}
 	day, err := s.reserveUserUploadQuota(userID, size)
 	if err != nil {
 		return nil, err
 	}
-	resource, stored, err := s.storeResource(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false)
+	resource, stored, err := s.storeResourceWithWriter(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false, s.resourceWriter(ctx))
 	if err != nil {
 		s.releaseUserUploadQuota(userID, day, size)
 	} else if stored {
@@ -159,7 +170,7 @@ func uploadedResourceKind(mimeType string) string {
 	return normalizeResourceKind("", mimeType)
 }
 
-func (s *Service) ImportResourceURL(userID string, rawURL string, kind string, width int, height int, durationMs int64, uploadIdentity ...string) (*model.Resource, error) {
+func (s *Service) ImportResourceURL(ctx context.Context, userID string, rawURL string, kind string, width int, height int, durationMs int64, uploadIdentity ...string) (*model.Resource, error) {
 	uploadKey := normalizedResourceUploadKey(uploadIdentity)
 	existing, err := s.resourceForUploadKey(userID, uploadKey)
 	if err != nil {
@@ -168,36 +179,51 @@ func (s *Service) ImportResourceURL(userID string, rawURL string, kind string, w
 	if existing != nil && existing.Status == model.ResourceStatusPending {
 		return nil, resourceUploadInProgress()
 	}
-	payload, err := downloadRemoteResource(rawURL, 0)
+	var replacement int64
+	if existing != nil && existing.Status == model.ResourceStatusReady {
+		replacement = existing.Size
+	}
+	limit, err := s.mediaDownloadLimit(userID, replacement, 0)
 	if err != nil {
 		return nil, err
 	}
-	return s.storeFetchedResource(userID, existing, uploadKey, payload.fileName, payload.data, width, height, durationMs)
+	payload, err := s.downloadRemoteResource(ctx, rawURL, limit)
+	if err != nil {
+		// 同一幂等键重试时，超过已保存文件的大小属于内容冲突。
+		var appErr *AppError
+		if replacement > 0 && limit == replacement && errors.As(err, &appErr) && appErr.Reason == ReasonStorageCapacity {
+			return nil, NewAppError(http.StatusConflict, "上传幂等标识已用于其他文件")
+		}
+		return nil, err
+	}
+	defer payload.close()
+	return s.storeFetchedResource(ctx, userID, existing, uploadKey, payload.fileName, payload.file, payload.size, width, height, durationMs)
 }
 
-// storeFetchedResource 保存服务端已取得的字节（远程导入、姿势库选用），
+// storeFetchedResource 保存服务端已取得的文件（远程导入、姿势库选用），
 // 与普通上传共用媒体探测、上传幂等键和账号文件容量统计。
-func (s *Service) storeFetchedResource(userID string, existing *model.Resource, uploadKey *string, fileName string, data []byte, width int, height int, durationMs int64) (*model.Resource, error) {
-	mimeType, err := detectUploadedMimeType(bytes.NewReader(data))
+func (s *Service) storeFetchedResource(ctx context.Context, userID string, existing *model.Resource, uploadKey *string, fileName string, file io.ReadSeeker, size int64, width, height int, durationMs int64) (*model.Resource, error) {
+	mimeType, err := detectUploadedMimeType(file)
 	if err != nil {
 		return nil, err
 	}
 	kind := uploadedResourceKind(mimeType)
 	if kind == "image" && (width <= 0 || height <= 0) {
-		if decodedWidth, decodedHeight := imageDimensions(data); decodedWidth > 0 && decodedHeight > 0 {
-			width = decodedWidth
-			height = decodedHeight
+		if cfg, _, err := image.DecodeConfig(file); err == nil {
+			width, height = cfg.Width, cfg.Height
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return nil, err
 		}
 	}
-	size := int64(len(data))
 	if existing != nil {
-		return s.retryStoredResource(userID, existing, kind, mimeType, size, bytes.NewReader(data))
+		return s.retryStoredResourceContext(ctx, userID, existing, kind, mimeType, size, file)
 	}
 	day, err := s.reserveUserUploadQuota(userID, size)
 	if err != nil {
 		return nil, err
 	}
-	resource, stored, err := s.storeResource(userID, kind, fileName, mimeType, size, width, height, durationMs, bytes.NewReader(data), uploadKey, false)
+	resource, stored, err := s.storeResourceWithWriter(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false, s.resourceWriter(ctx))
 	if err != nil {
 		s.releaseUserUploadQuota(userID, day, size)
 	} else if stored {
@@ -291,7 +317,11 @@ func (s *Service) openResourceRange(userID string, resource *model.Resource, ran
 	setting.Endpoint = firstNonEmpty(resource.Endpoint, setting.Endpoint)
 	setting.Bucket = firstNonEmpty(resource.Bucket, setting.Bucket)
 	setting = s.storageSettingWithRuntimePolicy(setting)
-	stream, err := getOriginOSSObjectRange(setting, resource.ObjectKey, normalizeSingleByteRange(rangeHeader))
+	rangeHeader = normalizeSingleByteRange(rangeHeader)
+	if setting.Provider == tencentCOSProvider && rangeHeader == "" {
+		setting.Runtime.TransferTimeout = setting.COSTransferTimeout(resource.Size)
+	}
+	stream, err := getOriginOSSObjectRange(setting, resource.ObjectKey, rangeHeader)
 	if err != nil {
 		return nil, err
 	}
@@ -300,6 +330,12 @@ func (s *Service) openResourceRange(userID string, resource *model.Resource, ran
 
 func (s *Service) storeResource(userID string, kind string, fileName string, mimeType string, size int64, width int, height int, durationMs int64, body io.Reader, uploadKey *string, forceLocal bool, reservationIDs ...string) (*model.Resource, bool, error) {
 	return s.storeResourceWithWriter(userID, kind, fileName, mimeType, size, width, height, durationMs, body, uploadKey, forceLocal, s.storeResourceObject, reservationIDs...)
+}
+
+func (s *Service) resourceWriter(ctx context.Context) func(*model.Resource, ossSettingValue, io.Reader) (string, error) {
+	return func(resource *model.Resource, setting ossSettingValue, body io.Reader) (string, error) {
+		return s.storeResourceObjectContext(ctx, resource, setting, body)
+	}
 }
 
 // Preserve the storage boundary so callers can distinguish upload failures from database failures.
@@ -422,20 +458,28 @@ func writeLocalResourceObject(filePath string, body io.Reader) error {
 // enabled, a failed origin write must fail the resource instead of silently
 // changing its storage location to local disk.
 func (s *Service) storeResourceObject(resource *model.Resource, setting ossSettingValue, body io.Reader) (string, error) {
+	return s.storeResourceObjectContext(context.Background(), resource, setting, body)
+}
+
+func (s *Service) storeResourceObjectContext(ctx context.Context, resource *model.Resource, setting ossSettingValue, body io.Reader) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if resource == nil {
 		return "", errors.New("资源不存在")
 	}
+	body = trackMediaRead(ctx, body)
 	if resource.Provider == "local" {
 		return "", writeLocalResourceObject(filepath.Join(s.dataDir, "resources", filepath.FromSlash(resource.ObjectKey)), body)
 	}
-	etag, err := putOSSObject(s.storageSettingWithRuntimePolicy(setting), resource.ObjectKey, resource.MimeType, resource.Size, body)
-	if err != nil {
-		return "", err
-	}
-	return etag, nil
+	return putOSSObjectContext(ctx, s.storageSettingWithRuntimePolicy(setting), resource.ObjectKey, resource.MimeType, resource.Size, body)
 }
 
 func (s *Service) retryStoredResource(userID string, resource *model.Resource, kind string, mimeType string, size int64, body io.Reader, reservationIDs ...string) (*model.Resource, error) {
+	return s.retryStoredResourceContext(context.Background(), userID, resource, kind, mimeType, size, body, reservationIDs...)
+}
+
+func (s *Service) retryStoredResourceContext(ctx context.Context, userID string, resource *model.Resource, kind string, mimeType string, size int64, body io.Reader, reservationIDs ...string) (*model.Resource, error) {
 	if resource == nil {
 		return nil, errors.New("资源不存在")
 	}
@@ -488,7 +532,7 @@ func (s *Service) retryStoredResource(userID string, resource *model.Resource, k
 		return nil, err
 	}
 	var etag string
-	etag, err = s.storeResourceObject(resource, setting, body)
+	etag, err = s.storeResourceObjectContext(ctx, resource, setting, body)
 	resource.UpdatedAt = time.Now()
 	if err != nil {
 		s.releaseUserUploadQuota(userID, day, size)

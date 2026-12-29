@@ -15,6 +15,8 @@ func TestChunkedUploadRoutesAreRegistered(t *testing.T) {
 	group := router.Group("/api")
 	RegisterChunkedUploadRoutes(group, &service.Service{})
 	wanted := map[string]bool{
+		"GET /api/resources/transfers/:transfer":       false,
+		"DELETE /api/resources/transfers/:transfer":    false,
 		"POST /api/resources/uploads":                  false,
 		"DELETE /api/resources/uploads/:id":            false,
 		"PUT /api/resources/uploads/:id/chunks/:index": false,

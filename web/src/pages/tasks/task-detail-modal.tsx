@@ -216,7 +216,7 @@ function TaskAdminDetails({ task, loading, logs, logsLoading, canvasName, onCopy
     const facts = [
         { label: t("library.tasks.detail.canvas"), value: canvasName },
         { label: t("library.tasks.detail.kind"), value: formatTaskKind(task) },
-        ...(task.mediaStage ? [{ label: t("library.tasks.detail.delivery"), value: mediaDeliverySummary(task.status, task.mediaStage) }] : []),
+        ...(task.mediaStage ? [{ label: t("library.tasks.detail.delivery"), value: mediaDeliverySummary(task.status, task.mediaStage, task.error) }] : []),
         { label: t("library.tasks.detail.attempts"), value: t("library.tasks.detail.attemptValue", { count: task.attempts }) },
         { label: t("library.tasks.detail.createdAt"), value: formatDate(task.createdAt) },
         { label: t("library.tasks.detail.startedAt"), value: formatDate(task.startedAt) },

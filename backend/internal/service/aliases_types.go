@@ -297,6 +297,7 @@ type (
 	RegistrationSettingRequest             = app.RegistrationSettingRequest
 	TurnstileSettingRequest                = app.TurnstileSettingRequest
 	ReorderProjectUnitsRequest             = app.ReorderProjectUnitsRequest
+	RelayMediaBody                         = app.RelayMediaBody
 	ReplaceCharacterRepresentationsRequest = app.ReplaceCharacterRepresentationsRequest
 	ReplaceProjectUnitShotInput            = app.ReplaceProjectUnitShotInput
 	ReplaceProjectUnitShotsRequest         = app.ReplaceProjectUnitShotsRequest

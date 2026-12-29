@@ -71,6 +71,20 @@ func (r *Repository) ClaimNextResourceOffloadJob(owner string, leaseDuration tim
 	return &job, nil
 }
 
+func (r *Repository) RenewResourceOffload(id, owner string, attempts int, ttl time.Duration) error {
+	now := time.Now()
+	result := r.db.Model(&model.ResourceOffloadJob{}).
+		Where("id=? AND status=? AND lease_owner=? AND attempts=? AND lease_expires_at>?", id, model.ResourceOffloadStatusProcessing, owner, attempts, now).
+		UpdateColumn("lease_expires_at", now.Add(ttl))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	return nil
+}
+
 func (r *Repository) RetryResourceOffloadJob(id, owner, code, message string, nextAttemptAt time.Time) error {
 	return r.db.Model(&model.ResourceOffloadJob{}).
 		Where("id = ? AND status = ? AND lease_owner = ? AND lease_expires_at > ?", id, model.ResourceOffloadStatusProcessing, owner, time.Now()).

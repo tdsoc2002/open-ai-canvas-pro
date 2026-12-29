@@ -210,8 +210,8 @@ export function CastLooks({ projectId, character, looks, restyle, onChanged }: {
                     event.target.value = "";
                     const look = uploadLookRef.current;
                     if (!file || !look) return;
-                    if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) {
-                        message.error("请选择不超过 20 MB 的图片");
+                    if (!file.type.startsWith("image/") || !file.size) {
+                        message.error("请选择非空图片");
                         return;
                     }
                     modal.confirm({ title: `采用「${look.lookName}」的自定义图？`, content: "确认后保存并锁定这张图片，不调用模型生成。", okText: "确认保存", cancelText: "取消", onOk: () => upload.mutateAsync({ look, file }) });

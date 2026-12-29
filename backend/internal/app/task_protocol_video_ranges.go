@@ -18,7 +18,6 @@ import (
 const (
 	protocolVideoRangeBytes       int64 = 4 << 20
 	protocolVideoRangeConcurrency       = 10
-	protocolVideoRangeTimeout           = time.Minute
 	protocolVideoRangeAttempts          = 4
 )
 
@@ -27,9 +26,6 @@ func probeProtocolVideoRange(response *http.Response, maxBytes int64) (protocolV
 	total, err := strconv.ParseInt(contentRange, 10, 64)
 	if !ok || err != nil || total <= 0 {
 		return protocolVideoResume{}, nil
-	}
-	if total > maxProtocolVideoArchiveBytes {
-		return protocolVideoResume{}, errProtocolVideoArchiveSize
 	}
 	if total > maxBytes {
 		return protocolVideoResume{}, StorageCapacityExceeded("视频结果超过账号剩余文件容量或暂存空间")
@@ -91,7 +87,7 @@ func fetchProtocolVideoRange(ctx context.Context, req *http.Request, file *os.Fi
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		attemptCtx, cancel := context.WithTimeout(ctx, protocolVideoRangeTimeout)
+		attemptCtx, stall, stop := taskMediaDownloadContext(ctx)
 		request := req.Clone(attemptCtx)
 		request.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 		request.Header.Set("If-Range", video.ETag)
@@ -103,9 +99,10 @@ func fetchProtocolVideoRange(ctx context.Context, req *http.Request, file *os.Fi
 				!protocolVideoRangeEncodingOK(response) || (response.ContentLength >= 0 && response.ContentLength != length) {
 				return true, errors.New("视频分段响应与原成片不一致")
 			}
-			return true, readProtocolVideoRange(response.Body, io.NewOffsetWriter(file, start), length)
+			return true, readProtocolVideoRange(mediaDownloadProgress{reader: trackMediaRead(ctx, response.Body), stall: stall}, io.NewOffsetWriter(file, start), length)
 		})
-		cancel()
+		err = mediaDownloadError(attemptCtx, err)
+		stop()
 		if err == nil || !retryableMediaRecovery(err) || attempt == protocolVideoRangeAttempts {
 			return err
 		}

@@ -20,8 +20,14 @@ describe("作品保存阶段", () => {
         expect(generationTaskStageLabel({ status: "failed", mediaStage: "billing" })).toContain("原件已保存");
         expect(generationTaskStageLabel({ status: "running", mediaStage: "checkpoint_missing" })).toContain("需核对");
         expect(mediaDeliverySummary("failed", "download")).toBe("生成成功 · 下载失败");
-        expect(mediaDeliverySummary("failed", "upload")).toBe("生成成功 · 下载成功 · 上传 OSS失败");
+        expect(mediaDeliverySummary("failed", "upload")).toBe("生成成功 · 下载成功 · 上传至云存储失败");
+        const failure = "作品已生成，但保存未完成：账号文件容量不足";
+        expect(mediaDeliverySummary("failed", "upload", failure)).toBe(failure);
+        expect(mediaDeliverySummary("failed", "upload", "作品已生成，但保存未完成：COS 上传超时")).toContain("COS 上传超时");
+        expect(mediaDeliverySummary("succeeded", "completed", failure)).not.toContain("容量不足");
         expect(mediaDeliverySummary("failed", "register")).toBe("生成成功 · 文件保存成功 · 登记素材失败");
+        const reserveFailure = "作品已生成，但保存未完成：云存储回读失败，服务器磁盘空间不足，保存到本地后需保留至少 5 GiB 可用空间";
+        expect(mediaDeliverySummary("failed", "register", reserveFailure)).toBe(reserveFailure);
         expect(mediaDeliverySummary("failed", "checkpoint")).not.toContain("下载成功");
         expect(mediaDeliverySummary("succeeded", "completed")).toContain("素材登记成功");
     });

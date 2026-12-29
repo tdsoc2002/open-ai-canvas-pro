@@ -529,8 +529,8 @@ function CastEditor({
                             message.warning("请选择 PNG、JPG 或 WebP 图片");
                             return;
                         }
-                        if (file.size > 20 * 1024 * 1024) {
-                            message.warning("图片不超过 20MB");
+                        if (!file.size) {
+                            message.warning("请选择非空图片");
                             return;
                         }
                         upload.mutate(file);

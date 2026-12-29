@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 
 	"yingce/backend/internal/model"
@@ -92,7 +93,7 @@ func (s *Service) UsePoseLibraryItems(actor *model.User, teamID string, ids []st
 		if existing != nil && existing.Status == model.ResourceStatusPending {
 			return nil, resourceUploadInProgress()
 		}
-		resource, err := s.storeFetchedResource(owner, existing, uploadKey, source.FileName, source.Data, source.Item.Width, source.Item.Height, 0)
+		resource, err := s.storeFetchedResource(context.Background(), owner, existing, uploadKey, source.FileName, bytes.NewReader(source.Data), int64(len(source.Data)), source.Item.Width, source.Item.Height, 0)
 		if err != nil {
 			return nil, err
 		}

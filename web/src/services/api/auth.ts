@@ -3,6 +3,7 @@ import type { BillingOrder, CreditLedgerEntry } from "@/services/api/wallet";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
 import type { CanvasDrawingEngineSetting } from "@/lib/canvas/canvas-drawing-engine";
 import type { FeatureAvailability } from "@/stores/use-user-store";
+import { runMediaTransfer, type TransferReply } from "./media-transfer";
 import { http, apiBaseURL } from "@/services/api/request";
 import type { OSSConnectionTestInput, OSSConnectionTestResult, OSSProvider, S3Preset } from "@/lib/oss-settings";
 import type { VerificationPolicy } from "./verification";
@@ -834,7 +835,9 @@ export function queryAdminApiLogTask(id: string, providerRequestId?: string) {
 }
 
 export function recoverAdminApiLogVideoByURL(id: string, url: string, providerRequestId?: string) {
-    return http.post<AdminProviderTaskQueryResult>(`/admin/api-logs/${encodeURIComponent(id)}/recover-url`, { url, providerRequestId }, { timeout: 120_000 });
+    return runMediaTransfer<AdminProviderTaskQueryResult>("admin", JSON.stringify([id, url, providerRequestId]), () =>
+        http.post<TransferReply<AdminProviderTaskQueryResult>>(`/admin/api-logs/${encodeURIComponent(id)}/recover-url`, { url, providerRequestId }, { params: { async: 1 } }),
+    );
 }
 
 /** 重新保存“作品已生成但保存失败”的任务。订单已退款时必须选择补扣（charge）或免除（waive）。 */

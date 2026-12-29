@@ -49,14 +49,14 @@ function taskOutcomePresentation(task: GenerationTask): TaskOutcomePresentation 
             return {
                 tone: "warning",
                 title: "作品保存未完成",
-                reason: "作品已生成，可在节点上点击「重新保存」，不会重复扣费或重新生成。",
+                reason: `${mediaDeliverySummary(task.status, task.mediaStage, task.error) || "作品已生成"}。可在节点上点击「重新保存」，不会重复扣费或重新生成。`,
             };
         }
         const hint = generationErrorPresentation(generationErrorMessage(task.error));
         return {
             tone: "error",
             title: task.mediaStage ? generationTaskStatusLabel(task) : hint.title,
-            reason: task.mediaStage ? mediaDeliverySummary(task.status, task.mediaStage) : hint.description,
+            reason: task.mediaStage ? mediaDeliverySummary(task.status, task.mediaStage, task.error) : hint.description,
             refundNote,
         };
     }

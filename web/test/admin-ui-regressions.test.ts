@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { testDomFixture } from "./helpers/run-dom-fixture";
 import { moduleGroupSource } from "./helpers/module-group-source";
 
 function compactSource(source: string) {
@@ -73,10 +74,7 @@ test("model editor presents protocols in a searchable inline radio browser inste
     expect(compactSource(css)).toContain(".admin-model-protocol-field { grid-column: 1 / -1;");
 });
 
-test("拉取模型要求显式选择，目录不可用条目不能导入", () => {
-    const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/channel-model-import.harness.tsx"], { cwd: `${import.meta.dir}/..`, timeout: 30000 });
-    expect(result.exitCode, new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr)).toBe(0);
-}, 35000);
+testDomFixture("拉取模型要求显式选择，目录不可用条目不能导入", "channel-model-import", { timeout: 60000 });
 
 test("拉取模型弹窗保留复选框选中样式", async () => {
     const adminCssSource = await Bun.file(new URL("../src/styles/admin-ui.css", import.meta.url)).text();

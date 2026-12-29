@@ -201,9 +201,6 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 		if !ok || resourceBytes < 0 {
 			return nil, BadAuthRequest("图片资源大小信息无效")
 		}
-		if textModelImageRejectable(limits.MaxImageBytes) && resourceBytes > textModelImageCompressionMaxInput {
-			return nil, BadAuthRequest(textModelImageOversizedMessage())
-		}
 		cacheKey := cloudAgentImageInspectionCacheKey(nodeID, stringValue(reference["storageKey"]), canvas.Revision)
 		receipt := map[string]any{
 			"nodeId": nodeID, "title": truncateRunes(stringValue(node["title"]), 200), "purpose": purpose,
@@ -357,10 +354,6 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 				}
 				if resource.Size < 0 {
 					return nil, BadAuthRequest("图片资源大小信息无效")
-				}
-				// 模型单图上限在发送时压缩后核（hydration）；这里只拒绝连读入内存都做不到的图。
-				if textModelImageRejectable(limits.MaxImageBytes) && resource.Size > textModelImageCompressionMaxInput {
-					return nil, BadAuthRequest(textModelImageOversizedMessage())
 				}
 				refs = append(refs, providerMedia{StorageKey: key, MimeType: resource.MimeType, Bytes: resource.Size, Width: resource.Width, Height: resource.Height})
 				seen[key] = true

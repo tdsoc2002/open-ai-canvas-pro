@@ -42,7 +42,7 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter } = await import("react-router");
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { notifyManager, QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { App, ConfigProvider } = await import("antd");
 const downloads: Array<{ blob: Blob; fileName: string }> = [];
 // 只截获文件下载副作用；真实 AdminExportButton、PapaParse 与快照投影继续执行。
@@ -244,10 +244,10 @@ function deferred<T>() {
     return { promise, resolve };
 }
 async function settle() {
-    for (let index = 0; index < 4; index++)
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
+    // 等待已排队的查询通知，也允许取消测试中的请求保持进行中。
+    await act(async () => {
+        await new Promise<void>((resolve) => notifyManager.schedule(resolve));
+    });
 }
 async function render(contents: React.ReactNode = <TrafficPage />) {
     host = document.createElement("div");

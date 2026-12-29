@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -53,6 +54,51 @@ func (s *Service) ReserveChunkUploadSession(userID, id string, size int64, expir
 	}
 	err = s.repo.ReserveUploadSession(&model.UploadReservation{ID: id, UserID: userID, Size: size, ExpiresAt: expires}, megabytes(policy.Resource.DailyUploadMB), storedLimit, maxSessions)
 	return uploadReservationError(err)
+}
+
+// 同一数据盘上只预留尚未写入的分片。已落盘字节已计入文件系统用量。
+func (s *Service) PrepareChunkDirectory(id string, size int64) (string, error) {
+	dir, err := s.prepareMediaStaging()
+	if err != nil {
+		return "", err
+	}
+	s.storageMu.Lock()
+	defer s.storageMu.Unlock()
+	disk := collectSystemDisk(dir)
+	if disk.Available && (!disk.Writable || s.availableStagingBytes(disk.FreeBytes) < uint64(size)) {
+		return "", StorageCapacityExceeded("分片上传暂存空间不足")
+	}
+	path, err := os.MkdirTemp(dir, "chunk-"+id+"-")
+	if err != nil {
+		return "", err
+	}
+	if s.chunkDiskPending == nil {
+		s.chunkDiskPending = make(map[string]int64)
+	}
+	s.chunkDiskPending[id] = size
+	return path, nil
+}
+
+// 调用方持有 storageMu。
+func (s *Service) availableStagingBytes(free uint64) uint64 {
+	for _, size := range s.chunkDiskPending {
+		free -= min(free, uint64(size))
+	}
+	return free
+}
+
+func (s *Service) ReleaseChunkDisk(id string, written int64) {
+	s.storageMu.Lock()
+	defer s.storageMu.Unlock()
+	if written >= s.chunkDiskPending[id] {
+		delete(s.chunkDiskPending, id)
+	} else {
+		s.chunkDiskPending[id] -= written
+	}
+}
+
+func (s *Service) RenewChunkUploadSession(userID, id string, expires time.Time) error {
+	return uploadReservationError(s.repo.RenewUploadSession(userID, id, expires))
 }
 
 func (s *Service) ReleaseChunkUploadSession(userID, id string) error {

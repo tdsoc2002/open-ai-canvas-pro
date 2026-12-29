@@ -5,14 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -29,8 +27,6 @@ const (
 	// mediaProbeRemoteHeadBytes 是对象存储资源探测时下载的文件头上限。moov 在文件头（faststart）
 	// 的视频足够探测；moov 在文件尾的视频会探测失败并保持尺寸未知，不为补尺寸下载整段视频。
 	mediaProbeRemoteHeadBytes int64 = 8 << 20
-	// mediaProbeRemoteReadTimeout 防止对象存储读取卡住时占住请求或回填任务。
-	mediaProbeRemoteReadTimeout = 60 * time.Second
 )
 
 // errMediaProbeUnavailable 表示宿主机没有 ffprobe；它不代表媒体损坏。
@@ -53,6 +49,10 @@ func mediaProbeAvailable() bool {
 
 // probeMediaFile 运行一次 ffprobe。ctx 取消或超过 mediaProbeTimeout 时终止子进程。
 func probeMediaFile(ctx context.Context, path string) (mediaProbeInfo, error) {
+	return probeMediaFileWithFormats(ctx, path, "")
+}
+
+func probeMediaFileWithFormats(ctx context.Context, path, formats string) (mediaProbeInfo, error) {
 	if strings.TrimSpace(path) == "" {
 		return mediaProbeInfo{}, errors.New("媒体路径为空")
 	}
@@ -65,10 +65,14 @@ func probeMediaFile(ctx context.Context, path string) (mediaProbeInfo, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, mediaProbeTimeout)
 	defer cancel()
-	output, err := hideCommandWindow(exec.CommandContext(ctx, bin,
-		"-v", "error", "-select_streams", "v:0",
+	args := []string{"-v", "error", "-protocol_whitelist", "file"}
+	if formats != "" {
+		args = append(args, "-format_whitelist", formats)
+	}
+	args = append(args, "-select_streams", "v:0",
 		"-show_entries", "stream=width,height,avg_frame_rate:stream_side_data_list:format=duration:format_tags",
-		"-of", "json", path)).Output()
+		"-of", "json", path)
+	output, err := hideCommandWindow(exec.CommandContext(ctx, bin, args...)).Output()
 	if err != nil {
 		return mediaProbeInfo{}, fmt.Errorf("媒体探测失败：%w", err)
 	}
@@ -179,30 +183,14 @@ func (s *Service) probeStoredMediaBytes(ctx context.Context, resource *model.Res
 	if err != nil {
 		return mediaProbeInfo{}, err
 	}
-	var stalled atomic.Bool
-	watchdog := time.AfterFunc(mediaProbeRemoteReadTimeout, func() {
-		stalled.Store(true)
-		_ = stream.Body.Close()
-	})
-	defer watchdog.Stop()
-	stop := context.AfterFunc(ctx, func() { _ = stream.Body.Close() })
-	defer stop()
 	defer stream.Body.Close()
-	file, err := os.CreateTemp("", "yingce-probe-*")
+	file, err := s.newMediaTemp(0)
 	if err != nil {
 		return mediaProbeInfo{}, err
 	}
 	defer os.Remove(file.Name())
-	_, copyErr := io.Copy(file, io.LimitReader(stream.Body, maxBytes))
-	closeErr := file.Close()
-	if copyErr != nil {
-		if stalled.Load() {
-			return mediaProbeInfo{}, errors.New("读取媒体文件头超时")
-		}
-		return mediaProbeInfo{}, copyErr
-	}
-	if closeErr != nil {
-		return mediaProbeInfo{}, closeErr
+	if err := s.writeMediaSource(ctx, file, stream.Body, resource.Size, maxBytes); err != nil {
+		return mediaProbeInfo{}, err
 	}
 	return probeMediaFile(ctx, file.Name())
 }

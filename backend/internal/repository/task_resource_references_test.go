@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -30,6 +31,53 @@ func TestTaskResourceReferenceLifecyclePostgres(t *testing.T) {
 	db := ecommerceBatchTestPostgres(t)
 	testTaskResourceReferenceLifecycle(t, db)
 	testConcurrentTaskResourceDeletion(t, db)
+}
+
+func TestSQLiteDetachedCleanupLocksBeforeCheckingReferences(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cleanup.db")+"?_journal_mode=WAL&_busy_timeout=0"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := database.MigrateSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	resource := model.Resource{ID: "detached", UserID: "owner", Status: model.ResourceStatusReady}
+	if err := db.Create(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	writer, err := pool.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	// 在清理事务首次读取资源之后，用另一条连接尝试写入，避免靠计时制造竞争。
+	const write = "UPDATE resources SET status = status WHERE id = 'detached'"
+	var checked bool
+	if err := db.Callback().Query().After("gorm:query").Register("test:cleanup_writer", func(tx *gorm.DB) {
+		if checked || tx.Statement.Table != "resources" {
+			return
+		}
+		checked = true
+		if _, err := writer.ExecContext(t.Context(), write); err == nil {
+			t.Error("competing write succeeded during reference checks")
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := New(db).DeleteDetachedResources([]model.Resource{resource}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !checked {
+		t.Fatal("resource query not observed")
+	}
+	if _, err := writer.ExecContext(t.Context(), write); err != nil {
+		t.Fatalf("write lock not released after cleanup: %v", err)
+	}
 }
 
 func testTaskResourceReferenceLifecycle(t *testing.T, db *gorm.DB) {

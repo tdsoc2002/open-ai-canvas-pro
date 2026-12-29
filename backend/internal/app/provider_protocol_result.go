@@ -92,7 +92,7 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 			if uploadedResourceKind(mimeType) != "image" {
 				return nil, errInvalidArchivedImage
 			}
-			if _, _, err := inspectArchiveImage(reader, mimeType); err != nil {
+			if _, _, err := inspectArchiveImage(ctx, reader, mimeType); err != nil {
 				return nil, err
 			}
 		}
@@ -106,7 +106,7 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 			}
 			// 管理端测连没有后续归档。带合法文件头的残缺音频也必须完整解码。
 			if config.InterfaceType == tack2aiAudioTaskProtocol {
-				if _, err := measureAudioReader(bytes.NewReader(data), int64(len(data))); err != nil {
+				if _, err := measureAudioReader(ctx, bytes.NewReader(data), int64(len(data))); err != nil {
 					return nil, err
 				}
 			}
@@ -306,22 +306,17 @@ func (s *Service) downloadProtocolVideoResult(ctx context.Context, task *model.T
 	if err != nil {
 		return nil, "", err
 	}
-	return doProviderResponse(req, nil, func(response *http.Response) (bool, error) {
+	data, mimeType, err := doProviderResponse(req, func(string, []byte) { stall.Reset(mediaDownloadStallTimeout) }, func(response *http.Response) (bool, error) {
 		if protocolResultIsJSON(response.Header.Get("Content-Type")) {
-			stall.Stop()
 			return false, nil
 		}
 		item := &checkpoint.Items[0]
-		maxBytes, err := s.protocolVideoStagingCapacity(task.UserID, replacementBytes)
+		maxBytes, err := s.mediaDownloadLimit(task.UserID, replacementBytes, 0)
 		if err != nil {
 			return true, &mediaRecoveryError{stage: "download", cause: err}
 		}
-		if disk := collectSystemDisk(s.dataDir); disk.Available && response.ContentLength > 0 && uint64(response.ContentLength) > disk.FreeBytes {
-			return true, errors.New("暂存空间不足")
-		}
-		temp, mimeType, err := s.stageTaskMedia(response, "video", stall, maxBytes, StorageCapacityExceeded("视频结果超过账号剩余文件容量"))
+		temp, mimeType, _, err := s.stageMediaResponse(response, "video", stall, maxBytes)
 		if err != nil {
-			err = mediaDownloadError(downloadCtx, err)
 			return true, &mediaRecoveryError{stage: "download", retryable: retryableMediaRecovery(err), cause: err}
 		}
 		if err := s.publishMediaTemp(temp, item.TempName); err != nil {
@@ -330,6 +325,7 @@ func (s *Service) downloadProtocolVideoResult(ctx context.Context, task *model.T
 		item.MIMEType = mimeType
 		return true, nil
 	})
+	return data, mimeType, mediaDownloadError(downloadCtx, err)
 }
 
 // errProtocolResultNotReady 表示上游已报告完成，但独立结果接口返回的清单里还没有媒体。
@@ -556,5 +552,5 @@ func (s *Service) prepareProtocolImageArchive(ctx context.Context, task *model.T
 		refs = []protocol.MediaReference{{DataURL: dataURL(mime, data), MIMEType: mime}}
 	}
 	cp.ImageRequest = nil
-	return s.stageProtocolMediaReferences(task, cp, refs)
+	return s.stageProtocolMediaReferences(ctx, task, cp, refs)
 }

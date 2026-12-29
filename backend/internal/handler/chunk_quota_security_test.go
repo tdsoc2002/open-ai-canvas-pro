@@ -113,9 +113,35 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 	if err := db.Model(&model.UploadReservation{}).Where("id = ?", id).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("admission reservation count=%d err=%v", count, err)
 	}
-	w = call("PUT", fmt.Sprintf("/api/resources/uploads/%s/chunks/0", id), "payload")
+	chunkPath := fmt.Sprintf("/api/resources/uploads/%s/chunks/0", id)
+	for _, bad := range []string{"short", "too-long"} {
+		if got := call("PUT", chunkPath, bad); got.Code != http.StatusBadRequest {
+			t.Fatalf("invalid length accepted: %s", got.Body)
+		}
+	}
+	if err := db.Model(&model.UploadReservation{}).Where("id = ?", id).UpdateColumn("expires_at", time.Now().Add(time.Minute)).Error; err != nil {
+		t.Fatal(err)
+	}
+	w = call("PUT", chunkPath, "payload")
 	if w.Code != 200 {
 		t.Fatalf("chunk status=%d body=%s", w.Code, w.Body.String())
+	}
+	var renewed model.UploadReservation
+	if err := db.First(&renewed, "id = ?", id).Error; err != nil || time.Until(renewed.ExpiresAt) < 89*time.Minute {
+		t.Fatalf("reservation was not extended: %v", err)
+	}
+	if replay := call("PUT", chunkPath, "payload"); replay.Code != http.StatusOK {
+		t.Fatal(replay.Body.String())
+	}
+	if mismatch := call("PUT", chunkPath, "changed"); mismatch.Code != http.StatusConflict {
+		t.Fatal("conflicting replay accepted")
+	}
+	var after model.UploadReservation
+	if err := db.First(&after, "id = ?", id).Error; err != nil || !after.ExpiresAt.Equal(renewed.ExpiresAt) {
+		t.Fatal("replay changed reservation expiry", err)
+	}
+	if state := call("POST", "/api/resources/uploads", request); !strings.Contains(state.Body.String(), `"received":{"0":`) {
+		t.Fatal("missing resume digest", state.Body.String())
 	}
 	w = call("POST", fmt.Sprintf("/api/resources/uploads/%s/complete", id), "")
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"resource"`)) {
@@ -164,9 +190,19 @@ func TestChunkAdmissionReservesBeforeBody(t *testing.T) {
 			}
 		}
 	})
-	t.Run("expired sessions cannot be cancelled", func(t *testing.T) {
+	t.Run("renewed sessions can be cancelled after the original deadline", func(t *testing.T) {
 		sess := &chunkedUploadSession{ID: newUploadSessionID(), UserID: "chunk-user", CreatedAt: time.Now().Add(-chunkUploadTTL), Dir: t.TempDir()}
 		registerChunkSession(sess, time.Hour)
+		if reply := call("DELETE", "/api/resources/uploads/"+sess.ID, ""); reply.Code != http.StatusOK || takeChunkSession(sess.ID) != nil {
+			t.Fatalf("renewed session cancel status=%d", reply.Code)
+		}
+	})
+	t.Run("expired sessions cannot be cancelled", func(t *testing.T) {
+		sess := &chunkedUploadSession{ID: newUploadSessionID(), UserID: "chunk-user", CreatedAt: time.Now(), Dir: t.TempDir()}
+		registerChunkSession(sess, time.Hour)
+		sess.mu.Lock()
+		sess.expiresAt = time.Now().Add(-time.Second)
+		sess.mu.Unlock()
 		if reply := call("DELETE", "/api/resources/uploads/"+sess.ID, ""); reply.Code != http.StatusNotFound || takeChunkSession(sess.ID) != nil {
 			t.Fatalf("expired session cancel status=%d", reply.Code)
 		}

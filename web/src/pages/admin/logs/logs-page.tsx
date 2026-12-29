@@ -661,7 +661,7 @@ function requestKindText(value: ApiCallLog["requestKind"]) {
         create: "模型生成",
         poll: "状态查询",
         download: "结果下载",
-        upload: "上传 OSS",
+        upload: "上传至云存储",
         local_save: "保存文件",
         local_fallback: "本地兜底保存",
         offload: "同步 OSS",

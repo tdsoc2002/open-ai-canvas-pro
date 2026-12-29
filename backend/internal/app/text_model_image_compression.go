@@ -15,7 +15,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -28,10 +27,6 @@ import (
 )
 
 const (
-	// textModelImageCompressionMaxInput 是压缩时允许读进内存的原图硬顶。
-	// 解码要在内存里放整张图，而 ResourceUploadMB 在自用态可配到几百 MB；
-	// 取 32 MB 与出站内镜的单张读取上限同口径（模型单图上限的常见最大值就是 30 MB）。
-	textModelImageCompressionMaxInput int64 = 32 << 20
 	// textModelImageMaxEdge 是发送前的最长边上限。主流视觉模型本来就会把更长的边缩到
 	// 一千多像素再编码，保留更多像素只会多付视觉 token 与带宽，换不到可用细节。
 	textModelImageMaxEdge = 1568
@@ -53,20 +48,6 @@ const (
 // errTextModelImageLimitNeedsPixels 拦住"看图 + 对象存储 URL 交付"的组合策略：
 // 签名 URL 会让上游自己取回原始字节，压缩随之失效，模型声明的单图上限也就失去了意义。
 var errTextModelImageLimitNeedsPixels = errors.New("看图需要内联真实像素，不能按对象存储地址交付")
-
-// textModelImageOversizedMessage 是"连压缩都做不了"时的拒绝文案：模型声明的单张图片上限
-// 不再是拒绝理由（发送前会按它压缩），只有超出可读入内存的单张硬顶才算不可用。
-func textModelImageOversizedMessage() string {
-	return fmt.Sprintf("图片超过可处理的单张上限 %d MB，请先缩小后再查看", textModelImageCompressionMaxInput>>20)
-}
-
-// textModelImageRejectable 判断超出可读入内存上限的图片能否直接拒绝。
-// 上限越大，压缩目标就越向硬顶靠拢：单图上限配到 32 MB 的本金规模时，真正的约束是解压内存，
-// 这时拒绝可压缩范围之外的图；单图上限很小（甚至配成"不限"）的模型不受这条内存约束，
-// 压缩目标仍由模型自己声明，不能因为 32 MB 硬顶新增拒绝。
-func textModelImageRejectable(limit int64) bool {
-	return limit > textModelImageCompressionMaxInput/2
-}
 
 // compressTextModelImageDataURL 按模型上限处理一份内联图片：没超过原样返回，超过才压缩。
 // 非 image/ 或非 base64 的内联数据原样返回，交给调用方原有的校验。

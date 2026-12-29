@@ -86,7 +86,7 @@ type UserStore = {
     clearSession: () => void;
 };
 
-const defaultRuntimeLimits: RuntimeLimits = { activeTaskLimit: 16, resourceUploadMB: 50, recycleBinRetentionDays: 30 };
+const defaultRuntimeLimits: RuntimeLimits = { activeTaskLimit: 16, resourceUploadMB: 0, recycleBinRetentionDays: 30 };
 
 export const useUserStore = create<UserStore>()((set) => ({
     hydrated: false,

@@ -55,8 +55,12 @@ const existingModel: ChannelModel = {
     updatedAt: "",
 };
 
+function findButton(label: string) {
+    return [...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.replace(/\s+/g, "") === label);
+}
+
 function button(label: string): HTMLButtonElement {
-    const element = [...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.replace(/\s+/g, "") === label);
+    const element = findButton(label);
     expect(element).toBeDefined();
     return element!;
 }
@@ -106,6 +110,12 @@ async function preview(upstream: { models: string[]; catalog?: Array<Record<stri
             ),
         );
         await act(async () => button("读取模型").click());
+        const deadline = performance.now() + 2000;
+        while (!findButton("确认导入") && performance.now() < deadline) {
+            await act(async () => {
+                await Bun.sleep(10);
+            });
+        }
         expect(button("确认导入")).toBeDefined();
         expect(requests).toEqual([]);
         await check(requests);

@@ -25,6 +25,12 @@ func (r *Repository) DeleteDetachedResources(resources []model.Resource, deletio
 		resourceIDs = append(resourceIDs, resource.ID)
 	}
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		// SQLite 先取得写锁，避免核对引用期间后台删除任务提交，导致读快照无法升级。
+		if r.Dialect() == "sqlite" {
+			if err := tx.Exec("UPDATE resources SET status = status WHERE 1 = 0").Error; err != nil {
+				return err
+			}
+		}
 		var current []model.Resource
 		query := tx.Where("id IN ?", resourceIDs).Order("id")
 		if r.Dialect() == "postgres" {

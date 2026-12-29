@@ -140,7 +140,12 @@ async function chooseAxis(label: string, value: string) {
     });
 }
 async function settleUntil(predicate: () => boolean) {
-    for (let attempt = 0; attempt < 30 && !predicate(); attempt++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const deadline = performance.now() + 2000;
+    while (!predicate() && performance.now() < deadline) {
+        await act(async () => {
+            await Bun.sleep(10);
+        });
+    }
     expect(predicate()).toBe(true);
 }
 function spyGeneration() {
@@ -192,6 +197,7 @@ test("character thumbnails select the look id and save only that look from the s
     await fill("外貌描述", "深红礼服，珍珠耳饰", editor);
     await fill("参考图生成提示词", "红毯暖光，保持人物五官", editor);
     await click("保存设定", editor);
+    await settleUntil(() => updateLook.mock.calls.length > 0);
     expect(updateLook).toHaveBeenCalledWith("current", evening.id, expect.objectContaining({ lookName: "红毯晚宴", appearance: "深红礼服，珍珠耳饰", imagePrompt: "红毯暖光，保持人物五官", fromChapter: 2, toChapter: 4 }));
     expect(updateBase).not.toHaveBeenCalled();
     expectNoGeneration(generation);

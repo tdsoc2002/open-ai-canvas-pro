@@ -117,14 +117,13 @@ func signProtocolAWSV4(req *http.Request, accessKey, secretKey string, auth prot
 	if region == "" {
 		return errors.New("AWS SigV4 鉴权无法从 Base URL 推断 region，请使用包含区域的 Bedrock Runtime 地址")
 	}
-	payload, err := protocolRequestPayload(req)
+	payloadHash, err := protocolPayloadHash(req)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC()
 	amzDate := now.Format("20060102T150405Z")
 	dateStamp := now.Format("20060102")
-	payloadHash := sha256Hex(payload)
 	req.Header.Set("X-Amz-Date", amzDate)
 	req.Header.Set("X-Amz-Content-Sha256", payloadHash)
 	canonicalHeaders, signedHeaders := protocolCanonicalHeaders(req)
@@ -152,7 +151,7 @@ func signProtocolTC3(req *http.Request, secretID, secretKey string, auth protoco
 		return errors.New("腾讯云 TC3 鉴权需要 SecretId 和 SecretKey")
 	}
 	serviceName := defaultString(strings.TrimSpace(auth.Service), "hunyuan")
-	payload, err := protocolRequestPayload(req)
+	payloadHash, err := protocolPayloadHash(req)
 	if err != nil {
 		return err
 	}
@@ -167,7 +166,7 @@ func signProtocolTC3(req *http.Request, secretID, secretKey string, auth protoco
 	}
 	canonicalHeaders := "content-type:" + strings.ToLower(strings.TrimSpace(contentType)) + "\n" + "host:" + strings.ToLower(req.URL.Host) + "\n"
 	signedHeaders := "content-type;host"
-	canonicalRequest := strings.Join([]string{req.Method, defaultString(req.URL.EscapedPath(), "/"), req.URL.Query().Encode(), canonicalHeaders, signedHeaders, sha256Hex(payload)}, "\n")
+	canonicalRequest := strings.Join([]string{req.Method, defaultString(req.URL.EscapedPath(), "/"), req.URL.Query().Encode(), canonicalHeaders, signedHeaders, payloadHash}, "\n")
 	scope := dateStamp + "/" + serviceName + "/tc3_request"
 	stringToSign := strings.Join([]string{"TC3-HMAC-SHA256", strconv.FormatInt(timestamp, 10), scope, sha256Hex([]byte(canonicalRequest))}, "\n")
 	secretDate := protocolHMAC([]byte("TC3"+secretKey), dateStamp)
@@ -178,27 +177,29 @@ func signProtocolTC3(req *http.Request, secretID, secretKey string, auth protoco
 	return nil
 }
 
-func protocolRequestPayload(req *http.Request) ([]byte, error) {
+func protocolPayloadHash(req *http.Request) (string, error) {
 	if req.Body == nil {
-		return nil, nil
+		return sha256Hex(nil), nil
 	}
-	var reader io.ReadCloser
-	var err error
-	if req.GetBody != nil {
-		reader, err = req.GetBody()
-	} else {
-		reader = req.Body
-	}
-	if err != nil {
-		return nil, err
-	}
-	data, err := io.ReadAll(reader)
-	if req.GetBody != nil {
-		_ = reader.Close()
-	} else {
+	if req.GetBody == nil {
+		data, err := io.ReadAll(req.Body)
+		_ = req.Body.Close()
+		if err != nil {
+			return "", err
+		}
 		req.Body = io.NopCloser(bytes.NewReader(data))
+		return sha256Hex(data), nil
 	}
-	return data, err
+	body, err := req.GetBody()
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, body); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func protocolCanonicalHeaders(req *http.Request) (string, string) {

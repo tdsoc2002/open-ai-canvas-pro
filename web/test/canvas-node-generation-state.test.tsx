@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { testDomFixture } from "./helpers/run-dom-fixture";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 
@@ -263,10 +263,5 @@ describe("画布节点完成反馈", () => {
         expect(markup).not.toContain("data-generation-reveal");
     });
 
-    test("真实 DOM：生成中转为完成只播放一次完成反馈，窗口结束后自行撤掉", () => {
-        const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-node-generation-reveal.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 15000 });
-        const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
-        expect(output).toContain("0 fail");
-        expect(result.exitCode, output).toBe(0);
-    });
+    testDomFixture("真实 DOM：生成中转为完成只播放一次完成反馈，窗口结束后自行撤掉", "canvas-node-generation-reveal", { timeout: 60000 });
 });

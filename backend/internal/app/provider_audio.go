@@ -65,7 +65,7 @@ func runAudioTask(ctx context.Context, input canvasGenerationInput) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	mimeType, err = validateGeneratedAudio(mimeType, data, format)
+	mimeType, err = validateGeneratedAudio(mimeType, providerMediaHeader(ctx, data), format)
 	if err != nil {
 		return nil, err
 	}
@@ -239,14 +239,6 @@ func asyncAudioResult(ctx context.Context, config providerConfig, id string, sta
 	var err error
 	if strings.HasPrefix(resultURL, "data:") {
 		mimeType, data, err = decodeProviderDataURL(resultURL)
-		if err == nil {
-			limit, limitErr := providerGeneratedFileLimit(ctx)
-			if limitErr != nil {
-				err = limitErr
-			} else if int64(len(data)) > limit {
-				err = fmt.Errorf("异步音频结果超过 %s 限制", formatStorageLimit(limit))
-			}
-		}
 	} else if isPublicMediaURL(resultURL) {
 		data, mimeType, err = getExternalBinary(withProviderRequestKind(ctx, "download"), resultURL)
 	} else {
@@ -255,7 +247,7 @@ func asyncAudioResult(ctx context.Context, config providerConfig, id string, sta
 	if err != nil {
 		return nil, fmt.Errorf("异步音频结果下载失败（任务 %s）：%w", id, err)
 	}
-	mimeType, err = validateGeneratedAudio(mimeType, data, format)
+	mimeType, err = validateGeneratedAudio(mimeType, providerMediaHeader(ctx, data), format)
 	if err != nil {
 		return nil, fmt.Errorf("异步音频结果无效（任务 %s）：%w", id, err)
 	}
@@ -291,10 +283,6 @@ func decodeProviderDataURL(value string) (string, []byte, error) {
 	mimeType := strings.TrimSuffix(strings.TrimPrefix(header, "data:"), ";base64")
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	return mimeType, data, err
-}
-
-func providerGeneratedFileLimit(ctx context.Context) (int64, error) {
-	return maxProviderResponseBytes, nil
 }
 
 func validateGeneratedAudio(declared string, data []byte, format string) (string, error) {

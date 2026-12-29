@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -361,12 +362,19 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 	if path == "" {
 		path = "/"
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, policy.Request.SystemRelayRequestMB<<20)
-	body, err := io.ReadAll(c.Request.Body)
+	requestLimit := policy.Request.SystemRelayRequestMB << 20
+	payload, err := readRelayRequest(c, svc, path, requestLimit)
 	if err != nil {
-		fail(c, http.StatusBadRequest, err)
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			fail(c, http.StatusRequestEntityTooLarge, errors.New("系统渠道请求超过配置上限"))
+		} else {
+			fail(c, http.StatusBadRequest, errors.New("系统渠道请求读取失败"))
+		}
 		return
 	}
+	defer payload.Close()
+	body := payload.Metadata
 	modelName := proxyRequestModelForPath(path, c.GetHeader("Content-Type"), body)
 	if modelName == "" && c.Request.Method == http.MethodGet && path == "/agnesapi" {
 		modelName = strings.TrimSpace(c.Query("model_name"))
@@ -397,6 +405,12 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 			protocol = channelModel.Protocol
 			capability = channelModel.Capability
 		}
+	}
+	// 文本及 Token 预扣必须使用完整正文，不能按媒体占位符估算费用。
+	mediaCapability := capability == "video" || capability == "audio" || capability == "image"
+	if payload.Size > requestLimit && (!mediaCapability || channelModel == nil || channelModel.BillingMode == "token") {
+		fail(c, http.StatusRequestEntityTooLarge, errors.New("该模型的请求须符合完整正文上限"))
+		return
 	}
 	var digest string
 	if channelModel != nil {
@@ -447,7 +461,7 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 	if err != nil {
 		log := apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), model.ApiCallStatusFailed, 0, time.Since(startedAt), err.Error(), concurrencyLimit)
 		log.ErrorCode, log.Error = service.ChannelSlotFailureDetails(err)
-		logSystemProxyCall(svc, log, nil)
+		logSystemProxyCall(c.Request.Context(), svc, log, nil)
 		failInternal(c, http.StatusServiceUnavailable, err)
 		return
 	}
@@ -460,7 +474,7 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 		}
 		if order != nil {
 			billingOrderID = order.ID
-			imageUsageBilling = order.BillingMode == "image_usage"
+			imageUsageBilling = order.BillingMode == "image_usage" || order.CostBillingMode == "image_usage"
 			if err := svc.MarkBillingRunning(billingOrderID); err != nil {
 				refundSystemProxyBilling(svc, billingOrderID, "系统渠道请求尚未发出")
 				failService(c, err)
@@ -468,11 +482,12 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 			}
 		}
 	}
-	newUpstreamRequest := func(payload []byte) (*http.Request, error) {
-		upstreamReq, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, validatedTarget.String(), bytes.NewReader(payload))
+	newUpstreamRequest := func(data []byte) (*http.Request, error) {
+		upstreamReq, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, validatedTarget.String(), bytes.NewReader(data))
 		if err != nil {
 			return nil, err
 		}
+		payload.Attach(upstreamReq)
 		if contentType := c.GetHeader("Content-Type"); contentType != "" {
 			upstreamReq.Header.Set("Content-Type", contentType)
 		}
@@ -514,7 +529,7 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 		status = model.ApiCallStatusFailed
 		errorText = err.Error()
 		markSystemProxyBillingUncertain(svc, billingOrderID, "系统渠道连接中断，费用状态待核对")
-		logSystemProxyCall(svc, apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), status, statusCode, time.Since(startedAt), errorText, concurrencyLimit), nil)
+		logSystemProxyCall(c.Request.Context(), svc, apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), status, statusCode, time.Since(startedAt), errorText, concurrencyLimit), nil)
 		fail(c, http.StatusBadGateway, errors.New("系统渠道连接失败"))
 		return
 	}
@@ -523,11 +538,36 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		status = model.ApiCallStatusFailed
 	}
-	streamed := isSystemProxyEventStream(resp)
+	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	// 按图片用量结算的请求仍须读取完整回执，不能由二进制分支绕过。
+	binaryMedia := status == model.ApiCallStatusSucceeded && !imageUsageBilling &&
+		mediaCapability &&
+		(mediaType == "application/octet-stream" || strings.HasPrefix(mediaType, capability+"/") && mediaType != "image/svg+xml")
+	streamed := binaryMedia || isSystemProxyEventStream(resp)
+	mediaResponse := status == model.ApiCallStatusSucceeded && mediaCapability
 	var responseBody []byte
+	var relay *service.RelayMediaBody
 	var readErr error
-	if streamed {
+	billingCtx := c.Request.Context()
+	if binaryMedia {
+		readErr = streamRelayMedia(c, resp, mediaType)
+	} else if streamed && mediaResponse {
+		responseBody, readErr = streamMediaEvents(c, svc, resp, responseLimit, "")
+	} else if streamed {
 		responseBody, readErr = streamSystemProxyResponse(c, resp, responseLimit)
+	} else if mediaResponse && (mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")) {
+		imageOwner := ""
+		if capability == "image" && imageUsageBilling {
+			imageOwner = user.ID
+		}
+		relay, readErr = svc.ReadRelayMedia(billingCtx, resp.Body, mediaType, responseLimit, imageOwner)
+		if readErr == nil {
+			defer relay.Close()
+			responseBody, billingCtx = relay.Metadata, relay.Context
+			if !json.Valid(responseBody) {
+				readErr = errors.New("上游媒体响应格式无效")
+			}
+		}
 	} else {
 		responseBody, readErr = io.ReadAll(io.LimitReader(resp.Body, responseLimit+1))
 	}
@@ -539,9 +579,13 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 			billingNote = "上游已响应但流式响应体超过限制，费用状态待核对"
 		}
 		markSystemProxyBillingUncertain(svc, billingOrderID, billingNote)
-		logSystemProxyCall(svc, apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), status, statusCode, time.Since(startedAt), errorText, concurrencyLimit), responseBody)
-		// SSE 响应头已经发送，流中断后只能关闭连接；非流式响应仍返回结构化错误。
-		if !streamed {
+		logSystemProxyCall(c.Request.Context(), svc, apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), status, statusCode, time.Since(startedAt), errorText, concurrencyLimit), responseBody)
+		// 已开始的媒体流不能再混入 JSON 错误正文。
+		if isSystemProxyEventStream(resp) {
+			relayStreamFailure(c)
+		} else if binaryMedia {
+			relayBodyFailure(c)
+		} else {
 			fail(c, http.StatusBadGateway, errors.New("系统渠道响应读取失败"))
 		}
 		return
@@ -551,7 +595,7 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 		fail(c, http.StatusBadGateway, fmt.Errorf("系统渠道响应超过 %dMB 限制", policy.Request.SystemRelayResponseMB))
 		return
 	}
-	logErr := logSystemProxyCall(svc, apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), status, statusCode, time.Since(startedAt), errorText, concurrencyLimit), responseBody)
+	logErr := logSystemProxyCall(billingCtx, svc, apiCallLog(user, channel, billingOrderID, capability, protocol, c.Request.Method, path, target, body, c.GetHeader("Content-Type"), status, statusCode, time.Since(startedAt), errorText, concurrencyLimit), responseBody)
 	if status == model.ApiCallStatusSucceeded {
 		if logErr != nil {
 			markSystemProxyBillingUncertain(svc, billingOrderID, "上游成功但调用日志写入失败，费用状态待核对")
@@ -564,6 +608,12 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 		refundSystemProxyBilling(svc, billingOrderID, "上游明确返回失败")
 	}
 	if streamed {
+		return
+	}
+	if relay != nil {
+		if err := sendRelayJSON(c, resp.StatusCode, relay, ""); err != nil {
+			relayBodyFailure(c)
+		}
 		return
 	}
 	copySystemProxyResponseHeaders(c, resp)
@@ -641,13 +691,13 @@ func apiCallLog(user *model.User, channel *model.ModelChannel, billingOrderID st
 	}
 }
 
-func logSystemProxyCall(svc *service.Service, log model.ApiCallLog, responseBody []byte) error {
+func logSystemProxyCall(ctx context.Context, svc *service.Service, log model.ApiCallLog, responseBody []byte) error {
 	log.ResponseBody = service.SanitizeAPICallPayload(responseBody, "")
 	svc.EnrichAPICallLog(&log, responseBody)
 	if err := svc.LogAPICall(log); err != nil {
 		return err
 	}
-	return svc.RecordProxyImageBillingUsage(log, responseBody)
+	return svc.RecordProxyImageBillingUsage(ctx, log, responseBody)
 }
 
 func readPayloadModel(body []byte) string {

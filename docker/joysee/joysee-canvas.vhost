@@ -31,7 +31,23 @@ server {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $joysee_canvas_connection;
 
-    location ~ ^/api/((?:teams/[^/]+/workspace/)?tasks/[^/]+/text-events|agent/runs/[^/]+/events|ai/system/[^/]+/(?:responses|chat/completions|models/[^/]+:streamGenerateContent))$ {
+    # 只为系统渠道媒体入口透传大请求，普通字段的预算由后端在转发前校验。
+    location ~ ^/api/ai/system/[^/]+/(?:images/(?:generations|edits)|audio/speech|videos(?:/generations)?|video/(?:generations|create)|contents/generations/tasks|v2/video_generation|models/[^/]+:(?:generateContent|streamGenerateContent|predictLongRunning))$ {
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_pass http://127.0.0.1:13003;
+        proxy_cache off;
+        gzip off;
+    }
+
+    location ~ ^/api/(?:teams/[^/]+/workspace/)?resources/[^/]+/video-poster/hd$ {
+        proxy_pass http://127.0.0.1:13003;
+        proxy_read_timeout 3600s;
+    }
+
+    location ~ ^/api/((?:teams/[^/]+/workspace/)?tasks/[^/]+/text-events|agent/runs/[^/]+/events|ai/system/[^/]+/(?:responses|chat/completions))$ {
         proxy_pass http://127.0.0.1:13003;
         proxy_buffering off;
         proxy_cache off;

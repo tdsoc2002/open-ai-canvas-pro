@@ -102,8 +102,8 @@ func (s *Service) settleReviewedAudio(actor *model.User, order *model.BillingOrd
 
 // FFmpeg 6 reports the start of the last packet in -progress. Count decoded
 // PCM samples instead so the last packet is billed exactly once on all versions.
-func measureAudioFile(path string) (int64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), mediaProbeTimeout)
+func measureAudioFile(parent context.Context, path string) (int64, error) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	cmd := hideCommandWindow(exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror",
 		"-protocol_whitelist", "file", "-format_whitelist", "wav,mp3,flac,ogg,mov,matroska,webm,aac,aiff,amr,ac3,caf",
@@ -118,9 +118,16 @@ func measureAudioFile(path string) (int64, error) {
 		}
 		return 0, err
 	}
-	ms, readErr := decodedAudioDuration(report)
+	// 完整解码可能持续数分钟，按采样报告的进展检测停滞。
+	stall := time.AfterFunc(mediaDownloadStallTimeout, cancel)
+	ms, readErr := decodedAudioDuration(mediaDownloadProgress{reader: mediaReadProgress{Reader: report, ctx: ctx}, stall: stall})
 	_ = report.Close()
-	if err := cmd.Wait(); err != nil {
+	waitErr := cmd.Wait()
+	stall.Stop()
+	if err := context.Cause(parent); err != nil {
+		return 0, err
+	}
+	if err := waitErr; err != nil || ctx.Err() != nil {
 		if ctx.Err() != nil {
 			return 0, WrapAppError(503, "解码音频超时，暂时无法核实时长", ctx.Err())
 		}
@@ -171,7 +178,7 @@ func decodedAudioDuration(report io.Reader) (int64, error) {
 	return (samples*1000-1)/rate + 1, nil
 }
 
-func measureAudioReader(body io.Reader, size int64) (int64, error) {
+func measureAudioReader(ctx context.Context, body io.Reader, size int64) (int64, error) {
 	f, err := os.CreateTemp("", "yingce-audio-*")
 	if err != nil {
 		return 0, err
@@ -188,7 +195,7 @@ func measureAudioReader(body io.Reader, size int64) (int64, error) {
 	if n != size {
 		return 0, audioReviewError("audio_duration_unverified", "音频对象长度与原资源不符")
 	}
-	return measureAudioFile(f.Name())
+	return measureAudioFile(ctx, f.Name())
 }
 
 func (s *Service) measuredAudioOutput(task model.Task) (*model.Resource, int64, error) {
@@ -218,7 +225,7 @@ func (s *Service) measuredAudioOutput(task model.Task) (*model.Resource, int64, 
 		if !before.Mode().IsRegular() || before.Size() != res.Size {
 			return nil, 0, audioReviewError("audio_duration_unverified", "原音频文件不完整")
 		}
-		ms, err := measureAudioFile(path)
+		ms, err := measureAudioFile(context.Background(), path)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -242,9 +249,15 @@ func (s *Service) measuredAudioOutput(task model.Task) (*model.Resource, int64, 
 	if stream.StatusCode != http.StatusOK || stream.ContentRange != "" || stream.ContentLength >= 0 && stream.ContentLength != res.Size || strings.Trim(stream.ETag, "\"") != strings.Trim(res.ETag, "\"") {
 		return nil, 0, audioReviewError("audio_duration_unverified", "音频对象与原资源版本不符")
 	}
-	timer := time.AfterFunc(mediaProbeRemoteReadTimeout, func() { _ = stream.Body.Close() })
-	defer timer.Stop()
-	ms, err := measureAudioReader(stream.Body, res.Size)
+	file, err := s.newMediaTemp(0)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer os.Remove(file.Name())
+	if err := s.writeMediaSource(context.Background(), file, stream.Body, res.Size, res.Size); err != nil {
+		return nil, 0, WrapAppError(503, "原音频对象读取或暂存失败，请稍后重试", err)
+	}
+	ms, err := measureAudioFile(context.Background(), file.Name())
 	var detail *AppError
 	if err != nil && !errors.As(err, &detail) {
 		return nil, 0, WrapAppError(503, "原音频对象读取或暂存失败，请稍后重试", err)

@@ -94,7 +94,7 @@ export function mergeAgentFocusNodeIds(priority: readonly string[], selected: re
 
 export type AgentAttachmentFileCheck = { accepted: File[]; problems: string[]; hasGif: boolean };
 
-/** 粘贴、拖入、上传共用的校验：只收 PNG / JPG / WebP / GIF，单张大小和每条张数有上限，重复的跳过。 */
+/** 粘贴、拖入、上传共用校验。maxBytes 为 0 时关闭单图大小限制。 */
 export function checkAgentAttachmentFiles(files: readonly File[], options: { existingCount: number; existingKeys: ReadonlySet<string>; maxBytes: number }): AgentAttachmentFileCheck {
     const seen = new Set<string>();
     const accepted: File[] = [];
@@ -116,8 +116,8 @@ export function checkAgentAttachmentFiles(files: readonly File[], options: { exi
             problems.push(`「${file.name || "文件"}」不是 PNG、JPG、WebP 或 GIF 图片`);
             continue;
         }
-        if (file.size > options.maxBytes) {
-            problems.push(`「${file.name || "图片"}」超过 ${Math.round(options.maxBytes / 1024 / 1024)}MB 上传上限`);
+        if (options.maxBytes > 0 && file.size >= options.maxBytes) {
+            problems.push(`「${file.name || "图片"}」须小于 ${options.maxBytes / 1024 / 1024} MiB`);
             continue;
         }
         if (options.existingCount + accepted.length >= AGENT_ATTACHMENT_MAX) {

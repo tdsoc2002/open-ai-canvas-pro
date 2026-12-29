@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -207,7 +208,7 @@ func TestMediaRecoveryVideoRepairAtQuota(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.pendingStorage = map[string]int64{task.UserID: 1 << 60}
-			if _, err := s.protocolVideoStagingCapacity(task.UserID, 0); err == nil {
+			if _, err := s.mediaStagingCapacity(task.UserID, 0); err == nil {
 				t.Fatal("new upload quota bypassed")
 			}
 			if _, err := s.PrepareOriginalDownload(task.UserID, res.ID, ""); err == nil {
@@ -348,7 +349,7 @@ func TestMediaRecoverySlotInlineFallback(t *testing.T) {
 	task := seedMediaTask(t, db, config)
 	cp := &mediaCheckpoint{Mode: "image", StartedAt: time.Now()}
 	refs := []protocol.MediaReference{{URL: "/a", DataURL: "data:text/plain;base64,YQ=="}, {URL: "/b", DataURL: "data:image/png;base64,!"}}
-	if err := s.stageProtocolMediaReferences(task, cp, refs); err != nil {
+	if err := s.stageProtocolMediaReferences(context.Background(), task, cp, refs); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.materializeTaskMedia(t.Context(), task, config, cp); err != nil {

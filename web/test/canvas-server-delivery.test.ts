@@ -6,6 +6,7 @@ import { App } from "antd";
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import * as capabilities from "@/lib/model-capabilities";
 import { createCanvasStateWriter } from "@/lib/canvas/canvas-editor-state";
+import * as submission from "@/lib/canvas/canvas-generation-submission";
 import { syncGenerationTaskToCanvasStore } from "@/lib/canvas/canvas-generation-task-sync";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { isBatchCostUncertain } from "@/lib/canvas/canvas-generation-batch";
@@ -13,6 +14,7 @@ import { canvasTaskBindingStatus, markCanvasDeliveryFailure, markCanvasTaskRecov
 import { observeCanvasMediaDelivery, prepareCanvasMediaDelivery, runBoundCanvasTask } from "@/pages/canvas/canvas-generation-delivery";
 import { executeImageGeneration } from "@/pages/canvas/canvas-image-generation-executor";
 import { executeAudioGeneration, executeVideoDraftUpgrade, executeVideoGeneration } from "@/pages/canvas/canvas-media-generation-executors";
+import { useCanvasGenerationExecutor } from "@/pages/canvas/use-canvas-generation-executor";
 import { useCanvasGenerationRetry } from "@/pages/canvas/use-canvas-generation-retry";
 import { executeTextGeneration } from "@/pages/canvas/canvas-text-generation-executor";
 import * as generation from "@/services/api/generation-task";
@@ -397,6 +399,59 @@ test.each([
     const context = buildNodeGenerationContext("b", [reference, target], [{ id: "edge", fromNodeId: "a", toNodeId: "b" }], "台词", []);
     const prepared = await generation.prepareBackendMediaReference(context.referenceAudios[0]);
     expect(prepared).toMatchObject({ name, type: mimeType, storageKey: "resource:ref" });
+});
+
+test.each(["参考素材读取失败", "取消重复提交"])("失败视频再次生成时%s，保留原任务且不滞留提交中", async (scenario) => {
+    const model = "td::seedance-2.0";
+    const channel = configStore.createModelChannel({
+        id: "td",
+        scope: "system",
+        baseUrl: "/api/td",
+        apiKey: "system",
+        models: ["seedance-2.0"],
+        modelCosts: [{ model: "seedance-2.0", capability: "video", billingMode: "per_second", unitPriceMicrocredits: 1 }],
+    });
+    spyOn(configStore, "useEffectiveConfig").mockReturnValue({ ...defaultConfig, model, videoModel: model, models: [model], videoModels: [model], channels: [channel] });
+    const error = mock(() => {});
+    const confirm = mock((options: { onCancel: () => void }) => options.onCancel());
+    spyOn(App, "useApp").mockReturnValue({ message: { error }, modal: { confirm } } as unknown as ReturnType<typeof App.useApp>);
+    const load = spyOn(sync, "loadPromptMentionedAssets").mockResolvedValue([]);
+    if (scenario === "参考素材读取失败") load.mockRejectedValue(new Error(scenario));
+    spyOn(submission, "canvasGenerationRequestFingerprint").mockReturnValue("same-input");
+    const submit = spyOn(generation, "runBackendGenerationTask").mockRejectedValue(new Error("不应创建新任务"));
+    const canvas = editor();
+    const failed = {
+        ...node("a", { status: "error", taskStatus: "failed", taskId: "old", serverDelivery: true, taskClientOperationId: "old-op", errorDetails: "上次生成失败", lastGenerationRequestFingerprint: "same-input" }),
+        type: CanvasNodeType.Video,
+    };
+    canvas.nodesRef.current = [failed];
+    canvas.connectionsRef.current = [];
+    let generate!: ReturnType<typeof useCanvasGenerationExecutor>;
+    function Editor() {
+        generate = useCanvasGenerationExecutor({
+            ...canvas,
+            addedSkills: [],
+            assets: [],
+            setConnections: () => {},
+            setSelectedNodeIds: () => {},
+            setSelectedConnectionId: () => {},
+            setDialogNodeId: () => {},
+            setRunningNodeId: () => {},
+            startGenerationRequest: () => new AbortController(),
+            finishGenerationRequest: () => {},
+            bindGenerationTask: () => {},
+            applyGenerationTaskResult: async () => {},
+        });
+        return null;
+    }
+    renderToString(createElement(App, null, createElement(Editor)));
+    await generate(failed.id, "video", "清晨");
+    expect(load).toHaveBeenCalledTimes(1);
+    if (scenario === "参考素材读取失败") expect(error).toHaveBeenCalledWith(scenario);
+    else expect(confirm).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    expect(canvas.nodesRef.current[0].metadata).toEqual(failed.metadata);
+    expect(isCanvasNodeGenerating(canvas.nodesRef.current[0])).toBe(false);
 });
 
 test("异步音频重试保留连接的参考音频或参考图，不会悄悄改成纯文本任务", async () => {

@@ -234,6 +234,12 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 			return nil, err
 		}
 	}
+	if metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok && metadata.Service == s && metadata.TaskID == task.ID && task.ID != "" &&
+		task.Status == model.TaskStatusRunning && isCanvasMediaResult(task) && input.Mode != "text" {
+		var cleanup func()
+		ctx, cleanup = s.withProviderMedia(ctx, task.UserID, input.Mode, 0)
+		defer cleanup()
+	}
 	switch input.Mode {
 	case "image":
 		if err := validateResolvedImageCapability(&input); err != nil {
@@ -324,6 +330,7 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 }
 
 type providerMediaHydrationPolicy struct {
+	multipart         *providerMediaFiles
 	forceBase64       bool
 	explicitTransport string
 	requireURL        bool
@@ -334,6 +341,9 @@ type providerMediaHydrationPolicy struct {
 
 func providerMediaHydrationPolicyFor(ctx context.Context, input canvasGenerationInput) providerMediaHydrationPolicy {
 	policy := providerMediaHydrationPolicy{preferURL: providerPrefersMediaURLs(input.Config.InterfaceType, input)}
+	if input.Mode == "image" && (input.Config.InterfaceType == string(model.ChannelInterfaceOpenAIImage) || input.Config.InterfaceType == "stability-image") {
+		policy.multipart, _ = ctx.Value(providerMediaKey{}).(*providerMediaFiles)
+	}
 	switch strings.TrimSpace(input.Config.InterfaceType) {
 	case string(model.ChannelInterfaceNewAPIVideo), string(model.ChannelInterfaceNewAPIChannel1), string(model.ChannelInterfaceNewAPIChannel2), string(model.ChannelInterfaceVolcengineArkVideo), string(model.ChannelInterfaceVolcengineArkSeedance25), string(model.ChannelInterfaceVolcengineArkAgentPlanVideo), string(model.ChannelInterfaceMiniMaxVideo):
 		policy.requireURL = true

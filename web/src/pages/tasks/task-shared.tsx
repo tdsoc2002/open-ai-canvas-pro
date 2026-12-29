@@ -22,7 +22,7 @@ export function isTaskFailed(task: GenerationTask) {
 
 export function taskAttentionReason(task: GenerationTask) {
     if (task.status === "cancelled") return providerCancelStatusLabel(task);
-    if (task.mediaStage) return mediaDeliverySummary(task.status, task.mediaStage);
+    if (task.mediaStage) return mediaDeliverySummary(task.status, task.mediaStage, task.error);
     if (task.error) return generationErrorMessage(task.error);
     if (task.errorCode === CONTENT_MODERATION_ERROR_CODE) return translate("library.tasks.shared.moderationFailed");
     return task.stage ? generationTaskStageLabel(task) : translate("library.tasks.shared.failedOpenDetail");

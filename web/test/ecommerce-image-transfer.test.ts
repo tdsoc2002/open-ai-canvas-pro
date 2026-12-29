@@ -49,12 +49,13 @@ test("WeChat and Windows files with missing or generic MIME retain a real file a
     }
 });
 
-test("clipboard-only image item works and non-image/empty/oversized files are rejected", () => {
+test("clipboard-only image item works and non-image/empty files are rejected without a separate upload limit", () => {
     const pasted = new File(["bytes"], "paste.webp", { type: "image/webp" });
     expect(readCommerceImageTransfer(transfer({ itemFiles: [pasted] })).files).toEqual([pasted]);
     expect(() => normalizeCommerceImageFile(new File(["html"], "fake.png", { type: "text/html" }))).toThrow("不是支持");
     expect(() => normalizeCommerceImageFile(new File([], "empty.png"))).toThrow("非空");
-    expect(() => normalizeCommerceImageFile(new File([new Uint8Array(30 * 1024 * 1024 + 1)], "large.png"))).toThrow("30 MB");
+    const large = new File([new Uint8Array(30 * 1024 * 1024 + 1)], "large.png", { type: "image/png" });
+    expect(normalizeCommerceImageFile(large)).toBe(large);
 });
 
 test("browser HTML selects the image rather than its linking webpage and ignores URI comments", () => {

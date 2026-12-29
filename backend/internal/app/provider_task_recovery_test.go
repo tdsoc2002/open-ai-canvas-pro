@@ -3,8 +3,11 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -57,13 +60,16 @@ func TestSettleRecoveredBillingIsIdempotent(t *testing.T) {
 }
 
 func TestDownloadRemoteResourceEnforcesVideoImportBounds(t *testing.T) {
-	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	t.Setenv("HTTP_PROXY", "")
 	t.Setenv("HTTPS_PROXY", "")
 	t.Setenv("ALL_PROXY", "")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/large" {
+		if r.URL.Path == "/large" || r.URL.Path == "/stream" {
 			w.Header().Set("Content-Type", "video/mp4")
+			if r.URL.Path == "/stream" {
+				w.(http.Flusher).Flush()
+			}
 			_, _ = w.Write([]byte("12345"))
 			return
 		}
@@ -72,18 +78,27 @@ func TestDownloadRemoteResourceEnforcesVideoImportBounds(t *testing.T) {
 	}))
 	defer server.Close()
 
-	payload, err := downloadRemoteResource(server.URL+"/video.mp4", 16)
+	s := &Service{dataDir: t.TempDir()}
+	payload, err := s.downloadRemoteResource(t.Context(), server.URL+"/video.mp4", 5)
 	if err != nil {
-		t.Fatalf("downloadRemoteResource() error = %v", err)
+		t.Fatal(err)
 	}
-	if payload.mimeType != "video/mp4" || string(payload.data) != "video" {
-		t.Fatalf("payload = %#v, want video/mp4 body", payload)
+	data, err := io.ReadAll(payload.file)
+	payload.close()
+	if err != nil || payload.size != 5 || payload.mimeType != "video/mp4" || string(data) != "video" {
+		t.Fatalf("unexpected staged video: %v, %q, %v", payload, data, err)
 	}
-	large, err := downloadRemoteResource(server.URL+"/large", 5)
-	if err != nil || string(large.data) != "12345" {
-		t.Fatalf("large download = %#v, error = %v", large, err)
+	for _, path := range []string{"/large", "/stream"} {
+		_, err = s.downloadRemoteResource(t.Context(), server.URL+path, 4)
+		var appErr *AppError
+		if !errors.As(err, &appErr) || appErr.Reason != ReasonStorageCapacity {
+			t.Fatalf("expected capacity error, got %v", err)
+		}
 	}
-	if _, err := downloadRemoteResource("file:///tmp/video.mp4", 16); err == nil {
+	if entries, err := os.ReadDir(filepath.Join(s.dataDir, "media-staging")); err != nil || len(entries) != 0 {
+		t.Fatalf("staged files after import: %v, %v", entries, err)
+	}
+	if _, err := s.downloadRemoteResource(t.Context(), "file:///tmp/video.mp4", 16); err == nil {
 		t.Fatal("downloadRemoteResource() accepted a non-http URL")
 	}
 }

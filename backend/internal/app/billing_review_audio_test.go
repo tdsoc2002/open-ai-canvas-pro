@@ -129,7 +129,7 @@ func TestMeasureAudioFileSinglePacket(t *testing.T) {
 	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", "atrim=end_sample=480", path).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %s %v", out, err)
 	}
-	if ms, err := measureAudioFile(path); err != nil || ms != 10 {
+	if ms, err := measureAudioFile(t.Context(), path); err != nil || ms != 10 {
 		t.Fatalf("480 stereo samples at 48 kHz: got %d ms, %v", ms, err)
 	}
 }

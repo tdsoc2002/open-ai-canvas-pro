@@ -40,6 +40,12 @@ func (r *Repository) ConfirmOriginalReadable(taskID, id, digest string) error {
 	return r.db.Model(&model.TaskMediaOutput{}).Where("task_id=? AND resource_id=? AND digest=? AND state=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)", taskID, id, digest, model.MediaRepair, time.Now()).Updates(map[string]any{"state": model.MediaArchived, "next_attempt_at": nil, "lease_owner": "", "lease_expires_at": nil, "reason": "", "staged_name": ""}).Error
 }
 
+const MediaOutputLease = 20 * time.Minute
+
+func (r *Repository) RenewMediaOutput(row *model.TaskMediaOutput) error {
+	return r.writeLeasedOutput(row, map[string]any{"lease_expires_at": time.Now().Add(MediaOutputLease)})
+}
+
 func (r *Repository) ClaimMediaOutput(owner string, now time.Time) (*model.TaskMediaOutput, error) {
 	return r.ClaimMediaOutputKind(owner, now, "")
 }
@@ -57,7 +63,7 @@ func (r *Repository) ClaimMediaOutputKind(owner string, now time.Time, kind stri
 	if result.Error != nil || result.RowsAffected == 0 {
 		return nil, result.Error
 	}
-	expires := now.Add(20 * time.Minute)
+	expires := now.Add(MediaOutputLease)
 	result = due().Where("task_id=? AND output_index=? AND state=? AND attempts=?", row.TaskID, row.OutputIndex, row.State, row.Attempts).Updates(map[string]any{"lease_owner": owner, "lease_expires_at": expires, "attempts": row.Attempts + 1})
 	if result.Error != nil || result.RowsAffected == 0 {
 		return nil, result.Error

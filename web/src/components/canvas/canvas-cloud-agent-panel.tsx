@@ -2296,7 +2296,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
             return;
         }
         const existing = draftAttachmentsRef.current;
-        const maxBytes = Math.max(1, useUserStore.getState().runtimeLimits.resourceUploadMB || 50) * 1024 * 1024;
+        const maxBytes = useUserStore.getState().runtimeLimits.resourceUploadMB * 1024 * 1024;
         const check = checkAgentAttachmentFiles(files, { existingCount: existing.length, existingKeys: new Set(existing.flatMap((item) => (item.fileKey ? [item.fileKey] : []))), maxBytes });
         if (check.problems.length) void appMessage.warning(check.problems.join("；"));
         if (!check.accepted.length) return;

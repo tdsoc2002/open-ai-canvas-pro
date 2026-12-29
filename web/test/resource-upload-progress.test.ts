@@ -168,6 +168,32 @@ test.each(["init", "chunk", "complete", "forbidden", "oversize", "cancel", "exis
     }
 });
 
+test.each(["offline", "busy", "conflict", "poll"])("分片可续传或保存结果未确认时保留会话 (%s)", async (mode) => {
+    const adapter = apiClient.defaults.adapter;
+    const calls: string[] = [];
+    const size = 51 << 20;
+    try {
+        apiClient.defaults.adapter = async (config) => {
+            const step = config.url!.split("/").at(-1)!;
+            calls.push(step);
+            let data: unknown;
+            if (step === "uploads") data = { uploadId: "session", chunkSize: size, chunkCount: 1 };
+            else if (step === "0") {
+                if (mode === "offline") throw new ApiError("offline", { retryAfterMs: 1 });
+                if (mode === "busy") throw new ApiError("busy", { status: 503, retryAfterMs: 1 });
+                if (mode === "conflict") throw new ApiError("正在保存", { status: 409 });
+                data = { index: 0 };
+            } else if (step === "complete") data = { transferId: "job" };
+            else throw new ApiError("forbidden", { status: 403 });
+            return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data } };
+        };
+        await expect(uploadResourceFile(new Blob([new Uint8Array(size)]), "file")).rejects.toMatchObject({ permanent: mode === "conflict" || mode === "poll" });
+        expect(calls).toEqual(mode === "poll" ? ["uploads", "0", "complete", "job"] : mode === "conflict" ? ["uploads", "0"] : ["uploads", "0", "0"]);
+    } finally {
+        apiClient.defaults.adapter = adapter;
+    }
+});
+
 test("传输结束不吞掉服务端保存错误", async () => {
     const adapter = apiClient.defaults.adapter;
     try {

@@ -94,12 +94,29 @@ func TestProtocolVideoArchiveParallelRangesAndFallback(t *testing.T) {
 	}
 }
 
-func TestProtocolVideoArchiveRejectsOversizeBeforeReading(t *testing.T) {
+func TestProtocolVideoRangeAcceptsLargeResultWithinCapacity(t *testing.T) {
+	const size int64 = 513 << 20
+	recorder := httptest.NewRecorder()
+	recorder.Header().Set("Content-Range", fmt.Sprintf("bytes 0-0/%d", size))
+	recorder.Header().Set("ETag", `"large-video"`)
+	recorder.WriteHeader(http.StatusPartialContent)
+	_, _ = recorder.Write([]byte{0})
+	response := recorder.Result()
+	defer response.Body.Close()
+	response.Request = httptest.NewRequest(http.MethodGet, "/content", nil)
+	resume, err := probeProtocolVideoRange(response, size)
+	if err != nil || resume.Size != size {
+		t.Fatalf("large video probe: size=%d error=%v", resume.Size, err)
+	}
+}
+
+func TestProtocolVideoArchiveRejectsOverCapacityBeforeReading(t *testing.T) {
 	allowLoopbackProviderTest(t)
 	for _, status := range []int{http.StatusOK, http.StatusPartialContent} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			s, _ := newMediaRecoveryTestService(t)
-			const size = maxProtocolVideoArchiveBytes + 1
+			const capacity int64 = 1 << 20
+			const size = capacity + 1
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "video/mp4")
 				if status == http.StatusPartialContent {
@@ -112,9 +129,10 @@ func TestProtocolVideoArchiveRejectsOversizeBeforeReading(t *testing.T) {
 			}))
 			defer server.Close()
 			path := s.mediaTempPath("result-video-too-large")
-			_, err := s.fetchProtocolVideoArchive(context.Background(), "media-user", providerConfig{BaseURL: server.URL}, protocol.RequestSpec{Method: http.MethodGet, Path: "/content"}, path, 0)
-			if !errors.Is(err, errProtocolVideoArchiveSize) {
-				t.Fatalf("expected the video archive limit error, got %v", err)
+			_, err := s.fetchProtocolVideoArchive(context.Background(), "media-user", providerConfig{BaseURL: server.URL}, protocol.RequestSpec{Method: http.MethodGet, Path: "/content"}, path, capacity)
+			var appErr *AppError
+			if !errors.As(err, &appErr) || appErr.Reason != ReasonStorageCapacity {
+				t.Fatalf("expected a storage capacity error, got %v", err)
 			}
 			if _, err := os.Stat(path + ".part"); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("oversize download created a staging file: %v", err)

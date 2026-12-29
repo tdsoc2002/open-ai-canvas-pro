@@ -4713,12 +4713,79 @@ paths:
         '200':
           description: data.usage 包含 usedBytes（已落盘原件按物理对象去重）、reservedBytes（未到期分片预留）、totalBytes、baseBytes、purchasedBytes、overLimit、readOnly 和相应时间。预留从可用容量中扣除，不触发超额或只读。
         '401': { $ref: '#/components/responses/Error' }
+  /resources/import:
+    servers: *workspaceContentServers
+    post:
+      tags: [resources]
+      summary: 下载远程文件并保存到当前空间
+      parameters:
+        - { in: query, name: async, schema: { type: integer, enum: [1] } }
+        - { in: header, name: X-Idempotency-Key, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+                kind: { type: string }
+                width: { type: integer }
+                height: { type: integer }
+                durationMs: { type: integer, format: int64 }
+      responses:
+        '200': { description: 返回 data.resource 或 data.transferId }
+  /resources/transfers/{transfer}:
+    servers: *workspaceContentServers
+    parameters:
+      - { in: path, name: transfer, required: true, schema: { type: string } }
+    get:
+      tags: [resources]
+      summary: 查询当前空间的传输结果
+      responses:
+        '200': { description: 处理中返回 transferId、downloadedBytes 和 uploadReadBytes，成功返回 resource 或播放副本的 access }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [resources]
+      summary: 请求取消当前空间的传输
+      responses:
+        '200': { description: 返回当前作业状态，已提交的资源不会删除 }
+        '404': { $ref: '#/components/responses/Error' }
+  /admin/api-logs/{id}/recover-url:
+    post:
+      tags: [admin]
+      summary: 管理员从 URL 恢复原视频任务
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: query, name: async, schema: { type: integer, enum: [1] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+                providerRequestId: { type: string }
+      responses:
+        '200': { description: 返回恢复结果或 data.transferId }
+  /admin/media-transfers/{transfer}:
+    get:
+      tags: [admin]
+      summary: 管理员查询本人发起的恢复作业
+      parameters:
+        - { in: path, name: transfer, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 处理中返回 transferId、downloadedBytes 和 uploadReadBytes，成功返回原接口结果 }
+        '404': { $ref: '#/components/responses/Error' }
   /resources/uploads:
     servers: *workspaceContentServers
     post:
       tags: [resources]
       summary: 预留额度并建立分片上传会话
-      description: 需要同一实例处理初始化重试和后续分片。有效期 90 分钟，每个空间最多 32 个有效会话。同一空间、同一幂等标识复用有效会话，已完成时返回原件。相同标识传入不同大小返回 409。
+      description: 需要同一实例处理初始化重试和后续分片。成功写入新分片时续期 90 分钟，每个空间最多 32 个有效会话。同一空间、同一幂等标识复用有效会话，已完成时返回原件。相同标识传入不同大小返回 409。
       requestBody:
         required: true
         content:
@@ -4735,7 +4802,7 @@ paths:
                 durationMs: { type: integer, format: int64 }
                 idempotencyKey: { type: string }
       responses:
-        '200': { description: 'data 含 uploadId、chunkSize、chunkCount，或已完成的 resource' }
+        '200': { description: 'data 含 uploadId、chunkSize、chunkCount、received（按序号索引的 SHA-256 十六进制摘要），或已完成的 resource' }
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
@@ -4764,14 +4831,15 @@ paths:
       - { in: path, name: id, required: true, schema: { type: string } }
     post:
       tags: [resources]
-      summary: 合并分片或重放已成功的合并
+      summary: 确认所有分片并保存原件或重放已成功的保存
       parameters:
+        - { in: query, name: async, schema: { type: integer, enum: [1] }, description: 返回可轮询的 transferId }
         - in: header
           name: X-Idempotency-Key
           description: 与创建时的 idempotencyKey 一致，回执丢失时用于查询当前空间已完成的原件
           schema: { type: string }
       responses:
-        '200': { description: data.resource 为已保存的原件 }
+        '200': { description: data.resource 为已保存的原件，异步处理时返回 data.transferId }
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -4835,8 +4903,9 @@ paths:
     post:
       tags: [resources]
       summary: 生成或取得当前工作区视频的静态 JPEG 封面
-      description: 只接受当前工作区已就绪的视频资源 ID，幂等返回小图资源，不转发或重新上传原视频。
+      description: 只接受当前工作区已就绪的视频资源 ID。同步返回 data.resource，异步返回 data.transferId 供资源传输接口查询。
       parameters:
+        - { in: query, name: async, schema: { type: integer, enum: [1] }, description: 异步生成封面 }
         - in: path
           name: id
           required: true
@@ -4881,8 +4950,9 @@ paths:
     post:
       tags: [resources]
       summary: 准备或复用浏览器兼容的 MP4 播放副本
-      description: 只接受当前工作区的就绪视频，源文件上限 256 MiB。返回 data.access，原件继续用于下载。
+      description: 只接受当前工作区的就绪视频。同步返回 data.access，异步返回 data.transferId 供资源传输接口查询。下载使用原件。
       parameters:
+        - { in: query, name: async, schema: { type: integer, enum: [1] }, description: 异步生成播放副本 }
         - in: path
           name: id
           required: true

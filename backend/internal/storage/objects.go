@@ -360,8 +360,29 @@ func PutCOSObject(setting Settings, objectKey string, mimeType string, size int6
 	return putCOSObject(context.Background(), setting, objectKey, mimeType, size, body)
 }
 
-func putCOSObject(ctx context.Context, setting Settings, objectKey string, mimeType string, size int64, body io.Reader) (string, error) {
+// COSTransferTimeout 在基础超时上按 1 MiB/s 预留整份文件的传输时间。
+func (setting Settings) COSTransferTimeout(size int64) time.Duration {
+	timeout := transferTimeout(setting)
+	if size <= 0 {
+		return timeout
+	}
+	return timeout + time.Duration(1+(size-1)/(1<<20))*time.Second
+}
+
+func putCOSObject(ctx context.Context, setting Settings, objectKey string, mimeType string, size int64, body io.Reader) (etag string, err error) {
+	defer func() {
+		if err != nil {
+			uploadErr := &COSUploadError{cause: err}
+			status := http.StatusBadGateway
+			if code := ClassifyError(err).Code; code == "Timeout" || code == "RequestTimeout" {
+				status = http.StatusGatewayTimeout
+			}
+			err = kernel.WrapAppError(status, uploadErr.Error(), uploadErr)
+		}
+	}()
 	setting = NormalizeSettings(setting)
+	ctx, cancel := context.WithTimeout(ctx, setting.COSTransferTimeout(size))
+	defer cancel()
 	client, err := NewCOSClient(setting, transferTimeout(setting))
 	if err != nil {
 		return "", err
@@ -369,12 +390,72 @@ func putCOSObject(ctx context.Context, setting Settings, objectKey string, mimeT
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}
+	if size > cosUploadPartSize {
+		return uploadCOSParts(ctx, client, objectKey, mimeType, size, body)
+	}
 	options := &cos.ObjectPutOptions{ObjectPutHeaderOptions: &cos.ObjectPutHeaderOptions{ContentType: mimeType, ContentLength: size}}
 	resp, err := client.Object.Put(ctx, objectKey, body, options)
 	if err != nil {
-		return "", fmt.Errorf("COS 上传失败：%w", err)
+		return "", err
 	}
 	return strings.Trim(resp.Header.Get("ETag"), `"`), nil
+}
+
+const cosUploadPartSize int64 = 8 << 20
+
+func uploadCOSParts(ctx context.Context, client *cos.Client, key, mimeType string, size int64, body io.Reader) (etag string, err error) {
+	// COS 单个对象最多 10000 片。文件使用独立的可回读分片，SDK 重试时无需缓存整个文件。
+	partSize := max(cosUploadPartSize, 1+(size-1)/10000)
+	source, seekable := body.(interface {
+		io.ReaderAt
+		io.Seeker
+	})
+	var start int64
+	if seekable {
+		start, err = source.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return "", err
+		}
+	}
+	upload, _, err := client.Object.InitiateMultipartUpload(ctx, key, &cos.InitiateMultipartUploadOptions{
+		ObjectPutHeaderOptions: &cos.ObjectPutHeaderOptions{ContentType: mimeType},
+	})
+	if err != nil {
+		return "", fmt.Errorf("COS 初始化分片上传失败：%w", err)
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if _, abortErr := client.Object.AbortMultipartUpload(cleanup, key, upload.UploadID); abortErr != nil {
+			err = errors.Join(err, fmt.Errorf("COS 清理未完成分片失败：%w", abortErr))
+		}
+	}()
+	var complete cos.CompleteMultipartUploadOptions
+	for offset := int64(0); offset < size; offset += partSize {
+		length := min(partSize, size-offset)
+		part := io.LimitReader(body, length)
+		if seekable {
+			part = io.NewSectionReader(source, start+offset, length)
+		}
+		number := len(complete.Parts) + 1
+		resp, err := client.Object.UploadPart(ctx, key, upload.UploadID, number, part, &cos.ObjectUploadPartOptions{ContentLength: length})
+		if err != nil {
+			return "", fmt.Errorf("COS 上传第 %d 片失败：%w", number, err)
+		}
+		tag := resp.Header.Get("ETag")
+		if tag == "" {
+			return "", fmt.Errorf("COS 第 %d 片缺少 ETag", number)
+		}
+		complete.Parts = append(complete.Parts, cos.Object{PartNumber: number, ETag: tag})
+	}
+	result, _, err := client.Object.CompleteMultipartUpload(ctx, key, upload.UploadID, &complete)
+	if err != nil {
+		return "", fmt.Errorf("COS 合并分片失败：%w", err)
+	}
+	return strings.Trim(result.ETag, `"`), nil
 }
 
 func PutQiniuObject(setting Settings, objectKey string, mimeType string, size int64, body io.Reader) (string, error) {

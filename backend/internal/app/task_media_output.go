@@ -74,7 +74,10 @@ func (s *Service) processDueMediaOutputs(ctx context.Context, kind string) error
 }
 
 func (s *Service) runMediaOutput(ctx context.Context, row *model.TaskMediaOutput) error {
-	ctx, cancel := context.WithTimeout(ctx, 18*time.Minute)
+	lease := *row
+	ctx, cancel := withMediaLease(ctx, repository.MediaOutputLease, func() error {
+		return s.repo.RenewMediaOutput(&lease)
+	})
 	defer cancel()
 	err := s.processMediaOutput(ctx, row)
 	if errors.Is(err, errMediaRecoveryBusy) {
@@ -187,7 +190,7 @@ func (s *Service) processMediaOutput(ctx context.Context, row *model.TaskMediaOu
 		if err != nil {
 			return err
 		}
-		resource, _, err = s.storeTaskMediaFile(task, index, path, mime, "image", resource, taskMediaStorageOptions{allowLocalFallback: true})
+		resource, _, err = s.storeTaskMediaFile(task, index, path, mime, "image", resource, taskMediaStorageOptions{ctx: ctx, allowLocalFallback: true})
 		if err != nil {
 			return err
 		}
@@ -196,7 +199,7 @@ func (s *Service) processMediaOutput(ctx context.Context, row *model.TaskMediaOu
 		return repository.ErrTaskStateConflict
 	}
 	item := &cp.Items[index]
-	if err := s.verifyArchivedBytes(resource, row.Digest); err != nil {
+	if err := s.verifyArchivedBytesContext(ctx, resource, row.Digest); err != nil {
 		item.TempName, item.SHA256 = row.StagedName, row.Digest
 		if rescueErr := s.rescueUnreadableUpload(task, cp, index, resource, err); rescueErr != nil {
 			return rescueErr

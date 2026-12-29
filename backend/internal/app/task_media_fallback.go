@@ -31,6 +31,7 @@ const (
 )
 
 var errStorageCircuitOpen = errors.New("对象存储连续写入失败，已暂停直传")
+var errFallbackDiskSpace = fmt.Errorf("服务器磁盘空间不足，保存到本地后需保留至少 %d GiB 可用空间", localFallbackMinFreeBytes>>30)
 
 // generatedUploadBudget 限制作品直传对象存储的总时长（含 SDK 内部重试），
 // 超时后转本地兜底，避免用户长时间停在“正在保存”。
@@ -119,9 +120,16 @@ func (s *Service) localFallbackRefusal(resource *model.Resource) error {
 	if used+resource.Size > localFallbackBudgetBytes {
 		return fmt.Errorf("本地兜底空间已用 %d 字节，超过上限", used)
 	}
-	disk := collectSystemDisk(s.dataDir)
-	if !disk.Available || !disk.Writable || int64(disk.FreeBytes)-resource.Size < localFallbackMinFreeBytes {
-		return errors.New("数据盘剩余空间不足，不做本地兜底")
+	probe := s.fallbackDisk
+	if probe == nil {
+		probe = collectSystemDisk
+	}
+	disk := probe(s.dataDir)
+	if !disk.Available || !disk.Writable {
+		return errors.New("数据盘不可用或不可写，不做本地兜底")
+	}
+	if int64(disk.FreeBytes)-resource.Size < localFallbackMinFreeBytes {
+		return errFallbackDiskSpace
 	}
 	return nil
 }
@@ -169,14 +177,15 @@ func (s *Service) fallbackTaskMediaToLocal(task *model.Task, resource *model.Res
 
 // taskMediaObjectWriter 是生成作品的对象写入器：平台存储可兜底时限时直传，失败或熔断
 // 时改存本地。*fallbackCause 记录触发兜底的存储错误，供调用方写请求日志。
-func (s *Service) taskMediaObjectWriter(task *model.Task, stagedPath string, fallbackCause *error) func(*model.Resource, ossSettingValue, io.Reader) (string, error) {
+func (s *Service) taskMediaObjectWriter(parent context.Context, task *model.Task, stagedPath string, fallbackCause *error) func(*model.Resource, ossSettingValue, io.Reader) (string, error) {
 	return func(resource *model.Resource, setting ossSettingValue, body io.Reader) (string, error) {
+		body = trackMediaRead(parent, body)
 		if resource.Provider == "local" {
 			return "", writeLocalResourceObject(filepath.Join(s.dataDir, "resources", filepath.FromSlash(resource.ObjectKey)), body)
 		}
 		refusal := s.localFallbackRefusal(resource)
 		key := storageBreakerKey(resource)
-		ctx := context.Background()
+		ctx := parent
 		if refusal == nil {
 			if mediaStorageBreaker.isOpen(key) {
 				if err := s.fallbackTaskMediaToLocal(task, resource, stagedPath, errStorageCircuitOpen); err != nil {
@@ -185,17 +194,26 @@ func (s *Service) taskMediaObjectWriter(task *model.Task, stagedPath string, fal
 				*fallbackCause = errStorageCircuitOpen
 				return "", nil
 			}
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, generatedUploadBudget(resource.Size))
-			defer cancel()
+			// COS 已分别限制每片请求和整个上传，避免额外的固定上限截断大文件。
+			if resource.Provider != tencentCOSProvider {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, generatedUploadBudget(resource.Size))
+				defer cancel()
+			}
 		}
 		etag, err := putOSSObjectContext(ctx, s.storageSettingWithRuntimePolicy(setting), resource.ObjectKey, resource.MimeType, resource.Size, body)
+		if parent.Err() != nil {
+			return "", context.Cause(parent)
+		}
 		mediaStorageBreaker.record(key, err)
 		if err == nil {
 			return etag, nil
 		}
 		if refusal != nil {
 			_ = s.log(task.UserID, task.ID, "warn", "对象存储写入失败，未做本地兜底", refusal.Error())
+			if errors.Is(refusal, errFallbackDiskSpace) {
+				return "", errors.Join(err, refusal)
+			}
 			return "", err
 		}
 		if fallbackErr := s.fallbackTaskMediaToLocal(task, resource, stagedPath, err); fallbackErr != nil {
@@ -209,7 +227,13 @@ func (s *Service) taskMediaObjectWriter(task *model.Task, stagedPath string, fal
 // 对象已占用配额，回读失败时只切换同一资源的位置，不重复创建或计费。
 func (s *Service) rescueUnreadableUpload(task *model.Task, cp *mediaCheckpoint, index int, remote *model.Resource, cause error) error {
 	item := cp.Items[index]
-	if item.TempName == "" || item.SHA256 == "" || remote.UploadKey == nil || *remote.UploadKey != *mediaUploadKey(task.ID, index) || (cp.VideoResultTaskID != "" && !cp.StandardVideo) || s.localFallbackRefusal(remote) != nil {
+	if item.TempName == "" || item.SHA256 == "" || remote.UploadKey == nil || *remote.UploadKey != *mediaUploadKey(task.ID, index) || (cp.VideoResultTaskID != "" && !cp.StandardVideo) {
+		return cause
+	}
+	if refusal := s.localFallbackRefusal(remote); refusal != nil {
+		if errors.Is(refusal, errFallbackDiskSpace) {
+			return errors.Join(cause, refusal)
+		}
 		return cause
 	}
 	path := s.mediaTempPath(item.TempName)

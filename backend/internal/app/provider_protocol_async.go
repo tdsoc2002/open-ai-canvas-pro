@@ -131,6 +131,9 @@ func withProtocolHTTPReceipt(ctx context.Context, receipt *protocolHTTPReceipt) 
 }
 
 func submitProtocolMediaTask(ctx context.Context, input canvasGenerationInput, adapter protocol.Adapter, request protocol.GenerationRequest, spec protocol.RequestSpec) (protocol.CreateResult, error) {
+	if format, ok := adapter.(interface{ StreamsJSONAudio() bool }); ok && format.StreamsJSONAudio() {
+		ctx = context.WithValue(ctx, streamedAudioKey{}, true)
+	}
 	receipt := protocolHTTPReceipt{protocolID: adapter.Metadata().ID, parse: func(body []byte) (protocol.CreateResult, error) {
 		if parser, ok := adapter.(protocol.RequestAwareCreateParser); ok {
 			return parser.ParseCreateWithRequest(ctx, request, body)

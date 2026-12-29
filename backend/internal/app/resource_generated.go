@@ -16,10 +16,13 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"yingce/backend/internal/model"
 )
 
 func localObjectKey(userID string, kind string, fileName string, mimeType string, now time.Time) string {
@@ -84,27 +87,14 @@ func (s *Service) persistGeneratedMediaValueMode(userID string, value interface{
 				duration := int64(intValue(item["durationMs"]))
 				if kind == "audio" {
 					// Keep display metadata when measuring fails. Billing verifies the original independently.
-					if measured, err := measureAudioReader(bytes.NewReader(data), int64(len(data))); err == nil && measured > 0 {
+					if measured, err := measureAudioReader(context.Background(), bytes.NewReader(data), int64(len(data))); err == nil && measured > 0 {
 						duration = measured
 						item["durationMs"] = duration
 					}
 				}
-				quotaDay := ""
-				if enforceQuota {
-					quotaDay, err = s.reserveGeneratedResourceQuota(userID, int64(len(data)))
-					if err != nil {
-						return nil, err
-					}
-				}
-				resource, _, err := s.storeResource(userID, kind, "generated."+extensionFromMimeType(mimeType), mimeType, int64(len(data)), width, height, duration, bytes.NewReader(data), nil, false)
+				resource, err := s.storeGeneratedFile(context.Background(), userID, kind, mimeType, int64(len(data)), width, height, duration, bytes.NewReader(data), enforceQuota)
 				if err != nil {
-					if enforceQuota {
-						s.releaseUserUploadQuota(userID, quotaDay, int64(len(data)))
-					}
-					return nil, fmt.Errorf("生成内容写入资源存储失败：%w", err)
-				}
-				if enforceQuota {
-					s.commitUserUploadQuota(userID, int64(len(data)))
+					return nil, err
 				}
 				resourceURL := resourceFileURL(resource.ID)
 				for _, key := range []string{"dataUrl", "content", "url", "coverUrl"} {
@@ -172,74 +162,96 @@ func intValue(value interface{}) int {
 	}
 }
 
-type remoteResourcePayload struct {
-	url      string
-	endpoint string
-	fileName string
-	mimeType string
-	data     []byte
+func (s *Service) storeGeneratedFile(ctx context.Context, userID, kind, mimeType string, size int64, width, height int, duration int64, body io.Reader, enforceQuota bool) (*model.Resource, error) {
+	var day string
+	var err error
+	if enforceQuota {
+		day, err = s.reserveGeneratedResourceQuota(userID, size)
+		if err != nil {
+			return nil, err
+		}
+	}
+	write := func(resource *model.Resource, setting ossSettingValue, reader io.Reader) (string, error) {
+		return s.storeResourceObjectContext(ctx, resource, setting, reader)
+	}
+	resource, _, err := s.storeResourceWithWriter(userID, kind, "generated."+extensionFromMimeType(mimeType), mimeType, size, width, height, duration, body, nil, false, write)
+	if err != nil {
+		if enforceQuota {
+			s.releaseUserUploadQuota(userID, day, size)
+		}
+		return nil, fmt.Errorf("生成内容写入资源存储失败：%w", err)
+	}
+	if enforceQuota {
+		s.commitUserUploadQuota(userID, size)
+	}
+	return resource, nil
 }
 
-func downloadRemoteResource(rawURL string, maxBytes int64) (remoteResourcePayload, error) {
-	_ = maxBytes
+type remoteResourcePayload struct {
+	file     *os.File
+	fileName string
+	mimeType string
+	size     int64
+}
+
+func (p remoteResourcePayload) close() {
+	_ = p.file.Close()
+	_ = os.Remove(p.file.Name())
+}
+
+func (s *Service) downloadRemoteResource(ctx context.Context, rawURL string, maxBytes int64) (remoteResourcePayload, error) {
 	parsed, err := validateRemoteResourceURL(rawURL)
 	if err != nil {
 		return remoteResourcePayload{}, err
 	}
-	client := OutboundHTTPClient(3 * time.Minute)
-	req, err := http.NewRequest(http.MethodGet, parsed.String(), nil)
+	downloadCtx, stall, stop := taskMediaDownloadContext(ctx)
+	defer stop()
+	req, err := http.NewRequestWithContext(downloadCtx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return remoteResourcePayload{}, err
 	}
-	resp, err := client.Do(req)
+	resp, err := OutboundHTTPClient(0).Do(req)
 	if err != nil {
-		// 把下载层网络错误统一映射为可公开的 502/504 文案，避免在恢复接口上被 failService
-		// 折叠成通用的“系统处理失败”。同时保留真实原因在 Cause 里供诊断日志追踪。
-		if errors.Is(err, context.DeadlineExceeded) {
-			return remoteResourcePayload{}, WrapAppError(http.StatusGatewayTimeout, "远程资源下载超时，请检查地址是否可访问或稍后重试", err)
-		}
-		return remoteResourcePayload{}, WrapAppError(http.StatusBadGateway, "远程资源下载失败，请检查地址是否可访问", err)
+		return remoteResourcePayload{}, remoteResourceDownloadError(downloadCtx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return remoteResourcePayload{}, WrapAppError(http.StatusBadGateway, fmt.Sprintf("远程资源下载失败：%s", resp.Status), nil)
+		return remoteResourcePayload{}, WrapAppError(http.StatusBadGateway, fmt.Sprintf("远程资源下载失败：HTTP %d", resp.StatusCode), nil)
 	}
-	data, err := io.ReadAll(resp.Body)
+	name, mimeType, size, err := s.stageMediaResponse(resp, "", stall, maxBytes)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return remoteResourcePayload{}, WrapAppError(http.StatusGatewayTimeout, "远程资源下载超时，请检查地址是否可访问或稍后重试", err)
-		}
-		return remoteResourcePayload{}, WrapAppError(http.StatusBadGateway, "远程资源读取失败，请检查地址是否可访问", err)
+		return remoteResourcePayload{}, remoteResourceDownloadError(downloadCtx, err)
 	}
-	mimeType := strings.TrimSpace(resp.Header.Get("Content-Type"))
-	if idx := strings.Index(mimeType, ";"); idx >= 0 {
-		mimeType = strings.TrimSpace(mimeType[:idx])
-	}
-	if mimeType == "" || mimeType == "application/octet-stream" {
-		mimeType = http.DetectContentType(data)
+	file, err := os.Open(s.mediaTempPath(name))
+	if err != nil {
+		_ = os.Remove(s.mediaTempPath(name))
+		return remoteResourcePayload{}, err
 	}
 	fileName := path.Base(parsed.Path)
 	if fileName == "" || fileName == "." || !strings.Contains(fileName, ".") {
 		fileName = "resource." + extensionFromMimeType(mimeType)
 	}
-	return remoteResourcePayload{url: parsed.String(), endpoint: parsed.Host, fileName: fileName, mimeType: mimeType, data: data}, nil
+	return remoteResourcePayload{file: file, fileName: fileName, mimeType: mimeType, size: size}, nil
 }
 
-func openRemoteResource(rawURL string) (io.ReadCloser, error) {
-	parsed, err := validateRemoteResourceURL(rawURL)
-	if err != nil {
-		return nil, err
+func remoteResourceDownloadError(ctx context.Context, err error) error {
+	err = mediaDownloadError(ctx, err)
+	var appErr *AppError
+	var fileErr *os.PathError
+	switch {
+	case errors.As(err, &appErr):
+		return appErr
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case errors.Is(err, context.DeadlineExceeded):
+		return WrapAppError(http.StatusGatewayTimeout, "远程资源下载超时，请检查地址是否可访问或稍后重试", err)
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return WrapAppError(http.StatusBadGateway, "远程文件下载不完整，请重新导入", err)
+	case errors.As(err, &fileErr):
+		return WrapAppError(http.StatusInternalServerError, "远程资源暂存失败，请检查服务器存储空间", err)
+	default:
+		return WrapAppError(http.StatusBadGateway, "远程资源下载失败，请检查地址是否可访问", err)
 	}
-	client := OutboundHTTPClient(90 * time.Second)
-	resp, err := client.Get(parsed.String())
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		defer resp.Body.Close()
-		return nil, fmt.Errorf("远程资源读取失败：%s", resp.Status)
-	}
-	return resp.Body, nil
 }
 
 func validateRemoteResourceURL(rawURL string) (*url.URL, error) {

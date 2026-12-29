@@ -76,6 +76,26 @@ func (r *Repository) ReserveUploadSession(reservation *model.UploadReservation, 
 	})
 }
 
+func (r *Repository) UploadSessionActive(id string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.UploadReservation{}).Where("id = ? AND expires_at > ?", id, time.Now()).Count(&count).Error
+	return count != 0, err
+}
+
+func (r *Repository) RenewUploadSession(userID, id string, expires time.Time) error {
+	now := time.Now()
+	result := r.db.Model(&model.UploadReservation{}).
+		Where("id = ? AND user_id = ? AND expires_at > ?", id, userID, now).
+		UpdateColumn("expires_at", expires)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrUploadReservationExpired
+	}
+	return nil
+}
+
 func (r *Repository) ReleaseUploadSession(userID, id string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockUploadStorage(tx, userID); err != nil {
