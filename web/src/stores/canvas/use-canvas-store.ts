@@ -2,8 +2,10 @@ import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 
 import { nanoid } from "nanoid";
+import { openDB } from "idb";
 import { migrateCanvasNodeModel } from "@/lib/canvas/migrate-canvas-node-model";
 import { sameCanvasContent } from "@/lib/canvas/canvas-content";
+import { saveCanvasRecoveryCopyLocked } from "@/lib/canvas/sync-recovery";
 import { deliveredMedia } from "@/lib/canvas/canvas-persistent-nodes";
 import { canvasAppearanceForPreset, DEFAULT_CANVAS_BACKGROUND_MODE, NEW_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, readCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { parseCanvasStorageDocument, rebaseCanvasProjects, serializeCanvasStorageDocument, type CanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
@@ -141,7 +143,7 @@ function createCanvasPersistenceJournal(scope: string, name: string, previous: C
         const base = before.get(id);
         const project = after.get(id);
         if (base === project) continue;
-        // 本地合并会清空云端摘要，收到回执后才补齐。它本身不产生需要恢复的编辑。
+        // 仅补齐云端摘要不产生需要恢复的编辑。
         if (!base || !project || !samePersistenceValue({ ...base, remoteContentHash: project.remoteContentHash }, project)) changed.add(id);
     }
     return {
@@ -223,15 +225,23 @@ function applyCanvasPersistenceJournal(document: CanvasStorageDocument, journal:
     return rebaseCanvasProjects({ document, baseProjects: journal.baseProjects, localProjects: journal.projects, baseRevision: journal.baseRevision });
 }
 
-async function preserveLocalRebaseConflicts(scope: string, projects: CanvasProject[], conflicts: ReturnType<typeof rebaseCanvasProjects>["conflicts"]) {
-    if (!conflicts.length || getActiveUserScope() !== scope) return;
+async function preserveLocalRebaseConflicts(scope: string, projects: CanvasProject[], durable: CanvasStorageDocument, { conflicts, document }: ReturnType<typeof rebaseCanvasProjects>) {
+    if (!conflicts.length) return;
     const ids = new Set(conflicts.map((conflict) => conflict.projectId || conflict.id));
-    for (const project of projects.filter((item) => ids.has(item.id))) {
-        useSyncProgressStore.getState().setProjectProgress(project.id, {
+    const storage = localForageStorageForScope(scope);
+    const merged = new Map(document.state.projects.map((project) => [project.id, project]));
+    for (const id of ids) {
+        let recoverySavedAt: string | undefined;
+        for (const project of [durable.state.projects.find((item) => item.id === id), projects.find((item) => item.id === id)]) {
+            if (project && !sameCanvasContent(project, merged.get(id))) recoverySavedAt = await saveCanvasRecoveryCopyLocked(storage, project);
+        }
+        if (getActiveUserScope() !== scope) continue;
+        useSyncProgressStore.getState().setProjectProgress(id, {
+            ...(recoverySavedAt ? { recoverySavedAt } : {}),
             phase: "pending",
             pendingChanges: 1,
             errorKind: "conflict",
-            message: "其他标签页也修改了此画布，未确认操作会按字段重放",
+            message: recoverySavedAt ? "其他窗口也修改了画布，未合并的内容已保留到本地副本" : "其他窗口也修改了画布，正在核对云端版本",
         });
     }
 }
@@ -309,10 +319,36 @@ function warnMissingCrossRealmCanvasStorageLock() {
     console.warn("当前页面非安全上下文，画布生成持久化已降级为单标签互斥；多标签同时保存可能冲突。建议改用 HTTPS 或 localhost。");
 }
 
+// 局域网 HTTP 下没有 Web Locks。用独立库的读写事务排队，避免锁住 localforage 自己的写事务。
+async function withIndexedDbCanvasLock<T>(operation: () => Promise<T>) {
+    const db = await openDB("yingce-canvas-writers", 1, {
+        upgrade: (database) => database.createObjectStore("writers"),
+    });
+    try {
+        const transaction = db.transaction("writers", "readwrite");
+        let active = true;
+        // IndexedDB 没有待处理请求就会自动提交。仅在本地读改写期间维持事务。
+        const hold = async () => {
+            while (active) await transaction.store.get("canvas");
+        };
+        await transaction.store.get("canvas");
+        const held = hold();
+        try {
+            return await operation();
+        } finally {
+            active = false;
+            await Promise.all([held, transaction.done]);
+        }
+    } finally {
+        db.close();
+    }
+}
+
 function runWithBrowserCanvasStorageLock<T>(scope: string, operation: () => Promise<T>, options: CanvasStorageLockOptions) {
     const locks = typeof window !== "undefined" && typeof navigator !== "undefined" ? (navigator.locks as AsyncCanvasStorageLock | undefined) : undefined;
     const lockName = `${CANVAS_STORAGE_LOCK_PREFIX}${scope}`;
     if (locks) return locks.request(lockName, operation);
+    if (typeof indexedDB !== "undefined") return withIndexedDbCanvasLock(operation);
     // 外层 withCanvasStorePersistenceLock 已有进程内串行；无 Web Locks 时允许单标签继续。
     if (options.requireCrossRealmLock && typeof window !== "undefined" && typeof document !== "undefined") {
         warnMissingCrossRealmCanvasStorageLock();
@@ -388,7 +424,7 @@ export async function commitPendingCanvasStorePersistenceLocked(scope: string) {
             localProjects: queued.state.projects,
             baseRevision: queued.baseRevision,
         });
-        await preserveLocalRebaseConflicts(scope, queued.state.projects, rebased.conflicts);
+        await preserveLocalRebaseConflicts(scope, queued.state.projects, durable, rebased);
         const savedAt = new Date().toISOString();
         const savedDocument = { ...rebased.document, savedAt, journalTokens: { ...durable.journalTokens, [canvasJournalWriterId]: queued.token } };
         await storage.setItem(queued.name, serializeCanvasStorageDocument(savedDocument));
@@ -436,8 +472,7 @@ export function rebasePendingCanvasStorePersistenceAfterGenerationCommitLocked(s
     const queued = queuedCanvasPersists.get(scope);
     if (!queued) return;
     const latestMemory = canvasMemoryStates.get(scope)?.projects ?? queued.state.projects;
-    // Dedicated commit 已确认 generation stamp；用同 scope 最新内存重新投影队列，避免同节点普通编辑被旧 durable 快照替换。
-    queued.baseProjects = committed.state.projects;
+    // 生成提交只改变持久化结果，不能把其他窗口的内容当成本窗口已经读过的基线。
     queued.baseRevision = committed.storageRevision;
     queued.state = ordinaryCanvasPersistenceState(scope, { projects: latestMemory }, committed.state.projects);
 }
@@ -449,6 +484,19 @@ export function withCanvasStorePersistenceSuppressed<T>(operation: () => T) {
     } finally {
         suppressCanvasStorePersistence -= 1;
     }
+}
+
+export function publishCanvasGenerationProject(scope: string, project: CanvasProject, durable: CanvasProject | undefined) {
+    if (getActiveUserScope() !== scope) return;
+    const publish = () => useCanvasStore.setState((state) => ({ projects: state.projects.map((item) => (item.id === project.id ? project : item)) }));
+    if (durable && sameCanvasContent(durable, project) && samePersistenceValue(durable.viewport, project.viewport)) {
+        withCanvasStorePersistenceSuppressed(publish);
+        return;
+    }
+    // 生成结果已落盘，叠加在它上面的拖动等编辑应以该结果为起点，其他画布仍使用本窗口快照。
+    const previous = canvasMemoryStates.get(scope);
+    if (durable && previous) canvasMemoryStates.set(scope, { projects: previous.projects.map((item) => (item.id === project.id ? durable : item)) });
+    publish();
 }
 
 export function registerCanvasGenerationPersistenceAttempt(scope: string, projectId: string, effectKey: string, attempt: CanvasGenerationPersistenceAttempt) {
@@ -675,7 +723,7 @@ async function recoverCanvasPersistenceJournalLocked(scope: string, name: string
     let durable = parseCanvasStorageDocument(await storage.getItem(name), initial.state.projects);
     for (const journal of journals) {
         const rebased = applyCanvasPersistenceJournal(durable, journal);
-        await preserveLocalRebaseConflicts(scope, journal.projects, rebased.conflicts);
+        await preserveLocalRebaseConflicts(scope, journal.projects, durable, rebased);
         const saved = { ...rebased.document, savedAt: new Date().toISOString(), journalTokens: { ...rebased.document.journalTokens, [journal.writerId]: Math.max(journal.token, durable.journalTokens?.[journal.writerId] ?? 0) } };
         await storage.setItem(name, serializeCanvasStorageDocument(saved));
         clearCanvasPersistenceJournal(scope, journal.token, journal.writerId);
@@ -738,7 +786,8 @@ const canvasStorage: PersistStorage<CanvasStore> = {
         const observed = observedCanvasPersists.get(scope);
         const token = (canvasPersistTokens.get(scope) || 0) + 1;
         canvasPersistTokens.set(scope, token);
-        const baseProjects = queued?.baseProjects ?? observed?.projects ?? previousState?.projects ?? [];
+        // 只提交本窗口实际观察到的变化。磁盘快照可能含其他窗口的新增、删除或编辑。
+        const baseProjects = queued?.baseProjects ?? (previousState ? ordinaryCanvasPersistenceState(scope, previousState, observed?.projects ?? []).projects : []);
         const baseRevision = queued?.baseRevision ?? observed?.revision ?? 0;
         const queuedState = ordinaryCanvasPersistenceState(scope, nextState, observed?.projects ?? baseProjects);
         const journal = createCanvasPersistenceJournal(scope, name, baseProjects, queuedState.projects, token, baseRevision);

@@ -116,6 +116,10 @@ export async function applyRemoteCanvasOperations(id, request) {
         } else if (operation.type === "create_node") {
             if (!project || project.nodes.some(node => node.id === operation.node.id)) conflict();
             project.nodes.push(structuredClone(operation.node));
+        } else if (operation.type === "remove_node") {
+            const node = project.nodes.find(node => node.id === operation.id);
+            if (!node || !equal(node, operation.expected)) conflict();
+            project.nodes = project.nodes.filter(node => node.id !== operation.id);
         } else if (operation.type === "create_connection") {
             if (![operation.connection.fromNodeId, operation.connection.toNodeId].every(id => project.nodes.some(node => node.id === id))) conflict();
             project.connections.push(structuredClone(operation.connection));
@@ -420,6 +424,9 @@ test("同账号两标签页操作不同画布时，后保存的标签不会清�
         await sync.saveRemoteUserDataNow("canvas");
         expect(fixture.writes[1]).toEqual(original[0].request);
         expect(journal()).toEqual([]);
+        const baselines = JSON.parse(fixture.data.get("yingce:canvas-confirmed-baselines")) as CanvasProject[];
+        expect(baselines.map((item) => item.id).sort()).toEqual(["canvas", "other"]);
+        expect(baselines.find((item) => item.id === "other")?.title).toBe("second");
     } finally {
         peer.fixture.data = separate;
         peer.fixture.remoteById.delete("other");
@@ -928,6 +935,16 @@ describe("定向保存与旧 journal 的真实同步集成", () => {
         expect(live().nodes[0]?.metadata).toEqual(result === "success" ? delivery : result === "error" ? failed : binding);
     });
 
+    test("旧窗口的迟到回执不能降低其他窗口已确认的画布版本", async () => {
+        const newer = { ...base(), revision: 10, title: "另一窗口" };
+        newer.remoteContentHash = await canvasContentHash(newer);
+        const key = "yingce:canvas-confirmed-baselines";
+        fixture.data.set(key, JSON.stringify([newer]));
+        edit({ title: "迟到的回执" });
+        await sync.saveRemoteUserDataNow("canvas");
+        expect(JSON.parse(fixture.data.get(key))).toEqual([newer]);
+    });
+
     test.each([false, true])("主缓存和基线错位时全局保存不会误删已交付的云端节点，缓存含编辑 %s", async (dirty) => {
         fixture.manualTimers = true;
         const cached = structuredClone(live());
@@ -946,9 +963,35 @@ describe("定向保存与旧 journal 的真实同步集成", () => {
         await reloadSession();
         await sync.saveRemoteUserDataNow();
         expect(fixture.remote.nodes[1]).toEqual(video);
-        expect(fixture.remote.title).toBe(dirty ? "draft" : "Canvas");
-        expect(fixture.writes).toHaveLength(dirty ? 1 : 0);
-        if (dirty) expect(fixture.writes[0].operations).toEqual([{ type: "set_field", field: "title", beforeValue: "Canvas", value: "draft" }]);
+        expect(fixture.remote.title).toBe("Canvas");
+        expect(fixture.writes).toHaveLength(0);
+        if (dirty) expect(JSON.parse(fixture.data.get("yingce:canvas-unverified-recovery:canvas")).at(-1).project.title).toBe("draft");
+    });
+
+    test.each(["open", "auto", "poll"])("无摘要旧缓存不能覆盖云端位置、标题或复活已删除的节点（%s）", async (mode) => {
+        fixture.manualTimers = true;
+        const original = base();
+        const cached = { ...original, nodes: [...original.nodes, { ...original.nodes[0]!, id: "removed" }] };
+        useCanvasStore.setState({ projects: [cached] });
+        fixture.remote = { ...base(), revision: 8, title: "新标题", nodes: [{ ...original.nodes[0]!, position: { x: 420, y: 180 } }] };
+        await reloadSession();
+        if (mode === "open") await sync.loadCanvasProjectForEditing("canvas");
+        if (mode === "poll") await sync.refreshCanvasAfterAgent("canvas", "sync");
+        await sync.saveRemoteUserDataNow();
+        expect(fixture.writes).toEqual([]);
+        expect(live().title).toBe("新标题");
+        expect(live().nodes).toEqual(fixture.remote.nodes);
+        expect(JSON.parse(fixture.data.get("yingce:canvas-unverified-recovery:canvas")).at(-1).project).toEqual(cached);
+    });
+
+    test("确认基线丢失但在线版本和摘要仍一致时，恢复离线删除", async () => {
+        const cached = { ...live(), nodes: [] };
+        useCanvasStore.setState({ projects: [cached] });
+        await reloadSession();
+        await sync.loadCanvasProjectForEditing("canvas");
+        await sync.saveRemoteUserDataNow();
+        expect(fixture.remote.nodes).toEqual([]);
+        expect(fixture.writes[0].operations).toEqual([{ type: "remove_node", id: "image", expected: base().nodes[0] }]);
     });
 
     test.each([false, true])("新增节点已提交但响应丢失，刷新后只按原请求确认，是否还保有旧缓存 %s", async (haveCache) => {
@@ -1843,18 +1886,19 @@ describe("定向保存与旧 journal 的真实同步集成", () => {
         expect(fixture.writes).toHaveLength(0);
     });
 
-    test("本地配额耗尽且没有可信基线时，重开仍可展示云端原件并保留本地标题", async () => {
+    test("恢复副本因配额耗尽无法落盘时保留原稿，禁止覆盖云端", async () => {
         fixture.manualTimers = true;
         useCanvasStore.setState({ projects: [{ ...base(), title: "draft", nodes: [] }] });
         await reloadSession();
         fixture.setError = fixture.flushError = new DOMException("No space", "QuotaExceededError");
-        const loaded = await sync.loadCanvasProjectForEditing("canvas");
-        expect(loaded?.nodes[0]?.metadata?.storageKey).toBe("resource:image");
-        expect(loaded?.title).toBe("draft");
-        await sync.saveRemoteUserDataNow();
+        await expect(sync.loadCanvasProjectForEditing("canvas")).rejects.toThrow("No space");
+        await expect(sync.saveRemoteUserDataNow()).rejects.toThrow("No space");
+        expect(live().title).toBe("draft");
+        expect(live().nodes).toEqual([]);
+        expect(fixture.writes).toEqual([]);
         expect(fixture.remote.nodes).toEqual(base().nodes);
-        expect(fixture.remote.title).toBe("draft");
-        expect(useSyncProgressStore.getState().syncingProjects.canvas).toMatchObject({ phase: "done", localPhase: "error" });
+        expect(fixture.remote.title).toBe("Canvas");
+        expect(useSyncProgressStore.getState().syncingProjects.canvas.localPhase).toBe("error");
     });
 
     test("冲突新 journal 已落盘但缓存 flush 失败，刷新按新基线重放且不覆盖后续云端字段", async () => {
@@ -1964,6 +2008,14 @@ describe("定向保存与旧 journal 的真实同步集成", () => {
         await sync.saveRemoteUserDataNow("canvas");
         expect(fixture.remote.title).toBe("Local title");
         expect(useSyncProgressStore.getState().syncingProjects.canvas.titleConflicts).toMatchObject([{ localTitle: "Local title", remoteTitle: "Remote title" }]);
+        await reloadSession();
+        await sync.loadCanvasProjectForEditing("canvas");
+        const restored = useSyncProgressStore.getState().syncingProjects.canvas.titleConflicts;
+        expect(restored).toEqual([{ localTitle: "Local title", remoteTitle: "Remote title" }]);
+        await sync.resolveCanvasTitleConflict("canvas", restored![0]!);
+        await reloadSession();
+        await sync.loadCanvasProjectForEditing("canvas");
+        expect(useSyncProgressStore.getState().syncingProjects.canvas.titleConflicts ?? []).toEqual([]);
     });
 
     test("A 全局后台 409 失败不复用给已排队 B，B 自己的新编辑必须提交", async () => {

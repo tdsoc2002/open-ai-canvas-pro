@@ -212,6 +212,8 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         done: "캔버스 작업이 완료되었습니다",
     },
     syncStatus: {
+        localCopies: "로컬 사본",
+        exportRecovery: "자동 병합되지 않은 캔버스 사본 내보내기",
         historyConflict: "내용이 변경되어 충돌하는 작업을 건너뛰었습니다.",
         uploadChecking: "업로드 확인 대기 {{count}}개",
         uploadFailed: "실패 {{count}}개",

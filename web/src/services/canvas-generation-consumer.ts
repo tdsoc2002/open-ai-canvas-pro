@@ -7,7 +7,6 @@ import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { imageLayerCompositeSignature } from "@/lib/canvas/canvas-image-layers";
 import { ownsCanvasTaskUpdate } from "@/lib/canvas/canvas-task-state";
 import { findCanvasNodeAsset, requiresMaterializedCanvasAsset } from "@/lib/canvas/canvas-node-asset";
-import { sameCanvasContent } from "@/lib/canvas/canvas-content";
 import { canvasPersistentNodes } from "@/lib/canvas/canvas-persistent-nodes";
 import { isCanvasStorageWriteError } from "@/lib/canvas/sync-recovery";
 import { parseCanvasStorageDocument, rebaseCanvasProjects, serializeCanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
@@ -25,13 +24,13 @@ import {
     commitPendingCanvasStorePersistenceLocked,
     flushCanvasStorePersistence,
     pendingCanvasStorePersistence,
+    publishCanvasGenerationProject,
     rebasePendingCanvasStorePersistenceAfterGenerationCommitLocked,
     reconcileCanvasGenerationFailure,
     recordCanvasStorageDocument,
     registerCanvasGenerationPersistenceAttempt,
     useCanvasStore,
     withCanvasStorePersistenceLock,
-    withCanvasStorePersistenceSuppressed,
     type CanvasProject,
 } from "@/stores/canvas/use-canvas-store";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData } from "@/types/canvas";
@@ -700,21 +699,11 @@ export async function persistCanvasGenerationEffect(input: CanvasGenerationEffec
                     recordCanvasStorageDocument(scope, finalDocument);
                     const persistedProject = rebaseCommittedCanvasGenerationOntoLiveProject(scope, input.projectId, finalDocument, memoryProject, baseRevision) ?? generationCommittedProject;
                     if (!persistedProject) throw new Error("画布项目不存在，无法确认生成副作用");
-                    if (getActiveUserScope() === scope) {
-                        const publish = () => {
-                            useCanvasStore.setState((state) => ({
-                                projects: state.projects.map((project) => (project.id === input.projectId ? persistedProject : project)),
-                            }));
-                        };
-                        const durableProject = finalDocument.state.projects.find((project) => project.id === input.projectId);
-                        // 只有已落盘的快照才能跳过普通保存。rebase 带回的编辑仍是脏数据，
-                        // 否则 store 已接受编辑、后续 updateProject 判定无变化，刷新就会丢失。
-                        if (sameCanvasContent(durableProject, persistedProject) && JSON.stringify(durableProject?.viewport) === JSON.stringify(persistedProject.viewport)) {
-                            withCanvasStorePersistenceSuppressed(publish);
-                        } else {
-                            publish();
-                        }
-                    }
+                    publishCanvasGenerationProject(
+                        scope,
+                        persistedProject,
+                        finalDocument.state.projects.find((project) => project.id === input.projectId),
+                    );
                     return persistedProject;
                 } catch (error) {
                     if (generationCommittedProject) {

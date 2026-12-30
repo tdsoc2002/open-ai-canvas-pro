@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Popover } from "antd";
+import { App, Button, Popover } from "antd";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CloudCheck, RotateCw } from "@/components/ui/icons";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -8,6 +8,10 @@ import { isCanvasUploadActive } from "@/lib/canvas/canvas-file-upload";
 import { isLocalStorageKey } from "@/services/user-data-sync-media";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import type { CanvasTitleConflict } from "@/lib/canvas/canvas-sync-rebase";
+import { readCanvasRecoveryCopies } from "@/lib/canvas/sync-recovery";
+import { localForageStorageForScope } from "@/lib/localforage-storage";
+import { assertCurrentUserSession, captureUserSession, getActiveUserScope } from "@/lib/user-scope";
+import { resolveCanvasTitleConflict } from "@/services/user-data-sync";
 import "./canvas-sync-status.css";
 
 type CanvasSyncStatusProps = {
@@ -19,6 +23,7 @@ type CanvasSyncStatusProps = {
 
 export function CanvasTitleConflicts({ projectId, apply }: { projectId: string; apply: (item: CanvasTitleConflict) => boolean }) {
     const { t } = useTranslation();
+    const { message } = App.useApp();
     const conflicts = useSyncProgressStore((state) => state.syncingProjects[projectId]?.titleConflicts);
     const item = conflicts?.[0];
     if (!item) return null;
@@ -26,7 +31,7 @@ export function CanvasTitleConflicts({ projectId, apply }: { projectId: string; 
         const store = useSyncProgressStore.getState();
         const current = store.syncingProjects[projectId]?.titleConflicts;
         if (current?.[0] !== item || (useRemote && !apply(item))) return;
-        store.setProjectProgress(projectId, { titleConflicts: current.slice(1) });
+        void resolveCanvasTitleConflict(projectId, item).catch((error) => message.error(String(error)));
     };
     return (
         <Popover
@@ -50,7 +55,69 @@ export function CanvasTitleConflicts({ projectId, apply }: { projectId: string; 
     );
 }
 
-export function CanvasSyncStatus({ nodes, queue, onRetryUploads, ...props }: CanvasSyncStatusProps) {
+function CanvasRecoveryCopies({ projectId, scope }: { projectId: string; scope: string }) {
+    const { t } = useTranslation();
+    const { message } = App.useApp();
+    const savedAt = useSyncProgressStore((state) => state.syncingProjects[projectId]?.recoverySavedAt);
+    const [copies, setCopies] = useState<Awaited<ReturnType<typeof readCanvasRecoveryCopies>>>([]);
+    useEffect(() => {
+        let active = true;
+        void readCanvasRecoveryCopies(localForageStorageForScope(scope), projectId).then(
+            (items) => {
+                if (active && scope === getActiveUserScope()) setCopies(items.reverse());
+            },
+            (error) => {
+                if (active && scope === getActiveUserScope()) void message.error(String(error));
+            },
+        );
+        return () => {
+            active = false;
+        };
+    }, [projectId, scope, savedAt, message]);
+    if (!copies.length) return null;
+    const exportCopy = async ({ project }: (typeof copies)[number]) => {
+        try {
+            const session = captureUserSession();
+            if (session.scope !== scope) return;
+            const { exportCanvasProjects } = await import("@/lib/canvas/canvas-export");
+            assertCurrentUserSession(session);
+            await exportCanvasProjects([project], project.title);
+        } catch (error) {
+            void message.error(String(error));
+        }
+    };
+    return (
+        <Popover
+            trigger="click"
+            title={t("canvasPage.syncStatus.exportRecovery")}
+            content={
+                <div className="flex max-h-64 max-w-xs flex-col items-start gap-2 overflow-y-auto" data-canvas-no-zoom data-canvas-wheel-scroll>
+                    {copies.map((copy, index) => (
+                        <Button key={index} className="h-auto max-w-full whitespace-normal break-all" onClick={() => void exportCopy(copy)}>
+                            {copy.project.title} · {new Date(copy.savedAt).toLocaleString()}
+                        </Button>
+                    ))}
+                </div>
+            }
+        >
+            <button type="button" className="canvas-sync-status-trigger canvas-sync-status-trigger--warning h-8 cursor-pointer whitespace-nowrap text-xs" aria-haspopup="dialog">
+                {t("canvasPage.syncStatus.localCopies")}
+            </button>
+        </Popover>
+    );
+}
+
+export function CanvasSyncStatus(props: CanvasSyncStatusProps) {
+    const scope = getActiveUserScope();
+    return (
+        <>
+            <CanvasRecoveryCopies key={JSON.stringify([scope, props.projectId])} projectId={props.projectId} scope={scope} />
+            <CanvasSaveStatus {...props} />
+        </>
+    );
+}
+
+function CanvasSaveStatus({ nodes, queue, onRetryUploads, ...props }: CanvasSyncStatusProps) {
     const { t } = useTranslation();
     const status = new Map<string, "failed" | "local" | "binding" | "checking" | "pending">();
     for (const item of queue ?? []) {

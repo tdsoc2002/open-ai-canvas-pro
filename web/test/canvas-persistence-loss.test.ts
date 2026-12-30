@@ -46,7 +46,7 @@ test("storage rebase keeps durable-only and local-only nodes when project revisi
 });
 
 test("storage rebase preserves a local node recreated after a concurrent deletion", () => {
-    const base = project([node("same", "before")]);
+    const base = project([]);
     const local = project([node("same", "recreated")]);
     const document = parseCanvasStorageDocument(null, [project([], 2)]);
     document.tombstones.nodes.canvas = { same: 2 };
@@ -57,6 +57,18 @@ test("storage rebase preserves a local node recreated after a concurrent deletio
     expect(result.nodes).toHaveLength(1);
     expect(result.nodes[0]).toMatchObject({ id: "same", title: "recreated" });
     expect(rebased.conflicts.some((conflict) => conflict.id === "same")).toBe(true);
+});
+
+test("已经写过其他字段的旧窗口修改已删除节点时保留删除记录并报告冲突", () => {
+    const base = project([node("same", "before")]);
+    const local = project([node("same", "late edit")]);
+    const document = parseCanvasStorageDocument(null, [project([], 2)]);
+    document.tombstones.nodes.canvas = { same: 2 };
+    document.storageRevision = 3;
+    const result = rebaseCanvasProjects({ document, baseProjects: [base], localProjects: [local], baseRevision: 3 });
+    expect(result.document.state.projects[0]!.nodes).toEqual([]);
+    expect(result.document.tombstones.nodes.canvas?.same).toBe(2);
+    expect(result.conflicts).toContainEqual({ kind: "node", id: "same", projectId: "canvas" });
 });
 
 test("storage rebase keeps a durable edit when a stale local delete races with it", () => {

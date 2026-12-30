@@ -6,6 +6,7 @@ import type { AssetCategory } from "@/lib/asset-category";
 import { parseAssetRecord } from "@/lib/asset-record";
 import { parseAssetStorageDocumentRecovering, rebaseAssetSnapshot, serializeAssetStorageDocument, type AssetStorageDocument } from "@/lib/asset-storage-revision";
 import { parseCanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
+import { readCanvasRecoveryCopies } from "@/lib/canvas/sync-recovery";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
@@ -471,8 +472,11 @@ export const useAssetStore = create<AssetStore>()(
                             // 固定锁序：artifact -> Canvas（释放）-> Asset，避免跨 store 锁重入。
                             const canvasProjects = await withCanvasStorePersistenceLock(scope, async () => {
                                 await commitPendingCanvasStorePersistenceLocked(scope);
-                                const durableCanvas = parseCanvasStorageDocument(await localForageStorageForScope(scope).getItem(CANVAS_STORE_KEY));
-                                return pendingCanvasStorePersistence(scope)?.projects ?? durableCanvas.state.projects;
+                                const storage = localForageStorageForScope(scope);
+                                const durableCanvas = parseCanvasStorageDocument(await storage.getItem(CANVAS_STORE_KEY));
+                                const projects = [...durableCanvas.state.projects, ...(pendingCanvasStorePersistence(scope)?.projects ?? [])];
+                                const copies = await Promise.all([...new Set(projects.map((project) => project.id))].map((id) => readCanvasRecoveryCopies(storage, id)));
+                                return [...projects, ...copies.flat().map((copy) => copy.project)];
                             });
                             await withGenerationAssetStorageLock(scope, async () => {
                                 await commitPendingAssetStorePersistenceLocked(scope);

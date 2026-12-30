@@ -212,6 +212,8 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         done: "キャンバス操作が完了しました",
     },
     syncStatus: {
+        localCopies: "ローカルコピー",
+        exportRecovery: "自動統合できなかったキャンバスのコピーを書き出す",
         historyConflict: "内容が更新されたため、競合する操作をスキップしました。",
         uploadChecking: "アップロード確認待ち {{count}} 件",
         uploadFailed: "失敗 {{count}} 件",

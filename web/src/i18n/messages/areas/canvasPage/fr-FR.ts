@@ -212,6 +212,8 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         done: "Opération sur le canevas terminée",
     },
     syncStatus: {
+        localCopies: "Copies locales",
+        exportRecovery: "Exporter une copie non fusionnée automatiquement",
         historyConflict: "Action ignorée car le contenu a changé.",
         uploadChecking: "En attente de confirmation · {{count}}",
         uploadFailed: "Échecs · {{count}}",

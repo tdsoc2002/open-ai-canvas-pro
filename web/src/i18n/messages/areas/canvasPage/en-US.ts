@@ -212,6 +212,8 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         done: "Canvas operation complete",
     },
     syncStatus: {
+        localCopies: "Local copies",
+        exportRecovery: "Export a canvas copy that could not be merged automatically",
         historyConflict: "Skipped this undo or redo because the content has changed.",
         uploadChecking: "Awaiting confirmation · {{count}}",
         uploadFailed: "Failed · {{count}}",

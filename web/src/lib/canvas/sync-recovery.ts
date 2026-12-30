@@ -1,3 +1,29 @@
+import type { StateStorage } from "zustand/middleware";
+import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { sameCanvasContent } from "./canvas-content";
+
+type CanvasRecoveryCopy = { project: CanvasProject; savedAt: string; cloudRevision?: number };
+
+export async function readCanvasRecoveryCopies(storage: StateStorage, id: string): Promise<CanvasRecoveryCopy[]> {
+    const raw = await storage.getItem(`yingce:canvas-unverified-recovery:${id}`);
+    const copies: CanvasRecoveryCopy[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(copies) || copies.some((copy) => copy?.project?.id !== id || !Array.isArray(copy.project.nodes) || !Array.isArray(copy.project.connections) || typeof copy.savedAt !== "string")) {
+        throw new Error("画布恢复记录无效，已保留原记录");
+    }
+    return copies;
+}
+
+// 调用方持有当前工作区的画布写锁。副本落盘前不能替换原稿或清理日志。
+export async function saveCanvasRecoveryCopyLocked(storage: StateStorage, project: CanvasProject, cloudRevision?: number) {
+    const copies = await readCanvasRecoveryCopies(storage, project.id);
+    const existing = copies.find((copy) => sameCanvasContent(copy.project, project));
+    if (existing) return existing.savedAt;
+    const savedAt = new Date().toISOString();
+    copies.push({ project, savedAt, cloudRevision });
+    await storage.setItem(`yingce:canvas-unverified-recovery:${project.id}`, JSON.stringify(copies));
+    return savedAt;
+}
+
 // Chromium 的 IndexedDB 也会把大段 JSON 存为外部 Blob，写入失败时可能只返回 UnknownError。
 export function isCanvasStorageWriteError(error: unknown): error is Error {
     return error instanceof Error && (error.name === "QuotaExceededError" || error.message.includes("Failed to write blobs (IOError)"));

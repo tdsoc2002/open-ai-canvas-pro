@@ -211,6 +211,8 @@ export const zhCN = {
         done: "画布操作已完成",
     },
     syncStatus: {
+        localCopies: "本地副本",
+        exportRecovery: "导出未自动合并的画布副本",
         historyConflict: "内容已被其他操作更新，已跳过冲突的历史记录",
         uploadChecking: "{{count}} 个上传待确认",
         uploadFailed: "{{count}} 个附件失败",

@@ -34,6 +34,23 @@ function rebaseNode(base: CanvasNodeData, local: CanvasNodeData, durable = base)
     return rebaseCanvasProjects({ document, baseProjects: [project(base)], localProjects: [project(local)], baseRevision: 0 });
 }
 
+test("同一基线上的离线编辑与另一个窗口的回执交错落盘，始终保留新基线和两份编辑", () => {
+    const base = { ...project(node({})), revision: 4, remoteContentHash: "hash4" };
+    const offline = { ...base, title: "离线编辑" };
+    const confirmed = { ...base, revision: 5, remoteContentHash: "hash5", nodes: [{ ...base.nodes[0]!, title: "在线编辑" }] };
+    for (const [local, durable] of [
+        [offline, confirmed],
+        [confirmed, offline],
+    ] as const) {
+        const document = parseCanvasStorageDocument(null, [durable]);
+        const result = rebaseCanvasProjects({ document, baseProjects: [base], localProjects: [local], baseRevision: 1 });
+        expect(result.document.state.projects[0]).toMatchObject({ revision: 5, remoteContentHash: "hash5", title: offline.title, nodes: confirmed.nodes });
+    }
+    const unknown = { ...offline, remoteContentHash: undefined };
+    const document = parseCanvasStorageDocument(null, [unknown]);
+    expect(rebaseCanvasProjects({ document, baseProjects: [base], localProjects: [confirmed], baseRevision: 1 }).document.state.projects[0]?.remoteContentHash).toBeUndefined();
+});
+
 test("双图交付回读的子图顺序参与落盘，不覆盖其他标签的字段或排序", () => {
     const root = node({ batchChildIds: ["a", "b"] });
     const a = { ...node({ batchRootId: root.id }), id: "a" };

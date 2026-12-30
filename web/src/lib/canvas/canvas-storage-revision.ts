@@ -240,15 +240,14 @@ function mergeEntities<T extends { id: string }>(input: {
         if (!local || (base && deepEqual(base, local))) continue;
 
         if (!durable) {
-            // base 中存在只能证明本地此前读过它；跨写入者删除由更新的墓碑证明。
-            if ((input.tombstones[id] ?? 0) > input.baseRevision) {
-                // A local recreation is still user work. Record the concurrent
-                // deletion, but keep the node and clear the stale tombstone so a
-                // later rebase cannot suppress the same ID forever.
+            // 本窗口的基线仍含该对象，说明它没有看到删除。后续改动保留到副本，
+            // 不能因窗口已经保存过别的字段、storageRevision 前进就复活它。
+            if (base && input.tombstones[id]) {
                 input.conflicts.push(input.conflict(id));
-                delete input.tombstones[id];
-                set(local);
                 continue;
+            }
+            if ((input.tombstones[id] ?? 0) > input.baseRevision) {
+                input.conflicts.push(input.conflict(id));
             }
             delete input.tombstones[id];
             set(local);
@@ -329,6 +328,7 @@ function mergeSessions(input: {
 
 function mergeProject(base: CanvasProject | undefined, local: CanvasProject, durable: CanvasProject, document: CanvasStorageDocument, baseRevision: number, nextRevision: number, conflicts: CanvasStorageConflict[]) {
     if (local.revision !== durable.revision && local.revision === base?.revision && sameCanvasContent(base, local)) return { ...durable, viewport: local.viewport };
+    const previousConflictCount = conflicts.length;
     const common = {
         projectId: local.id,
         tombstones: document.tombstones,
@@ -377,15 +377,31 @@ function mergeProject(base: CanvasProject | undefined, local: CanvasProject, dur
             ) as unknown as CanvasConnection,
         conflict: (id) => ({ kind: "connection", id, projectId: local.id }),
     });
+    const deletedNodes = document.tombstones.nodes[local.id];
+    if (deletedNodes && merged.connections.length) {
+        merged.connections = merged.connections.filter((connection) => {
+            if (!deletedNodes[connection.fromNodeId] && !deletedNodes[connection.toNodeId]) return true;
+            conflicts.push({ kind: "connection", id: connection.id, projectId: local.id });
+            return false;
+        });
+    }
     merged.chatSessions = mergeSessions({
         ...common,
         base: base?.chatSessions || [],
         local: local.chatSessions,
         durable: durable.chatSessions,
     });
-    merged.revision = local.revision ?? durable.revision;
+    // 一个窗口收到回执时，另一窗口可能有同一基线上的离线编辑。无冲突时用新基线重放差异。
+    const newer = (durable.revision ?? 0) > (local.revision ?? 0) ? durable : local;
+    const older = newer === local ? durable : local;
+    const knownDelta = base?.remoteContentHash && base.remoteContentHash === older.remoteContentHash && base.revision === older.revision && conflicts.length === previousConflictCount;
+    merged.revision = newer.revision ?? durable.revision;
     merged.viewport = local.viewport;
-    merged.remoteContentHash = undefined;
+    if (newer.remoteContentHash && (sameCanvasContent(merged, newer) || (newer.revision !== older.revision && knownDelta))) {
+        merged.remoteContentHash = newer.remoteContentHash;
+    } else if (local.revision === durable.revision && (sameCanvasContent(merged, durable) || local.remoteContentHash === durable.remoteContentHash)) {
+        merged.remoteContentHash = durable.remoteContentHash;
+    }
     return merged;
 }
 

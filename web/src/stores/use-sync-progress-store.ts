@@ -18,6 +18,7 @@ export type SyncProjectProgress = {
     pendingChanges?: number;
     cloudRevision?: number;
     titleConflicts?: CanvasTitleConflict[];
+    recoverySavedAt?: string;
 };
 
 type SyncProgressStore = {

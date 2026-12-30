@@ -5,7 +5,8 @@ import { setActiveUserScope } from "../src/lib/user-scope";
 import { localForageStorageForScope } from "../src/lib/localforage-storage";
 import { canvasContentHash } from "../src/lib/canvas/canvas-content";
 import { initializeRemoteUserDataSession, loadCanvasProjectForEditing, resetRemoteUserDataSync, saveRemoteUserDataNow, syncRemoteUserData } from "../src/services/user-data-sync";
-import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "../src/stores/canvas/use-canvas-store";
+import { CANVAS_STORE_KEY, flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "../src/stores/canvas/use-canvas-store";
+import { parseCanvasStorageDocument, serializeCanvasStorageDocument } from "../src/lib/canvas/canvas-storage-revision";
 import { flushAssetStorePersistence, useAssetStore } from "../src/stores/use-asset-store";
 import type { CanvasOperationsRequest } from "../src/services/api/user-data";
 import { CanvasNodeType } from "../src/types/canvas";
@@ -284,6 +285,47 @@ test("重开只恢复同次提交的旧占位，保留较新的拖动和新任�
         useCanvasStore.setState({ projects: [{ ...remote, nodes: [current], title: "本地改名" }] });
         await initializeRemoteUserDataSession(scope);
         expect(useCanvasStore.getState().openProject("canvas")).toMatchObject({ title: "本地改名", nodes: [current === pendingImage ? deliveredImage : current] });
+    }
+});
+
+test("云端确认落盘后重开，旧缓存不反向提交改名或已删除的节点", async () => {
+    useCanvasStore.getState().renameProject("canvas", "已确认");
+    await saveRemoteUserDataNow("canvas");
+    await flushCanvasStorePersistence();
+    await useCanvasStore.persist.rehydrate();
+    const cached = useCanvasStore.getState().openProject("canvas")!;
+    expect(cached.remoteContentHash).toBe(await canvasContentHash(cached));
+    remote.title = "另一端的标题";
+    remote.nodes = [node("remote")];
+    remote.revision = cached.revision! + 1;
+    mutations = [];
+    await initializeRemoteUserDataSession(scope);
+    const loaded = await loadCanvasProjectForEditing("canvas");
+    await saveRemoteUserDataNow();
+    expect(loaded?.title).toBe(remote.title);
+    expect(loaded?.nodes.map((item) => item.id)).toEqual(["remote"]);
+    expect(mutations).toEqual([]);
+});
+
+test("其他窗口增删节点和画布后，当前窗口连续两轮保存都只提交自己看到的变化", async () => {
+    const storage = localForageStorageForScope(scope);
+    const read = async () => parseCanvasStorageDocument(await storage.getItem(CANVAS_STORE_KEY));
+    const document = await read();
+    const peer = { ...remote, nodes: [node("other-editor")], revision: 2 };
+    const other = { ...remote, id: "other-canvas" };
+    document.state.projects = [peer, other];
+    document.storageRevision++;
+    document.tombstones.nodes.canvas = { original: document.storageRevision };
+    await storage.setItem(CANVAS_STORE_KEY, serializeCanvasStorageDocument(document));
+    for (const title of ["first", "second"]) {
+        useCanvasStore.getState().renameProject("canvas", title);
+        await flushCanvasStorePersistence();
+        const stored = await read();
+        expect(stored.state.projects.find((item) => item.id === other.id)).toEqual(other);
+        const current = stored.state.projects.find((item) => item.id === "canvas")!;
+        expect(current.title).toBe(title);
+        expect(current.revision).toBe(2);
+        expect(current.nodes.map((item) => item.id)).toEqual(["other-editor"]);
     }
 });
 

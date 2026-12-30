@@ -212,6 +212,8 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         done: "Arbeitsflächen-Vorgang abgeschlossen",
     },
     syncStatus: {
+        localCopies: "Lokale Kopien",
+        exportRecovery: "Nicht automatisch zusammengeführte Kopie exportieren",
         historyConflict: "Die Änderung wurde übersprungen, da sich der Inhalt inzwischen geändert hat.",
         uploadChecking: "Bestätigung ausstehend · {{count}}",
         uploadFailed: "Fehler · {{count}}",
