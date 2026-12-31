@@ -86,9 +86,11 @@ export function TrafficHeatmap({ cells, emptyTitle, updating }: { cells?: SiteTr
                             ))}
                         </div>
                     </div>
-                    <p id={tooltipId} className="admin-traffic-heatmap-tip" role="tooltip" aria-live="polite">
-                        {active ? describeCell(active) : "悬停或键盘聚焦任一时段，查看累计 PV、时段出现次数、进行中及历史覆盖；虚线表示含进行中小时。"}
-                    </p>
+                    {active ? (
+                        <p id={tooltipId} className="admin-traffic-heatmap-tip" role="tooltip" aria-live="polite">
+                            {describeCell(active)}
+                        </p>
+                    ) : null}
                 </>
             ) : (
                 <AdminEmpty title={emptyTitle} />

@@ -186,7 +186,6 @@ export function ArkAdminCreateModal({ open, resume, onClose, onCreated }: { open
                     <Form.Item label="创建方式">
                         <AdminSegmented<CreateMode> ariaLabel="创建方式" value={mode} onChange={setMode} options={modeOptions} />
                     </Form.Item>
-                    {mode === "liveness" ? <Callout tone="info">平台真人素材组不收费，认证完成后在素材组详情里设置授权用户。只能为本人或已取得肖像授权的真人发起。</Callout> : null}
                     <Form.Item name="name" label={mode === "liveness" ? "真人姓名" : "素材组名称"} rules={[{ required: true, whitespace: true, message: mode === "liveness" ? "请填写真人姓名" : "请填写素材组名称" }]} className="mt-4">
                         <Input maxLength={40} placeholder={mode === "liveness" ? "例如：签约演员 张三" : "例如：品牌吉祥物"} />
                     </Form.Item>
@@ -197,7 +196,6 @@ export function ArkAdminCreateModal({ open, resume, onClose, onCreated }: { open
                         <Form.Item
                             name="groupId"
                             label="方舟素材组 ID"
-                            extra={kind === "real" ? "真人素材组需为控制台扫码授权得到的 LivenessFace 组。" : undefined}
                             rules={[
                                 { required: true, message: "请填写方舟素材组 ID" },
                                 { pattern: GROUP_ID_PATTERN, message: "请输入 group- 开头的方舟素材组 ID" },
@@ -207,7 +205,7 @@ export function ArkAdminCreateModal({ open, resume, onClose, onCreated }: { open
                         </Form.Item>
                     ) : null}
                     {mode !== "liveness" ? (
-                        <Form.Item label="授权使用" extra="被授权的用户可在设置页看到该素材组，并手动加入素材库使用。">
+                        <Form.Item label="授权使用">
                             <div className="flex flex-col gap-3">
                                 <label className="flex items-center gap-2 text-sm">
                                     <Switch checked={grantAll} onChange={setGrantAll} aria-label="授权给全部用户" />

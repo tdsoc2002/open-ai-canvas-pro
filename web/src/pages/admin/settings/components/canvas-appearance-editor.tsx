@@ -148,9 +148,6 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
                         change(type === "bundle" ? { avatarType: type, avatarClipStates: value.avatarClipStates || DEFAULT_AGENT_AVATAR_CLIP_STATES } : { avatarType: type });
                     }}
                 />
-                {value.avatarType === "live2d" ? (
-                    <p className="text-sm text-foreground/60">上传有授权的 Cubism 3/4 运行时 ZIP：一个 model3.json、moc3、PNG 纹理及可选动作/表情 JSON。首期不支持音频、旧版模型和编辑工程。模型会发送到浏览器，无法保证防下载。</p>
-                ) : null}
                 {value.avatarType === "bundle" ? (
                     <div className="grid gap-3">
                         <input
@@ -246,7 +243,6 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
                             <span className="sr-only">（在新标签页打开）</span>
                         </a>
                     </div>
-                    <p className="text-xs text-foreground/60">下载前请确认素材授权；官方原始包需按上述要求整理为运行时 ZIP，不能直接整包导入。</p>
                 </div>
                 <input
                     ref={input}
@@ -337,7 +333,6 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
                         }
                     />
                 ) : null}
-                <p className="text-xs text-foreground/60">项目已内置 Cubism Core，无需另行安装。使用前仍需确认 Live2D SDK 及模型素材的适用授权。未启用的导入包可在资源管理中清理。</p>
             </div>
         </div>
     );

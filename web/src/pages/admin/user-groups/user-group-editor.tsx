@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { UserGroupBadge } from "@/components/layout/user-group-badge";
 import { createAdminUserGroup, updateAdminUserGroup, type UserGroup } from "@/services/api/user-groups";
 import { useAdminContext } from "../admin-context";
-import { Callout, Switch } from "../ui/controls";
+import { Switch } from "../ui/controls";
 import { UserGroupFixedPrices } from "./user-group-fixed-prices";
 import { emptyUserGroupForm, userGroupFormValues, userGroupInput, type UserGroupFormValues } from "./user-group-form";
 
@@ -106,12 +106,7 @@ export function UserGroupEditor({ open, group, onClose, onSaved }: { open: boole
         >
             <Form form={form} layout="vertical" requiredMark={false}>
                 <div className="grid gap-x-4 sm:grid-cols-2">
-                    <Form.Item
-                        name="code"
-                        label="分组编码"
-                        extra={creating ? "创建后不可修改，例如 vip、svip、enterprise。" : "分组编码创建后不可修改。"}
-                        rules={[{ required: true, pattern: /^[a-z0-9][a-z0-9_-]{0,39}$/, message: "小写字母、数字、下划线或连字符，最多 40 位" }]}
-                    >
+                    <Form.Item name="code" label="分组编码" rules={[{ required: true, pattern: /^[a-z0-9][a-z0-9_-]{0,39}$/, message: "小写字母、数字、下划线或连字符，最多 40 位" }]}>
                         <Input disabled={!creating} placeholder="vip" />
                     </Form.Item>
                     <Form.Item name="name" label="分组名称" rules={[{ required: true, whitespace: true, message: "请填写分组名称" }]}>
@@ -125,7 +120,7 @@ export function UserGroupEditor({ open, group, onClose, onSaved }: { open: boole
                     <Form.Item name="badgeStyle" label="用户端徽章">
                         <Select options={badgeStyleOptions} />
                     </Form.Item>
-                    <Form.Item name="badgeLabel" label="徽章文字" extra="留空时显示 VIP / SVIP。">
+                    <Form.Item name="badgeLabel" label="徽章文字">
                         <Input maxLength={16} placeholder="VIP" />
                     </Form.Item>
                     <Form.Item label="预览">
@@ -134,27 +129,24 @@ export function UserGroupEditor({ open, group, onClose, onSaved }: { open: boole
                 </div>
 
                 <div className="mb-2 mt-2 text-sm font-medium">计费倍率与货币兑换</div>
-                <Callout tone="info" className="mb-4">
-                    基础价按计费币种和适用倍率换算为积分。倍率 1 表示原价，0.8 表示 8 折。
-                </Callout>
                 <div className="grid gap-x-4 sm:grid-cols-3">
                     <Form.Item name="ratio" label="分组倍率" rules={[{ required: true, type: "number", min: 0.0001, max: 100, message: "0.0001 至 100" }]}>
                         <InputNumber className="w-full" min={0.0001} max={100} step={0.05} />
                     </Form.Item>
-                    <Form.Item name="pointsPerUsd" label="1 USD = 积分" rules={[{ type: "number", min: 0, max: 1_000_000 }]} extra="0 表示停用 USD 基础价。">
+                    <Form.Item name="pointsPerUsd" label="1 USD = 积分" rules={[{ type: "number", min: 0, max: 1_000_000 }]}>
                         <InputNumber className="w-full" min={0} max={1_000_000} step={0.1} />
                     </Form.Item>
-                    <Form.Item name="pointsPerCny" label="1 CNY = 积分" rules={[{ type: "number", min: 0, max: 1_000_000 }]} extra="0 表示停用 CNY 基础价。">
+                    <Form.Item name="pointsPerCny" label="1 CNY = 积分" rules={[{ type: "number", min: 0, max: 1_000_000 }]}>
                         <InputNumber className="w-full" min={0} max={1_000_000} step={0.1} />
                     </Form.Item>
                 </div>
 
                 <div className="mb-2 mt-2 text-sm font-medium">可用渠道</div>
-                <Form.Item name="allChannels" valuePropName="checked" extra="开启后可使用全部系统渠道（含以后新增的渠道）；关闭后只能使用下方勾选的渠道。管理员始终可见全部渠道。">
+                <Form.Item name="allChannels" valuePropName="checked">
                     <Switch aria-label="开放全部系统渠道" />
                 </Form.Item>
                 {!allChannels ? (
-                    <Form.Item name="channelIds" label="绑定渠道" extra={channelIds?.length ? undefined : "未绑定任何渠道时，该分组用户看不到任何系统模型。"}>
+                    <Form.Item name="channelIds" label="绑定渠道">
                         <Select mode="multiple" allowClear showSearch optionFilterProp="label" options={channelOptions} placeholder="选择该分组可使用的系统渠道" />
                     </Form.Item>
                 ) : null}
@@ -188,7 +180,7 @@ export function UserGroupEditor({ open, group, onClose, onSaved }: { open: boole
                 </Form.List>
                 <UserGroupFixedPrices open={open} form={form} />
 
-                <Form.Item name="sortOrder" label="排序" className="mt-4" extra="数字越小越靠前。">
+                <Form.Item name="sortOrder" label="排序" className="mt-4">
                     <InputNumber className="w-40" min={-100000} max={100000} />
                 </Form.Item>
             </Form>

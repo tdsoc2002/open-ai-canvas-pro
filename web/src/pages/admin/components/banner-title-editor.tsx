@@ -11,7 +11,6 @@ import { BannerNoticeEmojiPopover } from "./banner-notice-emoji-picker";
 import { Select } from "@/components/ui/base/select";
 import {
     BANNER_TITLE_DEFAULT_FONT_SIZE,
-    BANNER_TITLE_DEFAULT_FONT_WEIGHT,
     BANNER_TITLE_FONT_FAMILIES,
     BANNER_TITLE_FONT_SIZES,
     BANNER_TITLE_FONT_WEIGHTS,
@@ -144,10 +143,6 @@ export function BannerTitleEditor({ value, onChange }: { value: BannerTitleRun[]
             <div className="admin-banner-title-editor" onClick={() => editor?.view.focus()}>
                 <EditorContent editor={editor} />
             </div>
-
-            <p className="text-[var(--fs-label)] text-foreground/45">
-                选中文字后调整样式；未选中时设置后续输入的文字样式。「图标」可在光标处插入 emoji 素材，位置与个数不限。默认字号 {BANNER_TITLE_DEFAULT_FONT_SIZE}px、字重 {BANNER_TITLE_DEFAULT_FONT_WEIGHT}，与通知条一致。
-            </p>
         </div>
     );
 }

@@ -135,7 +135,7 @@ function ScopedPricingTemplates({ form, protocols, disabled, onApplied, scope }:
                 {library.error ? <Alert type="error" title={library.error} /> : null}
                 {template ? (
                     <p className="text-xs text-foreground/60">
-                        {template.name} · {template.pricing.priceTiers.length} 个价格档 · {priceCurrencyUnit(template.pricing.priceCurrency)}。包含售价、成本及分时规则；上游型号跟随当前模型。
+                        {template.name} · {template.pricing.priceTiers.length} 个价格档 · {priceCurrencyUnit(template.pricing.priceCurrency)}
                     </p>
                 ) : null}
             </div>
@@ -212,7 +212,6 @@ function PricingTemplateEditor({
                     <span>模板名称</span>
                     <Input aria-label="积分模板名称" value={name} maxLength={48} disabled={disabled} onChange={(event) => setName(event.target.value)} />
                 </label>
-                <p className="text-xs text-foreground/60">编辑模板不会改动当前模型。上游型号不随模板保存，应用后跟随目标模型。</p>
                 {error ? <Alert type="error" title={error} /> : null}
                 {issues.length ? (
                     <Alert
@@ -228,7 +227,7 @@ function PricingTemplateEditor({
                     />
                 ) : null}
                 <Form form={form} name="pricing-template" initialValues={draft.values} layout="vertical" disabled={disabled}>
-                    <Form.Item name="priceCurrency" label="计价货币" tooltip="USD / CNY 售价按用户分组的汇率换算为积分。成本价始终以积分填写。">
+                    <Form.Item name="priceCurrency" label="计价货币">
                         <Segmented options={priceCurrencyOptions} />
                     </Form.Item>
                     {values.capability === "video" ? (

@@ -366,7 +366,7 @@ export default function SystemPerformancePage() {
                                 <Fact label="进行中 / 上限" value={`${formatNumber(agent.active)} / ${formatNumber(agent.limit)}`} />
                                 <Fact label="排队" value={formatNumber(agent.queued)} />
                                 <Fact label="已保存上限" value={formatNumber(agent.configuredLimit)} />
-                                <Fact label="说明" value={agent.statusMessage || "同一台机器提高上限即可，不需要再启动容器。"} />
+                                {agent.statusMessage ? <Fact label="状态说明" value={agent.statusMessage} /> : null}
                             </FactGrid>
                         </SettingsSectionCard>
                     );
@@ -378,15 +378,11 @@ export default function SystemPerformancePage() {
                     title="缓存维护"
                     status={<AdminStatusBadge label="白名单清理" tone="success" />}
                     footer={
-                        <>
-                            <span className="admin-performance-cache-note">
-                                <Gauge className="size-3.5" />
-                                清理后频控与线路健康状态会重新计算
-                            </span>
+                        <div className="ml-auto">
                             <Button danger icon={<Trash2 className="size-4" />} loading={clearing} onClick={requestClear}>
                                 清理运行时缓存
                             </Button>
-                        </>
+                        </div>
                     }
                 >
                     <div className="admin-performance-cache-groups">
@@ -397,13 +393,6 @@ export default function SystemPerformancePage() {
                                 <small>keys</small>
                             </div>
                         ))}
-                    </div>
-                    <div className="admin-performance-safety">
-                        <strong>始终保留</strong>
-                        <span>用户与任务数据</span>
-                        <span>素材和模型配置</span>
-                        <span>活动并发租约</span>
-                        <span>跨实例目录版本</span>
                     </div>
                 </SettingsSectionCard>
             </div>

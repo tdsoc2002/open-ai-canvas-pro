@@ -1,10 +1,9 @@
 import type { ColumnsType } from "antd/es/table";
-import { Activity, ChevronDown, Info, Users } from "@/components/ui/icons";
+import { Activity, Users } from "@/components/ui/icons";
 
 import type { SiteTrafficOperations } from "@/services/api/site-traffic";
 import { AdminDataTable, AdminEmpty } from "../components/admin-ui";
 import { Tooltip } from "../ui/controls";
-import { trafficEventTime } from "./traffic-range";
 import "./traffic-operations.css";
 
 export type TrafficOperationsProps = {
@@ -146,25 +145,6 @@ export function TrafficOperations({ data, loading, unavailableValue, partial }: 
                         )}
                     </>
                 )}
-                <details className="admin-traffic-ops-details">
-                    <summary>
-                        <span>
-                            <Info className="size-3.5" aria-hidden="true" />
-                            口径与运营建议
-                        </span>
-                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                    </summary>
-                    <ul>
-                        <li>范围开始前、仍在保留窗口内已有 PV 的匿名标识记为回访；其他记为首次观测。没有前置回看窗口时，两类数量与占比均不可判断。</li>
-                        {mix?.status === "ready" ? (
-                            <li>
-                                前置回看区间（上海时间）：{trafficEventTime(mix.lookbackFrom)} 至 {trafficEventTime(mix.lookbackTo)}，不含结束时刻；只代表仍保留的历史。
-                            </li>
-                        ) : null}
-                        <li>清理浏览器缓存、多设备使用及历史保留期限都会改变分组，不能据此认定真实新增人数或长期留存率。</li>
-                        <li>首次观测减少时先核对活动入口与落地承接；回访减少时核对内容更新和召回节奏。先比较两类数量，再看占比，避免把另一类减少造成的占比上升当作增长。</li>
-                    </ul>
-                </details>
             </section>
 
             <section className="admin-traffic-ops-panel" aria-labelledby="admin-traffic-anomalies-title">
@@ -191,21 +171,6 @@ export function TrafficOperations({ data, loading, unavailableValue, partial }: 
                     table={{ rowKey: "key", size: "small", loading, columns, dataSource: anomalies?.metrics ?? [], pagination: false, tableLayout: "fixed", scroll: { x: 510 } }}
                     empty={<AdminEmpty title={data ? "暂无可比较指标" : unavailableValue} />}
                 />
-                <details className="admin-traffic-ops-details">
-                    <summary>
-                        <span>
-                            <Info className="size-3.5" aria-hidden="true" />
-                            口径与运营建议
-                        </span>
-                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                    </summary>
-                    <ul>
-                        <li>固定比较 UV 访客、PV 浏览量、访问会话与关键操作。关键操作包含导航意图，不是生成提交数，更不是生成成功数。</li>
-                        <li>以上期同长度时段为基线，当前时段未结束时按已过去时长比较。上期值至少 30、变化数量至少 10、变化幅度至少 30% 时触发提示。</li>
-                        <li>历史不足、上期超出保留窗口、上期为 0 或样本不足均暂不可判断。“未触发当前规则”只说明本条规则未命中，不证明采集完整或业务无故障。</li>
-                        <li>访客与 PV 同降时先核对活动与入口；访客平稳但操作减少时再核对功能入口及意图采集。先确认时间范围和基线，勿把相关变化直接归因为某次发布。</li>
-                    </ul>
-                </details>
             </section>
         </div>
     );

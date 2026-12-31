@@ -121,7 +121,7 @@ export function UserCreditAdjustModal({ user, onClose, onAdjusted }: { user: Adm
                         <p className="admin-user-credit-note">依据：{pending.note}</p>
                     ) : (
                         <Form form={form} onFinish={review} layout="vertical" requiredMark={false}>
-                            <Form.Item name="amount" label="积分变化" extra="正数为增加，负数为扣减。" rules={[{ required: true, message: "请填写积分变化" }]}>
+                            <Form.Item name="amount" label="积分变化" rules={[{ required: true, message: "请填写积分变化" }]}>
                                 <InputNumber className="w-full" precision={6} placeholder="例如 100 或 -20" autoFocus />
                             </Form.Item>
                             <Form.Item name="note" label="调整原因" rules={[{ required: true, whitespace: true, message: "请填写工单号或处理依据" }]}>

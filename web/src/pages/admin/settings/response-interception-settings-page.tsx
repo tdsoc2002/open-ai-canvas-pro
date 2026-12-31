@@ -1,6 +1,6 @@
 import { App, Button, Input, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, Eye, ListOrdered, Plus, RefreshCw, RotateCcw, Save, Search, ShieldAlert, ShieldCheck, Trash2 } from "@/components/ui/icons";
+import { AlertTriangle, ArrowDown, ArrowUp, Eye, ListOrdered, Plus, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2 } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 
@@ -287,22 +287,16 @@ export default function ResponseInterceptionSettingsPage() {
                         status={<AdminStatusBadge label={enabledDirty ? (enabled ? "待启用" : "待停用") : enabled ? "已启用" : "已停用"} tone={enabledDirty ? "warning" : enabled ? "success" : "neutral"} />}
                         footer={
                             !enabled ? (
-                                <>
-                                    <div className="admin-intercept-footer-note">
-                                        <ShieldCheck className="size-4" aria-hidden="true" />
-                                        <span>关闭后规则仍保存在服务端，需要时可重新启用</span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {dirty ? (
-                                            <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
-                                                撤销
-                                            </Button>
-                                        ) : null}
-                                        <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
-                                            保存修改
+                                <div className="ml-auto flex flex-wrap items-center gap-2">
+                                    {dirty ? (
+                                        <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
+                                            撤销
                                         </Button>
-                                    </div>
-                                </>
+                                    ) : null}
+                                    <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
+                                        保存修改
+                                    </Button>
+                                </div>
                             ) : undefined
                         }
                     >
@@ -312,16 +306,11 @@ export default function ResponseInterceptionSettingsPage() {
                             </span>
                             <div className="admin-intercept-policy-copy">
                                 <strong>投影替换用户可见错误</strong>
-                                {!enabled ? <span>停用时显示原始错误文案。</span> : null}
                             </div>
                             <div className="admin-intercept-policy-switch">
                                 <span>{enabled ? "启用" : "停用"}</span>
                                 <Switch checked={enabled} disabled={loading || refreshing || saving} aria-label="启用响应拦截规则" onChange={changeEnabled} />
                             </div>
-                        </div>
-                        <div className="admin-intercept-context-note">
-                            <ShieldCheck className="size-4" aria-hidden="true" />
-                            <span>该能力只改变任务失败和代理请求最终返回给用户的可见文案，不修改上游响应体、内部错误、失败记录或请求明细；宽泛关键词可能掩盖更具体的规则，应放在列表后方。</span>
                         </div>
                     </SettingsSectionCard>
                 </div>
@@ -335,22 +324,16 @@ export default function ResponseInterceptionSettingsPage() {
                                 title="2. 配置替换规则与优先级"
                                 status={<AdminStatusBadge label={`${draft.rules.length}/${MAX_RULES} 条`} tone={duplicateRuleIndexes.size ? "warning" : draft.rules.length ? "info" : "neutral"} />}
                                 footer={
-                                    <>
-                                        <div className="admin-intercept-footer-note">
-                                            <BadgeCheck className="size-4" aria-hidden="true" />
-                                            <span>保存不会调用模型或制造测试错误 · 原始上游内容继续保留</span>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            {dirty ? (
-                                                <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
-                                                    撤销
-                                                </Button>
-                                            ) : null}
-                                            <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
-                                                保存修改
+                                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                                        {dirty ? (
+                                            <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
+                                                撤销
                                             </Button>
-                                        </div>
-                                    </>
+                                        ) : null}
+                                        <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
+                                            保存修改
+                                        </Button>
+                                    </div>
                                 }
                             >
                                 <div className="admin-intercept-rule-toolbar">

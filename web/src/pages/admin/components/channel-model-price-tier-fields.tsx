@@ -78,7 +78,6 @@ export function PriceTierFields({
                     <span className="admin-price-tier-card-index">{String(ordinal).padStart(2, "0")}</span>
                     <div className="admin-price-tier-card-heading-copy">
                         <div className="admin-price-tier-card-title">{matchMode === "default" ? "默认价格" : `规格价格 ${ordinal}`}</div>
-                        <div className="admin-price-tier-card-summary">{matchMode === "default" ? "所有请求使用同一价格" : isVideo ? "按生成方式与分辨率匹配" : "按生成方式、画质、分辨率或尺寸匹配"}</div>
                     </div>
                 </div>
                 <div className="admin-price-tier-card-actions">
@@ -102,7 +101,7 @@ export function PriceTierFields({
                 </div>
             </header>
             <div className="admin-price-tier-card-body">
-                {!amountsComplete && !requirePrice ? <Alert type="info" showIcon title="金额尚未配置，此档不可供用户使用" description="可先保存结构；填写完整金额后手动开启。显式填写 0 表示免费。" /> : null}
+                {!amountsComplete && !requirePrice ? <Alert type="info" showIcon title="金额尚未配置，此档不可供用户使用" /> : null}
                 <section className="admin-price-tier-mode-row">
                     <div className="admin-price-tier-panel-heading">
                         <h3>适用范围</h3>
@@ -134,7 +133,7 @@ export function PriceTierFields({
                                     </Form.Item>
                                 ) : null}
                                 {isVideo && video?.processing && video.defaultOperation !== "depth" && video.defaultOperation !== "erase_subtitles" && !fixedTencentMpsOutput ? (
-                                    <Form.Item className="mb-0" name={[index, "fpsBand"]} label="输出帧率档" tooltip="保持原帧率时，按读取到的源视频帧率预估">
+                                    <Form.Item className="mb-0" name={[index, "fpsBand"]} label="输出帧率档">
                                         <Select options={fpsBandOptions} />
                                     </Form.Item>
                                 ) : null}
@@ -208,13 +207,7 @@ export function PriceTierFields({
                                         <Form.Item className="admin-price-tier-unit-price mb-0" name={[index, "cachedTokenPrice"]} label={`缓存命中 ${priceUnit} / 百万 Token`} rules={[{ required: requirePrice, message: "请输入缓存命中价格" }]}>
                                             <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
                                         </Form.Item>
-                                        <Form.Item
-                                            className="admin-price-tier-unit-price mb-0"
-                                            name={[index, "cacheWriteTokenPrice"]}
-                                            label={`缓存写入 ${priceUnit} / 百万 Token`}
-                                            tooltip="创建提示词缓存的输入 Token（如 Claude cache_creation）。0 表示不单独收费；预授权按输入价与缓存写入价中较高者估算。"
-                                            rules={[{ required: requirePrice, message: "请输入缓存写入价格" }]}
-                                        >
+                                        <Form.Item className="admin-price-tier-unit-price mb-0" name={[index, "cacheWriteTokenPrice"]} label={`缓存写入 ${priceUnit} / 百万 Token`} rules={[{ required: requirePrice, message: "请输入缓存写入价格" }]}>
                                             <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
                                         </Form.Item>
                                     </div>
@@ -230,11 +223,9 @@ export function PriceTierFields({
                                 </Form.Item>
                             )}
                         </div>
-                        {billingMode === "minimax_h3" ? (
-                            <div className="admin-price-tier-helper" role="note">
-                                <span>
-                                    {h3Rate === undefined ? "请选择 H3 上游型号支持的具体分辨率。" : `每次任务前 ${["minimax-h3-max", "hailuo-h3-max"].includes(h3Model.toLowerCase()) ? 2 : 5} 张输入图免费。超额图片和输入视频按费率比例随输出单价计费。`}
-                                </span>
+                        {billingMode === "minimax_h3" && (h3Rate === undefined || currency === "CNY") ? (
+                            <div className="admin-price-tier-helper">
+                                {h3Rate === undefined ? <span>请选择 H3 上游型号支持的具体分辨率。</span> : null}
                                 {currency === "CNY" && h3Rate !== undefined ? (
                                     <Button
                                         size="small"
@@ -264,7 +255,6 @@ export function PriceTierFields({
                                     className="admin-price-tier-unit-price mb-0"
                                     name={[index, billingMode === "token" ? "referenceVideoOutputTokenPrice" : "referenceVideoUnitPrice"]}
                                     label={billingMode === "token" ? `带参考视频 ${priceUnit} / 百万视频 Token` : `带参考视频每秒售价（${priceUnit}）`}
-                                    tooltip={billingMode === "token" ? "挂参考视频的请求按含参考视频时长的 Token 用量乘以此价格；不挂参考视频仍用上方价格。" : "挂参考视频的请求按（生成秒数 + 后端实测参考视频秒数）乘以此价格；不挂参考视频仍用上方价格。"}
                                     rules={[{ required: requirePrice, message: "请输入带参考视频的价格" }]}
                                 >
                                     <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />

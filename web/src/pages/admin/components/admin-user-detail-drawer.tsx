@@ -178,11 +178,9 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
                                                         <span className="text-foreground/60">{item.label}</span>
                                                         <span className="shrink-0 tabular-nums text-foreground/75">{item.display}</span>
                                                     </div>
-                                                    {item.referenceOnly ? (
-                                                        <div className="text-xs text-foreground/45">仅统计，不阻断写入</div>
-                                                    ) : (
+                                                    {!item.referenceOnly ? (
                                                         <Progress percent={Math.min(100, item.limit > 0 ? Math.round((item.value / item.limit) * 100) : 0)} size="small" showInfo={false} status={item.value >= item.limit ? "exception" : "normal"} />
-                                                    )}
+                                                    ) : null}
                                                     {item.agentHistory && item.value > 0 ? (
                                                         <Button danger size="small" icon={<Trash2 size={14} />} onClick={() => confirmClearHistory(detail)}>
                                                             清理 Agent 历史

@@ -66,12 +66,11 @@ export default function AdminReferralPage() {
                     title="推广设置"
                     status={setting.data ? { label: setting.data.enabled ? "已开启" : "已关闭", color: setting.data.enabled ? "success" : undefined } : undefined}
                     footer={
-                        <>
-                            <span className="text-xs text-foreground/55">返佣按被邀请用户每笔积分充值到账数量计算，以积分发放给推广人；存储空间订单不返佣。</span>
+                        <div className="ml-auto">
                             <Button type="primary" icon={<Save className="size-3.5" />} loading={saving} disabled={!dirty} onClick={() => void save()}>
                                 保存
                             </Button>
-                        </>
+                        </div>
                     }
                 >
                     {setting.error ? (

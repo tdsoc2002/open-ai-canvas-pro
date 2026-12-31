@@ -515,7 +515,7 @@ export default function AdminFeedbacksPage() {
                             </div>
 
                             <div>
-                                <label className="block text-xs text-muted-foreground mb-1">官方处理答复 (用户可在其收件箱与历史归档中直接查看)</label>
+                                <label className="block text-xs text-muted-foreground mb-1">官方处理答复</label>
                                 <Input.TextArea rows={4} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="输入回复内容，例如：已定位问题并将在下一版本发布修复；或者感谢提议，该需求已排入排期计划..." className="rounded-lg" />
                             </div>
 

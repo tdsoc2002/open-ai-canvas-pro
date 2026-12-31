@@ -366,12 +366,7 @@ export default function AdminBannerAnnouncementsPanel({ createOpen, onCreateOpen
                         />
                     </Form.Item>
 
-                    <Form.Item
-                        label="通知标题"
-                        required
-                        validateStatus={titleMissing || titleTooLong ? "error" : undefined}
-                        help={titleMissing ? "请输入常驻通知标题" : titleTooLong ? `已超出 ${BANNER_TITLE_MAX_CHARS} 个字符上限` : "支持按选区设置字号、字重、字体与颜色，用「图标」插入 emoji 素材；标题在通知条内固定单行展示"}
-                    >
+                    <Form.Item label="通知标题" required validateStatus={titleMissing || titleTooLong ? "error" : undefined} help={titleMissing ? "请输入常驻通知标题" : titleTooLong ? `已超出 ${BANNER_TITLE_MAX_CHARS} 个字符上限` : undefined}>
                         <BannerTitleEditor
                             key={dialog?.mode === "edit" ? dialog.banner.id : "create"}
                             value={titleRuns}
@@ -388,18 +383,18 @@ export default function AdminBannerAnnouncementsPanel({ createOpen, onCreateOpen
                         <BannerNoticePreview runs={titleRuns} hasLink={Boolean(linkValue?.trim())} noticeType={noticeType} />
                     </div>
 
-                    <Form.Item name="link" label="跳转链接（可选）" extra="支持 https:// 外链或以 / 开头的站内路径（如 /projects）；留空表示不可点击" rules={[{ max: 500, message: "链接最多 500 字符" }]}>
+                    <Form.Item name="link" label="跳转链接（可选）" rules={[{ max: 500, message: "链接最多 500 字符" }]}>
                         <Input maxLength={500} placeholder="https://… 或 /projects" />
                     </Form.Item>
 
                     <Form.Item name="status" label="发布状态" valuePropName="checked">
                         <Switch checkedChildren="启用" unCheckedChildren="禁用" />
                     </Form.Item>
-                    <Form.Item name="sortOrder" label="展示顺序" extra="数字越小越靠前；相同顺序按创建时间倒序">
+                    <Form.Item name="sortOrder" label="展示顺序">
                         <InputNumber min={0} max={999999} precision={0} className="w-full" />
                     </Form.Item>
 
-                    <Form.Item name="dateRange" label="有效期（可选）" extra="留空表示长期有效；设置时间段后仅在有效期内于前台展示">
+                    <Form.Item name="dateRange" label="有效期（可选）">
                         <DatePicker.RangePicker showTime format="YYYY-MM-DD HH:mm" className="w-full" />
                     </Form.Item>
                 </Form>

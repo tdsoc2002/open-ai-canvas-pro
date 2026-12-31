@@ -201,7 +201,6 @@ export default function RequestProtocolsPage() {
                 />
             )}
             <AdminModal open={Boolean(history)} title={history ? `插件发行版本 · ${history.manifest.name}` : "插件发行版本"} footer={<Button onClick={() => setHistory(undefined)}>关闭</Button>} onCancel={() => setHistory(undefined)} width={820}>
-                <p className="protocol-hint">同一协议标识支持保留多个已归档的 .yingce-plugin 发行版；模型可显式绑定或回退到任意版本，在途任务继续按原摘要执行。</p>
                 {history?.releases.map((release) => (
                     <div className="protocol-version-row" key={release.sha256 || release.version}>
                         <div>
@@ -333,7 +332,6 @@ function ProtocolBindingDialog({ item, release, onClose, onSaved }: { item: Requ
             cancelButtonProps={{ disabled: saving }}
         >
             <div className="space-y-4">
-                <p>选择要绑定或切换版本的渠道模型。保存时会核对能力和价格配置；不兼容时整批拒绝。</p>
                 <Select
                     aria-label="要绑定的渠道模型"
                     className="w-full"
@@ -351,10 +349,6 @@ function ProtocolBindingDialog({ item, release, onClose, onSaved }: { item: Requ
                     }))}
                     onChange={setSelected}
                 />
-                <p className="protocol-hint">
-                    目标发行版：{item.providerId} @ v{release.version}
-                    {release.sha256 ? `（${shortReleaseDigest(release.sha256)}）` : ""}。进行中的任务继续使用入队时锁定的协议摘要。
-                </p>
                 {error && <Alert type="error" showIcon title={error} />}
             </div>
         </AdminModal>

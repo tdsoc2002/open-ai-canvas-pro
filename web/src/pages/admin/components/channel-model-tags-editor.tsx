@@ -8,7 +8,7 @@ export function ChannelModelTagsEditor() {
     const form = Form.useFormInstance();
     const tags: ModelTag[] = Form.useWatch("tags", form) || [];
     return (
-        <Form.Item label="展示标签" extra="最多 5 个，每个 12 字；展示在用户的二级渠道选项中，不改变实际计费。">
+        <Form.Item label="展示标签">
             <Form.List
                 name="tags"
                 rules={[

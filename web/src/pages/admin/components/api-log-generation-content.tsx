@@ -25,7 +25,6 @@ export function ApiLogGenerationContent({ logId, content }: { logId: string; con
         <section className="api-log-detail-section api-log-generation-section" aria-labelledby={`${prefix}-title`}>
             <div className="api-log-detail-section-heading">
                 <div>
-                    <div className="api-log-detail-eyebrow">GENERATED CONTENT</div>
                     <h2 id={`${prefix}-title`}>生成内容</h2>
                 </div>
                 {content?.prompt ? <Typography.Text copyable={{ text: content.prompt, tooltips: ["复制提示词", "已复制"] }}>复制提示词</Typography.Text> : null}

@@ -123,7 +123,6 @@ export default function EcommerceSkillsPage() {
                     GitHub 适配 {skills.filter((skill) => skill.origin === "github-adapted").length} · 原创 {skills.filter((skill) => skill.origin === "first-party").length}
                 </Typography.Text>
             </Space>
-            <Alert type="info" showIcon message="Agent 每轮从已启用的 Skills 中匹配并调用最多 8 项。GitHub 安装自动跟随来源分支更新；已提交任务保留当时的技能快照。" />
             <Space wrap>
                 <Input.Search allowClear placeholder="搜索技能、用途或来源" value={search} onChange={(event) => setSearch(event.target.value)} style={{ width: 300 }} />
                 <Select
@@ -230,12 +229,6 @@ export default function EcommerceSkillsPage() {
             />
             <AppModal title="安装电商 Skills" open={installOpen} onCancel={() => !installing && setInstallOpen(false)} closable={!installing} maskClosable={!installing} footer={null}>
                 <Space orientation="vertical" size={16} style={{ width: "100%" }}>
-                    <Alert
-                        type="info"
-                        showIcon
-                        title="支持超过 500MB 的技能包，最大 1GB"
-                        description="安装后默认启用并显示发光标识。ZIP 可含素材附件，SKILL.md 与引用的策划文本合计不超过 32KB。本地文件需重新上传更新。后台安装的技能对本站电商 Agent 生效。"
-                    />
                     {installError ? <Alert type="error" showIcon title={installError} /> : null}
                     <Upload
                         accept=".zip,.md,.markdown"

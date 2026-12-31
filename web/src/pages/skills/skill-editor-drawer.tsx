@@ -146,9 +146,7 @@ export function SkillEditorDrawer({
                 </Button>
             }
         >
-            {infoOnly ? (
-                <div className="mb-4 rounded-xl border bg-foreground/[.02] p-3 text-sm leading-6 text-foreground/58">{adminInfoNotice(skill)}</div>
-            ) : !isPackageSkill ? (
+            {infoOnly ? null : !isPackageSkill ? (
                 <div className="mb-4 rounded-xl border bg-foreground/[.02] p-3">
                     <div className="mb-2 flex items-center gap-2 text-sm font-medium">
                         <PenLine className="size-4" />
@@ -279,13 +277,6 @@ export function SkillEditorDrawer({
             </Form>
         </AppDrawer>
     );
-}
-
-function adminInfoNotice(skill: Skill | null) {
-    const base = "这里只修改名称、简介、分类和展示信息；正文与附属文件请在技能工作台中编辑。公开状态由作者决定，不在后台修改。";
-    if (skill?.sourceType === "builtin") return `${base}保存后，系统升级时不再用内置版本覆盖这些信息。`;
-    if (skill?.sourceType === "github") return `${base}保存后，GitHub 同步不再覆盖名称和简介，文件内容仍以仓库为准。`;
-    return base;
 }
 
 function emptyMedia(): SkillShowcaseMedia {

@@ -11,14 +11,13 @@ export type ModelCapabilityChoice = ProtocolCapability;
 const capabilityChoices: Array<{
     value: ModelCapabilityChoice;
     label: string;
-    description: string;
     icon: ReactNode;
     brands: string[];
 }> = [
-    { value: "text", label: "文本", description: "对话与推理", icon: <MessageSquareText className="size-4" />, brands: ["openai", "deepseek", "glm"] },
-    { value: "image", label: "图片", description: "生成与编辑", icon: <Image className="size-4" />, brands: ["openai", "gemini"] },
-    { value: "video", label: "视频", description: "生成与续写", icon: <Film className="size-4" />, brands: ["grok", "gemini"] },
-    { value: "audio", label: "音频", description: "语音与音效", icon: <AudioLines className="size-4" />, brands: ["openai"] },
+    { value: "text", label: "文本", icon: <MessageSquareText className="size-4" />, brands: ["openai", "deepseek", "glm"] },
+    { value: "image", label: "图片", icon: <Image className="size-4" />, brands: ["openai", "gemini"] },
+    { value: "video", label: "视频", icon: <Film className="size-4" />, brands: ["grok", "gemini"] },
+    { value: "audio", label: "音频", icon: <AudioLines className="size-4" />, brands: ["openai"] },
 ];
 
 type PickerDensity = "comfortable" | "compact";
@@ -48,7 +47,6 @@ export function CapabilityCardPicker({ value, onChange, density = "comfortable" 
                             </span>
                         ) : null}
                         <span className={cn("block font-semibold", density === "compact" ? "mt-1 text-xs" : "mt-2 text-sm")}>{item.label}</span>
-                        <span className={cn("block text-foreground/48", density === "compact" ? "text-[var(--fs-micro)]" : "text-xs")}>{item.description}</span>
                         {density === "comfortable" ? <BrandIconRow models={item.brands} className="mt-auto pt-2" /> : null}
                     </button>
                 );

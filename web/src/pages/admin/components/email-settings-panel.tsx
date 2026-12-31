@@ -1,7 +1,7 @@
 import { App, Button, Form, Input, InputNumber, Popover, Skeleton } from "antd";
 import { Select } from "@/pages/admin/ui/controls";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, AtSign, BadgeCheck, KeyRound, MailCheck, RefreshCw, RotateCcw, Save, ScrollText, Send, Server } from "@/components/ui/icons";
+import { AlertTriangle, AtSign, KeyRound, MailCheck, RefreshCw, RotateCcw, Save, ScrollText, Send, Server } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "react-router";
 
@@ -233,7 +233,6 @@ export default function EmailSettingsPanel() {
                     </span>
                     <div>
                         <strong>{dirty ? "有未保存的邮件调整" : `账户邮件：${setting.enabled ? "已启用" : "未启用"}`}</strong>
-                        {dirty ? null : <p>{formatSettingTime(setting.updatedAt, "使用系统默认值")}</p>}
                     </div>
                 </div>
                 <div className="admin-email-command-actions">
@@ -267,22 +266,16 @@ export default function EmailSettingsPanel() {
                     status={<AdminStatusBadge label={draftEnabled ? (dirty && !setting.enabled ? "待启用" : "已启用") : dirty && setting.enabled ? "待停用" : "未启用"} tone={dirty ? "warning" : draftEnabled ? "success" : "neutral"} />}
                     footer={
                         !draftEnabled ? (
-                            <>
-                                <div className="admin-email-footer-note">
-                                    <BadgeCheck className="size-4" aria-hidden="true" />
-                                    <span>关闭后，普通邮箱注册和密码找回都无法发送验证码。</span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    {dirty ? (
-                                        <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
-                                            撤销
-                                        </Button>
-                                    ) : null}
-                                    <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
-                                        保存设置
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                {dirty ? (
+                                    <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
+                                        撤销
                                     </Button>
-                                </div>
-                            </>
+                                ) : null}
+                                <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
+                                    保存设置
+                                </Button>
+                            </div>
                         ) : undefined
                     }
                 >
@@ -325,28 +318,22 @@ export default function EmailSettingsPanel() {
                             title="2. 配置 SMTP 连接与发件身份"
                             status={<AdminStatusBadge label={dirty ? "待保存" : smtpReady ? "已配置" : "待配置"} tone={dirty ? "warning" : smtpReady ? "success" : "neutral"} />}
                             footer={
-                                <>
-                                    <div className="admin-email-footer-note">
-                                        <BadgeCheck className="size-4" aria-hidden="true" />
-                                        <span>SMTP 密码由服务端加密保存且不回显明文</span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {dirty ? (
-                                            <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
-                                                撤销
-                                            </Button>
-                                        ) : null}
-                                        <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
-                                            {draftEnabled ? "保存并启用" : "保存设置"}
+                                <div className="ml-auto flex flex-wrap items-center gap-2">
+                                    {dirty ? (
+                                        <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
+                                            撤销
                                         </Button>
-                                    </div>
-                                </>
+                                    ) : null}
+                                    <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
+                                        {draftEnabled ? "保存并启用" : "保存设置"}
+                                    </Button>
+                                </div>
                             }
                         >
                             <div className="admin-email-form-section">
                                 <FormSectionTitle icon={<Server className="size-4" />} title="服务器连接" />
                                 <div className="admin-email-form-grid is-connection">
-                                    <Form.Item name="host" label="SMTP 主机" extra="仅填写主机名或 IP，不包含协议和端口。">
+                                    <Form.Item name="host" label="SMTP 主机">
                                         <Input autoComplete="off" placeholder="smtp.example.com" />
                                     </Form.Item>
                                     <Form.Item
@@ -375,7 +362,7 @@ export default function EmailSettingsPanel() {
                             <div className="admin-email-form-section">
                                 <FormSectionTitle icon={<KeyRound className="size-4" />} title="SMTP 身份验证" />
                                 <div className="admin-email-form-grid">
-                                    <Form.Item name="username" label="SMTP 用户名" extra="通常是完整邮箱地址；无需验证的服务器可留空。">
+                                    <Form.Item name="username" label="SMTP 用户名">
                                         <Input autoComplete="off" placeholder="mailer@example.com" />
                                     </Form.Item>
                                     <Form.Item name="password" label={setting.hasPassword ? `SMTP 密码（${configuredSecretText}）` : "SMTP 密码"}>
@@ -395,7 +382,6 @@ export default function EmailSettingsPanel() {
                                                 validator: (_, value: string | undefined) => (!draftEnabled || !value || isValidEmail(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请输入有效的发件邮箱"))),
                                             },
                                         ]}
-                                        extra="通常需要与 SMTP 账号或服务商验证域名一致。"
                                     >
                                         <Input autoComplete="off" inputMode="email" placeholder="noreply@example.com" />
                                     </Form.Item>
@@ -407,7 +393,6 @@ export default function EmailSettingsPanel() {
                                                 validator: (_, value: string | undefined) => (!draftEnabled || !value || !/[\r\n]/.test(value) ? Promise.resolve() : Promise.reject(new Error("发件人名称不能包含换行"))),
                                             },
                                         ]}
-                                        extra={`留空时自动使用当前站点名称“${brandName}”；之后修改站点名称会同步更新。`}
                                     >
                                         <Input placeholder={brandName} />
                                     </Form.Item>
@@ -424,26 +409,20 @@ export default function EmailSettingsPanel() {
                         title={draftEnabled ? "3. 电子邮件域名白名单" : "2. 电子邮件域名白名单"}
                         status={<AdminStatusBadge label={currentValues.registrationAllowedDomains.length > 0 ? "已限制范围" : "不限制服务商"} tone={currentValues.registrationAllowedDomains.length > 0 ? "info" : "neutral"} />}
                         footer={
-                            <>
-                                <div className="admin-email-footer-note">
-                                    <BadgeCheck className="size-4" aria-hidden="true" />
-                                    <span>规则只影响新用户注册，不限制发件邮箱和已有账号找回密码</span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    {dirty ? (
-                                        <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
-                                            撤销
-                                        </Button>
-                                    ) : null}
-                                    <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
-                                        保存设置
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                {dirty ? (
+                                    <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={resetDraft}>
+                                        撤销
                                     </Button>
-                                </div>
-                            </>
+                                ) : null}
+                                <Button type="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty || loading || refreshing} onClick={() => void submitSave()}>
+                                    保存设置
+                                </Button>
+                            </div>
                         }
                     >
                         <div className="admin-email-form-section">
-                            <Form.Item name="registrationAllowedDomains" label="电子邮件域名白名单" extra="每行一个域名。留空保存表示不限制邮箱域名。" rules={[{ validator: (_, value: string | undefined) => validateDomainList(value) }]}>
+                            <Form.Item name="registrationAllowedDomains" label="电子邮件域名白名单" rules={[{ validator: (_, value: string | undefined) => validateDomainList(value) }]}>
                                 <Input.TextArea
                                     autoSize={{ minRows: 9, maxRows: 16 }}
                                     placeholder="gmail.com&#10;163.com&#10;126.com&#10;qq.com"
@@ -500,7 +479,6 @@ function TestEmailButton({ disabled, disabledReason }: { disabled: boolean; disa
             content={
                 <div className="admin-email-test-popover" role="dialog" aria-label="发送测试邮件">
                     <strong>发送测试邮件</strong>
-                    <p>用已保存的 SMTP 配置发送一封验证码样式的测试邮件，结果会写入发送记录。</p>
                     <Input value={recipient} onChange={(event) => setRecipient(event.target.value)} onPressEnter={() => void send()} placeholder="收件邮箱" inputMode="email" autoComplete="email" aria-label="测试收件邮箱" />
                     {result ? (
                         <div className={cn("admin-email-test-result", result.ok ? "is-ok" : "is-error")} role="status">
@@ -630,11 +608,4 @@ function invalidDomain(value?: string) {
 
 function isValidEmail(value: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
-
-function formatSettingTime(value: string | undefined, fallback: string) {
-    if (!value) return fallback;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return fallback;
-    return `更新于 ${date.toLocaleString("zh-CN", { hour12: false })}`;
 }

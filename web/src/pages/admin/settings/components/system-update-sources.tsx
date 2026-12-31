@@ -64,17 +64,14 @@ export function SystemUpdateSourcesPanel({
             title="更新来源"
             status={{ label: !saved ? "不可用" : dirty ? "尚未保存" : probing ? "正在检测" : "已保存", color: !saved || dirty ? "warning" : probing ? "blue" : "default" }}
             footer={
-                <>
-                    <span className="admin-update-sources-note">{dirty ? "先保存来源，再测试连接或检查更新。" : "更新任务开始后会固定本次来源。"}</span>
-                    <div className="admin-update-sources-actions">
-                        <Button disabled={disabled || dirty} loading={pending === "test" || probing} onClick={() => void submit("test")}>
-                            测试连通性
-                        </Button>
-                        <Button type="primary" disabled={disabled || !dirty} loading={pending === "save"} onClick={() => void submit("save")}>
-                            保存来源
-                        </Button>
-                    </div>
-                </>
+                <div className="admin-update-sources-actions ml-auto">
+                    <Button disabled={disabled || dirty} loading={pending === "test" || probing} onClick={() => void submit("test")}>
+                        测试连通性
+                    </Button>
+                    <Button type="primary" disabled={disabled || !dirty} loading={pending === "save"} onClick={() => void submit("save")}>
+                        保存来源
+                    </Button>
+                </div>
             }
         >
             <div className="admin-update-sources-body">
@@ -82,11 +79,9 @@ export function SystemUpdateSourcesPanel({
                 <div className="admin-update-sources-presets" role="group" aria-label="更新来源预设">
                     <button type="button" aria-pressed={preset === "direct"} disabled={disabled} onClick={() => setDraft({ githubSource: "direct", imageSource: "ghcr" })}>
                         <strong>官方直连</strong>
-                        <span>GitHub + GHCR</span>
                     </button>
                     <button type="button" aria-pressed={preset === "mirror"} disabled={disabled} onClick={() => setDraft({ githubSource: "gh_proxy", imageSource: "nju" })}>
                         <strong>镜像加速</strong>
-                        <span>GH-Proxy + 南京大学镜像源</span>
                     </button>
                 </div>
                 <dl className="admin-update-sources-routes">
@@ -144,11 +139,8 @@ export function SystemUpdateSourcesPanel({
                                     </li>
                                 ))}
                             </ul>
-                            <p className="admin-update-sources-note">镜像清单检测通过后，完整镜像和更新器仍会在正式更新前下载并校验。</p>
                         </>
-                    ) : (
-                        <p className="admin-update-sources-note">尚未检测服务器到所选来源的连接。</p>
-                    )}
+                    ) : null}
                 </div>
             </div>
         </SettingsSectionCard>

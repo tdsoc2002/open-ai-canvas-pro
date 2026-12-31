@@ -63,18 +63,22 @@ export default function EcommerceCategoriesPage() {
                 <Typography.Text>
                     知识索引 <strong>{data?.coverage.indexedNodes.toLocaleString() ?? "—"}</strong> 条
                 </Typography.Text>
+                {data ? (
+                    <>
+                        <Typography.Text>
+                            行业方法 <strong>{data.coverage.industryMethods}</strong> 套
+                        </Typography.Text>
+                        <Typography.Text>
+                            细分方法祖先 <strong>{data.coverage.specializedAncestors}</strong> 个
+                        </Typography.Text>
+                    </>
+                ) : null}
                 {source ? (
                     <a href={source.url} target="_blank" rel="noreferrer">
                         Shopify {source.version} · MIT
                     </a>
                 ) : null}
             </Space>
-            <Alert
-                type="info"
-                showIcon
-                message="分类目录与专属创作方法分别统计。子品类优先使用最近上级的方法；继承覆盖不代表每个叶级品类都已单独生成验收。"
-                description={data ? `${data.coverage.industryMethods} 套行业方法、${data.coverage.specializedAncestors} 个细分方法祖先；开关在“电商 Skills”中管理。` : undefined}
-            />
             <Space wrap>
                 <Input
                     prefix={<Search className="size-4 text-foreground/40" />}

@@ -53,7 +53,7 @@ export function ChannelWebsiteDialog({ website, onClose, onSaved }: { website?: 
                 <Form.Item name="name" label="网站名称" rules={[{ required: true, max: 80 }]}>
                     <Input placeholder="例如：我的 API 网站" />
                 </Form.Item>
-                <Form.Item name="baseUrl" label="API Base URL" rules={[{ required: true }]} extra="保留实际版本及租户路径，不会按域名合并。">
+                <Form.Item name="baseUrl" label="API Base URL" rules={[{ required: true }]}>
                     <Input placeholder="https://api.example.com/v1" />
                 </Form.Item>
                 <Form.Item name="apiFormat" label="模型目录格式">
@@ -64,10 +64,10 @@ export function ChannelWebsiteDialog({ website, onClose, onSaved }: { website?: 
                         ]}
                     />
                 </Form.Item>
-                <Form.Item name="proxyUrl" label="出站代理" extra="留空跟随系统代理。">
+                <Form.Item name="proxyUrl" label="出站代理">
                     <Input placeholder="socks5://127.0.0.1:1080" />
                 </Form.Item>
-                <Form.Item name="headers" label="公共请求头" extra="仅支持 Anthropic-Version、OpenAI-Beta；其他请求头在各 Key 分组内填写。">
+                <Form.Item name="headers" label="公共请求头">
                     <ChannelHeadersEditor />
                 </Form.Item>
             </Form>

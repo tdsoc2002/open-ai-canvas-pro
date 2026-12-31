@@ -2,7 +2,7 @@
 
 import { App, Button, Form, Input, InputNumber, Popconfirm, Segmented, Space, Switch } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
-import { Ban, Copy, KeyRound, TicketCheck } from "@/components/ui/icons";
+import { Ban, Copy, TicketCheck } from "@/components/ui/icons";
 import { formatExactCredits } from "@/constant/credits";
 import { disableAdminRedeemCode, listAdminRedeemBatchCodes, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch } from "@/services/api/wallet";
 import { AdminDataTable, AdminExportButton, AdminStatusBadge, AdminTableEmpty } from "./admin-ui";
@@ -75,14 +75,6 @@ export function CreateRedeemBatchDrawer({
                     </div>
                 }
             >
-                <div className="admin-redemption-drawer-intro">
-                    <span className="admin-redemption-drawer-intro-icon" aria-hidden="true">
-                        <KeyRound className="size-4" />
-                    </span>
-                    <div>
-                        <strong>批量生成敏感凭证</strong>
-                    </div>
-                </div>
                 <Form form={form} layout="vertical" requiredMark={false} initialValues={DEFAULT_CREATE_VALUES} onFinish={onPreview}>
                     <section className="admin-redemption-drawer-section">
                         <div className="admin-redemption-drawer-section-heading">
@@ -121,7 +113,6 @@ export function CreateRedeemBatchDrawer({
                         <Form.Item
                             name="expiresAt"
                             label="过期时间"
-                            extra="留空表示永久有效；最终以服务器时间为准。"
                             rules={[
                                 {
                                     validator: (_, value) => {
@@ -134,7 +125,7 @@ export function CreateRedeemBatchDrawer({
                         >
                             <Input type="datetime-local" aria-label="批次过期时间" />
                         </Form.Item>
-                        <Form.Item name="allowedCapability" label="可用能力范围" extra="可选。限制本次卡密积分仅能用于图片或视频（充值渠道通用积分无限制，Agent 对话也不受限制）。">
+                        <Form.Item name="allowedCapability" label="可用能力范围">
                             <Segmented
                                 block
                                 options={[
@@ -150,7 +141,7 @@ export function CreateRedeemBatchDrawer({
                                 <Switch aria-label="限制单账号兑换次数" />
                             </Form.Item>
                         </div>
-                        <Form.Item name="note" label="批次内部备注" extra="用于列表检索和后续追溯，不会展示给兑换用户。">
+                        <Form.Item name="note" label="批次内部备注">
                             <Input.TextArea rows={3} maxLength={500} showCount placeholder="例如：2026 年秋季活动发放" />
                         </Form.Item>
                         <dl className="admin-redemption-live-summary" aria-label="待生成批次摘要">
@@ -283,14 +274,6 @@ export function GeneratedCodesModal({ codes, batchId, onClose }: { codes: string
             }
             width={760}
         >
-            <div className="admin-redemption-sensitive-notice" role="status">
-                兑换码已加密保存，可在批次明细中再次查看；它们仍属于敏感信息，不会写入浏览器存储，建议立即下载一份用于发放。
-            </div>
-            {codes.length > GENERATED_PREVIEW_LIMIT ? (
-                <p className="admin-generated-codes-preview-note">
-                    为保持页面流畅，这里仅预览前 {GENERATED_PREVIEW_LIMIT} 个；复制和下载仍包含全部 {codes.length} 个兑换码。
-                </p>
-            ) : null}
             <Input.TextArea aria-label="新生成的兑换码预览" value={previewContent} readOnly autoSize={{ minRows: 10, maxRows: 18 }} className="font-mono text-xs" />
         </AdminModal>
     );

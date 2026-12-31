@@ -141,10 +141,10 @@ function TurnstileProtectionPanel() {
                     </div>
                     <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving}>
                         <div className="admin-appearance-form-grid">
-                            <Form.Item label="站点密钥" extra="Cloudflare Turnstile 的 Site key，可公开放在浏览器中。">
+                            <Form.Item label="站点密钥">
                                 <Input value={siteKey} maxLength={256} autoComplete="off" placeholder="您的 Turnstile 站点密钥" onChange={(event) => setSiteKey(event.target.value)} />
                             </Form.Item>
-                            <Form.Item label="密钥" extra={setting?.hasSecretKey ? "已保存密钥；留空则保持不变。" : "Cloudflare Turnstile 的 Secret key，仅保存到服务端。"}>
+                            <Form.Item label="密钥">
                                 <Input.Password value={secretKey} maxLength={512} autoComplete="new-password" placeholder={setting?.hasSecretKey ? "留空以保持当前密钥" : "您的 Turnstile 密钥"} onChange={(event) => setSecretKey(event.target.value)} />
                             </Form.Item>
                         </div>
@@ -598,10 +598,10 @@ export default function AppearanceSettingsPage() {
                                     <SettingsSectionCard className="admin-appearance-section admin-appearance-brand-section" icon={<Palette className="size-4" aria-hidden="true" />} title="品牌识别" status={status}>
                                         <div className="admin-appearance-brand-layout">
                                             <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
-                                                <Form.Item label="品牌名称" extra="1–40 个字符。保存后同步到登录弹窗、工作台、管理后台与浏览器标题。">
+                                                <Form.Item label="品牌名称">
                                                     <Input value={brandName} maxLength={40} showCount placeholder="输入品牌名称" onChange={(event) => setBrandName(event.target.value)} />
                                                 </Form.Item>
-                                                <Form.Item label="英文品牌标识" extra="1–48 位小写字母、数字或连字符，例如 hima-studio。对象存储可一键采用该值作为路径前缀。">
+                                                <Form.Item label="英文品牌标识">
                                                     <Input
                                                         value={brandSlug}
                                                         maxLength={48}
@@ -613,7 +613,7 @@ export default function AppearanceSettingsPage() {
                                                         onChange={(event) => setBrandSlug(event.target.value.toLocaleLowerCase().replace(/[^a-z0-9-]/g, ""))}
                                                     />
                                                 </Form.Item>
-                                                <Form.Item label="兑换码购买链接" extra="填写 HTTPS 购买页面地址；留空则不显示“获取兑换码”入口。">
+                                                <Form.Item label="兑换码购买链接">
                                                     <Input value={redeemPurchaseUrl} maxLength={500} showCount placeholder="例如：https://wzyp.cn/shop/xxx" onChange={(event) => setRedeemPurchaseUrl(event.target.value)} />
                                                 </Form.Item>
                                             </Form>
@@ -677,10 +677,10 @@ export default function AppearanceSettingsPage() {
                                         <div className="admin-appearance-auth-layout">
                                             <div className="admin-appearance-auth-controls">
                                                 <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
-                                                    <Form.Item label="登录弹窗主标题" extra="1–80 个字符，可换行；登录、注册和找回密码共用。">
+                                                    <Form.Item label="登录弹窗主标题">
                                                         <Input.TextArea value={authHeroTitle} maxLength={80} showCount autoSize={{ minRows: 2, maxRows: 4 }} placeholder="输入登录弹窗主标题" onChange={(event) => setAuthHeroTitle(event.target.value)} />
                                                     </Form.Item>
-                                                    <Form.Item label="登录弹窗说明文案（可选）" extra="最多 160 个字符，可换行；留空时不显示说明。">
+                                                    <Form.Item label="登录弹窗说明文案（可选）">
                                                         <Input.TextArea
                                                             value={authHeroDescription}
                                                             maxLength={160}
@@ -782,7 +782,7 @@ export default function AppearanceSettingsPage() {
                                     >
                                         <Form className="admin-appearance-form admin-appearance-section-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
                                             <div className="admin-appearance-form-grid">
-                                                <Form.Item label="SEO 标题" extra="建议简洁描述站点用途；留空时使用站点名称。">
+                                                <Form.Item label="SEO 标题">
                                                     <Input value={seoTitle} maxLength={70} showCount placeholder={draftBrandName} onChange={(event) => setSeoTitle(event.target.value)} />
                                                 </Form.Item>
                                                 <Form.Item label="SEO 关键词（逗号分隔）">
@@ -815,7 +815,7 @@ export default function AppearanceSettingsPage() {
                                     >
                                         <div className="admin-appearance-section-form admin-appearance-footer-settings">
                                             <Form className="admin-appearance-form" layout="vertical" requiredMark={false} disabled={saving || refreshing || restoring}>
-                                                <Form.Item label="版权信息" extra="留空时自动使用当前年份和站点名称。">
+                                                <Form.Item label="版权信息">
                                                     <Input
                                                         prefix={<Copyright className="size-3.5" aria-hidden="true" />}
                                                         value={footerCopyright}
@@ -825,7 +825,7 @@ export default function AppearanceSettingsPage() {
                                                         onChange={(event) => setFooterCopyright(event.target.value)}
                                                     />
                                                 </Form.Item>
-                                                <Form.Item label="备案号" extra="请填写真实备案号，例如“蜀ICP备XXXXXXXX号”；系统不会替你申请或核验备案。">
+                                                <Form.Item label="备案号">
                                                     <Input value={icpFilingNumber} maxLength={64} showCount placeholder="例如：蜀ICP备XXXXXXXX号" onChange={(event) => setIcpFilingNumber(event.target.value)} />
                                                 </Form.Item>
                                             </Form>

@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, BadgeCheck, ChevronDown, FileText, Globe2, KeyRound, LockKeyhole, Mail, MailCheck, RefreshCw, RotateCcw, Save, ShieldCheck, UserPlus, UsersRound } from "@/components/ui/icons";
+import { AlertTriangle, ChevronDown, FileText, Globe2, KeyRound, LockKeyhole, Mail, MailCheck, RefreshCw, RotateCcw, Save, ShieldCheck, UserPlus, UsersRound } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 
@@ -365,7 +365,6 @@ export default function AccessSettingsPanel() {
                     </span>
                     <div>
                         <strong>{dirty || wechatDirty ? "登录方式有未保存的调整" : "登录与注册设置"}</strong>
-                        {dirty || wechatDirty ? null : <p>{`新用户注册${registration.enabled ? "已开放" : "已关闭"} · Linux.do ${linuxdo.enabled ? "已启用" : "未启用"} · 微信 ${wechat.enabled ? "已启用" : "未启用"}`}</p>}
                     </div>
                 </div>
                 <div className="admin-access-command-actions">
@@ -400,7 +399,6 @@ export default function AccessSettingsPanel() {
                         </span>
                         <div className="admin-access-policy-copy">
                             <strong>允许创建新账号</strong>
-                            <span>{formatSettingTime(registration.updatedAt, "当前来自部署环境默认值")}</span>
                         </div>
                         <Switch checked={registration.enabled} loading={savingRegistration} disabled={loading || refreshing || registrationBusy || savingLinuxDO} onChange={requestRegistrationChange} aria-label="允许创建新账号，切换后立即生效" />
                     </div>
@@ -468,22 +466,16 @@ export default function AccessSettingsPanel() {
                     title="2. 是否开放 Linux.do 登录"
                     status={<AdminStatusBadge label={draftLinuxDOEnabled ? (dirty ? "待启用" : "运行中") : dirty && linuxdo.enabled ? "待停用" : "未启用"} tone={dirty ? "warning" : draftLinuxDOEnabled ? "success" : "neutral"} />}
                     footer={
-                        <>
-                            <div className="admin-access-footer-note">
-                                <BadgeCheck className="size-4" aria-hidden="true" />
-                                <span>{draftLinuxDOEnabled ? "完整填写 OAuth 接入信息后保存" : "关闭后隐藏入口，已有账号绑定不受影响"}</span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {dirty ? (
-                                    <Button icon={<RotateCcw className="size-4" />} disabled={savingLinuxDO} onClick={resetLinuxDODraft}>
-                                        撤销
-                                    </Button>
-                                ) : null}
-                                <Button type="primary" icon={<Save className="size-4" />} loading={savingLinuxDO} disabled={!dirty || loading || refreshing} onClick={() => void submitLinuxDOSave()}>
-                                    {draftLinuxDOEnabled ? "保存并启用" : "保存并关闭"}
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            {dirty ? (
+                                <Button icon={<RotateCcw className="size-4" />} disabled={savingLinuxDO} onClick={resetLinuxDODraft}>
+                                    撤销
                                 </Button>
-                            </div>
-                        </>
+                            ) : null}
+                            <Button type="primary" icon={<Save className="size-4" />} loading={savingLinuxDO} disabled={!dirty || loading || refreshing} onClick={() => void submitLinuxDOSave()}>
+                                {draftLinuxDOEnabled ? "保存并启用" : "保存并关闭"}
+                            </Button>
+                        </div>
                     }
                 >
                     <Form
@@ -517,7 +509,7 @@ export default function AccessSettingsPanel() {
                                 <div className="admin-access-form-section">
                                     <FormSectionTitle icon={<KeyRound className="size-4" />} title="应用凭据" />
                                     <div className="admin-access-form-grid is-credentials">
-                                        <Form.Item name="clientAuthMethod" label="Token 请求鉴权方式" rules={[{ required: true, message: "请选择鉴权方式" }]} extra="应用未特别要求时使用 Client Secret Post。">
+                                        <Form.Item name="clientAuthMethod" label="Token 请求鉴权方式" rules={[{ required: true, message: "请选择鉴权方式" }]}>
                                             <Select
                                                 options={[
                                                     { label: "Client Secret Post（推荐）", value: "client_secret_post" },
@@ -546,10 +538,10 @@ export default function AccessSettingsPanel() {
                                         <Form.Item name="userInfoUrl" label="用户资料地址">
                                             <Input inputMode="url" placeholder="https://connect.linux.do/api/user" />
                                         </Form.Item>
-                                        <Form.Item name="redirectUrl" label="本站回调地址" extra="必须与 Linux.do OAuth 应用登记值完全一致；推荐使用 /oauth/linuxdo/callback。">
+                                        <Form.Item name="redirectUrl" label="本站回调地址">
                                             <Input inputMode="url" placeholder="https://你的域名/oauth/linuxdo/callback" />
                                         </Form.Item>
-                                        <Form.Item name="scopes" label="授权范围（Scopes）" className="admin-access-form-span-full" extra="通常使用 openid、profile、email；按 Linux.do 应用实际授权范围填写。">
+                                        <Form.Item name="scopes" label="授权范围（Scopes）" className="admin-access-form-span-full">
                                             <Select mode="tags" tokenSeparators={[",", " "]} placeholder="输入后按回车添加" />
                                         </Form.Item>
                                     </div>
@@ -567,7 +559,7 @@ export default function AccessSettingsPanel() {
                                         <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
                                     </summary>
                                     <div className="admin-access-form-grid is-mapping">
-                                        <Form.Item name="subjectField" label="唯一用户 ID 字段" extra="账号绑定的唯一依据，必须长期稳定。">
+                                        <Form.Item name="subjectField" label="唯一用户 ID 字段">
                                             <Input placeholder="id" />
                                         </Form.Item>
                                         <Form.Item name="usernameField" label="用户名字段">
@@ -576,10 +568,10 @@ export default function AccessSettingsPanel() {
                                         <Form.Item name="displayNameField" label="显示名称字段">
                                             <Input placeholder="name" />
                                         </Form.Item>
-                                        <Form.Item name="emailField" label="邮箱字段" extra="没有或无效时允许留空。">
+                                        <Form.Item name="emailField" label="邮箱字段">
                                             <Input placeholder="email" />
                                         </Form.Item>
-                                        <Form.Item name="avatarField" label="头像地址字段" extra="支持 data.user.avatar_url 这类嵌套路径。">
+                                        <Form.Item name="avatarField" label="头像地址字段">
                                             <Input placeholder="avatar_url" />
                                         </Form.Item>
                                     </div>
@@ -612,7 +604,7 @@ export default function AccessSettingsPanel() {
                     }
                 >
                     <Form layout="vertical" requiredMark={false} disabled={loading || refreshing || savingAgreement}>
-                        <Form.Item label="协议名称" tooltip={`留空时使用「${brandName}服务协议」，书名号由注册页添加。`} className="admin-access-agreement-title-field">
+                        <Form.Item label="协议名称" className="admin-access-agreement-title-field">
                             <Input
                                 value={agreementTitle}
                                 maxLength={60}
@@ -623,7 +615,7 @@ export default function AccessSettingsPanel() {
                                 }}
                             />
                         </Form.Item>
-                        <Form.Item label="协议条款内容" tooltip="按空行分段，留空时提示「服务协议内容待补充」。" className="admin-access-agreement-content-field">
+                        <Form.Item label="协议条款内容" className="admin-access-agreement-content-field">
                             <Input.TextArea
                                 value={agreementContent}
                                 maxLength={20000}
@@ -762,11 +754,4 @@ function isValidRedirectURL(value: string) {
     } catch {
         return false;
     }
-}
-
-function formatSettingTime(value: string | undefined, fallback: string) {
-    if (!value) return fallback;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return fallback;
-    return `更新于 ${date.toLocaleString("zh-CN", { hour12: false })}`;
 }

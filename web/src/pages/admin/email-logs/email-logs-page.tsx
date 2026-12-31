@@ -146,7 +146,7 @@ export default function EmailLogsPage() {
                     </button>
                 ))}
             </div>
-            {failedRecently ? <Alert type="warning" showIcon title="近 24 小时有邮件发送失败" description="常见原因：SMTP 密码应填写授权码而非登录密码；465 端口须使用直接 TLS；发件邮箱须与 SMTP 账号一致。可在邮件服务设置里发送测试邮件验证。" /> : null}
+            {failedRecently ? <Alert type="warning" showIcon title="近 24 小时有邮件发送失败" /> : null}
             {error ? (
                 <Alert
                     type="error"

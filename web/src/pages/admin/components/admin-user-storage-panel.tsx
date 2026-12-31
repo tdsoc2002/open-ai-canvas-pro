@@ -106,7 +106,6 @@ export function AdminUserStoragePanel({ userId }: { userId: string }) {
                 <Form.Item
                     name="durationDays"
                     label="有效天数"
-                    tooltip="0 表示永久有效"
                     rules={[
                         { required: true, message: "请输入有效天数" },
                         { type: "integer", min: 0, max: 3650, message: "0-3650 天" },

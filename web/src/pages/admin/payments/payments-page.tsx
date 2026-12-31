@@ -724,9 +724,6 @@ export default function AdminPaymentsPage() {
             }
             scroll
         >
-            <Callout className="my-4" tone="info" title="平台不提供支付退款">
-                管理端仅提供查单、关单和对账。关单前始终先向渠道查单；对账发现已支付未入账订单时会幂等补发积分。
-            </Callout>
             <Tabs
                 activeKey={activeTab}
                 onChange={setActiveTab}
@@ -867,7 +864,6 @@ export default function AdminPaymentsPage() {
                                     <Button type="primary" loading={runningBill} disabled={!billProviderId} onClick={() => void runReconciliation()}>
                                         执行对账
                                     </Button>
-                                    <span className="text-xs text-foreground/45">每日 10:15 后核对昨日账单，并补跑近三个月内未完成的支付宝账单。</span>
                                 </div>
                                 <AdminDataTable
                                     toolbar={
@@ -1015,11 +1011,7 @@ export default function AdminPaymentsPage() {
             >
                 {providerDrawer ? (
                     <Form form={providerForm} onFinish={saveProvider} layout="vertical" requiredMark="optional">
-                        <Callout
-                            className="mb-4"
-                            tone={providerDrawer.pluginEnabled ? "info" : "warning"}
-                            title={providerDrawer.pluginEnabled ? "密钥会加密保存，历史订单固定使用创建时的配置版本。" : "该宿主插件当前已在插件管理中停用；保存配置后仍需开放插件才能接受新订单。"}
-                        />
+                        {!providerDrawer.pluginEnabled ? <Callout className="mb-4" tone="warning" title="该宿主插件当前已在插件管理中停用；保存配置后仍需开放插件才能接受新订单。" /> : null}
                         <Form.Item name="enabled" label="渠道配置启用" valuePropName="checked">
                             <Switch />
                         </Form.Item>
@@ -1038,7 +1030,6 @@ export default function AdminPaymentsPage() {
                                         key={field.name}
                                         name={["values", field.name]}
                                         label={field.label || field.name}
-                                        extra={field.description}
                                         rules={rules}
                                         getValueProps={(value: string | undefined) => ({ value: splitConfigList(value) })}
                                         normalize={(value: string[] | undefined) =>
@@ -1063,7 +1054,7 @@ export default function AdminPaymentsPage() {
                                     <Input placeholder={placeholder} />
                                 );
                             return (
-                                <Form.Item key={field.name} name={["values", field.name]} label={field.label || field.name} extra={field.description} rules={rules}>
+                                <Form.Item key={field.name} name={["values", field.name]} label={field.label || field.name} rules={rules}>
                                     {input}
                                 </Form.Item>
                             );
@@ -1091,7 +1082,7 @@ export default function AdminPaymentsPage() {
                     <Form.Item name="description" label="商品说明" rules={[{ max: 500 }]}>
                         <Input.TextArea rows={3} />
                     </Form.Item>
-                    <Form.Item name="kind" label="商品类型" rules={[{ required: true }]} extra={productDrawer ? "类型创建后不能修改；如需改类型请新建商品。" : "存储空间商品在关闭积分功能后仍可购买。"}>
+                    <Form.Item name="kind" label="商品类型" rules={[{ required: true }]}>
                         <Select
                             disabled={Boolean(productDrawer)}
                             options={[
@@ -1100,7 +1091,7 @@ export default function AdminPaymentsPage() {
                             ]}
                         />
                     </Form.Item>
-                    <Form.Item name="currency" label="售价货币" rules={[{ required: true }]} extra="支付渠道需支持所选货币；国内支付渠道通常只接受人民币。">
+                    <Form.Item name="currency" label="售价货币" rules={[{ required: true }]}>
                         <Select
                             options={[
                                 { value: "CNY", label: "CNY 人民币" },
@@ -1146,7 +1137,7 @@ export default function AdminPaymentsPage() {
                                 />
                             </Form.Item>
                             {selectedStorageDurationMode === "days" ? (
-                                <Form.Item name="storageDurationDays" label="有效天数" extra="从支付确认时起算，常用 30 / 90 / 365 天。" rules={[{ required: true }, { type: "integer", min: 1, max: 3650, message: "请输入 1-3650 天" }]}>
+                                <Form.Item name="storageDurationDays" label="有效天数" rules={[{ required: true }, { type: "integer", min: 1, max: 3650, message: "请输入 1-3650 天" }]}>
                                     <InputNumber min={1} max={3650} precision={0} className="w-full" />
                                 </Form.Item>
                             ) : null}
@@ -1173,7 +1164,7 @@ export default function AdminPaymentsPage() {
                         </div>
                     ) : null}
                     {selectedProductStrategy === "inventory" ? (
-                        <Form.Item name="stockTotal" label="平台总库存" extra="编辑库存时不能低于已售数量；未支付订单会暂时占用库存。" rules={[{ required: true }, { type: "number", min: 1, max: 9_000_000_000 }]}>
+                        <Form.Item name="stockTotal" label="平台总库存" rules={[{ required: true }, { type: "number", min: 1, max: 9_000_000_000 }]}>
                             <InputNumber min={1} max={9_000_000_000} precision={0} className="w-full" />
                         </Form.Item>
                     ) : null}

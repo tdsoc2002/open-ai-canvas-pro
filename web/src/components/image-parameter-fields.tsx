@@ -410,7 +410,6 @@ export function ImageParameterSchemaEditor({ definitions, parameters, disabled, 
                             </div>
                             <Switch aria-label={`启用${field.label}`} checked={field.enabled !== false} disabled={disabled || definition.required} onChange={(enabled) => update(field.name, { enabled })} />
                         </div>
-                        {field.description ? <p className="text-xs text-foreground/55">{field.description}</p> : null}
                         {field.enabled !== false ? (
                             <div className="grid min-w-0 gap-3">
                                 {offersChoices && <ImageParameterChoices field={field} definition={definition} suggestions={suggestions} disabled={disabled} update={(patch) => update(field.name, patch)} />}
@@ -630,7 +629,6 @@ export function ImagePixelMappingEditor({ profile, disabled, onChange }: { profi
                     </div>
                 ))}
             </div>
-            <p className="text-xs text-foreground/60">尺寸以供应商支持范围为准，也可将画幅支持值直接配置为像素尺寸。</p>
         </section>
     );
 }

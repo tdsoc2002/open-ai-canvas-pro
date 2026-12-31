@@ -191,7 +191,6 @@ export function ArkAdminGroupDrawer({ groupId, onClose, onChanged }: { groupId: 
                             <label className="admin-ark-field">
                                 <span>授权到期</span>
                                 <DatePicker value={draft.expiresAt} allowClear={false} onChange={(value) => setDraft({ ...draft, expiresAt: value })} />
-                                <small>到期后不能继续上传或用于生成。真人重新授权后可在这里延长。</small>
                             </label>
                         ) : null}
                     </section>
@@ -204,7 +203,6 @@ export function ArkAdminGroupDrawer({ groupId, onClose, onChanged }: { groupId: 
                                 授权给全部用户
                             </label>
                             {draft.grantAll ? null : <ArkGrantUsersField value={draft.grantUserIds} known={group.grantUsers} onChange={(ids) => setDraft({ ...draft, grantUserIds: ids })} />}
-                            <small>被授权的用户在设置页「方舟素材库」看到该组，手动把需要的图片加入素材库后使用。</small>
                         </section>
                     ) : null}
 
@@ -217,7 +215,6 @@ export function ArkAdminGroupDrawer({ groupId, onClose, onChanged }: { groupId: 
                                 </Button>
                             ) : null}
                         </div>
-                        {group.scope === "platform" ? <small>管理员上传不经过审核，直接提交方舟。JPEG / PNG / WebP，30MB 以内，边长 300–6000 像素。</small> : null}
                         <input
                             ref={fileInput}
                             hidden

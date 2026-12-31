@@ -532,7 +532,7 @@ function PolicySection({ icon, title, fields, status, children }: PolicySectionD
                     const inputId = `admin-runtime-policy-${field.group}-${field.name}`;
                     const min = field.min ?? 1;
                     return (
-                        <Form.Item key={`${field.group}.${field.name}`} label={field.label} htmlFor={inputId} extra={field.extra}>
+                        <Form.Item key={`${field.group}.${field.name}`} label={field.label} htmlFor={inputId}>
                             <div className="admin-runtime-policy-number-control">
                                 <Form.Item
                                     noStyle

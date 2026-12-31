@@ -74,7 +74,6 @@ export function ChannelModelHealthCell({ health, loading }: { health?: AdminChan
                     {health.lastErrorCode ? ` · ${health.lastErrorCode}` : ""}
                 </div>
             ) : null}
-            <div className="opacity-70">只统计模型生成请求；方块从左到右为最近 10 次，最右为最新。</div>
         </div>
     );
     return (

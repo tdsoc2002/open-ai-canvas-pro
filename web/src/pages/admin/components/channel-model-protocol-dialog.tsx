@@ -142,7 +142,6 @@ export function ChannelModelProtocolDialog({
                     </div>
                 ))}
                 {unconfiguredCount > 0 ? <Alert type="warning" showIcon title={`${unconfiguredCount} 个模型未配置能力，请先单独设置类型；其他组仍可修改。`} /> : null}
-                <p className="text-xs text-foreground/60">按新协议核对能力参数与价格档，不兼容时整批不保存。</p>
                 {error || submitError ? <Alert type="error" showIcon title={error || submitError} /> : null}
             </div>
         </AdminModal>

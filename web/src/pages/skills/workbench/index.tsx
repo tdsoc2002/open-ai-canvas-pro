@@ -743,7 +743,7 @@ export function SkillWorkbench({ skillId, api, back, admin }: SkillWorkbenchProp
                     <div className="skill-wb-notice" role="note">
                         <Lock className="size-4 shrink-0" aria-hidden="true" />
                         {admin ? (
-                            <span>GitHub 技能以仓库内容为准，后台只能浏览文件；名称、简介等基本信息可在“技能信息”中修改。</span>
+                            <span>GitHub 技能（只读）</span>
                         ) : skill.isOwner && skill.sourceType === "github" ? (
                             <>
                                 <span>GitHub 技能以仓库内容为准，这里仅供浏览。请在仓库修改后执行同步。</span>
@@ -763,11 +763,6 @@ export function SkillWorkbench({ skillId, api, back, admin }: SkillWorkbenchProp
                                 ) : null}
                             </>
                         )}
-                    </div>
-                ) : admin && skill.sourceType === "builtin" ? (
-                    <div className="skill-wb-notice" role="note">
-                        <Info className="size-4 shrink-0" aria-hidden="true" />
-                        <span>这是内置技能。保存后会生成新版本，系统升级时不再用内置文件包覆盖这里的内容。</span>
                     </div>
                 ) : null}
 

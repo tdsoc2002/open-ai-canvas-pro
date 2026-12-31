@@ -428,7 +428,6 @@ function FeatureRowView({ row, draft, savingKey, onChange, nested = false }: { r
                 <div className="afp-row-copy">
                     <div className="afp-row-title">
                         <strong>{row.title}</strong>
-                        <span className="afp-location">{row.location}</span>
                         {row.link ? (
                             <Link to={row.link.to} className="afp-link">
                                 {row.link.label}
@@ -478,7 +477,6 @@ function ModelSourceRow({ draft, saving, onChange }: { draft: FeatureAvailabilit
                 <div className="afp-row-copy">
                     <div className="afp-row-title">
                         <strong>模型来源</strong>
-                        <span className="afp-location">所有模型选择器</span>
                         <Link to="/admin/models" className="afp-link">
                             配置前台模型
                             <ArrowUpRight className="size-3" aria-hidden="true" />

@@ -35,10 +35,11 @@ export function ImageUsagePriceFields({ index, form, unit, cost = false }: { ind
                     </div>
                 )}
             </Form.List>
-            <div className="admin-price-tier-helper" role="note">
-                <span>{shortEdge ? "按每张输出图片的实际短边像素结算。提交时预留费用上限。" : "按每张输出图片的实际宽 × 高匹配档位，底图和图层分别计费。提交时预留费用上限。"}</span>
-                {!shortEdge && !cost && unit === "CNY" ? <Button onClick={() => form.setFieldValue(["priceTiers", index, key], seedream55OfficialPricing())}>填入 Seedream 5.5 官方公开价</Button> : null}
-            </div>
+            {!shortEdge && !cost && unit === "CNY" ? (
+                <div className="admin-price-tier-helper">
+                    <Button onClick={() => form.setFieldValue(["priceTiers", index, key], seedream55OfficialPricing())}>填入 Seedream 5.5 官方公开价</Button>
+                </div>
+            ) : null}
         </div>
     );
 }

@@ -231,7 +231,6 @@ export function MCPConnectionEditor({
                                         setError("");
                                     }}
                                 />
-                                <p className="text-[var(--fs-label)] text-muted-foreground">从用户管理复制有效用户 ID。只有名单内的账号可以调用，管理员也需要加入名单。</p>
                             </div>
                         ) : null}
                     </section>
@@ -249,19 +248,9 @@ export function MCPConnectionEditor({
                                 </Button>
                             ) : null}
                         </div>
-                        {scope === "platform" ? (
-                            <div className="space-y-1 text-[var(--fs-label)] text-muted-foreground">
-                                <p>平台连接使用同一份凭证。请为每个已选工具填写参数限制，明确允许访问的仓库、路径或其他资源。</p>
-                                <details>
-                                    <summary>查看仓库工具参数限制示例</summary>
-                                    <pre className="whitespace-pre-wrap break-all font-mono">{'{"type":"object","properties":{"owner":{"const":"your-org"},"repo":{"enum":["approved-repo"]}},"required":["owner","repo"]}'}</pre>
-                                    <p>{'仅填写 {"type":"object"} 表示明确允许该工具接受任意对象参数。不会自动添加此授权。'}</p>
-                                </details>
-                            </div>
-                        ) : null}
                         {!verified ? (
                             <p className="text-caption text-muted-foreground" role="status">
-                                {testing ? "正在连接服务并获取工具列表…" : "填写配置后点击「保存并检测」，在这里选择工具并启用连接。"}
+                                {testing ? "正在连接服务并获取工具列表…" : scope === "platform" ? "尚未检测工具列表" : "填写配置后点击「保存并检测」，在这里选择工具并启用连接。"}
                             </p>
                         ) : null}
                         {verified && !connection?.tools.length ? <p className="text-caption text-muted-foreground">连接成功，但服务没有提供工具。检查服务配置后重新检测。</p> : null}
@@ -333,7 +322,6 @@ export function MCPConnectionEditor({
                                                             setError("");
                                                         }}
                                                     />
-                                                    <p className="text-[var(--fs-label)] text-muted-foreground">单个工具最多 8 KiB，全部策略最多 64 KiB；不支持外部 Schema 引用。</p>
                                                 </div>
                                             ) : null}
                                         </div>
@@ -341,7 +329,7 @@ export function MCPConnectionEditor({
                                 </div>
                             </>
                         ) : null}
-                        {verified ? (
+                        {verified && (!needsActivation || scope !== "platform") ? (
                             <div className="mcp-tools-footer">
                                 {needsActivation ? (
                                     <p className="text-caption text-muted-foreground">已选择 {draft.allowedTools.length} 个工具，点击「保存并启用」完成连接。</p>

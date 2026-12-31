@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Input, Select } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Activity, CalendarDays, ChevronDown, Clock, Compass, Eye, Info, MousePointerClick, RefreshCw, ShieldCheck, Sparkles, Users } from "@/components/ui/icons";
+import { Activity, CalendarDays, ChevronDown, Clock, Compass, Eye, MousePointerClick, RefreshCw, Sparkles, Users } from "@/components/ui/icons";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { siteTrafficActionLabels, siteTrafficPageLabels } from "@/lib/site-traffic";
@@ -274,7 +274,6 @@ export default function TrafficPage() {
             label: "UV 访客",
             value: data ? count.format(data.kpi.visitors) : unavailableValue,
             pill: data ? (data.kpi.visitors > 0 ? `人均 ${ratio.format(data.kpi.pageViews / data.kpi.visitors)} PV` : "去重标识") : unavailableValue,
-            detail: "范围内按浏览器去重，非人数",
             icon: <Users className="size-4" aria-hidden="true" />,
         },
         {
@@ -283,7 +282,6 @@ export default function TrafficPage() {
             label: "PV 浏览量",
             value: data ? count.format(data.kpi.pageViews) : unavailableValue,
             pill: data ? `覆及 ${data.pages.length} 类页面` : unavailableValue,
-            detail: "每次页面浏览，刷新也计入",
             icon: <Eye className="size-4" aria-hidden="true" />,
         },
         {
@@ -292,7 +290,6 @@ export default function TrafficPage() {
             label: "访问次数",
             value: data ? count.format(data.kpi.visits) : unavailableValue,
             pill: data ? (data.kpi.visits > 0 ? `单次 ${ratio.format(data.kpi.pageViews / data.kpi.visits)} 页` : "30m 会话") : unavailableValue,
-            detail: "会话按 30 分钟规则划分",
             icon: <Compass className="size-4" aria-hidden="true" />,
         },
         {
@@ -301,7 +298,6 @@ export default function TrafficPage() {
             label: "关键操作",
             value: data ? count.format(data.kpi.actions) : unavailableValue,
             pill: data ? (data.kpi.visits > 0 ? `场均 ${ratio.format(data.kpi.actions / data.kpi.visits)} 次` : "意图触发") : unavailableValue,
-            detail: "操作点击，不代表生成成功",
             icon: <MousePointerClick className="size-4" aria-hidden="true" />,
         },
     ] as const;
@@ -453,15 +449,10 @@ export default function TrafficPage() {
                                 <Clock className="size-3.5" aria-hidden="true" />
                                 最早保留事件：{data ? trafficEventTime(data.availableFrom) : loading ? "读取中…" : "不可用"}
                             </span>
-                            <span className="admin-traffic-meta-pill">
-                                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                                保留 365 天 · 仅采集上线后的事件
-                            </span>
                         </div>
                         {data ? (
                             <span className="admin-traffic-status">
-                                等时段比较：上期 {data.comparison.range.from} 至 {data.comparison.range.to}；含今日按已过去时长截取。范围截至 {trafficEventTime(data.effectiveTo)}。CSV 快照截至 {trafficEventTime(data.asOf)}
-                                ，刷新中仍可导出；仅功能排行继承来源筛选，其他导出仅按应用日期。
+                                上期对比：{data.comparison.range.from} 至 {data.comparison.range.to} · 范围截至 {trafficEventTime(data.effectiveTo)} · 快照 {trafficEventTime(data.asOf)}
                             </span>
                         ) : null}
                     </div>
@@ -489,7 +480,7 @@ export default function TrafficPage() {
                 {data && Object.values(data.kpi).every((value) => value === 0) ? (
                     <p className="admin-traffic-status" role="status">
                         <Sparkles className="size-3.5" aria-hidden="true" />
-                        当前范围暂无采集事件，零值表示读取成功；上线前的数据不会补录。
+                        当前范围暂无采集事件
                     </p>
                 ) : null}
 
@@ -508,7 +499,6 @@ export default function TrafficPage() {
                                 </div>
                                 <div className="admin-stat-tile-value">{item.value}</div>
                                 <div className="admin-traffic-kpi-footer">
-                                    <span className="admin-stat-tile-detail">{item.detail}</span>
                                     <div className="admin-traffic-comparison" aria-label={`${item.label}等时段比较`}>
                                         {previous !== undefined && delta !== undefined ? (
                                             <>
@@ -539,7 +529,6 @@ export default function TrafficPage() {
                             {todayUpdating ? <span role="status">更新中…</span> : null}
                         </div>
                         <strong className="admin-traffic-insight-value">{todayData ? count.format(todayData.active.visitors) : todayValue}</strong>
-                        <p>PV / 关键操作的浏览器去重估算，非准确在线人数；窗口可跨午夜。</p>
                         <p>
                             服务器更新时间：{todayData ? trafficEventTime(todayData.asOf) : todayValue}
                             {todayData ? ` · 窗口 ${trafficEventTime(todayData.active.windowFrom)} 至 ${trafficEventTime(todayData.active.windowTo)}` : ""}
@@ -570,14 +559,12 @@ export default function TrafficPage() {
                                 {count.format(data.engagement.engagedVisits)} / {count.format(data.engagement.visits)} 个访问会话发生关键操作
                             </p>
                         ) : null}
-                        <p>所选范围内有 PV 的会话，与同期关键操作会话取交集；不随来源筛选，不代表生成成功。</p>
                     </article>
                 </section>
 
                 <section className="admin-traffic-depth" aria-labelledby="admin-traffic-depth-title">
                     <div className="admin-traffic-title-row">
                         <h2 id="admin-traffic-depth-title">访问深度</h2>
-                        <span className="admin-traffic-section-pill">按单次会话 PV 分档</span>
                         <span>{data ? `分布内 ${count.format(data.insights.depth.visits)} 个访问会话` : unavailableValue}</span>
                     </div>
                     {data ? (
@@ -604,7 +591,6 @@ export default function TrafficPage() {
                             </ul>
                         </>
                     ) : null}
-                    <p>同一会话在所选范围内的 PV 次数，不是独立页数或跳出率；比例使用本分布自己的会话分母，不强等上方 KPI。</p>
                 </section>
 
                 <TrafficTrendChart overview={data} today={todayData} emptyTitle={emptyTitle} todayEmptyTitle={todayEmptyTitle} updating={updating} todayUpdating={todayUpdating} />
@@ -620,7 +606,6 @@ export default function TrafficPage() {
                             {dailyRows.length} 天<ChevronDown className="size-4 admin-traffic-methodology-chevron" aria-hidden="true" />
                         </span>
                     </summary>
-                    <p>复用当前范围日趋势，分页不重新请求。每日 UV、会话不能累计冒充范围总计；早于最早保留事件的零值标为历史覆盖未知，不证明当日确实没有访问；最早保留事件也不是准确启用时间。</p>
                     <AdminDataTable<DailyRow>
                         skeletonColumns={5}
                         table={{ rowKey: "date", size: "small", loading, columns: dailyColumns, dataSource: dailyRows.slice((currentDailyPage - 1) * dailyPageSize, currentDailyPage * dailyPageSize), pagination: false, scroll: { x: 640 } }}
@@ -702,55 +687,6 @@ export default function TrafficPage() {
                         </div>
                     </section>
                 </div>
-
-                <details className="admin-traffic-methodology">
-                    <summary>
-                        <span className="admin-traffic-methodology-title">
-                            <span className="admin-traffic-section-icon" data-accent="amber">
-                                <Info className="size-4" aria-hidden="true" />
-                            </span>
-                            <span>统计口径与采集范围说明</span>
-                        </span>
-                        <span className="admin-traffic-methodology-hint">
-                            <span>8 项核心规则</span>
-                            <ChevronDown className="size-4 admin-traffic-methodology-chevron" aria-hidden="true" />
-                        </span>
-                    </summary>
-                    <ul className="admin-traffic-methodology-grid">
-                        <li>
-                            <strong>访客去重口径</strong>
-                            <span>UV 按浏览器标识去重，不等于真实人数；区间 UV 由服务端独立去重，不相加每日 UV。</span>
-                        </li>
-                        <li>
-                            <strong>浏览与会话划分</strong>
-                            <span>页面加载与刷新均计入 PV；访问次数按 30 分钟无活动自动切分会话规则统计。</span>
-                        </li>
-                        <li>
-                            <strong>关键操作边界</strong>
-                            <span>关键操作记录入口或提交点击意图，不代表任务创建、模型生成或计费成功。</span>
-                        </li>
-                        <li>
-                            <strong>页面登记与实际路由</strong>
-                            <span>当前采集 11 类页面，/ 与 /create 均计创作。历史报表保留原有页面键。</span>
-                        </li>
-                        <li>
-                            <strong>Agent 提交采集边界</strong>
-                            <span>登记 7 项操作，当前采集其中 6 项；画布独立 Agent 提交当前无采集，入口点击与自动跳转不计该提交。</span>
-                        </li>
-                        <li>
-                            <strong>365 天保留窗口</strong>
-                            <span>仅保留最近 365 个上海自然日，数据从本功能上线后实际采集，不补录过去 365 天。</span>
-                        </li>
-                        <li>
-                            <strong>隐私与覆盖说明</strong>
-                            <span>DNT / GPC 隐私偏好会停报；无痕、多设备、屏蔽或断网会影响去重与覆盖，统计不保证完整。</span>
-                        </li>
-                        <li>
-                            <strong>保留起点状态</strong>
-                            <span>最早保留事件：{data ? trafficEventTime(data.availableFrom) : loading ? "读取中…" : "不可用"}。这不是准确启用时间。</span>
-                        </li>
-                    </ul>
-                </details>
             </div>
         </AdminPageFrame>
     );

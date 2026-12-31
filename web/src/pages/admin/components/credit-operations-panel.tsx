@@ -724,7 +724,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                                                 ))}
                                             </div>
                                         ) : (
-                                            <div className="admin-credit-multiplier-empty">暂无模型独立倍率，所有模型使用默认倍率。</div>
+                                            <div className="admin-credit-multiplier-empty">暂无模型独立倍率</div>
                                         )}
                                     </>
                                 )}
@@ -757,9 +757,6 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                     </div>
                 }
             >
-                <div className="admin-credit-drawer-intro is-warning">
-                    <strong>账务写入操作</strong>
-                </div>
                 <Form form={adjustmentForm} layout="vertical" requiredMark={false} onFinish={previewAdjustment}>
                     <section className="admin-credit-drawer-section">
                         <Form.Item name="userId" label="目标用户" rules={[{ required: true, message: "请选择用户" }]}>
@@ -780,7 +777,6 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                         <Form.Item
                             name="amount"
                             label="积分变化"
-                            extra="正数增加，负数扣减；扣减只能使用可用积分。"
                             rules={[
                                 { required: true, message: "请填写积分变化" },
                                 {
@@ -910,7 +906,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
 
 function CreditAccountSummary({ user }: { user: AdjustmentUser }) {
     if (!hasCreditBalance(user)) {
-        return <div className="admin-credit-account-summary is-unavailable">选择远程搜索结果后可核对当前可用与冻结积分。</div>;
+        return null;
     }
     return (
         <dl className="admin-credit-account-summary">

@@ -19,7 +19,6 @@ import {
     updatePoseLibraryItem,
     POSE_LIBRARY_ANGLES,
     POSE_LIBRARY_DEFAULT_BASE_URL,
-    POSE_LIBRARY_UPSTREAM_REPO,
     type AdminPoseLibraryItem,
     type AdminPoseLibrarySystem,
     type PoseLibraryBulkAction,
@@ -487,21 +486,6 @@ function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; 
             onCancel={close}
         >
             <div className="space-y-4">
-                <Callout title="从 ai-pose-gallery-zh 导入">
-                    <ol className="list-decimal space-y-1 pl-4">
-                        <li>
-                            打开{" "}
-                            <a href={`${POSE_LIBRARY_UPSTREAM_REPO}/blob/main/data/pose-zh.json`} target="_blank" rel="noopener noreferrer">
-                                data/pose-zh.json
-                            </a>
-                            ，点「Download raw file」下载（约 0.6 MB，只有元数据，不含图片）。
-                        </li>
-                        <li>在下面选择这个文件，勾选要导入的体系。成人向体系默认不勾选。</li>
-                        <li>导入后回到列表点「同步图片」，服务器把图片下载到本站数据目录。</li>
-                    </ol>
-                    <p className="mt-2">也支持通用姿势包（format: yingce-pose-library），格式见文档「姿势库」。</p>
-                </Callout>
-
                 <div>
                     <input ref={inputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => void choose(event.target.files?.[0])} />
                     <Button icon={<Upload className="size-4" />} onClick={() => inputRef.current?.click()}>
@@ -549,7 +533,6 @@ function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; 
                         <div>
                             <div className="mb-1 text-sm font-medium">图片来源地址</div>
                             <Input value={baseUrl} placeholder="https://example.com/ai-pose-gallery-zh/" onChange={(event) => setBaseUrl(event.target.value)} />
-                            <p className="mt-1 text-xs text-[var(--text-secondary)]">JSON 里的 thumbs/…、img/… 会拼在这个地址后面下载。默认是作者演示站；服务器访问不了时，把仓库的 thumbs/ 和 img/ 目录传到自己的对象存储或静态站，再填那个地址。</p>
                         </div>
                     </>
                 ) : null}
@@ -606,7 +589,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
         >
             <Form form={form} layout="vertical" requiredMark={false} onFinish={save}>
                 {item ? null : (
-                    <Form.Item label="姿势图片" extra="JPEG / PNG / WebP，20 MB 以内，建议白底素体全身图；缩略图自动生成。">
+                    <Form.Item label="姿势图片">
                         <input ref={inputRef} type="file" hidden accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => setFile(event.target.files?.[0] || null)} />
                         <Button icon={<Upload className="size-4" />} onClick={() => inputRef.current?.click()}>
                             {file ? file.name : "选择图片"}
@@ -626,7 +609,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
                     <Form.Item name="angle" label="视角">
                         <Select options={POSE_LIBRARY_ANGLES.map((value) => ({ value, label: value }))} />
                     </Form.Item>
-                    <Form.Item name="code" label="编号" extra={item ? undefined : "编号相同的多张图合并为同一姿势的不同视角。"}>
+                    <Form.Item name="code" label="编号">
                         <Input maxLength={40} placeholder="可选，例如 C001" />
                     </Form.Item>
                 </div>

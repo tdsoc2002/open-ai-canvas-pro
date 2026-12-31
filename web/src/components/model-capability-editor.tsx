@@ -112,9 +112,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
     const maxProcessingSeconds = depthProcessing ? MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS : DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS;
     const processingFields = processing ? (
         <div className="grid gap-3 sm:grid-cols-2">
-            {depthProcessing || subtitleErase || tencentMps ? (
-                <p className="text-sm text-muted-foreground">{depthProcessing ? "固定 standard 档，不提供输出分辨率、帧率或码率选项。" : tencentMps ? "输出规格由腾讯云 MPS 模板决定。" : "整段自动擦除，输出规格由上游决定。"}</p>
-            ) : (
+            {depthProcessing || subtitleErase || tencentMps ? null : (
                 <Field label="帧率策略">
                     <Select
                         className="w-full"
@@ -168,7 +166,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
                         />
                         <NumberField label="单张图片上限 MB" value={bytesToMB(profile.references.maxImageBytes)} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxImageBytes: mbToBytes(value) })} />
                     </ReferenceCard>
-                    <ReferenceCard title="音频引用" description={supportsAudioInput ? undefined : modes.some((mode) => mode.inputRoles?.includes("voice")) ? "全能参考接受音色 ID，音频文件不可用" : "当前型号不接受音频文件"}>
+                    <ReferenceCard title="音频引用">
                         {supportsAudioInput || profile.references.maxAudios > 0 ? (
                             <>
                                 <NumberField label="参考音频最多段数" value={profile.references.maxAudios} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxAudios: value || 0 })} />
@@ -181,7 +179,9 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
                                     onChange={(value) => updateReferences({ maxTotalAudioDurationSeconds: value ?? 0 })}
                                 />
                             </>
-                        ) : null}
+                        ) : (
+                            <span className="text-xs text-foreground/45">不支持</span>
+                        )}
                     </ReferenceCard>
                     <ReferenceCard title="视频引用">
                         <NumberField label="参考视频最多段数" value={profile.references.maxVideos} min={0} disabled={disabled} onChange={(value) => updateReferences({ maxVideos: value || 0 })} />
@@ -845,12 +845,11 @@ function CapabilityBlock({ title, children }: { title: string; children: ReactNo
     );
 }
 
-function ReferenceCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function ReferenceCard({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="admin-capability-reference-card">
             <header className="admin-capability-reference-card-heading">
                 <h3>{title}</h3>
-                {description ? <p>{description}</p> : null}
             </header>
             <div className="admin-capability-reference-fields">{children}</div>
         </section>

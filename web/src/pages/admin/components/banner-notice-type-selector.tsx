@@ -19,7 +19,6 @@ export function BannerNoticeTypeSelector({ value, onChange }: { value: string; o
                             {type.label}
                             {selected ? <Check className="admin-banner-type-card-check size-3.5" aria-hidden="true" /> : null}
                         </span>
-                        <span className="admin-banner-type-card-hint">{type.hint}</span>
                         {/* 真实底色条：颜色来自该类型 token，随当前主题解析 */}
                         <span className="admin-banner-type-card-preview" aria-hidden="true">
                             <span className="truncate">{type.label}通知效果预览</span>

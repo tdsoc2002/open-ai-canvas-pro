@@ -373,8 +373,7 @@ export default function LogicalModelsPage() {
                 shell={AdminModal}
                 open={editingModel !== undefined}
                 busy={saving}
-                title={editingModel ? "编辑前台模型" : "新增前台模型"}
-                subtitle={editingModel?.name}
+                title={editingModel ? ["编辑前台模型", editingModel.name].filter(Boolean).join(" · ") : "新增前台模型"}
                 onClose={closeEditor}
                 activeKey={editorTab}
                 onTabChange={setEditorTab}
@@ -458,9 +457,7 @@ export default function LogicalModelsPage() {
                                 <EditorSection icon={<GitBranch className="size-4" />} title="供应线路">
                                     <RouteFields channelModels={modelChannelModels} channelNames={channelNames} channelEnabled={channelEnabled} form={modelForm} capability={modelCapability} />
                                 </EditorSection>
-                                <EditorSection title="系统规格价格">
-                                    <PricingFields />
-                                </EditorSection>
+                                <PricingFields />
                             </>
                         ),
                     },
@@ -703,7 +700,7 @@ function PricingFields() {
             cachedPriceMicrocredits: 0,
         });
     }, [form]);
-    return <div className="rounded-md bg-muted/20 px-3 py-3 text-xs leading-5 text-foreground/55">价格、上游 SKU 和可用规格只在“系统渠道 / 模型管理”配置。前台模型只负责展示、能力范围和故障切换，不再保存第二份价格。</div>;
+    return null;
 }
 
 function logicalPriceLabel(item: AdminLogicalModel) {

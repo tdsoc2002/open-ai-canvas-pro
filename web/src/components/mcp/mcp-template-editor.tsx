@@ -189,8 +189,15 @@ export function MCPTemplateEditor({ template, onClose, onSaved }: { template?: M
                     <label htmlFor={`${fieldId}-headers`} className="text-caption font-medium">
                         请求头模板
                     </label>
-                    <Input.TextArea id={`${fieldId}-headers`} value={headersText} autoSize={{ minRows: 3, maxRows: 6 }} spellCheck={false} disabled={saving} onChange={(event) => setHeadersText(event.target.value)} />
-                    <p className="text-[var(--fs-label)] text-muted-foreground">例如 {`{"Authorization": "Bearer {{token}}"}`}。密钥使用参数占位，不填写真实凭证。</p>
+                    <Input.TextArea
+                        id={`${fieldId}-headers`}
+                        value={headersText}
+                        placeholder='{"Authorization": "Bearer {{token}}"}'
+                        autoSize={{ minRows: 3, maxRows: 6 }}
+                        spellCheck={false}
+                        disabled={saving}
+                        onChange={(event) => setHeadersText(event.target.value)}
+                    />
                 </div>
                 <div className="flex items-center justify-between gap-3">
                     <label htmlFor={`${fieldId}-published`} className="text-caption font-medium">

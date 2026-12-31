@@ -368,10 +368,10 @@ function ArkPrivateAssetsSettingsForm() {
                         status={<AdminStatusBadge label={prerequisitesReady ? "已配置" : "待配置"} tone={prerequisitesReady ? "success" : "neutral"} />}
                     >
                         <div className="admin-ark-form-grid">
-                            <Form.Item name="site" label="方舟站点" extra={`推理渠道 Base URL 参考：${siteMeta.inference}`}>
+                            <Form.Item name="site" label="方舟站点">
                                 <Select options={(Object.keys(ARK_SITE_META) as ArkSite[]).map((value) => ({ value, label: ARK_SITE_META[value].label }))} aria-label="方舟站点" />
                             </Form.Item>
-                            <Form.Item name="region" label="Region" extra={`控制面地址：${siteMeta.controlPlane(normalizedDraft.region)}。请填写已开通素材库的区域。`}>
+                            <Form.Item name="region" label="Region">
                                 <Input autoComplete="off" placeholder={siteMeta.regionPlaceholder} />
                             </Form.Item>
                             <Form.Item name="projectName" label="Ark ProjectName">
@@ -380,11 +380,7 @@ function ArkPrivateAssetsSettingsForm() {
                             <Form.Item name="accessKeyId" label="IAM AccessKey">
                                 <Input autoComplete="off" prefix={<KeyRound className="size-4 text-foreground/35" />} placeholder="仅保存在服务端" />
                             </Form.Item>
-                            <Form.Item
-                                name="accessKeySecret"
-                                label={setting.hasAccessKeySecret ? "IAM SecretKey（已配置）" : "IAM SecretKey"}
-                                tooltip={setting.hasAccessKeySecret ? "AccessKey 不变时可留空。更换 AccessKey 时须填写匹配的 SecretKey。" : undefined}
-                            >
+                            <Form.Item name="accessKeySecret" label={setting.hasAccessKeySecret ? "IAM SecretKey（已配置）" : "IAM SecretKey"}>
                                 <Input.Password autoComplete="new-password" />
                             </Form.Item>
                         </div>
@@ -445,17 +441,17 @@ function ArkPrivateAssetsSettingsForm() {
                                         </Form.Item>
                                     </div>
                                 </div>
-                                <Form.Item name="callbackBaseUrl" label="真人认证回调地址" extra="站点公网根地址，如 https://canvas.example.com；留空时使用环境变量 CANVAS_PUBLIC_BASE_URL。" className="mt-4">
+                                <Form.Item name="callbackBaseUrl" label="真人认证回调地址" className="mt-4">
                                     <Input autoComplete="off" placeholder="https://canvas.example.com" />
                                 </Form.Item>
                                 <div className="admin-ark-number-grid">
-                                    <Form.Item name="realGroupLimit" label="每人真人素材组上限" extra="包含认证中的会话。" rules={[{ required: true, type: "number", min: 1, max: 200, message: "请填写 1–200" }]}>
+                                    <Form.Item name="realGroupLimit" label="每人真人素材组上限" rules={[{ required: true, type: "number", min: 1, max: 200, message: "请填写 1–200" }]}>
                                         <InputNumber min={1} max={200} precision={0} className="w-full" />
                                     </Form.Item>
                                     <Form.Item name="virtualGroupLimit" label="每人虚拟素材组上限" rules={[{ required: true, type: "number", min: 1, max: 200, message: "请填写 1–200" }]}>
                                         <InputNumber min={1} max={200} precision={0} className="w-full" />
                                     </Form.Item>
-                                    <Form.Item name="realAuthorizationDays" label="真人授权有效期（天）" extra="从认证完成起计算，到期后不能上传或用于生成。" rules={[{ required: true, type: "number", min: 1, max: 3650, message: "请填写 1–3650" }]}>
+                                    <Form.Item name="realAuthorizationDays" label="真人授权有效期（天）" rules={[{ required: true, type: "number", min: 1, max: 3650, message: "请填写 1–3650" }]}>
                                         <InputNumber min={1} max={3650} precision={0} className="w-full" />
                                     </Form.Item>
                                 </div>

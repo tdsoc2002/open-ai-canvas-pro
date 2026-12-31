@@ -367,7 +367,7 @@
 .admin-skill-curation-assignment-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 12px;
     margin-top: 16px;
     border-top: 1px solid var(--admin-divider);

@@ -191,12 +191,11 @@ export default function SystemUpdatePage() {
                         title="可用版本"
                         status={<PhaseBadge phase={status?.operation.phase ?? "idle"} />}
                         footer={
-                            <>
-                                <span className="text-xs leading-5 text-foreground/50">每次在线更新都会重新备份数据库，并校验镜像摘要、迁移结果和服务健康状态。</span>
+                            <div className="ml-auto">
                                 <Button type="primary" loading={starting} disabled={!status?.connected || !status.updateAvailable || operationActive || sourceDirty || blockingCheckFailed} onClick={requestStart}>
                                     开始更新
                                 </Button>
-                            </>
+                            </div>
                         }
                     >
                         <div className="admin-system-update-release-body">
@@ -250,7 +249,7 @@ export default function SystemUpdatePage() {
                                 ))}
                             </ol>
                         ) : (
-                            <p className="admin-system-update-empty">检查更新后，这里会显示完整操作记录。</p>
+                            <p className="admin-system-update-empty">暂无操作记录</p>
                         )}
                     </div>
                 </SettingsSectionCard>
@@ -261,12 +260,11 @@ export default function SystemUpdatePage() {
                     title="备份与回退"
                     status={{ label: status?.lastBackup ? "备份已校验" : "暂无备份", color: status?.lastBackup ? "success" : "warning" }}
                     footer={
-                        <>
-                            <span className="text-xs text-foreground/50">人工回退同样会执行停服、数据库恢复、旧镜像启动和健康验证。</span>
+                        <div className="ml-auto">
                             <Button danger icon={<RotateCcw className="size-4" />} disabled={!status?.rollbackVersion || operationActive || !status?.connected} onClick={requestRollback}>
                                 回退到上一版本
                             </Button>
-                        </>
+                        </div>
                     }
                 >
                     <div className="admin-system-update-backup">
@@ -284,7 +282,7 @@ export default function SystemUpdatePage() {
                                 <dd className="admin-monospace">{status.lastBackup.checksum}</dd>
                             </dl>
                         ) : (
-                            <p>首次开始更新时会自动创建数据库与数据目录 ZIP；备份失败将直接中止更新。</p>
+                            <p>暂无备份</p>
                         )}
                     </div>
                 </SettingsSectionCard>

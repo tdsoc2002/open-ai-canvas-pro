@@ -316,7 +316,7 @@
 }
 
 .protocol-check-actions {
-    justify-content: space-between;
+    justify-content: flex-end;
     flex-wrap: wrap;
     padding: calc(var(--admin-space) * 0.5) 0;
 }
@@ -342,6 +342,7 @@
 }
 
 .protocol-editor-footer {
+    justify-content: flex-end;
     flex-wrap: wrap;
 }
 

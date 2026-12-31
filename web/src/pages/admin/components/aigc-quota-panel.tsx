@@ -65,7 +65,7 @@ export function AigcQuotaPanel() {
                 !query.isPending &&
                 !refreshError && (
                     <Card className="admin-aigc-quota-empty">
-                        <EmptyState description="暂无可查询的渠道。请在「渠道与模型」配置腾讯云 VOD 官方地址和点播应用 ID。" />
+                        <EmptyState description="暂无可查询的 VOD 渠道" />
                     </Card>
                 )
             ) : (

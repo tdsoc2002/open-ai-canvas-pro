@@ -302,7 +302,6 @@ export default function DrawingEngineSettingsPage() {
                                                 </span>
                                                 <AdminStatusBadge label={selected ? "已选择" : available ? "可用" : "需要授权"} tone={selected ? "info" : available ? "success" : "warning"} />
                                             </span>
-                                            <span className="admin-drawing-engine-choice-description">{option.description}</span>
                                         </button>
                                     );
                                 })}

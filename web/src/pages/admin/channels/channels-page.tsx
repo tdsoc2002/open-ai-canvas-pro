@@ -711,7 +711,6 @@ export default function ChannelsPage() {
                     <Form.Item name="baseUrl" label="Base URL" rules={[{ required: true, message: "请填写 Base URL" }]}>
                         <Input disabled={Boolean(addingToWebsite)} placeholder="填写云端渠道 Base URL" />
                     </Form.Item>
-                    {editingChannel?.websiteId && <p className="mb-4 text-xs text-foreground/55">修改地址、目录格式、代理或公共请求头会将当前 Key 分组移到独立网站。批量修改请使用“编辑网站”。</p>}
                     <Form.Item name="apiFormat" label="模型目录格式">
                         <Select
                             disabled={Boolean(addingToWebsite)}
@@ -732,12 +731,7 @@ export default function ChannelsPage() {
                         </div>
                     )}
                     {tencentVod && (
-                        <Form.Item
-                            name="tencentVodAppId"
-                            label="点播应用 ID（SubAppId）"
-                            rules={[{ type: "integer", required: true, min: 1, max: 4294967295, message: "请填写有效的点播应用 ID" }]}
-                            extra="填写云点播控制台中对应应用的 ID，不是 COS 存储桶的 APPID。"
-                        >
+                        <Form.Item name="tencentVodAppId" label="点播应用 ID（SubAppId）" rules={[{ type: "integer", required: true, min: 1, max: 4294967295, message: "请填写有效的点播应用 ID" }]}>
                             <InputNumber min={1} max={4294967295} precision={0} className="w-full" />
                         </Form.Item>
                     )}
@@ -763,7 +757,6 @@ export default function ChannelsPage() {
                         name="secretKey"
                         label={tencentCloud ? "腾讯云 SecretKey" : editingChannel ? `Secret Key（${channelSecretText(editingChannel)}）` : "Secret Key（可选）"}
                         rules={tencentCloud && !editingChannel?.hasSecretKey ? [{ required: true, whitespace: true, message: "请填写腾讯云 SecretKey" }] : []}
-                        extra={tencentCloud ? undefined : "仅即梦官方等 AK/SK 签名协议需要；其他渠道留空。"}
                     >
                         <Input.Password autoComplete="new-password" placeholder={editingChannel ? "留空保留原 Secret Key" : "IAM Secret Key"} />
                     </Form.Item>
@@ -774,7 +767,7 @@ export default function ChannelsPage() {
                             </Form.Item>
                         </div>
                     )}
-                    <Form.Item name="proxyUrl" label="代理地址" extra="为该渠道单独配置出站代理，支持 socks5://、socks5h://、http://、https://。留空则使用全局环境变量代理。">
+                    <Form.Item name="proxyUrl" label="代理地址">
                         <Input disabled={Boolean(addingToWebsite)} placeholder="例如：socks5://127.0.0.1:1080 或 http://127.0.0.1:7890" />
                     </Form.Item>
                     <Form.Item name="mediaTransport" label="参考素材发送方式">
@@ -786,7 +779,6 @@ export default function ChannelsPage() {
                     <Form.Item
                         name="concurrencyLimit"
                         label="渠道最大并发数"
-                        extra="后台任务和系统代理请求共享该渠道上限；槽位暂满时请求会等待。"
                         rules={
                             useGlobalConcurrency
                                 ? []

@@ -377,11 +377,7 @@ export function CapabilityScopeEditor({ capability, sourceSpecs, value, onChange
                 </CapabilityBlock>
             ) : null}
 
-            {!sourceInputs.length && !sourceOptions.length && !source.operations?.length ? (
-                <Callout tone="info" title="该类型暂无额外能力参数">
-                    线路仍可按优先级和权重参与路由。
-                </Callout>
-            ) : null}
+            {!sourceInputs.length && !sourceOptions.length && !source.operations?.length ? <Callout tone="info" title="该类型暂无额外能力参数" /> : null}
         </div>
     );
 }
@@ -391,7 +387,6 @@ export function DefaultOptionsEditor({ spec, value, onChange }: { spec?: Capabil
     if (!options.length) return <div className="rounded-md bg-muted/20 px-3 py-2 text-xs text-foreground/50">当前能力没有需要设置的默认参数。</div>;
     return (
         <div className="divide-y divide-border">
-            <p className="pb-2 text-xs text-foreground/45">未填写的参数沿用创作端或线路默认值。</p>
             {options.map((definition) => {
                 const constraint = spec!.options![definition.name];
                 const selected = value?.[definition.name] as Scalar | undefined;

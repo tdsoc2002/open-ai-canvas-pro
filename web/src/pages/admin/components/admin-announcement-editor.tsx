@@ -88,9 +88,11 @@ export function AnnouncementEditor({
                 }
                 styles={{ body: { maxHeight: "calc(100vh - 190px)", overflowY: "auto" } }}
             >
-                <div className={`admin-announcement-editor-intro${editingAnnouncement ? " is-warning" : ""}`}>
-                    <strong>{editingAnnouncement ? "保存会重新向全体用户发布" : "发布成功后会进入用户公告中心"}</strong>
-                </div>
+                {editingAnnouncement ? (
+                    <div className="admin-announcement-editor-intro is-warning">
+                        <strong>保存会重新向全体用户发布</strong>
+                    </div>
+                ) : null}
                 <Form form={form} layout="vertical" requiredMark={false} disabled={publishBlocked} initialValues={DEFAULT_ANNOUNCEMENT} scrollToFirstError={{ focus: true, block: "center" }} onFinish={onPreview}>
                     <div className="admin-announcement-editor-layout">
                         <section className="admin-announcement-editor-section">
@@ -108,17 +110,17 @@ export function AnnouncementEditor({
                                 >
                                     <Input ref={titleInputRef} maxLength={120} showCount placeholder="例如：视频模型已恢复正常使用" />
                                 </Form.Item>
-                                <Form.Item name="level" label="公告类型" extra={previewMeta.guidance} rules={[{ required: true, message: "请选择公告类型" }]}>
+                                <Form.Item name="level" label="公告类型" rules={[{ required: true, message: "请选择公告类型" }]}>
                                     <Select aria-label="选择公告类型" options={levelOptions} />
                                 </Form.Item>
                             </div>
-                            <Form.Item name="pinned" label="展示方式" valuePropName="checked" extra="置顶公告会优先于普通公告展示。">
+                            <Form.Item name="pinned" label="展示方式" valuePropName="checked">
                                 <Switch checkedChildren="置顶" unCheckedChildren="普通" />
                             </Form.Item>
                             <Form.Item name="imageResourceId" hidden>
                                 <Input />
                             </Form.Item>
-                            <Form.Item label="公告配图" extra="可选，图片文件不超过 10MB；取消、替换或移除时会回收未发布草稿。">
+                            <Form.Item label="公告配图">
                                 <div className="space-y-2">
                                     {imagePreviewUrl ? (
                                         <div className="relative flex min-h-28 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-muted/20 p-2">

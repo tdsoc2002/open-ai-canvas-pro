@@ -1,6 +1,6 @@
 import { App, Button, Input, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, CloudDownload, Link2, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2, Wifi } from "@/components/ui/icons";
+import { AlertTriangle, CloudDownload, Link2, RefreshCw, RotateCcw, Save, Trash2, Wifi } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 
@@ -430,9 +430,7 @@ export default function LibTVSettingsPage() {
                                                 </Button>
                                             </div>
                                         </div>
-                                    ) : (
-                                        <p className="text-sm text-foreground/55">扫码完成后会自动返回本页。如果没有自动更新，请点击“刷新状态”。</p>
-                                    )}
+                                    ) : null}
                                 </div>
                             ) : null}
                         </div>
@@ -446,7 +444,7 @@ export default function LibTVSettingsPage() {
                             icon={<CloudDownload className="size-4" aria-hidden="true" />}
                             title="2. 是否开放用户导入 LibTV 画布"
                             status={<AdminStatusBadge label={enabledDirty ? (enabled ? "待开放" : "待关闭") : enabled ? "入口开放" : "入口关闭"} tone={enabledDirty ? "warning" : enabled ? "success" : "neutral"} />}
-                            footer={<ThirdPartySaveFooter setting={setting} dirty={dirty} saving={saving} refreshing={refreshing} onReset={resetDraft} onSave={submitSave} />}
+                            footer={<ThirdPartySaveFooter dirty={dirty} saving={saving} refreshing={refreshing} onReset={resetDraft} onSave={submitSave} />}
                         >
                             <div className="admin-third-party-policy-control">
                                 <div>
@@ -459,9 +457,9 @@ export default function LibTVSettingsPage() {
                             <div className="admin-third-party-flow" aria-label="LibTV 画布导入链路">
                                 <FlowStep icon={<Link2 className="size-4" />} label="站点级授权" />
                                 <span aria-hidden="true">→</span>
-                                <FlowStep icon={<Wifi className="size-4" />} label="读取画布" detail="按 UUID 请求" />
+                                <FlowStep icon={<Wifi className="size-4" />} label="读取画布" />
                                 <span aria-hidden="true">→</span>
-                                <FlowStep icon={<CloudDownload className="size-4" />} label={`导入${brandName}`} detail="生成节点与连线" />
+                                <FlowStep icon={<CloudDownload className="size-4" />} label={`导入${brandName}`} />
                             </div>
                         </SettingsSectionCard>
                     </div>
@@ -512,14 +510,10 @@ export default function LibTVSettingsPage() {
     );
 }
 
-function ThirdPartySaveFooter({ setting, dirty, saving, refreshing, onReset, onSave }: { setting: AdminLibTVSetting; dirty: boolean; saving: boolean; refreshing: boolean; onReset: () => void; onSave: () => Promise<void> }) {
+function ThirdPartySaveFooter({ dirty, saving, refreshing, onReset, onSave }: { dirty: boolean; saving: boolean; refreshing: boolean; onReset: () => void; onSave: () => Promise<void> }) {
     return (
         <div className="admin-third-party-footer">
-            <div className="admin-third-party-footer-note">
-                <ShieldCheck className="size-4" aria-hidden="true" />
-                <span>{formatSettingTime(setting.updatedAt, "尚未保存 LibTV 配置")} · 保存不会读取外部画布</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
                 {dirty ? (
                     <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={onReset}>
                         撤销
@@ -556,15 +550,4 @@ function isAdminLibTVSetting(value: unknown): value is AdminLibTVSetting {
     if (!value || typeof value !== "object") return false;
     const candidate = value as Partial<AdminLibTVSetting>;
     return typeof candidate.enabled === "boolean" && (typeof candidate.connected === "boolean" || typeof candidate.hasToken === "boolean") && (candidate.updatedAt === undefined || typeof candidate.updatedAt === "string");
-}
-
-function hasValidSettingTime(value?: string) {
-    if (!value) return false;
-    const timestamp = new Date(value).getTime();
-    return Number.isFinite(timestamp) && timestamp > 0;
-}
-
-function formatSettingTime(value: string | undefined, fallback: string) {
-    if (!hasValidSettingTime(value)) return fallback;
-    return `更新于 ${new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value as string))}`;
 }

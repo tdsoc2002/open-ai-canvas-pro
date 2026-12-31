@@ -100,10 +100,10 @@ export function AdminUserEditModal({ user, actorId, groups, onClose, onSaved }: 
                 <Form.Item name="email" label="邮箱" rules={[{ type: "email", message: "请输入有效邮箱" }]}>
                     <Input placeholder="name@example.com" />
                 </Form.Item>
-                <Form.Item className="is-wide" name="password" label="重置密码" extra="留空表示不修改；保存后该用户已有登录会话会失效。" rules={[{ min: 8, message: "密码至少 8 位" }]}>
+                <Form.Item className="is-wide" name="password" label="重置密码" rules={[{ min: 8, message: "密码至少 8 位" }]}>
                     <Input.Password placeholder="输入新密码以手动重置" autoComplete="new-password" />
                 </Form.Item>
-                <Form.Item name="role" label="角色" extra={editingSelf ? "不能在此修改当前管理员自己的角色。" : "角色变更会立即影响后台访问权限。"}>
+                <Form.Item name="role" label="角色">
                     <Select
                         disabled={editingSelf}
                         options={[
@@ -112,7 +112,7 @@ export function AdminUserEditModal({ user, actorId, groups, onClose, onSaved }: 
                         ]}
                     />
                 </Form.Item>
-                <Form.Item name="status" label="账号状态" extra={editingSelf ? "不能停用当前登录账号。" : "停用后会清除登录态，但保留身份、任务和积分流水。"}>
+                <Form.Item name="status" label="账号状态">
                     <Select
                         disabled={editingSelf}
                         options={[
@@ -121,10 +121,10 @@ export function AdminUserEditModal({ user, actorId, groups, onClose, onSaved }: 
                         ]}
                     />
                 </Form.Item>
-                <Form.Item className="is-wide" name="userGroup" label="用户分组" extra="分组决定可见的系统渠道与模型、统一折扣和货币兑换比例；用户下次刷新工作台后生效。">
+                <Form.Item className="is-wide" name="userGroup" label="用户分组">
                     <Select options={userGroupOptions(groups)} />
                 </Form.Item>
-                <Form.Item className="is-wide" name="isPromoter" label="推广人" valuePropName="checked" extra="推广中心设为「指定推广人」时，只有推广人能看到推广中心并获得返佣；全民推广时此标记不影响资格。">
+                <Form.Item className="is-wide" name="isPromoter" label="推广人" valuePropName="checked">
                     <Switch />
                 </Form.Item>
             </Form>

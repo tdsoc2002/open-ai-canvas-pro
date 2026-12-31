@@ -494,9 +494,7 @@ export function HomeCarouselEditor({ value, onChange, disabled, onUploading }: {
                                 ) : null}
                             </>
                         ) : (
-                            <div style={{ display: "grid", placeItems: "center", height: "100%", padding: "var(--space-4)", color: "rgba(255,255,255,0.65)", fontSize: "var(--fs-caption)", textAlign: "center" }}>
-                                当前未启用自定义轮播海报，首页左侧将自动显示系统内置功能轮播。
-                            </div>
+                            <div style={{ display: "grid", placeItems: "center", height: "100%", padding: "var(--space-4)", color: "rgba(255,255,255,0.65)", fontSize: "var(--fs-caption)", textAlign: "center" }}>未启用自定义轮播</div>
                         )}
                     </div>
                 </div>

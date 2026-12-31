@@ -31,7 +31,6 @@ function ConnectionCard({ connection, editable, busy, disabled, onEdit, onTest, 
                             {status}
                         </span>
                     </div>
-                    <p className="mcp-card-subtitle">{connection.scope === "platform" ? "平台连接" : "个人连接"}</p>
                 </div>
                 {connection.enabled ? <ShieldCheck className="mcp-card-status-icon" aria-label="已启用" /> : null}
             </header>
@@ -110,7 +109,6 @@ function TemplateCard({ template, installed, admin, busy, onInstall, onEdit, onR
                             {template.published ? "已发布" : "草稿"}
                         </span>
                     </div>
-                    <p className="mcp-card-subtitle">{template.transport === "sse" ? "SSE 连接" : "Streamable HTTP"}</p>
                 </div>
                 {homepage ? (
                     <a href={homepage} target="_blank" rel="noopener noreferrer" className="mcp-card-external" aria-label={`${template.name} 使用文档`}>
@@ -118,7 +116,6 @@ function TemplateCard({ template, installed, admin, busy, onInstall, onEdit, onR
                     </a>
                 ) : null}
             </header>
-            <p className="mcp-template-description">{template.description || "连接后可向 Agent 提供外部工具。"}</p>
             <div className="mcp-template-meta">
                 <span>{template.parameters.length} 个配置项</span>
                 {installed ? <span className="mcp-template-installed">已安装</span> : <span>可安装</span>}
@@ -243,9 +240,6 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
     return (
         <div className="mcp-manager flex min-h-0 min-w-0 flex-1 flex-col">
             <section className="mcp-manager-intro shrink-0">
-                <div className="mcp-manager-kicker">
-                    <span className="mcp-manager-kicker-dot" aria-hidden="true" /> AGENT TOOLING
-                </div>
                 <div className="mcp-manager-intro-row">
                     <div className="min-w-0">
                         <h2 className="mcp-manager-title">工具连接</h2>

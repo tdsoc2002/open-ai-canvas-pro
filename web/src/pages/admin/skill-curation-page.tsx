@@ -368,10 +368,6 @@ export default function SkillCurationPage() {
                                 </div>
                             ) : editorIsRoot ? (
                                 <div className="admin-skill-curation-form" aria-label="一级分类编辑表单">
-                                    <div className="admin-skill-curation-editor-context">
-                                        <span className="admin-skill-curation-editor-kicker">一级分类</span>
-                                        <strong>{root.id ? `正在编辑「${root.name || "未命名"}」` : "准备创建一个新的一级分类"}</strong>
-                                    </div>
                                     <div className="admin-skill-curation-fields admin-skill-curation-fields-root">
                                         <label className="admin-skill-curation-field">
                                             <span>分类名称</span>
@@ -412,7 +408,6 @@ export default function SkillCurationPage() {
                                         </div>
                                     </div>
                                     <div className="admin-skill-curation-form-actions">
-                                        <span className="admin-skill-curation-hint">停用一级分类后，技能仍保留原有数据，不再作为可选归类。</span>
                                         <div className="admin-skill-curation-action-buttons">
                                             <Button onClick={resetEditor} disabled={busy || (!root.id && !root.name)}>
                                                 {root.id ? "还原" : "清空"}
@@ -425,10 +420,6 @@ export default function SkillCurationPage() {
                                 </div>
                             ) : editorIsCategory ? (
                                 <div className="admin-skill-curation-form" aria-label="子分类编辑表单">
-                                    <div className="admin-skill-curation-editor-context">
-                                        <span className="admin-skill-curation-editor-kicker">子分类</span>
-                                        <strong>{category.id ? `正在编辑「${category.name || "未命名"}」` : "准备创建一个新的子分类"}</strong>
-                                    </div>
                                     <div className="admin-skill-curation-fields admin-skill-curation-fields-category">
                                         <div className="admin-skill-curation-field admin-skill-curation-parent-field">
                                             <span>所属一级分类</span>
@@ -452,7 +443,7 @@ export default function SkillCurationPage() {
                                                                 </span>
                                                                 <span className="admin-skill-curation-direct-choice-copy">
                                                                     <strong>{item.name}</strong>
-                                                                    <small>{item.enabled ? "可用于新建子分类" : "已停用"}</small>
+                                                                    {!item.enabled ? <small>已停用</small> : null}
                                                                 </span>
                                                                 {selected ? <CheckCircle2 className="admin-skill-curation-choice-check size-3.5" aria-hidden="true" /> : null}
                                                             </button>
@@ -480,7 +471,6 @@ export default function SkillCurationPage() {
                                         </div>
                                     </div>
                                     <div className="admin-skill-curation-form-actions">
-                                        <span className="admin-skill-curation-hint">{category.id ? `正在编辑「${category.name}」` : "新增后即可在技能归类中使用"}</span>
                                         <div className="admin-skill-curation-action-buttons">
                                             <Button onClick={resetEditor} disabled={busy || (!category.id && !category.name)}>
                                                 {category.id ? "还原" : "清空"}
@@ -611,7 +601,6 @@ export default function SkillCurationPage() {
                                     </div>
                                 </div>
                                 <div className="admin-skill-curation-assignment-footer">
-                                    <span className="admin-skill-curation-hint">{selectedSkill ? `当前技能：${selectedSkill.skillName}` : "未选择技能时不会修改任何归类"}</span>
                                     <Button type="primary" loading={busy} disabled={!skillId || !data} onClick={() => void save({ assignment: { skillId, categoryIds, rootId: assignedRoot } })}>
                                         保存技能归类
                                     </Button>

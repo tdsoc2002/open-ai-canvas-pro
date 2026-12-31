@@ -1,5 +1,5 @@
 import type { ColumnsType } from "antd/es/table";
-import { ArrowRight, ChevronDown, Flag, Info, LogIn, LogOut, Route } from "@/components/ui/icons";
+import { ArrowRight, Flag, LogIn, LogOut, Route } from "@/components/ui/icons";
 import { useState } from "react";
 
 import { siteTrafficPageLabels } from "@/lib/site-traffic";
@@ -84,20 +84,6 @@ export function TrafficJourneys({ data, loading, unavailableValue }: TrafficJour
                         table={{ rowKey: "page", size: "small", loading, columns: endpointColumns, dataSource: selectedEndpoint?.pages ?? [], pagination: false, tableLayout: "fixed", scroll: { x: 388 } }}
                         empty={<AdminEmpty title={data ? `当前范围暂无可确定的${endpointLabel}` : unavailableValue} />}
                     />
-                    <details className="admin-traffic-ops-details">
-                        <summary>
-                            <span>
-                                <Info className="size-3.5" aria-hidden="true" />
-                                口径与运营建议
-                            </span>
-                            <ChevronDown className="size-3.5" aria-hidden="true" />
-                        </summary>
-                        <ul>
-                            <li>按范围内每个有 PV 的会话，取服务端最早／最晚接收秒对应的页面。该秒有多个页面时计为歧义，不分配页面；占比以范围内 PV 会话为分母，含未分配会话。</li>
-                            <li>登记 13 类页面，当前实际路由覆盖 11 类；仅观察所选时段，范围截断、跨标签共用会话与采集缺失都可能改变首末页；不能据末页推算真实退出、跳出或停留。</li>
-                            <li>先核对活动是否承接到预期页面；对高频末页检查下一步按钮与相关内容是否清晰，再结合下方观察路径判断，不把末页多直接当作体验差。</li>
-                        </ul>
-                    </details>
                 </section>
 
                 <section className="admin-traffic-ops-panel" aria-labelledby="admin-traffic-paths-title">
@@ -119,20 +105,6 @@ export function TrafficJourneys({ data, loading, unavailableValue }: TrafficJour
                         table={{ rowKey: "key", size: "small", loading, columns: pathColumns, dataSource: paths, pagination: false, tableLayout: "fixed", scroll: { x: 508 } }}
                         empty={<AdminEmpty title={data ? "当前范围暂无可确认的相邻观察路径" : unavailableValue} />}
                     />
-                    <details className="admin-traffic-ops-details">
-                        <summary>
-                            <span>
-                                <Info className="size-3.5" aria-hidden="true" />
-                                口径与运营建议
-                            </span>
-                            <ChevronDown className="size-3.5" aria-hidden="true" />
-                        </summary>
-                        <ul>
-                            <li>按服务端接收秒观察相邻 PV 页面对，按涉及会话数展示前 10 条，当前路由覆盖登记的 13 类页面中的 11 类。同一会话同一路径只计一次，可出现在多条路径中。比例以本次聚合的 PV 会话为分母，各路径占比不能相加。</li>
-                            <li>歧义点不跨越串接；未采集的页面、范围外事件、跨标签行为和接收延迟都可能改变投影，不代表真实直接点击顺序。</li>
-                            <li>高频路径可优先放置便捷入口；预期衔接较弱时核对按钮命名、位置和内容关联，再观察调整前后变化，不凭排名认定因果或流失。</li>
-                        </ul>
-                    </details>
                 </section>
             </div>
         </div>

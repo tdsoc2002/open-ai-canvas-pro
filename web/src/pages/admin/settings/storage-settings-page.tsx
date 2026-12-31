@@ -6,7 +6,7 @@ import { App, Form, Skeleton, Button, Input } from "antd";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 
-import { type OSSConnectionTestResult, changesRequireOSSRetest, getS3PresetHints, S3_PRESET_OPTIONS, type S3Preset, VOLCENGINE_TOS_REGION_HINT } from "@/lib/oss-settings";
+import { type OSSConnectionTestResult, changesRequireOSSRetest, getS3PresetHints, S3_PRESET_OPTIONS, type S3Preset } from "@/lib/oss-settings";
 import { getAdminOSSSetting, updateAdminOSSSetting, type AdminOSSSetting, testAdminOSSConnection } from "@/services/api/auth";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { AdminStatusBadge, configuredSecretText, SettingsSectionCard } from "../components/admin-ui";
@@ -24,7 +24,6 @@ import {
     validateStorageDraft,
     connectionInput,
     storageConfigurationReady,
-    providerGuidance,
     accessKeyIdLabel,
 } from "./storage-settings-model";
 import { type OSSFormValues, type StorageMode } from "./storage-settings-model";
@@ -329,7 +328,6 @@ export default function StorageSettingsPage() {
                         </span>
                         <div>
                             <strong>{dirty ? "有未保存的存储调整" : `当前使用：${storageProviderLabel(draftMode)}`}</strong>
-                            {dirty ? null : <p>{formatSettingTime(setting.updatedAt, "使用系统默认值")}</p>}
                         </div>
                     </div>
                     <div className="admin-storage-command-actions">
@@ -373,7 +371,6 @@ export default function StorageSettingsPage() {
                                         <span className="admin-storage-mode-icon">{item.mode === "local" ? <HardDrive className="size-4" aria-hidden="true" /> : <Cloud className="size-4" aria-hidden="true" />}</span>
                                         <span className="admin-storage-mode-copy">
                                             <strong>{item.label}</strong>
-                                            <small>{item.description}</small>
                                         </span>
                                         <span className="admin-storage-mode-meta">{item.short}</span>
                                         {draftMode === item.mode ? (
@@ -435,7 +432,7 @@ export default function StorageSettingsPage() {
                                 <div className="admin-storage-form-section">
                                     <FormSectionTitle icon={<Globe2 className="size-4" />} title="公开访问根地址" />
                                     <div className="admin-storage-local-field">
-                                        <Form.Item label="服务器访问地址" extra="支持本机、局域网或公网地址，例如 http://192.168.1.10:8080。">
+                                        <Form.Item label="服务器访问地址">
                                             <div className="admin-storage-address-control">
                                                 <Form.Item name="publicBaseUrl" noStyle>
                                                     <Input aria-label="服务器访问地址" autoComplete="off" inputMode="url" placeholder="https://canvas.example.com" prefix={<Globe2 className="size-4 text-foreground/35" />} />
@@ -454,22 +451,13 @@ export default function StorageSettingsPage() {
                                             </div>
                                         </Form.Item>
                                     </div>
-                                    <div className="admin-storage-context-note">
-                                        <HardDrive className="size-4" aria-hidden="true" />
-                                        <span>本地模式适合单机或共享数据卷部署。该地址只决定资源访问链接，不会移动现有文件或改变数据目录。</span>
-                                    </div>
                                 </div>
                             ) : (
                                 <>
-                                    <div className="admin-storage-provider-note">
-                                        <Cloud className="size-4" aria-hidden="true" />
-                                        <span>{providerGuidance(draftMode)}</span>
-                                    </div>
-
                                     <div className="admin-storage-form-section">
                                         <FormSectionTitle icon={<Database className="size-4" />} title="存储位置" />
                                         {draftMode === "s3" ? (
-                                            <Form.Item name="s3Preset" label="S3 预设" extra={getS3PresetHints(form.getFieldValue("s3Preset") || "custom").help}>
+                                            <Form.Item name="s3Preset" label="S3 预设">
                                                 <Select
                                                     options={S3_PRESET_OPTIONS}
                                                     onChange={(preset: S3Preset) => {
@@ -482,19 +470,7 @@ export default function StorageSettingsPage() {
                                             </Form.Item>
                                         ) : null}
                                         <div className="admin-storage-form-grid is-location">
-                                            <Form.Item
-                                                name="region"
-                                                label="Region"
-                                                extra={
-                                                    draftMode === "tencent"
-                                                        ? "Endpoint 留空时由 Region 自动生成。"
-                                                        : draftMode === "qiniu"
-                                                          ? "无绑定域名时用于兼容 S3 的私有读取。"
-                                                          : draftMode === "volcengine"
-                                                            ? `Endpoint 留空时由 Region 自动生成。可选：${VOLCENGINE_TOS_REGION_HINT}。`
-                                                            : "按云厂商控制台显示值填写。"
-                                                }
-                                            >
+                                            <Form.Item name="region" label="Region">
                                                 <Input
                                                     autoComplete="off"
                                                     placeholder={
@@ -513,7 +489,7 @@ export default function StorageSettingsPage() {
                                             <Form.Item name="bucket" label="Bucket">
                                                 <Input autoComplete="off" placeholder={draftMode === "qiniu" ? "七牛云存储空间名称" : draftMode === "volcengine" ? "火山引擎存储桶名称" : "对象存储 Bucket"} />
                                             </Form.Item>
-                                            <Form.Item label="路径前缀" extra={`可自行填写；也可采用外观管理中的英文品牌标识 ${brandSlug}。保存时自动去除首尾斜杠。`}>
+                                            <Form.Item label="路径前缀">
                                                 <div className="admin-storage-address-control">
                                                     <Form.Item name="pathPrefix" noStyle>
                                                         <Input autoComplete="off" placeholder={`例如：${brandSlug}`} />
@@ -529,19 +505,7 @@ export default function StorageSettingsPage() {
                                     <div className="admin-storage-form-section">
                                         <FormSectionTitle icon={<Globe2 className="size-4" />} title="连接与读取出口" />
                                         <div className="admin-storage-form-grid">
-                                            <Form.Item
-                                                name="endpoint"
-                                                label={draftMode === "qiniu" ? "上传 Endpoint" : "Endpoint"}
-                                                extra={
-                                                    draftMode === "s3"
-                                                        ? getS3PresetHints(form.getFieldValue("s3Preset") || "custom").help
-                                                        : draftMode === "tencent"
-                                                          ? "可留空并由 Region 生成，也可填写完整 COS Endpoint。"
-                                                          : draftMode === "volcengine"
-                                                            ? "可留空并由 Region 生成；控制台的原生 Endpoint 或 Bucket 域名会换算为同地域 tos-s3 地址。"
-                                                            : "必须填写完整的 http/https 地址，服务端会继续执行出站安全校验。"
-                                                }
-                                            >
+                                            <Form.Item name="endpoint" label={draftMode === "qiniu" ? "上传 Endpoint" : "Endpoint"}>
                                                 <Input
                                                     autoComplete="off"
                                                     inputMode="url"
@@ -558,14 +522,10 @@ export default function StorageSettingsPage() {
                                                     }
                                                 />
                                             </Form.Item>
-                                            <Form.Item
-                                                name="cdnBaseUrl"
-                                                label={draftMode === "qiniu" ? "绑定域名（可选）" : "CDN 加速域名（可选）"}
-                                                extra={draftMode === "qiniu" ? "留空时按下方分发策略处理；不会由浏览器自行决定是否代理。" : "只填写域名根地址，不包含路径、查询参数或认证信息。"}
-                                            >
+                                            <Form.Item name="cdnBaseUrl" label={draftMode === "qiniu" ? "绑定域名（可选）" : "CDN 加速域名（可选）"}>
                                                 <Input autoComplete="off" inputMode="url" placeholder="https://media.example.com" />
                                             </Form.Item>
-                                            <Form.Item name="cdnAuthMode" label="CDN 访问鉴权" extra="public 适用于 CDN 已公开或由 CDN 自行鉴权；qiniu 仅支持七牛私有下载签名。阿里云/腾讯云/火山引擎私有 CDN 暂不自动签名。">
+                                            <Form.Item name="cdnAuthMode" label="CDN 访问鉴权">
                                                 <Select
                                                     options={[
                                                         { label: "未配置（回源或按兜底策略）", value: "" },
@@ -574,15 +534,10 @@ export default function StorageSettingsPage() {
                                                     ]}
                                                 />
                                             </Form.Item>
-                                            <Form.Item name="requireCDN" label="必须走 CDN" valuePropName="checked" extra="开启后 CDN 鉴权配置不完整时直接失败，不会静默回源。">
+                                            <Form.Item name="requireCDN" label="必须走 CDN" valuePropName="checked">
                                                 <Switch checkedChildren="严格" unCheckedChildren="允许回源" />
                                             </Form.Item>
-                                            <Form.Item
-                                                name="allowPrivateProxy"
-                                                label="允许模型输入代理"
-                                                valuePropName="checked"
-                                                extra="仅允许服务端向第三方模型提交参考素材时读取私有源站。浏览器展示、复制、下载和本地处理始终直连 OSS/CDN，不会经平台中转媒体正文。"
-                                            >
+                                            <Form.Item name="allowPrivateProxy" label="允许模型输入代理" valuePropName="checked">
                                                 <Switch checkedChildren="允许" unCheckedChildren="禁止" />
                                             </Form.Item>
                                         </div>
@@ -598,17 +553,13 @@ export default function StorageSettingsPage() {
                                                 <Input.Password autoComplete="new-password" placeholder={hasCurrentProviderSecret ? "留空保留原密钥" : accessKeySecretLabel(draftMode)} />
                                             </Form.Item>
                                             {draftMode === "s3" ? (
-                                                <Form.Item
-                                                    name="sessionToken"
-                                                    label={setting.provider === "s3" && setting.hasSessionToken ? `Session Token（${configuredSecretText}）` : "Session Token（可选）"}
-                                                    extra="使用临时凭证时填写；留空会保留当前 S3 提供方已有 Token。"
-                                                >
+                                                <Form.Item name="sessionToken" label={setting.provider === "s3" && setting.hasSessionToken ? `Session Token（${configuredSecretText}）` : "Session Token（可选）"}>
                                                     <Input.Password autoComplete="new-password" placeholder={setting.provider === "s3" && setting.hasSessionToken ? "留空保留原 Token" : "临时凭证 Session Token"} />
                                                 </Form.Item>
                                             ) : null}
                                         </div>
                                         {draftMode === "s3" ? (
-                                            <Form.Item name="pathStyle" label="Path Style" valuePropName="checked" extra="开启后强制使用 path-style；关闭时由后端按 Endpoint 自动选择。">
+                                            <Form.Item name="pathStyle" label="Path Style" valuePropName="checked">
                                                 <Switch checkedChildren="强制" unCheckedChildren="自动" />
                                             </Form.Item>
                                         ) : null}

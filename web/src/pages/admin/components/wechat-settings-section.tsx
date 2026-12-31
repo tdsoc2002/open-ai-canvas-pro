@@ -79,21 +79,19 @@ export function WechatSettingsSection({ setting, refreshing, onSaved, onDirtyCha
                 title="3. 是否开放微信登录"
                 status={<AdminStatusBadge label={dirty ? (enabled ? "待启用" : "待停用") : setting.enabled ? "运行中" : "未启用"} tone={dirty ? "warning" : setting.enabled ? "success" : "neutral"} />}
                 footer={
-                    <>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Button icon={<RefreshCw className="size-4" />} disabled={saving || refreshing} onClick={onRefresh}>
-                                重新读取
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                        <Button icon={<RefreshCw className="size-4" />} disabled={saving || refreshing} onClick={onRefresh}>
+                            重新读取
+                        </Button>
+                        {dirty ? (
+                            <Button icon={<RotateCcw className="size-4" />} disabled={saving || refreshing} onClick={reset}>
+                                撤销
                             </Button>
-                            {dirty ? (
-                                <Button icon={<RotateCcw className="size-4" />} disabled={saving || refreshing} onClick={reset}>
-                                    撤销
-                                </Button>
-                            ) : null}
-                            <Button type="primary" icon={<Save className="size-4" />} disabled={!dirty || refreshing} loading={saving} onClick={() => void save()}>
-                                {enabled ? "保存并启用" : "保存并关闭"}
-                            </Button>
-                        </div>
-                    </>
+                        ) : null}
+                        <Button type="primary" icon={<Save className="size-4" />} disabled={!dirty || refreshing} loading={saving} onClick={() => void save()}>
+                            {enabled ? "保存并启用" : "保存并关闭"}
+                        </Button>
+                    </div>
                 }
             >
                 {error ? (
@@ -115,17 +113,16 @@ export function WechatSettingsSection({ setting, refreshing, onSaved, onDirtyCha
                     </div>
                     <div className="admin-access-form-section">
                         <div className="admin-access-form-grid is-credentials">
-                            <Form.Item name="appId" label="AppID（网站应用）" extra="更换 AppID 会改变身份范围，已有绑定需要规划迁移。">
+                            <Form.Item name="appId" label="AppID（网站应用）">
                                 <Input autoComplete="off" placeholder="微信开放平台的网站应用 AppID" />
                             </Form.Item>
                             <Form.Item name="appSecret" label={`AppSecret${setting.hasAppSecret ? `（${configuredSecretText}）` : ""}`}>
                                 <Input.Password autoComplete="new-password" placeholder={setting.hasAppSecret ? "留空保留原密钥" : "仅在服务端加密保存"} />
                             </Form.Item>
-                            <Form.Item name="redirectUrl" label="本站回调地址" className="admin-access-form-span-full" extra="必须使用 HTTPS；回调域名须与微信开放平台审核配置一致。">
+                            <Form.Item name="redirectUrl" label="本站回调地址" className="admin-access-form-span-full">
                                 <Input inputMode="url" placeholder="https://你的域名/api/auth/wechat/callback" />
                             </Form.Item>
                         </div>
-                        <p className="admin-access-footer-note">需先通过网站应用与微信登录权限审核。微信内公众号网页授权需另行接入。</p>
                     </div>
                 </Form>
             </SettingsSectionCard>

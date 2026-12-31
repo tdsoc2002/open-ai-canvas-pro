@@ -103,12 +103,7 @@ export function ChannelModelRepriceDialog({ channelId, channelName, items, onClo
                     <Button size="large" disabled={saving || margin === null} onClick={() => recalculate(margin, decimalPlaces)}>
                         重新计算
                     </Button>
-                    <div className="admin-model-reprice-formula">
-                        <strong>按成本计算，四舍五入</strong>
-                        <span>新售价 = 成本价 ×（1 + 加价率）</span>
-                    </div>
                 </div>
-                <p className="admin-model-reprice-note">修改加价率、小数位或点击「重新计算」会按成本重算全部规格售价，覆盖手动修改。计算后可继续单独编辑，保存以输入框的最终值为准。</p>
                 <div className="admin-model-reprice-list-heading">
                     <strong>模型价格</strong>
                     <span>
@@ -124,7 +119,6 @@ export function ChannelModelRepriceDialog({ channelId, channelName, items, onClo
                     onSaleChange={(key, value) => setRows((current) => current.map((entry) => (entry.key === key ? { ...entry, sale: value, manual: true } : entry)))}
                 />
                 {calculationError || validationError ? <Alert type="warning" showIcon title={calculationError || validationError} /> : null}
-                <p className="admin-model-reprice-note">仅修改已启用规格的售价，不改变成本或启停状态。四舍五入及手动修改可能使实际加价率偏离目标；价格配置发生变化时整批拒绝保存，请刷新后重试。</p>
             </div>
         </AdminModal>
     );

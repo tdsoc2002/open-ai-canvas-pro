@@ -23,7 +23,7 @@ export function SkinThemeEditor({ skin, disabled, onChange }: { skin: SkinDefini
             <div className="admin-skin-editor">
                 <Form className="admin-appearance-form admin-skin-identity-form" layout="vertical" requiredMark={false} disabled={disabled}>
                     <div className="admin-appearance-form-grid">
-                        <Form.Item label="主题名称" extra="1–40 个字符，可随时更改。">
+                        <Form.Item label="主题名称">
                             <Input value={skin.name} maxLength={40} showCount onChange={(event) => updateIdentity({ name: event.target.value })} />
                         </Form.Item>
                         <Form.Item label="主题说明">
@@ -101,7 +101,7 @@ export function SkinThemeEditor({ skin, disabled, onChange }: { skin: SkinDefini
                     {buttonFill.mode === "gradient" ? (
                         <div className="admin-skin-color-grid">
                             {SKIN_BUTTON_COLOR_FIELDS.map(({ key, label }) => (
-                                <ColorTokenField key={key} label={label} help="仅影响主按钮，不改变选中态、开关和危险操作" value={buttonFill[key]} disabled={disabled} onChange={(value) => updateButton({ [key]: value.trim().toLowerCase() })} />
+                                <ColorTokenField key={key} label={label} value={buttonFill[key]} disabled={disabled} onChange={(value) => updateButton({ [key]: value.trim().toLowerCase() })} />
                             ))}
                         </div>
                     ) : null}
@@ -116,7 +116,7 @@ export function SkinThemeEditor({ skin, disabled, onChange }: { skin: SkinDefini
                             </summary>
                             <div className="admin-skin-color-grid">
                                 {group.fields.map((field) => (
-                                    <ColorTokenField key={field.key} label={field.label} help={field.help} value={skin.tokens[mode][field.key]} disabled={disabled} onChange={(value) => updateColor(field.key, value)} />
+                                    <ColorTokenField key={field.key} label={field.label} value={skin.tokens[mode][field.key]} disabled={disabled} onChange={(value) => updateColor(field.key, value)} />
                                 ))}
                             </div>
                         </details>
@@ -165,13 +165,12 @@ export function SkinThemeEditor({ skin, disabled, onChange }: { skin: SkinDefini
     );
 }
 
-function ColorTokenField({ label, help, value, disabled, onChange }: { label: string; help: string; value: string; disabled: boolean; onChange: (value: string) => void }) {
+function ColorTokenField({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void }) {
     const pickerValue = /^#[0-9a-f]{6}$/i.test(value) ? value : /^#[0-9a-f]{8}$/i.test(value) ? value.slice(0, 7) : "#000000";
     return (
         <div className="admin-skin-color-field">
             <span>
                 <strong>{label}</strong>
-                <small>{help}</small>
             </span>
             <span className="admin-skin-color-control">
                 <input type="color" value={pickerValue} disabled={disabled} aria-label={`${label}取色器`} title={`选择${label}`} onChange={(event) => onChange(event.target.value)} />

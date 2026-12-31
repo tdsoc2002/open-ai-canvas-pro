@@ -696,10 +696,8 @@ export function ChannelModelManager({
                                 新增 {catalogDiff.added?.length || 0} · 仍在目录 {catalogDiff.retained?.length || 0} · 本次未返回 {catalogDiff.missing?.length || 0}
                             </p>
                             {Boolean(catalogDiff.missing?.length) && <p className="break-words">本次未返回：{catalogDiff.missing.join("、")}。不代表确认下架，已有模型配置和启用状态保留。</p>}
-                            <p className="text-xs text-foreground/50">目录可见不代表能够生成；协议、能力参数及价格仍按本组单独配置。</p>
                         </div>
                     )}
-                    <p className="m-0 text-sm text-foreground/65">已有模型默认勾选且不会重复导入。新模型默认不勾选。</p>
                     <Input
                         allowClear
                         autoFocus

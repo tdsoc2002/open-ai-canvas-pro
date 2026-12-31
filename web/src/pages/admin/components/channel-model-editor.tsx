@@ -284,12 +284,7 @@ export function ChannelModelEditor({
     return (
         <AdminModal
             open
-            title={
-                <div className="admin-model-editor-title">
-                    <span>{draftValues ? "复制模型" : editing ? "编辑模型" : "新增模型"}</span>
-                    <p>{[channel.name, editing?.displayName || editing?.modelKey || draftValues?.displayName].filter(Boolean).join(" · ")}</p>
-                </div>
-            }
+            title={[draftValues ? "复制模型" : editing ? "编辑模型" : "新增模型", editing?.displayName || editing?.modelKey || draftValues?.displayName || channel.name].filter(Boolean).join(" · ")}
             width={1120}
             centered
             rootClassName="admin-modal-root admin-model-editor-modal"
@@ -357,12 +352,7 @@ export function ChannelModelEditor({
                                     <section className="admin-model-editor-section">
                                         <SectionHeading title="模型身份" />
                                         <div className="admin-model-editor-section-content admin-model-identity-grid admin-model-identity-grid-with-icon">
-                                            <Form.Item
-                                                name="modelKey"
-                                                label="产品模型标识"
-                                                tooltip="不同渠道使用相同标识时，创作端归为同一个产品模型。不同版本（例如 Fast）应使用不同标识；请勿为分组随意修改已有标识。"
-                                                rules={[{ required: true, whitespace: true, message: "请输入产品模型标识" }]}
-                                            >
+                                            <Form.Item name="modelKey" label="产品模型标识" rules={[{ required: true, whitespace: true, message: "请输入产品模型标识" }]}>
                                                 <Input
                                                     prefix={
                                                         <span className="grid size-6 place-items-center">
@@ -376,19 +366,17 @@ export function ChannelModelEditor({
                                                 <Form.Item
                                                     name="providerModelKey"
                                                     label={isTencentMpsProtocol(modelProtocol) ? "腾讯云 MPS 模板 ID" : "上游模型 ID"}
-                                                    tooltip={isTencentMpsProtocol(modelProtocol) ? undefined : "实际发送给供应商；留空时使用产品模型标识。价格档可配置独立上游 ID，命中时优先于此处。"}
                                                     rules={isTencentMpsProtocol(modelProtocol) ? [{ required: true, pattern: /^[1-9]\d*$/, message: "请填写有效的腾讯云 MPS 模板 ID" }] : []}
                                                 >
                                                     <Input placeholder={isTencentMpsProtocol(modelProtocol) ? "填写腾讯云控制台的模板 ID" : "留空则使用产品模型标识"} />
                                                 </Form.Item>
                                             )}
-                                            <Form.Item name="displayName" label="模型展示名（一级目录）" tooltip="跨所有系统渠道按此名称分组；新模型默认未分类。同名模型归入同一组，不改变调用 ID。">
+                                            <Form.Item name="displayName" label="模型展示名（一级目录）">
                                                 <ModelDisplayNameInput />
                                             </Form.Item>
                                             <Form.Item
                                                 name="channelLabel"
                                                 label="渠道展示名（二级目录）"
-                                                tooltip="默认跟随上游模型 ID；手动名称最多 80 字。"
                                                 rules={[
                                                     {
                                                         validator: async (_, value: string | undefined) => {
@@ -403,14 +391,7 @@ export function ChannelModelEditor({
                                                 <ModelIconPicker />
                                             </Form.Item>
                                         </div>
-                                        {tiersWithOwnUpstream.length ? (
-                                            <Alert
-                                                type="info"
-                                                showIcon
-                                                title={`${tiersWithOwnUpstream.length} 个价格档配置了独立上游模型 ID`}
-                                                description="命中的请求会优先使用价格档的上游 ID；修改上方上游模型 ID 时，只有与旧值相同的档位会自动跟随更新，其余保持不变。"
-                                            />
-                                        ) : null}
+                                        {tiersWithOwnUpstream.length ? <Alert type="info" showIcon title={`${tiersWithOwnUpstream.length} 个价格档配置了独立上游模型 ID`} /> : null}
                                         <ChannelModelTagsEditor />
                                         <Form.Item name="description" label="模型描述" rules={[{ max: 500, message: "模型描述不能超过 500 字" }]}>
                                             <Input.TextArea rows={3} maxLength={500} showCount placeholder="填写此渠道模型的使用说明" />
@@ -437,7 +418,6 @@ export function ChannelModelEditor({
                                                 <Form.Item
                                                     name="protocolRelease"
                                                     label="插件发行版本"
-                                                    tooltip={selectedRelease ? `${selectedRelease.pluginId} · SHA-256 ${selectedRelease.sha256}。已入队任务仍使用提交时的版本。` : "已入队任务仍使用提交时的版本。"}
                                                     extra={protocolRelease && !selectedRelease ? "原绑定版本在当前实例不可用，请选择已安装版本。" : undefined}
                                                     rules={[
                                                         {
@@ -469,11 +449,12 @@ export function ChannelModelEditor({
                                                                 : "协议建议已失效，请手动选择"
                                                     }
                                                     description={
-                                                        <>
-                                                            {protocolSuggestion.reason}
-                                                            {protocolSuggestion.candidates?.length ? <p>候选协议：{protocolSuggestion.candidates.join("、")}</p> : null}
-                                                            {protocolSuggestion.source === "selection" || protocolSuggestion.source === "history" ? <p>仅继承协议，参数按协议默认初始化，请核对当前 Key 的实际能力和价格。</p> : null}
-                                                        </>
+                                                        protocolSuggestion.reason || protocolSuggestion.candidates?.length ? (
+                                                            <>
+                                                                {protocolSuggestion.reason}
+                                                                {protocolSuggestion.candidates?.length ? <p>候选协议：{protocolSuggestion.candidates.join("、")}</p> : null}
+                                                            </>
+                                                        ) : undefined
                                                     }
                                                 />
                                             ) : null}
@@ -583,7 +564,7 @@ export function ChannelModelEditor({
                                     <section className="admin-model-editor-section">
                                         <SectionHeading title="用户积分价格" />
                                         <div className="admin-model-editor-section-content">
-                                            <Form.Item name="priceCurrency" label="计价货币" tooltip="USD / CNY 售价按用户分组的汇率换算为积分。成本价始终以积分填写。">
+                                            <Form.Item name="priceCurrency" label="计价货币">
                                                 <Segmented
                                                     options={priceCurrencyOptions}
                                                     onChange={() => {
@@ -592,12 +573,7 @@ export function ChannelModelEditor({
                                                 />
                                             </Form.Item>
                                             {modelCapability === "video" ? (
-                                                <Form.Item
-                                                    name="referenceVideoBilling"
-                                                    label="参考视频计费"
-                                                    valuePropName="checked"
-                                                    tooltip="启用后，带参考视频的请求使用对应规格价：按秒计费包含生成与参考视频时长，无法读取参考时长时拒绝提交；按 Token 计费使用包含参考视频的用量。关闭后仅按生成时长计费或计算 Token 用量。无参考视频的请求始终使用原价。"
-                                                >
+                                                <Form.Item name="referenceVideoBilling" label="参考视频计费" valuePropName="checked">
                                                     <Switch
                                                         aria-label="参考视频计费"
                                                         onChange={() => {

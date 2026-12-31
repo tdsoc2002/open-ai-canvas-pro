@@ -203,7 +203,6 @@ export default function EcommerceKnowledgePage() {
                                         ]}
                                     />
                                 </Space>
-                                {!loading && data?.total === 0 ? <Alert type="info" showIcon title="当前筛选没有匹配条目。可切换为“有效”或“全部”，或清空搜索词查看已有知识。" /> : null}
                                 <Table
                                     rowKey="id"
                                     size="small"

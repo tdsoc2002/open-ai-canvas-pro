@@ -5,7 +5,7 @@ import { AdminDrawer } from "@/pages/admin/ui/overlays";
 import { Activity, Clipboard, HardDriveUpload, Link2, RefreshCw, Save, Video } from "@/components/ui/icons";
 import { formatCredits } from "@/constant/credits";
 import { getAdminApiLog, queryAdminApiLogTask, recoverAdminApiLogTaskMedia, recoverAdminApiLogVideoByURL, type ApiCallLog } from "@/services/api/auth";
-import { formatLogTime, videoRecoveryAvailable } from "../logs/log-view";
+import { videoRecoveryAvailable } from "../logs/log-view";
 import { ApiLogGenerationContent } from "./api-log-generation-content";
 
 export function ApiLogDetailDrawer({ logId, onClose, onLogUpdated }: { logId: string | null; onClose: () => void; onLogUpdated?: (log: ApiCallLog) => void }) {
@@ -122,9 +122,6 @@ export function ApiLogDetailDrawer({ logId, onClose, onLogUpdated }: { logId: st
             </div>
             <div className="min-w-0">
                 <div className="truncate text-[var(--fs-body)] font-semibold text-foreground">请求日志详情</div>
-                <div className="mt-0.5 truncate text-xs font-normal text-foreground/50">
-                    {capabilityText(log.capability)} · {log.model || "未识别模型"} · {formatLogTime(log.startedAt || log.createdAt)}
-                </div>
             </div>
         </div>
     ) : (
@@ -181,7 +178,6 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
             <section className="api-log-detail-section">
                 <div className="api-log-detail-section-heading">
                     <div>
-                        <div className="api-log-detail-eyebrow">REQUEST OVERVIEW</div>
                         <h2>请求概览</h2>
                     </div>
                     <AdminStatusBadge label={status.label} tone={status.tone} />
@@ -224,17 +220,14 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
                                 <HardDriveUpload className="size-4" aria-hidden="true" />
                             </div>
                             <div>
-                                <div className="api-log-detail-eyebrow">MEDIA DELIVERY</div>
                                 <h2>作品保存恢复</h2>
                             </div>
                         </div>
-                        <span className="text-xs text-foreground/45">作品已生成，不会重新生成</span>
                     </div>
                     <div className="api-log-recovery-body">
                         <div className="api-log-recovery-row">
                             <div className="api-log-recovery-label">
                                 <span>重新保存作品</span>
-                                <small>{refunded ? "原订单已退回，请选择恢复后是否补扣" : "保存成功后按原订单结算"}</small>
                             </div>
                             {refunded ? (
                                 <>
@@ -264,17 +257,14 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
                                 <Video className="size-4" aria-hidden="true" />
                             </div>
                             <div>
-                                <div className="api-log-detail-eyebrow">VIDEO RECOVERY</div>
                                 <h2>视频任务恢复</h2>
                             </div>
                         </div>
-                        <span className="text-xs text-foreground/45">失败任务可用</span>
                     </div>
                     <div className="api-log-recovery-body">
                         <div className="api-log-recovery-row">
                             <div className="api-log-recovery-label">
                                 <span>供应商任务 ID</span>
-                                <small>默认使用当前记录，可手动覆盖</small>
                             </div>
                             <Input className="api-log-recovery-input" value={providerRequestId} onChange={(event) => onProviderRequestIdChange(event.target.value)} placeholder="输入供应商任务 ID" />
                             <Button type="primary" icon={<RefreshCw className="size-3.5" />} loading={querying} onClick={onQuery}>
@@ -284,7 +274,6 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
                         <div className="api-log-recovery-row">
                             <div className="api-log-recovery-label">
                                 <span>视频 URL 转存</span>
-                                <small>仅支持公网 HTTP / HTTPS 视频地址</small>
                             </div>
                             <Input className="api-log-recovery-input" prefix={<Link2 className="size-4 text-foreground/35" />} value={videoURL} onChange={(event) => onVideoURLChange(event.target.value)} placeholder="https://example.com/video.mp4" />
                             <Button icon={<Save className="size-3.5" />} loading={querying} disabled={!videoURL.trim()} onClick={onRecoverURL}>
@@ -301,10 +290,9 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
             <section className="api-log-detail-section api-log-payload-section">
                 <div className="api-log-detail-section-heading">
                     <div>
-                        <div className="api-log-detail-eyebrow">RAW PAYLOAD</div>
                         <h2>请求报文</h2>
                     </div>
-                    <span className="text-xs text-foreground/45">{log.requestBody || log.responseBody ? "可复制原始内容" : "暂无报文"}</span>
+                    {!log.requestBody && !log.responseBody ? <span className="text-xs text-foreground/45">暂无报文</span> : null}
                 </div>
                 <Tabs
                     items={[

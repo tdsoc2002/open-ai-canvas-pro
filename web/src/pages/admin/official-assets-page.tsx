@@ -562,7 +562,6 @@ export default function AdminOfficialAssetsPage() {
                                 {uploading ? "正在上传" : "选择图片或视频文件"}
                             </Button>
                             {uploading ? <Progress percent={uploadProgress} size="small" className="w-40" /> : null}
-                            <span className="text-xs text-foreground/48">上传后自动填入资源 ID 与标题；也可直接填写已有资源的 ID。</span>
                         </div>
                     </Form.Item>
                     <Form.Item label="资源 ID" name="resourceId" rules={[{ required: true, message: "请先上传文件或填写资源 ID" }]}>
@@ -594,11 +593,11 @@ export default function AdminOfficialAssetsPage() {
                         <Form.Item label="分类" name="category">
                             <Select options={ASSET_CATEGORY_OPTIONS} />
                         </Form.Item>
-                        <Form.Item label="排序" name="sortOrder" tooltip="数字越小越靠前">
+                        <Form.Item label="排序" name="sortOrder">
                             <InputNumber min={0} className="!w-full" />
                         </Form.Item>
                     </div>
-                    <Form.Item label="标签" name="tagsText" tooltip="多个标签用逗号分隔；最多 20 个，单个最多 40 字">
+                    <Form.Item label="标签" name="tagsText">
                         <Input placeholder="例如：夜景，城市，空镜" />
                     </Form.Item>
                     <div className="grid grid-cols-2 gap-3">
